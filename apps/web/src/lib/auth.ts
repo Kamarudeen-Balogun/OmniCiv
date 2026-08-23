@@ -1,0 +1,34 @@
+import type { User } from "@supabase/supabase-js";
+
+/**
+ * A minimal, serializable view of the signed-in user for rendering in the
+ * shell (avatar, name, email). Derived on the server and passed into client
+ * components so we never ship the full Supabase user object to the browser.
+ */
+export type UserView = {
+  name: string;
+  email: string;
+  initials: string;
+};
+
+function initialsFrom(name: string, email: string): string {
+  const source = name.trim() || email.trim();
+  if (!source) return "OC";
+  const parts = source.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return source.slice(0, 2).toUpperCase();
+}
+
+export function toUserView(
+  user: User | null,
+  profile: { full_name?: string | null } | null,
+): UserView | null {
+  if (!user) return null;
+  const email = user.email ?? "";
+  const name =
+    profile?.full_name?.trim() ||
+    (typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name : "") ||
+    email.split("@")[0] ||
+    "Engineer";
+  return { name, email, initials: initialsFrom(name, email) };
+}

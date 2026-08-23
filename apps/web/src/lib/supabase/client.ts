@@ -1,12 +1,15 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * Browser Supabase client (singleton). Uses only NEXT_PUBLIC_ vars — the
- * anon/publishable key is safe to ship to the browser because every table is
- * guarded by Row-Level Security. The service_role key must NEVER appear here.
+ * Browser Supabase client (singleton), backed by @supabase/ssr so the
+ * session is stored in cookies the server can read too. Uses only
+ * NEXT_PUBLIC_ vars — the publishable/anon key is safe in the browser
+ * because every table is guarded by Row-Level Security. The service_role
+ * key must NEVER appear here.
  *
- * Returns null when env is absent (e.g. during a bare scaffold build) so
- * callers can degrade gracefully instead of crashing at import time.
+ * Returns null when env is absent so callers can degrade gracefully
+ * instead of crashing at import time.
  */
 let cached: SupabaseClient | null = null;
 
@@ -15,8 +18,6 @@ export function getSupabaseBrowserClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
-  cached = createClient(url, key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
-  });
+  cached = createBrowserClient(url, key);
   return cached;
 }

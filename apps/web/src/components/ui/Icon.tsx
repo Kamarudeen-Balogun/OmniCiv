@@ -25,7 +25,22 @@ export type IconName =
   | "external"
   | "book"
   | "beaker"
-  | "layers";
+  | "layers"
+  | "folder"
+  | "chevron-down"
+  | "chevron-right"
+  | "logout"
+  | "user"
+  | "filter"
+  | "grid"
+  | "list"
+  | "command"
+  | "enter"
+  | "table"
+  | "cube"
+  | "upload"
+  | "clock"
+  | "sparkle";
 
 const PATHS: Record<IconName, JSX.Element> = {
   home: <path d="M4 11.5 12 4l8 7.5M6 10v9h5v-5h2v5h5v-9" />,
@@ -99,6 +114,52 @@ const PATHS: Record<IconName, JSX.Element> = {
   book: <path d="M5 4h9a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2zM16 6h3v14h-3" />,
   beaker: <path d="M9 3h6M10 3v6L5 18a2 2 0 0 0 1.8 3h10.4A2 2 0 0 0 19 18l-5-9V3M7.5 14h9" />,
   layers: <path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" />,
+  folder: <path d="M4 7a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />,
+  "chevron-down": <path d="m6 9 6 6 6-6" />,
+  "chevron-right": <path d="m9 6 6 6-6 6" />,
+  logout: (
+    <>
+      <path d="M12 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6" />
+      <path d="M16 17l5-5-5-5M21 12H9" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
+    </>
+  ),
+  filter: <path d="M4 5h16l-6 8v6l-4-2v-4z" />,
+  grid: (
+    <>
+      <rect x="4" y="4" width="6" height="6" rx="1" />
+      <rect x="14" y="4" width="6" height="6" rx="1" />
+      <rect x="4" y="14" width="6" height="6" rx="1" />
+      <rect x="14" y="14" width="6" height="6" rx="1" />
+    </>
+  ),
+  list: <path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" />,
+  command: (
+    <path d="M9 9h6v6H9zM9 9V7a2 2 0 1 0-2 2h2M15 9V7a2 2 0 1 1 2 2h-2M9 15v2a2 2 0 1 1-2-2h2M15 15v2a2 2 0 1 0 2-2h-2" />
+  ),
+  enter: <path d="M20 6v4a4 4 0 0 1-4 4H5M9 10l-4 4 4 4" />,
+  table: (
+    <>
+      <rect x="4" y="5" width="16" height="14" rx="1" />
+      <path d="M4 10h16M10 10v9" />
+    </>
+  ),
+  cube: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />,
+  upload: <path d="M12 16V4M8 8l4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />,
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  sparkle: (
+    <path d="M12 3l1.7 5.1L19 10l-5.3 1.9L12 17l-1.7-5.1L5 10l5.3-1.9zM18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+  ),
 };
 
 export function Icon({

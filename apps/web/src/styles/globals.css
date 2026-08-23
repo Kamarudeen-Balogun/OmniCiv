@@ -264,9 +264,67 @@
   }
   .fade-in-2 { animation-delay: 60ms; }
   .fade-in-3 { animation-delay: 120ms; }
+
+  /* Form controls */
+  .input {
+    display: block;
+    width: 100%;
+    height: 2.75rem;
+    padding: 0 0.75rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.9rem;
+    transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  }
+  .input::placeholder { color: var(--text-faint); }
+  .input:hover { border-color: var(--border-strong); }
+  .input:focus-visible { border-color: var(--primary); box-shadow: var(--ring); outline: none; }
+  .input:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  /* Dropdown / popover menu (user menu, filters) */
+  .menu {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-lg);
+    padding: 0.35rem;
+  }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.875rem;
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+  }
+  .menu-item:hover { background: var(--surface-2); }
+  .menu-item[data-active="true"] { background: var(--primary-soft); color: var(--primary); }
+
+  /* Entrance animations for overlays */
+  .pop-in { animation: pop-in var(--dur-med) var(--ease) both; }
+  .overlay-in { animation: overlay-in var(--dur-fast) var(--ease) both; }
 }
 
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

@@ -1,0 +1,78 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { Logo } from "@/components/ui/Icon";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+
+/**
+ * Auth surface layout — a two-column split: a brand panel that states the
+ * OmniCiv thesis (desktop) and the form column. No AppShell here; auth pages
+ * live outside the authenticated chrome.
+ */
+export default function AuthLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid min-h-dvh bg-bg text-text lg:grid-cols-[1.05fr_1fr]">
+      {/* Brand panel — desktop only */}
+      <aside className="blueprint relative hidden overflow-hidden border-r border-border bg-surface lg:flex lg:flex-col lg:justify-between lg:p-12">
+        <Link href="/" className="flex items-center gap-2.5">
+          <Logo size={30} />
+          <span className="text-lg font-semibold tracking-tight">OmniCiv</span>
+        </Link>
+
+        <div className="max-w-md">
+          <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-border bg-surface/80 px-3 py-1 text-xs font-medium text-muted backdrop-blur">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+            </span>
+            Verifiable engineering intelligence
+          </p>
+          <h1 className="text-3xl font-semibold leading-tight tracking-tight">
+            AI orchestrates.
+            <br />
+            Python computes.
+            <br />
+            <span className="text-primary">You verify.</span>
+          </h1>
+          <p className="mt-4 text-sm leading-relaxed text-muted">
+            Every number OmniCiv produces is computed by a deterministic, sandboxed
+            engine — cited to a standard and shown with its full worked calculation,
+            so you can cross-check the math yourself. No hallucinated results. Ever.
+          </p>
+
+          <dl className="mt-8 grid grid-cols-3 gap-4 border-t border-border pt-6">
+            {[
+              ["100%", "cited results"],
+              ["0", "hallucinated numbers"],
+              ["Every step", "cross-checkable"],
+            ].map(([v, l]) => (
+              <div key={l}>
+                <dt className="mono text-lg font-semibold text-text">{v}</dt>
+                <dd className="text-xs text-muted">{l}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+
+        <p className="text-xs text-faint">
+          Civil &amp; geotechnical engineering · standards-aware · audit-ready
+        </p>
+      </aside>
+
+      {/* Form column */}
+      <main className="relative flex flex-col">
+        <div className="flex items-center justify-between p-4 sm:p-6">
+          <Link href="/" className="flex items-center gap-2 lg:hidden">
+            <Logo size={26} />
+            <span className="font-semibold tracking-tight">OmniCiv</span>
+          </Link>
+          <div className="ml-auto">
+            <ThemeToggle />
+          </div>
+        </div>
+        <div className="flex flex-1 items-center justify-center px-4 pb-16 sm:px-6">
+          <div className="w-full max-w-sm">{children}</div>
+        </div>
+      </main>
+    </div>
+  );
+}

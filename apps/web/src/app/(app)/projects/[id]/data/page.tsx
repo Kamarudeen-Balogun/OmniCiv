@@ -1,0 +1,21 @@
+import { Icon } from "@/components/ui/Icon";
+import { getDatasets } from "@/lib/data/projects";
+import { DatasetsExplorer } from "@/components/projects/ResourceExplorers";
+
+export default function ProjectDataPage({ params }: { params: { id: string } }) {
+  const datasets = getDatasets(params.id);
+  return (
+    <div>
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Datasets &amp; test data</h2>
+          <p className="text-sm text-muted">Uploaded lab and field data, validated against a standard schema.</p>
+        </div>
+        <button type="button" className="btn btn-primary h-10 shrink-0">
+          <Icon name="upload" size={16} /> Upload
+        </button>
+      </div>
+      <DatasetsExplorer items={datasets} />
+    </div>
+  );
+}

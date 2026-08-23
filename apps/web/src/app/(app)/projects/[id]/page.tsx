@@ -1,0 +1,112 @@
+import Link from "next/link";
+import type { Route } from "next";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { Chip } from "@/components/ui/Chip";
+import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { getProject, getAnalyses } from "@/lib/data/projects";
+
+export default function ProjectOverviewPage({ params }: { params: { id: string } }) {
+  const project = getProject(params.id)!; // layout already guards notFound
+  const analyses = getAnalyses(project.id);
+
+  const stats: { label: string; value: number; icon: IconName; href: Route }[] = [
+    { label: "Datasets", value: project.datasets, icon: "table", href: `/projects/${project.id}/data` as Route },
+    { label: "Analyses", value: project.analyses, icon: "beaker", href: `/projects/${project.id}/analyses` as Route },
+    { label: "Reports", value: project.reports, icon: "reports", href: `/projects/${project.id}/reports` as Route },
+  ];
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <div className="space-y-4 lg:col-span-2">
+        {/* Stat tiles */}
+        <div className="grid grid-cols-3 gap-3">
+          {stats.map((s) => (
+            <Link key={s.label} href={s.href} className="card card-hover p-4">
+              <span className="grid h-8 w-8 place-items-center rounded-md bg-surface-2 text-primary">
+                <Icon name={s.icon} size={16} />
+              </span>
+              <p className="mono mt-3 text-2xl font-semibold tracking-tight">{s.value}</p>
+              <p className="text-xs text-muted">{s.label}</p>
+            </Link>
+          ))}
+        </div>
+
+        {/* About */}
+        <div className="card p-5">
+          <h2 className="text-sm font-semibold text-muted">About this project</h2>
+          <p className="mt-2 text-sm leading-relaxed">{project.description}</p>
+        </div>
+
+        {/* Latest verified result */}
+        {analyses.length > 0 ? (
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-muted">Latest verified result</h2>
+              <Link
+                href={`/projects/${project.id}/analyses` as Route}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                All analyses →
+              </Link>
+            </div>
+            <VerifiablePanel example={TRIAXIAL_EXAMPLE} />
+          </div>
+        ) : (
+          <div className="card flex flex-col items-center gap-2 p-10 text-center">
+            <span className="grid h-11 w-11 place-items-center rounded-full bg-surface-2 text-faint">
+              <Icon name="beaker" size={20} />
+            </span>
+            <p className="text-sm font-medium">No analyses yet</p>
+            <p className="text-xs text-muted">Run a verified computation to see results here.</p>
+            <Link href="/analyses/new" className="btn btn-primary mt-2 h-9">
+              <Icon name="plus" size={15} /> New analysis
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* Side column */}
+      <div className="space-y-4">
+        <div className="card p-4">
+          <h2 className="text-sm font-semibold">Quick actions</h2>
+          <div className="mt-3 flex flex-col gap-2">
+            <Link href="/analyses/new" className="btn btn-soft h-10 justify-start">
+              <Icon name="plus" size={16} /> New analysis
+            </Link>
+            <Link href={`/projects/${project.id}/data` as Route} className="btn btn-soft h-10 justify-start">
+              <Icon name="upload" size={16} /> Add dataset
+            </Link>
+            <Link href={`/projects/${project.id}/reports` as Route} className="btn btn-soft h-10 justify-start">
+              <Icon name="reports" size={16} /> Compile a report
+            </Link>
+          </div>
+        </div>
+
+        <div className="card p-4">
+          <h2 className="text-sm font-semibold">Recent analyses</h2>
+          {analyses.length > 0 ? (
+            <ul className="mt-3 space-y-2">
+              {analyses.slice(0, 3).map((a) => (
+                <li key={a.id} className="flex items-center gap-2.5">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
+                    <Icon name="beaker" size={15} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{a.name}</p>
+                    <p className="mono truncate text-xs text-faint">{a.result}</p>
+                  </div>
+                  <Chip variant={a.status === "Verified" ? "verified" : a.status === "Review" ? "danger" : "assumption"}>
+                    {a.status}
+                  </Chip>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-xs text-muted">Nothing yet.</p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -4,25 +4,29 @@ import Link from "next/link";
 import type { Route } from "next";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { useCommandPalette } from "@/lib/stores/command";
+import type { UserView } from "@/lib/auth";
 
 type Item = { href: Route; label: string; icon: IconName };
 type Group = { label: string; items: Item[] };
 
+// Global nav stays deliberately slim and content-independent: new content
+// types (datasets, analyses, reports, standards) live INSIDE projects or are
+// reached via the command palette — they never become new top-level tabs.
 const GROUPS: Group[] = [
   {
     label: "Workspace",
     items: [
       { href: "/dashboard", label: "Home", icon: "home" },
       { href: "/projects", label: "Projects", icon: "projects" },
-      { href: "/analyses/new", label: "New analysis", icon: "plus" },
-      { href: "/reports", label: "Reports", icon: "reports" },
+      { href: "/materials", label: "Materials", icon: "layers" },
     ],
   },
   {
-    label: "Learn & reference",
+    label: "Reference",
     items: [
-      { href: "/learn", label: "Learn", icon: "learn" },
       { href: "/knowledge", label: "Knowledge base", icon: "knowledge" },
+      { href: "/learn", label: "Learn", icon: "learn" },
     ],
   },
 ];
@@ -53,10 +57,23 @@ function NavLink({ item, active }: { item: Item; active: boolean }) {
   );
 }
 
-export function SideNav() {
+export function SideNav({ user }: { user?: UserView | null }) {
   const pathname = usePathname() ?? "";
+  const setOpen = useCommandPalette((s) => s.setOpen);
+
   return (
     <div className="flex h-full flex-col">
+      {/* Palette launcher */}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mb-5 flex items-center gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-muted transition-colors hover:border-border-strong hover:text-text"
+      >
+        <Icon name="search" size={16} />
+        <span className="flex-1 text-left">Search…</span>
+        <span className="kbd">⌘K</span>
+      </button>
+
       <nav className="flex flex-col gap-6">
         {GROUPS.map((group) => (
           <div key={group.label}>
@@ -73,10 +90,6 @@ export function SideNav() {
       </nav>
 
       <div className="mt-auto flex flex-col gap-3 pt-6">
-        <NavLink
-          item={{ href: "/settings", label: "Settings", icon: "settings" }}
-          active={isActive(pathname, "/settings")}
-        />
         <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-muted">
           <span className="relative flex h-2 w-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
@@ -84,6 +97,27 @@ export function SideNav() {
           </span>
           Compute engine ready
         </div>
+
+        {/* Identity card */}
+        {user ? (
+          <Link
+            href="/settings"
+            className="flex items-center gap-2.5 rounded-md border border-border px-3 py-2 transition-colors hover:bg-surface-2"
+          >
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-[0.7rem] font-bold text-primary-fg">
+              {user.initials}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-text">{user.name}</span>
+              <span className="block truncate text-xs text-faint">{user.email}</span>
+            </span>
+            <Icon name="settings" size={16} className="shrink-0 text-faint" />
+          </Link>
+        ) : (
+          <Link href="/login" className="btn btn-soft h-10">
+            <Icon name="user" size={16} /> Sign in
+          </Link>
+        )}
       </div>
     </div>
   );

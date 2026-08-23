@@ -1,0 +1,159 @@
+"use client";
+
+import { Icon } from "@/components/ui/Icon";
+import { Chip } from "@/components/ui/Chip";
+import { Explorer, type FilterSpec, type SortSpec } from "@/components/ui/Explorer";
+import type { Dataset, Analysis, Report } from "@/lib/data/projects";
+
+const DATASET_STATUS_VARIANT = {
+  Validated: "verified",
+  Pending: "assumption",
+  Failed: "danger",
+} as const;
+const ANALYSIS_STATUS_VARIANT = {
+  Verified: "verified",
+  Review: "danger",
+  Draft: "assumption",
+} as const;
+const REPORT_STATUS_VARIANT = { Final: "verified", Draft: "assumption" } as const;
+
+const byRecent = <T extends { order: number }>(a: T, b: T) => b.order - a.order;
+const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name);
+
+function Row({
+  icon,
+  title,
+  sub,
+  chip,
+  when,
+}: {
+  icon: "table" | "beaker" | "reports";
+  title: string;
+  sub: React.ReactNode;
+  chip: React.ReactNode;
+  when: string;
+}) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-3">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
+        <Icon name={icon} size={17} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{title}</p>
+        <p className="mono truncate text-xs text-faint">{sub}</p>
+      </div>
+      {chip}
+      <span className="hidden w-20 text-right text-xs text-faint sm:block">{when}</span>
+    </div>
+  );
+}
+
+/* ── Datasets ─────────────────────────────────────────────── */
+export function DatasetsExplorer({ items }: { items: Dataset[] }) {
+  const filters: FilterSpec<Dataset>[] = [
+    { value: "all", label: "All", predicate: () => true },
+    { value: "validated", label: "Validated", predicate: (d) => d.status === "Validated" },
+    { value: "pending", label: "Pending", predicate: (d) => d.status === "Pending" },
+    { value: "failed", label: "Failed", predicate: (d) => d.status === "Failed" },
+  ];
+  const sorts: SortSpec<Dataset>[] = [
+    { value: "recent", label: "Most recent", compare: byRecent },
+    { value: "name", label: "Name (A–Z)", compare: byName },
+  ];
+  return (
+    <Explorer<Dataset>
+      items={items}
+      layout="list"
+      pageSize={12}
+      getKey={(d) => d.id}
+      getSearchText={(d) => `${d.name} ${d.kind} ${d.standard}`}
+      filters={filters}
+      sorts={sorts}
+      defaultSort="recent"
+      searchPlaceholder="Search datasets…"
+      emptyLabel="No datasets yet. Upload test data to get started."
+      renderItem={(d) => (
+        <Row
+          icon="table"
+          title={d.name}
+          sub={`${d.kind} · ${d.rows} rows · ${d.standard}`}
+          when={d.updated}
+          chip={<Chip variant={DATASET_STATUS_VARIANT[d.status]}>{d.status}</Chip>}
+        />
+      )}
+    />
+  );
+}
+
+/* ── Analyses ─────────────────────────────────────────────── */
+export function AnalysesExplorer({ items }: { items: Analysis[] }) {
+  const filters: FilterSpec<Analysis>[] = [
+    { value: "all", label: "All", predicate: () => true },
+    { value: "verified", label: "Verified", predicate: (a) => a.status === "Verified" },
+    { value: "review", label: "Review", predicate: (a) => a.status === "Review" },
+    { value: "draft", label: "Draft", predicate: (a) => a.status === "Draft" },
+  ];
+  const sorts: SortSpec<Analysis>[] = [
+    { value: "recent", label: "Most recent", compare: byRecent },
+    { value: "name", label: "Name (A–Z)", compare: byName },
+  ];
+  return (
+    <Explorer<Analysis>
+      items={items}
+      layout="list"
+      pageSize={12}
+      getKey={(a) => a.id}
+      getSearchText={(a) => `${a.name} ${a.module} ${a.result}`}
+      filters={filters}
+      sorts={sorts}
+      defaultSort="recent"
+      searchPlaceholder="Search analyses…"
+      emptyLabel="No analyses yet. Run a verified computation to begin."
+      renderItem={(a) => (
+        <Row
+          icon="beaker"
+          title={a.name}
+          sub={`${a.module} · ${a.result}`}
+          when={a.updated}
+          chip={<Chip variant={ANALYSIS_STATUS_VARIANT[a.status]}>{a.status}</Chip>}
+        />
+      )}
+    />
+  );
+}
+
+/* ── Reports ──────────────────────────────────────────────── */
+export function ReportsExplorer({ items }: { items: Report[] }) {
+  const filters: FilterSpec<Report>[] = [
+    { value: "all", label: "All", predicate: () => true },
+    { value: "final", label: "Final", predicate: (r) => r.status === "Final" },
+    { value: "draft", label: "Draft", predicate: (r) => r.status === "Draft" },
+  ];
+  const sorts: SortSpec<Report>[] = [
+    { value: "recent", label: "Most recent", compare: byRecent },
+    { value: "name", label: "Name (A–Z)", compare: byName },
+  ];
+  return (
+    <Explorer<Report>
+      items={items}
+      layout="list"
+      pageSize={12}
+      getKey={(r) => r.id}
+      getSearchText={(r) => r.name}
+      filters={filters}
+      sorts={sorts}
+      defaultSort="recent"
+      searchPlaceholder="Search reports…"
+      emptyLabel="No reports yet. Compile verified analyses into a report."
+      renderItem={(r) => (
+        <Row
+          icon="reports"
+          title={r.name}
+          sub={`${r.pages} pages`}
+          when={r.updated}
+          chip={<Chip variant={REPORT_STATUS_VARIANT[r.status]}>{r.status}</Chip>}
+        />
+      )}
+    />
+  );
+}

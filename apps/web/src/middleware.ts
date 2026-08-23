@@ -1,0 +1,60 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { updateSession } from "@/lib/supabase/middleware";
+
+/**
+ * Root middleware — runs on every matched request. It (1) refreshes the
+ * Supabase session cookie so Server Components see a live session, and
+ * (2) gates the authenticated app surface.
+ *
+ * Dev fallback: if Supabase isn't configured (no env), the app stays open so
+ * a fresh clone runs without credentials — we never lock the user out of a
+ * misconfigured install.
+ */
+
+// Routes reachable without a session.
+const PUBLIC_PATHS = new Set<string>(["/", "/login"]);
+// Prefixes that must always pass (auth exchange, framework internals).
+const PUBLIC_PREFIXES = ["/auth/", "/_next/", "/api/compute"];
+
+function isPublic(pathname: string): boolean {
+  if (PUBLIC_PATHS.has(pathname)) return true;
+  return PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
+/** Copy cookies set on `source` (refreshed session) onto a redirect response. */
+function carryCookies(source: NextResponse, target: NextResponse): NextResponse {
+  source.cookies.getAll().forEach((cookie) => target.cookies.set(cookie));
+  return target;
+}
+
+export async function middleware(request: NextRequest) {
+  const { response, user, configured } = await updateSession(request);
+
+  // Not configured → open app (dev). Still return the (no-op) response.
+  if (!configured) return response;
+
+  const { pathname } = request.nextUrl;
+
+  // Unauthenticated visitor hitting a protected route → send to /login?next=…
+  if (!user && !isPublic(pathname)) {
+    const redirect = request.nextUrl.clone();
+    redirect.pathname = "/login";
+    redirect.search = `?next=${encodeURIComponent(pathname)}`;
+    return carryCookies(response, NextResponse.redirect(redirect));
+  }
+
+  // Authenticated user hitting /login → bounce to the dashboard.
+  if (user && pathname === "/login") {
+    const redirect = request.nextUrl.clone();
+    redirect.pathname = "/dashboard";
+    redirect.search = "";
+    return carryCookies(response, NextResponse.redirect(redirect));
+  }
+
+  return response;
+}
+
+export const config = {
+  // Run on everything except static assets and image files.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+};

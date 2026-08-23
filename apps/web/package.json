@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@omniciv/shared-types": "workspace:*",
+    "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.45.0",
     "@tanstack/react-query": "^5.51.0",
     "katex": "^0.16.11",

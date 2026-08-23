@@ -1,0 +1,292 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { Route } from "next";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { useCommandPalette } from "@/lib/stores/command";
+import { PROJECTS } from "@/lib/data/projects";
+import { MATERIALS } from "@/lib/data/materials";
+
+type Command = {
+  id: string;
+  group: string;
+  label: string;
+  sublabel?: string;
+  icon: IconName;
+  keywords?: string;
+  run: () => void;
+};
+
+function flipTheme() {
+  const root = document.documentElement;
+  const isDark =
+    root.getAttribute("data-theme") === "dark" ||
+    (!root.getAttribute("data-theme") &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const next = isDark ? "light" : "dark";
+  root.setAttribute("data-theme", next);
+  try {
+    localStorage.setItem("omniciv-theme", next);
+  } catch {
+    /* ignore */
+  }
+}
+
+function signOut() {
+  // Real POST navigation so the 303 → /login redirect is followed.
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = "/auth/signout";
+  document.body.appendChild(form);
+  form.submit();
+}
+
+/** Subsequence match with a substring bonus — cheap fuzzy scoring. */
+function score(haystack: string, q: string): number | null {
+  if (!q) return 0;
+  const h = haystack.toLowerCase();
+  const needle = q.toLowerCase();
+  const sub = h.indexOf(needle);
+  if (sub !== -1) return 1000 - sub; // exact substring wins, earlier is better
+  let hi = 0;
+  let matched = 0;
+  for (let ni = 0; ni < needle.length; ni++) {
+    const found = h.indexOf(needle[ni], hi);
+    if (found === -1) return null;
+    hi = found + 1;
+    matched++;
+  }
+  return matched; // weak subsequence match
+}
+
+export function CommandPalette() {
+  const router = useRouter();
+  const { open, setOpen } = useCommandPalette();
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const go = (href: Route) => () => {
+    setOpen(false);
+    router.push(href);
+  };
+
+  const commands = useMemo<Command[]>(() => {
+    const nav: Command[] = [
+      { id: "nav-home", group: "Go to", label: "Home", icon: "home", run: go("/dashboard") },
+      { id: "nav-projects", group: "Go to", label: "Projects", icon: "projects", run: go("/projects") },
+      { id: "nav-materials", group: "Go to", label: "Materials", icon: "layers", run: go("/materials") },
+      { id: "nav-knowledge", group: "Go to", label: "Knowledge base", icon: "knowledge", run: go("/knowledge") },
+      { id: "nav-learn", group: "Go to", label: "Learn", icon: "learn", run: go("/learn") },
+      { id: "nav-reports", group: "Go to", label: "Reports", icon: "reports", run: go("/reports") },
+      { id: "nav-settings", group: "Go to", label: "Settings", icon: "settings", run: go("/settings") },
+    ];
+    const actions: Command[] = [
+      { id: "act-new-analysis", group: "Actions", label: "New analysis", sublabel: "Run a verified computation", icon: "plus", keywords: "compute run triaxial", run: go("/analyses/new") },
+      { id: "act-new-project", group: "Actions", label: "New project", icon: "folder", keywords: "create", run: go("/projects") },
+      { id: "act-theme", group: "Actions", label: "Toggle theme", sublabel: "Light / dark", icon: "moon", keywords: "dark light mode", run: () => { flipTheme(); setOpen(false); } },
+      { id: "act-signout", group: "Actions", label: "Sign out", icon: "logout", keywords: "logout leave", run: () => { setOpen(false); signOut(); } },
+    ];
+    const projects: Command[] = PROJECTS.map((p) => ({
+      id: `proj-${p.id}`,
+      group: "Projects",
+      label: p.name,
+      sublabel: `${p.client} · ${p.analyses} analyses`,
+      icon: "projects",
+      keywords: `${p.client} ${p.domain} ${p.standards.join(" ")}`,
+      run: go(`/projects/${p.id}` as Route),
+    }));
+    const materials: Command[] = MATERIALS.map((m) => ({
+      id: `mat-${m.id}`,
+      group: "Materials",
+      label: m.name,
+      sublabel: `${m.category} · ${m.standard}`,
+      icon: "layers",
+      keywords: `${m.key} ${m.category} ${m.summary}`,
+      run: go("/materials"),
+    }));
+    return [...nav, ...actions, ...projects, ...materials];
+  }, [router]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const results = useMemo(() => {
+    const q = query.trim();
+    const scored = commands
+      .map((c) => ({ c, s: score(`${c.label} ${c.sublabel ?? ""} ${c.keywords ?? ""}`, q) }))
+      .filter((x) => x.s !== null) as { c: Command; s: number }[];
+    if (q) scored.sort((a, b) => b.s - a.s);
+    return scored.map((x) => x.c);
+  }, [commands, query]);
+
+  // Group in display order while preserving relevance sort within.
+  const grouped = useMemo(() => {
+    const order = ["Projects", "Materials", "Go to", "Actions"];
+    const byGroup = new Map<string, Command[]>();
+    for (const c of results) {
+      if (!byGroup.has(c.group)) byGroup.set(c.group, []);
+      byGroup.get(c.group)!.push(c);
+    }
+    const keys = query.trim()
+      ? Array.from(byGroup.keys())
+      : order.filter((k) => byGroup.has(k));
+    return keys.map((k) => ({ group: k, items: byGroup.get(k)! }));
+  }, [results, query]);
+
+  const flat = useMemo(() => grouped.flatMap((g) => g.items), [grouped]);
+
+  // Global ⌘K / Ctrl+K toggle.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        useCommandPalette.getState().toggle();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Reset + focus + scroll lock on open.
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      setActive(0);
+      const t = setTimeout(() => inputRef.current?.focus(), 20);
+      document.body.style.overflow = "hidden";
+      return () => {
+        clearTimeout(t);
+        document.body.style.overflow = "";
+      };
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setActive(0);
+  }, [query]);
+
+  // Keep active row in view.
+  useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`);
+    el?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  if (!open) return null;
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(false);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((a) => Math.min(flat.length - 1, a + 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => Math.max(0, a - 1));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      flat[active]?.run();
+    }
+  }
+
+  let runningIndex = -1;
+
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-start justify-center p-4 pt-[12vh] sm:pt-[16vh]"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Command palette"
+    >
+      <div
+        className="overlay-in absolute inset-0 bg-black/40 backdrop-blur-sm"
+        onClick={() => setOpen(false)}
+      />
+      <div
+        className="pop-in card relative flex max-h-[70vh] w-full max-w-xl flex-col overflow-hidden p-0 shadow-lg"
+        onKeyDown={onKeyDown}
+      >
+        {/* Search input */}
+        <div className="flex items-center gap-3 border-b border-border px-4">
+          <Icon name="search" size={18} className="shrink-0 text-faint" />
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search projects, materials, actions…"
+            className="h-14 flex-1 bg-transparent text-[0.95rem] outline-none placeholder:text-faint"
+            aria-label="Command palette search"
+          />
+          <span className="kbd hidden sm:inline-flex">Esc</span>
+        </div>
+
+        {/* Results */}
+        <div ref={listRef} className="flex-1 overflow-y-auto p-2">
+          {flat.length === 0 ? (
+            <div className="px-3 py-10 text-center text-sm text-muted">
+              No matches for “{query}”.
+            </div>
+          ) : (
+            grouped.map((g) => (
+              <div key={g.group} className="mb-1">
+                <p className="px-3 py-1.5 text-[0.66rem] font-semibold uppercase tracking-wider text-faint">
+                  {g.group}
+                </p>
+                {g.items.map((c) => {
+                  runningIndex++;
+                  const idx = runningIndex;
+                  const isActive = idx === active;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      data-index={idx}
+                      onMouseMove={() => setActive(idx)}
+                      onClick={() => c.run()}
+                      className={[
+                        "flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors",
+                        isActive ? "bg-primary-soft" : "hover:bg-surface-2",
+                      ].join(" ")}
+                    >
+                      <span
+                        className={[
+                          "grid h-8 w-8 shrink-0 place-items-center rounded-md",
+                          isActive ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted",
+                        ].join(" ")}
+                      >
+                        <Icon name={c.icon} size={16} />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className={`block truncate text-sm ${isActive ? "font-semibold text-primary" : "font-medium"}`}>
+                          {c.label}
+                        </span>
+                        {c.sublabel ? (
+                          <span className="block truncate text-xs text-muted">{c.sublabel}</span>
+                        ) : null}
+                      </span>
+                      {isActive ? <Icon name="enter" size={15} className="shrink-0 text-primary" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Footer hint */}
+        <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-faint">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="kbd">↑</span>
+            <span className="kbd">↓</span> navigate
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="kbd">↵</span> open
+          </span>
+          <span className="ml-auto inline-flex items-center gap-1.5">
+            <Icon name="command" size={13} /> OmniCiv
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

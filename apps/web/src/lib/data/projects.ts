@@ -1,0 +1,195 @@
+/**
+ * Project domain data. Today this is a curated in-memory sample so the UI is
+ * fully navigable; the shapes match what the Supabase queries will return, so
+ * swapping the source later is a drop-in. Every list in the app reads from
+ * here (projects list, project hub, command palette) — one source of truth.
+ *
+ * `order` is a monotonic recency rank used for "most recent" sorts without
+ * depending on wall-clock time.
+ */
+
+export type ProjectStatus = "Active" | "Draft" | "Archived";
+
+export type Project = {
+  id: string;
+  name: string;
+  client: string;
+  location: string;
+  domain: string;
+  status: ProjectStatus;
+  updated: string;
+  order: number;
+  datasets: number;
+  analyses: number;
+  reports: number;
+  standards: string[];
+  description: string;
+};
+
+export type DatasetStatus = "Validated" | "Pending" | "Failed";
+export type Dataset = {
+  id: string;
+  name: string;
+  kind: string;
+  rows: number;
+  status: DatasetStatus;
+  standard: string;
+  updated: string;
+  order: number;
+};
+
+export type AnalysisStatus = "Verified" | "Review" | "Draft";
+export type Analysis = {
+  id: string;
+  name: string;
+  module: string;
+  status: AnalysisStatus;
+  result: string;
+  updated: string;
+  order: number;
+};
+
+export type ReportStatus = "Final" | "Draft";
+export type Report = {
+  id: string;
+  name: string;
+  status: ReportStatus;
+  pages: number;
+  updated: string;
+  order: number;
+};
+
+export const PROJECTS: Project[] = [
+  {
+    id: "riverside",
+    name: "Riverside Bridge",
+    client: "Cascadia DOT",
+    location: "Willamette River, OR",
+    domain: "Geotechnical",
+    status: "Active",
+    updated: "2h ago",
+    order: 100,
+    datasets: 6,
+    analyses: 8,
+    reports: 2,
+    standards: ["BS 1377", "Eurocode 7"],
+    description:
+      "Foundation and abutment assessment for a 4-span river crossing. Triaxial and SPT campaigns across six boreholes.",
+  },
+  {
+    id: "harbor",
+    name: "Harbor Extension",
+    client: "Port Authority",
+    location: "Anacortes, WA",
+    domain: "Geotechnical",
+    status: "Active",
+    updated: "yesterday",
+    order: 80,
+    datasets: 3,
+    analyses: 3,
+    reports: 1,
+    standards: ["ASTM D2850", "Eurocode 7"],
+    description:
+      "Bearing capacity and settlement study for a new deep-water quay and container yard on reclaimed ground.",
+  },
+  {
+    id: "ridgeline",
+    name: "Ridgeline Slope Study",
+    client: "GeoSolve Ltd",
+    location: "Snoqualmie Pass",
+    domain: "Geotechnical",
+    status: "Draft",
+    updated: "last week",
+    order: 60,
+    datasets: 2,
+    analyses: 1,
+    reports: 0,
+    standards: ["BS 1377"],
+    description:
+      "Slope stability and drained-shear characterization for a proposed cut adjacent to an active rail corridor.",
+  },
+  {
+    id: "meridian",
+    name: "Meridian Tower",
+    client: "Aria Developments",
+    location: "Bellevue, WA",
+    domain: "Geotechnical",
+    status: "Archived",
+    updated: "2 months ago",
+    order: 20,
+    datasets: 4,
+    analyses: 5,
+    reports: 3,
+    standards: ["Eurocode 7", "ASTM D2850"],
+    description:
+      "Completed pile-group capacity and consolidation study for a 32-storey mixed-use tower. Archived on handover.",
+  },
+];
+
+const DATASETS: Record<string, Dataset[]> = {
+  riverside: [
+    { id: "bh04-triaxial", name: "BH-04 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "2h ago", order: 100 },
+    { id: "bh02-triaxial", name: "BH-02 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "1d ago", order: 90 },
+    { id: "bh01-spt", name: "BH-01 · SPT profile", kind: "SPT", rows: 18, status: "Validated", standard: "BS 1377-9", updated: "3d ago", order: 80 },
+    { id: "bh03-atterberg", name: "BH-03 · Atterberg limits", kind: "Index", rows: 12, status: "Pending", standard: "BS 1377-2", updated: "3d ago", order: 70 },
+    { id: "bh05-oedometer", name: "BH-05 · Oedometer", kind: "Consolidation", rows: 8, status: "Pending", standard: "BS 1377-5", updated: "4d ago", order: 60 },
+    { id: "bh06-grading", name: "BH-06 · Particle grading", kind: "Index", rows: 22, status: "Failed", standard: "BS 1377-2", updated: "5d ago", order: 50 },
+  ],
+  harbor: [
+    { id: "cpt-01", name: "CPT-01 · Cone profile", kind: "CPT", rows: 240, status: "Validated", standard: "ASTM D5778", updated: "yesterday", order: 100 },
+    { id: "bh-q1-triaxial", name: "Quay-1 · Triaxial UU", kind: "Triaxial", rows: 3, status: "Validated", standard: "ASTM D2850", updated: "2d ago", order: 90 },
+    { id: "fill-grading", name: "Reclaim fill · Grading", kind: "Index", rows: 30, status: "Pending", standard: "ASTM D6913", updated: "3d ago", order: 80 },
+  ],
+  ridgeline: [
+    { id: "rl-triaxial", name: "Test pit 2 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "last week", order: 100 },
+    { id: "rl-shearbox", name: "Test pit 4 · Shear box", kind: "Direct shear", rows: 4, status: "Pending", standard: "BS 1377-7", updated: "last week", order: 90 },
+  ],
+  meridian: [
+    { id: "md-pile", name: "Pile PL-2 · Load test", kind: "Pile test", rows: 60, status: "Validated", standard: "ASTM D1143", updated: "2 months ago", order: 40 },
+  ],
+};
+
+const ANALYSES: Record<string, Analysis[]> = {
+  riverside: [
+    { id: "ax-bh04", name: "Triaxial CD — Borehole BH-04", module: "geotech.triaxial", status: "Verified", result: "φ′ = 24.32°, c′ = 25.82 kPa", updated: "just now", order: 100 },
+    { id: "ax-bh02", name: "Triaxial CD — Borehole BH-02", module: "geotech.triaxial", status: "Verified", result: "φ′ = 26.10°, c′ = 21.4 kPa", updated: "2h ago", order: 90 },
+    { id: "ax-bearing-p3", name: "Bearing capacity — Pier 3", module: "geotech.bearing", status: "Review", result: "q_ult flagged for review", updated: "yesterday", order: 80 },
+  ],
+  harbor: [
+    { id: "hx-bearing-q1", name: "Bearing capacity — Quay 1", module: "geotech.bearing", status: "Verified", result: "q_ult = 512 kPa", updated: "yesterday", order: 100 },
+    { id: "hx-settle", name: "Settlement — Container yard", module: "geotech.consolidation", status: "Draft", result: "in progress", updated: "2d ago", order: 90 },
+  ],
+  ridgeline: [
+    { id: "rx-slope", name: "Slope stability — Section A", module: "geotech.slope", status: "Draft", result: "in progress", updated: "last week", order: 100 },
+  ],
+  meridian: [],
+};
+
+const REPORTS: Record<string, Report[]> = {
+  riverside: [
+    { id: "rp-gir", name: "Ground Investigation Report", status: "Draft", pages: 42, updated: "yesterday", order: 100 },
+    { id: "rp-found", name: "Foundation Design Basis", status: "Final", pages: 18, updated: "1w ago", order: 90 },
+  ],
+  harbor: [{ id: "hp-gir", name: "GI Factual Report", status: "Final", pages: 55, updated: "1w ago", order: 100 }],
+  ridgeline: [],
+  meridian: [],
+};
+
+export function getProject(id: string): Project | undefined {
+  return PROJECTS.find((p) => p.id === id);
+}
+export function getDatasets(id: string): Dataset[] {
+  return DATASETS[id] ?? [];
+}
+export function getAnalyses(id: string): Analysis[] {
+  return ANALYSES[id] ?? [];
+}
+export function getReports(id: string): Report[] {
+  return REPORTS[id] ?? [];
+}
+
+export const STATUS_VARIANT: Record<ProjectStatus, "verified" | "assumption" | "neutral"> = {
+  Active: "verified",
+  Draft: "assumption",
+  Archived: "neutral",
+};

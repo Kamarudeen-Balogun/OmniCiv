@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Route } from "next";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
@@ -12,10 +13,10 @@ const STATS: { label: string; value: string; icon: IconName; tone: string }[] = 
   { label: "Modules available", value: "1", icon: "cpu", tone: "text-warning" },
 ];
 
-const RECENT: { name: string; module: string; project: string; status: "ok" | "anomaly"; when: string }[] = [
-  { name: "Triaxial CD — Borehole BH-04", module: "geotech.triaxial", project: "Riverside Bridge", status: "ok", when: "just now" },
-  { name: "Triaxial CD — Borehole BH-02", module: "geotech.triaxial", project: "Riverside Bridge", status: "ok", when: "2h ago" },
-  { name: "Bearing capacity — Pier 3", module: "geotech.bearing", project: "Harbor Extension", status: "anomaly", when: "yesterday" },
+const RECENT: { name: string; module: string; project: string; projectId: string; status: "ok" | "anomaly"; when: string }[] = [
+  { name: "Triaxial CD — Borehole BH-04", module: "geotech.triaxial", project: "Riverside Bridge", projectId: "riverside", status: "ok", when: "just now" },
+  { name: "Triaxial CD — Borehole BH-02", module: "geotech.triaxial", project: "Riverside Bridge", projectId: "riverside", status: "ok", when: "2h ago" },
+  { name: "Bearing capacity — Pier 3", module: "geotech.bearing", project: "Harbor Extension", projectId: "harbor", status: "anomaly", when: "yesterday" },
 ];
 
 export default function DashboardPage() {
@@ -71,20 +72,25 @@ export default function DashboardPage() {
             </header>
             <ul className="divide-y divide-border">
               {RECENT.map((r) => (
-                <li key={r.name} className="flex items-center gap-3 px-4 py-3">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
-                    <Icon name="beaker" size={17} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{r.name}</p>
-                    <p className="mono truncate text-xs text-faint">
-                      {r.module} · {r.project}
-                    </p>
-                  </div>
-                  <Chip variant={r.status === "ok" ? "verified" : "danger"}>
-                    {r.status === "ok" ? "Verified" : "Review"}
-                  </Chip>
-                  <span className="hidden w-16 text-right text-xs text-faint sm:block">{r.when}</span>
+                <li key={r.name}>
+                  <Link
+                    href={`/projects/${r.projectId}` as Route}
+                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2"
+                  >
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
+                      <Icon name="beaker" size={17} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{r.name}</p>
+                      <p className="mono truncate text-xs text-faint">
+                        {r.module} · {r.project}
+                      </p>
+                    </div>
+                    <Chip variant={r.status === "ok" ? "verified" : "danger"}>
+                      {r.status === "ok" ? "Verified" : "Review"}
+                    </Chip>
+                    <span className="hidden w-16 text-right text-xs text-faint sm:block">{r.when}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
