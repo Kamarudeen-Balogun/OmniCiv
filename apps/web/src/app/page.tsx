@@ -1,25 +1,171 @@
-/**
- * Landing / entry. In the full app this redirects authenticated users to
- * /dashboard and shows marketing for anonymous visitors.
- * Kept minimal for the scaffold.
- */
+import Link from "next/link";
+import { Logo, Icon, type IconName } from "@/components/ui/Icon";
+import { Chip } from "@/components/ui/Chip";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+
+const PILLARS: { icon: IconName; title: string; body: string; accent: string }[] = [
+  {
+    icon: "layers",
+    title: "AI orchestrates",
+    body: "The assistant plans the workflow, picks the right module and standard, and narrates the result — but never does the arithmetic.",
+    accent: "text-primary",
+  },
+  {
+    icon: "cpu",
+    title: "Python computes",
+    body: "Deterministic, unit-safe, sandboxed engines do every calculation. Same inputs, same outputs, every time — hashed for reproducibility.",
+    accent: "text-accent",
+  },
+  {
+    icon: "shield",
+    title: "You verify",
+    body: "Every number ships with the clause it cites and a step-by-step Worked Calculation you can re-check by hand. Nothing is a black box.",
+    accent: "text-info",
+  },
+];
+
+const DOMAINS: { name: string; modules: string; ready: boolean }[] = [
+  { name: "Geotechnical", modules: "Triaxial · bearing capacity · settlement", ready: true },
+  { name: "Structural", modules: "Beam design · load combinations", ready: false },
+  { name: "Hydraulics", modules: "Open channel · pipe networks", ready: false },
+  { name: "Transportation", modules: "Sight distance · pavement", ready: false },
+  { name: "Environmental", modules: "Mass balance · dispersion", ready: false },
+  { name: "Surveying", modules: "Traverse · level networks", ready: false },
+];
+
 export default function HomePage() {
   return (
-    <main className="mx-auto max-w-2xl px-6 py-16">
-      <h1 className="text-3xl font-semibold tracking-tight">OmniCiv</h1>
-      <p className="mt-3 text-muted">
-        The verifiable civil-engineering platform. AI orchestrates the workflow;
-        deterministic Python does the math; every number is cited and
-        cross-checkable.
-      </p>
-      <ul className="mt-6 space-y-2 text-sm">
-        <li>→ Practice: automate cited, reproducible engineering reports.</li>
-        <li>→ Learn: interactive lessons on the same verified engine.</li>
-      </ul>
-      <p className="mt-8 text-xs text-muted">
-        Scaffold. See <code>docs/</code> for the project brief, UI design, and
-        architecture.
-      </p>
-    </main>
+    <div className="min-h-dvh bg-bg text-text">
+      {/* Top bar */}
+      <header className="sticky top-0 z-40 border-b border-border bg-surface/80 backdrop-blur">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex items-center gap-2">
+            <Logo size={26} />
+            <span className="font-semibold tracking-tight">OmniCiv</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link href="/dashboard" className="btn btn-primary h-9">
+              Open the app
+              <Icon name="arrow-right" size={16} />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      {/* Hero */}
+      <section className="blueprint relative border-b border-border">
+        <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:py-20">
+          <div className="fade-in">
+            <span className="chip chip-info">
+              <Icon name="shield" size={13} />
+              Verifiable AI for civil engineering
+            </span>
+            <h1 className="mt-4 text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
+              Every number{" "}
+              <span className="text-primary">shows its work.</span>
+            </h1>
+            <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">
+              OmniCiv is the engineering platform where AI orchestrates and narrates, deterministic
+              Python does the math, and every result is cited to a standard and cross-checkable to
+              the last digit.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-3">
+              <Link href="/dashboard" className="btn btn-primary h-11 px-5">
+                Start an analysis
+                <Icon name="arrow-right" size={17} />
+              </Link>
+              <Link href="/learn" className="btn btn-ghost h-11 px-5">
+                <Icon name="learn" size={17} />
+                Explore Learn mode
+              </Link>
+            </div>
+            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="check" size={14} className="text-accent" /> Cited to standards
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="check" size={14} className="text-accent" /> Reproducible
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="check" size={14} className="text-accent" /> No black-box math
+              </span>
+            </div>
+          </div>
+
+          <div className="fade-in fade-in-2">
+            <VerifiablePanel example={TRIAXIAL_EXAMPLE} />
+          </div>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+        <div className="mb-8 text-center">
+          <p className="text-xs font-semibold uppercase tracking-wider text-faint">How it works</p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight">
+            A clear division of labor you can trust
+          </h2>
+        </div>
+        <div className="grid gap-4 md:grid-cols-3">
+          {PILLARS.map((p, i) => (
+            <div key={p.title} className={`card card-hover p-5 fade-in fade-in-${i + 1}`}>
+              <span className={`grid h-10 w-10 place-items-center rounded-lg bg-surface-2 ${p.accent}`}>
+                <Icon name={p.icon} size={20} />
+              </span>
+              <h3 className="mt-3 font-semibold">{p.title}</h3>
+              <p className="mt-1.5 text-sm text-muted">{p.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Domains */}
+      <section className="border-t border-border bg-surface-2/40">
+        <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+          <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-faint">Coverage</p>
+              <h2 className="mt-1 text-2xl font-semibold tracking-tight">
+                One platform, every discipline
+              </h2>
+            </div>
+            <p className="max-w-sm text-sm text-muted">
+              Standards are cleanly divided per category, so the right code governs the right
+              calculation.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {DOMAINS.map((d) => (
+              <div key={d.name} className="card flex items-center justify-between p-4">
+                <div>
+                  <h3 className="font-medium">{d.name}</h3>
+                  <p className="mt-0.5 text-xs text-muted">{d.modules}</p>
+                </div>
+                <Chip variant={d.ready ? "verified" : "neutral"}>
+                  {d.ready ? "Live" : "Soon"}
+                </Chip>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="border-t border-border">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-8 text-sm text-muted sm:px-6">
+          <div className="flex items-center gap-2">
+            <Logo size={22} />
+            <span className="font-medium text-text">OmniCiv</span>
+            <span className="text-faint">· verifiable engineering</span>
+          </div>
+          <p className="text-xs text-faint">
+            AI orchestrates · Python computes · you verify.
+          </p>
+        </div>
+      </footer>
+    </div>
   );
 }

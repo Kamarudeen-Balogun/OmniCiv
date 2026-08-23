@@ -1,76 +1,98 @@
+import type { CalcStep } from "@/lib/compute/types";
+import { CopyButton } from "./CopyButton";
+
 /**
  * WorkedCalculation — the viewable, cross-checkable derivation for a result.
  *
- * Renders the engine-generated step trace (formula → substituted values →
- * intermediate result) so a user can confirm any number by hand.
+ * Renders the engine-generated step trace (symbolic formula → substituted
+ * values → intermediate result) so a user can confirm any number by hand.
  * This is a hard product requirement — see docs/GUARDRAILS.md §4 and
  * docs/UI_DESIGN.md §8.3a. The steps come from the compute engine; the UI
  * never derives or edits them.
- *
- * Scaffold stub: shape + layout only. Wire KaTeX for `expression`/`substituted`
- * and CitationChip for `citation` in implementation.
  */
 
-export type CalcStep = {
-  label: string;
-  expression: string; // symbolic, LaTeX (render with KaTeX)
-  substituted?: string; // formula with actual values + units
-  value?: number | null;
-  unit?: string | null;
-  citation?: string | null; // e.g. "BS 1377-8, cl. 4.2"
-  note?: string | null; // rounding / assumption
-};
+function toPlainText(title: string, steps: CalcStep[]): string {
+  const head = `Worked Calculation — ${title}\n${"─".repeat(28)}`;
+  const body = steps
+    .map((s, i) => {
+      const lines = [`${i + 1}. ${s.label}`];
+      if (s.expression) lines.push(`     ${s.expression}`);
+      if (s.substituted) lines.push(`     ${s.substituted}`);
+      if (s.value != null) lines.push(`     = ${s.value}${s.unit ? ` ${s.unit}` : ""}`);
+      if (s.citation) lines.push(`     [${s.citation}]`);
+      return lines.join("\n");
+    })
+    .join("\n\n");
+  return `${head}\n\n${body}`;
+}
 
 export function WorkedCalculation({
-  resultKey,
   steps,
+  title = "derivation",
+  copyable = true,
 }: {
-  resultKey: string; // e.g. "φ′"
   steps: CalcStep[];
+  title?: string;
+  copyable?: boolean;
 }) {
   return (
-    <section
-      aria-label={`Worked calculation for ${resultKey}`}
-      className="rounded-md border border-border bg-surface"
-    >
-      <header className="flex items-center justify-between border-b border-border px-3 py-2">
-        <h3 className="text-sm font-medium">
-          Worked Calculation · <span className="mono">{resultKey}</span>
-        </h3>
-        {/* Copy / Export actions (export appends to report appendix) */}
+    <section aria-label={`Worked calculation for ${title}`}>
+      <header className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="grid h-6 w-6 place-items-center rounded-md bg-primary-soft text-primary">
+            <span className="text-[0.7rem] font-bold">ƒ</span>
+          </span>
+          <h3 className="text-sm font-semibold">Worked Calculation</h3>
+          <span className="chip chip-neutral">{steps.length} steps</span>
+        </div>
+        {copyable ? <CopyButton text={toPlainText(title, steps)} label="Copy steps" /> : null}
       </header>
 
-      <ol className="divide-y divide-border">
+      <ol className="relative space-y-3">
         {steps.map((step, i) => (
-          <li key={i} className="px-3 py-2">
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-sm">
-                {i + 1}. {step.label}
+          <li key={i} className="relative flex gap-3">
+            {/* Step index rail with a connecting line */}
+            <div className="flex flex-col items-center">
+              <span className="mono z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-border bg-surface text-[0.7rem] font-semibold text-muted">
+                {i + 1}
               </span>
-              {step.citation ? (
-                <span className="text-xs text-info">[{step.citation}]</span>
+              {i < steps.length - 1 ? (
+                <span className="mt-0.5 w-px flex-1 bg-border" aria-hidden />
               ) : null}
             </div>
 
-            {/* Math scrolls horizontally inside its own container so the page
-                never scrolls sideways on mobile. */}
-            <div className="mt-1 overflow-x-auto">
-              <div className="mono text-sm text-muted">{step.expression}</div>
-              {step.substituted ? (
-                <div className="mono text-sm">{step.substituted}</div>
-              ) : null}
-            </div>
-
-            {step.value != null ? (
-              <div className="mono mt-1 text-sm text-accent">
-                = {step.value}
-                {step.unit ? ` ${step.unit}` : ""}
+            <div className="min-w-0 flex-1 pb-1">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <span className="text-sm font-medium">{step.label}</span>
+                {step.citation ? (
+                  <span className="chip chip-citation">{step.citation}</span>
+                ) : null}
               </div>
-            ) : null}
 
-            {step.note ? (
-              <p className="mt-1 text-xs text-warning">{step.note}</p>
-            ) : null}
+              {/* Math scrolls inside its own container so the page never scrolls
+                  sideways on mobile. */}
+              <div className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2">
+                <div className="mono whitespace-nowrap text-[0.82rem] text-muted">
+                  {step.expression}
+                </div>
+                {step.substituted ? (
+                  <div className="mono mt-1 whitespace-nowrap text-[0.82rem] text-text">
+                    {step.substituted}
+                  </div>
+                ) : null}
+              </div>
+
+              {step.value != null ? (
+                <div className="mono mt-1.5 text-sm font-semibold text-accent">
+                  = {step.value}
+                  {step.unit ? ` ${step.unit}` : ""}
+                </div>
+              ) : null}
+
+              {step.note ? (
+                <p className="mt-1 text-xs text-warning">{step.note}</p>
+              ) : null}
+            </div>
           </li>
         ))}
       </ol>

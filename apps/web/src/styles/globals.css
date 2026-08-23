@@ -1,7 +1,15 @@
-/* ── OmniCiv design tokens ────────────────────────────────────────
-   Single source of truth for color/type/spacing. See ../../../docs/UI_DESIGN.md §3.
-   Light palette lives on :root. Dark overrides under prefers-color-scheme,
-   guarded so a manual [data-theme] toggle always wins in both directions. */
+/* ── OmniCiv design system ────────────────────────────────────────
+   Single source of truth for color/type/spacing/elevation.
+   See ../../../docs/UI_DESIGN.md §3.
+
+   Theming model (per the platform guidance):
+     • Full light palette on bare :root.
+     • Dark overrides under prefers-color-scheme, guarded so a manual
+       [data-theme="light"] always wins.
+     • Dark overrides repeated under [data-theme="dark"] so the toggle
+       wins in both directions.
+   Every color has its base definition on :root — media/attr blocks
+   only re-point the same tokens. */
 
 @tailwind base;
 @tailwind components;
@@ -9,79 +17,156 @@
 
 :root {
   /* Color — light */
-  --bg: #f7f8fa;
+  --bg: #f6f8fb;
+  --bg-tint: #eef3fb;        /* faint blueprint wash */
   --surface: #ffffff;
   --surface-2: #eef1f5;
-  --border: #dde2e9;
+  --surface-3: #e4e9f0;
+  --border: #dce2ea;
+  --border-strong: #c3ccd8;
   --text: #0f172a;
-  --text-muted: #5b6472;
+  --text-muted: #58627140;  /* placeholder; overridden just below */
+  --text-muted: #566172;
+  --text-faint: #8a94a4;
+
   --primary: #1f6feb;
   --primary-fg: #ffffff;
-  --accent: #0e9f6e;   /* verified / computed */
-  --warning: #b7791f;  /* assumptions / limitations */
-  --danger: #d64545;   /* validation errors / anomalies */
-  --info: #3b7dd8;     /* citations / info */
+  --primary-soft: #e7f0fe;
+  --accent: #0e9f6e;         /* verified / computed */
+  --accent-soft: #e4f6ee;
+  --warning: #b7791f;        /* assumptions / limitations */
+  --warning-soft: #fbf1dd;
+  --danger: #d64545;         /* validation errors / anomalies */
+  --danger-soft: #fbe9e9;
+  --info: #3b7dd8;           /* citations / info */
+  --info-soft: #e7f0fb;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08), 0 2px 4px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.12), 0 4px 8px rgba(15, 23, 42, 0.06);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--primary) 35%, transparent);
+
+  /* Blueprint grid line color */
+  --grid-line: rgba(31, 111, 235, 0.06);
 
   /* Radius */
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
+  --radius-xl: 20px;
 
   /* Motion */
   --dur-fast: 150ms;
   --dur-med: 250ms;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 /* Dark — applies by system preference unless an explicit light theme is set */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0b0f17;
-    --surface: #131a26;
-    --surface-2: #1b2433;
-    --border: #26303f;
-    --text: #e6eaf0;
-    --text-muted: #93a0b2;
+    --bg: #0a0e16;
+    --bg-tint: #0d1420;
+    --surface: #121a27;
+    --surface-2: #1a2432;
+    --surface-3: #223044;
+    --border: #253143;
+    --border-strong: #33425a;
+    --text: #e7ebf2;
+    --text-muted: #94a2b6;
+    --text-faint: #64728a;
+
     --primary: #5b9bff;
-    --primary-fg: #0b0f17;
+    --primary-fg: #071120;
+    --primary-soft: #14203a;
     --accent: #2bd4a0;
+    --accent-soft: #0f2a24;
     --warning: #e0b341;
+    --warning-soft: #2b2413;
     --danger: #f0736b;
-    --info: #5b9bff;
+    --danger-soft: #2e1717;
+    --info: #6aa6ff;
+    --info-soft: #13233d;
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+    --grid-line: rgba(91, 155, 255, 0.07);
   }
 }
 
 /* Dark — explicit toggle wins regardless of system preference */
 :root[data-theme="dark"] {
-  --bg: #0b0f17;
-  --surface: #131a26;
-  --surface-2: #1b2433;
-  --border: #26303f;
-  --text: #e6eaf0;
-  --text-muted: #93a0b2;
+  --bg: #0a0e16;
+  --bg-tint: #0d1420;
+  --surface: #121a27;
+  --surface-2: #1a2432;
+  --surface-3: #223044;
+  --border: #253143;
+  --border-strong: #33425a;
+  --text: #e7ebf2;
+  --text-muted: #94a2b6;
+  --text-faint: #64728a;
+
   --primary: #5b9bff;
-  --primary-fg: #0b0f17;
+  --primary-fg: #071120;
+  --primary-soft: #14203a;
   --accent: #2bd4a0;
+  --accent-soft: #0f2a24;
   --warning: #e0b341;
+  --warning-soft: #2b2413;
   --danger: #f0736b;
-  --info: #5b9bff;
+  --danger-soft: #2e1717;
+  --info: #6aa6ff;
+  --info-soft: #13233d;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+  --grid-line: rgba(91, 155, 255, 0.07);
 }
 
 @layer base {
   html {
-    font-family: Inter, system-ui, sans-serif;
+    font-family: Inter, system-ui, -apple-system, sans-serif;
   }
   body {
     background: var(--bg);
     color: var(--text);
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 26%, transparent);
+  }
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--ring);
+    border-radius: var(--radius-sm);
   }
   /* Numbers, code, and data use tabular figures so columns align */
   .num,
   code,
   kbd,
   .mono {
-    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-family: "JetBrains Mono", ui-monospace, "SF Mono", monospace;
     font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+  /* Slim, unobtrusive scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -91,4 +176,97 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+@layer components {
+  /* Surface card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+  }
+  .card-hover {
+    transition: transform var(--dur-fast) var(--ease),
+      box-shadow var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  }
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--border-strong);
+  }
+
+  /* Chips (verified / assumption / citation / info / danger) */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .chip-verified { background: var(--accent-soft); color: var(--accent); }
+  .chip-assumption { background: var(--warning-soft); color: var(--warning); }
+  .chip-citation { background: var(--info-soft); color: var(--info); }
+  .chip-info { background: var(--primary-soft); color: var(--primary); }
+  .chip-danger { background: var(--danger-soft); color: var(--danger); }
+  .chip-neutral { background: var(--surface-2); color: var(--text-muted); }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.95rem;
+    border-radius: var(--radius-md);
+    font-size: 0.875rem;
+    font-weight: 600;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+      transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--primary); color: var(--primary-fg); }
+  .btn-primary:hover { background: color-mix(in srgb, var(--primary) 88%, black); }
+  .btn-ghost { background: transparent; color: var(--text); border-color: var(--border); }
+  .btn-ghost:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .btn-soft { background: var(--surface-2); color: var(--text); }
+  .btn-soft:hover { background: var(--surface-3); }
+
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.05rem 0.4rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+  }
+
+  /* Blueprint grid backdrop */
+  .blueprint {
+    background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+    background-size: 26px 26px;
+  }
+
+  /* Subtle entrance animation for content */
+  .fade-in {
+    animation: fade-in var(--dur-med) var(--ease) both;
+  }
+  .fade-in-2 { animation-delay: 60ms; }
+  .fade-in-3 { animation-delay: 120ms; }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
