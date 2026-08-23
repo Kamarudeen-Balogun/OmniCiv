@@ -1,0 +1,35 @@
+# Formula Registry — Geotechnical / triaxial
+# Machine-readable formulas mapped to the compute module that implements them.
+# This is what makes citations exact and the Worked Calculation traceable to a
+# clause (docs/KNOWLEDGE_BASE.md §3). Do not put computed numbers here.
+
+- id: mohr_coulomb_shear
+  name: Mohr-Coulomb shear strength
+  standard: "BS 1377-8"
+  clause: "4.2"
+  edition_year: 1990
+  latex: "\\tau = c' + \\sigma' \\tan(\\varphi')"
+  variables:
+    tau:          { meaning: "shear strength at failure", unit: "kPa" }
+    c_prime:      { meaning: "effective cohesion", unit: "kPa" }
+    sigma_prime:  { meaning: "effective normal stress", unit: "kPa" }
+    phi_prime:    { meaning: "effective angle of shearing resistance", unit: "deg" }
+  implemented_by: "geotech.triaxial"
+  notes: >
+    Failure envelope fitted to the stress points at failure. OmniCiv fits the
+    modified (Kf-line) envelope in (s, t) space, then derives φ′ = arcsin(tan α)
+    and c′ = a / cos(φ′). See services/compute .../modules/geotechnical/triaxial.py.
+  license_note: "Formula transcribed for computation; consult the licensed standard for full text."
+
+- id: deviator_stress
+  name: Deviator stress
+  standard: "BS 1377-8"
+  clause: "3"
+  latex: "q = \\sigma_1 - \\sigma_3"
+  variables:
+    q:       { meaning: "deviator stress", unit: "kPa" }
+    sigma_1: { meaning: "major principal (axial) stress", unit: "kPa" }
+    sigma_3: { meaning: "minor principal (cell) stress", unit: "kPa" }
+  # No `implemented_by`: this is a reference formula in the registry. geotech.triaxial
+  # works in (s, t) space and does not emit a deviator-stress step, so it must not
+  # claim to implement this (docs/GUARDRAILS.md — implemented_by means "actually emitted").

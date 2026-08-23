@@ -1,0 +1,6 @@
+# OmniCiv orchestrator — runtime deps (Phase 1 language choice: Python)
+fastapi>=0.111
+uvicorn[standard]>=0.30
+pydantic>=2.7
+httpx>=0.27          # call the compute engine
+openai>=1.40         # OpenRouter-compatible client (narrative synthesis only)

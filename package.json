@@ -1,0 +1,24 @@
+{
+  "name": "omniciv",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The verifiable civil-engineering platform — AI orchestrates, math stays deterministic, every number is traceable.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.0.0",
+  "scripts": {
+    "dev": "pnpm --filter @omniciv/web dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "compute:dev": "cd services/compute && uvicorn omniciv_compute.main:app --reload --port 8000",
+    "stack:up": "docker compose up",
+    "stack:down": "docker compose down"
+  },
+  "//": "This is a monorepo root. The Next.js app lives in apps/web; Python services live under services/ and are managed with their own tooling (pyproject/requirements), not pnpm."
+}

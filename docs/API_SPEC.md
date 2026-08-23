@@ -1,0 +1,161 @@
+# OmniCiv — API Specification
+
+**Version:** 0.1 (Foundation, draft contracts)
+**Last updated:** 2026-08-23
+
+Contracts between the **web client**, **API gateway/BFF**, **orchestrator**, and **compute engine**. Shapes are illustrative and will be formalized as OpenAPI + shared TypeScript/Pydantic types in `packages/shared-types` and `services/compute`.
+
+Conventions: JSON over HTTPS; `snake_case` fields; ISO-8601 timestamps; auth via Supabase JWT (`Authorization: Bearer`); errors as `{ error: { code, message, details } }`.
+
+---
+
+## 1. Surfaces
+
+| Surface | Base | Consumer |
+|---------|------|----------|
+| Gateway/BFF | `/api/*` (Next.js) | Web client |
+| Orchestrator | internal `orchestrator:8080` | Gateway |
+| Compute engine | internal `compute:8000` | Orchestrator, Gateway |
+
+The web client talks **only** to the gateway.
+
+## 2. Gateway (public) endpoints
+
+### Projects & analyses
+```
+GET    /api/projects
+POST   /api/projects                      { name, description, domain_tags }
+GET    /api/projects/:id
+POST   /api/projects/:id/datasets         (multipart CSV/XLSX)  -> validation preview
+GET    /api/analyses/:id
+POST   /api/analyses                       { project_id, domain, method_key, standard_id, input_payload }
+GET    /api/analyses/:id/results
+GET    /api/analyses/:id/provenance
+GET    /api/analyses/:id/steps            -> Worked Calculation trace (viewable derivation per result)
+```
+
+### Knowledge / RAG
+```
+GET    /api/knowledge/search?q=...&standard=BS+1377-8&domain=geotech
+GET    /api/standards?family=eurocode
+GET    /api/formulas/:id
+```
+
+### Reports
+```
+POST   /api/reports                        { project_id, title, template_key }
+GET    /api/reports/:id
+PATCH  /api/reports/:id                     { status }          (draft|in_review|approved|sealed)
+POST   /api/reports/:id/render              -> { pdf_url, docx_url }
+```
+
+### Learn
+```
+GET    /api/learn/paths
+GET    /api/learn/lessons/:id
+POST   /api/learn/lessons/:id/run           { block_id, inputs }  -> live compute result
+POST   /api/learn/progress                  { lesson_id, status, score }
+```
+
+## 3. Orchestrator endpoint
+
+```
+POST /orchestrate
+Request:
+{
+  "goal": "Generate triaxial shear report",
+  "context": { "project_id": "…", "dataset_id": "…", "standard_hint": "BS 1377-8" }
+}
+Response (streamed):
+{
+  "plan": ["classify","retrieve_formula","validate_inputs","compute","verify","draft"],
+  "selected": { "domain":"geotech", "method_key":"geotech.triaxial", "standard_id":"…" },
+  "citations": [{ "standard":"BS 1377-8","clause":"4.2","formula_id":"…" }],
+  "compute_calls": ["…analysis_id…"],
+  "narrative": "…generated text, no invented numbers…"
+}
+```
+The orchestrator **never** returns computed engineering numbers of its own — only values echoed from compute results, each tagged with provenance.
+
+## 4. Compute engine endpoints (the deterministic core)
+
+### Discovery
+```
+GET /modules
+-> [ { "key":"geotech.triaxial", "version":"1.3.0", "domain":"geotechnical",
+       "input_schema": { …json schema… }, "output_keys":["phi_prime","c_prime","envelope"] }, … ]
+```
+
+### Run a computation
+```
+POST /compute/geotech.triaxial
+Request:
+{
+  "inputs": {
+    "tests": [
+      { "sigma3": {"value": 100, "unit": "kPa"}, "sigma1_failure": {"value": 320, "unit": "kPa"} },
+      { "sigma3": {"value": 200, "unit": "kPa"}, "sigma1_failure": {"value": 560, "unit": "kPa"} }
+    ]
+  },
+  "standard_citation": "BS 1377-8, cl. 4.2"
+}
+Response:
+{
+  "status": "ok",
+  "results": [
+    { "key":"phi_prime", "value":24.32, "unit":"deg", "classification":"result" },
+    { "key":"c_prime",   "value":25.82, "unit":"kPa", "classification":"result" }
+  ],
+  "assumptions": ["drained conditions", "saturated specimen"],
+  "steps": [
+    { "label":"Stress point (test 1)", "expression":"s = (\\sigma_1 + \\sigma_3)/2,\\; t = (\\sigma_1 - \\sigma_3)/2",
+      "substituted":"s = (320 + 100)/2 = 210\\,kPa;\\; t = (320 - 100)/2 = 110\\,kPa", "value":110, "unit":"kPa" },
+    { "label":"Failure envelope fit", "expression":"t = a + s\\,\\tan(\\alpha)",
+      "substituted":"least-squares fit \\rightarrow \\tan(\\alpha) = 0.4118,\\; a = 23.5294\\,kPa",
+      "value":null, "unit":null, "formula_id":"mohr_coulomb_shear", "citation":"BS 1377-8, cl. 4.2" },
+    { "label":"Effective friction angle", "expression":"\\varphi' = \\arcsin(\\tan\\alpha)",
+      "substituted":"\\varphi' = \\arcsin(0.4118)", "value":24.32, "unit":"deg",
+      "formula_id":"mohr_coulomb_shear", "citation":"BS 1377-8, cl. 4.2" },
+    { "label":"Effective cohesion", "expression":"c' = a / \\cos(\\varphi')",
+      "substituted":"c' = 23.5294 / \\cos(24.32°)", "value":25.82, "unit":"kPa",
+      "formula_id":"mohr_coulomb_shear", "citation":"BS 1377-8, cl. 4.2" }
+  ],
+  "plots": [ { "kind":"mohr_envelope", "format":"svg", "storage_path":"…", "spec": { "…data used to draw…": true } } ],
+  "checks": [ { "name":"sigma1_ge_sigma3", "passed":true, "detail":"σ1 ≥ σ3 for all tests" } ],
+  "provenance": {
+    "input_hash":"sha256:…", "module_key":"geotech.triaxial", "module_version":"0.1.0",
+    "formula_id":"mohr_coulomb_shear", "standard_citation":"BS 1377-8, cl. 4.2", "engine_version":"0.1.0"
+  }
+}
+```
+
+### Validation-only (dry run)
+```
+POST /validate/geotech.triaxial   { inputs }
+-> { "valid": false, "errors": [ { "path":"tests[1].sigma1_failure", "message":"σ1 must be ≥ σ3" } ] }
+```
+
+## 5. Error model & failure semantics
+
+- **Validation failure** → HTTP 422, `error.code = "validation_error"`, per-field `details` (from Pydantic).
+- **Physical anomaly** → HTTP 200 with `status:"anomaly"` + flagged results, *or* 422 if inputs are impossible — never silently corrected.
+- **Sandbox overrun/timeout** → HTTP 503, `error.code = "compute_timeout"`.
+- The gateway maps internal errors to safe, specific client messages (surfaced in the UI's ValidationList).
+
+## 6. Contracts & types
+
+- Compute I/O schemas are Pydantic (source of truth) → exported to JSON Schema → generated into TS types in `packages/shared-types`.
+- Every quantity is a `{ value, unit }` pair (unit-safe end to end).
+- Versioned: `module_version` and `engine_version` travel with every result for reproducibility.
+
+## 7. Webhooks (ingestion, via n8n)
+
+```
+POST /api/webhooks/ingest        (n8n → gateway)
+{ "source":"instrument-x", "schema_key":"geotech.triaxial.raw", "rows":[…] }
+-> creates dataset, runs validation, optionally auto-queues an analysis
+```
+
+---
+
+*See also: [ARCHITECTURE.md](ARCHITECTURE.md) · [DATA_MODEL.md](DATA_MODEL.md) · [COMPUTE_MODULES.md](COMPUTE_MODULES.md)*

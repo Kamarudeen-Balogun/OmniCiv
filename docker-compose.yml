@@ -1,0 +1,54 @@
+# ── OmniCiv local dev stack ──────────────────────────────────────
+# One command to bring up the whole platform locally:  docker compose up
+# (Supabase can also be run via the Supabase CLI instead of these containers.)
+
+services:
+  web:
+    build: ./apps/web
+    working_dir: /app
+    command: pnpm dev
+    ports: ["3000:3000"]
+    env_file: [.env]
+    depends_on: [orchestrator, compute]
+    volumes:
+      - ./apps/web:/app
+      - /app/node_modules
+
+  orchestrator:
+    build: ./services/orchestrator
+    ports: ["8080:8080"]
+    env_file: [.env]
+    depends_on: [compute, db]
+
+  compute:
+    build: ./services/compute
+    ports: ["8000:8000"]
+    env_file: [.env]
+    # Hardened at runtime: no network egress, read-only FS, resource limits.
+    # (Prod uses a stronger sandbox — gVisor/Firecracker; see docs/ARCHITECTURE.md §6.)
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 512m
+    pids_limit: 128
+
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    ports: ["54322:5432"]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./supabase/migrations:/docker-entrypoint-initdb.d
+
+  n8n:
+    image: n8nio/n8n:latest
+    ports: ["5678:5678"]
+    env_file: [.env]
+    volumes:
+      - n8n-data:/home/node/.n8n
+
+volumes:
+  db-data:
+  n8n-data:

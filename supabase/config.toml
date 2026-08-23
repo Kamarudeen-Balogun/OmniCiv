@@ -1,0 +1,16 @@
+# Supabase local config (subset). Run with the Supabase CLI: `supabase start`.
+project_id = "omniciv"
+
+[db]
+port = 54322
+major_version = 16
+
+[api]
+port = 54321
+schemas = ["public", "storage"]
+
+[studio]
+port = 54323
+
+# pgvector is enabled in the initial migration (0001_init.sql).
+# Auth, Storage, and Realtime use Supabase defaults for local dev.

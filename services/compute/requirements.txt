@@ -1,0 +1,11 @@
+# OmniCiv compute engine — runtime deps (see pyproject.toml for the source of truth)
+fastapi>=0.111
+uvicorn[standard]>=0.30
+pydantic>=2.7
+numpy>=1.26
+scipy>=1.13
+pandas>=2.2
+sympy>=1.12
+pint>=0.24
+matplotlib>=3.9
+# wntr>=1.1   # enable for hydro.epanet_network

@@ -1,0 +1,62 @@
+# ── OmniCiv .gitignore ───────────────────────────────────────────
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+.vercel/
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+!**/.env*.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Compute artifacts (generated plots, scratch)
+services/compute/scratch/
+**/generated/
+*.png
+!docs/**/*.png
+*.svg
+!docs/**/*.svg
+!apps/web/public/**/*.svg
+
+# Supabase / DB
+supabase/.branches/
+supabase/.temp/
+*.dump
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.shared.json
+
+# AI agent tooling (vendored skills + local assistant config)
+# Skills are re-installable via `npx skills add ...`; symlinks don't travel cross-OS.
+# NOTE: .mcp.json lives at repo root (not under .claude/), so it stays tracked & shared.
+.agents/
+.claude/
+
+# Logs & coverage
+*.log
+logs/
+coverage/
+.nyc_output/
