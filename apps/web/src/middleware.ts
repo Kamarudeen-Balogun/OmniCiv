@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/middleware";
+import { AUTH_DISABLED } from "@/lib/flags";
 
 /**
  * Root middleware — runs on every matched request. It (1) refreshes the
@@ -9,6 +10,9 @@ import { updateSession } from "@/lib/supabase/middleware";
  * Dev fallback: if Supabase isn't configured (no env), the app stays open so
  * a fresh clone runs without credentials — we never lock the user out of a
  * misconfigured install.
+ *
+ * Demo mode: when NEXT_PUBLIC_AUTH_DISABLED=true the gate is bypassed entirely
+ * (see @/lib/flags) so the full app can be reviewed before auth is wired up.
  */
 
 // Routes reachable without a session.
@@ -30,10 +34,22 @@ function carryCookies(source: NextResponse, target: NextResponse): NextResponse 
 export async function middleware(request: NextRequest) {
   const { response, user, configured } = await updateSession(request);
 
+  const { pathname } = request.nextUrl;
+
+  // Demo mode → app fully open. Only redirect /login to the dashboard so a
+  // stale bookmark still lands somewhere useful; everything else passes.
+  if (AUTH_DISABLED) {
+    if (pathname === "/login") {
+      const redirect = request.nextUrl.clone();
+      redirect.pathname = "/dashboard";
+      redirect.search = "";
+      return carryCookies(response, NextResponse.redirect(redirect));
+    }
+    return response;
+  }
+
   // Not configured → open app (dev). Still return the (no-op) response.
   if (!configured) return response;
-
-  const { pathname } = request.nextUrl;
 
   // Unauthenticated visitor hitting a protected route → send to /login?next=…
   if (!user && !isPublic(pathname)) {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { UserView } from "@/lib/auth";
+import { AUTH_DISABLED } from "@/lib/flags";
 
 /**
  * Header account control: avatar button that opens a dropdown with the user's
@@ -73,10 +74,17 @@ export function UserMenu({ user }: { user: UserView | null }) {
           </div>
 
           <form action="/auth/signout" method="post" className="border-t border-border pt-1">
-            <button type="submit" className="menu-item text-danger">
-              <Icon name="logout" size={16} />
-              Sign out
-            </button>
+            {AUTH_DISABLED ? (
+              <p className="flex items-center gap-2 px-3 py-2 text-xs text-muted">
+                <Icon name="shield" size={15} className="shrink-0 text-info" />
+                Demo mode — auth disabled
+              </p>
+            ) : (
+              <button type="submit" className="menu-item text-danger">
+                <Icon name="logout" size={16} />
+                Sign out
+              </button>
+            )}
           </form>
         </div>
       ) : null}

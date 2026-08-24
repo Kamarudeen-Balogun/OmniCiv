@@ -8,6 +8,7 @@ import { useCommandPalette } from "@/lib/stores/command";
 import { PROJECTS } from "@/lib/data/projects";
 import { MATERIALS } from "@/lib/data/materials";
 import { COURSES } from "@/lib/data/learn";
+import { AUTH_DISABLED } from "@/lib/flags";
 
 type Command = {
   id: string;
@@ -88,7 +89,9 @@ export function CommandPalette() {
       { id: "act-new-analysis", group: "Actions", label: "New analysis", sublabel: "Run a verified computation", icon: "plus", keywords: "compute run triaxial", run: go("/analyses/new") },
       { id: "act-new-project", group: "Actions", label: "New project", icon: "folder", keywords: "create", run: go("/projects") },
       { id: "act-theme", group: "Actions", label: "Toggle theme", sublabel: "Light / dark", icon: "moon", keywords: "dark light mode", run: () => { flipTheme(); setOpen(false); } },
-      { id: "act-signout", group: "Actions", label: "Sign out", icon: "logout", keywords: "logout leave", run: () => { setOpen(false); signOut(); } },
+      ...(AUTH_DISABLED
+        ? []
+        : [{ id: "act-signout", group: "Actions", label: "Sign out", icon: "logout" as IconName, keywords: "logout leave", run: () => { setOpen(false); signOut(); } }]),
     ];
     const projects: Command[] = PROJECTS.map((p) => ({
       id: `proj-${p.id}`,
