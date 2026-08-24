@@ -1,4 +1,4 @@
-import type { PlotSpec } from "@/lib/compute/types";
+import type { MohrPlot } from "@/lib/compute/types";
 
 /**
  * MohrCircle — the canonical geotechnical diagram: each triaxial test drawn as
@@ -24,7 +24,7 @@ export function MohrCircle({
   cohesion = 25.82,
   unit = "kPa",
   className,
-}: Partial<Omit<PlotSpec, "kind">> & { className?: string }) {
+}: Partial<Omit<MohrPlot, "kind">> & { className?: string }) {
   if (!circles.length) return null;
 
   const derived = circles.map((c) => ({

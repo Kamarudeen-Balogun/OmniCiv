@@ -5,6 +5,6 @@ with the engine registry. See docs/COMPUTE_MODULES.md §4.
 """
 
 from . import geotechnical  # noqa: F401
-# from . import structural   # noqa: F401  (add as modules land)
+from . import structural  # noqa: F401
 # from . import materials    # noqa: F401
 # from . import hydraulics    # noqa: F401

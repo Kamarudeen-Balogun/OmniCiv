@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 import { WorkedCalculation } from "./WorkedCalculation";
 import { ParametersTable } from "./ParametersTable";
 import { MohrCircle } from "./MohrCircle";
+import { BeamDiagram } from "./BeamDiagram";
 import { CopyButton } from "./CopyButton";
 
 /**
@@ -92,6 +93,38 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
       {ex.parameters && ex.parameters.length > 0 ? (
         <div className="border-b border-border px-4 py-4 sm:px-5">
           <ParametersTable parameters={ex.parameters} />
+        </div>
+      ) : null}
+
+      {/* Beam SFD/BMD is a wide, full-width diagram (three stacked panels). */}
+      {ex.plot && ex.plot.kind === "beam_diagram" ? (
+        <div className="border-b border-border px-4 py-4 sm:px-5">
+          <p className="mb-2 text-xs font-medium text-faint">
+            Loading, shear-force &amp; bending-moment diagrams
+          </p>
+          <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+            <div className="min-w-[520px]">
+              <BeamDiagram
+                length={ex.plot.length}
+                lengthUnit={ex.plot.lengthUnit}
+                forceUnit={ex.plot.forceUnit}
+                momentUnit={ex.plot.momentUnit}
+                supports={ex.plot.supports}
+                pointLoads={ex.plot.pointLoads}
+                udl={ex.plot.udl}
+                reactions={ex.plot.reactions}
+                shear={ex.plot.shear}
+                moment={ex.plot.moment}
+                maxMoment={ex.plot.maxMoment}
+              />
+            </div>
+          </div>
+          <p className="mt-1.5 text-[0.7rem] leading-relaxed text-faint">
+            Reactions from static equilibrium; V(x) and M(x) sampled along the span. The bending
+            moment follows the civil convention — sagging is positive, drawn on the tension side.
+            The marked peak is the exact maximum (at a load point or a zero-shear point), not read
+            off the curve.
+          </p>
         </div>
       ) : null}
 

@@ -47,16 +47,34 @@ export type Parameter = {
 };
 
 /**
- * Plot data emitted by the engine for a result. A discriminated union so the UI
- * can render the right diagram; grows as modules add more (BMD/SFD, sections…).
+ * Plot data emitted by the engine for a result. A discriminated union (on
+ * `kind`) so the UI can render the right diagram; grows as modules add more.
  */
-export type PlotSpec = {
+export type MohrPlot = {
   kind: "mohr_circles";
   unit: string; // stress unit, e.g. "kPa"
   circles: { sigma3: number; sigma1: number; label?: string }[];
   phi: number; // effective friction angle φ′, degrees
   cohesion: number; // effective cohesion c′, in `unit`
 };
+
+/** Shear-force & bending-moment diagram for a 1-D beam. */
+export type BeamPlot = {
+  kind: "beam_diagram";
+  length: number; // span L
+  lengthUnit: string; // "m"
+  forceUnit: string; // "kN"
+  momentUnit: string; // "kN·m"
+  supports: { position: number; kind: "pin" | "roller" }[];
+  pointLoads: { position: number; magnitude: number }[];
+  udl?: { w: number; from: number; to: number } | null;
+  reactions: { position: number; value: number; label: string }[];
+  shear: { x: number; v: number }[]; // sampled V(x); duplicate x = a jump
+  moment: { x: number; m: number }[]; // sampled M(x)
+  maxMoment: { x: number; m: number };
+};
+
+export type PlotSpec = MohrPlot | BeamPlot;
 
 export type Provenance = {
   moduleKey: string;

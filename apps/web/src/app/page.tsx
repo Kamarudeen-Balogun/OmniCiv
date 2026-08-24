@@ -4,6 +4,7 @@ import { Chip } from "@/components/ui/Chip";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 
 const PILLARS: { icon: IconName; title: string; body: string; accent: string }[] = [
   {
@@ -28,7 +29,7 @@ const PILLARS: { icon: IconName; title: string; body: string; accent: string }[]
 
 const DOMAINS: { name: string; modules: string; ready: boolean }[] = [
   { name: "Geotechnical", modules: "Triaxial · bearing capacity · settlement", ready: true },
-  { name: "Structural", modules: "Beam design · load combinations", ready: false },
+  { name: "Structural", modules: "Beam statics · SFD/BMD · reactions", ready: true },
   { name: "Hydraulics", modules: "Open channel · pipe networks", ready: false },
   { name: "Transportation", modules: "Sight distance · pavement", ready: false },
   { name: "Environmental", modules: "Mass balance · dispersion", ready: false },
@@ -119,6 +120,26 @@ export default function HomePage() {
               <p className="mt-1.5 text-sm text-muted">{p.body}</p>
             </div>
           ))}
+        </div>
+      </section>
+
+      {/* Second-discipline showcase — structural */}
+      <section className="border-t border-border">
+        <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+          <div className="mb-8 text-center">
+            <p className="text-xs font-semibold uppercase tracking-wider text-faint">Not just geotech</p>
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight">
+              The same verifiable engine, across disciplines
+            </h2>
+            <p className="mx-auto mt-2 max-w-2xl text-sm text-muted">
+              A structural example: reactions, the shear-force diagram and the bending-moment
+              diagram for a simply-supported beam — every value from deterministic Python, with the
+              full worked derivation and proper diagrams drawn to scale.
+            </p>
+          </div>
+          <div className="mx-auto max-w-4xl fade-in">
+            <VerifiablePanel example={BEAM_EXAMPLE} />
+          </div>
         </div>
       </section>
 
