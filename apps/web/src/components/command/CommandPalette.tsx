@@ -8,6 +8,7 @@ import { useCommandPalette } from "@/lib/stores/command";
 import { PROJECTS } from "@/lib/data/projects";
 import { MATERIALS } from "@/lib/data/materials";
 import { COURSES } from "@/lib/data/learn";
+import { METHODS, getDomain } from "@/lib/data/methods";
 import { AUTH_DISABLED } from "@/lib/flags";
 
 type Command = {
@@ -78,6 +79,7 @@ export function CommandPalette() {
   const commands = useMemo<Command[]>(() => {
     const nav: Command[] = [
       { id: "nav-home", group: "Go to", label: "Home", icon: "home", run: go("/dashboard") },
+      { id: "nav-methods", group: "Go to", label: "Methods & tests", icon: "beaker", run: go("/methods") },
       { id: "nav-projects", group: "Go to", label: "Projects", icon: "projects", run: go("/projects") },
       { id: "nav-materials", group: "Go to", label: "Materials", icon: "layers", run: go("/materials") },
       { id: "nav-knowledge", group: "Go to", label: "Knowledge base", icon: "knowledge", run: go("/knowledge") },
@@ -120,7 +122,23 @@ export function CommandPalette() {
       keywords: `learn course lesson test ${c.domain} ${c.summary}`,
       run: go(`/learn/${c.id}` as Route),
     }));
-    return [...nav, ...actions, ...projects, ...materials, ...courses];
+    // The full methods catalog is searchable here so any test is one keystroke
+    // away. Live methods jump straight into their run; planned ones open the
+    // catalog (honestly labelled) rather than pretending to compute.
+    const methods: Command[] = METHODS.map((m) => {
+      const live = m.status === "live";
+      const domainName = getDomain(m.domain)?.name ?? m.domain;
+      return {
+        id: `method-${m.id}`,
+        group: "Methods",
+        label: m.name,
+        sublabel: `${domainName} · ${live ? "Live — run now" : "Planned"}`,
+        icon: getDomain(m.domain)?.icon ?? "beaker",
+        keywords: `${m.abbrev ?? ""} ${m.category} ${m.standards.join(" ")} ${m.outputs.join(" ")} ${m.summary} test method`,
+        run: live && m.href ? go(m.href as Route) : go("/methods"),
+      };
+    });
+    return [...nav, ...actions, ...projects, ...materials, ...courses, ...methods];
   }, [router]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const results = useMemo(() => {
@@ -134,7 +152,7 @@ export function CommandPalette() {
 
   // Group in display order while preserving relevance sort within.
   const grouped = useMemo(() => {
-    const order = ["Projects", "Materials", "Learn", "Go to", "Actions"];
+    const order = ["Methods", "Projects", "Materials", "Learn", "Go to", "Actions"];
     const byGroup = new Map<string, Command[]>();
     for (const c of results) {
       if (!byGroup.has(c.group)) byGroup.set(c.group, []);
@@ -226,7 +244,7 @@ export function CommandPalette() {
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search projects, materials, actions…"
+            placeholder="Search methods, projects, materials…"
             className="h-14 flex-1 bg-transparent text-[0.95rem] outline-none placeholder:text-faint"
             aria-label="Command palette search"
           />

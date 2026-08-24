@@ -58,6 +58,7 @@ Thumbs.db
 
 # Logs & coverage
 *.log
+*.log.err
 logs/
 coverage/
 .nyc_output/

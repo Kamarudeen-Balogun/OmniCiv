@@ -18,6 +18,7 @@ const GROUPS: Group[] = [
     label: "Workspace",
     items: [
       { href: "/dashboard", label: "Home", icon: "home" },
+      { href: "/methods", label: "Methods & tests", icon: "beaker" },
       { href: "/projects", label: "Projects", icon: "projects" },
       { href: "/materials", label: "Materials", icon: "layers" },
     ],
