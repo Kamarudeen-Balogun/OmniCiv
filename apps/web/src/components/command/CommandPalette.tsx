@@ -7,6 +7,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { useCommandPalette } from "@/lib/stores/command";
 import { PROJECTS } from "@/lib/data/projects";
 import { MATERIALS } from "@/lib/data/materials";
+import { COURSES } from "@/lib/data/learn";
 
 type Command = {
   id: string;
@@ -107,7 +108,16 @@ export function CommandPalette() {
       keywords: `${m.key} ${m.category} ${m.summary}`,
       run: go("/materials"),
     }));
-    return [...nav, ...actions, ...projects, ...materials];
+    const courses: Command[] = COURSES.filter((c) => c.status === "available").map((c) => ({
+      id: `course-${c.id}`,
+      group: "Learn",
+      label: c.title,
+      sublabel: `${c.domain} · ${c.level} · course`,
+      icon: "learn",
+      keywords: `learn course lesson test ${c.domain} ${c.summary}`,
+      run: go(`/learn/${c.id}` as Route),
+    }));
+    return [...nav, ...actions, ...projects, ...materials, ...courses];
   }, [router]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const results = useMemo(() => {
@@ -121,7 +131,7 @@ export function CommandPalette() {
 
   // Group in display order while preserving relevance sort within.
   const grouped = useMemo(() => {
-    const order = ["Projects", "Materials", "Go to", "Actions"];
+    const order = ["Projects", "Materials", "Learn", "Go to", "Actions"];
     const byGroup = new Map<string, Command[]>();
     for (const c of results) {
       if (!byGroup.has(c.group)) byGroup.set(c.group, []);

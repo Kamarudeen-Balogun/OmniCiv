@@ -40,7 +40,13 @@ export type IconName =
   | "cube"
   | "upload"
   | "clock"
-  | "sparkle";
+  | "sparkle"
+  | "x"
+  | "refresh"
+  | "award"
+  | "target"
+  | "lock"
+  | "play";
 
 const PATHS: Record<IconName, JSX.Element> = {
   home: <path d="M4 11.5 12 4l8 7.5M6 10v9h5v-5h2v5h5v-9" />,
@@ -160,6 +166,35 @@ const PATHS: Record<IconName, JSX.Element> = {
   sparkle: (
     <path d="M12 3l1.7 5.1L19 10l-5.3 1.9L12 17l-1.7-5.1L5 10l5.3-1.9zM18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
   ),
+  x: <path d="M6 6l12 12M18 6 6 18" />,
+  refresh: (
+    <>
+      <path d="M4 12a8 8 0 0 1 13.7-5.6L20 8" />
+      <path d="M20 3.5V8h-4.5" />
+      <path d="M20 12a8 8 0 0 1-13.7 5.6L4 16" />
+      <path d="M4 20.5V16h4.5" />
+    </>
+  ),
+  award: (
+    <>
+      <circle cx="12" cy="9" r="5.5" />
+      <path d="M8.5 13.5 7 22l5-2.6L17 22l-1.5-8.5" />
+    </>
+  ),
+  target: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="12" cy="12" r="0.6" fill="currentColor" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="9" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  play: <path d="M8 5.5v13l10-6.5z" />,
 };
 
 export function Icon({

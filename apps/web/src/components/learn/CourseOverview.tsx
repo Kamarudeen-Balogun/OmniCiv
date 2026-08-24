@@ -1,0 +1,158 @@
+"use client";
+
+import Link from "next/link";
+import type { Route } from "next";
+import type { CourseMeta } from "@/lib/data/learn";
+import { LEVEL_VARIANT } from "@/lib/data/learn";
+import { Icon } from "@/components/ui/Icon";
+import { Chip } from "@/components/ui/Chip";
+import { ProgressRing } from "./ProgressRing";
+import { useCourseProgress, useHydrated } from "@/lib/stores/learn-progress";
+
+/**
+ * CourseOverview — a course's landing page: outcomes, the lesson sequence with
+ * completion state, and the gateway to the end-of-course test. Reads live
+ * per-browser progress. The test is where points are earned and pass/fail is
+ * decided; failing sends the learner back to retake the course.
+ */
+export function CourseOverview({ course }: { course: CourseMeta }) {
+  const hydrated = useHydrated();
+  const progress = useCourseProgress(course.id);
+
+  const doneSet = new Set(hydrated ? progress.completedLessons : []);
+  const doneCount = doneSet.size;
+  const pct = Math.round((doneCount / Math.max(1, course.lessonCount)) * 100);
+  const allDone = doneCount >= course.lessonCount;
+  const passed = hydrated && progress.passed;
+
+  // Next lesson to resume = first not-yet-completed, else the first.
+  const nextLesson = course.lessons.find((l) => !doneSet.has(l.id)) ?? course.lessons[0];
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      {/* Main column: lessons */}
+      <div className="space-y-4 lg:col-span-2">
+        <div className="card p-5">
+          <h2 className="text-sm font-semibold text-muted">What you'll be able to do</h2>
+          <ul className="mt-3 space-y-2">
+            {course.outcomes.map((o) => (
+              <li key={o} className="flex items-start gap-2.5 text-sm">
+                <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
+                  <Icon name="check" size={11} />
+                </span>
+                <span>{o}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <h2 className="mb-2 text-sm font-semibold text-muted">Lessons</h2>
+          <ol className="space-y-2">
+            {course.lessons.map((l, i) => {
+              const isDone = doneSet.has(l.id);
+              return (
+                <li key={l.id}>
+                  <Link
+                    href={`/learn/${course.id}/lessons/${l.id}` as Route}
+                    className="card card-hover flex items-center gap-3 p-4"
+                  >
+                    <span
+                      className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-semibold ${
+                        isDone ? "bg-accent-soft text-accent" : "bg-surface-2 text-muted"
+                      }`}
+                    >
+                      {isDone ? <Icon name="check" size={16} /> : i + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{l.title}</p>
+                      <p className="truncate text-xs text-muted">{l.summary}</p>
+                    </div>
+                    <span className="mono hidden shrink-0 items-center gap-1 text-xs text-faint sm:inline-flex">
+                      <Icon name="clock" size={13} /> {l.minutes} min
+                    </span>
+                    <Icon name="chevron-right" size={17} className="shrink-0 text-faint" />
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+
+        {/* Test gateway */}
+        <div className="card overflow-hidden">
+          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-surface-2 text-primary">
+                <Icon name="target" size={21} />
+              </span>
+              <div>
+                <h3 className="font-semibold">End-of-course test</h3>
+                <p className="mt-0.5 text-sm text-muted">
+                  {course.quizCount} questions · {course.totalPoints} points · pass mark {course.passPct}%.
+                </p>
+                {hydrated && !allDone ? (
+                  <p className="mt-1 text-xs text-warning">
+                    Tip: finish all {course.lessonCount} lessons first — the test covers every one.
+                  </p>
+                ) : null}
+              </div>
+            </div>
+            <Link href={`/learn/${course.id}/test` as Route} className="btn btn-primary h-11 shrink-0 px-5">
+              {passed ? "Retake test" : "Take the test"}
+              <Icon name="arrow-right" size={17} />
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Side column: status */}
+      <div className="space-y-4">
+        <div className="card flex items-center gap-4 p-5">
+          <ProgressRing pct={pct} size={64} stroke={6} tone={passed ? "accent" : "primary"} />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">
+              {passed ? "Course passed" : allDone ? "Ready for the test" : "In progress"}
+            </p>
+            <p className="text-xs text-muted">
+              {hydrated ? `${doneCount} of ${course.lessonCount} lessons done` : `${course.lessonCount} lessons`}
+            </p>
+            <Chip variant={LEVEL_VARIANT[course.level]}>{course.level}</Chip>
+          </div>
+        </div>
+
+        <div className="card p-5">
+          <h3 className="text-sm font-semibold">Your best result</h3>
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <div className="rounded-lg bg-surface-2/60 p-3">
+              <p className="mono text-2xl font-semibold tracking-tight">
+                {hydrated && progress.bestScorePct != null ? `${progress.bestScorePct}%` : "—"}
+              </p>
+              <p className="text-xs text-muted">Best score</p>
+            </div>
+            <div className="rounded-lg bg-surface-2/60 p-3">
+              <p className="mono text-2xl font-semibold tracking-tight text-accent">
+                {hydrated ? progress.bestPoints : 0}
+              </p>
+              <p className="text-xs text-muted">Points earned</p>
+            </div>
+          </div>
+          {hydrated && progress.attempts > 0 ? (
+            <p className="mt-3 text-xs text-faint">
+              {progress.attempts} {progress.attempts === 1 ? "attempt" : "attempts"} ·{" "}
+              {passed ? "passed ✓" : "not passed yet"}
+            </p>
+          ) : (
+            <p className="mt-3 text-xs text-faint">No attempts yet.</p>
+          )}
+        </div>
+
+        <div className="card p-4">
+          <Link href={`/learn/${course.id}/lessons/${nextLesson.id}` as Route} className="btn btn-soft h-10 w-full justify-start">
+            <Icon name="play" size={16} /> {doneCount > 0 && !allDone ? "Resume lessons" : "Start lesson 1"}
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
