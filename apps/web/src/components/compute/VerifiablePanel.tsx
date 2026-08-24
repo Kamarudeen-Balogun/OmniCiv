@@ -2,7 +2,8 @@ import type { WorkedExample } from "@/lib/compute/types";
 import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
 import { WorkedCalculation } from "./WorkedCalculation";
-import { MohrEnvelope } from "./MohrEnvelope";
+import { ParametersTable } from "./ParametersTable";
+import { MohrCircle } from "./MohrCircle";
 import { CopyButton } from "./CopyButton";
 
 /**
@@ -14,6 +15,12 @@ import { CopyButton } from "./CopyButton";
  */
 function fullTranscript(ex: WorkedExample): string {
   const results = ex.results.map((r) => `${r.symbol} = ${r.value} ${r.unit}  (${r.label})`).join("\n");
+  const params = (ex.parameters ?? [])
+    .map((p) => {
+      const v = p.value != null && p.value !== "" ? ` = ${p.value}${p.unit ? ` ${p.unit}` : ""}` : "";
+      return `${p.name}${v}  [${p.role}]`;
+    })
+    .join("\n");
   const steps = ex.steps
     .map((s, i) => {
       const l = [`${i + 1}. ${s.label}`, `     ${s.expression}`];
@@ -29,6 +36,7 @@ function fullTranscript(ex: WorkedExample): string {
     "",
     "RESULTS",
     results,
+    ...(params ? ["", "PARAMETERS", params] : []),
     "",
     "ASSUMPTIONS",
     ex.assumptions.map((a) => `• ${a}`).join("\n"),
@@ -80,6 +88,13 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
         ))}
       </div>
 
+      {/* Parameters — declare the nomenclature before the derivation */}
+      {ex.parameters && ex.parameters.length > 0 ? (
+        <div className="border-b border-border px-4 py-4 sm:px-5">
+          <ParametersTable parameters={ex.parameters} />
+        </div>
+      ) : null}
+
       {/* Derivation + plot */}
       <div className="grid lg:grid-cols-5">
         <div className="p-4 sm:p-5 lg:col-span-3 lg:border-r lg:border-border">
@@ -87,12 +102,23 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
         </div>
 
         <div className="space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0">
-          <div>
-            <p className="mb-2 text-xs font-medium text-faint">Failure envelope</p>
-            <div className="rounded-md border border-border bg-surface p-2">
-              <MohrEnvelope />
+          {ex.plot && ex.plot.kind === "mohr_circles" ? (
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Mohr circles &amp; failure envelope</p>
+              <div className="rounded-md border border-border bg-surface p-2">
+                <MohrCircle
+                  circles={ex.plot.circles}
+                  phi={ex.plot.phi}
+                  cohesion={ex.plot.cohesion}
+                  unit={ex.plot.unit}
+                />
+              </div>
+              <p className="mt-1.5 text-[0.7rem] leading-relaxed text-faint">
+                Each circle is one triaxial test; the envelope τ = c′ + σ′·tan φ′ is tangent to them. Dots
+                mark the stress state on the failure plane.
+              </p>
             </div>
-          </div>
+          ) : null}
 
           <div>
             <p className="mb-2 text-xs font-medium text-faint">Engine self-checks</p>

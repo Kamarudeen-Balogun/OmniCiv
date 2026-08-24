@@ -1,5 +1,6 @@
 import type { CalcStep } from "@/lib/compute/types";
 import { CopyButton } from "./CopyButton";
+import { Math } from "./Math";
 
 /**
  * WorkedCalculation — the viewable, cross-checkable derivation for a result.
@@ -70,13 +71,14 @@ export function WorkedCalculation({
               </div>
 
               {/* Math scrolls inside its own container so the page never scrolls
-                  sideways on mobile. */}
+                  sideways on mobile. The symbolic formula is typeset with KaTeX;
+                  the substituted line keeps the engine's exact numeric string. */}
               <div className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2">
-                <div className="mono whitespace-nowrap text-[0.82rem] text-muted">
+                <Math className="block whitespace-nowrap text-[0.95rem] text-text">
                   {step.expression}
-                </div>
+                </Math>
                 {step.substituted ? (
-                  <div className="mono mt-1 whitespace-nowrap text-[0.82rem] text-text">
+                  <div className="mono mt-1.5 whitespace-nowrap text-[0.82rem] text-muted">
                     {step.substituted}
                   </div>
                 ) : null}

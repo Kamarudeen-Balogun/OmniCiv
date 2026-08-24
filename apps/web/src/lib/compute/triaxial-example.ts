@@ -23,6 +23,15 @@ export const TRIAXIAL_EXAMPLE: WorkedExample = {
     { label: "Test 2 — failure σ₁", value: "560 kPa" },
     { label: "Drainage", value: "Drained (effective stress)" },
   ],
+  parameters: [
+    { symbol: "\\sigma_3", name: "Confining (cell) pressure", value: "100, 200", unit: "kPa", role: "given" },
+    { symbol: "\\sigma_1", name: "Major principal stress at failure", value: "320, 560", unit: "kPa", role: "given" },
+    { symbol: "s", name: "Mean stress, ½(σ₁+σ₃)", value: "210, 380", unit: "kPa", role: "derived" },
+    { symbol: "t", name: "Max shear stress, ½(σ₁−σ₃)", value: "110, 180", unit: "kPa", role: "derived" },
+    { symbol: "a", name: "Kf-line intercept", value: "23.53", unit: "kPa", role: "derived" },
+    { symbol: "\\varphi'", name: "Effective friction angle", value: "24.32", unit: "°", role: "derived" },
+    { symbol: "c'", name: "Effective cohesion", value: "25.82", unit: "kPa", role: "derived" },
+  ],
   results: [
     {
       key: "phi_prime",
@@ -49,21 +58,21 @@ export const TRIAXIAL_EXAMPLE: WorkedExample = {
   steps: [
     {
       label: "Stress point (test 1)",
-      expression: "s = (\\sigma_1 + \\sigma_3)/2,\\; t = (\\sigma_1 - \\sigma_3)/2",
+      expression: "s = \\dfrac{\\sigma_1 + \\sigma_3}{2}, \\quad t = \\dfrac{\\sigma_1 - \\sigma_3}{2}",
       substituted: "s = (320 + 100)/2 = 210 kPa;  t = (320 − 100)/2 = 110 kPa",
       value: 110,
       unit: "kPa",
     },
     {
       label: "Stress point (test 2)",
-      expression: "s = (\\sigma_1 + \\sigma_3)/2,\\; t = (\\sigma_1 - \\sigma_3)/2",
+      expression: "s = \\dfrac{\\sigma_1 + \\sigma_3}{2}, \\quad t = \\dfrac{\\sigma_1 - \\sigma_3}{2}",
       substituted: "s = (560 + 200)/2 = 380 kPa;  t = (560 − 200)/2 = 180 kPa",
       value: 180,
       unit: "kPa",
     },
     {
       label: "Failure envelope fit",
-      expression: "t = a + s\\,\\tan(\\alpha)",
+      expression: "t = a + s\\,\\tan\\alpha",
       substituted:
         "least-squares fit over 2 points → slope tan(α) = 0.4118, intercept a = 23.5294 kPa",
       value: null,
@@ -82,7 +91,7 @@ export const TRIAXIAL_EXAMPLE: WorkedExample = {
     },
     {
       label: "Effective cohesion",
-      expression: "c' = a / \\cos(\\varphi')",
+      expression: "c' = \\dfrac{a}{\\cos\\varphi'}",
       substituted: "c′ = 23.5294 / cos(24.32°)",
       value: 25.82,
       unit: "kPa",
@@ -90,6 +99,16 @@ export const TRIAXIAL_EXAMPLE: WorkedExample = {
       citation: "BS 1377-8, cl. 4.2",
     },
   ],
+  plot: {
+    kind: "mohr_circles",
+    unit: "kPa",
+    circles: [
+      { sigma3: 100, sigma1: 320, label: "Test 1" },
+      { sigma3: 200, sigma1: 560, label: "Test 2" },
+    ],
+    phi: 24.32,
+    cohesion: 25.82,
+  },
   checks: [
     { name: "sigma1_ge_sigma3[0]", passed: true, detail: "σ₁ ≥ σ₃ (test 1)" },
     { name: "sigma1_ge_sigma3[1]", passed: true, detail: "σ₁ ≥ σ₃ (test 2)" },

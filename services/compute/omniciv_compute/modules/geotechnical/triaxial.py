@@ -32,6 +32,7 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
 
     # 1. Convert every stress to a common unit (unit-safe) and build s, t points.
     s_vals, t_vals = [], []
+    sigma3_list, sigma1_list = [], []
     for i, test in enumerate(model.tests):
         s3 = magnitude(quantity(test.sigma3.model_dump()), _WORK_UNIT)
         s1 = magnitude(quantity(test.sigma1_failure.model_dump()), _WORK_UNIT)
@@ -40,10 +41,12 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
         t = (s1 - s3) / 2.0
         s_vals.append(s)
         t_vals.append(t)
+        sigma3_list.append(s3)
+        sigma1_list.append(s1)
         steps.append(
             {
                 "label": f"Stress point (test {i + 1})",
-                "expression": r"s = (\sigma_1 + \sigma_3)/2,\; t = (\sigma_1 - \sigma_3)/2",
+                "expression": r"s = \dfrac{\sigma_1 + \sigma_3}{2}, \quad t = \dfrac{\sigma_1 - \sigma_3}{2}",
                 "substituted": f"s = ({s1:g} + {s3:g})/2 = {s:g} kPa; "
                 f"t = ({s1:g} − {s3:g})/2 = {t:g} kPa",
                 "value": round(t, 3),
@@ -58,7 +61,7 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
     steps.append(
         {
             "label": "Failure envelope fit",
-            "expression": r"t = a + s\,\tan(\alpha)",
+            "expression": r"t = a + s\,\tan\alpha",
             "substituted": f"least-squares fit over {len(s_vals)} points → "
             f"slope tan(α) = {slope:.4f}, intercept a = {intercept:.4f} kPa",
             "value": None,
@@ -89,7 +92,7 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
     steps.append(
         {
             "label": "Effective cohesion",
-            "expression": r"c' = a / \cos(\varphi')",
+            "expression": r"c' = \dfrac{a}{\cos\varphi'}",
             "substituted": f"c′ = {intercept:.4f} / cos({phi:.2f}°)",
             "value": round(c, 2),
             "unit": _WORK_UNIT,
@@ -103,8 +106,26 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
     return {
         "status": status,
         "results": [
-            {"key": "phi_prime", "value": round(phi, 2), "unit": "deg", "classification": "result"},
-            {"key": "c_prime", "value": round(c, 2), "unit": _WORK_UNIT, "classification": "result"},
+            {"key": "phi_prime", "symbol": "φ′", "value": round(phi, 2), "unit": "deg", "classification": "result"},
+            {"key": "c_prime", "symbol": "c′", "value": round(c, 2), "unit": _WORK_UNIT, "classification": "result"},
+        ],
+        # Nomenclature: declare every symbol used in the steps, with its meaning
+        # and value, so the Worked Calculation reads like a proper hand calc.
+        "parameters": [
+            {"symbol": r"\sigma_3", "name": "Confining (cell) pressure",
+             "value": ", ".join(f"{v:g}" for v in sigma3_list), "unit": _WORK_UNIT, "role": "given"},
+            {"symbol": r"\sigma_1", "name": "Major principal stress at failure",
+             "value": ", ".join(f"{v:g}" for v in sigma1_list), "unit": _WORK_UNIT, "role": "given"},
+            {"symbol": "s", "name": "Mean stress, ½(σ₁+σ₃)",
+             "value": ", ".join(f"{v:g}" for v in s_vals), "unit": _WORK_UNIT, "role": "derived"},
+            {"symbol": "t", "name": "Max shear stress, ½(σ₁−σ₃)",
+             "value": ", ".join(f"{v:g}" for v in t_vals), "unit": _WORK_UNIT, "role": "derived"},
+            {"symbol": "a", "name": "Kf-line intercept",
+             "value": f"{intercept:.2f}", "unit": _WORK_UNIT, "role": "derived"},
+            {"symbol": r"\varphi'", "name": "Effective friction angle",
+             "value": f"{phi:.2f}", "unit": "°", "role": "derived"},
+            {"symbol": "c'", "name": "Effective cohesion",
+             "value": f"{c:.2f}", "unit": _WORK_UNIT, "role": "derived"},
         ],
         "assumptions": [
             "drained (effective-stress) conditions" if model.drained else "undrained conditions",
@@ -114,9 +135,17 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
         "steps": steps,
         "plots": [
             {
-                "kind": "mohr_envelope",
+                "kind": "mohr_circles",
                 "format": "svg",
                 "storage_path": None,  # TODO: render with matplotlib in implementation
+                "unit": _WORK_UNIT,
+                "circles": [
+                    {"sigma3": s3, "sigma1": s1, "label": f"Test {i + 1}"}
+                    for i, (s3, s1) in enumerate(zip(sigma3_list, sigma1_list))
+                ],
+                "phi": round(phi, 2),
+                "cohesion": round(c, 2),
+                # Raw fit retained for full transparency / reproducibility.
                 "spec": {
                     "points": [{"s": s, "t": t} for s, t in zip(s_vals, t_vals)],
                     "fit": {"slope": float(slope), "intercept": float(intercept)},
