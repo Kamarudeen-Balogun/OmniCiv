@@ -127,6 +127,8 @@ export type MaterialWriteResult =
   | { ok: true; slug: string; name: string }
   | { ok: false; error: string };
 
+export type MaterialDeleteResult = { ok: true } | { ok: false; error: string };
+
 /** Keep only params the user actually filled in (a label or a value), trimmed. */
 function cleanParams(params: MaterialParam[]): MaterialParam[] {
   return (params ?? [])
@@ -222,4 +224,30 @@ export async function updateMaterial(slug: string, input: MaterialInput): Promis
     .eq("id", row.id);
   if (error) return { ok: false, error: `Could not update material: ${error.message}` };
   return { ok: true, slug, name };
+}
+
+/**
+ * Delete a workspace-owned material. Same ownership guard as updateMaterial:
+ * shared Library canon (workspace_id null) is never deletable. Materials are a
+ * reference library — analyses snapshot their inputs rather than pointing at a
+ * row — so removing a material never rewrites or breaks past analyses/reports.
+ */
+export async function deleteMaterial(slug: string): Promise<MaterialDeleteResult> {
+  const { db, workspaceId } = await getDbContext();
+
+  const { data: row, error: findErr } = await db
+    .from("materials")
+    .select("id,workspace_id")
+    .eq("slug", slug)
+    .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
+    .maybeSingle();
+  if (findErr) return { ok: false, error: `Could not delete material: ${findErr.message}` };
+  if (!row) return { ok: false, error: "Material not found." };
+  if (row.workspace_id !== workspaceId) {
+    return { ok: false, error: "This is a shared library material — it can't be deleted." };
+  }
+
+  const { error } = await db.from("materials").delete().eq("id", row.id);
+  if (error) return { ok: false, error: `Could not delete material: ${error.message}` };
+  return { ok: true };
 }

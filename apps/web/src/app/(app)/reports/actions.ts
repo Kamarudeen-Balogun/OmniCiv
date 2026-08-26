@@ -8,6 +8,7 @@ import {
   addAnalysisSection,
   renameReport,
   removeReportSection,
+  deleteReport,
   listProjectReports,
   type ReportWriteResult,
   type SectionWriteResult,
@@ -112,4 +113,15 @@ export async function listProjectReportsAction(
   projectSlug: string,
 ): Promise<{ slug: string; title: string; sections: number }[]> {
   return listProjectReports(projectSlug);
+}
+
+/** Delete a whole report. The detail page navigates back to the project's
+ *  reports list on success; revalidate every surface that counts reports. */
+export async function deleteReportAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await deleteReport(input);
+  if (res.ok) revalidateReportLists(input.projectSlug);
+  return res;
 }

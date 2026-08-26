@@ -9,6 +9,7 @@ import { ReportExport } from "@/components/compute/ReportExport";
 import { RenameReportControl } from "@/components/reports/RenameReportControl";
 import { AddSectionsControl } from "@/components/reports/AddSectionsControl";
 import { RemoveSectionButton } from "@/components/reports/RemoveSectionButton";
+import { DeleteReportButton } from "@/components/reports/DeleteReportButton";
 
 export const dynamic = "force-dynamic";
 
@@ -91,6 +92,7 @@ export default async function ReportDetailPage({
               sections={exportSections}
               buttonLabel="Download report"
             />
+            <DeleteReportButton projectSlug={report.projectSlug} reportSlug={report.reportSlug} />
           </div>
         </div>
       </header>

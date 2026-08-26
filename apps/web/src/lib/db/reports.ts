@@ -477,6 +477,29 @@ export async function renameReport(input: {
   return { ok: true };
 }
 
+/**
+ * Delete a whole report (and its sections). Scoped through resolveProject, so
+ * only a report under a project this workspace owns can be removed. Sections are
+ * deleted first so the write succeeds whether or not the FK cascades. The source
+ * analyses are untouched — a report is only a curated view over them.
+ */
+export async function deleteReport(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+
+  const { error: secErr } = await db.from("report_sections").delete().eq("report_id", report.id);
+  if (secErr) return { ok: false, error: `Could not delete report: ${secErr.message}` };
+  const { error } = await db.from("reports").delete().eq("id", report.id);
+  if (error) return { ok: false, error: `Could not delete report: ${error.message}` };
+  return { ok: true };
+}
+
 /** Remove one section from a report (scoped through the report to its project). */
 export async function removeReportSection(input: {
   projectSlug: string;

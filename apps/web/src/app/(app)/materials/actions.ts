@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import {
   createMaterial,
   updateMaterial,
+  deleteMaterial,
   type MaterialInput,
   type MaterialWriteResult,
+  type MaterialDeleteResult,
 } from "@/lib/db/materials";
 
 /**
@@ -28,6 +30,17 @@ export async function updateMaterialAction(
   input: MaterialInput,
 ): Promise<MaterialWriteResult> {
   const res = await updateMaterial(slug, input);
+  if (res.ok) {
+    revalidatePath("/materials");
+    revalidatePath(`/materials/${slug}`);
+  }
+  return res;
+}
+
+/** Delete a workspace-owned material. The detail page navigates to /materials on
+ *  success; revalidate the library list so it drops out immediately. */
+export async function deleteMaterialAction(slug: string): Promise<MaterialDeleteResult> {
+  const res = await deleteMaterial(slug);
   if (res.ok) {
     revalidatePath("/materials");
     revalidatePath(`/materials/${slug}`);

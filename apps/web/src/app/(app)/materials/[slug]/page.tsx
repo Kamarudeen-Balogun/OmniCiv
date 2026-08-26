@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { fetchMaterialDetail } from "@/lib/db/materials";
 import { MATERIAL_CATEGORY_ICON, MATERIAL_SOURCE_VARIANT } from "@/lib/data/materials";
+import { DeleteMaterialButton } from "@/components/materials/DeleteMaterialButton";
 
 // Live read of one material, assembled from a real row.
 export const dynamic = "force-dynamic";
@@ -113,6 +114,19 @@ export default async function MaterialDetailPage({ params }: { params: { slug: s
           ? "This material lives in your workspace library — edit or update it any time."
           : "This is a shared library reference. Duplicate it to make an editable copy in your workspace."}
       </p>
+
+      {owned ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-danger/30 bg-danger/[0.04] px-4 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Delete this material</p>
+            <p className="text-xs text-muted">
+              Removes it from your workspace library. Analyses that already used it keep their saved
+              inputs — a report never recomputes.
+            </p>
+          </div>
+          <DeleteMaterialButton slug={m.id} />
+        </div>
+      ) : null}
     </>
   );
 }
