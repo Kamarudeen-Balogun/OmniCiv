@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { Explorer, type FilterSpec, type SortSpec } from "@/components/ui/Explorer";
@@ -37,7 +39,10 @@ export function MaterialsExplorer({ materials }: { materials: Material[] }) {
       searchPlaceholder="Search materials, keys, standards…"
       emptyLabel="No materials match your search."
       renderItem={(m) => (
-        <div className="card card-hover flex h-full flex-col p-4">
+        <Link
+          href={`/materials/${m.id}` as Route}
+          className="card card-hover flex h-full flex-col p-4"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <span className="grid h-10 w-10 place-items-center rounded-lg bg-primary-soft text-primary">
@@ -69,9 +74,11 @@ export function MaterialsExplorer({ materials }: { materials: Material[] }) {
 
           <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs text-muted">
             <Chip variant="citation">{m.standard}</Chip>
-            <span className="text-faint">{m.updated}</span>
+            <span className="inline-flex items-center gap-1 font-medium text-primary">
+              Open <Icon name="chevron-right" size={14} />
+            </span>
           </div>
-        </div>
+        </Link>
       )}
     />
   );

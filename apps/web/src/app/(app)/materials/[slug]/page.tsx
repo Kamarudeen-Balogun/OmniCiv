@@ -1,0 +1,118 @@
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import type { Route } from "next";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Icon } from "@/components/ui/Icon";
+import { Chip } from "@/components/ui/Chip";
+import { fetchMaterialDetail } from "@/lib/db/materials";
+import { MATERIAL_CATEGORY_ICON, MATERIAL_SOURCE_VARIANT } from "@/lib/data/materials";
+
+// Live read of one material, assembled from a real row.
+export const dynamic = "force-dynamic";
+
+export default async function MaterialDetailPage({ params }: { params: { slug: string } }) {
+  const detail = await fetchMaterialDetail(params.slug);
+  if (!detail) notFound();
+
+  const { material: m, owned, standardSlug } = detail;
+
+  return (
+    <>
+      <Link
+        href="/materials"
+        className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text"
+      >
+        <Icon name="arrow-left" size={14} /> All materials
+      </Link>
+
+      <PageHeader
+        eyebrow={`${m.category} · ${m.source}`}
+        title={m.name}
+        subtitle={m.summary || undefined}
+        actions={
+          owned ? (
+            <Link href={`/materials/${m.id}/edit` as Route} className="btn btn-primary h-10">
+              <Icon name="pencil" size={16} /> Edit
+            </Link>
+          ) : (
+            <Link href={`/materials/new?from=${m.id}` as Route} className="btn btn-soft h-10">
+              <Icon name="copy" size={16} /> Duplicate to customise
+            </Link>
+          )
+        }
+      />
+
+      <section className="card fade-in p-5">
+        {/* Identity */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-lg bg-primary-soft text-primary">
+              <Icon name={MATERIAL_CATEGORY_ICON[m.category]} size={22} />
+            </span>
+            <div>
+              <p className="mono text-sm text-faint">{m.key}</p>
+              <p className="text-xs text-muted">Updated {m.updated}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip variant="neutral">{m.category}</Chip>
+            <Chip variant={MATERIAL_SOURCE_VARIANT[m.source]}>{m.source}</Chip>
+          </div>
+        </div>
+
+        {/* Parameters */}
+        <div className="mt-5">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">Characteristic parameters</h2>
+          {m.params.length > 0 ? (
+            <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {m.params.map((p) => (
+                <div key={p.label} className="rounded-lg border border-border bg-surface-2/40 px-3 py-2.5">
+                  <dt className="mono text-xs text-muted">{p.label}</dt>
+                  <dd className="mono text-lg font-semibold leading-tight">
+                    {p.value}
+                    {p.unit ? <span className="ml-1 text-xs font-normal text-faint">{p.unit}</span> : null}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-2 text-sm text-muted">No parameters recorded yet.</p>
+          )}
+        </div>
+
+        {/* Source standard — cross-linked to Knowledge when it resolves */}
+        <div className="mt-5 border-t border-border pt-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">Source standard</h2>
+          {m.standard ? (
+            standardSlug ? (
+              <Link
+                href={`/knowledge/${standardSlug}` as Route}
+                className="mt-2 inline-flex items-center gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-sm hover:border-primary"
+              >
+                <Icon name="book" size={16} className="text-primary" />
+                <span className="font-medium">{m.standard}</span>
+                <span className="text-xs text-muted">View in Knowledge</span>
+                <Icon name="chevron-right" size={15} className="text-faint" />
+              </Link>
+            ) : (
+              <div className="mt-2">
+                <Chip variant="citation" icon="book">
+                  {m.standard}
+                </Chip>
+              </div>
+            )
+          ) : (
+            <p className="mt-2 text-sm text-muted">No source standard recorded.</p>
+          )}
+        </div>
+      </section>
+
+      <p className="mt-3 flex items-center gap-2 px-1 text-xs text-muted">
+        <Icon name={owned ? "shield" : "lock"} size={13} className="shrink-0 text-accent" />
+        {owned
+          ? "This material lives in your workspace library — edit it any time, and reference it from analyses and reports."
+          : "This is a shared library reference. Duplicate it to make an editable copy in your workspace."}
+      </p>
+    </>
+  );
+}

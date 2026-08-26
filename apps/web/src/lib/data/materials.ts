@@ -9,6 +9,19 @@
 export type MaterialCategory = "Soil" | "Rock" | "Concrete" | "Steel" | "Aggregate";
 export type MaterialSource = "Library" | "Project" | "Custom";
 
+/** Every material category, in display order — drives the create/edit form. */
+export const MATERIAL_CATEGORIES: MaterialCategory[] = [
+  "Soil",
+  "Rock",
+  "Concrete",
+  "Steel",
+  "Aggregate",
+];
+
+/** Sources a user can author. "Library" is reserved for shared canon and is not
+ *  offered in the form — user materials are Project- or workspace-Custom. */
+export const AUTHORABLE_SOURCES: MaterialSource[] = ["Custom", "Project"];
+
 export type MaterialParam = { label: string; value: string; unit: string };
 
 export type Material = {

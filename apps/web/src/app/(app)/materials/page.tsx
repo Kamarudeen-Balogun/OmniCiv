@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { MaterialsExplorer } from "@/components/materials/MaterialsExplorer";
@@ -14,10 +15,10 @@ export default async function MaterialsPage() {
         title="Materials"
         subtitle="Reusable soil, rock, and structural material definitions — each parameter tied to a source standard, ready to drop into any analysis."
         actions={
-          <button type="button" className="btn btn-primary h-10">
+          <Link href="/materials/new" className="btn btn-primary h-10">
             <Icon name="plus" size={17} />
             New material
-          </button>
+          </Link>
         }
       />
       <MaterialsExplorer materials={materials} />
