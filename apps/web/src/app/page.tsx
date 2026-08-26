@@ -77,7 +77,7 @@ export default function HomePage() {
               orchestration layer coming to plan and narrate the work, never to compute it.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
-              <Link href="/dashboard" className="btn btn-primary h-11 px-5">
+              <Link href="/analyses/new" className="btn btn-primary h-11 px-5">
                 Start an analysis
                 <Icon name="arrow-right" size={17} />
               </Link>

@@ -134,7 +134,7 @@ export function CommandPalette() {
     ];
     const actions: Command[] = [
       { id: "act-new-analysis", group: "Actions", label: "New analysis", sublabel: "Run a verified computation", icon: "plus", keywords: "compute run triaxial", run: go("/analyses/new") },
-      { id: "act-new-project", group: "Actions", label: "New project", icon: "folder", keywords: "create", run: go("/projects") },
+      { id: "act-new-project", group: "Actions", label: "New project", icon: "folder", keywords: "create", run: go("/projects/new") },
       { id: "act-theme", group: "Actions", label: "Toggle theme", sublabel: "Light / dark", icon: "moon", keywords: "dark light mode", run: () => { flipTheme(); setOpen(false); } },
       ...(AUTH_DISABLED
         ? []
@@ -161,7 +161,7 @@ export function CommandPalette() {
       sublabel: `${m.category} · ${m.standard}`,
       icon: "layers",
       keywords: `${m.key} ${m.category} ${m.summary}`,
-      run: go("/materials"),
+      run: go(`/materials/${m.id}` as Route),
     }));
     const courses: Command[] = (index?.courses ?? []).map((c) => ({
       id: `course-${c.id}`,

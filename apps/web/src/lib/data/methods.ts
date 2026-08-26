@@ -47,8 +47,10 @@ export const DOMAINS: Domain[] = [
 
 /**
  * The catalog. Standards are real and attached to the analysis before results
- * are shown. Two methods are live today (triaxial CD, simply-supported beam);
- * the rest are the honest roadmap.
+ * are shown. The methods marked `status: "live"` run in the verified engine
+ * today; the rest are the honest roadmap. The DB `method_catalog` table is the
+ * source of truth the app reads at runtime — this list mirrors it (and seeds it),
+ * so the two must be kept in step.
  */
 export const METHODS: Method[] = [
   // ── Geotechnical ─────────────────────────────────────────────────────────
@@ -61,9 +63,7 @@ export const METHODS: Method[] = [
     standards: ["BS 1377-8", "ASTM D7181"],
     summary: "Fits a Mohr–Coulomb envelope to consolidated-drained triaxial tests to recover the effective strength parameters.",
     outputs: ["φ′", "c′", "Mohr circles + envelope"],
-    status: "live",
-    moduleKey: "geotech.triaxial",
-    href: "/analyses/new?method=triaxial",
+    status: "planned",
   },
   {
     id: "atterberg-limits",
@@ -111,9 +111,11 @@ export const METHODS: Method[] = [
     name: "Triaxial shear strength (CU)",
     abbrev: "CU triaxial",
     standards: ["BS 1377-8", "ASTM D4767"],
-    summary: "Consolidated-undrained triaxial with pore-pressure to get effective and total stress parameters.",
-    outputs: ["φ′", "c′", "A-parameter"],
-    status: "planned",
+    summary: "Consolidated-undrained triaxial with pore-pressure: reduces the raw proving-ring and pore-pressure record, fits the Mohr–Coulomb envelope, and reports both effective (φ′, c′) and total (φ_cu, c_cu) stress parameters.",
+    outputs: ["φ′", "c′", "φ_cu", "c_cu", "Mohr circles + envelope"],
+    status: "live",
+    moduleKey: "geotech.triaxial",
+    href: "/analyses/new?method=triaxial",
   },
   {
     id: "direct-shear",

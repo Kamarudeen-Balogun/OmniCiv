@@ -33,7 +33,7 @@ export function ProjectsExplorer({ projects }: { projects: Project[] }) {
       emptyLabel="No projects match your search."
       appendTile={
         <Link
-          href="/analyses/new"
+          href="/projects/new"
           className="flex min-h-[190px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border-strong text-muted transition-colors hover:border-primary hover:text-primary"
         >
           <span className="grid h-11 w-11 place-items-center rounded-full bg-surface-2">

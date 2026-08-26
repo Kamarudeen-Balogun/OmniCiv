@@ -110,7 +110,7 @@ export default async function MaterialDetailPage({ params }: { params: { slug: s
       <p className="mt-3 flex items-center gap-2 px-1 text-xs text-muted">
         <Icon name={owned ? "shield" : "lock"} size={13} className="shrink-0 text-accent" />
         {owned
-          ? "This material lives in your workspace library — edit it any time, and reference it from analyses and reports."
+          ? "This material lives in your workspace library — edit or update it any time."
           : "This is a shared library reference. Duplicate it to make an editable copy in your workspace."}
       </p>
     </>

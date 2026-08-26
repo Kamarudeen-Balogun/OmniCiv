@@ -9,6 +9,7 @@ import { fetchDashboardStats } from "@/lib/db/stats";
 import { fetchProjects } from "@/lib/db/projects";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchCourseMetas } from "@/lib/db/courses";
+import { checkEngineHealth } from "@/lib/compute/health";
 import { STATUS_VARIANT } from "@/lib/data/projects";
 
 // Demo mode reads the workspace with the admin client (no cookies()), so opt out
@@ -16,11 +17,12 @@ import { STATUS_VARIANT } from "@/lib/data/projects";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [stats, projects, latest, courses] = await Promise.all([
+  const [stats, projects, latest, courses, engine] = await Promise.all([
     fetchDashboardStats(),
     fetchProjects(),
     fetchLatestVerifiedResult(),
     fetchCourseMetas(),
+    checkEngineHealth(),
   ]);
 
   // Headline counters — every value is a real COUNT for this workspace.
@@ -186,13 +188,20 @@ export default async function DashboardPage() {
             <ul className="mt-3 space-y-2 text-sm">
               <li className="flex items-center justify-between">
                 <span className="text-muted">Compute engine</span>
-                <span className="inline-flex items-center gap-1.5 text-accent">
-                  <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+                {engine.online ? (
+                  <span className="inline-flex items-center gap-1.5 text-accent">
+                    <span className="relative flex h-2 w-2">
+                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
+                      <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
+                    </span>
+                    {engine.version ? `Ready · v${engine.version}` : "Ready"}
                   </span>
-                  Ready
-                </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-faint">
+                    <span className="inline-flex h-2 w-2 rounded-full bg-border-strong" />
+                    Offline
+                  </span>
+                )}
               </li>
               <li className="flex items-center justify-between">
                 <span className="text-muted">Live modules</span>

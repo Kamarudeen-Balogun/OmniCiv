@@ -231,8 +231,8 @@ export function MaterialForm({ initial, editSlug }: { initial?: Material; editSl
 
       <p className="mt-3 flex items-center gap-2 px-1 text-xs text-muted">
         <Icon name="shield" size={13} className="shrink-0 text-accent" />
-        Saved to your workspace library. You can reference it from analyses and edit it any time — shared
-        library materials stay read-only.
+        Saved to your workspace library — edit or update it any time. Shared library materials stay
+        read-only.
       </p>
     </div>
   );
