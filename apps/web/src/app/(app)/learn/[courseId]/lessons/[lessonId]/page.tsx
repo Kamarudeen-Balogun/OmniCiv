@@ -4,14 +4,20 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { LessonContent } from "@/components/learn/LessonContent";
 import { LessonFooterNav } from "@/components/learn/LessonFooterNav";
-import { getCourse } from "@/lib/data/learn";
+import { fetchCourse } from "@/lib/db/courses";
+import { fetchCourseProgress } from "@/lib/db/learn-progress";
 
-export default function LessonPage({
+export const dynamic = "force-dynamic";
+
+export default async function LessonPage({
   params,
 }: {
   params: { courseId: string; lessonId: string };
 }) {
-  const course = getCourse(params.courseId);
+  const [course, progress] = await Promise.all([
+    fetchCourse(params.courseId),
+    fetchCourseProgress(params.courseId),
+  ]);
   if (!course || course.status !== "available") notFound();
 
   const index = course.lessons.findIndex((l) => l.id === params.lessonId);
@@ -21,6 +27,7 @@ export default function LessonPage({
   const prev = index > 0 ? course.lessons[index - 1] : null;
   const next = index < course.lessons.length - 1 ? course.lessons[index + 1] : null;
   const isLast = index === course.lessons.length - 1;
+  const done = progress.completedLessons.includes(lesson.id);
 
   const prevHref = prev ? (`/learn/${course.id}/lessons/${prev.id}` as Route) : null;
   const nextHref = next ? (`/learn/${course.id}/lessons/${next.id}` as Route) : null;
@@ -83,6 +90,7 @@ export default function LessonPage({
         prevHref={prevHref}
         nextHref={nextHref}
         isLast={isLast}
+        done={done}
       />
     </div>
   );

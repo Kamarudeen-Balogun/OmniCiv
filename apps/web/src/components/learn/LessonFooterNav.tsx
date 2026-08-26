@@ -1,15 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
-import { useCourseProgress, useLearnProgress, useHydrated } from "@/lib/stores/learn-progress";
+import { completeLessonAction } from "@/app/(app)/learn/actions";
 
 /**
  * LessonFooterNav — the lesson's forward path. Marks the current lesson
- * complete (persisted) and moves the learner on: to the next lesson, or to the
- * end-of-course test after the last one. Also offers plain prev/next paging.
+ * complete (persisted to the database) and moves the learner on: to the next
+ * lesson, or to the end-of-course test after the last one. Also offers plain
+ * prev/next paging. `done` reflects the saved completion state at render time.
  */
 export function LessonFooterNav({
   courseId,
@@ -17,24 +19,29 @@ export function LessonFooterNav({
   prevHref,
   nextHref,
   isLast,
+  done,
 }: {
   courseId: string;
   lessonId: string;
   prevHref: Route | null;
   nextHref: Route | null; // next lesson, or null on the last lesson
   isLast: boolean;
+  done: boolean;
 }) {
   const router = useRouter();
-  const hydrated = useHydrated();
-  const completeLesson = useLearnProgress((s) => s.completeLesson);
-  const progress = useCourseProgress(courseId);
-  const done = hydrated && progress.completedLessons.includes(lessonId);
+  const [saving, setSaving] = useState(false);
 
   const testHref = `/learn/${courseId}/test` as Route;
 
-  const advance = () => {
-    completeLesson(courseId, lessonId);
-    router.push(isLast ? testHref : (nextHref as Route));
+  const advance = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await completeLessonAction(courseId, lessonId);
+    } finally {
+      // Move on regardless — the next page re-reads the saved state fresh.
+      router.push(isLast ? testHref : (nextHref as Route));
+    }
   };
 
   return (
@@ -57,8 +64,12 @@ export function LessonFooterNav({
             <Icon name="check" size={13} /> Completed
           </span>
         ) : null}
-        <button type="button" onClick={advance} className="btn btn-primary h-10 px-5">
-          {isLast ? (
+        <button type="button" onClick={advance} disabled={saving} className="btn btn-primary h-10 px-5 disabled:opacity-60">
+          {saving ? (
+            <>
+              <Icon name="activity" size={16} className="animate-spin" /> Saving…
+            </>
+          ) : isLast ? (
             <>
               {done ? "Go to the test" : "Finish & take the test"}
               <Icon name="target" size={16} />

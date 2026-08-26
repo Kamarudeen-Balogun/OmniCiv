@@ -1,0 +1,235 @@
+import "server-only";
+import { getDbContext } from "@/lib/db/context";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Tables } from "@/lib/db/database.types";
+import type { Parameter, PlotSpec, WorkedExample } from "@/lib/compute/types";
+import type { IconName } from "@/components/ui/Icon";
+import type {
+  Course,
+  CourseMeta,
+  Lesson,
+  LessonBlock,
+  Level,
+  QuizQuestion,
+} from "@/lib/data/learn";
+import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+
+/**
+ * Live reads for Learn mode — the course catalog, full lesson content, and the
+ * end-of-course tests, assembled from `learning_paths` / `lessons` /
+ * `lesson_blocks`. Returns the exact `Course` / `CourseMeta` shapes the UI
+ * renders, so pages swap the static `COURSES` selectors for these with no other
+ * change.
+ *
+ * Worked examples and figures are NOT stored as data — they are the live
+ * compute results (TRIAXIAL_EXAMPLE / BEAM_EXAMPLE). A block persists only a
+ * *reference* ("triaxial" | "beam"); we re-hydrate the real object here so the
+ * lesson shows the same verified numbers the engine produces. That keeps the
+ * promise that nothing in a lesson re-derives a value.
+ */
+type DbClient = SupabaseClient<Database>;
+
+const LEVEL: Record<string, Level> = {
+  intro: "Beginner",
+  core: "Intermediate",
+  advanced: "Advanced",
+};
+
+/** Re-hydrate a stored worked-example reference into the live compute object. */
+function exampleByRef(ref: unknown): WorkedExample | undefined {
+  if (ref === "triaxial") return TRIAXIAL_EXAMPLE;
+  if (ref === "beam") return BEAM_EXAMPLE;
+  return undefined;
+}
+function plotByRef(ref: unknown): PlotSpec | undefined {
+  const ex = exampleByRef(ref);
+  return ex ? (ex.plot as PlotSpec) : undefined;
+}
+
+const courseSlugOf = (p: Tables<"learning_paths">): string => p.slug ?? p.id;
+
+/** Lesson slugs are stored namespaced ("mohr-coulomb:effective-stress") so they
+ *  are globally unique; the UI wants the bare, per-course id. */
+function publicLessonId(lessonSlug: string | null, courseSlug: string, fallbackId: string): string {
+  if (!lessonSlug) return fallbackId;
+  const prefix = `${courseSlug}:`;
+  return lessonSlug.startsWith(prefix) ? lessonSlug.slice(prefix.length) : lessonSlug;
+}
+
+function parseQuiz(quiz: Tables<"learning_paths">["quiz"]): QuizQuestion[] {
+  return Array.isArray(quiz) ? (quiz as unknown as QuizQuestion[]) : [];
+}
+
+/** Reconstruct a typed LessonBlock from a stored {kind, content} row. Blocks
+ *  whose live reference can't be resolved (figure/worked) are dropped (null). */
+function toBlock(row: Tables<"lesson_blocks">): LessonBlock | null {
+  const c = (row.content ?? {}) as Record<string, unknown>;
+  switch (row.kind) {
+    case "prose":
+      return { kind: "prose", text: String(c.text ?? "") };
+    case "heading":
+      return { kind: "heading", text: String(c.text ?? "") };
+    case "callout":
+      return {
+        kind: "callout",
+        tone: (c.tone as "note" | "define" | "warn") ?? "note",
+        title: c.title as string | undefined,
+        text: String(c.text ?? ""),
+      };
+    case "math":
+      return { kind: "math", latex: String(c.latex ?? ""), caption: c.caption as string | undefined };
+    case "params":
+      return {
+        kind: "params",
+        title: c.title as string | undefined,
+        parameters: Array.isArray(c.parameters) ? (c.parameters as unknown as Parameter[]) : [],
+      };
+    case "figure": {
+      const plot = plotByRef(c.plotRef);
+      if (!plot) return null;
+      return { kind: "figure", title: c.title as string | undefined, caption: c.caption as string | undefined, plot };
+    }
+    case "worked": {
+      const example = exampleByRef(c.exampleRef);
+      if (!example) return null;
+      return { kind: "worked", example, note: c.note as string | undefined };
+    }
+    default:
+      return null;
+  }
+}
+
+function toCourseMeta(
+  p: Tables<"learning_paths">,
+  lessons: Pick<Tables<"lessons">, "id" | "slug" | "title" | "minutes" | "summary">[],
+): CourseMeta {
+  const slug = courseSlugOf(p);
+  const quiz = parseQuiz(p.quiz);
+  return {
+    id: slug,
+    title: p.title,
+    level: LEVEL[p.level ?? "intro"] ?? "Beginner",
+    domain: p.domain ?? "",
+    icon: (p.icon ?? "layers") as IconName,
+    summary: p.summary ?? "",
+    outcomes: p.outcomes ?? [],
+    lessonCount: lessons.length,
+    quizCount: quiz.length,
+    totalPoints: quiz.reduce((sum, q) => sum + (q.points ?? 0), 0),
+    passPct: p.pass_pct,
+    status: (p.status as "available" | "soon") ?? "soon",
+    lessons: lessons.map((l) => ({
+      id: publicLessonId(l.slug, slug, l.id),
+      title: l.title,
+      minutes: l.minutes ?? 0,
+      summary: l.summary ?? "",
+    })),
+  };
+}
+
+/** Client-safe catalog: one card per course, no lesson blocks shipped. */
+export async function fetchCourseMetas(): Promise<CourseMeta[]> {
+  const { db, workspaceId } = await getDbContext();
+  const { data: paths, error } = await db
+    .from("learning_paths")
+    .select("*")
+    .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
+    .order("sort_order");
+  if (error) throw new Error(`fetchCourseMetas: ${error.message}`);
+  const pathRows = paths ?? [];
+  if (pathRows.length === 0) return [];
+
+  const pathIds = pathRows.map((p) => p.id);
+  const { data: lessons, error: lErr } = await db
+    .from("lessons")
+    .select("id,slug,title,minutes,summary,path_id,order")
+    .in("path_id", pathIds)
+    .order("order");
+  if (lErr) throw new Error(`fetchCourseMetas.lessons: ${lErr.message}`);
+
+  const byPath = new Map<string, typeof lessons>();
+  for (const l of lessons ?? []) {
+    if (!l.path_id) continue;
+    const arr = byPath.get(l.path_id) ?? [];
+    arr.push(l);
+    byPath.set(l.path_id, arr);
+  }
+  return pathRows.map((p) => toCourseMeta(p, byPath.get(p.id) ?? []));
+}
+
+/** One full course by slug: path + lessons + reconstructed lesson blocks. */
+export async function fetchCourse(slug: string): Promise<Course | null> {
+  const { db, workspaceId } = await getDbContext();
+  const { data: path, error } = await db
+    .from("learning_paths")
+    .select("*")
+    .eq("slug", slug)
+    .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
+    .maybeSingle();
+  if (error) throw new Error(`fetchCourse(${slug}): ${error.message}`);
+  if (!path) return null;
+
+  const { data: lessonRows, error: lErr } = await db
+    .from("lessons")
+    .select("*")
+    .eq("path_id", path.id)
+    .order("order");
+  if (lErr) throw new Error(`fetchCourse(${slug}).lessons: ${lErr.message}`);
+  const lessons = lessonRows ?? [];
+
+  const lessonIds = lessons.map((l) => l.id);
+  const blocksByLesson = new Map<string, LessonBlock[]>();
+  if (lessonIds.length > 0) {
+    const { data: blocks, error: bErr } = await db
+      .from("lesson_blocks")
+      .select("*")
+      .in("lesson_id", lessonIds)
+      .order("order");
+    if (bErr) throw new Error(`fetchCourse(${slug}).blocks: ${bErr.message}`);
+    for (const row of blocks ?? []) {
+      const block = toBlock(row);
+      if (!block) continue;
+      const arr = blocksByLesson.get(row.lesson_id) ?? [];
+      arr.push(block);
+      blocksByLesson.set(row.lesson_id, arr);
+    }
+  }
+
+  const courseSlug = courseSlugOf(path);
+  const builtLessons: Lesson[] = lessons.map((l) => ({
+    id: publicLessonId(l.slug, courseSlug, l.id),
+    title: l.title,
+    minutes: l.minutes ?? 0,
+    summary: l.summary ?? "",
+    objectives: l.objectives ?? [],
+    blocks: blocksByLesson.get(l.id) ?? [],
+  }));
+
+  return {
+    id: courseSlug,
+    title: path.title,
+    level: LEVEL[path.level ?? "intro"] ?? "Beginner",
+    domain: path.domain ?? "",
+    icon: (path.icon ?? "layers") as IconName,
+    summary: path.summary ?? "",
+    outcomes: path.outcomes ?? [],
+    lessons: builtLessons,
+    quiz: parseQuiz(path.quiz),
+    passPct: path.pass_pct,
+    status: (path.status as "available" | "soon") ?? "soon",
+  };
+}
+
+/** A single lesson in the context of its course (for the lesson reader), plus
+ *  its position so the UI can render "Lesson 2 of 3" and next/prev. */
+export async function fetchLesson(
+  courseSlug: string,
+  lessonId: string,
+): Promise<{ course: Course; lesson: Lesson; index: number } | null> {
+  const course = await fetchCourse(courseSlug);
+  if (!course) return null;
+  const index = course.lessons.findIndex((l) => l.id === lessonId);
+  if (index < 0) return null;
+  return { course, lesson: course.lessons[index], index };
+}

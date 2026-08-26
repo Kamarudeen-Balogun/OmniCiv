@@ -1,0 +1,101 @@
+/**
+ * Display metadata for engine result keys — shared by the compute runner, the
+ * persistence-summary helper, and any UI that shows a result by its raw key.
+ *
+ * Client-safe: pure data + formatters, no `server-only`, no DB or Node imports.
+ * The engine supplies a symbol on each result and we prefer it; this table is
+ * the human label (and a fallback symbol) so nothing renders as a bare key.
+ */
+
+export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
+  // geotech.triaxial (CU with pore pressure → effective + total envelopes)
+  phi_prime: { symbol: "φ′", label: "Effective friction angle" },
+  c_prime: { symbol: "c′", label: "Effective cohesion" },
+  phi_cu: { symbol: "φ_cu", label: "Total (CU) friction angle" },
+  c_cu: { symbol: "c_cu", label: "Total (CU) cohesion" },
+  // struct.beam_simply_supported
+  R_A: { symbol: "R_A", label: "Left reaction" },
+  R_B: { symbol: "R_B", label: "Right reaction" },
+  M_max: { symbol: "M_max", label: "Max bending moment" },
+  V_max: { symbol: "V_max", label: "Max shear force" },
+  // geotech.atterberg
+  LL: { symbol: "w_L", label: "Liquid limit" },
+  PL: { symbol: "w_P", label: "Plastic limit" },
+  PI: { symbol: "I_P", label: "Plasticity index" },
+  LI: { symbol: "I_L", label: "Liquidity index" },
+  // geotech.compaction
+  MDD: { symbol: "ρ_d,max", label: "Maximum dry density" },
+  OMC: { symbol: "w_opt", label: "Optimum moisture content" },
+  S_opt: { symbol: "S_opt", label: "Degree of saturation at OMC" },
+  // geotech.particle_size
+  D10: { symbol: "D₁₀", label: "Effective size" },
+  D30: { symbol: "D₃₀", label: "Thirty-percent size" },
+  D60: { symbol: "D₆₀", label: "Sixty-percent size" },
+  Cu: { symbol: "Cᵤ", label: "Uniformity coefficient" },
+  Cc: { symbol: "C𝒸", label: "Coefficient of curvature" },
+  // geotech.direct_shear
+  phi: { symbol: "φ", label: "Angle of shearing resistance" },
+  c: { symbol: "c", label: "Cohesion intercept" },
+  R2: { symbol: "R²", label: "Envelope goodness of fit" },
+  // struct.rc_beam_flexure
+  M_Rd: { symbol: "M_Rd", label: "Design moment of resistance" },
+  x: { symbol: "x", label: "Neutral-axis depth" },
+  z: { symbol: "z", label: "Lever arm" },
+  x_over_d: { symbol: "x/d", label: "Neutral-axis depth ratio" },
+  rho: { symbol: "ρ", label: "Tension reinforcement ratio" },
+  // hyd.manning
+  Q: { symbol: "Q", label: "Discharge" },
+  V: { symbol: "V", label: "Mean velocity" },
+  R: { symbol: "R", label: "Hydraulic radius" },
+  Fr: { symbol: "Fr", label: "Froude number" },
+  A: { symbol: "A", label: "Flow area" },
+};
+
+/**
+ * Friendly names for engine module keys. `analyses` has no free-text title
+ * column, so a saved analysis is named honestly from the module that produced
+ * it rather than an invented label.
+ */
+export const MODULE_NAMES: Record<string, string> = {
+  "geotech.triaxial": "Triaxial shear strength (CU)",
+  "struct.beam_simply_supported": "Simply-supported beam (SFD / BMD)",
+  "geotech.atterberg": "Atterberg limits (LL, PL, PI)",
+  "geotech.compaction": "Proctor compaction (OMC, MDD)",
+  "geotech.particle_size": "Particle-size distribution (sieve analysis)",
+  "geotech.direct_shear": "Direct shear box (φ, c envelope)",
+  "struct.rc_beam_flexure": "RC beam flexure (M_Rd, EC2)",
+  "hyd.manning": "Manning uniform flow (open channel)",
+};
+
+/** "deg" is stored canonically in the DB but shown as the degree sign. */
+function displayUnit(unit?: string | null): string {
+  if (!unit) return "";
+  return unit === "deg" ? "°" : unit;
+}
+
+type ResultRow = {
+  key: string;
+  value: number | string | null;
+  unit: string | null;
+  display_order?: number | null;
+};
+
+/**
+ * Compact one-line summary of an analysis's results, e.g.
+ * "φ′ = 24.32°, c′ = 25.82 kPa" or "R_A = 60 kN, R_B = 60 kN, M_max = 160 kN·m".
+ * Built from the stored `analysis_results` rows (ordered by display_order); the
+ * known symbol is preferred over the raw key. The degree sign hugs its number;
+ * every other unit gets a leading space.
+ */
+export function resultSummary(rows: ResultRow[]): string {
+  return [...rows]
+    .sort((a, b) => (a.display_order ?? 0) - (b.display_order ?? 0))
+    .map((r) => {
+      const sym = RESULT_META[r.key]?.symbol ?? r.key;
+      const unit = displayUnit(r.unit);
+      const value = r.value ?? "";
+      const tail = unit ? (unit === "°" ? unit : ` ${unit}`) : "";
+      return `${sym} = ${value}${tail}`;
+    })
+    .join(", ");
+}

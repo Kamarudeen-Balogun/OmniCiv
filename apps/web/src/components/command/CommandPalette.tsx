@@ -5,10 +5,6 @@ import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useCommandPalette } from "@/lib/stores/command";
-import { PROJECTS } from "@/lib/data/projects";
-import { MATERIALS } from "@/lib/data/materials";
-import { COURSES } from "@/lib/data/learn";
-import { METHODS, getDomain } from "@/lib/data/methods";
 import { AUTH_DISABLED } from "@/lib/flags";
 
 type Command = {
@@ -19,6 +15,32 @@ type Command = {
   icon: IconName;
   keywords?: string;
   run: () => void;
+};
+
+/** Shapes returned by /api/search — the live, workspace-scoped index the
+ *  palette searches. Kept intentionally small (labels + keywords only). */
+type IndexProject = { id: string; name: string; client: string; analyses: number; domain: string; standards: string[] };
+type IndexMaterial = { id: string; name: string; category: string; standard: string; key: string; summary: string };
+type IndexCourse = { id: string; title: string; domain: string; level: string; summary: string };
+type IndexMethod = {
+  id: string;
+  name: string;
+  domain: string;
+  category: string;
+  standards: string[];
+  outputs: string[];
+  summary: string;
+  status: string;
+  href: string | null;
+  abbrev: string | null;
+};
+type IndexDomain = { key: string; name: string; icon: IconName };
+type SearchIndex = {
+  projects: IndexProject[];
+  materials: IndexMaterial[];
+  courses: IndexCourse[];
+  methods: IndexMethod[];
+  domains: IndexDomain[];
 };
 
 function flipTheme() {
@@ -68,8 +90,31 @@ export function CommandPalette() {
   const { open, setOpen } = useCommandPalette();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  const [index, setIndex] = useState<SearchIndex | null>(null);
+  const [indexLoaded, setIndexLoaded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+
+  // Load the live search index once, the first time the palette opens. Until it
+  // arrives (or if it fails) the palette still works for navigation + actions.
+  useEffect(() => {
+    if (!open || indexLoaded) return;
+    let cancelled = false;
+    fetch("/api/search")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: SearchIndex | null) => {
+        if (!cancelled && data && !("error" in data)) setIndex(data);
+      })
+      .catch(() => {
+        /* leave index null — nav/actions still work */
+      })
+      .finally(() => {
+        if (!cancelled) setIndexLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, indexLoaded]);
 
   const go = (href: Route) => () => {
     setOpen(false);
@@ -95,16 +140,21 @@ export function CommandPalette() {
         ? []
         : [{ id: "act-signout", group: "Actions", label: "Sign out", icon: "logout" as IconName, keywords: "logout leave", run: () => { setOpen(false); signOut(); } }]),
     ];
-    const projects: Command[] = PROJECTS.map((p) => ({
+    // Everything below is live, workspace-scoped data pulled from /api/search.
+    // Until the index loads (or if it failed) these are simply empty — the
+    // palette still navigates and runs actions.
+    const domainByKey = new Map((index?.domains ?? []).map((d) => [d.key, d]));
+
+    const projects: Command[] = (index?.projects ?? []).map((p) => ({
       id: `proj-${p.id}`,
       group: "Projects",
       label: p.name,
-      sublabel: `${p.client} · ${p.analyses} analyses`,
+      sublabel: `${p.client} · ${p.analyses} ${p.analyses === 1 ? "analysis" : "analyses"}`,
       icon: "projects",
       keywords: `${p.client} ${p.domain} ${p.standards.join(" ")}`,
       run: go(`/projects/${p.id}` as Route),
     }));
-    const materials: Command[] = MATERIALS.map((m) => ({
+    const materials: Command[] = (index?.materials ?? []).map((m) => ({
       id: `mat-${m.id}`,
       group: "Materials",
       label: m.name,
@@ -113,7 +163,7 @@ export function CommandPalette() {
       keywords: `${m.key} ${m.category} ${m.summary}`,
       run: go("/materials"),
     }));
-    const courses: Command[] = COURSES.filter((c) => c.status === "available").map((c) => ({
+    const courses: Command[] = (index?.courses ?? []).map((c) => ({
       id: `course-${c.id}`,
       group: "Learn",
       label: c.title,
@@ -125,21 +175,21 @@ export function CommandPalette() {
     // The full methods catalog is searchable here so any test is one keystroke
     // away. Live methods jump straight into their run; planned ones open the
     // catalog (honestly labelled) rather than pretending to compute.
-    const methods: Command[] = METHODS.map((m) => {
+    const methods: Command[] = (index?.methods ?? []).map((m) => {
       const live = m.status === "live";
-      const domainName = getDomain(m.domain)?.name ?? m.domain;
+      const domain = domainByKey.get(m.domain);
       return {
         id: `method-${m.id}`,
         group: "Methods",
         label: m.name,
-        sublabel: `${domainName} · ${live ? "Live — run now" : "Planned"}`,
-        icon: getDomain(m.domain)?.icon ?? "beaker",
+        sublabel: `${domain?.name ?? m.domain} · ${live ? "Live — run now" : "Planned"}`,
+        icon: domain?.icon ?? "beaker",
         keywords: `${m.abbrev ?? ""} ${m.category} ${m.standards.join(" ")} ${m.outputs.join(" ")} ${m.summary} test method`,
         run: live && m.href ? go(m.href as Route) : go("/methods"),
       };
     });
     return [...nav, ...actions, ...projects, ...materials, ...courses, ...methods];
-  }, [router]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [router, index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const results = useMemo(() => {
     const q = query.trim();

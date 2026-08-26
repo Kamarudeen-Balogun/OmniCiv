@@ -4,20 +4,23 @@ import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProjectTabs } from "@/components/projects/ProjectTabs";
-import { getProject, STATUS_VARIANT } from "@/lib/data/projects";
+import { fetchProject } from "@/lib/db/projects";
+import { STATUS_VARIANT } from "@/lib/data/projects";
+
+export const dynamic = "force-dynamic";
 
 /**
  * Project hub shell. Renders the project header + sub-navigation once; the
  * Overview / Data / Analyses / Reports pages render as children beneath it.
  */
-export default function ProjectLayout({
+export default async function ProjectLayout({
   children,
   params,
 }: {
   children: ReactNode;
   params: { id: string };
 }) {
-  const project = getProject(params.id);
+  const project = await fetchProject(params.id);
   if (!project) notFound();
 
   return (

@@ -11,6 +11,10 @@ export type UserView = {
   initials: string;
 };
 
+/** Stand-in identity shown while auth is disabled (see @/lib/flags). Exported as
+ *  plain data (client-safe) so the layout and any page render one identity. */
+export const DEMO_USER: UserView = { name: "Demo Engineer", email: "demo@omniciv.app", initials: "DE" };
+
 function initialsFrom(name: string, email: string): string {
   const source = name.trim() || email.trim();
   if (!source) return "OC";

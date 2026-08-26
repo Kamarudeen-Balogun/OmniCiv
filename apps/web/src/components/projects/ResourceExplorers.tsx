@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { Explorer, type FilterSpec, type SortSpec } from "@/components/ui/Explorer";
@@ -86,7 +88,7 @@ export function DatasetsExplorer({ items }: { items: Dataset[] }) {
 }
 
 /* ── Analyses ─────────────────────────────────────────────── */
-export function AnalysesExplorer({ items }: { items: Analysis[] }) {
+export function AnalysesExplorer({ items, projectSlug }: { items: Analysis[]; projectSlug: string }) {
   const filters: FilterSpec<Analysis>[] = [
     { value: "all", label: "All", predicate: () => true },
     { value: "verified", label: "Verified", predicate: (a) => a.status === "Verified" },
@@ -110,20 +112,32 @@ export function AnalysesExplorer({ items }: { items: Analysis[] }) {
       searchPlaceholder="Search analyses…"
       emptyLabel="No analyses yet. Run a verified computation to begin."
       renderItem={(a) => (
-        <Row
-          icon="beaker"
-          title={a.name}
-          sub={`${a.module} · ${a.result}`}
-          when={a.updated}
-          chip={<Chip variant={ANALYSIS_STATUS_VARIANT[a.status]}>{a.status}</Chip>}
-        />
+        <Link
+          href={`/projects/${projectSlug}/analyses/${a.id}` as Route}
+          className="group flex items-center transition-colors hover:bg-surface-2/60"
+        >
+          <div className="min-w-0 flex-1">
+            <Row
+              icon="beaker"
+              title={a.name}
+              sub={`${a.module} · ${a.result}`}
+              when={a.updated}
+              chip={<Chip variant={ANALYSIS_STATUS_VARIANT[a.status]}>{a.status}</Chip>}
+            />
+          </div>
+          <Icon
+            name="chevron-right"
+            size={16}
+            className="mr-3 shrink-0 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-muted"
+          />
+        </Link>
       )}
     />
   );
 }
 
 /* ── Reports ──────────────────────────────────────────────── */
-export function ReportsExplorer({ items }: { items: Report[] }) {
+export function ReportsExplorer({ items, projectSlug }: { items: Report[]; projectSlug: string }) {
   const filters: FilterSpec<Report>[] = [
     { value: "all", label: "All", predicate: () => true },
     { value: "final", label: "Final", predicate: (r) => r.status === "Final" },
@@ -146,13 +160,25 @@ export function ReportsExplorer({ items }: { items: Report[] }) {
       searchPlaceholder="Search reports…"
       emptyLabel="No reports yet. Compile verified analyses into a report."
       renderItem={(r) => (
-        <Row
-          icon="reports"
-          title={r.name}
-          sub={`${r.pages} pages`}
-          when={r.updated}
-          chip={<Chip variant={REPORT_STATUS_VARIANT[r.status]}>{r.status}</Chip>}
-        />
+        <Link
+          href={`/projects/${projectSlug}/reports/${r.id}` as Route}
+          className="group flex items-center transition-colors hover:bg-surface-2/60"
+        >
+          <div className="min-w-0 flex-1">
+            <Row
+              icon="reports"
+              title={r.name}
+              sub={`${r.pages} ${r.pages === 1 ? "section" : "sections"}`}
+              when={r.updated}
+              chip={<Chip variant={REPORT_STATUS_VARIANT[r.status]}>{r.status}</Chip>}
+            />
+          </div>
+          <Icon
+            name="chevron-right"
+            size={16}
+            className="mr-3 shrink-0 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-muted"
+          />
+        </Link>
       )}
     />
   );

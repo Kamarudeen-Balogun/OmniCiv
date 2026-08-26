@@ -1,9 +1,11 @@
 import { Icon } from "@/components/ui/Icon";
-import { getDatasets } from "@/lib/data/projects";
+import { fetchDatasets } from "@/lib/db/projects";
 import { DatasetsExplorer } from "@/components/projects/ResourceExplorers";
 
-export default function ProjectDataPage({ params }: { params: { id: string } }) {
-  const datasets = getDatasets(params.id);
+export const dynamic = "force-dynamic";
+
+export default async function ProjectDataPage({ params }: { params: { id: string } }) {
+  const datasets = await fetchDatasets(params.id);
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">

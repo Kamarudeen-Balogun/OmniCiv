@@ -1,0 +1,133 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import type { Route } from "next";
+import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
+import { DOMAINS } from "@/lib/data/methods";
+import { createProjectAction } from "@/app/(app)/projects/actions";
+
+/**
+ * Create-and-name a project. Only the name is required; client, location,
+ * department and a short description are optional. On success we land on the
+ * new project's hub so the user can immediately add datasets/analyses to it.
+ */
+export function NewProjectForm() {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [client, setClient] = useState("");
+  const [location, setLocation] = useState("");
+  const [domain, setDomain] = useState<string>(DOMAINS[0]?.name ?? "");
+  const [description, setDescription] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const canSubmit = name.trim().length > 0 && !pending;
+
+  function submit() {
+    if (!canSubmit) return;
+    setError(null);
+    start(async () => {
+      const res = await createProjectAction({ name, client, location, domain, description });
+      if (res.ok) {
+        router.push(`/projects/${res.slug}` as Route);
+      } else {
+        setError(res.error);
+      }
+    });
+  }
+
+  const field =
+    "mt-1 h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <form
+        className="card space-y-5 p-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <label className="block">
+          <span className="text-xs font-medium text-faint">
+            Project name <span className="text-danger">*</span>
+          </span>
+          <input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Riverside Bridge — foundation investigation"
+            className={field}
+          />
+        </label>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="block">
+            <span className="text-xs font-medium text-faint">Client</span>
+            <input
+              value={client}
+              onChange={(e) => setClient(e.target.value)}
+              placeholder="e.g. Cascadia DOT"
+              className={field}
+            />
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-faint">Location</span>
+            <input
+              value={location}
+              onChange={(e) => setLocation(e.target.value)}
+              placeholder="e.g. Willamette River, OR"
+              className={field}
+            />
+          </label>
+        </div>
+
+        <label className="block">
+          <span className="text-xs font-medium text-faint">Lead department</span>
+          <select value={domain} onChange={(e) => setDomain(e.target.value)} className={field}>
+            {DOMAINS.map((d) => (
+              <option key={d.key} value={d.name}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="block">
+          <span className="text-xs font-medium text-faint">Description</span>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            rows={3}
+            placeholder="What is this project about? (optional)"
+            className="mt-1 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary"
+          />
+        </label>
+
+        {error ? (
+          <p className="flex items-start gap-2 text-sm text-danger">
+            <Icon name="shield" size={15} className="mt-px shrink-0" /> {error}
+          </p>
+        ) : null}
+
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <Link href="/projects" className="btn btn-ghost h-10">
+            Cancel
+          </Link>
+          <button type="submit" disabled={!canSubmit} className="btn btn-primary h-10 px-5 disabled:opacity-60">
+            <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
+            {pending ? "Creating…" : "Create project"}
+          </button>
+        </div>
+      </form>
+
+      <p className="mt-3 flex items-center gap-2 px-1 text-xs text-muted">
+        <Icon name="shield" size={13} className="shrink-0 text-accent" />
+        The project is created in your workspace as a draft — you can add datasets, run analyses and
+        attach standards to it next.
+      </p>
+    </div>
+  );
+}

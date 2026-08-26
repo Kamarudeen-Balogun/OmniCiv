@@ -4,10 +4,10 @@ import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
-import type { QuizQuestion } from "@/lib/data/learn";
+import type { QuizQuestion, CourseProgress } from "@/lib/data/learn";
 import { Icon } from "@/components/ui/Icon";
 import { Math as Tex } from "@/components/compute/Math";
-import { useLearnProgress, useCourseProgress, useHydrated } from "@/lib/stores/learn-progress";
+import { recordAttemptAction, retakeCourseAction } from "@/app/(app)/learn/actions";
 
 /**
  * QuizRunner — the end-of-course test. The learner answers every question,
@@ -35,28 +35,28 @@ export function QuizRunner({
   firstLessonId,
   passPct,
   questions,
+  progress,
 }: {
   courseId: string;
   courseTitle: string;
   firstLessonId: string;
   passPct: number;
   questions: QuizQuestion[];
+  progress: CourseProgress;
 }) {
   const router = useRouter();
-  const hydrated = useHydrated();
-  const recordAttempt = useLearnProgress((s) => s.recordAttempt);
-  const retakeCourse = useLearnProgress((s) => s.retakeCourse);
-  const progress = useCourseProgress(courseId);
 
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [result, setResult] = useState<Graded | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
 
   const total = useMemo(() => questions.reduce((s, q) => s + q.points, 0), [questions]);
   const answeredCount = Object.keys(answers).length;
   const allAnswered = answeredCount === questions.length;
 
-  const submit = () => {
+  const submit = async () => {
+    if (submitting) return;
     let correct = 0;
     let earned = 0;
     for (const q of questions) {
@@ -67,9 +67,16 @@ export function QuizRunner({
     }
     const pct = Math.round((earned / total) * 100);
     const passed = pct >= passPct;
-    recordAttempt(courseId, pct, earned, passed);
-    setResult({ correct, questions: questions.length, earned, total, pct, passed });
-    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // The grade is deterministic arithmetic from the fixed answer key (never an
+    // LLM); persist the attempt, then reveal the hand-checkable breakdown.
+    setSubmitting(true);
+    try {
+      await recordAttemptAction(courseId, pct, earned, passed);
+    } finally {
+      setSubmitting(false);
+      setResult({ correct, questions: questions.length, earned, total, pct, passed });
+      topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
 
   const tryAgain = () => {
@@ -78,8 +85,8 @@ export function QuizRunner({
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const retakeAndReview = () => {
-    retakeCourse(courseId);
+  const retakeAndReview = async () => {
+    await retakeCourseAction(courseId);
     router.push(`/learn/${courseId}/lessons/${firstLessonId}` as Route);
   };
 
@@ -105,7 +112,7 @@ export function QuizRunner({
               <p className="text-sm font-semibold">Answer all {questions.length} questions</p>
               <p className="text-xs text-muted">
                 {total} points · pass mark {passPct}%
-                {hydrated && progress.attempts > 0
+                {progress.attempts > 0
                   ? ` · best so far ${progress.bestScorePct ?? 0}%`
                   : ""}
               </p>
@@ -233,11 +240,19 @@ export function QuizRunner({
           <button
             type="button"
             onClick={submit}
-            disabled={!allAnswered}
+            disabled={!allAnswered || submitting}
             className="btn btn-primary h-11 px-6 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {allAnswered ? "Submit test" : `Answer all ${questions.length} to submit`}
-            <Icon name="check" size={17} />
+            {submitting ? (
+              <>
+                <Icon name="activity" size={17} className="animate-spin" /> Submitting…
+              </>
+            ) : (
+              <>
+                {allAnswered ? "Submit test" : `Answer all ${questions.length} to submit`}
+                <Icon name="check" size={17} />
+              </>
+            )}
           </button>
         </div>
       ) : null}

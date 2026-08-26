@@ -3,9 +3,10 @@ import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
 import { WorkedCalculation } from "./WorkedCalculation";
 import { ParametersTable } from "./ParametersTable";
-import { MohrCircle } from "./MohrCircle";
-import { BeamDiagram } from "./BeamDiagram";
 import { CopyButton } from "./CopyButton";
+import { PlotFrame } from "./PlotFrame";
+import { plotFigures } from "./plot-figures";
+import { Sci } from "./Sci";
 
 /**
  * VerifiablePanel — the product's centerpiece. Presents a single compute
@@ -49,6 +50,11 @@ function fullTranscript(ex: WorkedExample): string {
 
 export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
   const ok = ex.status === "ok";
+  // Each plot spec becomes one or more titled figures; the beam trio is "wide"
+  // (full width above the derivation), the rest sit beside the worked steps.
+  const figures = ex.plot ? plotFigures(ex.plot) : [];
+  const wideFigures = figures.filter((f) => f.wide);
+  const narrowFigures = figures.filter((f) => !f.wide);
   return (
     <section className="card overflow-hidden fade-in">
       {/* Header */}
@@ -68,7 +74,7 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
         {ex.results.map((r) => (
           <div key={r.key} className="bg-surface px-4 py-4 sm:px-5">
             <div className="flex items-baseline gap-2">
-              <span className="mono text-lg text-muted">{r.symbol}</span>
+              <Sci className="mono text-lg text-muted">{r.symbol}</Sci>
               <span className="mono text-3xl font-semibold tracking-tight text-accent">
                 {r.value}
               </span>
@@ -96,37 +102,14 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
         </div>
       ) : null}
 
-      {/* Beam SFD/BMD is a wide, full-width diagram (three stacked panels). */}
-      {ex.plot && ex.plot.kind === "beam_diagram" ? (
-        <div className="border-b border-border px-4 py-4 sm:px-5">
-          <p className="mb-2 text-xs font-medium text-faint">
-            Loading, shear-force &amp; bending-moment diagrams
-          </p>
-          <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
-            <div className="min-w-[520px]">
-              <BeamDiagram
-                length={ex.plot.length}
-                lengthUnit={ex.plot.lengthUnit}
-                forceUnit={ex.plot.forceUnit}
-                momentUnit={ex.plot.momentUnit}
-                supports={ex.plot.supports}
-                pointLoads={ex.plot.pointLoads}
-                udl={ex.plot.udl}
-                reactions={ex.plot.reactions}
-                shear={ex.plot.shear}
-                moment={ex.plot.moment}
-                maxMoment={ex.plot.maxMoment}
-              />
-            </div>
-          </div>
-          <p className="mt-1.5 text-[0.7rem] leading-relaxed text-faint">
-            Reactions from static equilibrium; V(x) and M(x) sampled along the span. The bending
-            moment follows the civil convention — sagging is positive, drawn on the tension side.
-            The marked peak is the exact maximum (at a load point or a zero-shear point), not read
-            off the curve.
-          </p>
+      {/* Wide figures (the beam SFD/BMD trio) span the full panel width. */}
+      {wideFigures.map((f) => (
+        <div key={f.id} className="border-b border-border px-4 py-4 sm:px-5">
+          <PlotFrame wide title={f.title} caption={f.caption}>
+            {f.node}
+          </PlotFrame>
         </div>
-      ) : null}
+      ))}
 
       {/* Derivation + plot */}
       <div className="grid lg:grid-cols-5">
@@ -135,23 +118,11 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
         </div>
 
         <div className="space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0">
-          {ex.plot && ex.plot.kind === "mohr_circles" ? (
-            <div>
-              <p className="mb-2 text-xs font-medium text-faint">Mohr circles &amp; failure envelope</p>
-              <div className="rounded-md border border-border bg-surface p-2">
-                <MohrCircle
-                  circles={ex.plot.circles}
-                  phi={ex.plot.phi}
-                  cohesion={ex.plot.cohesion}
-                  unit={ex.plot.unit}
-                />
-              </div>
-              <p className="mt-1.5 text-[0.7rem] leading-relaxed text-faint">
-                Each circle is one triaxial test; the envelope τ = c′ + σ′·tan φ′ is tangent to them. Dots
-                mark the stress state on the failure plane.
-              </p>
-            </div>
-          ) : null}
+          {narrowFigures.map((f) => (
+            <PlotFrame key={f.id} title={f.title} caption={f.caption}>
+              {f.node}
+            </PlotFrame>
+          ))}
 
           <div>
             <p className="mb-2 text-xs font-medium text-faint">Engine self-checks</p>

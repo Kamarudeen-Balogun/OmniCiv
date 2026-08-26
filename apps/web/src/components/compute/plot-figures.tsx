@@ -1,0 +1,279 @@
+import type { ReactNode } from "react";
+import type { PlotSpec } from "@/lib/compute/types";
+import { MohrCircle } from "./MohrCircle";
+import { BeamDiagram } from "./BeamDiagram";
+import { PlasticityCasagrande, FlowLine } from "./PlasticityChart";
+import { CompactionCurve } from "./CompactionCurve";
+import { GradingCurve } from "./GradingCurve";
+import { ShearEnvelope } from "./ShearEnvelope";
+import { RcSection } from "./RcSection";
+import { ChannelSection } from "./ChannelSection";
+import { Sci } from "./Sci";
+
+/**
+ * A single, self-contained figure ready to frame: its own title (so figures of
+ * a multi-graph test are clearly differentiated), a caption, and the rendered
+ * plot node. Some tests emit more than one figure — the Atterberg test yields a
+ * plasticity chart AND a flow line — and each figure gets its own frame, so it
+ * enlarges and downloads on its own.
+ */
+export type PlotFigure = {
+  id: string;
+  title: string;
+  caption: ReactNode;
+  /** Wide figures (the beam trio) render full-width with horizontal scroll. */
+  wide?: boolean;
+  node: ReactNode;
+};
+
+/**
+ * Map a compute-engine plot spec to the figures it should render. This is the
+ * one place that knows how each `PlotSpec.kind` becomes on-screen graphics —
+ * shared by the analysis panel and (later) the report builder, so a figure
+ * looks and labels identically wherever it appears.
+ */
+export function plotFigures(plot: PlotSpec): PlotFigure[] {
+  switch (plot.kind) {
+    case "mohr_circles": {
+      // A CU test yields TWO envelopes (effective σ′ and total σ). We draw them
+      // as two separate, self-contained figures — never overlaid — so each can
+      // be read and checked on its own.
+      const dual = Array.isArray(plot.totalCircles) && plot.totalCircles.length > 0;
+      const figures: PlotFigure[] = [
+        {
+          id: "mohr-effective",
+          title: dual ? "Mohr circles — effective stresses (σ′)" : "Mohr circles & failure envelope",
+          caption: dual ? (
+            <>
+              Effective stresses σ′ = σ − u, one circle per specimen. The design envelope
+              τ = c′ + σ′·tan φ′ is a least-squares fit tangent to them; dots mark the stress state
+              on the failure plane.
+            </>
+          ) : (
+            <>
+              Each circle is one triaxial test; the envelope τ = c′ + σ′·tan φ′ is tangent to them.
+              Dots mark the stress state on the failure plane.
+            </>
+          ),
+          node: (
+            <MohrCircle circles={plot.circles} phi={plot.phi} cohesion={plot.cohesion} unit={plot.unit} />
+          ),
+        },
+      ];
+      if (dual) {
+        figures.push({
+          id: "mohr-total",
+          title: "Mohr circles — total stresses (σ)",
+          caption: (
+            <>
+              Total stresses σ (not reduced by the pore pressure u). The total envelope
+              τ = <Sci>c_cu</Sci> + σ·tan <Sci>φ_cu</Sci> is a least-squares fit tangent to these
+              circles — drawn separately from the effective plot above so each envelope reads on its own.
+            </>
+          ),
+          node: (
+            <MohrCircle
+              circles={plot.totalCircles!}
+              phi={plot.phiTotal ?? 0}
+              cohesion={plot.cohesionTotal ?? 0}
+              unit={plot.unit}
+              sigmaSymbol="σ"
+              phiSymbol={{ base: "φ", sub: "cu" }}
+              cohesionSymbol={{ base: "c", sub: "cu" }}
+            />
+          ),
+        });
+      }
+      return figures;
+    }
+
+    case "beam_diagram":
+      return [
+        {
+          id: "beam-diagram",
+          title: "Loading, shear-force & bending-moment diagrams",
+          wide: true,
+          caption: (
+            <>
+              Reactions from static equilibrium; V(x) and M(x) sampled along the span. The bending moment
+              follows the civil convention — sagging is positive, drawn on the tension side. The marked peak
+              is the exact maximum (at a load point or a zero-shear point), not read off the curve.
+            </>
+          ),
+          node: (
+            <BeamDiagram
+              length={plot.length}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+              momentUnit={plot.momentUnit}
+              supports={plot.supports}
+              pointLoads={plot.pointLoads}
+              udl={plot.udl}
+              reactions={plot.reactions}
+              shear={plot.shear}
+              moment={plot.moment}
+              maxMoment={plot.maxMoment}
+            />
+          ),
+        },
+      ];
+
+    case "plasticity_chart":
+      // Two distinct figures — each framed, enlarged and downloaded on its own.
+      return [
+        {
+          id: "plasticity-chart",
+          title: "Casagrande plasticity chart",
+          caption: (
+            <>
+              The soil plots at (<Sci>w_L</Sci>, <Sci>I_P</Sci>) against the Casagrande A-line — clay
+              above, silt below; the <Sci>w_L</Sci> = 50 line splits low from high plasticity. Its
+              position fixes the USCS group symbol.
+            </>
+          ),
+          node: (
+            <PlasticityCasagrande
+              point={plot.point}
+              classification={plot.classification}
+              aLine={plot.aLine}
+              uLine={plot.uLine}
+            />
+          ),
+        },
+        {
+          id: "flow-line",
+          title: "Flow line — liquid-limit determination",
+          caption: (
+            <>
+              The four Casagrande-cup trials in water-content vs log₁₀(blows) space, with the least-squares
+              flow line. The liquid limit is the water content read off that line at N = 25 blows.
+            </>
+          ),
+          node: <FlowLine points={plot.flow.points} fit={plot.flow.fit} ll={plot.flow.ll} />,
+        },
+      ];
+
+    case "compaction_curve":
+      return [
+        {
+          id: "compaction-curve",
+          title: "Compaction curve & zero-air-voids line",
+          caption: (
+            <>
+              Each point is one compacted specimen reduced to a dry density; the fitted curve peaks at the
+              maximum dry density and optimum moisture content. The dashed line is the zero-air-voids ceiling
+              (S = 100 %) — the peak must lie below it.
+            </>
+          ),
+          node: (
+            <CompactionCurve
+              points={plot.points}
+              fit={plot.fit}
+              peak={plot.peak}
+              zav={plot.zav}
+              unit={plot.unit}
+            />
+          ),
+        },
+      ];
+
+    case "grading_curve":
+      return [
+        {
+          id: "grading-curve",
+          title: "Grading curve (particle-size distribution)",
+          caption: (
+            <>
+              Percent passing against particle size on a log scale. Crosshairs mark D₁₀/D₃₀/D₆₀ — the sizes
+              at 10/30/60 % passing — which set Cᵤ and C𝒸. Dashed dividers split gravel, sand and fines.
+            </>
+          ),
+          node: (
+            <GradingCurve
+              points={plot.points}
+              dValues={plot.dValues}
+              fractions={plot.fractions}
+              boundaries={plot.boundaries}
+              unit={plot.unit}
+            />
+          ),
+        },
+      ];
+
+    case "shear_envelope":
+      return [
+        {
+          id: "shear-envelope",
+          title: "Failure envelope (peak strength)",
+          caption: (
+            <>
+              Each dot is one specimen sheared at a normal stress σₙ; the fitted line τ = c + σₙ·tan φ is the
+              Mohr–Coulomb envelope. Its slope gives the friction angle φ and its τ-axis intercept the
+              cohesion c.
+            </>
+          ),
+          node: <ShearEnvelope points={plot.points} fit={plot.fit} unit={plot.unit} />,
+        },
+      ];
+
+    case "rc_section":
+      return [
+        {
+          id: "rc-section",
+          title: "Section, stress block & internal couple",
+          caption: (
+            <>
+              The neutral axis sits at depth x; concrete above it carries a rectangular stress block
+              η·<Sci>f_cd</Sci> over depth λx. Its resultant <Sci>F_c</Sci> balances the steel tension{" "}
+              <Sci>F_s</Sci> (equilibrium the engine solved), and <Sci>M_Rd</Sci> is that force acting
+              over the lever arm z.
+            </>
+          ),
+          node: (
+            <RcSection
+              b={plot.b}
+              d={plot.d}
+              x={plot.x}
+              lambdaX={plot.lambdaX}
+              z={plot.z}
+              etaFcd={plot.etaFcd}
+              Fc={plot.Fc}
+              Fs={plot.Fs}
+              lengthUnit={plot.lengthUnit}
+              stressUnit={plot.stressUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+
+    case "channel_section":
+      return [
+        {
+          id: "channel-section",
+          title: "Channel section & hydraulic properties",
+          caption: (
+            <>
+              The shaded water body reaches the normal depth y; the heavy line is the wetted perimeter P (bed
+              plus the two side slopes) that resists the flow. The hydraulic radius R = A/P feeds Manning&apos;s
+              equation, and the Froude number Fr = V/√(g·A/T) classifies the regime (Fr &lt; 1 subcritical).
+            </>
+          ),
+          node: (
+            <ChannelSection
+              b={plot.b}
+              y={plot.y}
+              sideSlope={plot.sideSlope}
+              topWidth={plot.topWidth}
+              area={plot.area}
+              wettedPerimeter={plot.wettedPerimeter}
+              hydraulicRadius={plot.hydraulicRadius}
+              froude={plot.froude}
+              regime={plot.regime}
+              lengthUnit={plot.lengthUnit}
+            />
+          ),
+        },
+      ];
+  }
+}

@@ -3,10 +3,16 @@ import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { QuizRunner } from "@/components/learn/QuizRunner";
-import { getCourse } from "@/lib/data/learn";
+import { fetchCourse } from "@/lib/db/courses";
+import { fetchCourseProgress } from "@/lib/db/learn-progress";
 
-export default function CourseTestPage({ params }: { params: { courseId: string } }) {
-  const course = getCourse(params.courseId);
+export const dynamic = "force-dynamic";
+
+export default async function CourseTestPage({ params }: { params: { courseId: string } }) {
+  const [course, progress] = await Promise.all([
+    fetchCourse(params.courseId),
+    fetchCourseProgress(params.courseId),
+  ]);
   if (!course || course.status !== "available" || course.quiz.length === 0) notFound();
 
   return (
@@ -35,6 +41,7 @@ export default function CourseTestPage({ params }: { params: { courseId: string 
         firstLessonId={course.lessons[0].id}
         passPct={course.passPct}
         questions={course.quiz}
+        progress={progress}
       />
     </div>
   );

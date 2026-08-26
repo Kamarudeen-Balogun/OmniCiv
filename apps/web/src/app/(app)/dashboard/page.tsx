@@ -5,21 +5,37 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { fetchDashboardStats } from "@/lib/db/stats";
+import { fetchProjects } from "@/lib/db/projects";
+import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
+import { fetchCourseMetas } from "@/lib/db/courses";
+import { STATUS_VARIANT } from "@/lib/data/projects";
 
-const STATS: { label: string; value: string; icon: IconName; tone: string }[] = [
-  { label: "Active projects", value: "3", icon: "projects", tone: "text-primary" },
-  { label: "Analyses run", value: "12", icon: "activity", tone: "text-accent" },
-  { label: "Reports", value: "4", icon: "reports", tone: "text-info" },
-  { label: "Modules available", value: "1", icon: "cpu", tone: "text-warning" },
-];
+// Demo mode reads the workspace with the admin client (no cookies()), so opt out
+// of static prerender — every counter and list below is a live DB read.
+export const dynamic = "force-dynamic";
 
-const RECENT: { name: string; module: string; project: string; projectId: string; status: "ok" | "anomaly"; when: string }[] = [
-  { name: "Triaxial CD — Borehole BH-04", module: "geotech.triaxial", project: "Riverside Bridge", projectId: "riverside", status: "ok", when: "just now" },
-  { name: "Triaxial CD — Borehole BH-02", module: "geotech.triaxial", project: "Riverside Bridge", projectId: "riverside", status: "ok", when: "2h ago" },
-  { name: "Bearing capacity — Pier 3", module: "geotech.bearing", project: "Harbor Extension", projectId: "harbor", status: "anomaly", when: "yesterday" },
-];
+export default async function DashboardPage() {
+  const [stats, projects, latest, courses] = await Promise.all([
+    fetchDashboardStats(),
+    fetchProjects(),
+    fetchLatestVerifiedResult(),
+    fetchCourseMetas(),
+  ]);
 
-export default function DashboardPage() {
+  // Headline counters — every value is a real COUNT for this workspace.
+  const statCards: { label: string; value: number; icon: IconName; tone: string }[] = [
+    { label: "Active projects", value: stats.activeProjects, icon: "projects", tone: "text-primary" },
+    { label: "Analyses run", value: stats.analyses, icon: "activity", tone: "text-accent" },
+    { label: "Reports", value: stats.reports, icon: "reports", tone: "text-info" },
+    { label: "Live modules", value: stats.methodsLive, icon: "cpu", tone: "text-warning" },
+  ];
+
+  const recentProjects = projects.slice(0, 5);
+  // First course that's actually ready — never point "Continue learning" at a
+  // course that isn't published yet.
+  const nextCourse = courses.find((c) => c.status === "available") ?? null;
+
   return (
     <>
       <PageHeader
@@ -36,7 +52,7 @@ export default function DashboardPage() {
 
       {/* Stat row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {STATS.map((s, i) => (
+        {statCards.map((s, i) => (
           <div key={s.label} className={`card p-4 fade-in fade-in-${Math.min(i + 1, 3)}`}>
             <div className="flex items-center justify-between">
               <span className={`grid h-8 w-8 place-items-center rounded-md bg-surface-2 ${s.tone}`}>
@@ -54,46 +70,65 @@ export default function DashboardPage() {
         <div className="space-y-4 lg:col-span-2">
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-muted">Latest result</h2>
+              <h2 className="text-sm font-semibold text-muted">
+                {latest ? "Latest verified result" : "Example verified result"}
+              </h2>
               <Link href="/analyses/new" className="text-xs font-medium text-primary hover:underline">
-                Run another →
+                Run your own →
               </Link>
             </div>
-            <VerifiablePanel example={TRIAXIAL_EXAMPLE} />
+            <VerifiablePanel example={latest?.example ?? TRIAXIAL_EXAMPLE} />
+            {latest ? (
+              <p className="mt-2 text-xs text-faint">
+                {latest.projectName} · saved {latest.when} — every value above is cross-checkable, step by step.
+              </p>
+            ) : (
+              <p className="mt-2 text-xs text-faint">
+                A sample computation from the triaxial module — run your own to see it here. Every value is cross-checkable, step by step.
+              </p>
+            )}
           </div>
 
-          {/* Recent analyses */}
+          {/* Recent projects — live, most-recent first */}
           <div className="card">
             <header className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h2 className="text-sm font-semibold">Recent analyses</h2>
+              <h2 className="text-sm font-semibold">Recent projects</h2>
               <Link href="/projects" className="text-xs font-medium text-primary hover:underline">
                 All projects
               </Link>
             </header>
-            <ul className="divide-y divide-border">
-              {RECENT.map((r) => (
-                <li key={r.name}>
-                  <Link
-                    href={`/projects/${r.projectId}` as Route}
-                    className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2"
-                  >
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
-                      <Icon name="beaker" size={17} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">{r.name}</p>
-                      <p className="mono truncate text-xs text-faint">
-                        {r.module} · {r.project}
-                      </p>
-                    </div>
-                    <Chip variant={r.status === "ok" ? "verified" : "danger"}>
-                      {r.status === "ok" ? "Verified" : "Review"}
-                    </Chip>
-                    <span className="hidden w-16 text-right text-xs text-faint sm:block">{r.when}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            {recentProjects.length === 0 ? (
+              <div className="px-4 py-10 text-center">
+                <p className="text-sm text-muted">No projects yet.</p>
+                <Link href="/projects" className="btn btn-soft mt-3 h-9">
+                  <Icon name="plus" size={15} /> Create your first project
+                </Link>
+              </div>
+            ) : (
+              <ul className="divide-y divide-border">
+                {recentProjects.map((p) => (
+                  <li key={p.id}>
+                    <Link
+                      href={`/projects/${p.id}` as Route}
+                      className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2"
+                    >
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
+                        <Icon name="projects" size={17} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{p.name}</p>
+                        <p className="truncate text-xs text-faint">
+                          {p.client ? `${p.client} · ` : ""}
+                          {p.domain} · {p.analyses} {p.analyses === 1 ? "analysis" : "analyses"}
+                        </p>
+                      </div>
+                      <Chip variant={STATUS_VARIANT[p.status]}>{p.status}</Chip>
+                      <span className="hidden w-20 text-right text-xs text-faint sm:block">{p.updated}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </div>
 
@@ -114,19 +149,36 @@ export default function DashboardPage() {
             </div>
           </div>
 
+          {/* Continue learning — first available course, real structure, no fake progress */}
           <div className="card p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Continue learning</h2>
               <Chip variant="info">Learn</Chip>
             </div>
-            <p className="mt-2 text-sm font-medium">Mohr-Coulomb failure envelope</p>
-            <p className="text-xs text-muted">Lesson 3 of 5</p>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
-              <div className="h-full w-3/5 rounded-full bg-primary" />
-            </div>
-            <Link href="/learn" className="btn btn-ghost mt-3 h-9 w-full">
-              Resume lesson <Icon name="arrow-right" size={15} />
-            </Link>
+            {nextCourse ? (
+              <>
+                <p className="mt-2 text-sm font-medium">{nextCourse.title}</p>
+                <p className="text-xs text-muted">
+                  {nextCourse.domain} · {nextCourse.level}
+                </p>
+                <p className="mt-2 text-xs text-faint">
+                  {nextCourse.lessonCount} {nextCourse.lessonCount === 1 ? "lesson" : "lessons"}
+                  {nextCourse.quizCount > 0
+                    ? ` · ${nextCourse.quizCount}-question test · ${nextCourse.totalPoints} pts`
+                    : ""}
+                </p>
+                <Link href={`/learn/${nextCourse.id}` as Route} className="btn btn-ghost mt-3 h-9 w-full">
+                  Open course <Icon name="arrow-right" size={15} />
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="mt-2 text-sm text-muted">No courses published yet.</p>
+                <Link href="/learn" className="btn btn-ghost mt-3 h-9 w-full">
+                  Browse Learn <Icon name="arrow-right" size={15} />
+                </Link>
+              </>
+            )}
           </div>
 
           <div className="card p-4">
@@ -143,12 +195,16 @@ export default function DashboardPage() {
                 </span>
               </li>
               <li className="flex items-center justify-between">
-                <span className="text-muted">Registered modules</span>
-                <span className="mono">1</span>
+                <span className="text-muted">Live modules</span>
+                <span className="mono">{stats.methodsLive}</span>
               </li>
               <li className="flex items-center justify-between">
-                <span className="text-muted">Standards library</span>
-                <span className="mono">1</span>
+                <span className="text-muted">Methods catalogued</span>
+                <span className="mono">{stats.methodsTotal}</span>
+              </li>
+              <li className="flex items-center justify-between">
+                <span className="text-muted">Departments</span>
+                <span className="mono">{stats.domains}</span>
               </li>
             </ul>
           </div>

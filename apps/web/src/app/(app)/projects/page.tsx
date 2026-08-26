@@ -2,8 +2,12 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { ProjectsExplorer } from "@/components/projects/ProjectsExplorer";
+import { fetchProjects } from "@/lib/db/projects";
 
-export default function ProjectsPage() {
+export const dynamic = "force-dynamic";
+
+export default async function ProjectsPage() {
+  const projects = await fetchProjects();
   return (
     <>
       <PageHeader
@@ -11,13 +15,19 @@ export default function ProjectsPage() {
         title="Projects"
         subtitle="Every analysis, dataset, and report is organized by project — scoped and access-controlled to your workspace."
         actions={
-          <Link href="/analyses/new" className="btn btn-primary h-10">
-            <Icon name="plus" size={17} />
-            New project
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/analyses/new" className="btn btn-ghost h-10">
+              <Icon name="beaker" size={16} />
+              New analysis
+            </Link>
+            <Link href="/projects/new" className="btn btn-primary h-10">
+              <Icon name="plus" size={17} />
+              New project
+            </Link>
+          </div>
         }
       />
-      <ProjectsExplorer />
+      <ProjectsExplorer projects={projects} />
     </>
   );
 }

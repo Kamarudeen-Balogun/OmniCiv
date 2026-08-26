@@ -544,6 +544,29 @@ export type CourseMeta = {
   lessons: { id: string; title: string; minutes: number; summary: string }[];
 };
 
+/**
+ * A learner's progress in one course. The authoritative copy lives in the
+ * `course_progress` table (keyed by user + learning-path); this is the
+ * client-safe shape the Learn UI renders. `completedLessons` holds public
+ * (per-course) lesson ids — the same ids the lesson URLs use.
+ */
+export type CourseProgress = {
+  completedLessons: string[];
+  bestScorePct: number | null;
+  bestPoints: number;
+  passed: boolean;
+  attempts: number;
+};
+
+/** Zero state for a course the learner hasn't touched yet. */
+export const EMPTY_PROGRESS: CourseProgress = {
+  completedLessons: [],
+  bestScorePct: null,
+  bestPoints: 0,
+  passed: false,
+  attempts: 0,
+};
+
 export function courseMeta(course: Course): CourseMeta {
   return {
     id: course.id,

@@ -1,0 +1,2170 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import Link from "next/link";
+import type { Route } from "next";
+import { useSearchParams } from "next/navigation";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { Chip } from "@/components/ui/Chip";
+import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
+import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
+import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
+import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
+import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import type { WorkedExample } from "@/lib/compute/types";
+import type { ComputeBody } from "@/lib/compute/run";
+import { DOMAINS, METHODS } from "@/lib/data/methods";
+import { ImportTrials } from "@/components/analyses/ImportTrials";
+import { AddToReportMenu } from "@/components/reports/AddToReportMenu";
+import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
+
+const STEPS = [
+  { title: "Domain", desc: "Engineering discipline" },
+  { title: "Method", desc: "Compute module" },
+  { title: "Standard", desc: "Governing basis" },
+  { title: "Inputs", desc: "Measured values" },
+  { title: "Review", desc: "Confirm before computing" },
+  { title: "Run", desc: "Deterministic result" },
+];
+
+type MethodKey =
+  | "triaxial"
+  | "beam"
+  | "atterberg"
+  | "compaction"
+  | "particle-size"
+  | "direct-shear"
+  | "rc-beam-flexure"
+  | "manning";
+
+type MethodConfig = {
+  alias: MethodKey;
+  moduleKey: string;
+  version: string;
+  domainKey: string;
+  domainName: string;
+  domainIcon: IconName;
+  name: string;
+  summary: string;
+  outputs: string;
+  standardHeader: string; // "Governing standard" | "Governing principle"
+  standard: string;
+  standardBlurb: string;
+  example: WorkedExample;
+};
+
+const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
+  triaxial: {
+    alias: "triaxial",
+    moduleKey: "geotech.triaxial",
+    version: "0.2.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Triaxial shear strength (CU)",
+    summary:
+      "Reduces raw consolidated-undrained triaxial readings (cell pressure σ₃, proving-ring reading R, axial deformation ΔL and pore pressure u) to the deviator, principal and effective stresses, then fits BOTH the effective (φ′, c′) and total (φ_cu, c_cu) Mohr-Coulomb envelopes.",
+    outputs: "phi_prime, c_prime, phi_cu, c_cu",
+    standardHeader: "Governing standard",
+    standard: TRIAXIAL_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 1377-8 — Shear strength tests (effective stress); consolidated-undrained triaxial with pore-pressure measurement. This clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: TRIAXIAL_EXAMPLE,
+  },
+  beam: {
+    alias: "beam",
+    moduleKey: "struct.beam_simply_supported",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Simply-supported beam (SFD / BMD)",
+    summary:
+      "Reactions, shear-force and bending-moment diagrams of a simply-supported beam under point loads and a UDL, from static equilibrium alone.",
+    outputs: "R_A, R_B, M_max, V_max",
+    standardHeader: "Governing principle",
+    standard: BEAM_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Static equilibrium (ΣF_y = 0, ΣM = 0). The governing principle is stated up front and cited on the derivation — no result is shown without the basis that backs it.",
+    example: BEAM_EXAMPLE,
+  },
+  atterberg: {
+    alias: "atterberg",
+    moduleKey: "geotech.atterberg",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Atterberg limits (LL, PL, PI)",
+    summary:
+      "Fits the flow line to Casagrande-cup and thread-rolling trials to recover the liquid limit, plastic limit and plasticity index, then classifies the soil on the plasticity chart.",
+    outputs: "LL, PL, PI, LI",
+    standardHeader: "Governing standard",
+    standard: ATTERBERG_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 1377-2 — Classification tests (liquid limit, plastic limit). The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: ATTERBERG_EXAMPLE,
+  },
+  compaction: {
+    alias: "compaction",
+    moduleKey: "geotech.compaction",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Proctor compaction (OMC, MDD)",
+    summary:
+      "Reduces each compaction point to a dry density, fits the compaction curve and reports the maximum dry density at the optimum moisture content, with the zero-air-voids ceiling and degree of saturation at the peak.",
+    outputs: "MDD, OMC, S_opt",
+    standardHeader: "Governing standard",
+    standard: COMPACTION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 1377-4 — Compaction-related tests (Proctor). The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: COMPACTION_EXAMPLE,
+  },
+  "particle-size": {
+    alias: "particle-size",
+    moduleKey: "geotech.particle_size",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Particle-size distribution (sieve analysis)",
+    summary:
+      "Reduces a sieve stack to the percent passing each aperture, builds the grading curve, reads off D₁₀/D₃₀/D₆₀ and reports the uniformity and curvature coefficients with a gravel/sand/fines split and grading verdict.",
+    outputs: "D10, D30, D60, Cu, Cc",
+    standardHeader: "Governing standard",
+    standard: PARTICLE_SIZE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 1377-2 — Classification tests (particle-size distribution by sieving). The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: PARTICLE_SIZE_EXAMPLE,
+  },
+  "direct-shear": {
+    alias: "direct-shear",
+    moduleKey: "geotech.direct_shear",
+    version: "0.2.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Direct shear box (φ, c envelope)",
+    summary:
+      "Reduces the raw bench readings (normal load N, peak proving-ring reading R, box side L, ring calibration C) to σₙ = N/A and τ = F/A, fits the Mohr–Coulomb failure envelope τ = c + σₙ·tan φ by least squares, and reads the angle of shearing resistance off the slope and the cohesion off the intercept.",
+    outputs: "phi, c, R2",
+    standardHeader: "Governing standard",
+    standard: DIRECT_SHEAR_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 1377-7 — Shear strength tests (total stress), small shear box. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: DIRECT_SHEAR_EXAMPLE,
+  },
+  "rc-beam-flexure": {
+    alias: "rc-beam-flexure",
+    moduleKey: "struct.rc_beam_flexure",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "RC beam flexure (M_Rd, EC2)",
+    summary:
+      "Solves the ultimate moment of resistance of a singly-reinforced rectangular section with the EC2 rectangular stress block: the neutral-axis depth from equilibrium, a ductility check, and M_Rd as the steel force over the lever arm.",
+    outputs: "M_Rd, x, z, x_over_d, rho",
+    standardHeader: "Governing standard",
+    standard: RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1992-1-1 (Eurocode 2) §6.1 — bending of reinforced-concrete sections at the ultimate limit state. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: RC_BEAM_FLEXURE_EXAMPLE,
+  },
+  manning: {
+    alias: "manning",
+    moduleKey: "hyd.manning",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Water & Hydraulics",
+    domainIcon: "activity",
+    name: "Uniform flow (Manning)",
+    summary:
+      "Solves steady uniform flow in a prismatic trapezoidal channel with Manning's equation: flow area and wetted perimeter from the section, the hydraulic radius, the mean velocity and discharge, and the Froude number that classifies the regime.",
+    outputs: "Q, V, R, Fr",
+    standardHeader: "Governing principle",
+    standard: MANNING_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Manning's resistance equation V = (1/n)·R^(2/3)·S^(1/2) (SI form, k = 1.0), after Chow, Open-Channel Hydraulics. The governing relation is stated up front and cited on every number the engine returns, before any computation runs.",
+    example: MANNING_EXAMPLE,
+  },
+};
+
+// Live, runnable methods grouped by department key — the Method step lists these
+// as selectable, and a department is offered in the Domain step iff it has ≥1
+// entry here. This is derived from METHOD_CONFIGS so adding a module (a config +
+// its input UI) automatically makes it reachable — no second list to maintain.
+const LIVE_BY_DOMAIN: Record<string, MethodConfig[]> = Object.values(METHOD_CONFIGS).reduce(
+  (acc, c) => {
+    (acc[c.domainKey] ??= []).push(c);
+    return acc;
+  },
+  {} as Record<string, MethodConfig[]>,
+);
+
+// Raw CU triaxial readings for one specimen — the engine derives every
+// intermediate (area correction, deviator, principal & effective stresses).
+type TriaxialSpecimenRow = {
+  cellPressure: number; // cell (confining) pressure σ₃, total (kPa)
+  ringReading: number; // proving-ring reading R at failure (div)
+  axialDeformation: number; // axial deformation ΔL at failure (mm)
+  porePressure: number; // pore-water pressure u at failure (kPa)
+};
+type BeamLoad = { magnitude: number; position: number };
+// Raw tin weighings for one moisture determination — the engine derives w.
+type MoistureRow = {
+  tinMass: number; // empty moisture tin, m_c (g)
+  tinWetMass: number; // tin + wet soil, m_tw (g)
+  tinDryMass: number; // tin + oven-dry soil, m_td (g)
+};
+// A liquid-limit trial is a moisture determination plus its Casagrande blow count.
+type LLTrialRow = MoistureRow & { blows: number };
+// Raw bench weighings for one compaction point — the engine derives ρ, w, ρd.
+type CompTrialRow = {
+  mouldSoilMass: number; // mould + compacted wet soil, m₂ (g)
+  tinMass: number; // empty moisture tin, m_c (g)
+  tinWetMass: number; // tin + wet soil, m_tw (g)
+  tinDryMass: number; // tin + oven-dry soil, m_td (g)
+};
+type SieveRow = { size: number; retained: number };
+type ShearRow = { normalLoad: number; shearRingReading: number };
+
+export type WizardProject = { id: string; name: string };
+
+/** Save-to-project outcome shown inline under the result. */
+type SaveState =
+  | { kind: "idle" }
+  | { kind: "saved"; projectSlug: string; projectName: string; analysisSlug: string }
+  | { kind: "error"; message: string };
+
+export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
+  const params = useSearchParams();
+  const rawMethod = params.get("method") ?? "";
+  const initialMethod: MethodKey = rawMethod in METHOD_CONFIGS ? (rawMethod as MethodKey) : "triaxial";
+
+  const [step, setStep] = useState(0);
+  // Method + department are now interactive state (seeded from ?method= when the
+  // user arrives from a catalog card). This is what lets every live test in a
+  // department be picked — not just the one the URL named.
+  const [method, setMethod] = useState<MethodKey>(initialMethod);
+  const [selectedDomain, setSelectedDomain] = useState<string>(
+    METHOD_CONFIGS[initialMethod].domainKey,
+  );
+  const cfg = METHOD_CONFIGS[method];
+
+  // Triaxial (CU) inputs — specimen geometry + ring calibration are constant
+  // across every specimen (one apparatus, reused); the readings vary per row.
+  // Defaults reproduce the golden example: D₀ 50 mm, L₀ 100 mm, C 2.5 N/div, so
+  // the engine derives φ′ = 24.27°, c′ = 25.26 kPa and φ_cu = 19.43°, c_cu = 20.61 kPa.
+  const [triaxDiameter, setTriaxDiameter] = useState<number>(50);
+  const [triaxLength, setTriaxLength] = useState<number>(100);
+  const [triaxRing, setTriaxRing] = useState<number>(2.5);
+  const [specimens, setSpecimens] = useState<TriaxialSpecimenRow[]>([
+    { cellPressure: 160, ringReading: 180, axialDeformation: 5, porePressure: 60 },
+    { cellPressure: 300, ringReading: 305, axialDeformation: 8, porePressure: 100 },
+  ]);
+
+  // Beam inputs (defaults reproduce the golden example on first run)
+  const [span, setSpan] = useState(8);
+  const [udl, setUdl] = useState<number>(10);
+  const [loads, setLoads] = useState<BeamLoad[]>([{ magnitude: 40, position: 4 }]);
+
+  // Atterberg inputs — RAW tin weighings (defaults reproduce the golden example:
+  // empty tin 12 g holding 20 g of dry soil, so the engine derives LL waters
+  // 42/39/36/34 % and PL waters 22/23/21 % → w_L 36.90, PL 22.0, PI 14.90 → CL).
+  const [llTrials, setLlTrials] = useState<LLTrialRow[]>([
+    { blows: 15, tinMass: 12, tinWetMass: 40.4, tinDryMass: 32 },
+    { blows: 20, tinMass: 12, tinWetMass: 39.8, tinDryMass: 32 },
+    { blows: 28, tinMass: 12, tinWetMass: 39.2, tinDryMass: 32 },
+    { blows: 33, tinMass: 12, tinWetMass: 38.8, tinDryMass: 32 },
+  ]);
+  const [plTrials, setPlTrials] = useState<MoistureRow[]>([
+    { tinMass: 12, tinWetMass: 36.4, tinDryMass: 32 },
+    { tinMass: 12, tinWetMass: 36.6, tinDryMass: 32 },
+    { tinMass: 12, tinWetMass: 36.2, tinDryMass: 32 },
+  ]);
+  // Optional in-situ moisture tin — null skips the natural water content (and so
+  // the liquidity index). Add/remove it in the UI rather than sentinel zeros.
+  const [naturalSpecimen, setNaturalSpecimen] = useState<MoistureRow | null>({
+    tinMass: 12,
+    tinWetMass: 38.0,
+    tinDryMass: 32,
+  });
+
+  // Compaction inputs — RAW bench weighings (defaults reproduce the golden
+  // example: 1 L mould m₁=1875 g, tins tare 20 g holding 50 g dry soil, so the
+  // engine derives w = 8/10/12/14/16 % and OMC 12.0 %, MDD 1.92 Mg/m³).
+  const [mouldMass, setMouldMass] = useState<number>(1875);
+  const [mouldVolume, setMouldVolume] = useState<number>(1000);
+  const [compTrials, setCompTrials] = useState<CompTrialRow[]>([
+    { mouldSoilMass: 3845, tinMass: 20, tinWetMass: 74, tinDryMass: 70 },
+    { mouldSoilMass: 3961, tinMass: 20, tinWetMass: 75, tinDryMass: 70 },
+    { mouldSoilMass: 4025, tinMass: 20, tinWetMass: 76, tinDryMass: 70 },
+    { mouldSoilMass: 4036, tinMass: 20, tinWetMass: 77, tinDryMass: 70 },
+    { mouldSoilMass: 3991, tinMass: 20, tinWetMass: 78, tinDryMass: 70 },
+  ]);
+  const [specificGravity, setSpecificGravity] = useState<number>(2.65);
+  const [waterDensity, setWaterDensity] = useState<number>(1.0);
+
+  // Particle-size inputs (defaults reproduce the golden example on first run)
+  const [sieves, setSieves] = useState<SieveRow[]>([
+    { size: 10.0, retained: 40 },
+    { size: 6.3, retained: 35 },
+    { size: 3.35, retained: 75 },
+    { size: 2.0, retained: 50 },
+    { size: 1.18, retained: 60 },
+    { size: 0.6, retained: 90 },
+    { size: 0.3, retained: 60 },
+    { size: 0.15, retained: 40 },
+    { size: 0.063, retained: 30 },
+  ]);
+  const [panMass, setPanMass] = useState<number>(20);
+
+  // Direct-shear inputs (defaults reproduce the golden example on first run:
+  // specimens lie exactly on τ = 15 + 0.5·σₙ, so φ = 26.57°, c = 15 kPa).
+  const [boxSide, setBoxSide] = useState<number>(60);
+  const [provingRing, setProvingRing] = useState<number>(1.8);
+  const [shearSpecimens, setShearSpecimens] = useState<ShearRow[]>([
+    { normalLoad: 360, shearRingReading: 130 },
+    { normalLoad: 720, shearRingReading: 230 },
+    { normalLoad: 1080, shearRingReading: 330 },
+    { normalLoad: 1440, shearRingReading: 430 },
+  ]);
+
+  // RC beam flexure inputs — a single section (scalar properties), not a table.
+  // Defaults reproduce the golden example (M_Rd = 247.56 kN·m).
+  const [rcB, setRcB] = useState<number>(300);
+  const [rcD, setRcD] = useState<number>(450);
+  const [rcAs, setRcAs] = useState<number>(1470);
+  const [rcFck, setRcFck] = useState<number>(30);
+  const [rcFyk, setRcFyk] = useState<number>(500);
+
+  // Manning open-channel inputs — a single trapezoidal section (scalars).
+  // Defaults reproduce the golden example (Q = 30.72 m³/s, Fr = 0.41).
+  const [mnB, setMnB] = useState<number>(6);
+  const [mnY, setMnY] = useState<number>(2);
+  const [mnZ, setMnZ] = useState<number>(2);
+  const [mnN, setMnN] = useState<number>(0.025);
+  const [mnS, setMnS] = useState<number>(0.001);
+
+  const [ran, setRan] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<WorkedExample | null>(null);
+  const [source, setSource] = useState<string>("");
+  // The exact inputs that produced `result` — re-sent verbatim to the server on
+  // save, so the persisted analysis is recomputed from the same body.
+  const [ranBody, setRanBody] = useState<ComputeBody | null>(null);
+
+  // Save-to-project state.
+  const [projectSlug, setProjectSlug] = useState<string>(projects[0]?.id ?? "");
+  const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
+  const [saving, startSaving] = useTransition();
+
+  const standard = cfg.standard;
+
+  // Selecting a method clears any prior run so the result panel always matches
+  // the currently-chosen test.
+  function resetRun() {
+    setRan(false);
+    setResult(null);
+    setSource("");
+    setRanBody(null);
+    setSaveState({ kind: "idle" });
+  }
+  function chooseMethod(m: MethodKey) {
+    if (m === method) return;
+    setMethod(m);
+    resetRun();
+  }
+  function chooseDomain(key: string) {
+    setSelectedDomain(key);
+    const live = LIVE_BY_DOMAIN[key] ?? [];
+    // If the current method isn't in the newly-picked department, jump to that
+    // department's first live test.
+    if (live.length && !live.some((c) => c.alias === method)) {
+      setMethod(live[0].alias);
+      resetRun();
+    }
+  }
+
+  function setSpecimen(i: number, field: keyof TriaxialSpecimenRow, val: number) {
+    setSpecimens((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
+  function setLoad(i: number, field: keyof BeamLoad, val: number) {
+    setLoads((prev) => prev.map((l, idx) => (idx === i ? { ...l, [field]: val } : l)));
+  }
+  function setLlTrial(i: number, field: keyof LLTrialRow, val: number) {
+    setLlTrials((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
+  function setPlTrial(i: number, field: keyof MoistureRow, val: number) {
+    setPlTrials((prev) => prev.map((s, idx) => (idx === i ? { ...s, [field]: val } : s)));
+  }
+  function setNatural(field: keyof MoistureRow, val: number) {
+    setNaturalSpecimen((prev) => ({ ...(prev ?? { tinMass: 0, tinWetMass: 0, tinDryMass: 0 }), [field]: val }));
+  }
+  function setCompTrial(i: number, field: keyof CompTrialRow, val: number) {
+    setCompTrials((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
+  function setSieve(i: number, field: keyof SieveRow, val: number) {
+    setSieves((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
+  function setShear(i: number, field: keyof ShearRow, val: number) {
+    setShearSpecimens((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
+
+  // Spreadsheet import → replace the current method's trial table with the
+  // resolved rows. The resolver guarantees the field keys, so this just maps
+  // the generic records onto each method's typed row shape. Any prior run is
+  // cleared so the result panel can't disagree with the newly-loaded inputs.
+  function importTrials(rows: Array<Record<string, number>>) {
+    if (method === "triaxial")
+      setSpecimens(
+        rows.map((r) => ({
+          cellPressure: r.cellPressure,
+          ringReading: r.ringReading,
+          axialDeformation: r.axialDeformation,
+          porePressure: r.porePressure,
+        })),
+      );
+    else if (method === "beam") setLoads(rows.map((r) => ({ magnitude: r.magnitude, position: r.position })));
+    else if (method === "atterberg")
+      setLlTrials(
+        rows.map((r) => ({
+          blows: r.blows,
+          tinMass: r.tinMass,
+          tinWetMass: r.tinWetMass,
+          tinDryMass: r.tinDryMass,
+        })),
+      );
+    else if (method === "compaction")
+      setCompTrials(
+        rows.map((r) => ({
+          mouldSoilMass: r.mouldSoilMass,
+          tinMass: r.tinMass,
+          tinWetMass: r.tinWetMass,
+          tinDryMass: r.tinDryMass,
+        })),
+      );
+    else if (method === "particle-size") setSieves(rows.map((r) => ({ size: r.size, retained: r.retained })));
+    else if (method === "direct-shear")
+      setShearSpecimens(rows.map((r) => ({ normalLoad: r.normalLoad, shearRingReading: r.shearRingReading })));
+    resetRun();
+  }
+
+  // Enough to compute? (the engine validates strictly; this just guards the UI)
+  const inputsValid = useMemo(() => {
+    if (method === "triaxial")
+      return (
+        triaxDiameter > 0 &&
+        triaxLength > 0 &&
+        triaxRing > 0 &&
+        specimens.filter((s) => s.cellPressure > 0).length >= 2
+      );
+    if (method === "beam") return span > 0 && (loads.length > 0 || udl > 0);
+    if (method === "compaction") return compTrials.length >= 3;
+    if (method === "particle-size") return sieves.filter((s) => s.size > 0).length >= 3;
+    if (method === "direct-shear")
+      return (
+        boxSide > 0 &&
+        provingRing > 0 &&
+        shearSpecimens.filter((s) => s.normalLoad > 0 && s.shearRingReading > 0).length >= 2
+      );
+    if (method === "rc-beam-flexure")
+      return rcB > 0 && rcD > 0 && rcAs > 0 && rcFck > 0 && rcFyk > 0;
+    if (method === "manning")
+      return mnY > 0 && mnN > 0 && mnS > 0 && (mnB > 0 || mnZ > 0);
+    return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS]);
+
+  const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
+  const back = () => setStep((s) => Math.max(s - 1, 0));
+
+  function buildBody(): ComputeBody {
+    if (method === "triaxial")
+      return {
+        module: "triaxial",
+        initialDiameter: triaxDiameter,
+        initialLength: triaxLength,
+        provingRing: triaxRing,
+        specimens,
+        standard,
+      };
+    if (method === "beam") return { module: "beam", span, udl: udl > 0 ? udl : null, pointLoads: loads, standard };
+    if (method === "compaction")
+      return { module: "compaction", mouldMass, mouldVolume, compTrials, specificGravity, waterDensity, standard };
+    if (method === "particle-size")
+      return { module: "particle-size", sieves, panMass: panMass > 0 ? panMass : null, standard };
+    if (method === "direct-shear") return { module: "direct-shear", boxSide, provingRing, shearSpecimens, standard };
+    if (method === "rc-beam-flexure")
+      return { module: "rc-beam-flexure", b: rcB, d: rcD, As: rcAs, fck: rcFck, fyk: rcFyk, standard };
+    if (method === "manning")
+      return { module: "manning", channelWidth: mnB, flowDepth: mnY, sideSlope: mnZ, roughness: mnN, bedSlope: mnS, standard };
+    return {
+      module: "atterberg",
+      llTrials,
+      plTrials,
+      naturalSpecimen,
+      standard,
+    };
+  }
+
+  async function run() {
+    setLoading(true);
+    setSaveState({ kind: "idle" });
+    const payload = buildBody();
+    try {
+      const res = await fetch("/api/compute", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      setResult(data.example ?? cfg.example);
+      setSource(data.source ?? "");
+    } catch {
+      setResult(cfg.example);
+      setSource("verified-example");
+    } finally {
+      setRanBody(payload);
+      setLoading(false);
+      setRan(true);
+    }
+  }
+
+  function save() {
+    if (!projectSlug || !ranBody) return;
+    const body = ranBody;
+    startSaving(async () => {
+      const res = await saveAnalysisAction({ projectSlug, body });
+      if (res.ok) {
+        const name = projects.find((p) => p.id === res.projectSlug)?.name ?? res.projectSlug;
+        setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: name, analysisSlug: res.slug });
+      } else {
+        setSaveState({ kind: "error", message: res.error });
+      }
+    });
+  }
+
+  // Inline "＋ New project": create it and save into it in one server round-trip.
+  function saveToNew(newName: string) {
+    const trimmed = newName.trim();
+    if (!trimmed || !ranBody) return;
+    const body = ranBody;
+    startSaving(async () => {
+      const res = await saveAnalysisToNewProjectAction({ name: trimmed, body });
+      if (res.ok) {
+        setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: trimmed, analysisSlug: res.slug });
+      } else {
+        setSaveState({ kind: "error", message: res.error });
+      }
+    });
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <div>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-faint">New analysis</p>
+          <h1 className="text-2xl font-semibold tracking-tight">{STEPS[step].title}</h1>
+          <p className="mt-1 text-sm text-muted">{STEPS[step].desc}</p>
+        </div>
+        <Link href="/methods" className="btn btn-ghost h-9" aria-label="Cancel">
+          Cancel
+        </Link>
+      </div>
+
+      {/* Stepper */}
+      <ol className="mb-6 flex items-center gap-1.5">
+        {STEPS.map((s, i) => {
+          const done = i < step;
+          const active = i === step;
+          return (
+            <li key={s.title} className="flex flex-1 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => i <= step && setStep(i)}
+                disabled={i > step}
+                className={[
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors",
+                  active
+                    ? "border-primary bg-primary text-primary-fg"
+                    : done
+                      ? "border-accent bg-accent-soft text-accent"
+                      : "border-border bg-surface text-faint",
+                ].join(" ")}
+                aria-current={active ? "step" : undefined}
+                title={s.title}
+              >
+                {done ? <Icon name="check" size={14} /> : i + 1}
+              </button>
+              {i < STEPS.length - 1 ? (
+                <span className={`h-px flex-1 ${done ? "bg-accent" : "bg-border"}`} aria-hidden />
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="card p-5 fade-in">
+        {/* Step 1 — Domain (pick a department; those with a live engine are selectable) */}
+        {step === 0 && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {DOMAINS.map((d) => {
+              const liveCount = (LIVE_BY_DOMAIN[d.key] ?? []).length;
+              const ready = liveCount > 0;
+              const selected = d.key === selectedDomain;
+              return (
+                <button
+                  key={d.key}
+                  type="button"
+                  onClick={() => ready && chooseDomain(d.key)}
+                  disabled={!ready}
+                  aria-pressed={selected}
+                  className={[
+                    "flex items-center gap-3 rounded-lg border p-4 text-left transition-colors",
+                    selected
+                      ? "border-primary bg-primary-soft"
+                      : ready
+                        ? "border-border hover:border-border-strong"
+                        : "cursor-not-allowed border-border opacity-55",
+                  ].join(" ")}
+                >
+                  <span
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg ${selected ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted"}`}
+                  >
+                    <Icon name={d.icon} size={19} />
+                  </span>
+                  <div className="flex-1">
+                    <p className="font-medium">{d.name}</p>
+                    <p className="text-xs text-muted">
+                      {ready
+                        ? `${liveCount} test${liveCount > 1 ? "s" : ""} ready to run`
+                        : "Coming soon"}
+                    </p>
+                  </div>
+                  {selected ? <Icon name="check" size={18} className="text-primary" /> : null}
+                </button>
+              );
+            })}
+            <p className="sm:col-span-2 flex items-center gap-2 text-xs text-muted">
+              <Icon name="beaker" size={14} className="shrink-0 text-faint" />
+              Departments with a live compute engine are selectable now; the full roadmap lives in the{" "}
+              <Link href="/methods" className="font-medium text-primary hover:underline">
+                methods catalog
+              </Link>
+              .
+            </p>
+          </div>
+        )}
+
+        {/* Step 2 — Method (every live test in the department is selectable) */}
+        {step === 1 && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-xs text-muted">
+              <Icon name={cfg.domainIcon} size={15} className="text-faint" />
+              <span>
+                {DOMAINS.find((d) => d.key === selectedDomain)?.name ?? cfg.domainName} · choose a
+                test to run
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {(LIVE_BY_DOMAIN[selectedDomain] ?? []).map((c) => {
+                const selected = c.alias === method;
+                return (
+                  <button
+                    key={c.alias}
+                    type="button"
+                    onClick={() => chooseMethod(c.alias)}
+                    aria-pressed={selected}
+                    className={[
+                      "flex w-full items-start gap-3 rounded-lg border p-4 text-left transition-colors",
+                      selected
+                        ? "border-primary bg-primary-soft"
+                        : "border-border hover:border-border-strong",
+                    ].join(" ")}
+                  >
+                    <span
+                      className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${selected ? "border-primary bg-primary text-primary-fg" : "border-border"}`}
+                    >
+                      {selected ? <Icon name="check" size={13} /> : null}
+                    </span>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium">{c.name}</p>
+                        <Chip variant="verified">Live</Chip>
+                      </div>
+                      <p className="mt-0.5 text-sm text-muted">{c.summary}</p>
+                      <div className="mono mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-faint">
+                        <span>{c.moduleKey}</span>
+                        <span>v{c.version}</span>
+                        <span>outputs: {c.outputs}</span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Planned tests in this department — shown for scope (breadth), not yet runnable */}
+            {(() => {
+              const planned = METHODS.filter(
+                (m) => m.domain === selectedDomain && m.status === "planned",
+              );
+              if (planned.length === 0) return null;
+              return (
+                <div className="rounded-lg border border-dashed border-border p-4">
+                  <p className="mb-2 flex items-center gap-2 text-xs font-medium text-faint">
+                    <Icon name="beaker" size={14} />
+                    {planned.length} more {planned.length === 1 ? "test" : "tests"} planned in this
+                    department
+                  </p>
+                  <ul className="grid gap-1.5 sm:grid-cols-2">
+                    {planned.map((m) => (
+                      <li key={m.id} className="flex items-center gap-2 text-xs text-muted">
+                        <span className="h-1 w-1 shrink-0 rounded-full bg-faint" aria-hidden />
+                        <span className="truncate" title={m.name}>
+                          {m.name}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* Step 3 — Standard (citation shown BEFORE compute) */}
+        {step === 2 && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-info bg-info-soft/60 p-4">
+              <div className="flex items-center gap-2">
+                <Icon name="book" size={18} className="text-info" />
+                <p className="font-medium text-info">{cfg.standardHeader}</p>
+              </div>
+              <p className="mono mt-2 text-lg font-semibold">{standard}</p>
+              <p className="mt-1 text-sm text-muted">{cfg.standardBlurb}</p>
+            </div>
+            <p className="flex items-start gap-2 text-xs text-muted">
+              <Icon name="shield" size={15} className="mt-px shrink-0 text-accent" />
+              You see the basis first. OmniCiv never presents a result without the standard or
+              principle that backs it.
+            </p>
+          </div>
+        )}
+
+        {/* Step 4 — Inputs */}
+        {step === 3 && method === "triaxial" && (
+          <div className="space-y-5">
+            {/* Specimen geometry + ring are constant across every stage (one apparatus, reused). */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Initial diameter D₀ (mm)</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={triaxDiameter}
+                  min={1}
+                  onChange={(e) => setTriaxDiameter(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Initial length L₀ (mm)</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={triaxLength}
+                  min={1}
+                  onChange={(e) => setTriaxLength(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Proving-ring calibration C (N/div)</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={triaxRing}
+                  min={0}
+                  onChange={(e) => setTriaxRing(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Specimens (CU) — raw bench readings per stage: cell pressure σ₃ (kPa), the peak proving-ring
+                reading R (divisions), the axial deformation ΔL (mm) at failure and the pore pressure u (kPa)
+                at failure. The engine derives A₀ = πD₀²/4, εₐ = ΔL/L₀, the corrected area A_c = A₀/(1−εₐ), the
+                axial force P = R·C, the deviator q = P/A_c, the principal stresses and the effective stresses
+                σ′ = σ − u — then fits BOTH the effective (σ′) and total (σ) Mohr–Coulomb envelopes.
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Cell σ₃ (kPa)</th>
+                      <th className="pb-2 font-medium">Ring R (div)</th>
+                      <th className="pb-2 font-medium">ΔL (mm)</th>
+                      <th className="pb-2 font-medium">Pore u (kPa)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {specimens.map((t, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="1"
+                            value={t.cellPressure}
+                            min={0}
+                            onChange={(e) => setSpecimen(i, "cellPressure", Number(e.target.value))}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="1"
+                            value={t.ringReading}
+                            min={0}
+                            onChange={(e) => setSpecimen(i, "ringReading", Number(e.target.value))}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={t.axialDeformation}
+                            min={0}
+                            onChange={(e) => setSpecimen(i, "axialDeformation", Number(e.target.value))}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="1"
+                            value={t.porePressure}
+                            onChange={(e) => setSpecimen(i, "porePressure", Number(e.target.value))}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {specimens.length > 2 ? (
+                            <button
+                              type="button"
+                              onClick={() => setSpecimens((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove specimen ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setSpecimens((prev) => [
+                    ...prev,
+                    { cellPressure: 400, ringReading: 400, axialDeformation: 8, porePressure: 120 },
+                  ])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add specimen
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter the specimen diameter, length, ring calibration and at least two stages with a positive
+                cell pressure.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The area correction, deviator and principal stresses, the effective stresses σ′ = σ − u and
+                both least-squares Mohr–Coulomb envelopes (effective φ′, c′ and total φ_cu, c_cu) are all
+                computed — and shown step by step — inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "beam" && (
+          <div className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Span L (m)</span>
+                <input
+                  type="number"
+                  value={span}
+                  min={0}
+                  onChange={(e) => setSpan(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Uniform load w (kN/m) — 0 for none</span>
+                <input
+                  type="number"
+                  value={udl}
+                  min={0}
+                  onChange={(e) => setUdl(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Point loads (measured from support A)</p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Magnitude P (kN)</th>
+                      <th className="pb-2 font-medium">Position a (m)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loads.map((l, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            value={l.magnitude}
+                            onChange={(e) => setLoad(i, "magnitude", Number(e.target.value))}
+                            className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            value={l.position}
+                            onChange={(e) => setLoad(i, "position", Number(e.target.value))}
+                            className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setLoads((prev) => prev.filter((_, idx) => idx !== i))}
+                            aria-label={`Remove point load ${i + 1}`}
+                            className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                          >
+                            <Icon name="x" size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLoads((prev) => [...prev, { magnitude: 20, position: Math.round((span / 2) * 10) / 10 }])}
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add point load
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive span and at least one point load or a UDL.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                Positions and units are validated (0 ≤ a ≤ L) inside the sandboxed engine — not here in
+                the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "atterberg" && (
+          <div className="space-y-5">
+            {/* Liquid-limit (Casagrande) trials — raw tin weighings per trial. */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Liquid-limit trials — Casagrande cup; blow count N and the raw tin weighings. The
+                engine derives each water content w = (m_tw − m_td)/(m_td − m_c)·100.
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">Trial</th>
+                      <th className="pb-2 font-medium">Blows N</th>
+                      <th className="pb-2 font-medium">Empty tin m_c (g)</th>
+                      <th className="pb-2 font-medium">Tin + wet m_tw (g)</th>
+                      <th className="pb-2 font-medium">Tin + dry m_td (g)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {llTrials.map((t, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            value={t.blows}
+                            min={1}
+                            onChange={(e) => setLlTrial(i, "blows", Number(e.target.value))}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={t.tinMass}
+                            min={0}
+                            onChange={(e) => setLlTrial(i, "tinMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={t.tinWetMass}
+                            min={0}
+                            onChange={(e) => setLlTrial(i, "tinWetMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={t.tinDryMass}
+                            min={0}
+                            onChange={(e) => setLlTrial(i, "tinDryMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {llTrials.length > 2 ? (
+                            <button
+                              type="button"
+                              onClick={() => setLlTrials((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove LL trial ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setLlTrials((prev) => [
+                    ...prev,
+                    { blows: 25, tinMass: 12, tinWetMass: 39, tinDryMass: 32 },
+                  ])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add LL trial
+              </button>
+            </div>
+
+            {/* Plastic-limit trials — raw tin weighings per determination. */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Plastic-limit trials — thread rolling; the same raw tin weighings. The engine derives
+                each w and averages them for w_P.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">Trial</th>
+                      <th className="pb-2 font-medium">Empty tin m_c (g)</th>
+                      <th className="pb-2 font-medium">Tin + wet m_tw (g)</th>
+                      <th className="pb-2 font-medium">Tin + dry m_td (g)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {plTrials.map((s, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={s.tinMass}
+                            min={0}
+                            onChange={(e) => setPlTrial(i, "tinMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={s.tinWetMass}
+                            min={0}
+                            onChange={(e) => setPlTrial(i, "tinWetMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={s.tinDryMass}
+                            min={0}
+                            onChange={(e) => setPlTrial(i, "tinDryMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {plTrials.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() => setPlTrials((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove plastic-limit trial ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setPlTrials((prev) => [...prev, { tinMass: 12, tinWetMass: 36, tinDryMass: 32 }])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add PL trial
+              </button>
+            </div>
+
+            {/* Optional in-situ moisture tin → natural water content → liquidity index. */}
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-faint">
+                  In-situ moisture tin (optional) — gives the natural water content wₙ and the
+                  liquidity index I_L
+                </p>
+                {naturalSpecimen ? (
+                  <button
+                    type="button"
+                    onClick={() => setNaturalSpecimen(null)}
+                    className="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-faint hover:bg-surface-2 hover:text-danger"
+                  >
+                    <Icon name="x" size={14} /> Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setNaturalSpecimen({ tinMass: 12, tinWetMass: 38, tinDryMass: 32 })}
+                    className="btn btn-soft h-8"
+                  >
+                    <Icon name="plus" size={14} /> Add in-situ tin
+                  </button>
+                )}
+              </div>
+              {naturalSpecimen ? (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Empty tin m_c (g)</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={naturalSpecimen.tinMass}
+                      min={0}
+                      onChange={(e) => setNatural("tinMass", Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Tin + wet m_tw (g)</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={naturalSpecimen.tinWetMass}
+                      min={0}
+                      onChange={(e) => setNatural("tinWetMass", Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Tin + dry m_td (g)</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={naturalSpecimen.tinDryMass}
+                      min={0}
+                      onChange={(e) => setNatural("tinDryMass", Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              ) : null}
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give at least two liquid-limit trials and one plastic-limit trial.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                Each water content, the flow-line fit, plasticity index and Casagrande classification
+                are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "compaction" && (
+          <div className="space-y-5">
+            {/* The mould is constant across every point (one mould, reused). */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Mass of empty mould m₁ (g)</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  value={mouldMass}
+                  min={0}
+                  onChange={(e) => setMouldMass(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Mould volume V (cm³)</span>
+                <input
+                  type="number"
+                  step="1"
+                  value={mouldVolume}
+                  min={1}
+                  onChange={(e) => setMouldVolume(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            {/* Raw weighings per point — the engine derives ρ, w and ρd. */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Compaction points — raw bench weighings; the engine derives bulk density, water content and dry density
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">Pt</th>
+                      <th className="pb-2 font-medium">Mould + wet soil m₂ (g)</th>
+                      <th className="pb-2 font-medium">Empty tin m_c (g)</th>
+                      <th className="pb-2 font-medium">Tin + wet m_tw (g)</th>
+                      <th className="pb-2 font-medium">Tin + dry m_td (g)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {compTrials.map((t, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={t.mouldSoilMass}
+                            min={0}
+                            onChange={(e) => setCompTrial(i, "mouldSoilMass", Number(e.target.value))}
+                            className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={t.tinMass}
+                            min={0}
+                            onChange={(e) => setCompTrial(i, "tinMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={t.tinWetMass}
+                            min={0}
+                            onChange={(e) => setCompTrial(i, "tinWetMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={t.tinDryMass}
+                            min={0}
+                            onChange={(e) => setCompTrial(i, "tinDryMass", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {compTrials.length > 3 ? (
+                            <button
+                              type="button"
+                              onClick={() => setCompTrials((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove compaction trial ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setCompTrials((prev) => [
+                    ...prev,
+                    { mouldSoilMass: 3990, tinMass: 20, tinWetMass: 79, tinDryMass: 70 },
+                  ])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add point
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Particle specific gravity Gₛ</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={specificGravity}
+                  min={1}
+                  onChange={(e) => setSpecificGravity(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Density of water ρ_w (Mg/m³)</span>
+                <input
+                  type="number"
+                  step="0.001"
+                  value={waterDensity}
+                  min={0.9}
+                  max={1}
+                  onChange={(e) => setWaterDensity(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give at least three compaction points to fit the curve (four or more recommended).
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The dry-density reduction, curve fit, optimum moisture content and zero-air-voids check
+                run inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "particle-size" && (
+          <div className="space-y-5">
+            {/* Sieve stack */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Sieve stack — aperture (mm, coarse→fine) and mass retained on each sieve (g)
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Aperture s (mm)</th>
+                      <th className="pb-2 font-medium">Mass retained m (g)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sieves.map((t, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.001"
+                            value={t.size}
+                            min={0}
+                            onChange={(e) => setSieve(i, "size", Number(e.target.value))}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={t.retained}
+                            min={0}
+                            onChange={(e) => setSieve(i, "retained", Number(e.target.value))}
+                            className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {sieves.length > 3 ? (
+                            <button
+                              type="button"
+                              onClick={() => setSieves((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove sieve ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSieves((prev) => [...prev, { size: 0.02, retained: 10 }])}
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add sieve
+              </button>
+            </div>
+
+            {/* Pan (material finer than the finest sieve) */}
+            <label className="block max-w-xs">
+              <span className="text-xs font-medium text-faint">
+                Pan — mass finer than the finest sieve m_pan (g)
+              </span>
+              <input
+                type="number"
+                step="0.1"
+                value={panMass}
+                min={0}
+                onChange={(e) => setPanMass(Number(e.target.value))}
+                className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+              />
+            </label>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give at least three sieves with a positive aperture.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                Percent passing, the log-linear D₁₀/D₃₀/D₆₀, the uniformity and curvature coefficients and
+                the grading verdict are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "direct-shear" && (
+          <div className="space-y-5">
+            {/* Box + ring are constant across every specimen (one apparatus, reused). */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Shear-box side L (mm)</span>
+                <input
+                  type="number"
+                  step="1"
+                  value={boxSide}
+                  min={1}
+                  onChange={(e) => setBoxSide(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Proving-ring calibration C (N/div)</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={provingRing}
+                  min={0}
+                  onChange={(e) => setProvingRing(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Specimens — raw bench readings per specimen: the applied normal load N (N) and the peak
+                proving-ring reading R (divisions). The engine derives σₙ = N/A, F = R·C and τ = F/A.
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Normal load N (N)</th>
+                      <th className="pb-2 font-medium">Ring reading R (div)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shearSpecimens.map((t, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="1"
+                            value={t.normalLoad}
+                            min={0}
+                            onChange={(e) => setShear(i, "normalLoad", Number(e.target.value))}
+                            className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="1"
+                            value={t.shearRingReading}
+                            min={0}
+                            onChange={(e) => setShear(i, "shearRingReading", Number(e.target.value))}
+                            className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {shearSpecimens.length > 2 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShearSpecimens((prev) => prev.filter((_, idx) => idx !== i))
+                              }
+                              aria-label={`Remove specimen ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setShearSpecimens((prev) => [
+                    ...prev,
+                    { normalLoad: 0, shearRingReading: 0 },
+                  ])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add specimen
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter the box side, ring calibration and at least two specimens with a positive normal load and ring reading.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The reduction to σₙ = N/A and τ = F/A, the least-squares Mohr–Coulomb envelope
+                τ = c + σₙ·tan φ, the angle of shearing resistance φ, the cohesion intercept c and the
+                goodness of fit R² are all computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "rc-beam-flexure" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Section geometry &amp; reinforcement</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A single singly-reinforced rectangular section — scalar properties, not a table. The
+                engine applies the EC2 partial factors (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) and the
+                rectangular stress block.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Width b (mm)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcB}
+                    min={0}
+                    onChange={(e) => setRcB(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcD}
+                    min={0}
+                    onChange={(e) => setRcD(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Tension steel A_s (mm²)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcAs}
+                    min={0}
+                    onChange={(e) => setRcAs(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Concrete f_ck (MPa)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={rcFck}
+                    min={0}
+                    onChange={(e) => setRcFck(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Steel f_yk (MPa)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcFyk}
+                    min={0}
+                    onChange={(e) => setRcFyk(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive width, depth, steel area and both material strengths.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The neutral-axis depth x (force equilibrium), the ductility check x/d, the lever arm z and
+                the design moment of resistance M_Rd = A_s·f_yd·z are computed inside the sandboxed engine
+                — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "manning" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Trapezoidal channel section</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A single prismatic section carrying steady uniform (normal) flow — scalar properties, not a
+                table. Set a vertical-walled rectangle with side slope z = 0, or a triangular channel with
+                bottom width b = 0. The engine forms the area and wetted perimeter from this geometry.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Bottom width b (m)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={mnB}
+                    min={0}
+                    onChange={(e) => setMnB(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Flow depth y (m)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={mnY}
+                    min={0}
+                    onChange={(e) => setMnY(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Side slope z (H : 1V)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={mnZ}
+                    min={0}
+                    onChange={(e) => setMnZ(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Resistance &amp; slope</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Manning roughness n</span>
+                  <input
+                    type="number"
+                    step="0.001"
+                    value={mnN}
+                    min={0}
+                    onChange={(e) => setMnN(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Bed slope S (m/m)</span>
+                  <input
+                    type="number"
+                    step="0.0005"
+                    value={mnS}
+                    min={0}
+                    onChange={(e) => setMnS(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive flow depth, roughness and bed slope, and some width (bottom width b or side
+                slope z &gt; 0).
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The flow area A, wetted perimeter P, hydraulic radius R, mean velocity V = (1/n)·R^(2/3)·√S,
+                discharge Q = V·A and the Froude number Fr are computed inside the sandboxed engine — not here
+                in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Step 5 — Review */}
+        {step === 4 && (
+          <div className="space-y-4">
+            <dl className="divide-y divide-border rounded-lg border border-border">
+              {(method === "triaxial"
+                ? [
+                    ["Domain", cfg.domainName],
+                    ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                    ["Standard", standard],
+                    ["Specimen", `D₀ ${triaxDiameter} mm · L₀ ${triaxLength} mm`],
+                    ["Proving ring", `C ${triaxRing} N/div`],
+                    ["Specimens", `${specimens.filter((s) => s.cellPressure > 0).length} (raw σ₃, R, ΔL, u)`],
+                    ["Envelopes", "effective (σ′) + total (σ), Mohr–Coulomb"],
+                  ]
+                : method === "beam"
+                  ? [
+                      ["Domain", cfg.domainName],
+                      ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                      ["Basis", standard],
+                      ["Span", `${span} m`],
+                      ["Uniform load", udl > 0 ? `${udl} kN/m (full span)` : "none"],
+                      ["Point loads", `${loads.length}`],
+                    ]
+                  : method === "atterberg"
+                    ? [
+                        ["Domain", cfg.domainName],
+                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                        ["Standard", standard],
+                        ["LL trials", `${llTrials.length} (Casagrande cup, raw weighings)`],
+                        ["PL trials", `${plTrials.length} (thread rolling, raw weighings)`],
+                        ["In-situ moisture tin", naturalSpecimen ? "given → liquidity index" : "not given"],
+                      ]
+                    : method === "compaction"
+                      ? [
+                          ["Domain", cfg.domainName],
+                          ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                          ["Standard", standard],
+                          ["Mould", `m₁ ${mouldMass} g · V ${mouldVolume} cm³`],
+                          ["Compaction points", `${compTrials.length} raw weighings`],
+                          ["Specific gravity Gₛ", `${specificGravity}`],
+                          ["Density of water ρ_w", `${waterDensity} Mg/m³`],
+                        ]
+                      : method === "particle-size"
+                        ? [
+                            ["Domain", cfg.domainName],
+                            ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                            ["Standard", standard],
+                            ["Sieves", `${sieves.filter((s) => s.size > 0).length} apertures`],
+                            ["Pan (fines)", panMass > 0 ? `${panMass} g` : "none"],
+                            ["Boundaries", "fines 0.063 mm · sand/gravel 2 mm"],
+                          ]
+                        : method === "direct-shear"
+                          ? [
+                              ["Domain", cfg.domainName],
+                              ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                              ["Standard", standard],
+                              ["Box / ring", `L ${boxSide} mm · C ${provingRing} N/div`],
+                              [
+                                "Specimens",
+                                `${shearSpecimens.filter((s) => s.normalLoad > 0 && s.shearRingReading > 0).length} (raw N, R → peak strength)`,
+                              ],
+                              ["Envelope", "linear Mohr–Coulomb (least squares)"],
+                            ]
+                          : method === "rc-beam-flexure"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Section", `b = ${rcB} mm · d = ${rcD} mm`],
+                                ["Reinforcement", `A_s = ${rcAs} mm²`],
+                                ["Materials", `f_ck = ${rcFck} MPa · f_yk = ${rcFyk} MPa`],
+                              ]
+                            : [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Basis", standard],
+                                ["Section", `b = ${mnB} m · y = ${mnY} m · z = ${mnZ}H:1V`],
+                                ["Roughness n", `${mnN}`],
+                                ["Bed slope S", `${mnS} m/m`],
+                              ]
+              ).map(([k, v]) => (
+                <div key={k} className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
+                  <dt className="text-muted">{k}</dt>
+                  <dd className="text-right font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-medium text-faint">Assumptions to be applied</span>
+              {cfg.example.assumptions.map((a) => (
+                <Chip key={a} variant="assumption">{a}</Chip>
+              ))}
+            </div>
+            <p className="flex items-start gap-2 rounded-lg bg-surface-2 p-3 text-xs text-muted">
+              <Icon name="shield" size={16} className="mt-px shrink-0 text-accent" />
+              On run, a deterministic Python module computes the result and returns a step-by-step
+              Worked Calculation. The assistant orchestrates this flow but performs none of the math.
+            </p>
+          </div>
+        )}
+
+        {/* Step 6 — Run */}
+        {step === 5 && (
+          <div>
+            {!ran ? (
+              <div className="flex flex-col items-center py-8 text-center">
+                <span className="grid h-14 w-14 place-items-center rounded-full bg-primary-soft text-primary">
+                  <Icon name={loading ? "activity" : "cpu"} size={26} className={loading ? "animate-spin" : ""} />
+                </span>
+                <h2 className="mt-4 text-lg font-semibold">
+                  {loading ? "Computing…" : "Ready to compute"}
+                </h2>
+                <p className="mt-1 max-w-md text-sm text-muted">
+                  {loading ? (
+                    <>Running <span className="mono">{cfg.moduleKey}</span> in the sandboxed engine and building the Worked Calculation.</>
+                  ) : (
+                    <>Runs <span className="mono">{cfg.moduleKey}</span> against your inputs. The result is deterministic and fully cited to {standard}.</>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={run}
+                  disabled={loading || !inputsValid}
+                  className="btn btn-primary mt-5 h-11 px-6 disabled:opacity-60"
+                >
+                  <Icon name="activity" size={18} className={loading ? "animate-spin" : ""} />
+                  {loading ? "Running…" : "Run analysis"}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4 fade-in">
+                {source === "engine" ? (
+                  <Chip variant="verified" icon="cpu">Computed live by the Python engine</Chip>
+                ) : (
+                  <div className="flex items-start gap-2 rounded-lg border border-info bg-info-soft/60 p-3 text-xs text-muted">
+                    <Icon name="shield" size={15} className="mt-px shrink-0 text-info" />
+                    <span>
+                      Showing the bundled <strong className="text-text">hand-verified</strong> result — the live
+                      compute engine isn&apos;t reachable in this environment. The numbers below are identical to the
+                      engine&apos;s golden output and remain fully cross-checkable.
+                    </span>
+                  </div>
+                )}
+                <VerifiablePanel example={result ?? cfg.example} />
+
+                {/* Save to project — persists the analysis + all its provenance */}
+                <SaveToProject
+                  projects={projects}
+                  projectSlug={projectSlug}
+                  onProjectChange={setProjectSlug}
+                  onSave={save}
+                  onSaveToNew={saveToNew}
+                  saving={saving}
+                  saveState={saveState}
+                />
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRan(false);
+                      setSaveState({ kind: "idle" });
+                      setStep(3);
+                    }}
+                    className="btn btn-ghost h-10"
+                  >
+                    Edit inputs
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Wizard nav */}
+      {!(step === 5 && ran) && (
+        <div className="mt-4 flex items-center justify-between">
+          <button type="button" onClick={back} disabled={step === 0} className="btn btn-ghost h-10 disabled:opacity-40">
+            <Icon name="arrow-right" size={16} className="rotate-180" /> Back
+          </button>
+          {step < STEPS.length - 1 ? (
+            <button
+              type="button"
+              onClick={next}
+              disabled={step === 3 && !inputsValid}
+              className="btn btn-primary h-10 disabled:opacity-40"
+            >
+              Continue <Icon name="arrow-right" size={16} />
+            </button>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The save-to-project control shown under a computed result. Saves into an
+ *  existing project, or names a brand-new one inline (no detour to /projects). */
+function SaveToProject({
+  projects,
+  projectSlug,
+  onProjectChange,
+  onSave,
+  onSaveToNew,
+  saving,
+  saveState,
+}: {
+  projects: WizardProject[];
+  projectSlug: string;
+  onProjectChange: (slug: string) => void;
+  onSave: () => void;
+  onSaveToNew: (name: string) => void;
+  saving: boolean;
+  saveState: SaveState;
+}) {
+  // With no projects yet, the only option is to name a new one.
+  const [mode, setMode] = useState<"existing" | "new">(
+    projects.length === 0 ? "new" : "existing",
+  );
+  const [newName, setNewName] = useState("");
+
+  if (saveState.kind === "saved") {
+    return (
+      <div className="flex flex-col gap-2 rounded-lg border border-accent bg-accent-soft/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex items-center gap-2 text-sm font-medium text-accent">
+          <Icon name="check" size={17} /> Saved to {saveState.projectName}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/projects/${saveState.projectSlug}/analyses` as Route}
+            className="btn btn-primary h-9"
+          >
+            <Icon name="beaker" size={15} /> View analyses
+          </Link>
+          <AddToReportMenu
+            projectSlug={saveState.projectSlug}
+            analysisSlug={saveState.analysisSlug}
+            size="sm"
+            tone="soft"
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const inputCls =
+    "h-10 flex-1 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
+
+  return (
+    <div className="rounded-lg border border-border p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Icon name="folder" size={16} className="text-primary" />
+          <p className="text-sm font-medium">Save to a project</p>
+        </div>
+        {projects.length > 0 ? (
+          <div className="flex rounded-md border border-border p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setMode("existing")}
+              className={`rounded px-2.5 py-1 font-medium transition-colors ${mode === "existing" ? "bg-primary text-primary-fg" : "text-muted hover:text-text"}`}
+            >
+              Existing
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("new")}
+              className={`rounded px-2.5 py-1 font-medium transition-colors ${mode === "new" ? "bg-primary text-primary-fg" : "text-muted hover:text-text"}`}
+            >
+              ＋ New project
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <p className="mt-1 text-xs text-muted">
+        Persists this result with its inputs, every worked step, the citation and the input hash — recomputed
+        server-side so the stored numbers are the engine&apos;s, not the browser&apos;s.
+      </p>
+
+      {mode === "existing" && projects.length > 0 ? (
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <select
+            value={projectSlug}
+            onChange={(e) => onProjectChange(e.target.value)}
+            className={inputCls}
+            aria-label="Project"
+          >
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saving || !projectSlug}
+            className="btn btn-primary h-10 px-5 disabled:opacity-60"
+          >
+            <Icon name={saving ? "activity" : "upload"} size={16} className={saving ? "animate-spin" : ""} />
+            {saving ? "Saving…" : "Save analysis"}
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="New project name — e.g. Riverside Bridge"
+            aria-label="New project name"
+            className={inputCls}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && newName.trim() && !saving) onSaveToNew(newName);
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => onSaveToNew(newName)}
+            disabled={saving || !newName.trim()}
+            className="btn btn-primary h-10 px-5 disabled:opacity-60"
+          >
+            <Icon name={saving ? "activity" : "plus"} size={16} className={saving ? "animate-spin" : ""} />
+            {saving ? "Creating…" : "Create & save"}
+          </button>
+        </div>
+      )}
+
+      {saveState.kind === "error" ? (
+        <p className="mt-2 flex items-start gap-2 text-xs text-danger">
+          <Icon name="shield" size={14} className="mt-px shrink-0" /> {saveState.message}
+        </p>
+      ) : null}
+    </div>
+  );
+}

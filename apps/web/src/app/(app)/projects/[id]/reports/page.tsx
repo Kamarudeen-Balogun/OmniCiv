@@ -1,21 +1,27 @@
-import { Icon } from "@/components/ui/Icon";
-import { getReports } from "@/lib/data/projects";
+import { fetchProject, fetchReports } from "@/lib/db/projects";
 import { ReportsExplorer } from "@/components/projects/ResourceExplorers";
+import { CompileReportButton } from "@/components/reports/CompileReportButton";
 
-export default function ProjectReportsPage({ params }: { params: { id: string } }) {
-  const reports = getReports(params.id);
+export const dynamic = "force-dynamic";
+
+export default async function ProjectReportsPage({ params }: { params: { id: string } }) {
+  const [reports, project] = await Promise.all([fetchReports(params.id), fetchProject(params.id)]);
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">Reports</h2>
-          <p className="text-sm text-muted">Compiled, standards-cited documents assembled from verified analyses.</p>
+          <p className="text-sm text-muted">
+            Compiled, standards-cited documents assembled from verified analyses.
+          </p>
         </div>
-        <button type="button" className="btn btn-primary h-10 shrink-0">
-          <Icon name="plus" size={16} /> Compile report
-        </button>
+        <CompileReportButton
+          projectSlug={params.id}
+          projectName={project?.name ?? "Project"}
+          analysisCount={project?.analyses ?? 0}
+        />
       </div>
-      <ReportsExplorer items={reports} />
+      <ReportsExplorer items={reports} projectSlug={params.id} />
     </div>
   );
 }

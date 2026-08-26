@@ -1,0 +1,1434 @@
+/**
+ * Generated Supabase types — DO NOT EDIT BY HAND.
+ *
+ * Regenerate after ANY migration:
+ *   (via MCP)  supabase.generate_typescript_types
+ *   (via CLI)  supabase gen types typescript --project-id fdphksquwusmblpiumwp
+ *
+ * Last generated after migration 0007_slugs_sort_order (adds slug + sort_order to
+ * projects / datasets / analyses / reports) and 0008_plain_slug_indexes (index-only
+ * change — no column/type impact). Earlier: 0006 added materials, method_domains,
+ * method_catalog, course_progress and the learning columns.
+ */
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.15"
+  }
+  public: {
+    Tables: {
+      analyses: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          created_by: string | null
+          dataset_id: string | null
+          domain: string
+          engine_version: string | null
+          id: string
+          input_payload: Json
+          method_key: string
+          project_id: string
+          result_payload: Json | null
+          slug: string | null
+          sort_order: number
+          standard_id: string | null
+          status: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          dataset_id?: string | null
+          domain: string
+          engine_version?: string | null
+          id?: string
+          input_payload: Json
+          method_key: string
+          project_id: string
+          result_payload?: Json | null
+          slug?: string | null
+          sort_order?: number
+          standard_id?: string | null
+          status?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          created_by?: string | null
+          dataset_id?: string | null
+          domain?: string
+          engine_version?: string | null
+          id?: string
+          input_payload?: Json
+          method_key?: string
+          project_id?: string
+          result_payload?: Json | null
+          slug?: string | null
+          sort_order?: number
+          standard_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analyses_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analyses_dataset_id_fkey"
+            columns: ["dataset_id"]
+            isOneToOne: false
+            referencedRelation: "datasets"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analyses_method_key_fkey"
+            columns: ["method_key"]
+            isOneToOne: false
+            referencedRelation: "compute_modules"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "analyses_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "analyses_standard_id_fkey"
+            columns: ["standard_id"]
+            isOneToOne: false
+            referencedRelation: "standards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      analysis_results: {
+        Row: {
+          analysis_id: string
+          classification: string
+          computed: boolean
+          display_order: number | null
+          id: string
+          key: string
+          unit: string | null
+          value: number | null
+        }
+        Insert: {
+          analysis_id: string
+          classification?: string
+          computed?: boolean
+          display_order?: number | null
+          id?: string
+          key: string
+          unit?: string | null
+          value?: number | null
+        }
+        Update: {
+          analysis_id?: string
+          classification?: string
+          computed?: boolean
+          display_order?: number | null
+          id?: string
+          key?: string
+          unit?: string | null
+          value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "analysis_results_analysis_id_fkey"
+            columns: ["analysis_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      audit_log: {
+        Row: {
+          action: string
+          actor_id: string | null
+          after: Json | null
+          before: Json | null
+          created_at: string
+          id: string
+          target_id: string | null
+          target_type: string | null
+          workspace_id: string | null
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          after?: Json | null
+          before?: Json | null
+          created_at?: string
+          id?: string
+          target_id?: string | null
+          target_type?: string | null
+          workspace_id?: string | null
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          after?: Json | null
+          before?: Json | null
+          created_at?: string
+          id?: string
+          target_id?: string | null
+          target_type?: string | null
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "audit_log_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "audit_log_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      calculation_steps: {
+        Row: {
+          expression: string | null
+          formula_id: string | null
+          id: string
+          label: string
+          note: string | null
+          order: number
+          result_id: string
+          substituted: string | null
+          unit: string | null
+          value: number | null
+        }
+        Insert: {
+          expression?: string | null
+          formula_id?: string | null
+          id?: string
+          label: string
+          note?: string | null
+          order: number
+          result_id: string
+          substituted?: string | null
+          unit?: string | null
+          value?: number | null
+        }
+        Update: {
+          expression?: string | null
+          formula_id?: string | null
+          id?: string
+          label?: string
+          note?: string | null
+          order?: number
+          result_id?: string
+          substituted?: string | null
+          unit?: string | null
+          value?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calculation_steps_formula_id_fkey"
+            columns: ["formula_id"]
+            isOneToOne: false
+            referencedRelation: "formulas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calculation_steps_result_id_fkey"
+            columns: ["result_id"]
+            isOneToOne: false
+            referencedRelation: "analysis_results"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      compute_modules: {
+        Row: {
+          domain: string
+          input_schema_ref: string | null
+          key: string
+          output_keys: Json | null
+          sandbox_profile: string | null
+          version: string
+        }
+        Insert: {
+          domain: string
+          input_schema_ref?: string | null
+          key: string
+          output_keys?: Json | null
+          sandbox_profile?: string | null
+          version: string
+        }
+        Update: {
+          domain?: string
+          input_schema_ref?: string | null
+          key?: string
+          output_keys?: Json | null
+          sandbox_profile?: string | null
+          version?: string
+        }
+        Relationships: []
+      }
+      course_progress: {
+        Row: {
+          attempts: number
+          best_points: number
+          best_score_pct: number | null
+          completed_lessons: string[]
+          id: string
+          passed: boolean
+          path_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attempts?: number
+          best_points?: number
+          best_score_pct?: number | null
+          completed_lessons?: string[]
+          id?: string
+          passed?: boolean
+          path_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          best_points?: number
+          best_score_pct?: number | null
+          completed_lessons?: string[]
+          id?: string
+          passed?: boolean
+          path_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_progress_path_id_fkey"
+            columns: ["path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "course_progress_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      datasets: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          project_id: string
+          row_count: number | null
+          schema_key: string | null
+          slug: string | null
+          sort_order: number
+          source: string
+          standard: string | null
+          storage_path: string | null
+          validation_report: Json | null
+          validation_status: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          project_id: string
+          row_count?: number | null
+          schema_key?: string | null
+          slug?: string | null
+          sort_order?: number
+          source?: string
+          standard?: string | null
+          storage_path?: string | null
+          validation_report?: Json | null
+          validation_status?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          project_id?: string
+          row_count?: number | null
+          schema_key?: string | null
+          slug?: string | null
+          sort_order?: number
+          source?: string
+          standard?: string | null
+          storage_path?: string | null
+          validation_report?: Json | null
+          validation_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "datasets_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "datasets_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      formulas: {
+        Row: {
+          clause_id: string | null
+          id: string
+          latex: string | null
+          module_key: string | null
+          name: string
+          notes: string | null
+          standard_id: string | null
+          variables: Json | null
+          version: string | null
+        }
+        Insert: {
+          clause_id?: string | null
+          id: string
+          latex?: string | null
+          module_key?: string | null
+          name: string
+          notes?: string | null
+          standard_id?: string | null
+          variables?: Json | null
+          version?: string | null
+        }
+        Update: {
+          clause_id?: string | null
+          id?: string
+          latex?: string | null
+          module_key?: string | null
+          name?: string
+          notes?: string | null
+          standard_id?: string | null
+          variables?: Json | null
+          version?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "formulas_clause_id_fkey"
+            columns: ["clause_id"]
+            isOneToOne: false
+            referencedRelation: "standard_clauses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "formulas_module_key_fkey"
+            columns: ["module_key"]
+            isOneToOne: false
+            referencedRelation: "compute_modules"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "formulas_standard_id_fkey"
+            columns: ["standard_id"]
+            isOneToOne: false
+            referencedRelation: "standards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      knowledge_chunks: {
+        Row: {
+          content: string
+          domain: string | null
+          embedding: string | null
+          id: string
+          metadata: Json | null
+          source_id: string | null
+          source_type: string
+          standard_id: string | null
+        }
+        Insert: {
+          content: string
+          domain?: string | null
+          embedding?: string | null
+          id?: string
+          metadata?: Json | null
+          source_id?: string | null
+          source_type: string
+          standard_id?: string | null
+        }
+        Update: {
+          content?: string
+          domain?: string | null
+          embedding?: string | null
+          id?: string
+          metadata?: Json | null
+          source_id?: string | null
+          source_type?: string
+          standard_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_chunks_standard_id_fkey"
+            columns: ["standard_id"]
+            isOneToOne: false
+            referencedRelation: "standards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      learning_paths: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          domain: string | null
+          icon: string | null
+          id: string
+          level: string | null
+          outcomes: string[]
+          pass_pct: number
+          quiz: Json
+          slug: string | null
+          sort_order: number
+          status: string
+          summary: string | null
+          title: string
+          workspace_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          domain?: string | null
+          icon?: string | null
+          id?: string
+          level?: string | null
+          outcomes?: string[]
+          pass_pct?: number
+          quiz?: Json
+          slug?: string | null
+          sort_order?: number
+          status?: string
+          summary?: string | null
+          title: string
+          workspace_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          domain?: string | null
+          icon?: string | null
+          id?: string
+          level?: string | null
+          outcomes?: string[]
+          pass_pct?: number
+          quiz?: Json
+          slug?: string | null
+          sort_order?: number
+          status?: string
+          summary?: string | null
+          title?: string
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learning_paths_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learning_paths_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lesson_blocks: {
+        Row: {
+          content: Json
+          id: string
+          kind: string
+          lesson_id: string
+          order: number | null
+          slug: string | null
+        }
+        Insert: {
+          content?: Json
+          id?: string
+          kind: string
+          lesson_id: string
+          order?: number | null
+          slug?: string | null
+        }
+        Update: {
+          content?: Json
+          id?: string
+          kind?: string
+          lesson_id?: string
+          order?: number | null
+          slug?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_blocks_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lessons: {
+        Row: {
+          created_at: string
+          domain: string | null
+          id: string
+          minutes: number | null
+          objective: string | null
+          objectives: string[]
+          order: number | null
+          path_id: string | null
+          slug: string | null
+          standard_id: string | null
+          summary: string | null
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          domain?: string | null
+          id?: string
+          minutes?: number | null
+          objective?: string | null
+          objectives?: string[]
+          order?: number | null
+          path_id?: string | null
+          slug?: string | null
+          standard_id?: string | null
+          summary?: string | null
+          title: string
+        }
+        Update: {
+          created_at?: string
+          domain?: string | null
+          id?: string
+          minutes?: number | null
+          objective?: string | null
+          objectives?: string[]
+          order?: number | null
+          path_id?: string | null
+          slug?: string | null
+          standard_id?: string | null
+          summary?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lessons_path_id_fkey"
+            columns: ["path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lessons_standard_id_fkey"
+            columns: ["standard_id"]
+            isOneToOne: false
+            referencedRelation: "standards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      materials: {
+        Row: {
+          category: string
+          created_at: string
+          id: string
+          key: string
+          name: string
+          params: Json
+          slug: string
+          sort_order: number
+          source: string
+          standard: string | null
+          summary: string | null
+          updated_at: string
+          workspace_id: string | null
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          id?: string
+          key: string
+          name: string
+          params?: Json
+          slug: string
+          sort_order?: number
+          source?: string
+          standard?: string | null
+          summary?: string | null
+          updated_at?: string
+          workspace_id?: string | null
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: string
+          key?: string
+          name?: string
+          params?: Json
+          slug?: string
+          sort_order?: number
+          source?: string
+          standard?: string | null
+          summary?: string | null
+          updated_at?: string
+          workspace_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "materials_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      memberships: {
+        Row: {
+          created_at: string
+          id: string
+          role: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "memberships_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      method_catalog: {
+        Row: {
+          abbrev: string | null
+          category: string | null
+          domain: string
+          href: string | null
+          id: string
+          module_key: string | null
+          name: string
+          outputs: string[]
+          sort_order: number
+          standards: string[]
+          status: string
+          summary: string | null
+        }
+        Insert: {
+          abbrev?: string | null
+          category?: string | null
+          domain: string
+          href?: string | null
+          id: string
+          module_key?: string | null
+          name: string
+          outputs?: string[]
+          sort_order?: number
+          standards?: string[]
+          status?: string
+          summary?: string | null
+        }
+        Update: {
+          abbrev?: string | null
+          category?: string | null
+          domain?: string
+          href?: string | null
+          id?: string
+          module_key?: string | null
+          name?: string
+          outputs?: string[]
+          sort_order?: number
+          standards?: string[]
+          status?: string
+          summary?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "method_catalog_domain_fkey"
+            columns: ["domain"]
+            isOneToOne: false
+            referencedRelation: "method_domains"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "method_catalog_module_key_fkey"
+            columns: ["module_key"]
+            isOneToOne: false
+            referencedRelation: "compute_modules"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
+      method_domains: {
+        Row: {
+          blurb: string | null
+          icon: string | null
+          key: string
+          name: string
+          sort_order: number
+        }
+        Insert: {
+          blurb?: string | null
+          icon?: string | null
+          key: string
+          name: string
+          sort_order?: number
+        }
+        Update: {
+          blurb?: string | null
+          icon?: string | null
+          key?: string
+          name?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      plots: {
+        Row: {
+          analysis_id: string
+          created_at: string
+          id: string
+          kind: string | null
+          spec: Json | null
+          storage_path: string | null
+        }
+        Insert: {
+          analysis_id: string
+          created_at?: string
+          id?: string
+          kind?: string | null
+          spec?: Json | null
+          storage_path?: string | null
+        }
+        Update: {
+          analysis_id?: string
+          created_at?: string
+          id?: string
+          kind?: string | null
+          spec?: Json | null
+          storage_path?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "plots_analysis_id_fkey"
+            columns: ["analysis_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          full_name: string | null
+          id: string
+          locale: string | null
+          role_global: string
+        }
+        Insert: {
+          created_at?: string
+          full_name?: string | null
+          id: string
+          locale?: string | null
+          role_global?: string
+        }
+        Update: {
+          created_at?: string
+          full_name?: string | null
+          id?: string
+          locale?: string | null
+          role_global?: string
+        }
+        Relationships: []
+      }
+      progress: {
+        Row: {
+          id: string
+          lesson_id: string
+          score: number | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          lesson_id: string
+          score?: number | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          lesson_id?: string
+          score?: number | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "progress_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "progress_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      projects: {
+        Row: {
+          client: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          domain_tags: string[] | null
+          id: string
+          location: string | null
+          name: string
+          slug: string | null
+          sort_order: number
+          standards: string[]
+          status: string
+          workspace_id: string
+        }
+        Insert: {
+          client?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          domain_tags?: string[] | null
+          id?: string
+          location?: string | null
+          name: string
+          slug?: string | null
+          sort_order?: number
+          standards?: string[]
+          status?: string
+          workspace_id: string
+        }
+        Update: {
+          client?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          domain_tags?: string[] | null
+          id?: string
+          location?: string | null
+          name?: string
+          slug?: string | null
+          sort_order?: number
+          standards?: string[]
+          status?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "projects_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "projects_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      provenance_records: {
+        Row: {
+          analysis_id: string | null
+          created_at: string
+          engine_version: string | null
+          formula_id: string | null
+          id: string
+          input_hash: string
+          module_key: string | null
+          module_version: string | null
+          result_id: string | null
+          standard_citation: string | null
+        }
+        Insert: {
+          analysis_id?: string | null
+          created_at?: string
+          engine_version?: string | null
+          formula_id?: string | null
+          id?: string
+          input_hash: string
+          module_key?: string | null
+          module_version?: string | null
+          result_id?: string | null
+          standard_citation?: string | null
+        }
+        Update: {
+          analysis_id?: string | null
+          created_at?: string
+          engine_version?: string | null
+          formula_id?: string | null
+          id?: string
+          input_hash?: string
+          module_key?: string | null
+          module_version?: string | null
+          result_id?: string | null
+          standard_citation?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "provenance_records_analysis_id_fkey"
+            columns: ["analysis_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "provenance_records_formula_id_fkey"
+            columns: ["formula_id"]
+            isOneToOne: false
+            referencedRelation: "formulas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "provenance_records_result_id_fkey"
+            columns: ["result_id"]
+            isOneToOne: false
+            referencedRelation: "analysis_results"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      report_sections: {
+        Row: {
+          content: Json
+          id: string
+          kind: string
+          order: number
+          report_id: string
+        }
+        Insert: {
+          content?: Json
+          id?: string
+          kind: string
+          order: number
+          report_id: string
+        }
+        Update: {
+          content?: Json
+          id?: string
+          kind?: string
+          order?: number
+          report_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "report_sections_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: false
+            referencedRelation: "reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reports: {
+        Row: {
+          approved_by: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          project_id: string
+          reviewed_by: string | null
+          sealed_at: string | null
+          slug: string | null
+          sort_order: number
+          status: string
+          template_key: string | null
+          title: string
+        }
+        Insert: {
+          approved_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          project_id: string
+          reviewed_by?: string | null
+          sealed_at?: string | null
+          slug?: string | null
+          sort_order?: number
+          status?: string
+          template_key?: string | null
+          title: string
+        }
+        Update: {
+          approved_by?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          project_id?: string
+          reviewed_by?: string | null
+          sealed_at?: string | null
+          slug?: string | null
+          sort_order?: number
+          status?: string
+          template_key?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reports_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reports_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reports_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reports_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      standard_clauses: {
+        Row: {
+          clause_ref: string | null
+          domain: string | null
+          heading: string | null
+          id: string
+          page: number | null
+          standard_id: string
+          text: string | null
+        }
+        Insert: {
+          clause_ref?: string | null
+          domain?: string | null
+          heading?: string | null
+          id?: string
+          page?: number | null
+          standard_id: string
+          text?: string | null
+        }
+        Update: {
+          clause_ref?: string | null
+          domain?: string | null
+          heading?: string | null
+          id?: string
+          page?: number | null
+          standard_id?: string
+          text?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "standard_clauses_standard_id_fkey"
+            columns: ["standard_id"]
+            isOneToOne: false
+            referencedRelation: "standards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      standards: {
+        Row: {
+          code: string
+          domain: string | null
+          edition_year: number | null
+          family: string
+          id: string
+          kind: string
+          license_note: string | null
+          publisher: string | null
+          region: string | null
+          sort_order: number
+          title: string | null
+        }
+        Insert: {
+          code: string
+          domain?: string | null
+          edition_year?: number | null
+          family: string
+          id?: string
+          kind?: string
+          license_note?: string | null
+          publisher?: string | null
+          region?: string | null
+          sort_order?: number
+          title?: string | null
+        }
+        Update: {
+          code?: string
+          domain?: string | null
+          edition_year?: number | null
+          family?: string
+          id?: string
+          kind?: string
+          license_note?: string | null
+          publisher?: string | null
+          region?: string | null
+          sort_order?: number
+          title?: string | null
+        }
+        Relationships: []
+      }
+      workspaces: {
+        Row: {
+          branding: Json | null
+          created_at: string
+          id: string
+          name: string
+          owner_id: string
+          type: string
+        }
+        Insert: {
+          branding?: Json | null
+          created_at?: string
+          id?: string
+          name: string
+          owner_id: string
+          type?: string
+        }
+        Update: {
+          branding?: Json | null
+          created_at?: string
+          id?: string
+          name?: string
+          owner_id?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workspaces_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

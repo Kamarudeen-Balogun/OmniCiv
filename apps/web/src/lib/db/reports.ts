@@ -1,0 +1,498 @@
+import "server-only";
+import { getDbContext } from "@/lib/db/context";
+import { relativeTime } from "@/lib/db/relative-time";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
+import type { WorkedExample } from "@/lib/compute/types";
+import { MODULE_NAMES } from "@/lib/compute/result-meta";
+import type { ReportStatus } from "@/lib/data/projects";
+
+/**
+ * The Reports layer — compiling verified analyses into a reviewable, exportable
+ * document. A report is a `reports` row scoped to a project; its body is an
+ * ordered list of `report_sections`. The table has no `analysis_id` column, so
+ * the link to the source analysis lives in each section's `content` jsonb
+ * (shape below) with `kind = "analysis"`. Reads rehydrate each section straight
+ * from the analysis's `result_payload` snapshot — the same render source the
+ * detail page and exporter use — so a report never recomputes and never drifts
+ * from the analysis it cites.
+ *
+ * All reads/writes are workspace-scoped through `getDbContext` and route by slug
+ * (uuid fallback for legacy rows), exactly like the Projects/Analyses layers.
+ */
+
+type DbClient = SupabaseClient<Database>;
+
+/** What we store in report_sections.content for an analysis-backed section. */
+type SectionContent = {
+  analysisId: string;
+  analysisSlug: string | null;
+  methodKey: string;
+  label: string;
+};
+
+const REPORT_STATUS: Record<string, ReportStatus> = {
+  approved: "Final",
+  sealed: "Final",
+  draft: "Draft",
+  in_review: "Draft",
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** URL-safe slug from a title (same rules as the Projects layer). */
+function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+}
+
+const testTypeOf = (methodKey: string): string => MODULE_NAMES[methodKey] ?? methodKey;
+
+/** Compact one-liner from a snapshot's headline results, e.g.
+ *  "φ′ = 24.32°, c′ = 25.82 kPa" — for the add-to-report picker. */
+function summarizeExample(ex: WorkedExample): string {
+  const s = ex.results
+    .map((r) => {
+      const u = r.unit ? (r.unit === "deg" ? "°" : r.unit) : "";
+      const tail = u ? (u === "°" ? u : ` ${u}`) : "";
+      return `${r.symbol} = ${r.value}${tail}`;
+    })
+    .join(", ");
+  return s.length > 96 ? `${s.slice(0, 95)}…` : s;
+}
+
+async function resolveProject(
+  db: DbClient,
+  workspaceId: string,
+  slug: string,
+): Promise<{ id: string; name: string; standards: string[]; slug: string } | null> {
+  const { data, error } = await db
+    .from("projects")
+    .select("id,name,standards,slug")
+    .eq("workspace_id", workspaceId)
+    .eq("slug", slug)
+    .maybeSingle();
+  if (error) throw new Error(`resolveProject(${slug}): ${error.message}`);
+  if (!data) return null;
+  return { id: data.id, name: data.name, standards: data.standards ?? [], slug: data.slug ?? data.id };
+}
+
+/** Resolve a report slug (uuid fallback) → its row, scoped to a project. */
+async function resolveReport(
+  db: DbClient,
+  projectId: string,
+  reportSlug: string,
+): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string } | null> {
+  const cols = "id,slug,title,status,created_at";
+  const { data, error } = await db
+    .from("reports")
+    .select(cols)
+    .eq("project_id", projectId)
+    .eq("slug", reportSlug)
+    .maybeSingle();
+  if (error) throw new Error(`resolveReport(${reportSlug}): ${error.message}`);
+  if (data) return data;
+  if (UUID_RE.test(reportSlug)) {
+    const byId = await db.from("reports").select(cols).eq("project_id", projectId).eq("id", reportSlug).maybeSingle();
+    if (byId.error) throw new Error(`resolveReport.byId(${reportSlug}): ${byId.error.message}`);
+    return byId.data;
+  }
+  return null;
+}
+
+/** Resolve an analysis slug (uuid fallback) → the fields a section needs. */
+async function resolveAnalysis(
+  db: DbClient,
+  projectId: string,
+  analysisSlug: string,
+): Promise<{ id: string; slug: string | null; method_key: string } | null> {
+  const cols = "id,slug,method_key";
+  const { data, error } = await db
+    .from("analyses")
+    .select(cols)
+    .eq("project_id", projectId)
+    .eq("slug", analysisSlug)
+    .maybeSingle();
+  if (error) throw new Error(`resolveAnalysis(${analysisSlug}): ${error.message}`);
+  if (data) return data;
+  if (UUID_RE.test(analysisSlug)) {
+    const byId = await db.from("analyses").select(cols).eq("project_id", projectId).eq("id", analysisSlug).maybeSingle();
+    if (byId.error) throw new Error(`resolveAnalysis.byId(${analysisSlug}): ${byId.error.message}`);
+    return byId.data;
+  }
+  return null;
+}
+
+const asContent = (c: Json): Partial<SectionContent> =>
+  c && typeof c === "object" && !Array.isArray(c) ? (c as Record<string, unknown>) : {};
+
+// ── Reads ───────────────────────────────────────────────────────────────────
+
+export type ReportSectionResolved = {
+  sectionId: string;
+  order: number;
+  label: string;
+  analysisSlug: string | null;
+  methodKey: string | null;
+  testType: string;
+  /** The render-ready snapshot; null if the source analysis was deleted. */
+  example: WorkedExample | null;
+};
+
+export type ReportCandidate = {
+  analysisSlug: string;
+  label: string;
+  methodKey: string;
+  testType: string;
+  result: string;
+};
+
+export type ReportDetail = {
+  reportSlug: string;
+  title: string;
+  status: ReportStatus;
+  projectName: string;
+  projectSlug: string;
+  standards: string[];
+  updated: string;
+  createdAtISO: string | null;
+  testTypes: string[];
+  sections: ReportSectionResolved[];
+  /** Project analyses not yet in this report — the "add analysis" picker. */
+  candidates: ReportCandidate[];
+};
+
+/**
+ * One report by slug, fully resolved for rendering + export: its metadata, its
+ * ordered sections (each rehydrated to a `WorkedExample`), the de-duplicated set
+ * of test types it covers, and the project analyses still addable to it.
+ */
+export async function fetchReportDetail(
+  projectSlug: string,
+  reportSlug: string,
+): Promise<ReportDetail | null> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, projectSlug);
+  if (!project) return null;
+  const report = await resolveReport(db, project.id, reportSlug);
+  if (!report) return null;
+
+  const { data: sectionRows, error: sErr } = await db
+    .from("report_sections")
+    .select("id,order,kind,content")
+    .eq("report_id", report.id)
+    .order("order", { ascending: true });
+  if (sErr) throw new Error(`fetchReportDetail.sections: ${sErr.message}`);
+  const sections = sectionRows ?? [];
+
+  // Every analysis in the project with a snapshot — indexed by id AND slug so a
+  // section resolves whether its content stored the uuid or the slug.
+  const { data: analysisRows, error: aErr } = await db
+    .from("analyses")
+    .select("id,slug,method_key,result_payload")
+    .eq("project_id", project.id)
+    .not("result_payload", "is", null);
+  if (aErr) throw new Error(`fetchReportDetail.analyses: ${aErr.message}`);
+  const byId = new Map<string, (typeof analysisRows)[number]>();
+  const bySlug = new Map<string, (typeof analysisRows)[number]>();
+  for (const a of analysisRows ?? []) {
+    byId.set(a.id, a);
+    if (a.slug) bySlug.set(a.slug, a);
+  }
+
+  const usedAnalysisIds = new Set<string>();
+  const resolved: ReportSectionResolved[] = sections.map((row) => {
+    const c = asContent(row.content);
+    const hit =
+      (c.analysisId ? byId.get(c.analysisId) : undefined) ??
+      (c.analysisSlug ? bySlug.get(c.analysisSlug) : undefined);
+    if (hit) usedAnalysisIds.add(hit.id);
+    const methodKey = hit?.method_key ?? c.methodKey ?? null;
+    return {
+      sectionId: row.id,
+      order: row.order,
+      label: c.label ?? (methodKey ? testTypeOf(methodKey) : "Section"),
+      analysisSlug: hit?.slug ?? c.analysisSlug ?? null,
+      methodKey,
+      testType: methodKey ? testTypeOf(methodKey) : "—",
+      example: (hit?.result_payload as unknown as WorkedExample) ?? null,
+    };
+  });
+
+  const testTypes: string[] = [];
+  const seen = new Set<string>();
+  for (const s of resolved) {
+    if (s.example && !seen.has(s.testType)) {
+      seen.add(s.testType);
+      testTypes.push(s.testType);
+    }
+  }
+
+  const candidates: ReportCandidate[] = (analysisRows ?? [])
+    .filter((a) => !usedAnalysisIds.has(a.id) && a.result_payload)
+    .map((a) => {
+      const ex = a.result_payload as unknown as WorkedExample;
+      return {
+        analysisSlug: a.slug ?? a.id,
+        label: testTypeOf(a.method_key),
+        methodKey: a.method_key,
+        testType: testTypeOf(a.method_key),
+        result: summarizeExample(ex),
+      };
+    });
+
+  return {
+    reportSlug: report.slug ?? report.id,
+    title: report.title,
+    status: REPORT_STATUS[report.status] ?? "Draft",
+    projectName: project.name,
+    projectSlug: project.slug,
+    standards: project.standards,
+    updated: relativeTime(report.created_at),
+    createdAtISO: report.created_at,
+    testTypes,
+    sections: resolved,
+    candidates,
+  };
+}
+
+/** Reports in a project (slug + title + section count) — the add-to-report
+ *  picker's "add to existing" list. Newest first. */
+export async function listProjectReports(
+  projectSlug: string,
+): Promise<{ slug: string; title: string; sections: number }[]> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, projectSlug);
+  if (!project) return [];
+  const { data: rows, error } = await db
+    .from("reports")
+    .select("id,slug,title")
+    .eq("project_id", project.id)
+    .order("sort_order", { ascending: false });
+  if (error) throw new Error(`listProjectReports(${projectSlug}): ${error.message}`);
+  const reports = rows ?? [];
+  if (reports.length === 0) return [];
+  const { data: secs } = await db
+    .from("report_sections")
+    .select("report_id")
+    .in("report_id", reports.map((r) => r.id));
+  const countBy = new Map<string, number>();
+  for (const s of secs ?? []) countBy.set(s.report_id, (countBy.get(s.report_id) ?? 0) + 1);
+  return reports.map((r) => ({
+    slug: r.slug ?? r.id,
+    title: r.title,
+    sections: countBy.get(r.id) ?? 0,
+  }));
+}
+
+// ── Writes ───────────────────────────────────────────────────────────────────
+
+export type ReportWriteResult =
+  | { ok: true; reportSlug: string; projectSlug: string }
+  | { ok: false; error: string };
+
+export type SectionWriteResult = { ok: true; already?: boolean } | { ok: false; error: string };
+export type SimpleWriteResult = { ok: true } | { ok: false; error: string };
+
+/** Create an empty report under a project. Unique slug within the project;
+ *  sort_order = max+1 so it sorts newest-first like `fetchReports`. */
+export async function createReport(input: {
+  projectSlug: string;
+  title: string;
+}): Promise<ReportWriteResult> {
+  const title = input.title?.trim();
+  if (!title) return { ok: false, error: "Give the report a name." };
+
+  const { db, workspaceId, userId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: `Project "${input.projectSlug}" not found.` };
+
+  const base = slugify(title) || "report";
+  const { data: existing, error: exErr } = await db
+    .from("reports")
+    .select("slug")
+    .eq("project_id", project.id)
+    .like("slug", `${base}%`);
+  if (exErr) return { ok: false, error: `Could not create report: ${exErr.message}` };
+  const taken = new Set((existing ?? []).map((r) => r.slug));
+  let slug = base;
+  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+
+  const { data: maxRow } = await db
+    .from("reports")
+    .select("sort_order")
+    .eq("project_id", project.id)
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const sortOrder = (maxRow?.sort_order ?? 0) + 1;
+
+  const row: TablesInsert<"reports"> = {
+    project_id: project.id,
+    created_by: userId,
+    title,
+    slug,
+    status: "draft",
+    sort_order: sortOrder,
+  };
+  const { error } = await db.from("reports").insert(row);
+  if (error) return { ok: false, error: `Could not create report: ${error.message}` };
+  return { ok: true, reportSlug: slug, projectSlug: project.slug };
+}
+
+/**
+ * Append an analysis to a report as a new section. Idempotent: if the analysis
+ * is already in the report it's a no-op (returns `already: true`), so "Add to
+ * report" is safe to click twice. The label defaults to the analysis's test type.
+ */
+export async function addAnalysisSection(input: {
+  projectSlug: string;
+  reportSlug: string;
+  analysisSlug: string;
+  label?: string;
+}): Promise<SectionWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const analysis = await resolveAnalysis(db, project.id, input.analysisSlug);
+  if (!analysis) return { ok: false, error: "Analysis not found." };
+
+  const { data: existing, error: exErr } = await db
+    .from("report_sections")
+    .select("id,order,content")
+    .eq("report_id", report.id);
+  if (exErr) return { ok: false, error: `Could not read report: ${exErr.message}` };
+  for (const s of existing ?? []) {
+    if (asContent(s.content).analysisId === analysis.id) return { ok: true, already: true };
+  }
+  const order = (existing ?? []).reduce((m, s) => Math.max(m, s.order), -1) + 1;
+
+  const content: SectionContent = {
+    analysisId: analysis.id,
+    analysisSlug: analysis.slug,
+    methodKey: analysis.method_key,
+    label: input.label?.trim() || testTypeOf(analysis.method_key),
+  };
+  const row: TablesInsert<"report_sections"> = {
+    report_id: report.id,
+    order,
+    kind: "analysis",
+    content: content as unknown as Json,
+  };
+  const { error } = await db.from("report_sections").insert(row);
+  if (error) return { ok: false, error: `Could not add section: ${error.message}` };
+  return { ok: true };
+}
+
+/** Create a report seeded with a single analysis (the "New report from this
+ *  analysis" path). Title defaults to the test type + " report". */
+export async function createReportFromAnalysis(input: {
+  projectSlug: string;
+  analysisSlug: string;
+  title?: string;
+}): Promise<ReportWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: `Project "${input.projectSlug}" not found.` };
+  const analysis = await resolveAnalysis(db, project.id, input.analysisSlug);
+  if (!analysis) return { ok: false, error: "Analysis not found." };
+
+  const title = input.title?.trim() || `${testTypeOf(analysis.method_key)} — report`;
+  const created = await createReport({ projectSlug: input.projectSlug, title });
+  if (!created.ok) return created;
+
+  const added = await addAnalysisSection({
+    projectSlug: input.projectSlug,
+    reportSlug: created.reportSlug,
+    analysisSlug: input.analysisSlug,
+  });
+  if (!added.ok) return { ok: false, error: added.error };
+  return created;
+}
+
+/**
+ * Compile a combined report over EVERY analysis in the project that carries a
+ * snapshot — the "one document for the whole project" path. Sections are ordered
+ * oldest→newest (the order the work was done), which reads naturally in a report.
+ */
+export async function createCombinedReport(input: {
+  projectSlug: string;
+  title?: string;
+}): Promise<ReportWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: `Project "${input.projectSlug}" not found.` };
+
+  const title = input.title?.trim() || `${project.name} — combined report`;
+  const created = await createReport({ projectSlug: input.projectSlug, title });
+  if (!created.ok) return created;
+  const report = await resolveReport(db, project.id, created.reportSlug);
+  if (!report) return { ok: false, error: "Report vanished after creation." };
+
+  const { data: analyses, error: aErr } = await db
+    .from("analyses")
+    .select("id,slug,method_key")
+    .eq("project_id", project.id)
+    .not("result_payload", "is", null)
+    .order("sort_order", { ascending: true });
+  if (aErr) return { ok: false, error: `Could not list analyses: ${aErr.message}` };
+
+  const rows: TablesInsert<"report_sections">[] = (analyses ?? []).map((a, i) => {
+    const content: SectionContent = {
+      analysisId: a.id,
+      analysisSlug: a.slug,
+      methodKey: a.method_key,
+      label: testTypeOf(a.method_key),
+    };
+    return { report_id: report.id, order: i, kind: "analysis", content: content as unknown as Json };
+  });
+  if (rows.length > 0) {
+    const { error } = await db.from("report_sections").insert(rows);
+    if (error) return { ok: false, error: `Could not add sections: ${error.message}` };
+  }
+  return created;
+}
+
+/** Rename a report. Slug is kept stable so existing links keep working. */
+export async function renameReport(input: {
+  projectSlug: string;
+  reportSlug: string;
+  title: string;
+}): Promise<SimpleWriteResult> {
+  const title = input.title?.trim();
+  if (!title) return { ok: false, error: "Give the report a name." };
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const { error } = await db.from("reports").update({ title }).eq("id", report.id);
+  if (error) return { ok: false, error: `Could not rename: ${error.message}` };
+  return { ok: true };
+}
+
+/** Remove one section from a report (scoped through the report to its project). */
+export async function removeReportSection(input: {
+  projectSlug: string;
+  reportSlug: string;
+  sectionId: string;
+}): Promise<SimpleWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const { error } = await db
+    .from("report_sections")
+    .delete()
+    .eq("id", input.sectionId)
+    .eq("report_id", report.id);
+  if (error) return { ok: false, error: `Could not remove section: ${error.message}` };
+  return { ok: true };
+}

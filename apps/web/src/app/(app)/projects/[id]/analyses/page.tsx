@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
-import { getAnalyses } from "@/lib/data/projects";
+import { fetchAnalyses } from "@/lib/db/projects";
 import { AnalysesExplorer } from "@/components/projects/ResourceExplorers";
 
-export default function ProjectAnalysesPage({ params }: { params: { id: string } }) {
-  const analyses = getAnalyses(params.id);
+export const dynamic = "force-dynamic";
+
+export default async function ProjectAnalysesPage({ params }: { params: { id: string } }) {
+  const analyses = await fetchAnalyses(params.id);
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
@@ -16,7 +18,7 @@ export default function ProjectAnalysesPage({ params }: { params: { id: string }
           <Icon name="plus" size={16} /> New analysis
         </Link>
       </div>
-      <AnalysesExplorer items={analyses} />
+      <AnalysesExplorer items={analyses} projectSlug={params.id} />
     </div>
   );
 }

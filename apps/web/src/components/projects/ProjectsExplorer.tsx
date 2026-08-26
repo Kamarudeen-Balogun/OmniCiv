@@ -5,7 +5,7 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { Explorer, type FilterSpec, type SortSpec } from "@/components/ui/Explorer";
-import { PROJECTS, STATUS_VARIANT, type Project } from "@/lib/data/projects";
+import { STATUS_VARIANT, type Project } from "@/lib/data/projects";
 
 const FILTERS: FilterSpec<Project>[] = [
   { value: "all", label: "All", predicate: () => true },
@@ -20,10 +20,10 @@ const SORTS: SortSpec<Project>[] = [
   { value: "analyses", label: "Most analyses", compare: (a, b) => b.analyses - a.analyses },
 ];
 
-export function ProjectsExplorer() {
+export function ProjectsExplorer({ projects }: { projects: Project[] }) {
   return (
     <Explorer<Project>
-      items={PROJECTS}
+      items={projects}
       getKey={(p) => p.id}
       getSearchText={(p) => `${p.name} ${p.client} ${p.location} ${p.domain} ${p.standards.join(" ")}`}
       filters={FILTERS}

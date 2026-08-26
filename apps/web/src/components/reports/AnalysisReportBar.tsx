@@ -1,0 +1,40 @@
+"use client";
+
+import { ReportExport } from "@/components/compute/ReportExport";
+import { AddToReportMenu } from "./AddToReportMenu";
+import { MODULE_NAMES } from "@/lib/compute/result-meta";
+import type { WorkedExample } from "@/lib/compute/types";
+
+/**
+ * AnalysisReportBar — the export/report toolbar shown above a saved analysis.
+ * Two actions: download THIS analysis as a well-labelled PDF or Word document
+ * (a one-section report), or add it to a project report (new or existing). This
+ * is what makes "generate a report when viewing each analysis" true for every
+ * analysis, not only at first-calculation time.
+ */
+export function AnalysisReportBar({
+  projectSlug,
+  analysisSlug,
+  projectName,
+  standards,
+  example,
+}: {
+  projectSlug: string;
+  analysisSlug: string;
+  projectName: string;
+  standards: string[];
+  example: WorkedExample;
+}) {
+  const label = MODULE_NAMES[example.provenance.moduleKey] ?? example.title;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <ReportExport
+        meta={{ reportTitle: example.title, projectName, statusLabel: "Draft", standards }}
+        sections={[{ label, example }]}
+        buttonLabel="Download"
+        size="sm"
+      />
+      <AddToReportMenu projectSlug={projectSlug} analysisSlug={analysisSlug} label={label} size="sm" />
+    </div>
+  );
+}

@@ -1,0 +1,399 @@
+import "server-only";
+import { getDbContext } from "@/lib/db/context";
+import { relativeTime } from "@/lib/db/relative-time";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Tables, TablesInsert } from "@/lib/db/database.types";
+import { MODULE_NAMES, resultSummary } from "@/lib/compute/result-meta";
+import type {
+  Analysis,
+  AnalysisStatus,
+  Dataset,
+  DatasetStatus,
+  Project,
+  ProjectStatus,
+  Report,
+  ReportStatus,
+} from "@/lib/data/projects";
+
+/**
+ * Live reads for Projects and their datasets / analyses / reports. Returns the
+ * exact shapes the UI already renders, so pages swap the static `PROJECTS`
+ * selectors for these `fetch*` calls with no other change. All rows are scoped
+ * to the current workspace; we route by `slug` (e.g. /projects/riverside), not
+ * by the raw uuid.
+ *
+ * The DB stores canonical lowercase statuses (a CHECK constraint); the UI shows
+ * title-case labels. These maps are the single translation point.
+ */
+type DbClient = SupabaseClient<Database>;
+
+const PROJECT_STATUS: Record<string, ProjectStatus> = {
+  active: "Active",
+  draft: "Draft",
+  archived: "Archived",
+};
+const DATASET_STATUS: Record<string, DatasetStatus> = {
+  valid: "Validated",
+  pending: "Pending",
+  invalid: "Failed",
+};
+const REPORT_STATUS: Record<string, ReportStatus> = {
+  approved: "Final",
+  sealed: "Final",
+  draft: "Draft",
+  in_review: "Draft",
+};
+const ANALYSIS_STATUS: Record<string, AnalysisStatus> = {
+  complete: "Verified",
+  running: "Review",
+  failed: "Review",
+  queued: "Draft",
+};
+
+function toProject(
+  r: Tables<"projects">,
+  counts: { datasets: number; analyses: number; reports: number },
+): Project {
+  return {
+    id: r.slug ?? r.id,
+    name: r.name,
+    client: r.client ?? "",
+    location: r.location ?? "",
+    domain: r.domain_tags?.[0] ?? "General",
+    status: PROJECT_STATUS[r.status] ?? "Draft",
+    updated: relativeTime(r.created_at),
+    order: r.sort_order,
+    datasets: counts.datasets,
+    analyses: counts.analyses,
+    reports: counts.reports,
+    standards: r.standards ?? [],
+    description: r.description ?? "",
+  };
+}
+
+function toDataset(r: Tables<"datasets">): Dataset {
+  return {
+    id: r.slug ?? r.id,
+    name: r.name,
+    kind: r.schema_key ?? "",
+    rows: r.row_count ?? 0,
+    status: DATASET_STATUS[r.validation_status] ?? "Pending",
+    standard: r.standard ?? "",
+    updated: relativeTime(r.created_at),
+    order: r.sort_order,
+  };
+}
+
+function toReport(r: Tables<"reports">, pages: number): Report {
+  return {
+    id: r.slug ?? r.id,
+    name: r.title,
+    status: REPORT_STATUS[r.status] ?? "Draft",
+    pages,
+    updated: relativeTime(r.created_at),
+    order: r.sort_order,
+  };
+}
+
+function toAnalysis(r: Tables<"analyses">, summary: string): Analysis {
+  return {
+    id: r.slug ?? r.id,
+    // A saved analysis has no free-text title; name it honestly from the module
+    // that produced it (falling back to the raw key for unknown modules).
+    name: MODULE_NAMES[r.method_key] ?? r.method_key,
+    module: r.method_key,
+    status: ANALYSIS_STATUS[r.status] ?? "Draft",
+    result: summary,
+    updated: relativeTime(r.created_at),
+    order: r.sort_order,
+  };
+}
+
+/** Resolve a project slug → uuid within the current workspace. */
+async function resolveProjectId(
+  db: DbClient,
+  workspaceId: string,
+  slug: string,
+): Promise<string | null> {
+  const { data, error } = await db
+    .from("projects")
+    .select("id")
+    .eq("workspace_id", workspaceId)
+    .eq("slug", slug)
+    .maybeSingle();
+  if (error) throw new Error(`resolveProjectId(${slug}): ${error.message}`);
+  return data?.id ?? null;
+}
+
+/** All projects for the workspace, most-recent first, with child counts.
+ *  Four queries total regardless of project count (no N+1). */
+export async function fetchProjects(): Promise<Project[]> {
+  const { db, workspaceId } = await getDbContext();
+  const { data: projects, error } = await db
+    .from("projects")
+    .select("*")
+    .eq("workspace_id", workspaceId)
+    .order("sort_order", { ascending: false });
+  if (error) throw new Error(`fetchProjects: ${error.message}`);
+  const rows = projects ?? [];
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((p) => p.id);
+  const [ds, ax, rp] = await Promise.all([
+    db.from("datasets").select("project_id").in("project_id", ids),
+    db.from("analyses").select("project_id").in("project_id", ids),
+    db.from("reports").select("project_id").in("project_id", ids),
+  ]);
+  const tally = (res: { data: { project_id: string }[] | null }) => {
+    const m = new Map<string, number>();
+    for (const row of res.data ?? []) m.set(row.project_id, (m.get(row.project_id) ?? 0) + 1);
+    return m;
+  };
+  const dsBy = tally(ds);
+  const axBy = tally(ax);
+  const rpBy = tally(rp);
+
+  return rows.map((p) =>
+    toProject(p, {
+      datasets: dsBy.get(p.id) ?? 0,
+      analyses: axBy.get(p.id) ?? 0,
+      reports: rpBy.get(p.id) ?? 0,
+    }),
+  );
+}
+
+/** One project by slug, with exact child counts. */
+export async function fetchProject(slug: string): Promise<Project | null> {
+  const { db, workspaceId } = await getDbContext();
+  const { data: row, error } = await db
+    .from("projects")
+    .select("*")
+    .eq("workspace_id", workspaceId)
+    .eq("slug", slug)
+    .maybeSingle();
+  if (error) throw new Error(`fetchProject(${slug}): ${error.message}`);
+  if (!row) return null;
+
+  const head = { count: "exact" as const, head: true };
+  const [ds, ax, rp] = await Promise.all([
+    db.from("datasets").select("*", head).eq("project_id", row.id),
+    db.from("analyses").select("*", head).eq("project_id", row.id),
+    db.from("reports").select("*", head).eq("project_id", row.id),
+  ]);
+  return toProject(row, {
+    datasets: ds.count ?? 0,
+    analyses: ax.count ?? 0,
+    reports: rp.count ?? 0,
+  });
+}
+
+export async function fetchDatasets(projectSlug: string): Promise<Dataset[]> {
+  const { db, workspaceId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, projectSlug);
+  if (!projectId) return [];
+  const { data, error } = await db
+    .from("datasets")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: false });
+  if (error) throw new Error(`fetchDatasets(${projectSlug}): ${error.message}`);
+  return (data ?? []).map(toDataset);
+}
+
+export async function fetchAnalyses(projectSlug: string): Promise<Analysis[]> {
+  const { db, workspaceId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, projectSlug);
+  if (!projectId) return [];
+  const { data, error } = await db
+    .from("analyses")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: false });
+  if (error) throw new Error(`fetchAnalyses(${projectSlug}): ${error.message}`);
+  const rows = data ?? [];
+  if (rows.length === 0) return [];
+
+  // One extra query for every result row across these analyses (no N+1), then a
+  // compact per-analysis summary like "φ′ = 24.32°, c′ = 25.82 kPa" — the real
+  // headline numbers, not a placeholder.
+  const { data: resultRows } = await db
+    .from("analysis_results")
+    .select("analysis_id,key,value,unit,display_order")
+    .in(
+      "analysis_id",
+      rows.map((r) => r.id),
+    );
+  type ResRow = NonNullable<typeof resultRows>[number];
+  const byAnalysis = new Map<string, ResRow[]>();
+  for (const rr of resultRows ?? []) {
+    const list = byAnalysis.get(rr.analysis_id) ?? [];
+    list.push(rr);
+    byAnalysis.set(rr.analysis_id, list);
+  }
+  return rows.map((r) => toAnalysis(r, resultSummary(byAnalysis.get(r.id) ?? [])));
+}
+
+/** A report in the workspace-wide list: carries its parent project's name and
+ *  standards, and a real section count. */
+export type WorkspaceReport = {
+  id: string;
+  title: string;
+  project: string;
+  projectSlug: string;
+  sections: number;
+  standards: string[];
+  status: ReportStatus;
+  updated: string;
+  order: number;
+};
+
+/** Every report across the workspace, most-recent first, joined to its project
+ *  (name + standards) with a real `report_sections` count. Four queries total,
+ *  no N+1. Honestly returns [] for a workspace with no reports yet. */
+export async function fetchWorkspaceReports(): Promise<WorkspaceReport[]> {
+  const { db, workspaceId } = await getDbContext();
+  const { data: projectRows, error: pErr } = await db
+    .from("projects")
+    .select("id,name,slug,standards")
+    .eq("workspace_id", workspaceId);
+  if (pErr) throw new Error(`fetchWorkspaceReports.projects: ${pErr.message}`);
+  const projects = projectRows ?? [];
+  if (projects.length === 0) return [];
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+
+  const { data: reportRows, error: rErr } = await db
+    .from("reports")
+    .select("*")
+    .in("project_id", projects.map((p) => p.id))
+    .order("sort_order", { ascending: false });
+  if (rErr) throw new Error(`fetchWorkspaceReports.reports: ${rErr.message}`);
+  const reports = reportRows ?? [];
+  if (reports.length === 0) return [];
+
+  const { data: sections } = await db
+    .from("report_sections")
+    .select("report_id")
+    .in("report_id", reports.map((r) => r.id));
+  const sectionsBy = new Map<string, number>();
+  for (const s of sections ?? []) sectionsBy.set(s.report_id, (sectionsBy.get(s.report_id) ?? 0) + 1);
+
+  return reports.map((r) => {
+    const project = projectById.get(r.project_id);
+    return {
+      id: r.slug ?? r.id,
+      title: r.title,
+      project: project?.name ?? "",
+      projectSlug: project?.slug ?? project?.id ?? "",
+      sections: sectionsBy.get(r.id) ?? 0,
+      standards: project?.standards ?? [],
+      status: REPORT_STATUS[r.status] ?? "Draft",
+      updated: relativeTime(r.created_at),
+      order: r.sort_order,
+    };
+  });
+}
+
+/** Reports for a project. "pages" is derived honestly from the number of
+ *  report_sections (0 until sections are authored) — never a fabricated count. */
+export async function fetchReports(projectSlug: string): Promise<Report[]> {
+  const { db, workspaceId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, projectSlug);
+  if (!projectId) return [];
+  const { data: reports, error } = await db
+    .from("reports")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: false });
+  if (error) throw new Error(`fetchReports(${projectSlug}): ${error.message}`);
+  const rows = reports ?? [];
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((r) => r.id);
+  const { data: sections } = await db
+    .from("report_sections")
+    .select("report_id")
+    .in("report_id", ids);
+  const pagesBy = new Map<string, number>();
+  for (const s of sections ?? []) pagesBy.set(s.report_id, (pagesBy.get(s.report_id) ?? 0) + 1);
+
+  return rows.map((r) => toReport(r, pagesBy.get(r.id) ?? 0));
+}
+
+// ── Writes ────────────────────────────────────────────────────────────────
+
+export type CreateProjectInput = {
+  name: string;
+  client?: string;
+  location?: string;
+  domain?: string; // department display name, e.g. "Geotechnical"
+  description?: string;
+};
+
+export type CreateProjectResult =
+  | { ok: true; slug: string; name: string }
+  | { ok: false; error: string };
+
+/** URL-safe slug from a free-text name: lowercase, non-alphanumerics → single
+ *  dashes, trimmed, capped so a very long name can't make an unwieldy path. */
+function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48)
+    .replace(/-+$/g, "");
+}
+
+/**
+ * Create a project in the current workspace and return its slug. This is the
+ * write half of the Projects layer — the "name your project" path the user asked
+ * for. The slug is derived from the name and made unique within the workspace
+ * (append -2, -3, …); sort_order is max+1 so the new project sorts newest-first
+ * exactly like `fetchProjects` expects. New projects start as drafts with no
+ * standards attached yet.
+ */
+export async function createProject(input: CreateProjectInput): Promise<CreateProjectResult> {
+  const name = input.name?.trim();
+  if (!name) return { ok: false, error: "Give the project a name." };
+
+  const { db, workspaceId, userId } = await getDbContext();
+
+  // Unique slug within the workspace.
+  const base = slugify(name) || "project";
+  const { data: existing, error: exErr } = await db
+    .from("projects")
+    .select("slug")
+    .eq("workspace_id", workspaceId)
+    .like("slug", `${base}%`);
+  if (exErr) return { ok: false, error: `Could not create project: ${exErr.message}` };
+  const taken = new Set((existing ?? []).map((r) => r.slug));
+  let slug = base;
+  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+
+  // Newest sorts first (fetchProjects orders by sort_order desc).
+  const { data: maxRow } = await db
+    .from("projects")
+    .select("sort_order")
+    .eq("workspace_id", workspaceId)
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const sortOrder = (maxRow?.sort_order ?? 0) + 1;
+
+  const row: TablesInsert<"projects"> = {
+    slug,
+    workspace_id: workspaceId,
+    created_by: userId,
+    name,
+    client: input.client?.trim() || null,
+    location: input.location?.trim() || null,
+    domain_tags: input.domain ? [input.domain] : [],
+    status: "draft",
+    standards: [],
+    description: input.description?.trim() || null,
+    sort_order: sortOrder,
+  };
+  const { error } = await db.from("projects").insert(row);
+  if (error) return { ok: false, error: `Could not create project: ${error.message}` };
+  return { ok: true, slug, name };
+}

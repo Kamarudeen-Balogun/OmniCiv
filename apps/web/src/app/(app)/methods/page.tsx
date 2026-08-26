@@ -1,6 +1,10 @@
 import { PageHeader } from "@/components/layout/PageHeader";
 import { MethodsCatalog } from "@/components/methods/MethodsCatalog";
-import { METHODS, CATALOG_STATS } from "@/lib/data/methods";
+import { fetchCatalog } from "@/lib/db/methods";
+
+// Always read the catalog live from the DB (demo workspace or the signed-in
+// user's), so the roadmap grows by INSERT rather than a code change.
+export const dynamic = "force-dynamic";
 
 /**
  * Methods & tests catalog — the browsable hub of everything OmniCiv covers,
@@ -9,7 +13,8 @@ import { METHODS, CATALOG_STATS } from "@/lib/data/methods";
  * engine and show their full working; planned methods are the honest roadmap,
  * clearly labelled so scope is visible without ever faking a result.
  */
-export default function MethodsPage() {
+export default async function MethodsPage() {
+  const { domains, methods, stats } = await fetchCatalog();
   return (
     <>
       <PageHeader
@@ -17,7 +22,7 @@ export default function MethodsPage() {
         title="Methods & tests"
         subtitle="Every standard test and analysis across geotechnical, structural, hydraulics, transportation, materials, surveying and environmental engineering — searchable and organised by department. Run the live ones now; the rest are the roadmap."
       />
-      <MethodsCatalog methods={METHODS} stats={CATALOG_STATS} />
+      <MethodsCatalog domains={domains} methods={methods} stats={stats} />
     </>
   );
 }

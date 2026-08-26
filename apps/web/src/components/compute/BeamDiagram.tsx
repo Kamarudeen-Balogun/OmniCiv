@@ -120,7 +120,9 @@ export function BeamDiagram({
                     y={yM(mx.m)}
                     dy={16}
                     anchor={mx.x > length / 2 ? "end" : "start"}
-                    text={`M_max = ${fmt(mx.m)}`}
+                    base="M"
+                    sub="max"
+                    tail={` = ${fmt(mx.m)}`}
                     color="var(--accent)"
                     bold
                   />
@@ -304,6 +306,9 @@ function ValueTag({
   dy = 0,
   anchor = "middle",
   text,
+  base,
+  sub,
+  tail,
   color,
   bold = false,
 }: {
@@ -311,10 +316,28 @@ function ValueTag({
   y: number;
   dy?: number;
   anchor?: "start" | "middle" | "end";
-  text: string;
+  /** Plain single-line text; use this OR the base/sub/tail trio for a subscript. */
+  text?: string;
+  base?: string;
+  sub?: string;
+  tail?: string;
   color: string;
   bold?: boolean;
 }) {
+  const size = 9;
+  const drop = size * 0.3;
+  const body =
+    text != null ? (
+      text
+    ) : (
+      <>
+        {base}
+        <tspan dy={drop} style={{ fontSize: size * 0.72 }}>
+          {sub}
+        </tspan>
+        {tail != null ? <tspan dy={-drop}>{tail}</tspan> : null}
+      </>
+    );
   return (
     <text
       x={x}
@@ -324,9 +347,9 @@ function ValueTag({
       stroke="var(--surface)"
       strokeWidth={2.5}
       paintOrder="stroke"
-      style={{ fontSize: 9, fontWeight: bold ? 700 : 600, fontFamily: "JetBrains Mono, monospace" }}
+      style={{ fontSize: size, fontWeight: bold ? 700 : 600, fontFamily: "JetBrains Mono, monospace" }}
     >
-      {text}
+      {body}
     </text>
   );
 }

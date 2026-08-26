@@ -1,0 +1,449 @@
+import "server-only";
+import { getAdminClient } from "@/lib/supabase/admin";
+import { DEMO_USER_ID, DEMO_WORKSPACE_ID } from "@/lib/demo";
+import type { Json, TablesInsert } from "@/lib/db/database.types";
+import { MATERIALS } from "@/lib/data/materials";
+import { DOMAINS, METHODS } from "@/lib/data/methods";
+import { PROJECTS, getDatasets, getReports } from "@/lib/data/projects";
+import { COURSES, type LessonBlock } from "@/lib/data/learn";
+import { REFERENCES } from "@/lib/data/references";
+import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+import { runCompute, type ComputeBody } from "@/lib/compute/run";
+import { persistAnalysis } from "@/lib/db/analyses";
+
+/**
+ * One-shot, idempotent seed that turns the curated static catalogs into real
+ * database rows for the demo workspace. This is the bridge from "hardcoded" to
+ * "live data": after this runs once, every page reads from Postgres and the TS
+ * arrays are only the authoring source, no longer what the UI renders.
+ *
+ * Design points:
+ *  - Runs as the service-role admin client (bypasses RLS) and writes ONLY the
+ *    seeded demo workspace/user — the same identity the app reads as while auth
+ *    is off, so nothing has to be re-seeded when auth is switched back on.
+ *  - Idempotent: every table upserts on a stable natural key (slug / key / id),
+ *    so re-running updates in place instead of duplicating. Lesson blocks are
+ *    replaced per lesson (delete-then-insert) since their count/order can change.
+ *  - Real analyses: the two LIVE modules are seeded through the exact wizard
+ *    write-path — `runCompute` (engine, or the bundled verified example when it
+ *    isn't reachable) → `persistAnalysis` — using the golden inputs, so a fresh
+ *    workspace already shows genuine, cross-checkable results. The fabricated
+ *    static analyses in the TS catalog (and the not-yet-built modules they name:
+ *    geotech.bearing / consolidation / slope) are still deliberately ignored.
+ *  - Worked examples & figures are stored as REFERENCES ("triaxial" | "beam"),
+ *    not copies — the reader re-hydrates the live compute object so a lesson
+ *    always shows the engine's real numbers.
+ */
+
+// ── Write-direction status maps (UI label → canonical DB value / CHECK) ───────
+const PROJECT_STATUS_DB = { Active: "active", Draft: "draft", Archived: "archived" } as const;
+const DATASET_STATUS_DB = { Validated: "valid", Pending: "pending", Failed: "invalid" } as const;
+const REPORT_STATUS_DB = { Final: "approved", Draft: "draft" } as const;
+const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
+
+// ── Live-example reference tags (identity → stable string the DB stores) ──────
+function exampleRef(example: unknown): "triaxial" | "beam" | null {
+  if (example === TRIAXIAL_EXAMPLE) return "triaxial";
+  if (example === BEAM_EXAMPLE) return "beam";
+  return null;
+}
+function plotRef(plot: unknown): "triaxial" | "beam" | null {
+  if (plot === TRIAXIAL_EXAMPLE.plot) return "triaxial";
+  if (plot === BEAM_EXAMPLE.plot) return "beam";
+  return null;
+}
+
+/** Turn a typed LessonBlock into the {kind, content} row shape. The content
+ *  contract here MUST mirror `toBlock()` in lib/db/courses.ts. */
+function serializeBlock(b: LessonBlock): { kind: string; content: Record<string, unknown> } {
+  switch (b.kind) {
+    case "prose":
+      return { kind: "prose", content: { text: b.text } };
+    case "heading":
+      return { kind: "heading", content: { text: b.text } };
+    case "callout":
+      return { kind: "callout", content: { tone: b.tone, title: b.title, text: b.text } };
+    case "math":
+      return { kind: "math", content: { latex: b.latex, caption: b.caption } };
+    case "params":
+      return { kind: "params", content: { title: b.title, parameters: b.parameters } };
+    case "figure":
+      return { kind: "figure", content: { title: b.title, caption: b.caption, plotRef: plotRef(b.plot) } };
+    case "worked":
+      return { kind: "worked", content: { exampleRef: exampleRef(b.example), note: b.note } };
+  }
+}
+
+export type SeedReport = Record<string, number>;
+
+export async function runSeed(): Promise<SeedReport> {
+  const db = getAdminClient();
+
+  // 1) Method domains (FK target for method_catalog.domain) — upsert on key.
+  const domainRows: TablesInsert<"method_domains">[] = DOMAINS.map((d, i) => ({
+    key: d.key,
+    name: d.name,
+    icon: d.icon,
+    blurb: d.blurb,
+    sort_order: i,
+  }));
+  {
+    const { error } = await db.from("method_domains").upsert(domainRows, { onConflict: "key" });
+    if (error) throw new Error(`seed method_domains: ${error.message}`);
+  }
+
+  // 2) Method catalog — upsert on id. module_key FK → compute_modules.key
+  //    (only the two live keys exist; planned methods carry null).
+  const methodRows: TablesInsert<"method_catalog">[] = METHODS.map((m, i) => ({
+    id: m.id,
+    domain: m.domain,
+    category: m.category,
+    name: m.name,
+    abbrev: m.abbrev ?? null,
+    standards: m.standards,
+    summary: m.summary,
+    outputs: m.outputs,
+    status: m.status,
+    module_key: m.moduleKey ?? null,
+    href: m.href ?? null,
+    sort_order: i,
+  }));
+  {
+    const { error } = await db.from("method_catalog").upsert(methodRows, { onConflict: "id" });
+    if (error) throw new Error(`seed method_catalog: ${error.message}`);
+  }
+
+  // 3) Materials — Library rows are shared (workspace_id null); Project/Custom
+  //    belong to the demo workspace. Upsert on slug.
+  const materialRows: TablesInsert<"materials">[] = MATERIALS.map((m) => ({
+    slug: m.id,
+    key: m.key,
+    name: m.name,
+    category: m.category,
+    source: m.source,
+    standard: m.standard,
+    summary: m.summary,
+    params: m.params as unknown as Json,
+    sort_order: m.order,
+    workspace_id: m.source === "Library" ? null : DEMO_WORKSPACE_ID,
+  }));
+  {
+    const { error } = await db.from("materials").upsert(materialRows, { onConflict: "slug" });
+    if (error) throw new Error(`seed materials: ${error.message}`);
+  }
+
+  // 4) Projects, then their datasets and reports (need the resolved uuids).
+  const projectRows: TablesInsert<"projects">[] = PROJECTS.map((p) => ({
+    slug: p.id,
+    workspace_id: DEMO_WORKSPACE_ID,
+    created_by: DEMO_USER_ID,
+    name: p.name,
+    client: p.client,
+    location: p.location,
+    domain_tags: [p.domain],
+    status: PROJECT_STATUS_DB[p.status],
+    standards: p.standards,
+    description: p.description,
+    sort_order: p.order,
+  }));
+  {
+    const { error } = await db.from("projects").upsert(projectRows, { onConflict: "slug" });
+    if (error) throw new Error(`seed projects: ${error.message}`);
+  }
+  // Resolve project slug → uuid.
+  const { data: projectIds, error: pIdErr } = await db
+    .from("projects")
+    .select("id,slug")
+    .eq("workspace_id", DEMO_WORKSPACE_ID)
+    .in("slug", PROJECTS.map((p) => p.id));
+  if (pIdErr) throw new Error(`seed resolve project ids: ${pIdErr.message}`);
+  const idBySlug = new Map((projectIds ?? []).map((r) => [r.slug as string, r.id]));
+
+  const datasetRows: TablesInsert<"datasets">[] = [];
+  const reportRows: TablesInsert<"reports">[] = [];
+  for (const p of PROJECTS) {
+    const projectId = idBySlug.get(p.id);
+    if (!projectId) continue;
+    for (const d of getDatasets(p.id)) {
+      datasetRows.push({
+        slug: d.id,
+        project_id: projectId,
+        created_by: DEMO_USER_ID,
+        name: d.name,
+        schema_key: d.kind,
+        row_count: d.rows,
+        source: "manual",
+        validation_status: DATASET_STATUS_DB[d.status],
+        standard: d.standard,
+        sort_order: d.order,
+      });
+    }
+    for (const r of getReports(p.id)) {
+      reportRows.push({
+        slug: r.id,
+        project_id: projectId,
+        created_by: DEMO_USER_ID,
+        title: r.name,
+        status: REPORT_STATUS_DB[r.status],
+        sort_order: r.order,
+      });
+    }
+  }
+  if (datasetRows.length) {
+    const { error } = await db.from("datasets").upsert(datasetRows, { onConflict: "slug" });
+    if (error) throw new Error(`seed datasets: ${error.message}`);
+  }
+  if (reportRows.length) {
+    const { error } = await db.from("reports").upsert(reportRows, { onConflict: "slug" });
+    if (error) throw new Error(`seed reports: ${error.message}`);
+  }
+
+  // 5) Learn — learning_paths (global catalog, workspace_id null), lessons, and
+  //    lesson_blocks (replaced per lesson). Upsert paths/lessons on slug.
+  let lessonCount = 0;
+  let blockCount = 0;
+  for (const [ci, c] of COURSES.entries()) {
+    const { data: pathRow, error: lpErr } = await db
+      .from("learning_paths")
+      .upsert(
+        {
+          slug: c.id,
+          workspace_id: null,
+          created_by: DEMO_USER_ID,
+          title: c.title,
+          level: LEVEL_DB[c.level],
+          domain: c.domain,
+          icon: c.icon,
+          summary: c.summary,
+          outcomes: c.outcomes,
+          pass_pct: c.passPct,
+          quiz: c.quiz as unknown as Json,
+          status: c.status,
+          sort_order: ci,
+        } satisfies TablesInsert<"learning_paths">,
+        { onConflict: "slug" },
+      )
+      .select("id")
+      .single();
+    if (lpErr) throw new Error(`seed learning_paths(${c.id}): ${lpErr.message}`);
+    const pathId = pathRow.id;
+
+    for (const [li, l] of c.lessons.entries()) {
+      const { data: lessonRow, error: lErr } = await db
+        .from("lessons")
+        .upsert(
+          {
+            slug: `${c.id}:${l.id}`,
+            path_id: pathId,
+            title: l.title,
+            minutes: l.minutes,
+            summary: l.summary,
+            objectives: l.objectives,
+            order: li,
+            domain: c.domain,
+          } satisfies TablesInsert<"lessons">,
+          { onConflict: "slug" },
+        )
+        .select("id")
+        .single();
+      if (lErr) throw new Error(`seed lessons(${c.id}:${l.id}): ${lErr.message}`);
+      lessonCount++;
+      const lessonId = lessonRow.id;
+
+      // Replace this lesson's blocks so re-seeding reflects edits exactly.
+      const { error: delErr } = await db.from("lesson_blocks").delete().eq("lesson_id", lessonId);
+      if (delErr) throw new Error(`seed clear blocks(${c.id}:${l.id}): ${delErr.message}`);
+
+      const blockRows: TablesInsert<"lesson_blocks">[] = l.blocks.map((b, bi) => {
+        const s = serializeBlock(b);
+        return {
+          slug: `${c.id}:${l.id}:${bi}`,
+          lesson_id: lessonId,
+          kind: s.kind,
+          content: s.content as unknown as Json,
+          order: bi,
+        };
+      });
+      if (blockRows.length) {
+        const { error: bErr } = await db.from("lesson_blocks").insert(blockRows);
+        if (bErr) throw new Error(`seed blocks(${c.id}:${l.id}): ${bErr.message}`);
+        blockCount += blockRows.length;
+      }
+    }
+  }
+
+  // 6) Reference library — standards, codes, manuals and textbooks catalogued
+  //    by family × domain. This is the browsable archive (metadata only — no
+  //    clause text; full-document retrieval is a later phase). Upsert on the
+  //    stable natural key `code` (unique index added in migration 0007).
+  const referenceRows: TablesInsert<"standards">[] = REFERENCES.map((r, i) => ({
+    code: r.code,
+    title: r.title,
+    family: r.family,
+    domain: r.domain,
+    kind: r.kind,
+    publisher: r.publisher ?? null,
+    edition_year: r.year ?? null,
+    region: r.region ?? null,
+    sort_order: i,
+  }));
+  {
+    const { error } = await db.from("standards").upsert(referenceRows, { onConflict: "code" });
+    if (error) throw new Error(`seed standards: ${error.message}`);
+  }
+
+  // 7) Real analyses through the exact wizard write-path: compute (engine or the
+  //    bundled verified example) → persist with full provenance. The inputs are
+  //    the golden inputs, so a seeded analysis reproduces the canonical,
+  //    cross-checkable numbers — triaxial (CU) → φ′ = 24.27°, c′ = 25.26 kPa
+  //    (and total φ_cu = 19.43°, c_cu = 20.61 kPa); beam → R_A = R_B = 60 kN,
+  //    M_max = 160 kN·m. Idempotent: persistAnalysis replaces its deterministic
+  //    slug in place, so re-seeding never duplicates.
+  const seededAnalyses: { projectSlug: string; body: ComputeBody }[] = [
+    {
+      projectSlug: "riverside", // Geotechnical — has the BH-04 Triaxial CU dataset
+      // Raw CU readings on 50 mm × 100 mm specimens (proving ring 2.5 N/div). The
+      // engine derives A₀ = 1963.5 mm², the per-specimen area correction, deviator
+      // and principal stresses and the effective stresses, then fits BOTH
+      // envelopes: effective φ′ = 24.27°, c′ = 25.26 kPa and total φ_cu = 19.43°,
+      // c_cu = 20.61 kPa.
+      body: {
+        module: "triaxial",
+        initialDiameter: 50,
+        initialLength: 100,
+        provingRing: 2.5,
+        specimens: [
+          { cellPressure: 160, ringReading: 180, axialDeformation: 5, porePressure: 60 },
+          { cellPressure: 300, ringReading: 305, axialDeformation: 8, porePressure: 100 },
+        ],
+      },
+    },
+    {
+      projectSlug: "meridian", // Meridian Tower — a structural beam check
+      body: { module: "beam", span: 8, udl: 10, pointLoads: [{ magnitude: 40, position: 4 }] },
+    },
+    {
+      projectSlug: "riverside", // Geotechnical — Atterberg classification on BH-04
+      // Raw tin weighings (empty tin 12 g, 20 g of dry soil). The engine derives
+      // LL waters 42/39/36/34 % and PL waters 22/23/21 %, so the fit reads
+      // w_L = 36.90 % at 25 blows; PL = 22.0, PI = 14.90, LI = 0.54 → CL (lean clay).
+      body: {
+        module: "atterberg",
+        llTrials: [
+          { blows: 15, tinMass: 12, tinWetMass: 40.4, tinDryMass: 32 },
+          { blows: 20, tinMass: 12, tinWetMass: 39.8, tinDryMass: 32 },
+          { blows: 28, tinMass: 12, tinWetMass: 39.2, tinDryMass: 32 },
+          { blows: 33, tinMass: 12, tinWetMass: 38.8, tinDryMass: 32 },
+        ],
+        plTrials: [
+          { tinMass: 12, tinWetMass: 36.4, tinDryMass: 32 },
+          { tinMass: 12, tinWetMass: 36.6, tinDryMass: 32 },
+          { tinMass: 12, tinWetMass: 36.2, tinDryMass: 32 },
+        ],
+        naturalSpecimen: { tinMass: 12, tinWetMass: 38.0, tinDryMass: 32 },
+      },
+    },
+    {
+      projectSlug: "riverside", // Geotechnical — Proctor compaction on BH-04
+      // Raw bench weighings (1 L mould m₁=1875 g; tins tare 20 g holding 50 g dry
+      // soil). The engine derives w = 8/10/12/14/16 % and ρ, so the fit peaks at
+      // OMC = 12.00 %, MDD = 1.920 Mg/m³; S at OMC = 83.6 %.
+      body: {
+        module: "compaction",
+        mouldMass: 1875,
+        mouldVolume: 1000,
+        compTrials: [
+          { mouldSoilMass: 3845, tinMass: 20, tinWetMass: 74, tinDryMass: 70 },
+          { mouldSoilMass: 3961, tinMass: 20, tinWetMass: 75, tinDryMass: 70 },
+          { mouldSoilMass: 4025, tinMass: 20, tinWetMass: 76, tinDryMass: 70 },
+          { mouldSoilMass: 4036, tinMass: 20, tinWetMass: 77, tinDryMass: 70 },
+          { mouldSoilMass: 3991, tinMass: 20, tinWetMass: 78, tinDryMass: 70 },
+        ],
+        specificGravity: 2.65,
+        waterDensity: 1.0,
+      },
+    },
+    {
+      projectSlug: "riverside", // Geotechnical — sieve analysis / grading on BH-04
+      // Retained masses (total 500 g) put the curve exactly on 60 % at 2.0 mm,
+      // 30 % at 0.6 mm and 10 % at 0.15 mm, so D₆₀/D₃₀/D₁₀ = 2.0/0.6/0.15 →
+      // Cᵤ = 13.33, C𝒸 = 1.20; gravel 40 / sand 56 / fines 4 % → SW (well-graded sand).
+      body: {
+        module: "particle-size",
+        sieves: [
+          { size: 10.0, retained: 40 },
+          { size: 6.3, retained: 35 },
+          { size: 3.35, retained: 75 },
+          { size: 2.0, retained: 50 },
+          { size: 1.18, retained: 60 },
+          { size: 0.6, retained: 90 },
+          { size: 0.3, retained: 60 },
+          { size: 0.15, retained: 40 },
+          { size: 0.063, retained: 30 },
+        ],
+        panMass: 20,
+      },
+    },
+    {
+      projectSlug: "riverside", // Geotechnical — direct shear box on BH-04
+      // Raw readings on the 60 mm box (A = 3600 mm²) with a 1.8 N/div ring reduce
+      // to peaks exactly on τ = 15 + 0.5·σₙ, so the least-squares envelope is
+      // exact: φ = arctan(0.5) = 26.57°, c = 15.0 kPa, R² = 1.0.
+      body: {
+        module: "direct-shear",
+        boxSide: 60,
+        provingRing: 1.8,
+        shearSpecimens: [
+          { normalLoad: 360, shearRingReading: 130 },
+          { normalLoad: 720, shearRingReading: 230 },
+          { normalLoad: 1080, shearRingReading: 330 },
+          { normalLoad: 1440, shearRingReading: 430 },
+        ],
+      },
+    },
+    {
+      projectSlug: "meridian", // Meridian Tower — RC beam flexural resistance (EC2)
+      // Singly-reinforced 300×450 section, A_s = 1470 mm², C30/500. The EC2
+      // stress block gives x = 156.65 mm (x/d = 0.348 → ductile), z = 387.34 mm,
+      // so M_Rd = A_s·f_yd·z = 247.56 kN·m; ρ = 1.089 %.
+      body: { module: "rc-beam-flexure", b: 300, d: 450, As: 1470, fck: 30, fyk: 500 },
+    },
+    {
+      projectSlug: "riverside", // Riverside Bridge — open-channel hydraulics at the crossing
+      // Trapezoidal channel b = 6 m, y = 2 m, 2H:1V sides, n = 0.025, S = 0.001:
+      // A = 20 m², P = 14.944 m, R = 1.338 m → V = 1.536 m/s, Q = 30.72 m³/s;
+      // Fr = 0.41 → subcritical (Chow, Open-Channel Hydraulics).
+      body: {
+        module: "manning",
+        channelWidth: 6,
+        flowDepth: 2,
+        sideSlope: 2,
+        roughness: 0.025,
+        bedSlope: 0.001,
+      },
+    },
+  ];
+  let analysisCount = 0;
+  for (const a of seededAnalyses) {
+    if (!idBySlug.get(a.projectSlug)) continue; // project must have been seeded
+    const outcome = await runCompute(a.body);
+    const res = await persistAnalysis({ projectSlug: a.projectSlug, outcome });
+    if (!res.ok) throw new Error(`seed analysis(${a.projectSlug}): ${res.error}`);
+    analysisCount++;
+  }
+
+  return {
+    method_domains: domainRows.length,
+    method_catalog: methodRows.length,
+    materials: materialRows.length,
+    projects: projectRows.length,
+    datasets: datasetRows.length,
+    reports: reportRows.length,
+    learning_paths: COURSES.length,
+    lessons: lessonCount,
+    lesson_blocks: blockCount,
+    standards: referenceRows.length,
+    analyses: analysisCount,
+  };
+}

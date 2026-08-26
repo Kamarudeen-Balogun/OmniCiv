@@ -4,7 +4,6 @@ import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { Explorer, type FilterSpec, type SortSpec } from "@/components/ui/Explorer";
 import {
-  MATERIALS,
   MATERIAL_CATEGORY_ICON,
   MATERIAL_SOURCE_VARIANT,
   type Material,
@@ -25,10 +24,10 @@ const SORTS: SortSpec<Material>[] = [
   { value: "category", label: "Category", compare: (a, b) => a.category.localeCompare(b.category) },
 ];
 
-export function MaterialsExplorer() {
+export function MaterialsExplorer({ materials }: { materials: Material[] }) {
   return (
     <Explorer<Material>
-      items={MATERIALS}
+      items={materials}
       getKey={(m) => m.id}
       getSearchText={(m) => `${m.name} ${m.key} ${m.category} ${m.standard} ${m.summary}`}
       filters={FILTERS}

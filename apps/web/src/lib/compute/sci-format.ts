@@ -1,0 +1,138 @@
+/**
+ * sci-format — convert the compute engine's LaTeX-ish notation into clean,
+ * selectable HTML for the report document (PDF + Word).
+ *
+ * The web UI typesets these with KaTeX, but a Word `.doc` and a print-to-PDF
+ * window can't run KaTeX, and dumping the raw source ("\dfrac{\pi D_0^2}{4}",
+ * "\varphi'") shows the reader backslash commands instead of maths. This turns
+ * the small, controlled vocabulary the engine actually emits — Greek letters,
+ * sub/superscripts, fractions, a handful of operators and spacing macros — into
+ * Unicode + <sub>/<sup> HTML that renders identically in a browser print view
+ * and in Word, and stays selectable and copyable (unlike a rasterised image).
+ *
+ * Scope is deliberate: it recognises exactly the constructs FORMULA_LATEX and
+ * the module examples produce. Anything unknown degrades gracefully (the
+ * backslash is dropped, the name kept) rather than throwing or leaking a macro.
+ */
+
+const GREEK: Record<string, string> = {
+  alpha: "α", beta: "β", gamma: "γ", Gamma: "Γ", delta: "δ", Delta: "Δ",
+  epsilon: "ε", varepsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", Theta: "Θ",
+  vartheta: "ϑ", iota: "ι", kappa: "κ", lambda: "λ", Lambda: "Λ", mu: "μ",
+  nu: "ν", xi: "ξ", Xi: "Ξ", pi: "π", Pi: "Π", rho: "ρ", varrho: "ϱ",
+  sigma: "σ", Sigma: "Σ", tau: "τ", upsilon: "υ", phi: "φ", varphi: "φ",
+  Phi: "Φ", chi: "χ", psi: "ψ", Psi: "Ψ", omega: "ω", Omega: "Ω",
+};
+
+const OPS: Record<string, string> = {
+  times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", ast: "∗",
+  le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠",
+  approx: "≈", equiv: "≡", sim: "∼", simeq: "≃", propto: "∝",
+  langle: "⟨", rangle: "⟩", lvert: "|", rvert: "|", vert: "|",
+  sum: "∑", prod: "∏", int: "∫", sqrt: "√",
+  infty: "∞", partial: "∂", nabla: "∇", circ: "∘", degree: "°",
+  leftarrow: "←", rightarrow: "→", Rightarrow: "⇒", to: "→",
+  cdots: "⋯", ldots: "…", dots: "…", prime: "′",
+};
+
+const esc = (v: unknown): string =>
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/** Read a balanced {...} group; `open` is the index of the opening brace. */
+function readGroup(s: string, open: number): { body: string; end: number } | null {
+  if (s[open] !== "{") return null;
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === "{") depth++;
+    else if (s[i] === "}") {
+      depth--;
+      if (depth === 0) return { body: s.slice(open + 1, i), end: i + 1 };
+    }
+  }
+  return null;
+}
+
+const stripTags = (s: string) => s.replace(/<\/?su[bp]>/g, "");
+
+/** Does a fraction part need parentheses to read unambiguously inline (a/b)? */
+function needsParens(part: string, isDenominator: boolean): boolean {
+  const t = stripTags(part).trim();
+  if (!t) return false;
+  return isDenominator ? /[\s+\-±·×*/]/.test(t) : /[+\-±=]/.test(t);
+}
+
+/** \dfrac/\frac/\tfrac{num}{den} → "num/den" (leftmost-first, brace-aware). */
+function convertFractions(s: string): string {
+  const cmd = /\\(?:d|t)?frac\s*\{/;
+  let guard = 0;
+  while (guard++ < 100) {
+    const m = s.match(cmd);
+    if (!m || m.index === undefined) break;
+    const braceStart = m.index + m[0].length - 1;
+    const num = readGroup(s, braceStart);
+    if (!num) break;
+    const den = readGroup(s, num.end);
+    if (!den) break;
+    const n = needsParens(num.body, false) ? `(${num.body})` : num.body;
+    const d = needsParens(den.body, true) ? `(${den.body})` : den.body;
+    s = s.slice(0, m.index) + n + "/" + d + s.slice(den.end);
+  }
+  return s;
+}
+
+function render(escaped: string): string {
+  let s = escaped;
+
+  // Fractions and roots first (they own their braces).
+  s = convertFractions(s);
+  s = s.replace(/\\sqrt\s*\[([^\]]*)\]\s*\{([^{}]*)\}/g, (_, n, a) => `${n}√(${a})`);
+  s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, (_, a) => `√(${a})`);
+
+  // Text/roman wrappers → their content verbatim.
+  s = s.replace(
+    /\\(?:text|textrm|textbf|textit|textsf|mathrm|mathit|mathbf|mathsf|operatorname)\s*\{([^{}]*)\}/g,
+    "$1",
+  );
+
+  // Degrees written as a superscript circle.
+  s = s.replace(/\^\s*\{?\s*\\circ\s*\}?/g, "°");
+
+  // Spacing macros → a space (or none).
+  s = s.replace(/\\(?:quad|qquad)/g, "  ");
+  s = s.replace(/\\[,;:!> ]/g, " ");
+  // Sizing / delimiter macros that carry no glyph of their own.
+  s = s.replace(/\\(?:left|right|big|Big|bigg|Bigg|bigl|bigr|Bigl|Bigr|mathopen|mathclose)\b/g, "");
+  s = s.replace(/\\(?:displaystyle|textstyle|scriptstyle|limits|nolimits)\b/g, "");
+  // Literal-escaped punctuation.
+  s = s.replace(/\\([%#&_$])/g, "$1");
+
+  // Sub/superscripts — braced groups first, then a single following token.
+  s = s.replace(/_\{([^{}]*)\}/g, (_, a) => `<sub>${a}</sub>`);
+  s = s.replace(/\^\{([^{}]*)\}/g, (_, a) => `<sup>${a}</sup>`);
+  s = s.replace(/_([A-Za-z0-9](?:[A-Za-z0-9,]*[A-Za-z0-9])?)/g, (_, a) => `<sub>${a}</sub>`);
+  s = s.replace(/\^([A-Za-z0-9])/g, (_, a) => `<sup>${a}</sup>`);
+
+  // Any remaining \command → Greek, operator, or (unknown) the bare name.
+  s = s.replace(/\\([A-Za-z]+)/g, (_, name) => GREEK[name] ?? OPS[name] ?? name);
+
+  // Leftover braces / backslashes / primes, then tidy whitespace.
+  s = s.replace(/[{}]/g, "");
+  s = s.replace(/\\/g, "");
+  s = s.replace(/'/g, "′");
+  s = s.replace(/[ \t]{2,}/g, " ").trim();
+  return s;
+}
+
+/**
+ * Convert one LaTeX-ish symbol or expression to selectable HTML. Escapes the
+ * source first, so the only markup in the result is the <sub>/<sup> tags this
+ * function itself introduces — safe to inject into the report HTML.
+ */
+export function latexToHtml(src: unknown): string {
+  if (src == null || src === "") return "";
+  return render(esc(String(src)));
+}

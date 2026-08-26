@@ -1,0 +1,367 @@
+import "server-only";
+import { getDbContext } from "@/lib/db/context";
+import { relativeTime } from "@/lib/db/relative-time";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
+import type { WorkedExample } from "@/lib/compute/types";
+import type { ComputeOutcome } from "@/lib/compute/run";
+
+/**
+ * The analysis write path — the "live data, not hardcoded" goal for the wizard.
+ *
+ * `persistAnalysis` takes a server-computed `ComputeOutcome` and records it as a
+ * real analysis: the parent `analyses` row (with a render-ready snapshot in
+ * `result_payload`), plus its normalized, cross-checkable children —
+ * `analysis_results`, `calculation_steps`, `provenance_records`, `plots`. This
+ * is what makes "every number shows its work" durable: the steps, the input
+ * hash and the citation are all persisted, not just a headline number.
+ *
+ * Idempotent by construction: the slug is deterministic from the project + the
+ * input hash, so re-saving the same inputs REPLACES the prior row (delete
+ * cascades to all children via FK) rather than duplicating it. That also lets
+ * the seed dogfood this exact path.
+ *
+ * Writes go only through here / server actions — never the browser — and always
+ * via the demo-scoped context, so the data stays coherent when auth returns.
+ */
+
+type DbClient = SupabaseClient<Database>;
+
+/** Engine module key → short slug token used in the analysis slug. */
+const SHORT: Record<string, string> = {
+  "geotech.triaxial": "triaxial",
+  "geotech.atterberg": "atterberg",
+  "geotech.compaction": "compaction",
+  "struct.beam_simply_supported": "beam",
+};
+
+/** analysis_results.classification CHECK allows only these. Anything else
+ *  (the engine also uses "intermediate") is clamped to "result". */
+const ALLOWED_CLASS = new Set(["result", "assumption", "limitation"]);
+
+/**
+ * The engine/example may label a formula with an id that differs from the
+ * catalog's canonical id for the SAME formula (e.g. the beam module emits
+ * "beam_statics" while the `formulas` row is "beam_ss_reactions"). This maps the
+ * former to the latter so provenance links to the real formula row instead of
+ * dropping to null — an honest normalization, not a fabricated citation.
+ */
+const FORMULA_ALIAS: Record<string, string> = {
+  beam_statics: "beam_ss_reactions",
+};
+
+/** analyses.status CHECK is (queued|running|complete|failed). */
+const statusFromExample = (s: WorkedExample["status"]): string => (s === "ok" ? "complete" : "failed");
+
+/** "°" is a display unit; the DB stores the canonical "deg". */
+const storeUnit = (u?: string | null): string | null => (u === "°" ? "deg" : (u ?? null));
+
+/** Resolve a citation like "BS 1377-8, cl. 4.2" to a standards.id, or null.
+ *  The leading token before the first comma is the standard code. */
+async function resolveStandardId(db: DbClient, citation: string): Promise<string | null> {
+  const code = citation.split(",")[0]?.trim();
+  if (!code) return null;
+  const { data } = await db.from("standards").select("id").eq("code", code).maybeSingle();
+  return data?.id ?? null;
+}
+
+/** Given candidate formula ids (raw or aliased), return a resolver that maps an
+ *  id to an existing formulas.id or null — so FK inserts never fail. */
+async function makeFormulaResolver(db: DbClient, rawIds: string[]) {
+  const candidates = new Set<string>();
+  for (const id of rawIds) {
+    if (!id) continue;
+    candidates.add(id);
+    if (FORMULA_ALIAS[id]) candidates.add(FORMULA_ALIAS[id]);
+  }
+  let exists = new Set<string>();
+  if (candidates.size > 0) {
+    const { data } = await db.from("formulas").select("id").in("id", [...candidates]);
+    exists = new Set((data ?? []).map((r) => r.id));
+  }
+  return (id?: string | null): string | null => {
+    if (!id) return null;
+    if (exists.has(id)) return id;
+    const alias = FORMULA_ALIAS[id];
+    if (alias && exists.has(alias)) return alias;
+    return null;
+  };
+}
+
+export type SaveResult =
+  | { ok: true; slug: string; projectSlug: string }
+  | { ok: false; error: string };
+
+/**
+ * Persist a computed analysis under a project. Replaces any prior analysis with
+ * the same deterministic slug (idempotent). Returns the analysis slug on success.
+ */
+export async function persistAnalysis(params: {
+  projectSlug: string;
+  outcome: ComputeOutcome;
+}): Promise<SaveResult> {
+  const { db, workspaceId, userId } = await getDbContext();
+  const { projectSlug, outcome } = params;
+  const ex = outcome.example;
+
+  // 1) Resolve the project within the workspace.
+  const { data: proj, error: pErr } = await db
+    .from("projects")
+    .select("id")
+    .eq("workspace_id", workspaceId)
+    .eq("slug", projectSlug)
+    .maybeSingle();
+  if (pErr) return { ok: false, error: `resolve project: ${pErr.message}` };
+  if (!proj) return { ok: false, error: `Project "${projectSlug}" not found` };
+  const projectId = proj.id;
+
+  // 2) Deterministic slug → idempotent replace. Slug off `slugBasis` (run.ts's
+  //    own hash of the canonical inputs), NOT `inputHash`: the latter is the
+  //    engine's own, differently-formatted hash when live, so slugging off it
+  //    would flip the slug — and orphan the prior row — whenever the engine goes
+  //    up or down. Strip any "algo:" prefix and keep 10 hex chars for entropy.
+  const short = SHORT[outcome.moduleKey] ?? outcome.moduleKey.split(".").pop() ?? "analysis";
+  const hashHex = (outcome.slugBasis.includes(":")
+    ? outcome.slugBasis.slice(outcome.slugBasis.indexOf(":") + 1)
+    : outcome.slugBasis
+  ).slice(0, 10);
+  const slug = `${projectSlug}-${short}-${hashHex}`;
+
+  // 3) Replace: delete the prior analysis (children cascade) before re-inserting.
+  {
+    const { error } = await db.from("analyses").delete().eq("project_id", projectId).eq("slug", slug);
+    if (error) return { ok: false, error: `clear prior analysis: ${error.message}` };
+  }
+
+  // 4) sort_order = max within the project + 1 (newest sorts first in the UI).
+  const { data: top } = await db
+    .from("analyses")
+    .select("sort_order")
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const sortOrder = (top?.sort_order ?? 0) + 1;
+
+  // 5) Resolve the standard + formula FKs (best-effort; both nullable).
+  const standardId = await resolveStandardId(db, ex.provenance.standard);
+  const resolveFormula = await makeFormulaResolver(db, [
+    ex.provenance.formulaId ?? "",
+    ...ex.steps.map((s) => s.formulaId ?? ""),
+  ]);
+
+  // 6) Parent analyses row (+ the render-ready snapshot).
+  const analysisRow: TablesInsert<"analyses"> = {
+    slug,
+    project_id: projectId,
+    created_by: userId,
+    domain: outcome.domain,
+    method_key: outcome.moduleKey,
+    standard_id: standardId,
+    input_payload: outcome.inputPayload,
+    engine_version: outcome.engineVersion,
+    status: statusFromExample(ex.status),
+    sort_order: sortOrder,
+    completed_at: new Date().toISOString(),
+    result_payload: ex as unknown as Json,
+  };
+  const { data: aRow, error: aErr } = await db.from("analyses").insert(analysisRow).select("id").single();
+  if (aErr) return { ok: false, error: `insert analysis: ${aErr.message}` };
+  const analysisId = aRow.id;
+
+  // 7) analysis_results — the headline numbers, ordered.
+  const resultRows: TablesInsert<"analysis_results">[] = ex.results.map((r, i) => ({
+    analysis_id: analysisId,
+    key: r.key,
+    value: r.value,
+    unit: storeUnit(r.unit),
+    computed: outcome.source === "engine",
+    classification: ALLOWED_CLASS.has(r.classification) ? r.classification : "result",
+    display_order: i,
+  }));
+  const { data: insertedResults, error: rErr } = await db
+    .from("analysis_results")
+    .insert(resultRows)
+    .select("id,display_order");
+  if (rErr) return { ok: false, error: `insert results: ${rErr.message}` };
+
+  // The worked steps hang off a RESULT (schema), so attach them all to the
+  // primary result (lowest display_order).
+  const primary = [...(insertedResults ?? [])].sort(
+    (a, b) => (a.display_order ?? 0) - (b.display_order ?? 0),
+  )[0];
+  const primaryId: string | null = primary?.id ?? null;
+
+  // 8) calculation_steps — the cross-checkable derivation, attached to primary.
+  if (primaryId && ex.steps.length > 0) {
+    const stepRows: TablesInsert<"calculation_steps">[] = ex.steps.map((s, i) => ({
+      result_id: primaryId,
+      order: i,
+      label: s.label,
+      expression: s.expression ?? null,
+      substituted: s.substituted ?? null,
+      value: s.value ?? null,
+      unit: storeUnit(s.unit),
+      formula_id: resolveFormula(s.formulaId),
+      // No citation column on steps; fold the citation into the note.
+      note: [s.citation, s.note].filter(Boolean).join(" · ") || null,
+    }));
+    const { error } = await db.from("calculation_steps").insert(stepRows);
+    if (error) return { ok: false, error: `insert steps: ${error.message}` };
+  }
+
+  // 9) provenance_records — input hash + citation + engine/module version.
+  const provRow: TablesInsert<"provenance_records"> = {
+    analysis_id: analysisId,
+    result_id: primaryId,
+    input_hash: outcome.inputHash,
+    module_key: ex.provenance.moduleKey,
+    module_version: ex.provenance.moduleVersion,
+    engine_version: outcome.engineVersion,
+    standard_citation: ex.provenance.standard,
+    formula_id: resolveFormula(ex.provenance.formulaId),
+  };
+  {
+    const { error } = await db.from("provenance_records").insert(provRow);
+    if (error) return { ok: false, error: `insert provenance: ${error.message}` };
+  }
+
+  // 10) plots — the figure spec, if any (Mohr circles / beam diagram).
+  if (ex.plot) {
+    const { error } = await db
+      .from("plots")
+      .insert({ analysis_id: analysisId, kind: ex.plot.kind, spec: ex.plot as unknown as Json });
+    if (error) return { ok: false, error: `insert plot: ${error.message}` };
+  }
+
+  return { ok: true, slug, projectSlug };
+}
+
+export type LatestResult = {
+  example: WorkedExample;
+  projectSlug: string;
+  projectName: string;
+  analysisSlug: string;
+  when: string;
+};
+
+/** A single saved analysis, ready to render: the render-ready `WorkedExample`
+ *  snapshot plus the metadata the detail page's header needs. */
+export type AnalysisDetail = {
+  example: WorkedExample;
+  projectSlug: string;
+  projectName: string;
+  analysisSlug: string;
+  methodKey: string;
+  status: string; // canonical DB status (complete | failed | running | queued)
+  when: string;
+  createdAtISO: string | null;
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * One saved analysis by its slug (as the list links to it), scoped to a project
+ * within the current workspace. Reads the render-ready snapshot from
+ * `result_payload` — the same source `fetchLatestVerifiedResult` uses — so the
+ * detail view shows the engine's real numbers, worked steps, plot and
+ * provenance with no re-computation. Returns null when the analysis or its
+ * snapshot is missing, so the route can 404 honestly.
+ */
+export async function fetchAnalysisBySlug(
+  projectSlug: string,
+  analysisSlug: string,
+): Promise<AnalysisDetail | null> {
+  const { db, workspaceId } = await getDbContext();
+
+  const { data: proj, error: pErr } = await db
+    .from("projects")
+    .select("id,name,slug")
+    .eq("workspace_id", workspaceId)
+    .eq("slug", projectSlug)
+    .maybeSingle();
+  if (pErr) throw new Error(`fetchAnalysisBySlug.project(${projectSlug}): ${pErr.message}`);
+  if (!proj) return null;
+
+  const cols = "slug,id,method_key,status,created_at,result_payload";
+  let { data: row, error } = await db
+    .from("analyses")
+    .select(cols)
+    .eq("project_id", proj.id)
+    .eq("slug", analysisSlug)
+    .maybeSingle();
+  if (error) throw new Error(`fetchAnalysisBySlug(${analysisSlug}): ${error.message}`);
+
+  // Fall back to the raw uuid for any (legacy) row that never got a slug.
+  if (!row && UUID_RE.test(analysisSlug)) {
+    const byId = await db
+      .from("analyses")
+      .select(cols)
+      .eq("project_id", proj.id)
+      .eq("id", analysisSlug)
+      .maybeSingle();
+    if (byId.error) throw new Error(`fetchAnalysisBySlug.byId(${analysisSlug}): ${byId.error.message}`);
+    row = byId.data;
+  }
+
+  if (!row || !row.result_payload) return null;
+  return {
+    example: row.result_payload as unknown as WorkedExample,
+    projectSlug: proj.slug ?? proj.id,
+    projectName: proj.name,
+    analysisSlug: row.slug ?? row.id,
+    methodKey: row.method_key,
+    status: row.status,
+    when: relativeTime(row.created_at),
+    createdAtISO: row.created_at,
+  };
+}
+
+/**
+ * The most recent completed analysis that carries a render-ready snapshot —
+ * for a single project (pass its slug) or across the whole workspace (omit it).
+ * Returns null when there is none, so callers can show an honest empty/example
+ * state instead of a fabricated result.
+ */
+export async function fetchLatestVerifiedResult(projectSlug?: string): Promise<LatestResult | null> {
+  const { db, workspaceId } = await getDbContext();
+
+  const { data: projectRows } = await db
+    .from("projects")
+    .select("id,name,slug")
+    .eq("workspace_id", workspaceId);
+  const projectById = new Map(
+    (projectRows ?? []).map((p) => [p.id, { name: p.name, slug: p.slug ?? p.id }]),
+  );
+
+  let projectIds: string[];
+  if (projectSlug) {
+    const match = [...projectById.entries()].find(([, v]) => v.slug === projectSlug);
+    if (!match) return null;
+    projectIds = [match[0]];
+  } else {
+    projectIds = [...projectById.keys()];
+  }
+  if (projectIds.length === 0) return null;
+
+  const { data: rows, error } = await db
+    .from("analyses")
+    .select("project_id,slug,id,created_at,result_payload")
+    .in("project_id", projectIds)
+    .eq("status", "complete")
+    .not("result_payload", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(`fetchLatestVerifiedResult: ${error.message}`);
+
+  const row = rows?.[0];
+  if (!row || !row.result_payload) return null;
+  const p = projectById.get(row.project_id);
+  return {
+    example: row.result_payload as unknown as WorkedExample,
+    projectSlug: p?.slug ?? "",
+    projectName: p?.name ?? "",
+    analysisSlug: row.slug ?? row.id,
+    when: relativeTime(row.created_at),
+  };
+}

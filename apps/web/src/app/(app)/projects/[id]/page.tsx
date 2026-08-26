@@ -1,14 +1,21 @@
 import Link from "next/link";
 import type { Route } from "next";
+import { notFound } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
-import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
-import { getProject, getAnalyses } from "@/lib/data/projects";
+import { fetchProject, fetchAnalyses } from "@/lib/db/projects";
+import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 
-export default function ProjectOverviewPage({ params }: { params: { id: string } }) {
-  const project = getProject(params.id)!; // layout already guards notFound
-  const analyses = getAnalyses(project.id);
+export const dynamic = "force-dynamic";
+
+export default async function ProjectOverviewPage({ params }: { params: { id: string } }) {
+  const project = await fetchProject(params.id);
+  if (!project) notFound(); // layout also guards, but keep types honest
+  const [analyses, latest] = await Promise.all([
+    fetchAnalyses(project.id),
+    fetchLatestVerifiedResult(project.id),
+  ]);
 
   const stats: { label: string; value: number; icon: IconName; href: Route }[] = [
     { label: "Datasets", value: project.datasets, icon: "table", href: `/projects/${project.id}/data` as Route },
@@ -38,8 +45,8 @@ export default function ProjectOverviewPage({ params }: { params: { id: string }
           <p className="mt-2 text-sm leading-relaxed">{project.description}</p>
         </div>
 
-        {/* Latest verified result */}
-        {analyses.length > 0 ? (
+        {/* Latest verified result — the real most-recent saved analysis */}
+        {latest ? (
           <div>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-muted">Latest verified result</h2>
@@ -50,7 +57,19 @@ export default function ProjectOverviewPage({ params }: { params: { id: string }
                 All analyses →
               </Link>
             </div>
-            <VerifiablePanel example={TRIAXIAL_EXAMPLE} />
+            <VerifiablePanel example={latest.example} />
+            <p className="mt-2 text-xs text-faint">Saved {latest.when} · every value above is cross-checkable, step by step.</p>
+          </div>
+        ) : analyses.length > 0 ? (
+          <div className="card flex flex-col items-center gap-2 p-10 text-center">
+            <span className="grid h-11 w-11 place-items-center rounded-full bg-surface-2 text-faint">
+              <Icon name="beaker" size={20} />
+            </span>
+            <p className="text-sm font-medium">{analyses.length} {analyses.length === 1 ? "analysis" : "analyses"} on file</p>
+            <p className="text-xs text-muted">Open the analyses tab to review each cited, cross-checkable result.</p>
+            <Link href={`/projects/${project.id}/analyses` as Route} className="btn btn-soft mt-2 h-9">
+              <Icon name="beaker" size={15} /> View analyses
+            </Link>
           </div>
         ) : (
           <div className="card flex flex-col items-center gap-2 p-10 text-center">

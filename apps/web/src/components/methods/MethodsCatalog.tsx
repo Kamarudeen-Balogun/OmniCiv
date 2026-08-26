@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
-import { DOMAINS, type Domain, type Method } from "@/lib/data/methods";
+import type { Domain, Method } from "@/lib/data/methods";
 
 /**
  * Browsable catalog of every method the platform covers, across all
@@ -13,11 +13,16 @@ import { DOMAINS, type Domain, type Method } from "@/lib/data/methods";
  * per-department filtering, and a "live only" toggle keep dozens (soon
  * hundreds) of methods navigable. Live methods run in the verified engine;
  * planned ones are shown honestly as the roadmap.
+ *
+ * `domains` and `methods` are passed in live from the DB by the server page,
+ * so this component holds no hardcoded catalog of its own.
  */
 export function MethodsCatalog({
+  domains,
   methods,
   stats,
 }: {
+  domains: Domain[];
   methods: Method[];
   stats: { total: number; live: number; domains: number };
 }) {
@@ -36,12 +41,12 @@ export function MethodsCatalog({
     });
   }, [methods, query, domain, liveOnly]);
 
-  // Group the filtered set by department, preserving DOMAINS order.
+  // Group the filtered set by department, preserving domain order.
   const sections = useMemo(() => {
-    return DOMAINS.map((d) => ({ domain: d, items: filtered.filter((m) => m.domain === d.key) })).filter(
+    return domains.map((d) => ({ domain: d, items: filtered.filter((m) => m.domain === d.key) })).filter(
       (s) => s.items.length > 0,
     );
-  }, [filtered]);
+  }, [filtered, domains]);
 
   return (
     <div className="fade-in">
@@ -88,7 +93,7 @@ export function MethodsCatalog({
           <Pill active={domain === "all"} onClick={() => setDomain("all")}>
             All departments
           </Pill>
-          {DOMAINS.map((d) => (
+          {domains.map((d) => (
             <Pill key={d.key} active={domain === d.key} onClick={() => setDomain(d.key)}>
               <Icon name={d.icon} size={13} />
               {d.name}

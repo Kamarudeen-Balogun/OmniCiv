@@ -1,23 +1,26 @@
-"use client";
-
 import Link from "next/link";
 import type { Route } from "next";
-import type { CourseMeta } from "@/lib/data/learn";
+import type { CourseMeta, CourseProgress } from "@/lib/data/learn";
 import { LEVEL_VARIANT } from "@/lib/data/learn";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProgressRing } from "./ProgressRing";
-import { useLearnProgress, useHydrated } from "@/lib/stores/learn-progress";
 
 /**
- * CourseCatalog — the Learn hub. Shows every course with its live, per-browser
- * progress (lessons completed, best score, pass status). Available courses are
- * fully interactive; "soon" courses are shown locked so the breadth of scope is
- * visible without pretending they're ready.
+ * CourseCatalog — the Learn hub. Shows every course with its live progress
+ * (lessons completed, best score, pass status), read from the database on the
+ * server and handed down as props. Available courses are fully interactive;
+ * "soon" courses are shown locked so the breadth of scope is visible without
+ * pretending they're ready.
  */
-export function CourseCatalog({ courses }: { courses: CourseMeta[] }) {
-  const hydrated = useHydrated();
-  const byCourse = useLearnProgress((s) => s.byCourse);
+export function CourseCatalog({
+  courses,
+  progressMap,
+}: {
+  courses: CourseMeta[];
+  progressMap: Record<string, CourseProgress>;
+}) {
+  const byCourse = progressMap;
 
   const available = courses.filter((c) => c.status === "available");
   const soon = courses.filter((c) => c.status === "soon");
@@ -27,12 +30,12 @@ export function CourseCatalog({ courses }: { courses: CourseMeta[] }) {
   const featured =
     available.find((c) => {
       const p = byCourse[c.id];
-      return hydrated && p && p.completedLessons.length > 0 && !p.passed;
+      return p && p.completedLessons.length > 0 && !p.passed;
     }) ?? available[0];
 
   const fp = featured ? byCourse[featured.id] : undefined;
   const featPct =
-    hydrated && featured && fp ? Math.round((fp.completedLessons.length / featured.lessonCount) * 100) : 0;
+    featured && fp ? Math.round((fp.completedLessons.length / featured.lessonCount) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -54,7 +57,7 @@ export function CourseCatalog({ courses }: { courses: CourseMeta[] }) {
                   />
                 </div>
                 <span className="mono text-xs text-muted">
-                  {hydrated ? `${fp?.completedLessons.length ?? 0}/${featured.lessonCount} lessons` : `${featured.lessonCount} lessons`}
+                  {`${fp?.completedLessons.length ?? 0}/${featured.lessonCount} lessons`}
                 </span>
               </div>
             </div>
@@ -70,9 +73,9 @@ export function CourseCatalog({ courses }: { courses: CourseMeta[] }) {
       <div className="grid gap-3 sm:grid-cols-2">
         {available.map((c, i) => {
           const p = byCourse[c.id];
-          const done = hydrated ? p?.completedLessons.length ?? 0 : 0;
+          const done = p?.completedLessons.length ?? 0;
           const pct = Math.round((done / c.lessonCount) * 100);
-          const passed = hydrated && p?.passed;
+          const passed = Boolean(p?.passed);
           return (
             <Link
               key={c.id}

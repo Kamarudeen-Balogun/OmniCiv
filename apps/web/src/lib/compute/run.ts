@@ -1,0 +1,796 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
+import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
+import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
+import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
+import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { RESULT_META } from "@/lib/compute/result-meta";
+import type {
+  CalcStep,
+  ComputeCheck,
+  Parameter,
+  PlotSpec,
+  ResultValue,
+  WorkedExample,
+} from "@/lib/compute/types";
+import type { Json } from "@/lib/db/database.types";
+
+/**
+ * The one place the web tier talks to the deterministic Python compute engine
+ * (services/compute, POST /compute/{module_key}) and maps its response into the
+ * UI's WorkedExample. If the engine isn't reachable, it falls back to the
+ * bundled, hand-verified golden example for that module so the flow always
+ * demonstrates real, cross-checkable output.
+ *
+ * The web tier NEVER computes here — it only forwards inputs and renders/persists
+ * what the engine returns (docs/GUARDRAILS.md §4). Adding a module is data, not
+ * logic: give it an entry in MODULES below.
+ *
+ * `runCompute` returns the mapped WorkedExample PLUS the provenance the save
+ * path needs — the input hash and engine version — which the render contract
+ * (`{source, example}`) alone drops. This is why persistence re-runs compute
+ * server-side instead of trusting a value posted from the browser: the server
+ * owns the persisted truth.
+ */
+
+const FORMULA_LATEX: Record<string, string> = {
+  mohr_coulomb_shear: "\\tau_f = c' + \\sigma'\\,\\tan\\varphi'",
+  // triaxial CU raw-reduction chain (worked steps ahead of the envelope fit)
+  specimen_initial_area: "A_0 = \\dfrac{\\pi D_0^2}{4}",
+  axial_strain: "\\varepsilon_a = \\dfrac{\\Delta L}{L_0}",
+  corrected_area: "A_c = \\dfrac{A_0}{1 - \\varepsilon_a}",
+  deviator_force_proving_ring: "P = R\\,C",
+  deviator_stress: "q = \\dfrac{P}{A_c}",
+  major_principal_stress: "\\sigma_1 = \\sigma_3 + q",
+  effective_stress: "\\sigma' = \\sigma - u",
+  beam_statics: "M(x) = R_A x - \\tfrac{1}{2} w x^2 - \\sum P_i \\langle x - a_i\\rangle",
+  atterberg_flow_line: "w_L = m\\,\\log_{10}(25) + b",
+  plasticity_index: "I_P = w_L - w_P",
+  casagrande_classification: "I_{P,A} = 0.73\\,(w_L - 20)",
+  liquidity_index: "I_L = \\dfrac{w_n - w_P}{I_P}",
+  compaction_dry_density: "\\rho_d = \\dfrac{\\rho}{1 + w/100}",
+  bulk_density_mould: "\\rho = \\dfrac{m_2 - m_1}{V}",
+  water_content_gravimetric: "w = \\dfrac{m_{tw} - m_{td}}{m_{td} - m_c}\\times 100",
+  compaction_curve_fit: "\\rho_d = a\\,w^2 + b\\,w + c",
+  optimum_moisture_content: "w_{opt} = -\\dfrac{b}{2a}",
+  zero_air_voids: "\\rho_{d,zav} = \\dfrac{G_s\\,\\rho_w}{1 + G_s\\,w_{opt}/100}",
+  degree_of_saturation: "S = \\dfrac{w_{opt}\\,G_s}{100\\,e},\\; e = \\dfrac{G_s\\,\\rho_w}{\\rho_{d,max}} - 1",
+  psd_percent_passing: "P_j = 100\\,\\dfrac{M - \\sum_{i \\le j} m_i}{M}",
+  psd_d_value:
+    "\\log_{10} D_n = \\log_{10} s_{lo} + \\dfrac{n - P_{lo}}{P_{hi} - P_{lo}}\\,(\\log_{10} s_{hi} - \\log_{10} s_{lo})",
+  uniformity_coefficient: "C_u = \\dfrac{D_{60}}{D_{10}}",
+  coefficient_of_curvature: "C_c = \\dfrac{D_{30}^2}{D_{10}\\,D_{60}}",
+  psd_fractions: "\\text{gravel}=100-P(2),\\; \\text{sand}=P(2)-P(0.063),\\; \\text{fines}=P(0.063)",
+  shear_box_area: "A = L^2",
+  normal_stress_from_load: "\\sigma_n = \\dfrac{N}{A}",
+  shear_force_proving_ring: "F = R\\,C",
+  shear_stress_from_force: "\\tau = \\dfrac{F}{A}",
+  coulomb_envelope: "\\tau = c + \\sigma_n\\,\\tan\\varphi",
+  friction_angle: "\\varphi = \\arctan(m)",
+  cohesion_intercept: "c = b = \\tau\\big|_{\\sigma_n = 0}",
+  rc_fcd: "f_{cd} = \\dfrac{\\alpha_{cc}\\,f_{ck}}{\\gamma_c}",
+  rc_fyd: "f_{yd} = \\dfrac{f_{yk}}{\\gamma_s}",
+  rc_neutral_axis: "x = \\dfrac{A_s\\,f_{yd}}{\\eta\\,f_{cd}\\,b\\,\\lambda}",
+  rc_lever_arm: "z = \\min\\!\\left(d - \\tfrac{\\lambda x}{2},\\; 0.95\\,d\\right)",
+  rc_moment_resistance: "M_{Rd} = A_s\\,f_{yd}\\,z",
+  manning_area: "A = (b + z\\,y)\\,y",
+  manning_wetted_perimeter: "P = b + 2y\\sqrt{1 + z^2}",
+  manning_hydraulic_radius: "R = \\dfrac{A}{P}",
+  manning_velocity: "V = \\dfrac{1}{n}\\,R^{2/3}\\,S^{1/2}",
+  manning_discharge: "Q = V\\,A",
+  manning_froude: "Fr = \\dfrac{V}{\\sqrt{g\\,A/T}}",
+  manning_specific_energy: "E = y + \\dfrac{V^2}{2g}",
+};
+
+const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
+
+type EngineResult = { key: string; symbol?: string; value: number; unit: string; classification?: string };
+type EngineParam = { symbol: string; name: string; value?: string | number | null; unit?: string | null; role?: string; note?: string | null };
+type EnginePlot = Record<string, unknown> & { kind?: string };
+
+type EngineResponse = {
+  status: string;
+  results: EngineResult[];
+  parameters?: EngineParam[];
+  assumptions: string[];
+  steps: {
+    label: string;
+    expression: string;
+    substituted?: string;
+    value?: number | null;
+    unit?: string | null;
+    formula_id?: string | null;
+    citation?: string | null;
+    note?: string | null;
+  }[];
+  plots?: EnginePlot[];
+  checks: { name: string; passed: boolean; detail: string }[];
+  provenance: {
+    input_hash: string;
+    module_key: string;
+    module_version: string;
+    engine_version: string;
+    formula_id: string | null;
+    standard_citation: string | null;
+  };
+};
+
+/** Engine parameters carry the nomenclature straight through (unit normalised). */
+function mapParameters(e: EngineResponse): Parameter[] | undefined {
+  if (!Array.isArray(e.parameters)) return undefined;
+  return e.parameters.map((p) => ({
+    symbol: p.symbol,
+    name: p.name,
+    value: p.value ?? null,
+    unit: deg(p.unit),
+    role: p.role === "given" ? "given" : "derived",
+    note: p.note ?? null,
+  }));
+}
+
+/** The engine emits plots[] (snake_case); the UI renders one plot (camelCase). */
+function mapPlot(e: EngineResponse): PlotSpec | null {
+  const p = Array.isArray(e.plots) ? e.plots[0] : null;
+  if (!p) return null;
+  if (p.kind === "mohr_circles") {
+    const hasTotal = Array.isArray(p.total_circles);
+    return {
+      kind: "mohr_circles",
+      unit: p.unit as string,
+      circles: p.circles as { sigma3: number; sigma1: number; label?: string }[],
+      phi: p.phi as number,
+      cohesion: p.cohesion as number,
+      ...(hasTotal
+        ? {
+            totalCircles: p.total_circles as { sigma3: number; sigma1: number; label?: string }[],
+            phiTotal: p.phi_total as number,
+            cohesionTotal: p.cohesion_total as number,
+          }
+        : {}),
+      primaryLabel: (p.primary_label as string) ?? undefined,
+      secondaryLabel: (p.secondary_label as string) ?? undefined,
+    };
+  }
+  if (p.kind === "beam_diagram") {
+    return {
+      kind: "beam_diagram",
+      length: p.length as number,
+      lengthUnit: p.length_unit as string,
+      forceUnit: p.force_unit as string,
+      momentUnit: p.moment_unit as string,
+      supports: p.supports as { position: number; kind: "pin" | "roller" }[],
+      pointLoads: p.point_loads as { position: number; magnitude: number }[],
+      udl: (p.udl as { w: number; from: number; to: number } | null) ?? null,
+      reactions: p.reactions as { position: number; value: number; label: string }[],
+      shear: p.shear as { x: number; v: number }[],
+      moment: p.moment as { x: number; m: number }[],
+      maxMoment: p.max_moment as { x: number; m: number },
+    };
+  }
+  if (p.kind === "plasticity_chart") {
+    const aLine = p.a_line as { slope: number; ll0: number };
+    const uLine = p.u_line as { slope: number; ll0: number };
+    return {
+      kind: "plasticity_chart",
+      unit: p.unit as string,
+      point: p.point as { ll: number; pi: number },
+      classification: p.classification as string,
+      description: (p.description as string) ?? "",
+      aLine,
+      uLine,
+      flow: p.flow as {
+        points: { blows: number; water: number }[];
+        fit: { slope: number; intercept: number };
+        ll: number;
+      },
+    };
+  }
+  if (p.kind === "compaction_curve") {
+    const pts = (p.points as { water: number; dry_density: number }[]) ?? [];
+    const zav = p.zav as { gs: number; water_density: number };
+    return {
+      kind: "compaction_curve",
+      unit: p.unit as string,
+      points: pts.map((q) => ({ water: q.water, dryDensity: q.dry_density })),
+      fit: p.fit as { a: number; b: number; c: number },
+      peak: p.peak as { omc: number; mdd: number },
+      zav: { gs: zav.gs, waterDensity: zav.water_density },
+    };
+  }
+  if (p.kind === "grading_curve") {
+    const dv = (p.d_values as { d10: number | null; d30: number | null; d60: number | null }) ?? {
+      d10: null,
+      d30: null,
+      d60: null,
+    };
+    const fr = (p.fractions as { gravel: number; sand: number; fines: number }) ?? {
+      gravel: 0,
+      sand: 0,
+      fines: 0,
+    };
+    const bnd = (p.boundaries as { fines: number; sand_gravel: number }) ?? { fines: 0.063, sand_gravel: 2.0 };
+    return {
+      kind: "grading_curve",
+      unit: p.unit as string,
+      points: (p.points as { size: number; passing: number }[]) ?? [],
+      dValues: { d10: dv.d10, d30: dv.d30, d60: dv.d60 },
+      fractions: { gravel: fr.gravel, sand: fr.sand, fines: fr.fines },
+      boundaries: { fines: bnd.fines, sandGravel: bnd.sand_gravel },
+    };
+  }
+  if (p.kind === "shear_envelope") {
+    const fit = (p.fit as { slope: number; intercept: number }) ?? { slope: 0, intercept: 0 };
+    return {
+      kind: "shear_envelope",
+      unit: p.unit as string,
+      points: (p.points as { sigma: number; tau: number }[]) ?? [],
+      fit: { slope: fit.slope, intercept: fit.intercept },
+    };
+  }
+  if (p.kind === "rc_section") {
+    return {
+      kind: "rc_section",
+      b: p.b as number,
+      d: p.d as number,
+      x: p.x as number,
+      lambdaX: p.lambda_x as number,
+      z: p.z as number,
+      fcd: p.fcd as number,
+      etaFcd: p.eta_fcd as number,
+      Fc: p.Fc as number,
+      Fs: p.Fs as number,
+      epsCu: p.eps_cu as number,
+      epsS: p.eps_s as number,
+      epsYd: p.eps_yd as number,
+      lengthUnit: p.length_unit as string,
+      stressUnit: p.stress_unit as string,
+      forceUnit: p.force_unit as string,
+    };
+  }
+  if (p.kind === "channel_section") {
+    return {
+      kind: "channel_section",
+      b: p.b as number,
+      y: p.y as number,
+      sideSlope: p.side_slope as number,
+      topWidth: p.top_width as number,
+      area: p.area as number,
+      wettedPerimeter: p.wetted_perimeter as number,
+      hydraulicRadius: p.hydraulic_radius as number,
+      froude: p.froude as number,
+      regime: p.regime as string,
+      lengthUnit: p.length_unit as string,
+    };
+  }
+  return null;
+}
+
+function mapEngine(
+  e: EngineResponse,
+  title: string,
+  summary: string,
+  inputs: { label: string; value: string }[],
+): WorkedExample {
+  const results: ResultValue[] = e.results.map((r) => ({
+    key: r.key,
+    symbol: r.symbol ?? RESULT_META[r.key]?.symbol ?? r.key,
+    label: RESULT_META[r.key]?.label ?? r.symbol ?? r.key,
+    value: r.value,
+    unit: r.unit === "deg" ? "°" : r.unit,
+    classification: (r.classification as ResultValue["classification"]) ?? "result",
+  }));
+  const steps: CalcStep[] = e.steps.map((s) => ({
+    label: s.label,
+    expression: s.expression,
+    substituted: s.substituted ?? undefined,
+    value: s.value ?? null,
+    unit: s.unit ?? null,
+    citation: s.citation ?? null,
+    formulaId: s.formula_id ?? null,
+    note: s.note ?? null,
+  }));
+  const checks: ComputeCheck[] = e.checks.map((c) => ({
+    name: c.name,
+    passed: c.passed,
+    detail: c.detail,
+  }));
+  return {
+    title,
+    summary,
+    status: (e.status as WorkedExample["status"]) ?? "ok",
+    inputs,
+    parameters: mapParameters(e),
+    results,
+    assumptions: e.assumptions,
+    steps,
+    plot: mapPlot(e),
+    checks,
+    provenance: {
+      moduleKey: e.provenance.module_key,
+      moduleVersion: e.provenance.module_version,
+      formulaId: e.provenance.formula_id ?? "",
+      formulaLatex: FORMULA_LATEX[e.provenance.formula_id ?? ""] ?? "",
+      standard: e.provenance.standard_citation ?? "",
+    },
+  };
+}
+
+// ── Module registry (data, not logic) ───────────────────────────────────────
+
+export type BeamLoad = { magnitude: number; position: number };
+/** One moisture determination as the three masses a bench records. */
+export type MoistureSpecimen = { tinMass: number; tinWetMass: number; tinDryMass: number };
+/** A Casagrande-cup point: blow count plus its raw tin weighings. */
+export type LiquidLimitTrial = { blows: number; tinMass: number; tinWetMass: number; tinDryMass: number };
+export type CompactionTrial = {
+  mouldSoilMass: number;
+  tinMass: number;
+  tinWetMass: number;
+  tinDryMass: number;
+};
+export type SieveReading = { size: number; retained: number };
+export type ShearSpecimen = { normalLoad: number; shearRingReading: number };
+/** One CU triaxial specimen as raw bench readings (σ₃, R, ΔL, u). */
+export type TriaxialSpecimen = {
+  cellPressure: number;
+  ringReading: number;
+  axialDeformation: number;
+  porePressure: number;
+};
+export type ComputeBody = {
+  module?: string;
+  // triaxial (CU with pore pressure) — RAW readings; the engine derives the area
+  // correction, deviator/principal/effective stresses and BOTH failure envelopes.
+  // (proving-ring calibration C is the shared `provingRing` field below.)
+  initialDiameter?: number;
+  initialLength?: number;
+  specimens?: TriaxialSpecimen[];
+  // beam
+  span?: number;
+  udl?: number | null;
+  pointLoads?: BeamLoad[];
+  // atterberg (raw tin weighings; the engine derives every water content)
+  llTrials?: LiquidLimitTrial[];
+  plTrials?: MoistureSpecimen[];
+  naturalSpecimen?: MoistureSpecimen | null;
+  // compaction (raw bench weighings; the engine derives ρ, w, ρd)
+  mouldMass?: number;
+  mouldVolume?: number;
+  compTrials?: CompactionTrial[];
+  specificGravity?: number;
+  waterDensity?: number;
+  // particle size
+  sieves?: SieveReading[];
+  panMass?: number | null;
+  finesBoundary?: number;
+  sandGravelBoundary?: number;
+  // direct shear — raw bench readings; the engine reduces them to (σₙ, τ)
+  boxSide?: number;
+  provingRing?: number;
+  shearSpecimens?: ShearSpecimen[];
+  // rc beam flexure
+  b?: number;
+  d?: number;
+  As?: number;
+  fck?: number;
+  fyk?: number;
+  alphaCc?: number;
+  gammaC?: number;
+  gammaS?: number;
+  // manning open channel
+  channelWidth?: number;
+  flowDepth?: number;
+  sideSlope?: number;
+  roughness?: number;
+  bedSlope?: number;
+  standard?: string;
+};
+
+type ModuleSpec = {
+  engineKey: string;
+  /** analyses.domain (NOT NULL) — the discipline this module belongs to. */
+  domain: string;
+  fallback: WorkedExample;
+  defaultStandard: string;
+  /** Build the engine `inputs` payload; return null if inputs are insufficient. */
+  buildInputs: (b: ComputeBody) => Record<string, unknown> | null;
+  /** Human-readable echo of the inputs for the result header. */
+  inputsSummary: (b: ComputeBody) => { label: string; value: string }[];
+};
+
+const MODULES: Record<string, ModuleSpec> = {
+  "geotech.triaxial": {
+    engineKey: "geotech.triaxial",
+    domain: "geotechnical",
+    fallback: TRIAXIAL_EXAMPLE,
+    defaultStandard: TRIAXIAL_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const diameter = Number(b.initialDiameter);
+      const length = Number(b.initialLength);
+      const ring = Number(b.provingRing);
+      // Specimen geometry + ring calibration are required to reduce the readings.
+      if (!(diameter > 0 && length > 0 && ring > 0)) return null;
+      const specimens = (Array.isArray(b.specimens) ? b.specimens : []).filter(
+        (s) => Number(s.cellPressure) > 0,
+      );
+      if (specimens.length < 2) return null; // need ≥2 specimens to fit an envelope
+      return {
+        initial_diameter: diameter,
+        initial_length: length,
+        proving_ring: ring,
+        specimens: specimens.map((s) => ({
+          cell_pressure: Number(s.cellPressure),
+          ring_reading: Number(s.ringReading) || 0,
+          axial_deformation: Number(s.axialDeformation) || 0,
+          pore_pressure: Number(s.porePressure) || 0,
+        })),
+      };
+    },
+    inputsSummary: (b) => {
+      const specimens = Array.isArray(b.specimens) ? b.specimens : [];
+      return [
+        {
+          label: "Specimen — initial Ø / length",
+          value: `D₀ = ${b.initialDiameter ?? "?"} mm · L₀ = ${b.initialLength ?? "?"} mm`,
+        },
+        { label: "Proving-ring calibration C", value: `${b.provingRing ?? "?"} N/div` },
+        ...specimens.map((s, i) => ({
+          label: `Specimen ${i + 1} — σ₃ / R / ΔL / u`,
+          value: `σ₃ ${s.cellPressure} kPa · R ${s.ringReading} div · ΔL ${s.axialDeformation} mm · u ${s.porePressure} kPa`,
+        })),
+      ];
+    },
+  },
+  "struct.beam_simply_supported": {
+    engineKey: "struct.beam_simply_supported",
+    domain: "structural",
+    fallback: BEAM_EXAMPLE,
+    defaultStandard: BEAM_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const span = Number(b.span);
+      const loads = Array.isArray(b.pointLoads) ? b.pointLoads : [];
+      const hasUdl = b.udl != null && Number(b.udl) > 0;
+      if (!(span > 0)) return null;
+      if (loads.length === 0 && !hasUdl) return null; // schema needs ≥1 load
+      return {
+        span: { value: span, unit: "m" },
+        point_loads: loads.map((p) => ({
+          magnitude: { value: p.magnitude, unit: "kN" },
+          position: { value: p.position, unit: "m" },
+        })),
+        udl: hasUdl ? { value: Number(b.udl), unit: "kN/m" } : null,
+      };
+    },
+    inputsSummary: (b) => {
+      const loads = Array.isArray(b.pointLoads) ? b.pointLoads : [];
+      const hasUdl = b.udl != null && Number(b.udl) > 0;
+      return [
+        { label: "Span L", value: `${b.span ?? "?"} m` },
+        ...(hasUdl ? [{ label: "Uniform load w", value: `${b.udl} kN/m (full span)` }] : []),
+        ...loads.map((p, i) => ({
+          label: `Point load P${i + 1}`,
+          value: `${p.magnitude} kN at x = ${p.position} m`,
+        })),
+        { label: "Supports", value: "Pin (A) + roller (B)" },
+      ];
+    },
+  },
+  "geotech.atterberg": {
+    engineKey: "geotech.atterberg",
+    domain: "geotechnical",
+    fallback: ATTERBERG_EXAMPLE,
+    defaultStandard: ATTERBERG_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const ll = Array.isArray(b.llTrials) ? b.llTrials : [];
+      const pl = Array.isArray(b.plTrials) ? b.plTrials : [];
+      if (ll.length < 2) return null; // ≥2 points to fit the flow line
+      if (pl.length < 1) return null; // ≥1 plastic-limit trial
+      const ns = b.naturalSpecimen ?? null;
+      return {
+        liquid_limit_trials: ll.map((t) => ({
+          blows: t.blows,
+          tin_mass: t.tinMass,
+          tin_wet_mass: t.tinWetMass,
+          tin_dry_mass: t.tinDryMass,
+        })),
+        plastic_limit_trials: pl.map((s) => ({
+          tin_mass: s.tinMass,
+          tin_wet_mass: s.tinWetMass,
+          tin_dry_mass: s.tinDryMass,
+        })),
+        natural_water_specimen: ns
+          ? { tin_mass: ns.tinMass, tin_wet_mass: ns.tinWetMass, tin_dry_mass: ns.tinDryMass }
+          : null,
+      };
+    },
+    inputsSummary: (b) => {
+      const ll = Array.isArray(b.llTrials) ? b.llTrials : [];
+      const pl = Array.isArray(b.plTrials) ? b.plTrials : [];
+      const ns = b.naturalSpecimen ?? null;
+      return [
+        ...ll.map((t, i) => ({
+          label: `LL trial ${i + 1} — N = ${t.blows}`,
+          value: `tin ${t.tinMass} g · +wet ${t.tinWetMass} g · +dry ${t.tinDryMass} g`,
+        })),
+        ...pl.map((s, i) => ({
+          label: `PL trial ${i + 1}`,
+          value: `tin ${s.tinMass} g · +wet ${s.tinWetMass} g · +dry ${s.tinDryMass} g`,
+        })),
+        ...(ns
+          ? [{ label: "In-situ (natural) tin", value: `tin ${ns.tinMass} g · +wet ${ns.tinWetMass} g · +dry ${ns.tinDryMass} g` }]
+          : []),
+      ];
+    },
+  },
+  "geotech.compaction": {
+    engineKey: "geotech.compaction",
+    domain: "geotechnical",
+    fallback: COMPACTION_EXAMPLE,
+    defaultStandard: COMPACTION_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const trials = Array.isArray(b.compTrials) ? b.compTrials : [];
+      if (trials.length < 3) return null; // need ≥3 points to fit the curve
+      return {
+        mould_mass: b.mouldMass != null && b.mouldMass >= 0 ? Number(b.mouldMass) : 0,
+        mould_volume: b.mouldVolume != null && b.mouldVolume > 0 ? Number(b.mouldVolume) : 1000,
+        trials: trials.map((t) => ({
+          mould_soil_mass: t.mouldSoilMass,
+          tin_mass: t.tinMass,
+          tin_wet_mass: t.tinWetMass,
+          tin_dry_mass: t.tinDryMass,
+        })),
+        specific_gravity: b.specificGravity != null && b.specificGravity > 0 ? Number(b.specificGravity) : 2.65,
+        water_density: b.waterDensity != null && b.waterDensity > 0 ? Number(b.waterDensity) : 1.0,
+      };
+    },
+    inputsSummary: (b) => {
+      const trials = Array.isArray(b.compTrials) ? b.compTrials : [];
+      const gs = b.specificGravity != null && b.specificGravity > 0 ? Number(b.specificGravity) : 2.65;
+      const rhoW = b.waterDensity != null && b.waterDensity > 0 ? Number(b.waterDensity) : 1.0;
+      const mould = b.mouldMass != null && b.mouldMass >= 0 ? Number(b.mouldMass) : 0;
+      const vol = b.mouldVolume != null && b.mouldVolume > 0 ? Number(b.mouldVolume) : 1000;
+      return [
+        { label: "Mould — empty mass m₁", value: `${mould} g` },
+        { label: "Mould volume V", value: `${vol} cm³` },
+        ...trials.map((t, i) => ({
+          label: `Trial ${i + 1} — raw weighings`,
+          value: `mould+soil ${t.mouldSoilMass} g · tin ${t.tinMass}/${t.tinWetMass}/${t.tinDryMass} g`,
+        })),
+        { label: "Particle specific gravity Gₛ", value: `${gs}` },
+        { label: "Density of water ρ_w", value: `${rhoW} Mg/m³` },
+      ];
+    },
+  },
+  "geotech.particle_size": {
+    engineKey: "geotech.particle_size",
+    domain: "geotechnical",
+    fallback: PARTICLE_SIZE_EXAMPLE,
+    defaultStandard: PARTICLE_SIZE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const sieves = (Array.isArray(b.sieves) ? b.sieves : []).filter(
+        (s) => Number(s.size) > 0 && Number(s.retained) >= 0,
+      );
+      if (sieves.length < 3) return null; // schema needs ≥3 sieves
+      const pan = b.panMass != null && Number(b.panMass) > 0 ? Number(b.panMass) : 0;
+      const fb = b.finesBoundary != null && Number(b.finesBoundary) > 0 ? Number(b.finesBoundary) : 0.063;
+      const sgb =
+        b.sandGravelBoundary != null && Number(b.sandGravelBoundary) > 0 ? Number(b.sandGravelBoundary) : 2.0;
+      return {
+        sieves: sieves.map((s) => ({ size_mm: Number(s.size), mass_retained_g: Number(s.retained) })),
+        pan_mass_g: pan,
+        fines_boundary_mm: fb,
+        sand_gravel_boundary_mm: sgb,
+      };
+    },
+    inputsSummary: (b) => {
+      const sieves = Array.isArray(b.sieves) ? b.sieves : [];
+      const pan = b.panMass != null && Number(b.panMass) > 0 ? Number(b.panMass) : 0;
+      return [
+        ...sieves.map((s) => ({ label: `Sieve ${s.size} mm — retained`, value: `${s.retained} g` })),
+        { label: "Pan (finer than finest sieve)", value: `${pan} g` },
+      ];
+    },
+  },
+  "geotech.direct_shear": {
+    engineKey: "geotech.direct_shear",
+    domain: "geotechnical",
+    fallback: DIRECT_SHEAR_EXAMPLE,
+    defaultStandard: DIRECT_SHEAR_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const boxSide = Number(b.boxSide);
+      const provingRing = Number(b.provingRing);
+      if (!(boxSide > 0) || !(provingRing > 0)) return null; // box size + ring calibration required
+      const specimens = (Array.isArray(b.shearSpecimens) ? b.shearSpecimens : []).filter(
+        (s) => Number(s.normalLoad) > 0 && Number(s.shearRingReading) > 0,
+      );
+      if (specimens.length < 2) return null; // need ≥2 specimens to fit the envelope
+      return {
+        box_side: boxSide,
+        proving_ring: provingRing,
+        specimens: specimens.map((s) => ({
+          normal_load: Number(s.normalLoad),
+          shear_ring_reading: Number(s.shearRingReading),
+        })),
+      };
+    },
+    inputsSummary: (b) => {
+      const specimens = Array.isArray(b.shearSpecimens) ? b.shearSpecimens : [];
+      return specimens.map((s, i) => ({
+        label: `Specimen ${i + 1} — normal load / ring`,
+        value: `${s.normalLoad} N · R = ${s.shearRingReading} div`,
+      }));
+    },
+  },
+  "struct.rc_beam_flexure": {
+    engineKey: "struct.rc_beam_flexure",
+    domain: "structural",
+    fallback: RC_BEAM_FLEXURE_EXAMPLE,
+    defaultStandard: RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const width = Number(b.b);
+      const depth = Number(b.d);
+      const as = Number(b.As);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // All five section quantities must be positive to analyse the section.
+      if (!(width > 0 && depth > 0 && as > 0 && fck > 0 && fyk > 0)) return null;
+      const inputs: Record<string, unknown> = { b: width, d: depth, As: as, fck, fyk };
+      // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
+      if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = Number(b.alphaCc);
+      if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
+      if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      return inputs;
+    },
+    inputsSummary: (b) => [
+      { label: "Section width b", value: `${b.b ?? "?"} mm` },
+      { label: "Effective depth d", value: `${b.d ?? "?"} mm` },
+      { label: "Tension steel A_s", value: `${b.As ?? "?"} mm²` },
+      { label: "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` },
+      { label: "Steel strength f_yk", value: `${b.fyk ?? "?"} MPa` },
+    ],
+  },
+  "hyd.manning": {
+    engineKey: "hyd.manning",
+    domain: "hydraulics",
+    fallback: MANNING_EXAMPLE,
+    defaultStandard: MANNING_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const width = Number(b.channelWidth);
+      const depth = Number(b.flowDepth);
+      const z = b.sideSlope != null ? Number(b.sideSlope) : 0;
+      const n = Number(b.roughness);
+      const slope = Number(b.bedSlope);
+      // Depth, roughness and slope must be positive; the section needs some
+      // width — a positive bottom width or a positive side slope (mirrors the
+      // engine's degenerate-section guard).
+      if (!(depth > 0 && n > 0 && slope > 0)) return null;
+      if (!(width > 0 || z > 0)) return null;
+      return {
+        b: width >= 0 ? width : 0,
+        y: depth,
+        side_slope: z >= 0 ? z : 0,
+        n,
+        bed_slope: slope,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Bottom width b", value: `${b.channelWidth ?? "?"} m` },
+      { label: "Flow depth y", value: `${b.flowDepth ?? "?"} m` },
+      { label: "Side slope z (H:V)", value: `${b.sideSlope ?? 0}` },
+      { label: "Manning roughness n", value: `${b.roughness ?? "?"}` },
+      { label: "Bed slope S", value: `${b.bedSlope ?? "?"} m/m` },
+    ],
+  },
+};
+
+// Accept both the engine key and the wizard's short alias.
+const ALIASES: Record<string, string> = {
+  triaxial: "geotech.triaxial",
+  beam: "struct.beam_simply_supported",
+  atterberg: "geotech.atterberg",
+  compaction: "geotech.compaction",
+  "particle-size": "geotech.particle_size",
+  sieve: "geotech.particle_size",
+  psd: "geotech.particle_size",
+  "direct-shear": "geotech.direct_shear",
+  shearbox: "geotech.direct_shear",
+  "rc-beam-flexure": "struct.rc_beam_flexure",
+  "rc-beam": "struct.rc_beam_flexure",
+  flexure: "struct.rc_beam_flexure",
+  manning: "hyd.manning",
+  "manning-open-channel": "hyd.manning",
+  "open-channel": "hyd.manning",
+};
+
+function resolveModuleKey(module?: string): string {
+  return ALIASES[module ?? ""] ?? module ?? "geotech.triaxial";
+}
+
+/** Everything a caller needs to render AND to persist a computed analysis. */
+export type ComputeOutcome = {
+  /** "engine" = live Python result; "verified-example" = bundled golden fallback. */
+  source: "engine" | "verified-example";
+  example: WorkedExample;
+  /** Canonical engine module key (e.g. "geotech.triaxial"). */
+  moduleKey: string;
+  /** analyses.domain (NOT NULL). */
+  domain: string;
+  /** The exact inputs sent to the engine — stored as analyses.input_payload. */
+  inputPayload: Json;
+  /** Engine-reported input hash, or a deterministic local hash on the fallback. */
+  inputHash: string;
+  /**
+   * Stable, run.ts-computed hash of the canonical inputs — always present and
+   * identical whether or not the engine answered (unlike `inputHash`, which is
+   * the engine's own hash when live and a differently-based local hash on the
+   * fallback). Use this, not `inputHash`, to derive an idempotent analysis slug
+   * so the slug never flips when the engine goes up or down. Bare hex.
+   */
+  slugBasis: string;
+  /** Engine version when live; null on the fallback path. */
+  engineVersion: string | null;
+};
+
+/**
+ * Run a compute request against the engine (or fall back), returning the mapped
+ * WorkedExample together with the provenance the write path records. Safe to
+ * call from route handlers, server actions, and the seed.
+ */
+export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
+  const moduleKey = resolveModuleKey(body.module);
+  const spec = MODULES[moduleKey] ?? MODULES["geotech.triaxial"];
+
+  const standard = body.standard ?? spec.defaultStandard;
+  const inputsSummary = spec.inputsSummary(body);
+  const engineInputs = spec.buildInputs(body);
+
+  // Stored input payload + a deterministic local hash (used when the engine
+  // isn't reachable and can't supply its own). Never Date/random — pure of input.
+  const inputPayload = (engineInputs ?? { raw: body as unknown }) as Json;
+  const localHash = createHash("sha256")
+    .update(JSON.stringify({ moduleKey: spec.engineKey, inputs: engineInputs ?? body, standard }))
+    .digest("hex");
+
+  const computeUrl = process.env.COMPUTE_URL ?? process.env.NEXT_PUBLIC_COMPUTE_URL;
+  if (computeUrl && engineInputs) {
+    try {
+      const res = await fetch(`${computeUrl}/compute/${spec.engineKey}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ inputs: engineInputs, standard_citation: standard }),
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as EngineResponse;
+        return {
+          source: "engine",
+          example: mapEngine(data, spec.fallback.title, spec.fallback.summary, inputsSummary),
+          moduleKey: spec.engineKey,
+          domain: spec.domain,
+          inputPayload,
+          inputHash: data.provenance?.input_hash || localHash,
+          slugBasis: localHash,
+          engineVersion: data.provenance?.engine_version ?? null,
+        };
+      }
+    } catch {
+      /* engine unreachable — fall through to the bundled verified example */
+    }
+  }
+
+  // Fallback: the bundled, hand-verified golden example (engine not booted yet).
+  return {
+    source: "verified-example",
+    example: spec.fallback,
+    moduleKey: spec.engineKey,
+    domain: spec.domain,
+    inputPayload,
+    inputHash: localHash,
+    slugBasis: localHash,
+    engineVersion: null,
+  };
+}

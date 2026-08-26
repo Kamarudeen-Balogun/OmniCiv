@@ -2,28 +2,25 @@
 
 import Link from "next/link";
 import type { Route } from "next";
-import type { CourseMeta } from "@/lib/data/learn";
+import type { CourseMeta, CourseProgress } from "@/lib/data/learn";
 import { LEVEL_VARIANT } from "@/lib/data/learn";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProgressRing } from "./ProgressRing";
-import { useCourseProgress, useHydrated } from "@/lib/stores/learn-progress";
 
 /**
  * CourseOverview — a course's landing page: outcomes, the lesson sequence with
- * completion state, and the gateway to the end-of-course test. Reads live
- * per-browser progress. The test is where points are earned and pass/fail is
- * decided; failing sends the learner back to retake the course.
+ * completion state, and the gateway to the end-of-course test. Progress is read
+ * from the database on the server and passed in. The test is where points are
+ * earned and pass/fail is decided; failing sends the learner back to retake the
+ * course.
  */
-export function CourseOverview({ course }: { course: CourseMeta }) {
-  const hydrated = useHydrated();
-  const progress = useCourseProgress(course.id);
-
-  const doneSet = new Set(hydrated ? progress.completedLessons : []);
+export function CourseOverview({ course, progress }: { course: CourseMeta; progress: CourseProgress }) {
+  const doneSet = new Set(progress.completedLessons);
   const doneCount = doneSet.size;
   const pct = Math.round((doneCount / Math.max(1, course.lessonCount)) * 100);
   const allDone = doneCount >= course.lessonCount;
-  const passed = hydrated && progress.passed;
+  const passed = progress.passed;
 
   // Next lesson to resume = first not-yet-completed, else the first.
   const nextLesson = course.lessons.find((l) => !doneSet.has(l.id)) ?? course.lessons[0];
@@ -91,7 +88,7 @@ export function CourseOverview({ course }: { course: CourseMeta }) {
                 <p className="mt-0.5 text-sm text-muted">
                   {course.quizCount} questions · {course.totalPoints} points · pass mark {course.passPct}%.
                 </p>
-                {hydrated && !allDone ? (
+                {!allDone ? (
                   <p className="mt-1 text-xs text-warning">
                     Tip: finish all {course.lessonCount} lessons first — the test covers every one.
                   </p>
@@ -115,7 +112,7 @@ export function CourseOverview({ course }: { course: CourseMeta }) {
               {passed ? "Course passed" : allDone ? "Ready for the test" : "In progress"}
             </p>
             <p className="text-xs text-muted">
-              {hydrated ? `${doneCount} of ${course.lessonCount} lessons done` : `${course.lessonCount} lessons`}
+              {`${doneCount} of ${course.lessonCount} lessons done`}
             </p>
             <Chip variant={LEVEL_VARIANT[course.level]}>{course.level}</Chip>
           </div>
@@ -126,18 +123,18 @@ export function CourseOverview({ course }: { course: CourseMeta }) {
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div className="rounded-lg bg-surface-2/60 p-3">
               <p className="mono text-2xl font-semibold tracking-tight">
-                {hydrated && progress.bestScorePct != null ? `${progress.bestScorePct}%` : "—"}
+                {progress.bestScorePct != null ? `${progress.bestScorePct}%` : "—"}
               </p>
               <p className="text-xs text-muted">Best score</p>
             </div>
             <div className="rounded-lg bg-surface-2/60 p-3">
               <p className="mono text-2xl font-semibold tracking-tight text-accent">
-                {hydrated ? progress.bestPoints : 0}
+                {progress.bestPoints}
               </p>
               <p className="text-xs text-muted">Points earned</p>
             </div>
           </div>
-          {hydrated && progress.attempts > 0 ? (
+          {progress.attempts > 0 ? (
             <p className="mt-3 text-xs text-faint">
               {progress.attempts} {progress.attempts === 1 ? "attempt" : "attempts"} ·{" "}
               {passed ? "passed ✓" : "not passed yet"}

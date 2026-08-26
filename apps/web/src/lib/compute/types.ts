@@ -54,8 +54,17 @@ export type MohrPlot = {
   kind: "mohr_circles";
   unit: string; // stress unit, e.g. "kPa"
   circles: { sigma3: number; sigma1: number; label?: string }[];
-  phi: number; // effective friction angle φ′, degrees
-  cohesion: number; // effective cohesion c′, in `unit`
+  phi: number; // (primary) friction angle, degrees — effective φ′ for a CU test
+  cohesion: number; // (primary) cohesion, in `unit` — effective c′ for a CU test
+  // Optional second envelope. A CU triaxial reduces to BOTH an effective (σ′)
+  // envelope — the primary layer above — and a total (σ) envelope; when these
+  // are present the renderer overlays the total circles + envelope on the same
+  // axes. Absent for a single-envelope test, so older plots render unchanged.
+  totalCircles?: { sigma3: number; sigma1: number; label?: string }[];
+  phiTotal?: number; // total (CU) friction angle φ_cu, degrees
+  cohesionTotal?: number; // total (CU) cohesion c_cu, in `unit`
+  primaryLabel?: string; // legend for the primary layer, e.g. "Effective (σ′)"
+  secondaryLabel?: string; // legend for the secondary layer, e.g. "Total (σ)"
 };
 
 /** Shear-force & bending-moment diagram for a 1-D beam. */
@@ -74,7 +83,127 @@ export type BeamPlot = {
   maxMoment: { x: number; m: number };
 };
 
-export type PlotSpec = MohrPlot | BeamPlot;
+/**
+ * Casagrande plasticity chart for Atterberg limits. Carries the plotted soil
+ * point (w_L, I_P), the two reference lines (A-line, U-line) as slope/intercept
+ * so the renderer draws them itself, and the flow-line sub-plot (the LL trials
+ * in w–log₁₀N space plus the least-squares fit) so both diagrams are verifiable.
+ */
+export type PlasticityPlot = {
+  kind: "plasticity_chart";
+  unit: string; // "%"
+  point: { ll: number; pi: number }; // the classified soil at (w_L, I_P)
+  classification: string; // USCS group symbol, e.g. "CL"
+  description: string; // plain-language name, e.g. "lean clay"
+  aLine: { slope: number; ll0: number }; // I_P = slope·(w_L − ll0)
+  uLine: { slope: number; ll0: number };
+  flow: {
+    points: { blows: number; water: number }[];
+    fit: { slope: number; intercept: number }; // w = slope·log₁₀N + intercept
+    ll: number; // liquid limit read at N = 25
+  };
+};
+
+/**
+ * Proctor compaction curve for module geotech.compaction. Carries the measured
+ * points (dry density derived per trial), the fitted parabola ρd = a·w² + b·w + c,
+ * its peak (OMC, MDD), and the zero-air-voids parameters (Gs, ρw) so the renderer
+ * draws the ρd,zav = Gs·ρw/(1 + Gs·w/100) ceiling itself — every curve verifiable.
+ */
+export type CompactionPlot = {
+  kind: "compaction_curve";
+  unit: string; // dry-density unit, e.g. "Mg/m³"
+  points: { water: number; dryDensity: number }[];
+  fit: { a: number; b: number; c: number }; // ρd = a·w² + b·w + c (a < 0)
+  peak: { omc: number; mdd: number }; // vertex of the parabola
+  zav: { gs: number; waterDensity: number }; // zero-air-voids line inputs
+};
+
+/**
+ * Particle-size distribution (grading) curve for geotech.particle_size. Carries
+ * the measured (size, percent-passing) points for a semi-log plot, the read-off
+ * characteristic sizes D10/D30/D60 (for crosshairs), the gravel/sand/fines split,
+ * and the boundary apertures so the renderer can draw the fraction dividers.
+ */
+export type GradingPlot = {
+  kind: "grading_curve";
+  unit: string; // aperture unit, e.g. "mm"
+  points: { size: number; passing: number }[]; // ascending by size
+  dValues: { d10: number | null; d30: number | null; d60: number | null };
+  fractions: { gravel: number; sand: number; fines: number };
+  boundaries: { fines: number; sandGravel: number };
+};
+
+/**
+ * Direct-shear failure envelope for geotech.direct_shear. Carries the measured
+ * (σₙ, τ) stress points and the fitted straight Coulomb envelope τ = m·σₙ + b as
+ * slope/intercept, so the renderer draws the line itself over the tested range —
+ * the friction angle (slope) and cohesion (intercept) are read straight off it.
+ */
+export type ShearEnvelopePlot = {
+  kind: "shear_envelope";
+  unit: string; // stress unit, e.g. "kPa"
+  points: { sigma: number; tau: number }[];
+  fit: { slope: number; intercept: number }; // τ = slope·σₙ + intercept
+};
+
+/**
+ * Reinforced-concrete flexural section for struct.rc_beam_flexure. Carries the
+ * section geometry (b, d), the solved neutral-axis depth x and stress-block
+ * depth λx, the lever arm z, the concrete stress-block intensity η·f_cd, the
+ * internal force couple (F_c, F_s) and the ultimate/steel strains — enough for
+ * the renderer to draw the section, the rectangular stress block and the couple
+ * without deriving anything itself.
+ */
+export type RcSectionPlot = {
+  kind: "rc_section";
+  b: number;
+  d: number;
+  x: number; // neutral-axis depth
+  lambdaX: number; // rectangular stress-block depth λ·x
+  z: number; // lever arm
+  fcd: number; // design concrete strength
+  etaFcd: number; // stress-block intensity η·f_cd
+  Fc: number; // concrete compression resultant
+  Fs: number; // steel tension resultant
+  epsCu: number; // ultimate concrete strain ε_cu
+  epsS: number; // tension-steel strain ε_s
+  epsYd: number; // steel design yield strain ε_yd
+  lengthUnit: string; // "mm"
+  stressUnit: string; // "MPa"
+  forceUnit: string; // "kN"
+};
+
+/**
+ * Trapezoidal open-channel cross-section for hyd.manning. Carries the section
+ * geometry (bottom width b, flow depth y, side slope z) and the solved hydraulic
+ * quantities — flow area A, wetted perimeter P, hydraulic radius R, top width T,
+ * Froude number and the regime it implies — so the renderer draws the section,
+ * the water body and the wetted perimeter without deriving anything itself.
+ */
+export type ChannelSectionPlot = {
+  kind: "channel_section";
+  b: number; // bottom width
+  y: number; // flow (normal) depth
+  sideSlope: number; // z (horizontal run per unit rise)
+  topWidth: number; // free-surface width T
+  area: number; // flow area A
+  wettedPerimeter: number; // P
+  hydraulicRadius: number; // R = A/P
+  froude: number; // Froude number Fr
+  regime: string; // "subcritical" | "critical" | "supercritical"
+  lengthUnit: string; // "m"
+};
+
+export type PlotSpec =
+  | MohrPlot
+  | BeamPlot
+  | PlasticityPlot
+  | CompactionPlot
+  | GradingPlot
+  | ShearEnvelopePlot
+  | RcSectionPlot
+  | ChannelSectionPlot;
 
 export type Provenance = {
   moduleKey: string;

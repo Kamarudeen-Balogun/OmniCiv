@@ -2,6 +2,10 @@ import Link from "next/link";
 import type { Route } from "next";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { getCurrentUserView } from "@/lib/auth-server";
+import { AUTH_DISABLED } from "@/lib/flags";
+
+export const dynamic = "force-dynamic";
 
 const LINKS: { href: Route; label: string; icon: IconName; desc: string }[] = [
   { href: "/reports", label: "Reports", icon: "reports", desc: "Compiled, cited deliverables" },
@@ -10,7 +14,9 @@ const LINKS: { href: Route; label: string; icon: IconName; desc: string }[] = [
   { href: "/settings", label: "Settings", icon: "settings", desc: "Profile, workspace, engine" },
 ];
 
-export default function MorePage() {
+export default async function MorePage() {
+  const user = await getCurrentUserView();
+
   return (
     <>
       <PageHeader title="More" subtitle="Everything else in your workspace." />
@@ -32,15 +38,19 @@ export default function MorePage() {
 
       <div className="card mt-4 flex items-center gap-3 p-4">
         <span className="grid h-11 w-11 place-items-center rounded-full bg-primary text-sm font-bold text-primary-fg">
-          OC
+          {user?.initials ?? "OC"}
         </span>
-        <div className="flex-1">
-          <p className="font-medium">Demo Engineer</p>
-          <p className="text-xs text-muted">engineer@omniciv.dev</p>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium">{user?.name ?? "Guest"}</p>
+          <p className="truncate text-xs text-muted">
+            {user?.email ?? (AUTH_DISABLED ? "Sign-in disabled (demo mode)" : "Not signed in")}
+          </p>
         </div>
-        <button type="button" className="btn btn-ghost h-9">
-          <Icon name="external" size={15} /> Sign out
-        </button>
+        {!AUTH_DISABLED ? (
+          <Link href="/settings" className="btn btn-ghost h-9">
+            <Icon name="settings" size={15} /> Account
+          </Link>
+        ) : null}
       </div>
     </>
   );

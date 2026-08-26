@@ -1,8 +1,12 @@
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { MaterialsExplorer } from "@/components/materials/MaterialsExplorer";
+import { fetchMaterials } from "@/lib/db/materials";
 
-export default function MaterialsPage() {
+export const dynamic = "force-dynamic";
+
+export default async function MaterialsPage() {
+  const materials = await fetchMaterials();
   return (
     <>
       <PageHeader
@@ -16,7 +20,7 @@ export default function MaterialsPage() {
           </button>
         }
       />
-      <MaterialsExplorer />
+      <MaterialsExplorer materials={materials} />
     </>
   );
 }

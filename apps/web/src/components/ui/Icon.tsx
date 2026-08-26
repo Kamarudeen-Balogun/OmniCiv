@@ -46,7 +46,11 @@ export type IconName =
   | "award"
   | "target"
   | "lock"
-  | "play";
+  | "play"
+  | "arrow-left"
+  | "download"
+  | "expand"
+  | "file-text";
 
 const PATHS: Record<IconName, JSX.Element> = {
   home: <path d="M4 11.5 12 4l8 7.5M6 10v9h5v-5h2v5h5v-9" />,
@@ -195,6 +199,12 @@ const PATHS: Record<IconName, JSX.Element> = {
     </>
   ),
   play: <path d="M8 5.5v13l10-6.5z" />,
+  "arrow-left": <path d="M19 12H5M11 6l-6 6 6 6" />,
+  download: <path d="M12 4v11M8 11l4 4 4-4M5 20h14" />,
+  expand: <path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5" />,
+  "file-text": (
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5ZM14 3v5h5M9 13h6M9 17h4" />
+  ),
 };
 
 export function Icon({
