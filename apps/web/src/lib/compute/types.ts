@@ -195,6 +195,22 @@ export type ChannelSectionPlot = {
   lengthUnit: string; // "m"
 };
 
+/**
+ * Concrete compressive-strength result for mat.concrete_strength. Carries each
+ * specimen's reduced strength as a bar, plus the sample mean, the estimated
+ * characteristic strength and the (optional) specified target — so the renderer
+ * draws the strength bars against the mean/characteristic/target reference lines
+ * without deriving anything itself.
+ */
+export type ConcreteStrengthPlot = {
+  kind: "concrete_strength";
+  unit: string; // "MPa"
+  bars: { label: string; strength: number }[];
+  mean: number; // sample mean f_cm
+  characteristic: number | null; // estimated f_ck (null when n<2)
+  target: number | null; // specified f_ck, when a class is given
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -203,7 +219,8 @@ export type PlotSpec =
   | GradingPlot
   | ShearEnvelopePlot
   | RcSectionPlot
-  | ChannelSectionPlot;
+  | ChannelSectionPlot
+  | ConcreteStrengthPlot;
 
 export type Provenance = {
   moduleKey: string;

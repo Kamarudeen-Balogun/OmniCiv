@@ -257,6 +257,23 @@ export const IMPORT_SCHEMAS: Record<string, ImportSchema> = {
       },
     ],
   },
+  "concrete-strength": {
+    method: "concrete-strength",
+    title: "Concrete specimens",
+    hint: "One row per cube or cylinder: the peak failure load P recorded on the compression machine. The specimen geometry, specified class and fractile factor are entered once on the form; the engine derives the loaded area, each strength f_c = P/A, the mean, the standard deviation and the characteristic strength.",
+    minRows: 1,
+    fields: [
+      {
+        key: "failureLoad",
+        label: "Failure load P",
+        unit: "kN",
+        aliases: ["failure load", "peak load", "max load", "maximum load", "crushing load", "ultimate load", "breaking load", "load", "p", "force", "compressive load", "failure"],
+        min: 0,
+        max: 1000000,
+        sample: [675, 742.5, 810],
+      },
+    ],
+  },
 };
 
 /* ------------------------------------------------------------------ */

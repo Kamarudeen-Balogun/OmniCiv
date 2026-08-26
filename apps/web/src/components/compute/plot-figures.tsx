@@ -8,6 +8,7 @@ import { GradingCurve } from "./GradingCurve";
 import { ShearEnvelope } from "./ShearEnvelope";
 import { RcSection } from "./RcSection";
 import { ChannelSection } from "./ChannelSection";
+import { ConcreteStrengthBar } from "./ConcreteStrengthBar";
 import { Sci } from "./Sci";
 
 /**
@@ -271,6 +272,32 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               froude={plot.froude}
               regime={plot.regime}
               lengthUnit={plot.lengthUnit}
+            />
+          ),
+        },
+      ];
+
+    case "concrete_strength":
+      return [
+        {
+          id: "concrete-strength",
+          title: "Specimen strengths vs mean, characteristic & target",
+          caption: (
+            <>
+              Each bar is one specimen&apos;s compressive strength <Sci>f_c</Sci> = P/A. The lines mark the
+              sample mean <Sci>f_cm</Sci>, the estimated characteristic strength <Sci>f_ck</Sci> = <Sci>f_cm</Sci>{" "}
+              − k·s (the 5% lower fractile), and — when a class is specified — the target <Sci>f_ck</Sci> the
+              concrete must clear under the BS EN 206 criteria. The governing (lowest) specimen is drawn
+              slightly darker.
+            </>
+          ),
+          node: (
+            <ConcreteStrengthBar
+              bars={plot.bars}
+              mean={plot.mean}
+              characteristic={plot.characteristic}
+              target={plot.target}
+              unit={plot.unit}
             />
           ),
         },

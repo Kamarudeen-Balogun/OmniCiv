@@ -76,11 +76,14 @@ function statusOf(ex: WorkedExample): { label: string; ok: boolean } {
   return { label: "Validation error", ok: false };
 }
 
-/** Value + unit, spacing the degree sign tight and every other unit with a gap. */
+/** Value + unit, spacing the degree sign tight and every other unit with a gap.
+ *  The unit is typeset through latexToHtml so exponents like "s·m^{-1/3}" render
+ *  as a real superscript (s·m⁻¹ᐟ³), not raw braces; plain units pass through. */
 function valUnit(value: unknown, unit?: string | null): string {
-  const u = unit ? (unit === "deg" ? "°" : unit) : "";
-  if (value == null || value === "") return u ? esc(u) : "";
-  const tail = u ? (u === "°" ? esc(u) : ` ${esc(u)}`) : "";
+  const raw = unit ? (unit === "deg" ? "°" : unit) : "";
+  const u = raw ? latexToHtml(raw) : "";
+  if (value == null || value === "") return u;
+  const tail = u ? (raw === "°" ? u : ` ${u}`) : "";
   return `${esc(value)}${tail}`;
 }
 

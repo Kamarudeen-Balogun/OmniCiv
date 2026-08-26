@@ -853,10 +853,13 @@ export const METHODS: Method[] = [
     domain: "materials",
     category: "Concrete",
     name: "Compressive strength (cube / cylinder)",
-    standards: ["BS EN 12390-3", "ASTM C39"],
-    summary: "Characteristic compressive strength with statistical acceptance from a set of specimens.",
-    outputs: ["f_ck", "Std dev"],
-    status: "planned",
+    standards: ["BS EN 12390-3", "ASTM C39", "BS EN 206"],
+    summary:
+      "Reduces the raw failure loads of a set of cubes or cylinders to compressive strengths, then forms the characteristic strength f_ck = f_cm − k·s and applies the BS EN 206 conformity criteria.",
+    outputs: ["f_cm", "f_ck", "Std dev", "EN 206 conformity"],
+    status: "live",
+    moduleKey: "mat.concrete_strength",
+    href: "/analyses/new?method=concrete-strength",
   },
   {
     id: "slump-workability",

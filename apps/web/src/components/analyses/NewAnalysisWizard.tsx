@@ -15,6 +15,7 @@ import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -39,7 +40,8 @@ type MethodKey =
   | "particle-size"
   | "direct-shear"
   | "rc-beam-flexure"
-  | "manning";
+  | "manning"
+  | "concrete-strength";
 
 type MethodConfig = {
   alias: MethodKey;
@@ -194,6 +196,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "Manning's resistance equation V = (1/n)·R^(2/3)·S^(1/2) (SI form, k = 1.0), after Chow, Open-Channel Hydraulics. The governing relation is stated up front and cited on every number the engine returns, before any computation runs.",
     example: MANNING_EXAMPLE,
   },
+  "concrete-strength": {
+    alias: "concrete-strength",
+    moduleKey: "mat.concrete_strength",
+    version: "0.1.0",
+    domainKey: "materials",
+    domainName: "Materials",
+    domainIcon: "beaker",
+    name: "Concrete compressive strength (f_ck)",
+    summary:
+      "Reduces the raw failure loads of a set of cubes or cylinders to compressive strengths f_c = P/A, forms the sample mean and standard deviation, estimates the characteristic strength f_ck = f_cm − k·s (5% fractile), and — when a class is specified — applies the two BS EN 206 conformity criteria.",
+    outputs: "f_cm, f_ck, s, f_ci_min",
+    standardHeader: "Governing standard",
+    standard: CONCRETE_STRENGTH_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 12390-3 — testing hardened concrete, compressive strength of specimens; statistical acceptance to BS EN 206 / EN 1990. The standard is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: CONCRETE_STRENGTH_EXAMPLE,
+  },
 };
 
 // Live, runnable methods grouped by department key — the Method step lists these
@@ -234,6 +253,9 @@ type CompTrialRow = {
 };
 type SieveRow = { size: number; retained: number };
 type ShearRow = { normalLoad: number; shearRingReading: number };
+// One concrete specimen as the single raw bench reading — the maximum (failure)
+// load it carried; the engine reduces it to a strength f_c = P/A.
+type ConcreteSpecimenRow = { failureLoad: number };
 
 export type WizardProject = { id: string; name: string };
 
@@ -353,6 +375,18 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [mnN, setMnN] = useState<number>(0.025);
   const [mnS, setMnS] = useState<number>(0.001);
 
+  // Concrete compressive-strength inputs — specimen geometry + RAW failure loads.
+  // Defaults reproduce the golden example: three 150 mm cubes at 675/742.5/810 kN
+  // → f_c 30/33/36, f_cm 33.0, s 3.0, f_ck 28.08; conforms to a specified 25 MPa.
+  const [csSpecimen, setCsSpecimen] = useState<string>("cube_150");
+  const [csFractileK, setCsFractileK] = useState<number>(1.64);
+  const [csSpecified, setCsSpecified] = useState<number>(25);
+  const [concreteSpecimens, setConcreteSpecimens] = useState<ConcreteSpecimenRow[]>([
+    { failureLoad: 675 },
+    { failureLoad: 742.5 },
+    { failureLoad: 810 },
+  ]);
+
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WorkedExample | null>(null);
@@ -417,6 +451,9 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   function setShear(i: number, field: keyof ShearRow, val: number) {
     setShearSpecimens((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
   }
+  function setConcreteSpecimen(i: number, val: number) {
+    setConcreteSpecimens((prev) => prev.map((t, idx) => (idx === i ? { failureLoad: val } : t)));
+  }
 
   // Spreadsheet import → replace the current method's trial table with the
   // resolved rows. The resolver guarantees the field keys, so this just maps
@@ -454,6 +491,8 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     else if (method === "particle-size") setSieves(rows.map((r) => ({ size: r.size, retained: r.retained })));
     else if (method === "direct-shear")
       setShearSpecimens(rows.map((r) => ({ normalLoad: r.normalLoad, shearRingReading: r.shearRingReading })));
+    else if (method === "concrete-strength")
+      setConcreteSpecimens(rows.map((r) => ({ failureLoad: r.failureLoad })));
     resetRun();
   }
 
@@ -479,8 +518,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return rcB > 0 && rcD > 0 && rcAs > 0 && rcFck > 0 && rcFyk > 0;
     if (method === "manning")
       return mnY > 0 && mnN > 0 && mnS > 0 && (mnB > 0 || mnZ > 0);
+    if (method === "concrete-strength")
+      return csFractileK > 0 && concreteSpecimens.filter((s) => s.failureLoad > 0).length >= 1;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -505,6 +546,15 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return { module: "rc-beam-flexure", b: rcB, d: rcD, As: rcAs, fck: rcFck, fyk: rcFyk, standard };
     if (method === "manning")
       return { module: "manning", channelWidth: mnB, flowDepth: mnY, sideSlope: mnZ, roughness: mnN, bedSlope: mnS, standard };
+    if (method === "concrete-strength")
+      return {
+        module: "concrete-strength",
+        specimenType: csSpecimen,
+        concreteSpecimens,
+        specifiedStrength: csSpecified > 0 ? csSpecified : null,
+        fractileK: csFractileK,
+        standard,
+      };
     return {
       module: "atterberg",
       llTrials,
@@ -1832,6 +1882,130 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "concrete-strength" && (
+          <div className="space-y-5">
+            {/* Specimen geometry + statistics are constant across the batch (one mix, one class). */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Specimen geometry</span>
+                <select
+                  value={csSpecimen}
+                  onChange={(e) => setCsSpecimen(e.target.value)}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                >
+                  <option value="cube_150">150 mm cube</option>
+                  <option value="cube_100">100 mm cube</option>
+                  <option value="cylinder_150x300">150 × 300 mm cylinder</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Specified class f_ck (MPa)</span>
+                <input
+                  type="number"
+                  step="1"
+                  value={csSpecified}
+                  min={0}
+                  onChange={(e) => setCsSpecified(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Fractile factor k</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={csFractileK}
+                  min={0}
+                  onChange={(e) => setCsFractileK(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+            <p className="text-[0.7rem] leading-relaxed text-faint">
+              A specified class of 0 leaves the target off the plot and skips the BS EN 206 conformity
+              check. k = 1.64 is the 5 % lower-fractile factor from EN 1990 for an assumed-known standard
+              deviation; use 1.48 for the EN 206 individual-result criterion basis.
+            </p>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Specimens — the peak failure load P (kN) recorded on the compression machine for each cube or
+                cylinder. The engine derives the loaded area A from the geometry, the strength f_c = P/A per
+                specimen, the mean f_cm, the sample standard deviation s and the characteristic strength f_ck.
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Failure load P (kN)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {concreteSpecimens.map((t, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="1"
+                            value={t.failureLoad}
+                            min={0}
+                            onChange={(e) => setConcreteSpecimen(i, Number(e.target.value))}
+                            className="mono h-9 w-36 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {concreteSpecimens.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConcreteSpecimens((prev) => prev.filter((_, idx) => idx !== i))
+                              }
+                              aria-label={`Remove specimen ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setConcreteSpecimens((prev) => [...prev, { failureLoad: 0 }])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add specimen
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive fractile factor k and at least one specimen with a positive failure load. The
+                sample standard deviation and the estimated characteristic strength need two or more specimens.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The loaded area A, each specimen&apos;s strength f_c = P/A, the mean f_cm, the sample standard
+                deviation s, the characteristic strength f_ck = f_cm − k·s and the BS EN 206 conformity checks
+                are all computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Step 5 — Review */}
         {step === 4 && (
           <div className="space-y-4">
@@ -1904,14 +2078,36 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                 ["Reinforcement", `A_s = ${rcAs} mm²`],
                                 ["Materials", `f_ck = ${rcFck} MPa · f_yk = ${rcFyk} MPa`],
                               ]
-                            : [
-                                ["Domain", cfg.domainName],
-                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
-                                ["Basis", standard],
-                                ["Section", `b = ${mnB} m · y = ${mnY} m · z = ${mnZ}H:1V`],
-                                ["Roughness n", `${mnN}`],
-                                ["Bed slope S", `${mnS} m/m`],
-                              ]
+                            : method === "concrete-strength"
+                              ? [
+                                  ["Domain", cfg.domainName],
+                                  ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                  ["Standard", standard],
+                                  [
+                                    "Specimen",
+                                    csSpecimen === "cube_150"
+                                      ? "150 mm cube"
+                                      : csSpecimen === "cube_100"
+                                        ? "100 mm cube"
+                                        : "150 × 300 mm cylinder",
+                                  ],
+                                  [
+                                    "Specimens",
+                                    `${concreteSpecimens.filter((s) => s.failureLoad > 0).length} (raw failure loads)`,
+                                  ],
+                                  [
+                                    "Statistics",
+                                    `k = ${csFractileK}${csSpecified > 0 ? ` · specified f_ck ${csSpecified} MPa` : " · no class specified"}`,
+                                  ],
+                                ]
+                              : [
+                                  ["Domain", cfg.domainName],
+                                  ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                  ["Basis", standard],
+                                  ["Section", `b = ${mnB} m · y = ${mnY} m · z = ${mnZ}H:1V`],
+                                  ["Roughness n", `${mnN}`],
+                                  ["Bed slope S", `${mnS} m/m`],
+                                ]
               ).map(([k, v]) => (
                 <div key={k} className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
                   <dt className="text-muted">{k}</dt>

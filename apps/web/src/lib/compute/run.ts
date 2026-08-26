@@ -8,6 +8,7 @@ import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import type {
   CalcStep,
@@ -84,6 +85,14 @@ const FORMULA_LATEX: Record<string, string> = {
   manning_discharge: "Q = V\\,A",
   manning_froude: "Fr = \\dfrac{V}{\\sqrt{g\\,A/T}}",
   manning_specific_energy: "E = y + \\dfrac{V^2}{2g}",
+  // concrete compressive strength (mat.concrete_strength)
+  specimen_area: "A = d^2 \\;\\text{(cube)}\\quad A = \\dfrac{\\pi D^2}{4}\\;\\text{(cylinder)}",
+  compressive_strength: "f_{c,i} = \\dfrac{P_i}{A}",
+  mean_strength: "f_{cm} = \\dfrac{1}{n}\\sum_{i=1}^{n} f_{c,i}",
+  std_dev_strength: "s = \\sqrt{\\dfrac{\\sum (f_{c,i} - f_{cm})^2}{n - 1}}",
+  characteristic_strength: "f_{ck} = f_{cm} - k\\,s",
+  en206_criterion_mean: "f_{cm} \\ge f_{ck} + \\Delta",
+  en206_criterion_individual: "f_{ci,\\min} \\ge f_{ck} - 4",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -266,6 +275,16 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       lengthUnit: p.length_unit as string,
     };
   }
+  if (p.kind === "concrete_strength") {
+    return {
+      kind: "concrete_strength",
+      unit: p.unit as string,
+      bars: (p.bars as { label: string; strength: number }[]) ?? [],
+      mean: p.mean as number,
+      characteristic: (p.characteristic as number | null) ?? null,
+      target: (p.target as number | null) ?? null,
+    };
+  }
   return null;
 }
 
@@ -387,6 +406,12 @@ export type ComputeBody = {
   sideSlope?: number;
   roughness?: number;
   bedSlope?: number;
+  // concrete compressive strength (mat.concrete_strength) — raw failure loads;
+  // the engine reduces them to strengths, forms the statistics and checks EN 206.
+  specimenType?: string;
+  concreteSpecimens?: { failureLoad: number }[];
+  specifiedStrength?: number | null;
+  fractileK?: number;
   standard?: string;
 };
 
@@ -685,6 +710,51 @@ const MODULES: Record<string, ModuleSpec> = {
       { label: "Bed slope S", value: `${b.bedSlope ?? "?"} m/m` },
     ],
   },
+  "mat.concrete_strength": {
+    engineKey: "mat.concrete_strength",
+    domain: "materials",
+    fallback: CONCRETE_STRENGTH_EXAMPLE,
+    defaultStandard: CONCRETE_STRENGTH_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const specimens = (Array.isArray(b.concreteSpecimens) ? b.concreteSpecimens : []).filter(
+        (s) => Number(s.failureLoad) > 0,
+      );
+      if (specimens.length < 1) return null; // schema needs ≥1 specimen
+      const inputs: Record<string, unknown> = {
+        specimen: b.specimenType ?? "cube_150",
+        specimens: specimens.map((s) => ({ failure_load: Number(s.failureLoad) })),
+        fractile_k: b.fractileK != null && Number(b.fractileK) > 0 ? Number(b.fractileK) : 1.64,
+      };
+      // Only run the EN 206 conformity check when a class is specified.
+      if (b.specifiedStrength != null && Number(b.specifiedStrength) > 0) {
+        inputs.specified_strength = Number(b.specifiedStrength);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const specimens = Array.isArray(b.concreteSpecimens) ? b.concreteSpecimens : [];
+      const spec = b.specimenType ?? "cube_150";
+      const label = SPECIMEN_LABELS[spec] ?? spec;
+      return [
+        { label: "Specimen type", value: label },
+        { label: "Lower-fractile factor k", value: `${b.fractileK ?? 1.64}` },
+        ...(b.specifiedStrength != null && Number(b.specifiedStrength) > 0
+          ? [{ label: "Specified strength f_ck", value: `${b.specifiedStrength} MPa` }]
+          : []),
+        ...specimens.map((s, i) => ({
+          label: `Specimen ${i + 1} — failure load`,
+          value: `${s.failureLoad} kN`,
+        })),
+      ];
+    },
+  },
+};
+
+/** Human-readable labels for the concrete specimen geometry keys. */
+const SPECIMEN_LABELS: Record<string, string> = {
+  cube_150: "150 mm cube",
+  cube_100: "100 mm cube",
+  cylinder_150x300: "150 × 300 mm cylinder",
 };
 
 // Accept both the engine key and the wizard's short alias.
@@ -704,6 +774,10 @@ const ALIASES: Record<string, string> = {
   manning: "hyd.manning",
   "manning-open-channel": "hyd.manning",
   "open-channel": "hyd.manning",
+  "concrete-strength": "mat.concrete_strength",
+  concrete: "mat.concrete_strength",
+  "concrete-cube": "mat.concrete_strength",
+  "compressive-strength": "mat.concrete_strength",
 };
 
 function resolveModuleKey(module?: string): string {

@@ -49,6 +49,11 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   R: { symbol: "R", label: "Hydraulic radius" },
   Fr: { symbol: "Fr", label: "Froude number" },
   A: { symbol: "A", label: "Flow area" },
+  // mat.concrete_strength
+  f_cm: { symbol: "f_cm", label: "Mean compressive strength" },
+  f_ck_est: { symbol: "f_ck", label: "Characteristic strength (est.)" },
+  s: { symbol: "s", label: "Standard deviation" },
+  f_ci_min: { symbol: "f_ci,min", label: "Minimum specimen strength" },
 };
 
 /**
@@ -65,6 +70,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "geotech.direct_shear": "Direct shear box (φ, c envelope)",
   "struct.rc_beam_flexure": "RC beam flexure (M_Rd, EC2)",
   "hyd.manning": "Manning uniform flow (open channel)",
+  "mat.concrete_strength": "Concrete compressive strength",
 };
 
 /** "deg" is stored canonically in the DB but shown as the degree sign. */
