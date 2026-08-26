@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/layout/PageHeader";
+import { GuidesShelf } from "@/components/knowledge/GuidesShelf";
 import { ReferenceLibrary } from "@/components/knowledge/ReferenceLibrary";
 import { fetchReferenceLibrary } from "@/lib/db/knowledge";
 
@@ -7,11 +8,14 @@ import { fetchReferenceLibrary } from "@/lib/db/knowledge";
 export const dynamic = "force-dynamic";
 
 /**
- * Knowledge archive — the browsable library of standards, codes, design manuals
- * and textbooks that grounds the platform, organised by department and family.
- * Deliberately broad (many books across many categories), and honest: it shows
- * real bibliographic sources, and the plain-language grounded-answer feature is
- * clearly labelled as activating once documents are ingested — never faked.
+ * Knowledge — the platform's reading room. It opens with **OmniCiv Guides**:
+ * original, on-site chapters that read like a textbook, each grounded in a live
+ * verified method. Below sits the **reference archive** — the browsable library
+ * of real standards, codes, design manuals and textbooks that grounds the
+ * platform, organised by department and family. The split is honest: guides are
+ * content we author and host; the archive shows real bibliographic sources and
+ * links out to them (we never reproduce copyrighted text), with clause-level
+ * answers clearly labelled as activating only once documents are ingested.
  */
 export default async function KnowledgePage() {
   const library = await fetchReferenceLibrary();
@@ -19,9 +23,10 @@ export default async function KnowledgePage() {
     <>
       <PageHeader
         eyebrow="Reference"
-        title="Knowledge archive"
-        subtitle="The standards, codes, design manuals and textbooks OmniCiv is built on — across every department, catalogued by standards family and searchable in one place."
+        title="Knowledge"
+        subtitle="Read OmniCiv's own guides — grounded, worked, hosted on-site — then dig into the full archive of standards, codes and textbooks the platform is built on."
       />
+      <GuidesShelf />
       <ReferenceLibrary library={library} />
     </>
   );

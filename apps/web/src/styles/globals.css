@@ -328,3 +328,44 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* ── OmniCiv Guides: reading-progress bar + scroll-reveal ──────────────────
+   The reader opens like a book. The progress bar is pinned just under the
+   sticky top app bar (h-14 = 3.5rem). Scroll-reveal is progressive enhancement:
+   the article renders fully visible on the server, and only ScrollReveal (once
+   mounted) adds `.reveal-on`, which arms the hidden state before floating each
+   section in. So no-JS and reduced-motion readers always see everything. */
+.reading-progress {
+  position: fixed;
+  top: 3.5rem;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 30;
+  background: transparent;
+  pointer-events: none;
+}
+.reading-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, var(--primary), var(--accent));
+  transition: width 120ms linear;
+}
+
+.reveal-on [data-reveal] {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity var(--dur-med) var(--ease), transform var(--dur-med) var(--ease);
+  will-change: opacity, transform;
+}
+.reveal-on [data-reveal].is-visible {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Never leave content hidden for motion-sensitive readers, even before JS. */
+  .reveal-on [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

@@ -4,6 +4,7 @@ import type { Tables } from "@/lib/db/database.types";
 import { DOMAINS } from "@/lib/data/methods";
 import { REFERENCE_FAMILIES, REFERENCE_KINDS, type ReferenceKind } from "@/lib/data/references";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
+import { slugify } from "@/lib/knowledge-slug";
 import type { IconName } from "@/components/ui/Icon";
 
 /**
@@ -48,15 +49,6 @@ const DOMAIN_META: Record<string, { name: string; icon: IconName }> = {
 
 function domainName(key: string): string {
   return DOMAIN_META[key]?.name ?? "Other";
-}
-
-// Mirrors the SQL slug backfill in migration 0020 exactly, so a row inserted
-// before the migration (or with a null slug) still resolves to the same URL.
-function slugify(code: string): string {
-  return code
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 }
 
 function toEntry(r: Tables<"standards">): LibraryEntry {

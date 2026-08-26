@@ -1,0 +1,856 @@
+/**
+ * OmniCiv Guides — the on-site textbook.
+ *
+ * The Knowledge archive catalogues real standards, codes and books but cannot
+ * legally reproduce their copyrighted text, and OmniCiv never fabricates clause
+ * wording. So "opens like a real textbook" is delivered honestly: these are
+ * chapters *we* author, each grounded in a live, verified compute module. The
+ * theory and nomenclature are ours; every worked example is the exact object the
+ * production engine returns (imported verbatim from the compute library — no
+ * number is re-derived here), and every cited code links out to its real source
+ * via the existing Knowledge detail page.
+ *
+ * Content shape mirrors `lib/data/learn.ts`'s `LessonBlock` union so the guide
+ * renderer is a light adaptation of `components/learn/LessonContent.tsx`. No MDX
+ * pipeline and no DB migration: guides are typed data rendered by a switch.
+ */
+import type { Parameter, PlotSpec, WorkedExample } from "@/lib/compute/types";
+import type { IconName } from "@/components/ui/Icon";
+import { slugify } from "@/lib/knowledge-slug";
+import { DOMAINS, methodByModuleKey } from "@/lib/data/methods";
+import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
+import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
+import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
+import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
+import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
+
+/**
+ * A block of guide content — a small discriminated union so a chapter is
+ * structured (prose, headings, math, nomenclature, figures, full worked
+ * examples) and can reuse the compute components directly. Mirrors
+ * `LessonBlock` but adds a "tip" callout tone for practice notes.
+ */
+export type GuideBlock =
+  | { kind: "prose"; text: string } // paragraph; **double-star** marks bold
+  | { kind: "heading"; text: string } // section heading → TOC anchor + reveal boundary
+  | { kind: "callout"; tone: "note" | "define" | "warn" | "tip"; title?: string; text: string }
+  | { kind: "math"; latex: string; caption?: string } // a displayed equation
+  | { kind: "params"; title?: string; parameters: Parameter[] } // nomenclature table
+  | { kind: "figure"; title?: string; caption?: string; plot: PlotSpec } // a diagram
+  | { kind: "worked"; example: WorkedExample; note?: string }; // full live VerifiablePanel
+
+export type Guide = {
+  slug: string;
+  title: string;
+  domain: string; // Domain.key from lib/data/methods
+  summary: string;
+  minutes: number; // approximate read-time, derived from content length ("~N min")
+  icon?: IconName;
+  status: "grounded" | "concept"; // grounded = backed by a live module; concept = foundational theory
+  standards: string[]; // catalogued codes → /knowledge/[slugify(code)]
+  methodKey?: string; // engine module key → "Run this method"
+  methodHref?: string; // derived from methodKey (do not hand-set)
+  lessonRef?: { courseId: string; lessonId: string }; // "Take the lesson"
+  blocks: GuideBlock[];
+};
+
+// ── Read-time estimate ───────────────────────────────────────────────────────
+// Honest and approximate (labelled "~"). Prose counts by words; dense visual
+// blocks carry a fixed reading cost (a worked panel takes real time to follow).
+function wordCount(s: string): number {
+  const t = s.trim();
+  return t ? t.split(/\s+/).length : 0;
+}
+function estimateMinutes(blocks: GuideBlock[]): number {
+  let words = 0;
+  for (const b of blocks) {
+    switch (b.kind) {
+      case "prose":
+        words += wordCount(b.text);
+        break;
+      case "heading":
+        words += wordCount(b.text) + 4;
+        break;
+      case "callout":
+        words += wordCount(b.title ?? "") + wordCount(b.text);
+        break;
+      case "math":
+        words += 18 + wordCount(b.caption ?? "");
+        break;
+      case "params":
+        words += b.parameters.length * 6;
+        break;
+      case "figure":
+        words += 30 + wordCount(b.title ?? "") + wordCount(b.caption ?? "");
+        break;
+      case "worked":
+        words += 150; // dense: nomenclature, steps, checks, provenance
+        break;
+    }
+  }
+  return Math.max(3, Math.round(words / 190));
+}
+
+/** Build a Guide, deriving read-time and the "Run this method" href so they
+ *  never drift from the source module. */
+function defineGuide(g: Omit<Guide, "minutes" | "methodHref">): Guide {
+  const method = g.methodKey ? methodByModuleKey(g.methodKey) : undefined;
+  return { ...g, methodHref: method?.href, minutes: estimateMinutes(g.blocks) };
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Concept chapters — foundational theory (source: our own lesson prose).
+   ════════════════════════════════════════════════════════════════════════════ */
+
+// Ch. Effective stress (Terzaghi) — geotechnical
+const EFFECTIVE_STRESS = defineGuide({
+  slug: "effective-stress",
+  title: "Effective stress & the strength of soil",
+  domain: "geotechnical",
+  icon: "layers",
+  status: "concept",
+  summary:
+    "Terzaghi's principle — that it is the stress carried by the soil skeleton, not the total stress, which governs strength and deformation — and the Mohr–Coulomb strength law built on it.",
+  standards: ["OMNICIV-GEO-01"],
+  lessonRef: { courseId: "mohr-coulomb", lessonId: "effective-stress" },
+  blocks: [
+    { kind: "heading", text: "Two phases, one load" },
+    {
+      kind: "prose",
+      text: "A saturated soil is a two-phase material: a skeleton of solid grains and water filling the pores between them. When you apply a load, part of it is carried by grain-to-grain contact and part by pressure in the pore water. Terzaghi's principle of **effective stress** says that strength and volume change depend only on the part carried by the skeleton — the effective stress.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "\\sigma", name: "Total normal stress", role: "given", unit: "kPa" },
+        { symbol: "u", name: "Pore water pressure", role: "given", unit: "kPa" },
+        { symbol: "\\sigma'", name: "Effective normal stress", role: "derived", unit: "kPa" },
+        { symbol: "\\tau_f", name: "Shear strength on the failure plane", role: "derived", unit: "kPa" },
+        { symbol: "c'", name: "Effective cohesion", role: "given", unit: "kPa" },
+        { symbol: "\\varphi'", name: "Effective angle of shearing resistance", role: "given", unit: "°" },
+      ],
+    },
+    {
+      kind: "math",
+      latex: "\\sigma' = \\sigma - u",
+      caption: "Effective stress = total stress minus pore water pressure.",
+    },
+    { kind: "heading", text: "The Mohr–Coulomb strength law" },
+    {
+      kind: "callout",
+      tone: "define",
+      title: "Mohr–Coulomb criterion",
+      text: "Failure occurs on a plane when the shear stress reaches the available shear strength, which grows linearly with the effective normal stress acting on that plane.",
+    },
+    {
+      kind: "math",
+      latex: "\\tau_f = c' + \\sigma'\\,\\tan\\varphi'",
+      caption: "The strength envelope: a line of slope tan φ′ and intercept c′ in (σ′, τ) space.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "Why effective stress governs",
+      text: "Raise the water table and the total stress barely changes, but pore pressure rises, so σ′ falls and the soil weakens. Most slope and foundation failures are, at heart, effective-stress failures.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Where this leads",
+      text: "The two strength parameters c′ and φ′ are what a triaxial or shear-box test measures. Read the Mohr–Coulomb strength chapter next to see how a Mohr circle turns test pressures into those parameters, then the triaxial chapter for a full live worked example.",
+    },
+  ],
+});
+
+// Ch. Mohr–Coulomb strength — geotechnical
+const MOHR_COULOMB_STRENGTH = defineGuide({
+  slug: "mohr-coulomb-strength",
+  title: "The Mohr circle & the failure envelope",
+  domain: "geotechnical",
+  icon: "activity",
+  status: "concept",
+  summary:
+    "How the 2-D stress state of a test specimen plots as a single Mohr circle, and how a straight line fitted through a set of tests is converted into the true strength parameters φ′ and c′.",
+  standards: ["OMNICIV-GEO-01", "BS 1377-8"],
+  lessonRef: { courseId: "mohr-coulomb", lessonId: "mohr-circle" },
+  blocks: [
+    { kind: "heading", text: "Stress state as a circle" },
+    {
+      kind: "prose",
+      text: "In a triaxial test the confining (cell) pressure acts all around the sample — that is the minor principal stress **σ₃**. The ram adds axial stress until the sample fails; the total axial stress is the major principal stress **σ₁**. With no shear on those faces they are principal planes, so the whole 2-D stress state plots as a single Mohr circle.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "\\sigma_3", name: "Confining (minor principal) stress", role: "given", unit: "kPa" },
+        { symbol: "\\sigma_1", name: "Axial (major principal) stress at failure", role: "given", unit: "kPa" },
+        { symbol: "s", name: "Mohr circle centre = mean stress", role: "derived", unit: "kPa" },
+        { symbol: "t", name: "Mohr circle radius = maximum shear stress", role: "derived", unit: "kPa" },
+        { symbol: "\\alpha", name: "Slope of the fitted stress-point line", role: "derived", unit: "°" },
+      ],
+    },
+    {
+      kind: "math",
+      latex: "s = \\dfrac{\\sigma_1 + \\sigma_3}{2}, \\qquad t = \\dfrac{\\sigma_1 - \\sigma_3}{2}",
+      caption: "Centre on the σ-axis (mean stress) and radius (maximum shear stress).",
+    },
+    {
+      kind: "prose",
+      text: "Every point on the circle is the (σ, τ) pair acting on some plane through the sample. The top of the circle is the plane of maximum shear; the failure plane is where the circle first touches the strength envelope.",
+    },
+    { kind: "heading", text: "From several tests to φ′ and c′" },
+    {
+      kind: "prose",
+      text: "Rather than eyeball a line tangent to several circles, engineers plot one **stress point** (s, t) per test — the top of each circle — and fit a straight line to those points. That line has slope tan α and intercept a. It is not the failure envelope itself: it connects circle tops, while the envelope is tangent to the circles. A little geometry converts one to the other.",
+    },
+    {
+      kind: "math",
+      latex: "t = a + s\\,\\tan\\alpha \\qquad\\Longrightarrow\\qquad \\sin\\varphi' = \\tan\\alpha, \\quad c' = \\dfrac{a}{\\cos\\varphi'}",
+      caption: "Fit the stress-point line, then convert its slope and intercept into the Mohr–Coulomb parameters.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Common mistake",
+      text: "Reporting the stress-point slope α as the friction angle. φ′ = arcsin(tan α), which is always larger than α — mixing them up under-predicts strength.",
+    },
+    {
+      kind: "figure",
+      title: "Two triaxial tests as Mohr circles",
+      caption:
+        "Each circle is one test. The larger the deviator stress (σ₁ − σ₃), the larger the radius. The failure envelope is tangent to both — for this dataset the engine recovers φ′ = 24.27° and c′ = 25.26 kPa.",
+      plot: TRIAXIAL_EXAMPLE.plot as PlotSpec,
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "See it computed",
+      text: "The triaxial shear-strength chapter runs this exact fit as a live worked example — every s, t, the regression, and the conversion to φ′ and c′ shown step by step and cross-checkable by hand.",
+    },
+  ],
+});
+
+/* ════════════════════════════════════════════════════════════════════════════
+   Grounded chapters — each backed by a live, verified compute module. The
+   worked block is the engine's own output object, imported verbatim.
+   ════════════════════════════════════════════════════════════════════════════ */
+
+// Ch. Triaxial shear strength — geotech.triaxial — BS 1377-8
+const TRIAXIAL = defineGuide({
+  slug: "triaxial-shear-strength",
+  title: "Triaxial shear strength",
+  domain: "geotechnical",
+  icon: "layers",
+  status: "grounded",
+  summary:
+    "The definitive laboratory test for soil strength: several specimens are sheared under different confining pressures, and the Mohr–Coulomb envelope fitted to the results yields the strength parameters used in every stability and bearing-capacity calculation.",
+  standards: ["BS 1377-8", "OMNICIV-GEO-01"],
+  methodKey: "geotech.triaxial",
+  lessonRef: { courseId: "mohr-coulomb", lessonId: "fit-envelope" },
+  blocks: [
+    { kind: "heading", text: "What the test measures" },
+    {
+      kind: "prose",
+      text: "A cylindrical soil specimen is sealed in a membrane, placed in a pressure cell, and confined by a cell pressure σ₃. An axial ram then increases the vertical stress until the specimen fails. Repeating this at several confining pressures gives a family of failure states — one Mohr circle each — from which the strength envelope, and hence **φ′** and **c′**, are recovered.",
+    },
+    {
+      kind: "prose",
+      text: "When pore pressure is measured (or the test is drained), the circles can be plotted in terms of effective stress, giving the **effective-stress** parameters that govern long-term stability. The same specimens also define a total-stress (undrained) envelope for short-term analysis.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "\\sigma_3", name: "Confining (cell) pressure", role: "given", unit: "kPa" },
+        { symbol: "\\sigma_1", name: "Axial stress at failure", role: "given", unit: "kPa" },
+        { symbol: "s", name: "Stress-point abscissa (circle centre)", role: "derived", unit: "kPa" },
+        { symbol: "t", name: "Stress-point ordinate (circle radius)", role: "derived", unit: "kPa" },
+        { symbol: "\\varphi'", name: "Effective angle of shearing resistance", role: "derived", unit: "°" },
+        { symbol: "c'", name: "Effective cohesion", role: "derived", unit: "kPa" },
+      ],
+    },
+    { kind: "heading", text: "The governing relations" },
+    {
+      kind: "prose",
+      text: "Each test contributes a stress point (s, t) at the top of its Mohr circle. A least-squares line through the points has slope tan α and intercept a, which convert to the strength parameters:",
+    },
+    {
+      kind: "math",
+      latex: "s = \\dfrac{\\sigma_1 + \\sigma_3}{2}, \\quad t = \\dfrac{\\sigma_1 - \\sigma_3}{2}, \\quad \\sin\\varphi' = \\tan\\alpha, \\quad c' = \\dfrac{a}{\\cos\\varphi'}",
+      caption: "Stress-point coordinates, and the conversion from the fitted line to φ′ and c′.",
+    },
+    {
+      kind: "math",
+      latex: "\\tau_f = c' + \\sigma'\\,\\tan\\varphi'",
+      caption: "The recovered Mohr–Coulomb envelope — the strength law used downstream.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "prose",
+      text: "Two consolidated specimens are sheared at cell pressures of 100 and 200 kPa. The engine forms each Mohr circle, fits the stress-point line, and converts it to the effective and total-stress envelopes — every step below is reproducible by hand.",
+    },
+    {
+      kind: "worked",
+      example: TRIAXIAL_EXAMPLE,
+      note: "Live output of the geotech.triaxial module. The effective-stress fit gives φ′ = 24.27° and c′ = 25.26 kPa; the total-stress (undrained) fit gives φ = 19.43° and c = 20.61 kPa.",
+    },
+  ],
+});
+
+// Ch. Atterberg limits — geotech.atterberg — BS 1377-2
+const ATTERBERG = defineGuide({
+  slug: "atterberg-limits",
+  title: "Atterberg limits & soil classification",
+  domain: "geotechnical",
+  icon: "beaker",
+  status: "grounded",
+  summary:
+    "The water contents at which a fine-grained soil changes consistency — the liquid and plastic limits — and how the plasticity index places the soil on the Casagrande chart to classify it.",
+  standards: ["BS 1377-2"],
+  methodKey: "geotech.atterberg",
+  blocks: [
+    { kind: "heading", text: "Consistency and water content" },
+    {
+      kind: "prose",
+      text: "A fine-grained soil changes behaviour as it dries: from a liquid, to a mouldable plastic solid, to a brittle solid. The water contents at the boundaries — the **liquid limit** w_L and the **plastic limit** w_P — are index properties that correlate strongly with a soil's engineering behaviour. Their difference, the plasticity index, is the width of the range over which the soil stays plastic.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "w_L", name: "Liquid limit", role: "given", unit: "%" },
+        { symbol: "w_P", name: "Plastic limit", role: "given", unit: "%" },
+        { symbol: "w", name: "Natural water content", role: "given", unit: "%" },
+        { symbol: "I_P", name: "Plasticity index", role: "derived", unit: "%" },
+        { symbol: "I_L", name: "Liquidity index", role: "derived", unit: "" },
+      ],
+    },
+    {
+      kind: "math",
+      latex: "I_P = w_L - w_P, \\qquad I_L = \\dfrac{w - w_P}{I_P}",
+      caption: "Plasticity index (the plastic range) and liquidity index (where the natural state sits within it).",
+    },
+    { kind: "heading", text: "The plasticity chart" },
+    {
+      kind: "prose",
+      text: "Casagrande's chart plots I_P against w_L. The empirical **A-line** separates clays (above) from silts and organic soils (below); the position along w_L separates low from high plasticity. A soil is classified by the region it plots in.",
+    },
+    {
+      kind: "math",
+      latex: "I_P = 0.73\\,(w_L - 20)",
+      caption: "The A-line. Points above it are clays (C); points below are silts (M).",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "Reading the symbol",
+      text: "A two-letter symbol names the fines: the first letter is the type (C = clay, M = silt), the second the plasticity (L = low, H = high). CL is a lean (low-plasticity) clay.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "worked",
+      example: ATTERBERG_EXAMPLE,
+      note: "Live output of the geotech.atterberg module: w_L = 36.9%, w_P = 22.0% → I_P = 14.9%, plotting above the A-line with w_L < 50%, so the soil classifies as CL (lean clay).",
+    },
+  ],
+});
+
+// Ch. Proctor compaction — geotech.compaction — BS 1377-4
+const COMPACTION = defineGuide({
+  slug: "proctor-compaction",
+  title: "Proctor compaction",
+  domain: "geotechnical",
+  icon: "layers",
+  status: "grounded",
+  summary:
+    "How compacting a soil at a series of water contents reveals the maximum dry density and the optimum moisture content that field compaction is specified against.",
+  standards: ["BS 1377-4"],
+  methodKey: "geotech.compaction",
+  blocks: [
+    { kind: "heading", text: "The compaction curve" },
+    {
+      kind: "prose",
+      text: "Compaction expels air from a soil, packing the grains closer and raising the dry density. For a given compactive effort there is an **optimum moisture content** at which the dry density peaks: too dry and the grains resist rearrangement; too wet and water takes up space that grains would otherwise fill. Plotting dry density against water content traces the compaction curve, whose peak defines the **maximum dry density** (MDD) and the optimum moisture content (OMC).",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "\\rho", name: "Bulk (wet) density", role: "given", unit: "Mg/m³" },
+        { symbol: "w", name: "Water content", role: "given", unit: "%" },
+        { symbol: "G_s", name: "Specific gravity of solids", role: "given", unit: "" },
+        { symbol: "\\rho_d", name: "Dry density", role: "derived", unit: "Mg/m³" },
+        { symbol: "\\rho_{d,zav}", name: "Zero-air-voids dry density", role: "derived", unit: "Mg/m³" },
+        { symbol: "S", name: "Degree of saturation", role: "derived", unit: "%" },
+      ],
+    },
+    {
+      kind: "math",
+      latex: "\\rho_d = \\dfrac{\\rho}{1 + w}",
+      caption: "Dry density from the measured bulk density and water content.",
+    },
+    { kind: "heading", text: "The zero-air-voids line" },
+    {
+      kind: "prose",
+      text: "No amount of compaction can drive the degree of saturation past 100%. The **zero-air-voids** curve is the theoretical dry density at full saturation for a given G_s; the real curve must lie below it and runs roughly parallel to it on the wet side of optimum. The gap between them is the air still trapped in the soil.",
+    },
+    {
+      kind: "math",
+      latex: "\\rho_{d,zav} = \\dfrac{G_s\\,\\rho_w}{1 + G_s\\,w}",
+      caption: "Dry density if all voids were water-filled (S = 100%).",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Why it matters on site",
+      text: "Earthworks specifications call for a percentage of MDD (e.g. 95%) at a water content near OMC. The laboratory curve is the benchmark every field density test is judged against.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "worked",
+      example: COMPACTION_EXAMPLE,
+      note: "Live output of the geotech.compaction module: the fitted peak gives MDD ≈ 1.92 Mg/m³ at OMC = 12.0%, where the degree of saturation is 83.6% — safely below the zero-air-voids line.",
+    },
+  ],
+});
+
+// Ch. Particle-size analysis — geotech.particle_size — BS 1377-2
+const PARTICLE_SIZE = defineGuide({
+  slug: "particle-size-analysis",
+  title: "Particle-size (sieve) analysis",
+  domain: "geotechnical",
+  icon: "filter",
+  status: "grounded",
+  summary:
+    "Reading a grading curve: the characteristic sizes D₁₀, D₃₀ and D₆₀, the coefficients of uniformity and curvature, and the well- vs poorly-graded classification they produce.",
+  standards: ["BS 1377-2"],
+  methodKey: "geotech.particle_size",
+  blocks: [
+    { kind: "heading", text: "The grading curve" },
+    {
+      kind: "prose",
+      text: "Sieving a soil and weighing what passes each mesh gives the percentage finer at each size. Plotted against a logarithmic size axis, this is the **grading curve**. Its shape — steep or spread out — tells you whether the soil is a narrow range of sizes or a broad mix, which controls how densely it packs and how it drains.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "D_{10}", name: "Size at 10% finer (effective size)", role: "derived", unit: "mm" },
+        { symbol: "D_{30}", name: "Size at 30% finer", role: "derived", unit: "mm" },
+        { symbol: "D_{60}", name: "Size at 60% finer", role: "derived", unit: "mm" },
+        { symbol: "C_u", name: "Coefficient of uniformity", role: "derived", unit: "" },
+        { symbol: "C_c", name: "Coefficient of curvature", role: "derived", unit: "" },
+      ],
+    },
+    {
+      kind: "math",
+      latex: "C_u = \\dfrac{D_{60}}{D_{10}}, \\qquad C_c = \\dfrac{D_{30}^{\\,2}}{D_{10}\\,D_{60}}",
+      caption: "Uniformity (spread of sizes) and curvature (smoothness of the distribution).",
+    },
+    { kind: "heading", text: "Well graded or poorly graded?" },
+    {
+      kind: "prose",
+      text: "A **well-graded** soil has a wide, smooth range of sizes, so small grains fill the gaps between large ones and it packs densely. For a sand this needs C_u ≥ 6 with C_c between 1 and 3 (for a gravel, C_u ≥ 4). Fail either test and the soil is poorly graded — either uniform (a narrow band of sizes) or gap-graded (a size range missing).",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "D₁₀ is more than a size",
+      text: "The effective size D₁₀ correlates with permeability — the fine tail of the distribution governs how water threads through the pores, so a small D₁₀ means slow drainage.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "worked",
+      example: PARTICLE_SIZE_EXAMPLE,
+      note: "Live output of the geotech.particle_size module: D₁₀ = 0.15, D₃₀ = 0.6, D₆₀ = 2.0 mm give C_u = 13.33 and C_c = 1.20 — both criteria met, so this sand classifies as SW (well graded).",
+    },
+  ],
+});
+
+// Ch. Direct shear box — geotech.direct_shear — BS 1377-7
+const DIRECT_SHEAR = defineGuide({
+  slug: "direct-shear-box",
+  title: "Direct shear box",
+  domain: "geotechnical",
+  icon: "activity",
+  status: "grounded",
+  summary:
+    "The simplest strength test: force a soil to shear on a fixed horizontal plane under several normal stresses, and read the friction angle and cohesion straight off the failure envelope.",
+  standards: ["BS 1377-7"],
+  methodKey: "geotech.direct_shear",
+  blocks: [
+    { kind: "heading", text: "Shearing on a fixed plane" },
+    {
+      kind: "prose",
+      text: "A specimen is confined in a split box; the top half is driven horizontally over the bottom half while a normal load presses down. Failure is forced onto the horizontal plane between the halves. Each specimen is tested at a different normal stress, and the peak shear stress is recorded — giving one (σₙ, τ) point per specimen.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "N", name: "Applied normal load", role: "given", unit: "N" },
+        { symbol: "L", name: "Shear-box side length", role: "given", unit: "mm" },
+        { symbol: "A", name: "Shear-box plan area (L²)", role: "derived", unit: "mm²" },
+        { symbol: "\\sigma_n", name: "Normal stress", role: "derived", unit: "kPa" },
+        { symbol: "\\tau", name: "Peak shear stress", role: "derived", unit: "kPa" },
+        { symbol: "\\varphi", name: "Angle of shearing resistance", role: "derived", unit: "°" },
+        { symbol: "c", name: "Cohesion intercept", role: "derived", unit: "kPa" },
+      ],
+    },
+    {
+      kind: "math",
+      latex: "\\sigma_n = \\dfrac{N}{A}, \\qquad \\tau = \\dfrac{F}{A}",
+      caption: "Normal and shear stresses from the applied load and the measured shear force F over the box area.",
+    },
+    { kind: "heading", text: "The failure envelope" },
+    {
+      kind: "prose",
+      text: "Plotting the peak points (σₙ, τ) and fitting a straight line by least squares recovers the Mohr–Coulomb envelope directly — no Mohr circles needed, because the test fixes the shear plane. The slope is the friction angle; the intercept is the cohesion.",
+    },
+    {
+      kind: "math",
+      latex: "\\tau = c + \\sigma_n\\,\\tan\\varphi \\qquad\\Longrightarrow\\qquad \\varphi = \\arctan(m), \\quad c = b",
+      caption: "The fitted line τ = m·σₙ + b converts directly to φ and c.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "What the box can't do",
+      text: "The shear plane is imposed, not free to find the weakest orientation, and drainage cannot be controlled precisely. For critical effective-stress work the triaxial test is preferred; the shear box shines for its speed and simplicity.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "worked",
+      example: DIRECT_SHEAR_EXAMPLE,
+      note: "Live output of the geotech.direct_shear module: four specimens at σₙ = 100–400 kPa fall exactly on τ = 15 + 0.5·σₙ, so φ = arctan(0.5) = 26.57° and c = 15.0 kPa with R² = 1.00.",
+    },
+  ],
+});
+
+// Ch. Beam statics — struct.beam_simply_supported — OMNICIV-STR-01
+const BEAM_STATICS = defineGuide({
+  slug: "beam-statics",
+  title: "Beam statics — reactions, SFD & BMD",
+  domain: "structural",
+  icon: "activity",
+  status: "grounded",
+  summary:
+    "Solving a simply-supported beam from equilibrium alone: the support reactions, the shear-force and bending-moment diagrams, and the location and size of the maximum moment.",
+  standards: ["OMNICIV-STR-01"],
+  methodKey: "struct.beam_simply_supported",
+  lessonRef: { courseId: "beam-statics", lessonId: "sfd-bmd" },
+  blocks: [
+    { kind: "heading", text: "Determinacy and equilibrium" },
+    {
+      kind: "prose",
+      text: "A **simply-supported** beam rests on a pin at one end and a roller at the other. A roller gives one reaction, a pin two — three unknowns against the three planar equilibrium equations, so the beam is statically determinate and solvable without any material properties. With only vertical loads the horizontal reaction is zero, leaving two vertical reactions to find.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "L", name: "Span between supports", role: "given", unit: "m" },
+        { symbol: "w", name: "Uniformly distributed load", role: "given", unit: "kN/m" },
+        { symbol: "P_i", name: "Concentrated (point) load", role: "given", unit: "kN" },
+        { symbol: "R_A", name: "Left support reaction", role: "derived", unit: "kN" },
+        { symbol: "R_B", name: "Right support reaction", role: "derived", unit: "kN" },
+        { symbol: "M_{max}", name: "Maximum sagging moment", role: "derived", unit: "kN·m" },
+      ],
+    },
+    {
+      kind: "math",
+      latex: "\\sum F_x = 0, \\qquad \\sum F_y = 0, \\qquad \\sum M = 0",
+      caption: "Planar static equilibrium: three independent equations.",
+    },
+    { kind: "heading", text: "Reactions, then the diagrams" },
+    {
+      kind: "prose",
+      text: "Taking moments about A removes R_A (its lever arm is zero), giving R_B directly; vertical equilibrium then gives R_A. A UDL is replaced by its resultant w·L acting at mid-span for this purpose. With the reactions known, the shear force V(x) and bending moment M(x) are integrated along the beam, and the moment peaks where the shear passes through zero.",
+    },
+    {
+      kind: "math",
+      latex: "R_B = \\dfrac{\\sum P_i\\,a_i + \\tfrac{1}{2}\\,w\\,L^2}{L}, \\qquad M(x) = R_A x - \\tfrac{1}{2} w x^2 - \\sum P_i \\langle x - a_i\\rangle",
+      caption: "Moment equilibrium about A for R_B, and the bending moment at any section x.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Sign convention",
+      text: "Take upward forces and sagging moments as positive, and stay consistent. A sagging moment puts the bottom fibre in tension — the usual convention for the bending-moment diagram.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "worked",
+      example: BEAM_EXAMPLE,
+      note: "Live output of the struct.beam_simply_supported module. By symmetry R_A = R_B = 60 kN, and M_max = wL²/8 + PL/4 = 80 + 80 = 160 kN·m at mid-span. The equilibrium check ΣM_B = 0 closes exactly.",
+    },
+  ],
+});
+
+// Ch. RC beam flexure — struct.rc_beam_flexure — BS EN 1992-1-1
+const RC_BEAM_FLEXURE = defineGuide({
+  slug: "rc-beam-flexure",
+  title: "RC beam flexure (Eurocode 2)",
+  domain: "structural",
+  icon: "cube",
+  status: "grounded",
+  summary:
+    "The ultimate moment of resistance of a singly-reinforced rectangular concrete section, from the EC2 rectangular stress block and horizontal equilibrium of the internal couple.",
+  standards: ["BS EN 1992-1-1"],
+  methodKey: "struct.rc_beam_flexure",
+  blocks: [
+    { kind: "heading", text: "The internal couple" },
+    {
+      kind: "prose",
+      text: "At the ultimate limit state a reinforced-concrete section resists moment as a **couple**: the concrete above the neutral axis carries compression, the steel below carries tension, and the two equal-and-opposite forces act over a lever arm. Eurocode 2 idealises the concrete compression as a rectangular stress block of intensity η·f_cd over a depth λ·x.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "b", name: "Section width", role: "given", unit: "mm" },
+        { symbol: "d", name: "Effective depth to tension steel", role: "given", unit: "mm" },
+        { symbol: "A_s", name: "Area of tension reinforcement", role: "given", unit: "mm²" },
+        { symbol: "f_{ck}", name: "Characteristic concrete strength", role: "given", unit: "MPa" },
+        { symbol: "f_{yk}", name: "Characteristic steel yield strength", role: "given", unit: "MPa" },
+        { symbol: "x", name: "Neutral-axis depth", role: "derived", unit: "mm" },
+        { symbol: "z", name: "Lever arm of the internal couple", role: "derived", unit: "mm" },
+        { symbol: "M_{Rd}", name: "Design moment of resistance", role: "derived", unit: "kN·m" },
+      ],
+    },
+    { kind: "heading", text: "Design strengths and the neutral axis" },
+    {
+      kind: "prose",
+      text: "Characteristic strengths are reduced to design values by the partial factors γ_c and γ_s (with α_cc for long-term concrete effects). Equating the concrete compression to the steel tension fixes the neutral-axis depth; the lever arm follows, and the moment of resistance is the steel force times that arm.",
+    },
+    {
+      kind: "math",
+      latex: "f_{cd} = \\dfrac{\\alpha_{cc}\\,f_{ck}}{\\gamma_c}, \\quad f_{yd} = \\dfrac{f_{yk}}{\\gamma_s}, \\quad x = \\dfrac{A_s\\,f_{yd}}{\\eta\\,f_{cd}\\,b\\,\\lambda}",
+      caption: "Design strengths and the neutral-axis depth from horizontal equilibrium.",
+    },
+    {
+      kind: "math",
+      latex: "z = \\min\\!\\left(d - \\tfrac{\\lambda x}{2},\\; 0.95\\,d\\right), \\qquad M_{Rd} = A_s\\,f_{yd}\\,z",
+      caption: "Lever arm (capped at 0.95d) and the design moment of resistance.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Check ductility",
+      text: "A singly-reinforced section must be under-reinforced so the steel yields before the concrete crushes. EC2 limits x/d (≈ 0.45 for lower-strength concrete); beyond it, compression reinforcement is required.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "worked",
+      example: RC_BEAM_FLEXURE_EXAMPLE,
+      note: "Live output of the struct.rc_beam_flexure module: f_cd = 17.0 MPa and f_yd = 434.8 MPa give x = 156.65 mm (x/d = 0.35 ≤ 0.45, ductile) and z = 387.34 mm, so M_Rd = 247.56 kN·m.",
+    },
+  ],
+});
+
+// Ch. Manning open-channel flow — hyd.manning — Chow
+const MANNING = defineGuide({
+  slug: "manning-open-channel-flow",
+  title: "Uniform flow by the Manning equation",
+  domain: "hydraulics",
+  icon: "activity",
+  status: "grounded",
+  summary:
+    "Steady uniform flow in an open channel: the section geometry gives the area and hydraulic radius, the Manning equation gives the velocity and discharge, and the Froude number classifies the flow regime.",
+  standards: ["Chow — Open-Channel Hydraulics"],
+  methodKey: "hyd.manning",
+  blocks: [
+    { kind: "heading", text: "Uniform flow" },
+    {
+      kind: "prose",
+      text: "In **uniform (normal) flow** the water surface runs parallel to the channel bed: gravity driving the flow is exactly balanced by boundary friction, so the depth is constant. Manning's empirical resistance law relates the mean velocity to the channel's hydraulic radius, its slope, and a roughness coefficient n that captures the boundary material.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "b", name: "Channel bottom width", role: "given", unit: "m" },
+        { symbol: "y", name: "Flow (normal) depth", role: "given", unit: "m" },
+        { symbol: "z", name: "Side slope (H per unit V)", role: "given", unit: "" },
+        { symbol: "n", name: "Manning roughness coefficient", role: "given", unit: "" },
+        { symbol: "S", name: "Channel bed slope", role: "given", unit: "m/m" },
+        { symbol: "A", name: "Flow cross-sectional area", role: "derived", unit: "m²" },
+        { symbol: "R", name: "Hydraulic radius (A/P)", role: "derived", unit: "m" },
+        { symbol: "Q", name: "Discharge", role: "derived", unit: "m³/s" },
+        { symbol: "Fr", name: "Froude number", role: "derived", unit: "" },
+      ],
+    },
+    { kind: "heading", text: "Geometry, velocity, discharge" },
+    {
+      kind: "prose",
+      text: "For a trapezoidal channel the area and wetted perimeter come from the geometry; their ratio is the hydraulic radius. Manning's equation then gives the velocity, and discharge is velocity times area.",
+    },
+    {
+      kind: "math",
+      latex: "A = (b + z\\,y)\\,y, \\quad P = b + 2y\\sqrt{1 + z^2}, \\quad R = \\dfrac{A}{P}",
+      caption: "Trapezoidal section geometry and the hydraulic radius.",
+    },
+    {
+      kind: "math",
+      latex: "V = \\dfrac{1}{n}\\,R^{2/3}\\,S^{1/2}, \\qquad Q = V\\,A",
+      caption: "The Manning equation (SI form) and the discharge.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "Subcritical or supercritical?",
+      text: "The Froude number Fr = V/√(gA/T) compares flow speed to the speed of a surface wave. Fr < 1 is tranquil, subcritical flow (downstream controls); Fr > 1 is rapid, supercritical flow (upstream controls). Fr = 1 is critical.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "worked",
+      example: MANNING_EXAMPLE,
+      note: "Live output of the hyd.manning module: a 6 m trapezoidal channel at 2 m depth gives A = 20.0 m², R = 1.338 m, V = 1.536 m/s and Q = 30.72 m³/s, with Fr = 0.41 — subcritical.",
+    },
+  ],
+});
+
+// Ch. Concrete compressive strength — mat.concrete_strength — BS EN 12390-3
+const CONCRETE_STRENGTH = defineGuide({
+  slug: "concrete-compressive-strength",
+  title: "Concrete compressive strength & conformity",
+  domain: "materials",
+  icon: "beaker",
+  status: "grounded",
+  summary:
+    "Reducing crushed-cube loads to compressive strengths, estimating the characteristic strength from the sample statistics, and applying the BS EN 206 conformity criteria for a specified class.",
+  standards: ["BS EN 12390-3", "BS EN 206"],
+  methodKey: "mat.concrete_strength",
+  blocks: [
+    { kind: "heading", text: "From failure load to strength" },
+    {
+      kind: "prose",
+      text: "A hardened concrete specimen — usually a 150 mm cube — is crushed in a compression machine, and the failure load divided by the loaded area gives its compressive strength. A set of specimens from one batch is summarised by its mean and scatter, because concrete strength is inherently variable and design works to a **characteristic** value, not the mean.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "P", name: "Failure load (per specimen)", role: "given", unit: "kN" },
+        { symbol: "d", name: "Nominal specimen dimension", role: "given", unit: "mm" },
+        { symbol: "k", name: "Lower-fractile factor (5%)", role: "given", unit: "" },
+        { symbol: "f_{c,i}", name: "Compressive strength (per specimen)", role: "derived", unit: "MPa" },
+        { symbol: "f_{cm}", name: "Mean compressive strength", role: "derived", unit: "MPa" },
+        { symbol: "s", name: "Sample standard deviation", role: "derived", unit: "MPa" },
+        { symbol: "f_{ck}", name: "Characteristic strength", role: "derived", unit: "MPa" },
+      ],
+    },
+    {
+      kind: "math",
+      latex: "f_{c,i} = \\dfrac{P_i}{A}, \\quad f_{cm} = \\dfrac{1}{n}\\sum f_{c,i}, \\quad s = \\sqrt{\\dfrac{\\sum (f_{c,i} - f_{cm})^2}{n-1}}",
+      caption: "Specimen strengths and the sample statistics.",
+    },
+    {
+      kind: "math",
+      latex: "f_{ck} = f_{cm} - k\\,s",
+      caption: "The characteristic strength: the 5% lower fractile (k = 1.64 for a normal distribution).",
+    },
+    { kind: "heading", text: "Conformity to BS EN 206" },
+    {
+      kind: "prose",
+      text: "For a specified class, BS EN 206 applies two acceptance criteria — one on the group mean and one on the weakest individual result — so that neither a run of average-but-low results nor a single very weak specimen passes unnoticed.",
+    },
+    {
+      kind: "math",
+      latex: "f_{cm} \\ge f_{ck} + \\Delta \\qquad\\text{and}\\qquad f_{ci,\\min} \\ge f_{ck} - 4",
+      caption: "Mean and individual criteria (Δ = 4 MPa for initial production, n < 15).",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Cubes are not cylinders",
+      text: "Cube and cylinder strengths differ for the same concrete, and the two must never be mixed. The specified class must refer to the specimen type actually tested — the engine performs no cube↔cylinder conversion.",
+    },
+    { kind: "heading", text: "Worked example" },
+    {
+      kind: "worked",
+      example: CONCRETE_STRENGTH_EXAMPLE,
+      note: "Live output of the mat.concrete_strength module: three cubes at 30/33/36 MPa give f_cm = 33.0, s = 3.0 and f_ck = 28.08 MPa. Against a specified C25, both EN 206 criteria pass, so the concrete conforms.",
+    },
+  ],
+});
+
+/* ──────────────────────────────────────────────────────────────────────────
+   The catalogue. Order sets prev/next reading flow: foundations first, then
+   geotechnical applications, structural, hydraulics, materials.
+   ────────────────────────────────────────────────────────────────────────── */
+export const GUIDES: Guide[] = [
+  EFFECTIVE_STRESS,
+  MOHR_COULOMB_STRENGTH,
+  TRIAXIAL,
+  ATTERBERG,
+  COMPACTION,
+  PARTICLE_SIZE,
+  DIRECT_SHEAR,
+  BEAM_STATICS,
+  RC_BEAM_FLEXURE,
+  MANNING,
+  CONCRETE_STRENGTH,
+];
+
+export function getGuide(slug: string): Guide | undefined {
+  return GUIDES.find((g) => g.slug === slug);
+}
+
+/** Guides grouped by department, in the canonical DOMAINS display order. */
+export function guidesByDomain(): { domain: string; name: string; icon: IconName; guides: Guide[] }[] {
+  const order = DOMAINS.map((d) => d.key);
+  const groups = new Map<string, Guide[]>();
+  for (const g of GUIDES) {
+    const list = groups.get(g.domain);
+    if (list) list.push(g);
+    else groups.set(g.domain, [g]);
+  }
+  return [...groups.keys()]
+    .sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    })
+    .map((key) => {
+      const d = DOMAINS.find((x) => x.key === key);
+      return {
+        domain: key,
+        name: d?.name ?? key,
+        icon: (d?.icon ?? "book") as IconName,
+        guides: groups.get(key)!,
+      };
+    });
+}
+
+/** Guides that cite a given standard code — for the standard detail cross-link.
+ *  Matches on slug so "BS 1377-8" and "bs-1377-8" resolve identically. */
+export function guidesCitingStandard(code: string): Guide[] {
+  const target = slugify(code);
+  return GUIDES.filter((g) => g.standards.some((c) => slugify(c) === target));
+}
+
+/**
+ * The heading blocks of a guide, each with a stable, unique anchor id — the
+ * single source of truth for both the article's `<section id>` anchors and the
+ * sticky table of contents, so a click always lands on the right section.
+ * Duplicate headings get a numeric suffix so ids stay unique.
+ */
+export function guideHeadings(blocks: GuideBlock[]): { id: string; text: string }[] {
+  const seen = new Map<string, number>();
+  const out: { id: string; text: string }[] = [];
+  for (const b of blocks) {
+    if (b.kind !== "heading") continue;
+    const base = slugify(b.text) || "section";
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    out.push({ id: n === 1 ? base : `${base}-${n}`, text: b.text });
+  }
+  return out;
+}

@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/Chip";
 import { Math } from "@/components/compute/Math";
 import { fetchStandardDetail, type DetailMethod, type DetailRelated } from "@/lib/db/knowledge";
 import { referenceSourceLinks, type SourceLink } from "@/lib/data/references";
+import { guidesCitingStandard, type Guide } from "@/lib/data/guides";
 
 // Live read of one reference document, assembled entirely from real rows.
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
   if (!detail) notFound();
 
   const { entry, methods, liveMethodCount, lessons, formulas, related } = detail;
+  const guides = guidesCitingStandard(entry.code);
   const source = referenceSourceLinks({
     code: entry.code,
     title: entry.title,
@@ -24,7 +26,8 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
     sourceUrl: entry.sourceUrl,
   });
   const meta = [entry.publisher, entry.year ? String(entry.year) : null, entry.region].filter(Boolean).join(" · ");
-  const nothingWired = methods.length === 0 && lessons.length === 0 && formulas.length === 0;
+  const nothingWired =
+    methods.length === 0 && lessons.length === 0 && formulas.length === 0 && guides.length === 0;
 
   return (
     <>
@@ -64,6 +67,21 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
           </p>
         ) : null}
       </section>
+
+      {/* ── Read it on OmniCiv (original guide) ─────────────────────────── */}
+      {guides.length > 0 ? (
+        <Section
+          icon="book"
+          title={guides.length > 1 ? "Read these on OmniCiv" : "Read this on OmniCiv"}
+          hint="Original guide chapters — grounded, worked, hosted on-site"
+        >
+          <div className="grid gap-3 md:grid-cols-2">
+            {guides.map((g) => (
+              <GuideLinkCard key={g.slug} guide={g} />
+            ))}
+          </div>
+        </Section>
+      ) : null}
 
       {nothingWired ? (
         <div className="card fade-in mb-5 flex items-start gap-3 p-4 text-sm text-muted">
@@ -291,6 +309,31 @@ function RelatedCard({ related: r }: { related: DetailRelated }) {
       </div>
       <p className="mono text-sm font-semibold leading-snug">{r.code}</p>
       <p className="line-clamp-2 text-xs leading-snug text-muted">{r.title}</p>
+    </Link>
+  );
+}
+
+function GuideLinkCard({ guide: g }: { guide: Guide }) {
+  return (
+    <Link
+      href={`/knowledge/guides/${g.slug}` as Route}
+      className="card card-hover group flex flex-col gap-1.5 border-primary/30 p-4"
+    >
+      <div className="flex items-center gap-2">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-primary">
+          <Icon name={g.icon ?? "book"} size={17} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold leading-snug">{g.title}</p>
+          <p className="text-xs text-faint">~{g.minutes} min read on OmniCiv</p>
+        </div>
+        <Icon
+          name="arrow-right"
+          size={16}
+          className="shrink-0 text-faint transition-transform group-hover:translate-x-0.5"
+        />
+      </div>
+      <p className="line-clamp-2 text-sm leading-snug text-muted">{g.summary}</p>
     </Link>
   );
 }
