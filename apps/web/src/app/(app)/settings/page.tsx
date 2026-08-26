@@ -103,7 +103,7 @@ export default async function SettingsPage() {
               <span className="text-muted">OmniCiv</span>
               <span className="mono text-faint">v0.1.0</span>
             </div>
-            <span className="text-xs text-faint">AI orchestrates · Python computes · you verify</span>
+            <span className="text-xs text-faint">Python computes · cited to standards · you verify</span>
           </div>
         </section>
       </div>

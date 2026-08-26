@@ -2124,7 +2124,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
             <p className="flex items-start gap-2 rounded-lg bg-surface-2 p-3 text-xs text-muted">
               <Icon name="shield" size={16} className="mt-px shrink-0 text-accent" />
               On run, a deterministic Python module computes the result and returns a step-by-step
-              Worked Calculation. The assistant orchestrates this flow but performs none of the math.
+              Worked Calculation you can re-check by hand — no black-box math.
             </p>
           </div>
         )}

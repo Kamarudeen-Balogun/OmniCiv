@@ -27,9 +27,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             Verifiable engineering intelligence
           </p>
           <h1 className="text-3xl font-semibold leading-tight tracking-tight">
-            AI orchestrates.
-            <br />
             Python computes.
+            <br />
+            Cited to standards.
             <br />
             <span className="text-primary">You verify.</span>
           </h1>

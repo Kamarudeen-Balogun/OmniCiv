@@ -6,24 +6,27 @@ import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 
-const PILLARS: { icon: IconName; title: string; body: string; accent: string }[] = [
+const PILLARS: { icon: IconName; title: string; body: string; accent: string; status: "live" | "soon" }[] = [
   {
     icon: "layers",
     title: "AI orchestrates",
-    body: "The assistant plans the workflow, picks the right module and standard, and narrates the result — but never does the arithmetic.",
+    body: "Coming next: an assistant that plans the workflow, picks the right module and standard, and narrates the result — but never does the arithmetic.",
     accent: "text-primary",
+    status: "soon",
   },
   {
     icon: "cpu",
     title: "Python computes",
     body: "Deterministic, unit-safe, sandboxed engines do every calculation. Same inputs, same outputs, every time — hashed for reproducibility.",
     accent: "text-accent",
+    status: "live",
   },
   {
     icon: "shield",
     title: "You verify",
     body: "Every number ships with the clause it cites and a step-by-step Worked Calculation you can re-check by hand. Nothing is a black box.",
     accent: "text-info",
+    status: "live",
   },
 ];
 
@@ -62,16 +65,16 @@ export default function HomePage() {
           <div className="fade-in">
             <span className="chip chip-info">
               <Icon name="shield" size={13} />
-              Verifiable AI for civil engineering
+              Verifiable civil engineering
             </span>
             <h1 className="mt-4 text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
               Every number{" "}
               <span className="text-primary">shows its work.</span>
             </h1>
             <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">
-              OmniCiv is the engineering platform where AI orchestrates and narrates, deterministic
-              Python does the math, and every result is cited to a standard and cross-checkable to
-              the last digit.
+              OmniCiv is the engineering platform where deterministic Python does the math and every
+              result is cited to a standard and cross-checkable to the last digit — with an AI
+              orchestration layer coming to plan and narrate the work, never to compute it.
             </p>
             <div className="mt-7 flex flex-wrap items-center gap-3">
               <Link href="/dashboard" className="btn btn-primary h-11 px-5">
@@ -113,9 +116,14 @@ export default function HomePage() {
         <div className="grid gap-4 md:grid-cols-3">
           {PILLARS.map((p, i) => (
             <div key={p.title} className={`card card-hover p-5 fade-in fade-in-${i + 1}`}>
-              <span className={`grid h-10 w-10 place-items-center rounded-lg bg-surface-2 ${p.accent}`}>
-                <Icon name={p.icon} size={20} />
-              </span>
+              <div className="flex items-center justify-between">
+                <span className={`grid h-10 w-10 place-items-center rounded-lg bg-surface-2 ${p.accent}`}>
+                  <Icon name={p.icon} size={20} />
+                </span>
+                <Chip variant={p.status === "live" ? "verified" : "neutral"}>
+                  {p.status === "live" ? "Live" : "Soon"}
+                </Chip>
+              </div>
               <h3 className="mt-3 font-semibold">{p.title}</h3>
               <p className="mt-1.5 text-sm text-muted">{p.body}</p>
             </div>
@@ -183,7 +191,7 @@ export default function HomePage() {
             <span className="text-faint">· verifiable engineering</span>
           </div>
           <p className="text-xs text-faint">
-            AI orchestrates · Python computes · you verify.
+            Python computes · cited to standards · you verify.
           </p>
         </div>
       </footer>
