@@ -226,7 +226,14 @@ export async function fetchStandardDetail(slug: string): Promise<StandardDetail 
   }
   const lessons: DetailLesson[] = lessonRows.map((l) => {
     const course = l.path_id ? pathMap.get(l.path_id) : undefined;
-    const href = course?.slug && l.slug ? `/learn/${course.slug}/lessons/${l.slug}` : undefined;
+    // Lesson slugs are stored namespaced ("course:lesson") but the reader route
+    // keys off the bare per-course id, so strip the "<course>:" prefix here —
+    // otherwise the deep link 404s.
+    const publicId =
+      course?.slug && l.slug?.startsWith(`${course.slug}:`)
+        ? l.slug.slice(course.slug.length + 1)
+        : l.slug;
+    const href = course?.slug && publicId ? `/learn/${course.slug}/lessons/${publicId}` : undefined;
     return {
       id: l.id,
       title: l.title,

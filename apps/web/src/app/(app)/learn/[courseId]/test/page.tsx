@@ -13,7 +13,8 @@ export default async function CourseTestPage({ params }: { params: { courseId: s
     fetchCourse(params.courseId),
     fetchCourseProgress(params.courseId),
   ]);
-  if (!course || course.status !== "available" || course.quiz.length === 0) notFound();
+  if (!course || course.status !== "available" || course.quiz.length === 0 || course.lessons.length === 0)
+    notFound();
 
   return (
     <div className="mx-auto max-w-3xl">

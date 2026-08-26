@@ -29,6 +29,7 @@ export default async function ReportDetailPage({
   if (!report) notFound();
 
   const renderable = report.sections.filter((s) => s.example);
+  const orphans = report.sections.filter((s) => !s.example);
   const exportSections = renderable.map((s) => ({ label: s.label, example: s.example! }));
 
   return (
@@ -98,7 +99,7 @@ export default async function ReportDetailPage({
       </header>
 
       {/* Sections */}
-      {renderable.length === 0 ? (
+      {renderable.length === 0 && orphans.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
           <span className="grid h-12 w-12 place-items-center rounded-xl bg-info-soft text-info">
             <Icon name="reports" size={22} />
@@ -110,7 +111,9 @@ export default async function ReportDetailPage({
             </p>
           </div>
         </div>
-      ) : (
+      ) : null}
+
+      {renderable.length > 0 ? (
         <div className="space-y-6">
           {renderable.map((s, i) => (
             <section key={s.sectionId} className="space-y-2">
@@ -132,7 +135,49 @@ export default async function ReportDetailPage({
             </section>
           ))}
         </div>
-      )}
+      ) : null}
+
+      {/* Orphaned sections — the source analysis was deleted or cleared, so
+          there's no verified result to render or export. Surfaced (never hidden)
+          so they can be removed; nothing here recomputes or is fabricated. */}
+      {orphans.length > 0 ? (
+        <div className="card border-warning/30 bg-warning-soft/40 p-5">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-muted">
+              <Icon name="file-text" size={18} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">
+                {orphans.length} {orphans.length === 1 ? "section has" : "sections have"} no source analysis
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                The analysis behind {orphans.length === 1 ? "this section" : "these sections"} was deleted or
+                cleared, so there&apos;s no verified result to show or export. Remove{" "}
+                {orphans.length === 1 ? "it" : "them"} to tidy the report — no other analysis is affected.
+              </p>
+              <ul className="mt-3 space-y-2">
+                {orphans.map((s) => (
+                  <li
+                    key={s.sectionId}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2"
+                  >
+                    <span className="min-w-0 text-sm">
+                      <span className="font-medium">{s.label}</span>
+                      <span className="text-faint"> · {s.testType}</span>
+                    </span>
+                    <RemoveSectionButton
+                      projectSlug={report.projectSlug}
+                      reportSlug={report.reportSlug}
+                      sectionId={s.sectionId}
+                      label={s.label}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

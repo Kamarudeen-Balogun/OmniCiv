@@ -106,6 +106,9 @@ function revalidateLearn(courseSlug: string): void {
   revalidatePath("/dashboard");
   revalidatePath(`/learn/${courseSlug}`);
   revalidatePath(`/learn/${courseSlug}/test`);
+  // Every lesson reader under any course — clears the client router cache so a
+  // freshly-completed lesson doesn't show its old state on back/forward.
+  revalidatePath("/learn/[courseId]/lessons/[lessonId]", "page");
 }
 
 /**
