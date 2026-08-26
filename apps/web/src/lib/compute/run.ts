@@ -784,10 +784,31 @@ function resolveModuleKey(module?: string): string {
   return ALIASES[module ?? ""] ?? module ?? "geotech.triaxial";
 }
 
+/**
+ * Why a live engine result is unavailable — populated ONLY on the
+ * `verified-example` fallback path. The UI uses this to show an honest
+ * "didn't run" state (with a Rerun action) instead of silently presenting the
+ * bundled example as if it were a calculation of the user's inputs.
+ */
+export type ComputeUnavailable = {
+  reason: "not-configured" | "insufficient-inputs" | "unreachable" | "engine-error";
+  /** One-line, user-facing explanation of why no live result is available. */
+  message: string;
+  /** HTTP status when the engine responded but rejected the request. */
+  status?: number;
+  /** Trimmed engine error body / exception text, for a details disclosure. */
+  detail?: string;
+};
+
 /** Everything a caller needs to render AND to persist a computed analysis. */
 export type ComputeOutcome = {
   /** "engine" = live Python result; "verified-example" = bundled golden fallback. */
   source: "engine" | "verified-example";
+  /**
+   * Set only when `source === "verified-example"`: WHY the engine couldn't
+   * produce a result for these inputs. Null/absent on the engine path.
+   */
+  unavailable?: ComputeUnavailable | null;
   example: WorkedExample;
   /** Canonical engine module key (e.g. "geotech.triaxial"). */
   moduleKey: string;
@@ -830,7 +851,25 @@ export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
     .digest("hex");
 
   const computeUrl = process.env.COMPUTE_URL ?? process.env.NEXT_PUBLIC_COMPUTE_URL;
-  if (computeUrl && engineInputs) {
+
+  // Determine the fallback reason as we go: we only reach a fallback return if
+  // the engine wasn't configured, the inputs were incomplete, or the request
+  // failed. Each branch records WHY so the UI can be honest about it rather than
+  // presenting the bundled example as the user's computed result.
+  let unavailable: ComputeUnavailable;
+  if (!engineInputs) {
+    unavailable = {
+      reason: "insufficient-inputs",
+      message:
+        "These inputs don't yet define a complete run for this method, so nothing was computed. Check the values and try again.",
+    };
+  } else if (!computeUrl) {
+    unavailable = {
+      reason: "not-configured",
+      message:
+        "No compute engine is configured in this environment, so your inputs weren't calculated.",
+    };
+  } else {
     try {
       const res = await fetch(`${computeUrl}/compute/${spec.engineKey}`, {
         method: "POST",
@@ -842,6 +881,7 @@ export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
         const data = (await res.json()) as EngineResponse;
         return {
           source: "engine",
+          unavailable: null,
           example: mapEngine(data, spec.fallback.title, spec.fallback.summary, inputsSummary),
           moduleKey: spec.engineKey,
           domain: spec.domain,
@@ -851,14 +891,32 @@ export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
           engineVersion: data.provenance?.engine_version ?? null,
         };
       }
-    } catch {
-      /* engine unreachable — fall through to the bundled verified example */
+      // The engine answered but rejected the request (bad inputs, module error…).
+      const body = await res.text().catch(() => "");
+      unavailable = {
+        reason: "engine-error",
+        message: `The compute engine couldn't process these inputs (error ${res.status}). Review the values and rerun.`,
+        status: res.status,
+        detail: body.trim().slice(0, 600) || undefined,
+      };
+    } catch (err) {
+      // Couldn't reach the engine at all (offline, still starting, timed out).
+      unavailable = {
+        reason: "unreachable",
+        message:
+          "The compute engine couldn't be reached — it may be offline or still starting. Rerun once it's available.",
+        detail: err instanceof Error ? err.message : undefined,
+      };
     }
   }
 
-  // Fallback: the bundled, hand-verified golden example (engine not booted yet).
+  // Fallback: we could NOT compute the user's inputs. We still return the
+  // bundled, hand-verified golden example so callers can offer it as an explicit
+  // "view a worked example" — but `unavailable` is set so it is NEVER shown as
+  // the user's own result.
   return {
     source: "verified-example",
+    unavailable,
     example: spec.fallback,
     moduleKey: spec.engineKey,
     domain: spec.domain,

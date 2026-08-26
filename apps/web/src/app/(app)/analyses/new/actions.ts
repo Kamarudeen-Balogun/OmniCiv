@@ -24,6 +24,17 @@ export async function saveAnalysisAction(input: {
   if (!input?.projectSlug) return { ok: false, error: "Pick a project to save into." };
 
   const outcome = await runCompute(input.body);
+  // Never persist a bundled example as if it were a real computation. If the
+  // engine couldn't compute these inputs, refuse the save with the honest reason
+  // (the wizard shows the same failed state and offers a rerun).
+  if (outcome.source !== "engine") {
+    return {
+      ok: false,
+      error:
+        outcome.unavailable?.message ??
+        "The compute engine isn't available, so this analysis can't be saved with real results.",
+    };
+  }
   const res = await persistAnalysis({ projectSlug: input.projectSlug, outcome });
 
   if (res.ok) {
@@ -45,10 +56,21 @@ export async function saveAnalysisToNewProjectAction(input: {
   name: string;
   body: ComputeBody;
 }): Promise<SaveResult> {
+  // Compute BEFORE creating the project so a failed run never leaves an orphan
+  // empty project behind — and never persists a bundled example as a real result.
+  const outcome = await runCompute(input.body);
+  if (outcome.source !== "engine") {
+    return {
+      ok: false,
+      error:
+        outcome.unavailable?.message ??
+        "The compute engine isn't available, so this analysis can't be saved with real results.",
+    };
+  }
+
   const created = await createProject({ name: input.name });
   if (!created.ok) return { ok: false, error: created.error };
 
-  const outcome = await runCompute(input.body);
   const res = await persistAnalysis({ projectSlug: created.slug, outcome });
 
   if (res.ok) {

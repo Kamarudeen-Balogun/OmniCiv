@@ -17,7 +17,7 @@ import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import type { WorkedExample } from "@/lib/compute/types";
-import type { ComputeBody } from "@/lib/compute/run";
+import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
 import { ImportTrials } from "@/components/analyses/ImportTrials";
 import { AddToReportMenu } from "@/components/reports/AddToReportMenu";
@@ -391,6 +391,12 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WorkedExample | null>(null);
   const [source, setSource] = useState<string>("");
+  // Why the engine couldn't compute the entered inputs (null on success). Drives
+  // the honest "didn't run" panel instead of silently showing a bundled example.
+  const [unavailable, setUnavailable] = useState<ComputeUnavailable | null>(null);
+  // Whether the reader has explicitly opened the bundled worked example from the
+  // failure panel. Never auto-shown — the example is opt-in and clearly labelled.
+  const [showExample, setShowExample] = useState(false);
   // The exact inputs that produced `result` — re-sent verbatim to the server on
   // save, so the persisted analysis is recomputed from the same body.
   const [ranBody, setRanBody] = useState<ComputeBody | null>(null);
@@ -408,6 +414,8 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     setRan(false);
     setResult(null);
     setSource("");
+    setUnavailable(null);
+    setShowExample(false);
     setRanBody(null);
     setSaveState({ kind: "idle" });
   }
@@ -566,7 +574,9 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
 
   async function run() {
     setLoading(true);
+    setRan(false); // reuse the "Computing…" screen on a rerun, like the first run
     setSaveState({ kind: "idle" });
+    setShowExample(false);
     const payload = buildBody();
     try {
       const res = await fetch("/api/compute", {
@@ -574,12 +584,34 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       });
+      if (!res.ok) throw new Error(`compute route ${res.status}`);
       const data = await res.json();
-      setResult(data.example ?? cfg.example);
-      setSource(data.source ?? "");
+      if (data.source === "engine" && data.example) {
+        // A real, live computation of the entered inputs.
+        setResult(data.example);
+        setSource("engine");
+        setUnavailable(null);
+      } else {
+        // The engine could NOT compute these inputs. Do not present anything as
+        // the user's result — surface the honest reason and let them rerun or
+        // explicitly open a worked example.
+        setResult(null);
+        setSource(data.source ?? "verified-example");
+        setUnavailable(
+          (data.unavailable as ComputeUnavailable | null) ?? {
+            reason: "unreachable",
+            message: "The compute engine couldn't be reached, so your inputs weren't calculated.",
+          },
+        );
+      }
     } catch {
-      setResult(cfg.example);
+      // Couldn't even reach our own API route.
+      setResult(null);
       setSource("verified-example");
+      setUnavailable({
+        reason: "unreachable",
+        message: "Couldn't reach OmniCiv to run this analysis. Check your connection and rerun.",
+      });
     } finally {
       setRanBody(payload);
       setLoading(false);
@@ -2157,21 +2189,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                   {loading ? "Running…" : "Run analysis"}
                 </button>
               </div>
-            ) : (
+            ) : source === "engine" && result ? (
               <div className="space-y-4 fade-in">
-                {source === "engine" ? (
-                  <Chip variant="verified" icon="cpu">Computed live by the Python engine</Chip>
-                ) : (
-                  <div className="flex items-start gap-2 rounded-lg border border-info bg-info-soft/60 p-3 text-xs text-muted">
-                    <Icon name="shield" size={15} className="mt-px shrink-0 text-info" />
-                    <span>
-                      Showing the bundled <strong className="text-text">hand-verified</strong> result — the live
-                      compute engine isn&apos;t reachable in this environment. The numbers below are identical to the
-                      engine&apos;s golden output and remain fully cross-checkable.
-                    </span>
-                  </div>
-                )}
-                <VerifiablePanel example={result ?? cfg.example} />
+                <Chip variant="verified" icon="cpu">Computed live by the Python engine</Chip>
+                <VerifiablePanel example={result} />
 
                 {/* Save to project — persists the analysis + all its provenance */}
                 <SaveToProject
@@ -2197,6 +2218,81 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                     Edit inputs
                   </button>
                 </div>
+              </div>
+            ) : (
+              /* Honest failure — the engine did NOT compute the entered inputs.
+                 We never present a bundled example as the user's result. */
+              <div className="space-y-4 fade-in">
+                <div className="rounded-lg border border-danger bg-danger-soft/50 p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-danger-soft text-danger">
+                      <Icon name="x" size={20} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="text-base font-semibold text-text">Analysis didn&apos;t run</h2>
+                      <p className="mt-1 text-sm text-muted">
+                        {unavailable?.message ??
+                          "The compute engine didn't return a result for these inputs."}
+                      </p>
+                      {unavailable?.detail ? (
+                        <details className="mt-2">
+                          <summary className="cursor-pointer text-xs font-medium text-faint hover:text-muted">
+                            Technical detail
+                          </summary>
+                          <pre className="mono mt-1 max-h-40 overflow-auto rounded-md bg-surface-2 p-2 text-[0.7rem] leading-relaxed text-muted">
+                            {unavailable.detail}
+                          </pre>
+                        </details>
+                      ) : null}
+                      <p className="mt-2 text-xs text-faint">
+                        Your inputs weren&apos;t changed. OmniCiv won&apos;t show made-up numbers — rerun once
+                        the engine is available, or open a worked example to see what this method produces
+                        for standard reference inputs.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button type="button" onClick={run} disabled={loading} className="btn btn-primary h-10">
+                      <Icon name="refresh" size={16} className={loading ? "animate-spin" : ""} />
+                      {loading ? "Rerunning…" : "Rerun analysis"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowExample((v) => !v)}
+                      className="btn btn-soft h-10"
+                    >
+                      <Icon name="book" size={16} />
+                      {showExample ? "Hide worked example" : "View a worked example"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRan(false);
+                        setSaveState({ kind: "idle" });
+                        setStep(3);
+                      }}
+                      className="btn btn-ghost h-10"
+                    >
+                      Edit inputs
+                    </button>
+                  </div>
+                </div>
+
+                {/* Opt-in, clearly-labelled worked example — NOT the user's result */}
+                {showExample ? (
+                  <div className="space-y-2 fade-in">
+                    <div className="flex items-start gap-2 rounded-lg border border-info bg-info-soft/60 p-3 text-xs text-muted">
+                      <Icon name="book" size={15} className="mt-px shrink-0 text-info" />
+                      <span>
+                        This is a bundled, <strong className="text-text">hand-verified worked example</strong> for{" "}
+                        {cfg.name} using standard reference inputs — <strong className="text-text">not</strong> a
+                        calculation of the values you entered. It shows the exact steps, figure and citations this
+                        method produces when the engine runs.
+                      </span>
+                    </div>
+                    <VerifiablePanel example={cfg.example} />
+                  </div>
+                ) : null}
               </div>
             )}
           </div>
