@@ -36,3 +36,11 @@ export function toUserView(
     "Engineer";
   return { name, email, initials: initialsFrom(name, email) };
 }
+
+/** The demo identity view, using a DB-backed display name when one is present
+ *  (so editing the profile is reflected in the shell) and falling back to the
+ *  DEMO_USER defaults otherwise. */
+export function demoUserView(fullName?: string | null): UserView {
+  const name = fullName?.trim() || DEMO_USER.name;
+  return { name, email: DEMO_USER.email, initials: initialsFrom(name, DEMO_USER.email) };
+}

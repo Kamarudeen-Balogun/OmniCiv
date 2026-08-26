@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
+import { ProfileCard } from "@/components/settings/ProfileCard";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { fetchWorkspaceInfo } from "@/lib/db/workspace";
 import { fetchCatalog } from "@/lib/db/methods";
@@ -32,24 +33,8 @@ export default async function SettingsPage() {
       <PageHeader eyebrow="Workspace" title="Settings" subtitle="Manage your profile, workspace, and the compute engine." />
 
       <div className="space-y-4">
-        {/* Profile */}
-        <section className="card">
-          <header className="border-b border-border px-4 py-3">
-            <h2 className="text-sm font-semibold">Profile</h2>
-          </header>
-          <div className="flex items-center gap-4 p-4">
-            <span className="grid h-14 w-14 place-items-center rounded-full bg-primary text-lg font-bold text-primary-fg">
-              {user?.initials ?? "OC"}
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{user?.name ?? "Guest"}</p>
-              <p className="truncate text-sm text-muted">{user?.email ?? "Not signed in"}</p>
-            </div>
-            <button type="button" className="btn btn-ghost h-9">
-              Edit
-            </button>
-          </div>
-        </section>
+        {/* Profile — DB-backed identity with inline name editing */}
+        <ProfileCard user={user} />
 
         {/* Appearance */}
         <section className="card">

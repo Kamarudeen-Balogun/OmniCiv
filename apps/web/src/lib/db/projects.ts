@@ -2,7 +2,7 @@ import "server-only";
 import { getDbContext } from "@/lib/db/context";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Tables, TablesInsert } from "@/lib/db/database.types";
+import type { Database, Json, Tables, TablesInsert } from "@/lib/db/database.types";
 import { MODULE_NAMES, resultSummary } from "@/lib/compute/result-meta";
 import type {
   Analysis,
@@ -395,5 +395,104 @@ export async function createProject(input: CreateProjectInput): Promise<CreatePr
   };
   const { error } = await db.from("projects").insert(row);
   if (error) return { ok: false, error: `Could not create project: ${error.message}` };
+  return { ok: true, slug, name };
+}
+
+export type CreateDatasetInput = {
+  projectSlug: string;
+  name: string;
+  kind?: string; // schema_key, free text (e.g. "triaxial-cu", "atterberg")
+  standard?: string; // source standard label (e.g. "BS 1377-2")
+  data?: string; // optional pasted CSV/TSV — used to count rows and detect columns
+};
+export type CreateDatasetResult =
+  | { ok: true; slug: string; name: string }
+  | { ok: false; error: string };
+
+/**
+ * Parse pasted delimited text into an honest row count + detected columns.
+ * We do NOT persist the cell data yet — binary file storage lands with R2. We
+ * record only what we can verify from the paste: the header columns and how
+ * many data rows follow. The first non-empty line is treated as the header.
+ */
+function summarizePastedData(text: string): { rowCount: number; columns: string[] } | null {
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (lines.length === 0) return null;
+  const first = lines[0];
+  const delim = first.includes("\t") ? "\t" : first.includes(",") ? "," : first.includes(";") ? ";" : ",";
+  const columns = first
+    .split(delim)
+    .map((c) => c.trim())
+    .filter(Boolean);
+  const rowCount = Math.max(0, lines.length - 1); // first line is the header
+  return { rowCount, columns };
+}
+
+/**
+ * Register a dataset in a project. This is the write half behind the "Upload"
+ * action on the project Data tab. Until R2 file storage is wired, we honestly
+ * record the dataset's identity and — when the user pastes their CSV — a
+ * verified row count and column list, marking it `pending` (not yet validated
+ * against a standard schema). The slug is unique within the project and
+ * sort_order is max+1 so it sorts newest-first exactly like `fetchDatasets`.
+ */
+export async function createDataset(input: CreateDatasetInput): Promise<CreateDatasetResult> {
+  const name = input.name?.trim();
+  if (!name) return { ok: false, error: "Give the dataset a name." };
+
+  const { db, workspaceId, userId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, input.projectSlug);
+  if (!projectId) return { ok: false, error: "Project not found in this workspace." };
+
+  // Unique slug within the project (append -2, -3, … on collision).
+  const base = slugify(name) || "dataset";
+  const { data: existing, error: exErr } = await db
+    .from("datasets")
+    .select("slug")
+    .eq("project_id", projectId)
+    .like("slug", `${base}%`);
+  if (exErr) return { ok: false, error: `Could not create dataset: ${exErr.message}` };
+  const taken = new Set((existing ?? []).map((r) => r.slug));
+  let slug = base;
+  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+
+  const { data: maxRow } = await db
+    .from("datasets")
+    .select("sort_order")
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const sortOrder = (maxRow?.sort_order ?? 0) + 1;
+
+  const summary = input.data ? summarizePastedData(input.data) : null;
+  const validationReport: Json | null = summary
+    ? {
+        mode: "manual",
+        columns: summary.columns,
+        rows_counted: summary.rowCount,
+        note: "Registered by paste. Not yet validated against a schema — file upload and automated validation are coming.",
+      }
+    : null;
+
+  const row: TablesInsert<"datasets"> = {
+    project_id: projectId,
+    created_by: userId,
+    name,
+    slug,
+    schema_key: input.kind?.trim() || null,
+    standard: input.standard?.trim() || null,
+    source: "manual",
+    validation_status: "pending",
+    row_count: summary?.rowCount ?? 0,
+    storage_path: null,
+    validation_report: validationReport,
+    sort_order: sortOrder,
+  };
+  const { error } = await db.from("datasets").insert(row);
+  if (error) return { ok: false, error: `Could not create dataset: ${error.message}` };
   return { ok: true, slug, name };
 }
