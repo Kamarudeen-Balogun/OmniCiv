@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import type { ReferenceLibrary as Library, LibraryEntry } from "@/lib/db/knowledge";
@@ -66,8 +68,9 @@ export function ReferenceLibrary({ library }: { library: Library }) {
           <p className="font-medium">Plain-language answers, cited to the clause — coming with ingestion</p>
           <p className="mt-0.5 text-muted">
             Grounded Q&amp;A retrieves from the full text of these documents and returns the exact clause it used,
-            never an invented one. Until documents are ingested, the archive is fully browsable below — search and
-            filter the catalogue by department, type and standards family.
+            never an invented one. That activates once documents are ingested. Today the archive is fully browsable —
+            open any source for its citation, where to read it, and every method, lesson and formula on OmniCiv that
+            uses it.
           </p>
         </div>
       </div>
@@ -167,15 +170,20 @@ export function ReferenceLibrary({ library }: { library: Library }) {
 function ReferenceCard({ entry: e }: { entry: LibraryEntry }) {
   const meta = [e.publisher, e.year ? String(e.year) : null, e.region].filter(Boolean).join(" · ");
   return (
-    <div className="card card-hover flex flex-col gap-2 p-4">
+    <Link href={`/knowledge/${e.slug}` as Route} className="card card-hover flex flex-col gap-2 p-4">
       <div className="flex items-start justify-between gap-3">
         <p className="text-xs font-medium uppercase tracking-wide text-faint">{e.kindLabel}</p>
         <Chip variant="citation">{e.family}</Chip>
       </div>
       <p className="mono text-sm font-semibold leading-snug">{e.code}</p>
       <h3 className="text-sm leading-snug text-muted">{e.title}</h3>
-      {meta ? <p className="mt-auto pt-1 text-xs text-faint">{meta}</p> : null}
-    </div>
+      <div className="mt-auto flex items-end justify-between gap-2 pt-1">
+        {meta ? <p className="text-xs text-faint">{meta}</p> : <span />}
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-primary">
+          Open <Icon name="chevron-right" size={14} />
+        </span>
+      </div>
+    </Link>
   );
 }
 

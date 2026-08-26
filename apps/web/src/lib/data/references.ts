@@ -160,3 +160,136 @@ export const REFERENCES: Reference[] = [
   { code: "OMNICIV-GEO-01", title: "Mohr–Coulomb effective-stress strength (reference notes)", family: "OmniCiv manuals", domain: "geotechnical", kind: "manual", publisher: "OmniCiv", region: "global", year: 2025 },
   { code: "OMNICIV-STR-01", title: "Statics of simply supported beams (reference notes)", family: "OmniCiv manuals", domain: "structural", kind: "manual", publisher: "OmniCiv", region: "global", year: 2025 },
 ];
+
+// ── "Where to find it" resolver ──────────────────────────────────────────────
+// Real, non-fabricated external links for a reference. We deliberately do NOT
+// hand-build deep publisher URLs (they rot and 404); instead every reference
+// gets a WorldCat locator — a guaranteed-real universal "find a copy in a
+// library" search by code (standards) or title (textbooks) — plus the issuer's
+// stable official domain when we know it. Genuinely free documents (public-
+// domain U.S. federal publications, WHO guidelines) are flagged as free, and a
+// curated `sourceUrl` (from standards.source_url) always wins as the primary
+// link when an exact free/hosted document is known. Nothing here invents text
+// or pretends to host a copyrighted document.
+
+export type SourceAccess = "free" | "paid" | "internal";
+
+export type SourceLink = {
+  label: string;
+  url: string;
+  kind: "primary" | "worldcat" | "publisher";
+};
+
+export type SourceGuide = {
+  access: SourceAccess;
+  note: string; // honest one-liner on how to obtain the document
+  links: SourceLink[]; // ordered — links[0] is the primary call-to-action
+};
+
+// Official, stable landing domains for the issuers in this library. Roots only
+// (not deep links) so they don't rot. Publishers we can't map to a stable root
+// (e.g. GLUMRB) are simply omitted — WorldCat still locates them.
+const PUBLISHER_SITES: Record<string, string> = {
+  "CEN / BSI": "https://www.bsigroup.com",
+  BSI: "https://www.bsigroup.com",
+  ISO: "https://www.iso.org",
+  "ASTM International": "https://www.astm.org",
+  "American Concrete Institute": "https://www.concrete.org",
+  "American Institute of Steel Construction": "https://www.aisc.org",
+  ASCE: "https://www.asce.org",
+  AASHTO: "https://www.transportation.org",
+  "US FHWA": "https://highways.dot.gov",
+  "USDA NRCS": "https://www.nrcs.usda.gov",
+  "Transportation Research Board": "https://www.trb.org",
+  "Asphalt Institute": "https://www.asphaltinstitute.org",
+  ICAO: "https://www.icao.int",
+  "US FAA": "https://www.faa.gov",
+  "World Health Organization": "https://www.who.int",
+  RICS: "https://www.rics.org",
+  "CRC Press": "https://www.routledge.com",
+  Cengage: "https://www.cengage.com",
+  Wiley: "https://www.wiley.com",
+  "Wiley-Blackwell": "https://www.wiley.com",
+  Pearson: "https://www.pearson.com",
+  "McGraw-Hill": "https://www.mheducation.com",
+};
+
+// Short display names for button labels.
+const PUBLISHER_SHORT: Record<string, string> = {
+  "CEN / BSI": "BSI",
+  "ASTM International": "ASTM",
+  "American Concrete Institute": "ACI",
+  "American Institute of Steel Construction": "AISC",
+  "Transportation Research Board": "TRB",
+  "World Health Organization": "WHO",
+  "US FHWA": "FHWA",
+  "US FAA": "FAA",
+};
+
+// Publishers whose documents are genuinely free to download in full.
+const FREE_PUBLISHERS = new Set(["US FHWA", "USDA NRCS", "US FAA", "World Health Organization"]);
+
+function shortPublisher(publisher?: string): string {
+  if (!publisher) return "the publisher";
+  return PUBLISHER_SHORT[publisher] ?? publisher;
+}
+
+export function referenceSourceLinks(ref: {
+  code: string;
+  title?: string | null;
+  kind?: ReferenceKind;
+  publisher?: string | null;
+  sourceUrl?: string | null;
+}): SourceGuide {
+  const kind = ref.kind ?? "standard";
+  const kindLabel = REFERENCE_KINDS[kind];
+  const publisher = ref.publisher ?? undefined;
+  const shortPub = shortPublisher(publisher);
+
+  // OmniCiv's own reference notes are hosted here — nothing external to fetch.
+  if (publisher === "OmniCiv") {
+    return {
+      access: "internal",
+      note: "OmniCiv reference notes — the method, its formulas and every citation are hosted here on OmniCiv (see the sections below).",
+      links: [],
+    };
+  }
+
+  // Universal library locator. Standards/codes are most precisely found by code;
+  // textbooks by title.
+  const query = kind === "textbook" ? ref.title || ref.code : ref.code;
+  const worldcatUrl = `https://search.worldcat.org/search?q=${encodeURIComponent(query)}`;
+  const publisherSite = publisher ? PUBLISHER_SITES[publisher] : undefined;
+  const isFree = publisher ? FREE_PUBLISHERS.has(publisher) : false;
+
+  let note: string;
+  if (isFree) {
+    note =
+      publisher === "World Health Organization"
+        ? "Published free by the World Health Organization — download the full document from WHO."
+        : `Public-domain U.S. federal publication — free to download in full from ${shortPub}.`;
+  } else if (kind === "textbook") {
+    note = `Published textbook — available from ${shortPub}, or find a copy through a library.`;
+  } else {
+    note = `Copyrighted ${kindLabel.toLowerCase()} — purchase from ${shortPub}, or consult a copy through a library. OmniCiv cites it but does not reproduce its text.`;
+  }
+
+  const links: SourceLink[] = [];
+  // Primary call-to-action.
+  if (ref.sourceUrl) {
+    links.push({ label: "Read the document", url: ref.sourceUrl, kind: "primary" });
+  } else if (isFree && publisherSite) {
+    links.push({ label: `Download from ${shortPub}`, url: publisherSite, kind: "primary" });
+  } else {
+    links.push({ label: "Find a copy (WorldCat)", url: worldcatUrl, kind: "primary" });
+  }
+  // Secondary locators (dedup against whatever became primary).
+  if (!links.some((l) => l.url === worldcatUrl)) {
+    links.push({ label: "Find in a library (WorldCat)", url: worldcatUrl, kind: "worldcat" });
+  }
+  if (publisherSite && !links.some((l) => l.url === publisherSite)) {
+    links.push({ label: `Publisher — ${shortPub}`, url: publisherSite, kind: "publisher" });
+  }
+
+  return { access: isFree ? "free" : "paid", note, links };
+}

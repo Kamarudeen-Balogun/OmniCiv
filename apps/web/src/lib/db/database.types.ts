@@ -5,10 +5,10 @@
  *   (via MCP)  supabase.generate_typescript_types
  *   (via CLI)  supabase gen types typescript --project-id fdphksquwusmblpiumwp
  *
- * Last generated after migration 0007_slugs_sort_order (adds slug + sort_order to
- * projects / datasets / analyses / reports) and 0008_plain_slug_indexes (index-only
- * change — no column/type impact). Earlier: 0006 added materials, method_domains,
- * method_catalog, course_progress and the learning columns.
+ * Last generated after migration 0020_standards_slug_source (adds slug + source_url
+ * to standards, for the /knowledge/[slug] detail pages). Earlier: 0007 added slug +
+ * sort_order to projects / datasets / analyses / reports; 0006 added materials,
+ * method_domains, method_catalog, course_progress and the learning columns.
  */
 export type Json =
   | string
@@ -22,7 +22,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.15"
+    PostgrestVersion: "14.17"
   }
   public: {
     Tables: {
@@ -1228,7 +1228,9 @@ export type Database = {
           license_note: string | null
           publisher: string | null
           region: string | null
+          slug: string | null
           sort_order: number
+          source_url: string | null
           title: string | null
         }
         Insert: {
@@ -1241,7 +1243,9 @@ export type Database = {
           license_note?: string | null
           publisher?: string | null
           region?: string | null
+          slug?: string | null
           sort_order?: number
+          source_url?: string | null
           title?: string | null
         }
         Update: {
@@ -1254,7 +1258,9 @@ export type Database = {
           license_note?: string | null
           publisher?: string | null
           region?: string | null
+          slug?: string | null
           sort_order?: number
+          source_url?: string | null
           title?: string | null
         }
         Relationships: []
