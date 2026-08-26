@@ -365,6 +365,30 @@ export async function runSeed(): Promise<SeedReport> {
       },
     },
     {
+      projectSlug: "riverside", // Geotechnical — Proctor compaction on the BH-07 borrow sample
+      // A SECOND, genuinely different soil in the same 1 L mould (m₁=1875 g; tins
+      // tare 18 g holding 50 g dry soil) so the Insights overlay has a real pair to
+      // compare. Raw weighings give w = 6/8/9/10/12 % and a denser, drier optimum
+      // than BH-04 above — the engine fits a peak near OMC ≈ 9 %, MDD ≈ 2.05 Mg/m³
+      // (Gₛ = 2.68), so the two curves separate cleanly (higher + left-shifted).
+      // Distinct inputs ⇒ distinct input-hash slug, so this never collides with or
+      // replaces the BH-04 compaction row.
+      body: {
+        module: "compaction",
+        mouldMass: 1875,
+        mouldVolume: 1000,
+        compTrials: [
+          { mouldSoilMass: 3975, tinMass: 18, tinWetMass: 71, tinDryMass: 68 },
+          { mouldSoilMass: 4065, tinMass: 18, tinWetMass: 72, tinDryMass: 68 },
+          { mouldSoilMass: 4110, tinMass: 18, tinWetMass: 72.5, tinDryMass: 68 },
+          { mouldSoilMass: 4120, tinMass: 18, tinWetMass: 73, tinDryMass: 68 },
+          { mouldSoilMass: 4100, tinMass: 18, tinWetMass: 74, tinDryMass: 68 },
+        ],
+        specificGravity: 2.68,
+        waterDensity: 1.0,
+      },
+    },
+    {
       projectSlug: "riverside", // Geotechnical — sieve analysis / grading on BH-04
       // Retained masses (total 500 g) put the curve exactly on 60 % at 2.0 mm,
       // 30 % at 0.6 mm and 10 % at 0.15 mm, so D₆₀/D₃₀/D₁₀ = 2.0/0.6/0.15 →

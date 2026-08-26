@@ -11,6 +11,7 @@ const TABS: Tab[] = [
   { seg: "", label: "Overview", icon: "home" },
   { seg: "data", label: "Data", icon: "table" },
   { seg: "analyses", label: "Analyses", icon: "beaker" },
+  { seg: "insights", label: "Insights", icon: "sparkle" },
   { seg: "reports", label: "Reports", icon: "reports" },
 ];
 
