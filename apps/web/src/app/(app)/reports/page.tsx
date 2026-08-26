@@ -43,8 +43,9 @@ export default async function ReportsPage() {
       ) : (
         <div className="space-y-3">
           {reports.map((r, i) => (
-            <div
+            <Link
               key={r.id}
+              href={`/projects/${r.projectSlug}/reports/${r.id}` as Route}
               className={`card card-hover flex flex-col gap-3 p-4 sm:flex-row sm:items-center fade-in fade-in-${Math.min(i + 1, 3)}`}
             >
               <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-info-soft text-info">
@@ -73,14 +74,12 @@ export default async function ReportsPage() {
                 </div>
               </div>
               <div className="flex shrink-0 gap-2">
-                <Link
-                  href={`/projects/${r.projectSlug}/reports/${r.id}` as Route}
-                  className="btn btn-soft h-9"
-                >
+                {/* The whole row is the link; this is a visual affordance. */}
+                <span className="btn btn-soft h-9">
                   <Icon name="external" size={15} /> Open
-                </Link>
+                </span>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       )}

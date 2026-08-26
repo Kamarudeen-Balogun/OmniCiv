@@ -148,8 +148,11 @@ function DomainSection({ domain: d, items }: { domain: Domain; items: Method[] }
 
 function MethodCard({ method: m }: { method: Method }) {
   const live = m.status === "live";
-  return (
-    <div className={`card flex flex-col gap-3 p-4 ${live ? "card-hover border-accent/30" : ""}`}>
+
+  // Card body is identical whether the card navigates or not; only the wrapper
+  // element and the trailing affordance differ.
+  const body = (
+    <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -183,18 +186,37 @@ function MethodCard({ method: m }: { method: Method }) {
             <Chip key={s} variant="citation">{s}</Chip>
           ))}
         </div>
-        {live && m.href ? (
-          <Link href={m.href as Route} className="btn btn-primary h-9 shrink-0">
+        {live ? (
+          // The whole card is the link (below), so this is a visual affordance,
+          // not a nested anchor — clicking anywhere on the card runs the method.
+          <span className="btn btn-primary h-9 shrink-0">
             <Icon name="play" size={15} /> Run
-          </Link>
+          </span>
         ) : (
           <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-dashed border-border px-3 text-xs text-faint">
             <Icon name="clock" size={14} /> Coming soon
           </span>
         )}
       </div>
-    </div>
+    </>
   );
+
+  // Live methods: the entire card navigates to the wizard. A single <Link>
+  // (rather than a stretched ::after) keeps it a clean, accessible one-link card.
+  if (live && m.href) {
+    return (
+      <Link
+        href={m.href as Route}
+        aria-label={`Run ${m.name}`}
+        className="card card-hover flex flex-col gap-3 border-accent/30 p-4"
+      >
+        {body}
+      </Link>
+    );
+  }
+
+  // Planned methods are inert — nothing to run yet.
+  return <div className="card flex flex-col gap-3 p-4">{body}</div>;
 }
 
 function StatCard({
