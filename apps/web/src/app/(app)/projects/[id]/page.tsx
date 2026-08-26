@@ -4,17 +4,20 @@ import { notFound } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { NeedsAttention } from "@/components/dashboard/NeedsAttention";
 import { fetchProject, fetchAnalyses } from "@/lib/db/projects";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
+import { fetchAttention } from "@/lib/db/attention";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProjectOverviewPage({ params }: { params: { id: string } }) {
   const project = await fetchProject(params.id);
   if (!project) notFound(); // layout also guards, but keep types honest
-  const [analyses, latest] = await Promise.all([
+  const [analyses, latest, attention] = await Promise.all([
     fetchAnalyses(project.id),
     fetchLatestVerifiedResult(project.id),
+    fetchAttention({ projectSlug: params.id }),
   ]);
 
   const stats: { label: string; value: number; icon: IconName; href: Route }[] = [
@@ -24,7 +27,12 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
   ];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="space-y-4">
+      {/* Project-scoped attention strip — self-hides when this project is clean
+          (NeedsAttention returns null on an empty list; no empty state here). */}
+      <NeedsAttention items={attention} heading="Needs attention in this project" />
+
+      <div className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         {/* Stat tiles */}
         <div className="grid grid-cols-3 gap-3">
@@ -126,6 +134,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           )}
         </div>
       </div>
+    </div>
     </div>
   );
 }

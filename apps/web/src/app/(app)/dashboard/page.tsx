@@ -4,9 +4,11 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { NeedsAttention } from "@/components/dashboard/NeedsAttention";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { fetchDashboardStats } from "@/lib/db/stats";
 import { fetchProjects } from "@/lib/db/projects";
+import { fetchAttention } from "@/lib/db/attention";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchCourseMetas } from "@/lib/db/courses";
 import { checkEngineHealth } from "@/lib/compute/health";
@@ -17,9 +19,10 @@ import { STATUS_VARIANT } from "@/lib/data/projects";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [stats, projects, latest, courses, engine] = await Promise.all([
+  const [stats, projects, attention, latest, courses, engine] = await Promise.all([
     fetchDashboardStats(),
     fetchProjects(),
+    fetchAttention(),
     fetchLatestVerifiedResult(),
     fetchCourseMetas(),
     checkEngineHealth(),
@@ -65,6 +68,12 @@ export default async function DashboardPage() {
             <p className="text-xs text-muted">{s.label}</p>
           </div>
         ))}
+      </div>
+
+      {/* Needs attention — real, DB-derived unfinished work across the
+          workspace; renders "All clear" when there's genuinely nothing. */}
+      <div className="mt-4">
+        <NeedsAttention items={attention} showProject showWhenEmpty />
       </div>
 
       {/* Main grid */}
@@ -150,6 +159,45 @@ export default async function DashboardPage() {
               </Link>
             </div>
           </div>
+
+          {/* Per-project rollup — datasets / analyses / reports at a glance, a
+              real count breakdown distinct from the recent-projects list. */}
+          {projects.length > 0 ? (
+            <div className="card">
+              <header className="flex items-center justify-between border-b border-border px-4 py-3">
+                <h2 className="text-sm font-semibold">Project rollup</h2>
+                <Link href="/projects" className="text-xs font-medium text-primary hover:underline">
+                  All
+                </Link>
+              </header>
+              <ul className="divide-y divide-border">
+                {projects.map((p) => (
+                  <li key={p.id}>
+                    <Link
+                      href={`/projects/${p.id}` as Route}
+                      className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
+                      <span className="flex shrink-0 items-center gap-3 text-xs text-muted">
+                        <span className="inline-flex items-center gap-1" title={`${p.datasets} datasets`}>
+                          <Icon name="table" size={13} className="text-faint" />
+                          <span className="mono">{p.datasets}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1" title={`${p.analyses} analyses`}>
+                          <Icon name="beaker" size={13} className="text-faint" />
+                          <span className="mono">{p.analyses}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1" title={`${p.reports} reports`}>
+                          <Icon name="reports" size={13} className="text-faint" />
+                          <span className="mono">{p.reports}</span>
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           {/* Continue learning — first available course, real structure, no fake progress */}
           <div className="card p-4">
