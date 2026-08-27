@@ -211,6 +211,22 @@ export type ConcreteStrengthPlot = {
   target: number | null; // specified f_ck, when a class is given
 };
 
+/**
+ * Closed-loop traverse plan for svy.traverse_bowditch. Carries both rings so the
+ * renderer draws the survey itself: the `raw` (unadjusted) ring, whose last point
+ * fails to return to the start by the linear misclosure, and the `adjusted`
+ * (Bowditch-corrected) polygon, which closes. Station labels ride on the adjusted
+ * vertices. Nothing is derived in the UI — the gap it draws IS the misclosure.
+ */
+export type TraversePlot = {
+  kind: "traverse";
+  unit: string; // length unit, e.g. "m"
+  adjusted: { e: number; n: number; label: string }[]; // closed polygon vertices, in order
+  raw: { e: number; n: number }[]; // open ring: start + each leg end; last is the non-closing return
+  start: { e: number; n: number };
+  misclosure: number; // length of the closing gap, in `unit`
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -220,7 +236,8 @@ export type PlotSpec =
   | ShearEnvelopePlot
   | RcSectionPlot
   | ChannelSectionPlot
-  | ConcreteStrengthPlot;
+  | ConcreteStrengthPlot
+  | TraversePlot;
 
 export type Provenance = {
   moduleKey: string;

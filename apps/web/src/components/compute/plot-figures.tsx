@@ -9,6 +9,7 @@ import { ShearEnvelope } from "./ShearEnvelope";
 import { RcSection } from "./RcSection";
 import { ChannelSection } from "./ChannelSection";
 import { ConcreteStrengthBar } from "./ConcreteStrengthBar";
+import { TraversePlot } from "./TraversePlot";
 import { Sci } from "./Sci";
 
 /**
@@ -297,6 +298,32 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               mean={plot.mean}
               characteristic={plot.characteristic}
               target={plot.target}
+              unit={plot.unit}
+            />
+          ),
+        },
+      ];
+
+    case "traverse":
+      return [
+        {
+          id: "traverse-plan",
+          title: "Traverse plan — raw vs Bowditch-adjusted",
+          caption: (
+            <>
+              Drawn to scale in plan coordinates (easting → right, northing → up). The dashed ring is the raw
+              survey; its last leg misses the start by the linear misclosure <Sci>e</Sci> (the short heavy
+              segment). The solid, filled polygon is the Bowditch-adjusted traverse, which closes exactly — its
+              shaded interior is the enclosed area. Every coordinate comes from the engine; the gap you see IS
+              the misclosure, not an artistic exaggeration.
+            </>
+          ),
+          node: (
+            <TraversePlot
+              adjusted={plot.adjusted}
+              raw={plot.raw}
+              start={plot.start}
+              misclosure={plot.misclosure}
               unit={plot.unit}
             />
           ),

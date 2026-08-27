@@ -9,6 +9,7 @@ import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
+import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import type {
   CalcStep,
@@ -93,6 +94,14 @@ const FORMULA_LATEX: Record<string, string> = {
   characteristic_strength: "f_{ck} = f_{cm} - k\\,s",
   en206_criterion_mean: "f_{cm} \\ge f_{ck} + \\Delta",
   en206_criterion_individual: "f_{ci,\\min} \\ge f_{ck} - 4",
+  // closed-loop traverse adjustment (svy.traverse_bowditch)
+  lat_dep: "\\Delta N = L\\cos\\theta,\\quad \\Delta E = L\\sin\\theta",
+  misclosure: "e = \\sqrt{\\left(\\textstyle\\sum \\Delta N\\right)^2 + \\left(\\textstyle\\sum \\Delta E\\right)^2}",
+  relative_precision: "\\text{precision} = 1 : \\dfrac{P}{e}",
+  bowditch_correction:
+    "\\delta\\Delta N_i = -e_N\\dfrac{L_i}{P},\\quad \\delta\\Delta E_i = -e_E\\dfrac{L_i}{P}",
+  adjusted_coordinates: "E_i = E_{i-1} + \\Delta E_i',\\quad N_i = N_{i-1} + \\Delta N_i'",
+  area_shoelace: "A = \\tfrac{1}{2}\\left|\\sum (E_i N_{i+1} - E_{i+1} N_i)\\right|",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -285,6 +294,16 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       target: (p.target as number | null) ?? null,
     };
   }
+  if (p.kind === "traverse") {
+    return {
+      kind: "traverse",
+      unit: p.unit as string,
+      adjusted: (p.adjusted as { e: number; n: number; label: string }[]) ?? [],
+      raw: (p.raw as { e: number; n: number }[]) ?? [],
+      start: (p.start as { e: number; n: number }) ?? { e: 0, n: 0 },
+      misclosure: p.misclosure as number,
+    };
+  }
   return null;
 }
 
@@ -353,6 +372,8 @@ export type CompactionTrial = {
 };
 export type SieveReading = { size: number; retained: number };
 export type ShearSpecimen = { normalLoad: number; shearRingReading: number };
+/** One traverse leg as surveyed: whole-circle bearing (deg) + horizontal length. */
+export type TraverseLegInput = { bearing: number; length: number };
 /** One CU triaxial specimen as raw bench readings (σ₃, R, ΔL, u). */
 export type TriaxialSpecimen = {
   cellPressure: number;
@@ -412,6 +433,13 @@ export type ComputeBody = {
   concreteSpecimens?: { failureLoad: number }[];
   specifiedStrength?: number | null;
   fractileK?: number;
+  // closed-loop traverse (svy.traverse_bowditch) — legs as surveyed; the engine
+  // derives latitudes/departures, misclosure, Bowditch corrections, adjusted
+  // coordinates and the enclosed area.
+  legs?: TraverseLegInput[];
+  startEasting?: number;
+  startNorthing?: number;
+  lengthUnit?: string;
   standard?: string;
 };
 
@@ -748,6 +776,41 @@ const MODULES: Record<string, ModuleSpec> = {
       ];
     },
   },
+  "svy.traverse_bowditch": {
+    engineKey: "svy.traverse_bowditch",
+    domain: "surveying",
+    fallback: TRAVERSE_BOWDITCH_EXAMPLE,
+    defaultStandard: TRAVERSE_BOWDITCH_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      // A leg is complete when it has a finite bearing (0° = due north is valid)
+      // and a positive length; a closed polygon needs at least three of them.
+      const legs = (Array.isArray(b.legs) ? b.legs : []).filter(
+        (l) => Number.isFinite(Number(l.bearing)) && Number(l.length) > 0,
+      );
+      if (legs.length < 3) return null;
+      const inputs: Record<string, unknown> = {
+        legs: legs.map((l) => ({ bearing: Number(l.bearing), length: Number(l.length) })),
+        start_e: b.startEasting != null ? Number(b.startEasting) : 0,
+        start_n: b.startNorthing != null ? Number(b.startNorthing) : 0,
+      };
+      if (b.lengthUnit) inputs.length_unit = b.lengthUnit;
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const legs = Array.isArray(b.legs) ? b.legs : [];
+      const u = b.lengthUnit ?? "m";
+      return [
+        {
+          label: "Start station (E, N)",
+          value: `${b.startEasting ?? 0}, ${b.startNorthing ?? 0} ${u}`,
+        },
+        ...legs.map((l, i) => ({
+          label: `Leg ${i + 1} — bearing / length`,
+          value: `${l.bearing}° · ${l.length} ${u}`,
+        })),
+      ];
+    },
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -778,6 +841,10 @@ const ALIASES: Record<string, string> = {
   concrete: "mat.concrete_strength",
   "concrete-cube": "mat.concrete_strength",
   "compressive-strength": "mat.concrete_strength",
+  "traverse-bowditch": "svy.traverse_bowditch",
+  traverse: "svy.traverse_bowditch",
+  bowditch: "svy.traverse_bowditch",
+  "traverse-adjustment": "svy.traverse_bowditch",
 };
 
 function resolveModuleKey(module?: string): string {

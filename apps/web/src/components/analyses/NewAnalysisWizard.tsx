@@ -16,6 +16,7 @@ import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
+import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -41,7 +42,8 @@ type MethodKey =
   | "direct-shear"
   | "rc-beam-flexure"
   | "manning"
-  | "concrete-strength";
+  | "concrete-strength"
+  | "traverse-bowditch";
 
 type MethodConfig = {
   alias: MethodKey;
@@ -213,6 +215,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "BS EN 12390-3 — testing hardened concrete, compressive strength of specimens; statistical acceptance to BS EN 206 / EN 1990. The standard is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: CONCRETE_STRENGTH_EXAMPLE,
   },
+  "traverse-bowditch": {
+    alias: "traverse-bowditch",
+    moduleKey: "svy.traverse_bowditch",
+    version: "0.1.0",
+    domainKey: "surveying",
+    domainName: "Surveying & Geomatics",
+    domainIcon: "target",
+    name: "Traverse adjustment (Bowditch rule)",
+    summary:
+      "Closes a surveyed loop traverse: reduces each leg to its latitude (ΔN = L·cos θ) and departure (ΔE = L·sin θ), finds the closing error and linear misclosure, reports the relative precision 1:(P/e), distributes the error by the Bowditch (compass) rule in proportion to leg length, and returns the adjusted station coordinates and the enclosed area.",
+    outputs: "misclosure, precision, area",
+    standardHeader: "Governing standard",
+    standard: TRAVERSE_BOWDITCH_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Ghilani — Elementary Surveying (traverse computation and the Bowditch/compass rule for balancing a closed traverse). The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: TRAVERSE_BOWDITCH_EXAMPLE,
+  },
 };
 
 // Live, runnable methods grouped by department key — the Method step lists these
@@ -256,6 +275,10 @@ type ShearRow = { normalLoad: number; shearRingReading: number };
 // One concrete specimen as the single raw bench reading — the maximum (failure)
 // load it carried; the engine reduces it to a strength f_c = P/A.
 type ConcreteSpecimenRow = { failureLoad: number };
+// One traverse leg as surveyed: its whole-circle bearing (azimuth, clockwise
+// from north) and horizontal length. The engine derives the latitude/departure,
+// misclosure, Bowditch corrections, adjusted coordinates and enclosed area.
+type TraverseLegRow = { bearing: number; length: number };
 
 export type WizardProject = { id: string; name: string };
 
@@ -387,6 +410,19 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     { failureLoad: 810 },
   ]);
 
+  // Traverse (Bowditch) inputs — repeating legs {bearing°, length} + the start
+  // station coordinates (scalars). Defaults reproduce the golden example: a
+  // four-leg cardinal loop that closes with e = 1.000 m, precision 1:599 and an
+  // enclosed area of 19 899.83 m².
+  const [travStartE, setTravStartE] = useState<number>(1000);
+  const [travStartN, setTravStartN] = useState<number>(1000);
+  const [travLegs, setTravLegs] = useState<TraverseLegRow[]>([
+    { bearing: 90, length: 200 },
+    { bearing: 180, length: 100 },
+    { bearing: 270, length: 200 },
+    { bearing: 0, length: 99 },
+  ]);
+
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WorkedExample | null>(null);
@@ -462,6 +498,9 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   function setConcreteSpecimen(i: number, val: number) {
     setConcreteSpecimens((prev) => prev.map((t, idx) => (idx === i ? { failureLoad: val } : t)));
   }
+  function setTravLeg(i: number, field: keyof TraverseLegRow, val: number) {
+    setTravLegs((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
 
   // Spreadsheet import → replace the current method's trial table with the
   // resolved rows. The resolver guarantees the field keys, so this just maps
@@ -501,6 +540,8 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       setShearSpecimens(rows.map((r) => ({ normalLoad: r.normalLoad, shearRingReading: r.shearRingReading })));
     else if (method === "concrete-strength")
       setConcreteSpecimens(rows.map((r) => ({ failureLoad: r.failureLoad })));
+    else if (method === "traverse-bowditch")
+      setTravLegs(rows.map((r) => ({ bearing: r.bearing, length: r.length })));
     resetRun();
   }
 
@@ -528,8 +569,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return mnY > 0 && mnN > 0 && mnS > 0 && (mnB > 0 || mnZ > 0);
     if (method === "concrete-strength")
       return csFractileK > 0 && concreteSpecimens.filter((s) => s.failureLoad > 0).length >= 1;
+    if (method === "traverse-bowditch")
+      return travLegs.filter((l) => l.length > 0).length >= 3;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, travLegs]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -561,6 +604,15 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         concreteSpecimens,
         specifiedStrength: csSpecified > 0 ? csSpecified : null,
         fractileK: csFractileK,
+        standard,
+      };
+    if (method === "traverse-bowditch")
+      return {
+        module: "traverse-bowditch",
+        legs: travLegs,
+        startEasting: travStartE,
+        startNorthing: travStartN,
+        lengthUnit: "m",
         standard,
       };
     return {
@@ -2038,6 +2090,127 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "traverse-bowditch" && (
+          <div className="space-y-5">
+            {/* Start station is fixed for the whole loop (one control point). */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Start station coordinates</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The known coordinates of the first station, in the same length unit as the leg lengths
+                (metres). The adjusted coordinates of every other station are built up from here.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Easting E₀ (m)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={travStartE}
+                    onChange={(e) => setTravStartE(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Northing N₀ (m)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={travStartN}
+                    onChange={(e) => setTravStartN(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Legs, in survey order around the loop — the whole-circle bearing (azimuth, clockwise from
+                north; 0° = due north) and the horizontal length of each leg. The engine derives each
+                latitude ΔN = L·cos θ and departure ΔE = L·sin θ, the closing error and misclosure, the
+                Bowditch corrections and the adjusted coordinates.
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">Leg</th>
+                      <th className="pb-2 font-medium">Bearing θ (°)</th>
+                      <th className="pb-2 font-medium">Length L (m)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {travLegs.map((l, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.0001"
+                            value={l.bearing}
+                            min={0}
+                            max={360}
+                            onChange={(e) => setTravLeg(i, "bearing", Number(e.target.value))}
+                            className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.001"
+                            value={l.length}
+                            min={0}
+                            onChange={(e) => setTravLeg(i, "length", Number(e.target.value))}
+                            className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {travLegs.length > 3 ? (
+                            <button
+                              type="button"
+                              onClick={() => setTravLegs((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove leg ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTravLegs((prev) => [...prev, { bearing: 0, length: 100 }])}
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add leg
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give the start coordinates and at least three legs with a positive length (a closed polygon
+                traverse).
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The latitudes and departures, the linear misclosure, the relative precision 1:(P/e), the
+                Bowditch corrections, the adjusted coordinates and the enclosed area (shoelace) are all
+                computed — and shown step by step — inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {/* Step 5 — Review */}
         {step === 4 && (
           <div className="space-y-4">
@@ -2132,14 +2305,26 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                     `k = ${csFractileK}${csSpecified > 0 ? ` · specified f_ck ${csSpecified} MPa` : " · no class specified"}`,
                                   ],
                                 ]
-                              : [
-                                  ["Domain", cfg.domainName],
-                                  ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
-                                  ["Basis", standard],
-                                  ["Section", `b = ${mnB} m · y = ${mnY} m · z = ${mnZ}H:1V`],
-                                  ["Roughness n", `${mnN}`],
-                                  ["Bed slope S", `${mnS} m/m`],
-                                ]
+                              : method === "manning"
+                                ? [
+                                    ["Domain", cfg.domainName],
+                                    ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                    ["Basis", standard],
+                                    ["Section", `b = ${mnB} m · y = ${mnY} m · z = ${mnZ}H:1V`],
+                                    ["Roughness n", `${mnN}`],
+                                    ["Bed slope S", `${mnS} m/m`],
+                                  ]
+                                : [
+                                    ["Domain", cfg.domainName],
+                                    ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                    ["Standard", standard],
+                                    ["Start station", `E₀ ${travStartE} m · N₀ ${travStartN} m`],
+                                    [
+                                      "Legs",
+                                      `${travLegs.filter((l) => l.length > 0).length} (bearing · length, closed loop)`,
+                                    ],
+                                    ["Adjustment", "Bowditch (compass) rule → closed coordinates + area"],
+                                  ]
               ).map(([k, v]) => (
                 <div key={k} className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
                   <dt className="text-muted">{k}</dt>

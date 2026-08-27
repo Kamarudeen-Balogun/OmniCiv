@@ -447,6 +447,27 @@ export async function runSeed(): Promise<SeedReport> {
         bedSlope: 0.001,
       },
     },
+    {
+      projectSlug: "riverside", // Riverside Bridge — closed-loop control traverse for setting-out
+      // A 4-leg closed loop from station 1 (E₀ = N₀ = 1000 m): legs due E/S/W and a
+      // short closing leg due N. Raw latitudes sum to −1.0 m and departures to 0.0 m,
+      // so the linear misclosure e = 1.000 m over a perimeter P = 599 m → relative
+      // precision 1:599. The Bowditch (compass) rule distributes the error in
+      // proportion to leg length, closing the traverse exactly; the shoelace area of
+      // the adjusted polygon is A = 19,899.83 m² (Ghilani, Elementary Surveying).
+      body: {
+        module: "traverse-bowditch",
+        legs: [
+          { bearing: 90, length: 200 },
+          { bearing: 180, length: 100 },
+          { bearing: 270, length: 200 },
+          { bearing: 0, length: 99 },
+        ],
+        startEasting: 1000,
+        startNorthing: 1000,
+        lengthUnit: "m",
+      },
+    },
   ];
   let analysisCount = 0;
   for (const a of seededAnalyses) {

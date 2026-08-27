@@ -54,6 +54,13 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   f_ck_est: { symbol: "f_ck", label: "Characteristic strength (est.)" },
   s: { symbol: "s", label: "Standard deviation" },
   f_ci_min: { symbol: "f_ci,min", label: "Minimum specimen strength" },
+  // svy.traverse_bowditch
+  misclosure: { symbol: "e", label: "Linear misclosure" },
+  precision: { symbol: "1:x", label: "Relative precision (1 : x)" },
+  area: { symbol: "A", label: "Enclosed area" },
+  perimeter: { symbol: "P", label: "Perimeter (ΣL)" },
+  sum_lat: { symbol: "e_N", label: "Closing error in latitude" },
+  sum_dep: { symbol: "e_E", label: "Closing error in departure" },
 };
 
 /**
@@ -71,6 +78,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "struct.rc_beam_flexure": "RC beam flexure (M_Rd, EC2)",
   "hyd.manning": "Manning uniform flow (open channel)",
   "mat.concrete_strength": "Concrete compressive strength",
+  "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
 };
 
 /** "deg" is stored canonically in the DB but shown as the degree sign. */

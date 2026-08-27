@@ -274,6 +274,32 @@ export const IMPORT_SCHEMAS: Record<string, ImportSchema> = {
       },
     ],
   },
+  "traverse-bowditch": {
+    method: "traverse-bowditch",
+    title: "Traverse legs",
+    hint: "One row per leg, in survey order around the loop: the whole-circle bearing (azimuth, clockwise from north, in degrees) and the horizontal length of the leg. The start-station coordinates are entered once on the form; the engine reduces each leg to its latitude/departure, finds the misclosure, applies the Bowditch adjustment and returns the closed coordinates and area.",
+    minRows: 3,
+    fields: [
+      {
+        key: "bearing",
+        label: "Bearing (azimuth)",
+        unit: "°",
+        aliases: ["bearing", "azimuth", "whole circle bearing", "wcb", "direction", "az", "angle", "heading", "brg"],
+        min: 0,
+        max: 360,
+        sample: [90, 180, 270, 0],
+      },
+      {
+        key: "length",
+        label: "Leg length",
+        unit: "m",
+        aliases: ["length", "distance", "horizontal distance", "leg length", "l", "dist", "d", "chainage", "measured length"],
+        min: 0,
+        max: 1000000,
+        sample: [200, 100, 200, 99],
+      },
+    ],
+  },
 };
 
 /* ------------------------------------------------------------------ */
