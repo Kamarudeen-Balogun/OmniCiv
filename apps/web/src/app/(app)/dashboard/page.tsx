@@ -71,8 +71,8 @@ export default async function DashboardPage() {
       </div>
 
       {/* Main grid */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <div>
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-muted">
@@ -138,7 +138,7 @@ export default async function DashboardPage() {
         </div>
 
         {/* Side column */}
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <div className="card p-4">
             <h2 className="text-sm font-semibold">Quick actions</h2>
             <div className="mt-3 flex flex-col gap-2">
