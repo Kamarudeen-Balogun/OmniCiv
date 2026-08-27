@@ -2,8 +2,10 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProfileCard } from "@/components/settings/ProfileCard";
+import { BrandingCard } from "@/components/settings/BrandingCard";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { fetchWorkspaceInfo } from "@/lib/db/workspace";
+import { fetchWorkspaceBranding } from "@/lib/db/branding";
 import { fetchCatalog } from "@/lib/db/methods";
 
 // Live reads (identity, workspace, registered compute modules).
@@ -21,9 +23,10 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default async function SettingsPage() {
-  const [user, workspace, catalog] = await Promise.all([
+  const [user, workspace, branding, catalog] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
+    fetchWorkspaceBranding(),
     fetchCatalog(),
   ]);
   const liveModules = catalog.methods.filter((m) => m.status === "live");
@@ -64,6 +67,9 @@ export default async function SettingsPage() {
           <div className="border-t border-border" />
           <Row label="Members" value={<span className="mono">{workspace.members}</span>} />
         </section>
+
+        {/* Report branding — decorates report covers/exports (presentation only) */}
+        <BrandingCard initial={branding} />
 
         {/* Compute modules — live from the catalog */}
         <section className="card">

@@ -6,6 +6,9 @@ import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
 import type { WorkedExample } from "@/lib/compute/types";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import type { ReportStatus } from "@/lib/data/projects";
+import type { ReportBranding, ReportTemplateKey } from "@/components/compute/report-doc";
+import { normalizeTemplateKey } from "@/components/compute/report-doc";
+import { fetchWorkspaceBranding } from "@/lib/db/branding";
 
 /**
  * The Reports layer — compiling verified analyses into a reviewable, exportable
@@ -86,8 +89,8 @@ async function resolveReport(
   db: DbClient,
   projectId: string,
   reportSlug: string,
-): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string } | null> {
-  const cols = "id,slug,title,status,created_at";
+): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null } | null> {
+  const cols = "id,slug,title,status,created_at,template_key";
   const { data, error } = await db
     .from("reports")
     .select(cols)
@@ -162,6 +165,10 @@ export type ReportDetail = {
   createdAtISO: string | null;
   testTypes: string[];
   sections: ReportSectionResolved[];
+  /** Presentation template for cover/export (Standard / Formal / Compact). */
+  templateKey: ReportTemplateKey;
+  /** Workspace branding applied to the cover (name/tagline/accent/logo). */
+  branding: ReportBranding;
   /** Project analyses not yet in this report — the "add analysis" picker. */
   candidates: ReportCandidate[];
 };
@@ -181,22 +188,28 @@ export async function fetchReportDetail(
   const report = await resolveReport(db, project.id, reportSlug);
   if (!report) return null;
 
-  const { data: sectionRows, error: sErr } = await db
-    .from("report_sections")
-    .select("id,order,kind,content")
-    .eq("report_id", report.id)
-    .order("order", { ascending: true });
-  if (sErr) throw new Error(`fetchReportDetail.sections: ${sErr.message}`);
-  const sections = sectionRows ?? [];
+  // Sections, the project's snapshot-bearing analyses, and workspace branding are
+  // independent reads — run them together. Branding decorates the cover only.
+  const [sectionRes, analysisRes, branding] = await Promise.all([
+    db
+      .from("report_sections")
+      .select("id,order,kind,content")
+      .eq("report_id", report.id)
+      .order("order", { ascending: true }),
+    db
+      .from("analyses")
+      .select("id,slug,method_key,result_payload")
+      .eq("project_id", project.id)
+      .not("result_payload", "is", null),
+    fetchWorkspaceBranding(),
+  ]);
+  if (sectionRes.error) throw new Error(`fetchReportDetail.sections: ${sectionRes.error.message}`);
+  if (analysisRes.error) throw new Error(`fetchReportDetail.analyses: ${analysisRes.error.message}`);
+  const sections = sectionRes.data ?? [];
 
   // Every analysis in the project with a snapshot — indexed by id AND slug so a
   // section resolves whether its content stored the uuid or the slug.
-  const { data: analysisRows, error: aErr } = await db
-    .from("analyses")
-    .select("id,slug,method_key,result_payload")
-    .eq("project_id", project.id)
-    .not("result_payload", "is", null);
-  if (aErr) throw new Error(`fetchReportDetail.analyses: ${aErr.message}`);
+  const analysisRows = analysisRes.data;
   const byId = new Map<string, (typeof analysisRows)[number]>();
   const bySlug = new Map<string, (typeof analysisRows)[number]>();
   for (const a of analysisRows ?? []) {
@@ -255,6 +268,8 @@ export async function fetchReportDetail(
     updated: relativeTime(report.created_at),
     createdAtISO: report.created_at,
     testTypes,
+    templateKey: normalizeTemplateKey(report.template_key),
+    branding,
     sections: resolved,
     candidates,
   };
@@ -474,6 +489,27 @@ export async function renameReport(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const { error } = await db.from("reports").update({ title }).eq("id", report.id);
   if (error) return { ok: false, error: `Could not rename: ${error.message}` };
+  return { ok: true };
+}
+
+/**
+ * Set a report's presentation template (Standard / Formal / Compact). This is
+ * layout only — it never adds, removes or alters a section or a computed value,
+ * so switching templates can never change what the report says.
+ */
+export async function setReportTemplate(input: {
+  projectSlug: string;
+  reportSlug: string;
+  templateKey: ReportTemplateKey;
+}): Promise<SimpleWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const templateKey = normalizeTemplateKey(input.templateKey);
+  const { error } = await db.from("reports").update({ template_key: templateKey }).eq("id", report.id);
+  if (error) return { ok: false, error: `Could not update template: ${error.message}` };
   return { ok: true };
 }
 

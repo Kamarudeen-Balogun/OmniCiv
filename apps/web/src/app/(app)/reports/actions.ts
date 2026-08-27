@@ -7,6 +7,7 @@ import {
   createCombinedReport,
   addAnalysisSection,
   renameReport,
+  setReportTemplate,
   removeReportSection,
   deleteReport,
   listProjectReports,
@@ -14,6 +15,7 @@ import {
   type SectionWriteResult,
   type SimpleWriteResult,
 } from "@/lib/db/reports";
+import type { ReportTemplateKey } from "@/components/compute/report-doc";
 
 /**
  * Server-action wrappers for the Reports layer — the client entry points behind
@@ -105,6 +107,18 @@ export async function removeReportSectionAction(input: {
     revalidatePath(`/projects/${input.projectSlug}/reports`);
     revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
   }
+  return res;
+}
+
+/** Switch a report's presentation template (Standard / Formal / Compact). Layout
+ *  only — the detail route re-reads with the new template applied to the cover. */
+export async function setReportTemplateAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+  templateKey: ReportTemplateKey;
+}): Promise<SimpleWriteResult> {
+  const res = await setReportTemplate(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
   return res;
 }
 

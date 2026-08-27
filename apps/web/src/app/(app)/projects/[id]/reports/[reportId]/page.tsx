@@ -8,6 +8,7 @@ import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { ReportExport } from "@/components/compute/ReportExport";
 import { RenameReportControl } from "@/components/reports/RenameReportControl";
 import { AddSectionsControl } from "@/components/reports/AddSectionsControl";
+import { TemplatePickerControl } from "@/components/reports/TemplatePickerControl";
 import { RemoveSectionButton } from "@/components/reports/RemoveSectionButton";
 import { DeleteReportButton } from "@/components/reports/DeleteReportButton";
 
@@ -83,6 +84,11 @@ export default async function ReportDetailPage({
               reportSlug={report.reportSlug}
               candidates={report.candidates}
             />
+            <TemplatePickerControl
+              projectSlug={report.projectSlug}
+              reportSlug={report.reportSlug}
+              templateKey={report.templateKey}
+            />
             <ReportExport
               meta={{
                 reportTitle: report.title,
@@ -91,6 +97,8 @@ export default async function ReportDetailPage({
                 standards: report.standards,
               }}
               sections={exportSections}
+              branding={report.branding}
+              templateKey={report.templateKey}
               buttonLabel="Download report"
             />
             <DeleteReportButton projectSlug={report.projectSlug} reportSlug={report.reportSlug} />

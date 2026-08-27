@@ -44,6 +44,30 @@ export type ReportDocSection = {
   figures: ReportDocFigure[];
 };
 
+/**
+ * Workspace-level report branding. Every field is optional — a report with no
+ * branding falls back to OmniCiv's own name, tagline and teal accent, so the
+ * document is always complete. `logoDataUrl` MUST be a self-contained data: URL
+ * (never a remote href) so the exported doc opens offline in Word, exactly like
+ * the rasterized figures.
+ */
+export type ReportBranding = {
+  orgName?: string;
+  tagline?: string;
+  /** CSS hex accent (#rgb or #rrggbb); anything else falls back to teal. */
+  accent?: string;
+  logoDataUrl?: string;
+};
+
+/** Presentation template — changes layout/spacing ONLY, never the numbers. */
+export type ReportTemplateKey = "standard" | "formal" | "compact";
+
+export const REPORT_TEMPLATES: { key: ReportTemplateKey; label: string; blurb: string }[] = [
+  { key: "standard", label: "Standard", blurb: "Cover, contents, one analysis per page." },
+  { key: "formal", label: "Formal", blurb: "Adds a contents list and a blank Prepared / Reviewed / Approved sign-off block." },
+  { key: "compact", label: "Compact", blurb: "Tighter spacing, no forced page break between analyses." },
+];
+
 // ── palette (concrete colors — Word does not resolve CSS custom properties) ──
 const INK = "#0f172a";
 const MUTED = "#475569";
@@ -65,6 +89,32 @@ function fmtDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return esc(iso);
   return d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** Accept only a real CSS hex color; anything else (empty, named, url(), an
+ *  injection attempt) falls back to the teal accent. This runs before the value
+ *  is interpolated into a <style> block, so it doubles as a CSS-injection guard. */
+export function normalizeAccent(accent?: string | null): string {
+  if (typeof accent === "string") {
+    const v = accent.trim();
+    if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v)) return v;
+  }
+  return ACCENT;
+}
+
+/** Coerce a stored/user template key to a known one (default: standard). */
+export function normalizeTemplateKey(k?: string | null): ReportTemplateKey {
+  return k === "formal" || k === "compact" ? k : "standard";
+}
+
+/** Render the branding logo only when it's a self-contained data:image URL —
+ *  never a remote href (keeps the doc offline-complete) and never something that
+ *  could break out of the src="" attribute. Returns "" otherwise. */
+function logoImg(branding: ReportBranding, orgName: string): string {
+  const url = branding.logoDataUrl;
+  if (typeof url !== "string") return "";
+  if (!url.startsWith("data:image/") || url.includes('"') || url.includes("<")) return "";
+  return `<img class="brand-logo" src="${url}" alt="${esc(orgName)} logo" />`;
 }
 
 const testTypeOf = (ex: WorkedExample): string =>
@@ -207,7 +257,14 @@ function sectionHtml(section: ReportDocSection, index: number): string {
   </section>`;
 }
 
-function coverHtml(meta: ReportDocMeta, sectionCount: number): string {
+function coverHtml(
+  meta: ReportDocMeta,
+  sectionCount: number,
+  branding: ReportBranding,
+): string {
+  const orgName = branding.orgName?.trim() || "OmniCiv";
+  const tagline = branding.tagline?.trim() || "Verified engineering";
+  const logo = logoImg(branding, orgName);
   const row = (k: string, v: string) =>
     v ? `<tr><th>${esc(k)}</th><td>${v}</td></tr>` : "";
   const standards = meta.standards.length
@@ -217,7 +274,10 @@ function coverHtml(meta: ReportDocMeta, sectionCount: number): string {
     ? meta.testTypes.map((t) => esc(t)).join(", ")
     : `<span class="faint">—</span>`;
   return `<header class="cover">
-    <div class="brand">OmniCiv<span>Verified engineering</span></div>
+    <div class="brand-row">
+      ${logo}
+      <div class="brand">${esc(orgName)}<span>${esc(tagline)}</span></div>
+    </div>
     <h1>${esc(meta.reportTitle)}</h1>
     <table class="meta">
       ${row("Project", esc(meta.projectName))}
@@ -230,8 +290,30 @@ function coverHtml(meta: ReportDocMeta, sectionCount: number): string {
   </header>`;
 }
 
-function contentsHtml(sections: ReportDocSection[]): string {
-  if (sections.length < 2) return "";
+/** Blank, ruled Prepared / Reviewed / Approved grid — Formal template only.
+ *  Every cell is intentionally empty: OmniCiv never fabricates a signatory. */
+function signOffHtml(templateKey: ReportTemplateKey): string {
+  if (templateKey !== "formal") return "";
+  const cells = "<td></td><td></td><td></td>";
+  return `<section class="sign-off">
+    <h2>Approval</h2>
+    <table class="sign">
+      <thead><tr><th></th><th>Prepared by</th><th>Reviewed by</th><th>Approved by</th></tr></thead>
+      <tbody>
+        <tr><th>Name</th>${cells}</tr>
+        <tr><th>Signature</th>${cells}</tr>
+        <tr><th>Date</th>${cells}</tr>
+      </tbody>
+    </table>
+    <p class="sign-note">Signatures certify that the computed results above have been independently checked against the cited standards.</p>
+  </section>`;
+}
+
+function contentsHtml(sections: ReportDocSection[], templateKey: ReportTemplateKey): string {
+  // Standard/Compact show a contents list only when it earns its space (≥2
+  // sections); Formal always includes one, even for a single-analysis report.
+  const min = templateKey === "formal" ? 1 : 2;
+  if (sections.length < min) return "";
   const items = sections
     .map(
       (s, i) =>
@@ -241,23 +323,40 @@ function contentsHtml(sections: ReportDocSection[]): string {
   return `<nav class="contents"><h2>Contents</h2><ol>${items}</ol></nav>`;
 }
 
-const STYLES = `
+/**
+ * Build the stylesheet for a chosen accent + template. The `accent` (a validated
+ * hex) drives brand chrome only — cover rule, org name, section headings, symbol
+ * column, contents index; the "Verified"/"✓" semantics keep their fixed green so
+ * a verified result never changes meaning with a firm's color. `compact` tightens
+ * spacing and drops the per-analysis page break; `formal` reuses the base layout
+ * and simply gains the contents + sign-off blocks emitted elsewhere.
+ */
+function stylesFor(accent: string, templateKey: ReportTemplateKey): string {
+  const compact = templateKey === "compact";
+  const bodyFont = compact ? "10pt" : "11pt";
+  const bodyLine = compact ? "1.42" : "1.5";
+  const pagePad = compact ? "20px 30px 32px" : "28px 34px 48px";
+  const analysisTop = compact ? "14px" : "22px";
+  const breakRule = compact ? "auto" : "always";
+  return `
   * { box-sizing: border-box; }
   body { margin: 0; color: ${INK}; background: #fff;
-    font-family: Georgia, "Times New Roman", serif; font-size: 11pt; line-height: 1.5; }
-  .page { max-width: 820px; margin: 0 auto; padding: 28px 34px 48px; }
+    font-family: Georgia, "Times New Roman", serif; font-size: ${bodyFont}; line-height: ${bodyLine}; }
+  .page { max-width: 820px; margin: 0 auto; padding: ${pagePad}; }
   h1 { font-size: 26pt; margin: 6px 0 18px; letter-spacing: -0.01em; }
   h2 { font-size: 15pt; margin: 0 0 6px; color: ${INK};
     font-family: "Segoe UI", Arial, sans-serif; }
   h3 { font-size: 10.5pt; text-transform: uppercase; letter-spacing: 0.06em;
-    color: ${ACCENT}; margin: 18px 0 7px; font-family: "Segoe UI", Arial, sans-serif; }
+    color: ${accent}; margin: 18px 0 7px; font-family: "Segoe UI", Arial, sans-serif; }
   p { margin: 7px 0; }
   .faint { color: ${FAINT}; }
   .mono { font-family: "JetBrains Mono", Consolas, "Courier New", monospace; font-size: 9.5pt; }
 
-  .cover { border-bottom: 3px solid ${ACCENT}; padding-bottom: 16px; margin-bottom: 8px; }
+  .cover { border-bottom: 3px solid ${accent}; padding-bottom: 16px; margin-bottom: 8px; }
+  .brand-row { display: flex; align-items: center; gap: 14px; margin-bottom: 2px; }
+  .brand-logo { max-height: 48px; max-width: 220px; width: auto; height: auto; }
   .brand { font-family: "Segoe UI", Arial, sans-serif; font-weight: 700; font-size: 13pt;
-    color: ${ACCENT}; letter-spacing: -0.01em; }
+    color: ${accent}; letter-spacing: -0.01em; }
   .brand span { color: ${FAINT}; font-weight: 400; font-size: 9pt; margin-left: 8px;
     letter-spacing: 0.04em; text-transform: uppercase; }
   table.meta { border-collapse: collapse; width: 100%; margin-top: 6px;
@@ -273,11 +372,11 @@ const STYLES = `
   .contents ol { list-style: none; margin: 6px 0; padding: 0;
     font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; }
   .contents li { padding: 3px 0; border-bottom: 1px dotted ${BORDER}; }
-  .c-idx { color: ${ACCENT}; font-weight: 600; margin-right: 6px; }
+  .c-idx { color: ${accent}; font-weight: 600; margin-right: 6px; }
   .c-type { color: ${FAINT}; font-size: 9pt; }
 
-  .analysis { margin-top: 22px; }
-  .analysis.break { page-break-before: always; }
+  .analysis { margin-top: ${analysisTop}; }
+  .analysis.break { page-break-before: ${breakRule}; }
   .tags { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.5pt; color: ${MUTED};
     margin: 2px 0 10px; }
   .summary { font-style: italic; color: ${MUTED}; }
@@ -294,7 +393,7 @@ const STYLES = `
   table.grid td { padding: 6px 9px; border: 1px solid ${BORDER}; vertical-align: top; }
   table.grid tbody tr:nth-child(even) { background: ${ZEBRA}; }
   table.grid .num { text-align: right; white-space: nowrap; }
-  table.grid .sym { font-family: "JetBrains Mono", Consolas, monospace; color: ${ACCENT}; white-space: nowrap; }
+  table.grid .sym { font-family: "JetBrains Mono", Consolas, monospace; color: ${accent}; white-space: nowrap; }
   table.grid .idx { color: ${FAINT}; }
   table.grid .note { color: ${MUTED}; font-size: 9pt; }
   .steps tr { page-break-inside: avoid; }
@@ -317,11 +416,24 @@ const STYLES = `
   figure.fig figcaption { margin-top: 7px; font-family: "Segoe UI", Arial, sans-serif;
     font-size: 8.5pt; color: ${MUTED}; }
 
+  .sign-off { margin-top: 26px; page-break-inside: avoid; }
+  .sign-off h2 { font-size: 13pt; }
+  table.sign { border-collapse: collapse; width: 100%; margin-top: 8px;
+    font-family: "Segoe UI", Arial, sans-serif; font-size: 9.5pt; }
+  table.sign th { color: ${MUTED}; font-weight: 600; padding: 6px 10px;
+    border: 1px solid ${BORDER}; background: ${HEAD_BG}; }
+  table.sign thead th { text-align: center; }
+  table.sign tbody th { text-align: left; width: 20%; white-space: nowrap; }
+  table.sign td { border: 1px solid ${BORDER}; padding: 20px 10px 6px; }
+  .sign-note { color: ${FAINT}; font-size: 8.5pt; margin-top: 6px;
+    font-family: "Segoe UI", Arial, sans-serif; }
+
   .prov { margin-top: 12px; padding-top: 8px; border-top: 1px solid ${BORDER};
     font-family: "JetBrains Mono", Consolas, monospace; font-size: 8pt; color: ${FAINT}; }
   .doc-foot { margin-top: 26px; padding-top: 10px; border-top: 1px solid ${BORDER};
     font-family: "Segoe UI", Arial, sans-serif; font-size: 8.5pt; color: ${FAINT}; text-align: center; }
 `;
+}
 
 const PRINT_SCRIPT = `
   (function(){
@@ -345,14 +457,20 @@ const PRINT_SCRIPT = `
 export function buildReportHtml(
   meta: ReportDocMeta,
   sections: ReportDocSection[],
-  opts: { forWord?: boolean } = {},
+  opts: { forWord?: boolean; branding?: ReportBranding; templateKey?: ReportTemplateKey } = {},
 ): string {
   const forWord = opts.forWord ?? false;
+  const branding = opts.branding ?? {};
+  const templateKey = normalizeTemplateKey(opts.templateKey);
+  const accent = normalizeAccent(branding.accent);
+  const orgName = branding.orgName?.trim() || "OmniCiv";
+  const pageMargin = templateKey === "compact" ? "12mm 12mm" : "16mm 14mm";
   const body = `<div class="page">
-    ${coverHtml(meta, sections.length)}
-    ${contentsHtml(sections)}
+    ${coverHtml(meta, sections.length, branding)}
+    ${contentsHtml(sections, templateKey)}
     ${sections.map((s, i) => sectionHtml(s, i + 1)).join("")}
-    <p class="doc-foot">Generated by OmniCiv on ${fmtDate(meta.generatedISO)} · Every value is derived by the verifiable compute engine and cross-checkable from the worked steps above.</p>
+    ${signOffHtml(templateKey)}
+    <p class="doc-foot">Generated by ${esc(orgName)} on ${fmtDate(meta.generatedISO)} · Every value is derived by the verifiable compute engine and cross-checkable from the worked steps above.</p>
   </div>`;
 
   const htmlOpen = forWord
@@ -371,8 +489,8 @@ ${htmlOpen}
   <title>${esc(meta.reportTitle)} — ${esc(meta.projectName)}</title>
   ${wordHead}
   <style>
-    @page { size: A4; margin: 16mm 14mm; }
-    ${STYLES}
+    @page { size: A4; margin: ${pageMargin}; }
+    ${stylesFor(accent, templateKey)}
   </style>
 </head>
 <body>

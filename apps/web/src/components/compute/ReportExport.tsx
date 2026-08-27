@@ -10,8 +10,10 @@ import {
   buildReportHtml,
   openPrintWindow,
   downloadWordDoc,
+  type ReportBranding,
   type ReportDocFigure,
   type ReportDocSection,
+  type ReportTemplateKey,
 } from "./report-doc";
 
 /**
@@ -48,12 +50,18 @@ const OFFSCREEN: CSSProperties = {
 export function ReportExport({
   meta,
   sections,
+  branding,
+  templateKey,
   buttonLabel = "Download report",
   size = "md",
   className,
 }: {
   meta: ReportExportMeta;
   sections: ReportExportSection[];
+  /** Workspace branding for the cover — omit to fall back to OmniCiv defaults. */
+  branding?: ReportBranding;
+  /** Presentation template — omit for Standard. */
+  templateKey?: ReportTemplateKey;
   buttonLabel?: string;
   size?: "sm" | "md";
   className?: string;
@@ -121,7 +129,7 @@ export function ReportExport({
           testTypes,
         },
         docSections,
-        { forWord: kind === "word" },
+        { forWord: kind === "word", branding, templateKey },
       );
 
       const fname = safeFilename(`${meta.projectName}-${meta.reportTitle}`);
