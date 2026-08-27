@@ -1,6 +1,7 @@
 import type { CalcStep } from "@/lib/compute/types";
 import { CopyButton } from "./CopyButton";
 import { Math } from "./Math";
+import { ProgressiveSteps } from "./ProgressiveSteps";
 
 /**
  * WorkedCalculation — the viewable, cross-checkable derivation for a result.
@@ -31,11 +32,66 @@ export function WorkedCalculation({
   steps,
   title = "derivation",
   copyable = true,
+  progressive = false,
 }: {
   steps: CalcStep[];
   title?: string;
   copyable?: boolean;
+  /**
+   * Reveal steps one at a time behind a "Show next step" control instead of
+   * all at once. Used on the landing page so a long derivation doesn't bury the
+   * graph; the steps are still server-rendered (KaTeX stays off the client).
+   */
+  progressive?: boolean;
 }) {
+  const stepNodes = steps.map((step, i) => (
+    <li key={i} className="relative flex gap-3">
+      {/* Step index rail with a connecting line */}
+      <div className="flex flex-col items-center">
+        <span className="mono z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-border bg-surface text-[0.7rem] font-semibold text-muted">
+          {i + 1}
+        </span>
+        {i < steps.length - 1 ? (
+          <span className="mt-0.5 w-px flex-1 bg-border" aria-hidden />
+        ) : null}
+      </div>
+
+      <div className="min-w-0 flex-1 pb-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <span className="text-sm font-medium">{step.label}</span>
+          {step.citation ? (
+            <span className="chip chip-citation">{step.citation}</span>
+          ) : null}
+        </div>
+
+        {/* Math scrolls inside its own container so the page never scrolls
+            sideways on mobile. The symbolic formula is typeset with KaTeX;
+            the substituted line keeps the engine's exact numeric string. */}
+        <div className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2">
+          <Math className="block whitespace-nowrap text-[0.95rem] text-text">
+            {step.expression}
+          </Math>
+          {step.substituted ? (
+            <div className="mono mt-1.5 whitespace-nowrap text-[0.82rem] text-muted">
+              {step.substituted}
+            </div>
+          ) : null}
+        </div>
+
+        {step.value != null ? (
+          <div className="mono mt-1.5 text-sm font-semibold text-accent">
+            = {step.value}
+            {step.unit ? ` ${step.unit}` : ""}
+          </div>
+        ) : null}
+
+        {step.note ? (
+          <p className="mt-1 text-xs text-warning">{step.note}</p>
+        ) : null}
+      </div>
+    </li>
+  ));
+
   return (
     <section aria-label={`Worked calculation for ${title}`}>
       <header className="mb-3 flex items-center justify-between gap-3">
@@ -49,55 +105,11 @@ export function WorkedCalculation({
         {copyable ? <CopyButton text={toPlainText(title, steps)} label="Copy steps" /> : null}
       </header>
 
-      <ol className="relative space-y-3">
-        {steps.map((step, i) => (
-          <li key={i} className="relative flex gap-3">
-            {/* Step index rail with a connecting line */}
-            <div className="flex flex-col items-center">
-              <span className="mono z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-border bg-surface text-[0.7rem] font-semibold text-muted">
-                {i + 1}
-              </span>
-              {i < steps.length - 1 ? (
-                <span className="mt-0.5 w-px flex-1 bg-border" aria-hidden />
-              ) : null}
-            </div>
-
-            <div className="min-w-0 flex-1 pb-1">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <span className="text-sm font-medium">{step.label}</span>
-                {step.citation ? (
-                  <span className="chip chip-citation">{step.citation}</span>
-                ) : null}
-              </div>
-
-              {/* Math scrolls inside its own container so the page never scrolls
-                  sideways on mobile. The symbolic formula is typeset with KaTeX;
-                  the substituted line keeps the engine's exact numeric string. */}
-              <div className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2">
-                <Math className="block whitespace-nowrap text-[0.95rem] text-text">
-                  {step.expression}
-                </Math>
-                {step.substituted ? (
-                  <div className="mono mt-1.5 whitespace-nowrap text-[0.82rem] text-muted">
-                    {step.substituted}
-                  </div>
-                ) : null}
-              </div>
-
-              {step.value != null ? (
-                <div className="mono mt-1.5 text-sm font-semibold text-accent">
-                  = {step.value}
-                  {step.unit ? ` ${step.unit}` : ""}
-                </div>
-              ) : null}
-
-              {step.note ? (
-                <p className="mt-1 text-xs text-warning">{step.note}</p>
-              ) : null}
-            </div>
-          </li>
-        ))}
-      </ol>
+      {progressive ? (
+        <ProgressiveSteps initial={1}>{stepNodes}</ProgressiveSteps>
+      ) : (
+        <ol className="relative space-y-3">{stepNodes}</ol>
+      )}
     </section>
   );
 }

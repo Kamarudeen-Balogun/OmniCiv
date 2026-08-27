@@ -340,6 +340,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [selectedDomain, setSelectedDomain] = useState<string>(
     METHOD_CONFIGS[initialMethod].domainKey,
   );
+  // Cross-department test search (Method step). When non-empty, the picker shows
+  // a flat, filtered list of every LIVE test regardless of department — so a
+  // known test is found by name instead of first drilling into its discipline.
+  const [methodQuery, setMethodQuery] = useState("");
   const cfg = METHOD_CONFIGS[method];
 
   // Triaxial (CU) inputs — specimen geometry + ring calibration are constant
@@ -529,6 +533,58 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       setMethod(live[0].alias);
       resetRun();
     }
+  }
+  // Pick a test straight from the search results: jump to its department AND
+  // select it in one action, then clear the query so the normal picker returns.
+  function pickMethodFromSearch(c: MethodConfig) {
+    setSelectedDomain(c.domainKey);
+    if (c.alias !== method) {
+      setMethod(c.alias);
+      resetRun();
+    }
+    setMethodQuery("");
+  }
+  // One selectable test row, shared by the department list and the search
+  // results. `showDomain` adds the discipline chip (search spans departments)
+  // and routes the click through pickMethodFromSearch so it jumps + selects.
+  function methodButton(c: MethodConfig, showDomain = false) {
+    const selected = c.alias === method;
+    return (
+      <button
+        key={c.alias}
+        type="button"
+        onClick={() => (showDomain ? pickMethodFromSearch(c) : chooseMethod(c.alias))}
+        aria-pressed={selected}
+        className={[
+          "flex w-full items-start gap-3 rounded-lg border p-4 text-left transition-colors",
+          selected ? "border-primary bg-primary-soft" : "border-border hover:border-border-strong",
+        ].join(" ")}
+      >
+        <span
+          className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${selected ? "border-primary bg-primary text-primary-fg" : "border-border"}`}
+        >
+          {selected ? <Icon name="check" size={13} /> : null}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{c.name}</p>
+            <Chip variant="verified">Live</Chip>
+            {showDomain ? (
+              <span className="chip chip-neutral">
+                <Icon name={c.domainIcon} size={12} />
+                {c.domainName}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-0.5 text-sm text-muted">{c.summary}</p>
+          <div className="mono mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-faint">
+            <span>{c.moduleKey}</span>
+            <span>v{c.version}</span>
+            <span>outputs: {c.outputs}</span>
+          </div>
+        </div>
+      </button>
+    );
   }
 
   function setSpecimen(i: number, field: keyof TriaxialSpecimenRow, val: number) {
@@ -795,6 +851,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     });
   }
 
+  // Live tests matching the Method-step search, across every department.
+  const q = methodQuery.trim().toLowerCase();
+  const methodSearchResults = q
+    ? Object.values(METHOD_CONFIGS).filter((c) =>
+        [c.name, c.summary, c.moduleKey, c.domainName, c.outputs, c.standard]
+          .join(" ")
+          .toLowerCase()
+          .includes(q),
+      )
+    : [];
+
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-6 flex items-center justify-between gap-3">
@@ -892,81 +959,102 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
-        {/* Step 2 — Method (every live test in the department is selectable) */}
+        {/* Step 2 — Method (search any department, or pick within the current one) */}
         {step === 1 && (
           <div className="space-y-4">
-            <div className="flex items-center gap-2 text-xs text-muted">
-              <Icon name={cfg.domainIcon} size={15} className="text-faint" />
-              <span>
-                {DOMAINS.find((d) => d.key === selectedDomain)?.name ?? cfg.domainName} · choose a
-                test to run
-              </span>
+            {/* Search across every live test, regardless of department, so a known
+                test is found by name instead of drilling into its discipline. */}
+            <div className="relative">
+              <Icon
+                name="search"
+                size={16}
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint"
+              />
+              <input
+                type="search"
+                value={methodQuery}
+                onChange={(e) => setMethodQuery(e.target.value)}
+                placeholder="Search all live tests — name, module or discipline"
+                aria-label="Search tests"
+                className="h-10 w-full rounded-md border border-border bg-surface pl-9 pr-9 text-sm outline-none focus:border-primary"
+              />
+              {methodQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setMethodQuery("")}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-text"
+                >
+                  <Icon name="x" size={15} />
+                </button>
+              ) : null}
             </div>
 
-            <div className="space-y-2">
-              {(LIVE_BY_DOMAIN[selectedDomain] ?? []).map((c) => {
-                const selected = c.alias === method;
-                return (
-                  <button
-                    key={c.alias}
-                    type="button"
-                    onClick={() => chooseMethod(c.alias)}
-                    aria-pressed={selected}
-                    className={[
-                      "flex w-full items-start gap-3 rounded-lg border p-4 text-left transition-colors",
-                      selected
-                        ? "border-primary bg-primary-soft"
-                        : "border-border hover:border-border-strong",
-                    ].join(" ")}
-                  >
-                    <span
-                      className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border ${selected ? "border-primary bg-primary text-primary-fg" : "border-border"}`}
-                    >
-                      {selected ? <Icon name="check" size={13} /> : null}
-                    </span>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <p className="font-medium">{c.name}</p>
-                        <Chip variant="verified">Live</Chip>
-                      </div>
-                      <p className="mt-0.5 text-sm text-muted">{c.summary}</p>
-                      <div className="mono mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-faint">
-                        <span>{c.moduleKey}</span>
-                        <span>v{c.version}</span>
-                        <span>outputs: {c.outputs}</span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Planned tests in this department — shown for scope (breadth), not yet runnable */}
-            {(() => {
-              const planned = METHODS.filter(
-                (m) => m.domain === selectedDomain && m.status === "planned",
-              );
-              if (planned.length === 0) return null;
-              return (
-                <div className="rounded-lg border border-dashed border-border p-4">
-                  <p className="mb-2 flex items-center gap-2 text-xs font-medium text-faint">
-                    <Icon name="beaker" size={14} />
-                    {planned.length} more {planned.length === 1 ? "test" : "tests"} planned in this
-                    department
+            {methodQuery.trim() ? (
+              /* Search mode — flat, cross-department results */
+              methodSearchResults.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted">
+                    {methodSearchResults.length} live{" "}
+                    {methodSearchResults.length === 1 ? "test" : "tests"} match “{methodQuery.trim()}”
                   </p>
-                  <ul className="grid gap-1.5 sm:grid-cols-2">
-                    {planned.map((m) => (
-                      <li key={m.id} className="flex items-center gap-2 text-xs text-muted">
-                        <span className="h-1 w-1 shrink-0 rounded-full bg-faint" aria-hidden />
-                        <span className="truncate" title={m.name}>
-                          {m.name}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  {methodSearchResults.map((c) => methodButton(c, true))}
                 </div>
-              );
-            })()}
+              ) : (
+                <div className="rounded-lg border border-dashed border-border p-6 text-center">
+                  <p className="text-sm font-medium">No live test matches “{methodQuery.trim()}”</p>
+                  <p className="mt-1 text-xs text-muted">
+                    It may be on the roadmap — browse the{" "}
+                    <Link href="/methods" className="font-medium text-primary hover:underline">
+                      methods catalog
+                    </Link>{" "}
+                    for every planned test.
+                  </p>
+                </div>
+              )
+            ) : (
+              /* Browse mode — the selected department's live tests + planned scope */
+              <>
+                <div className="flex items-center gap-2 text-xs text-muted">
+                  <Icon name={cfg.domainIcon} size={15} className="text-faint" />
+                  <span>
+                    {DOMAINS.find((d) => d.key === selectedDomain)?.name ?? cfg.domainName} · choose a
+                    test to run
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {(LIVE_BY_DOMAIN[selectedDomain] ?? []).map((c) => methodButton(c))}
+                </div>
+
+                {/* Planned tests in this department — shown for scope (breadth), not yet runnable */}
+                {(() => {
+                  const planned = METHODS.filter(
+                    (m) => m.domain === selectedDomain && m.status === "planned",
+                  );
+                  if (planned.length === 0) return null;
+                  return (
+                    <div className="rounded-lg border border-dashed border-border p-4">
+                      <p className="mb-2 flex items-center gap-2 text-xs font-medium text-faint">
+                        <Icon name="beaker" size={14} />
+                        {planned.length} more {planned.length === 1 ? "test" : "tests"} planned in this
+                        department
+                      </p>
+                      <ul className="grid gap-1.5 sm:grid-cols-2">
+                        {planned.map((m) => (
+                          <li key={m.id} className="flex items-center gap-2 text-xs text-muted">
+                            <span className="h-1 w-1 shrink-0 rounded-full bg-faint" aria-hidden />
+                            <span className="truncate" title={m.name}>
+                              {m.name}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
+              </>
+            )}
           </div>
         )}
 

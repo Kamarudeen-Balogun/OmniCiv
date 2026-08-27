@@ -48,7 +48,16 @@ function fullTranscript(ex: WorkedExample): string {
   ].join("\n");
 }
 
-export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
+export function VerifiablePanel({
+  example: ex,
+  progressiveSteps = false,
+}: {
+  example: WorkedExample;
+  /** Landing page only: reveal the worked steps one at a time (keeps the graph
+   * high on the page and the first screenful short). Everywhere else the full
+   * derivation shows at once. */
+  progressiveSteps?: boolean;
+}) {
   const ok = ex.status === "ok";
   // Each plot spec becomes one or more titled figures; the beam trio is "wide"
   // (full width above the derivation), the rest sit beside the worked steps.
@@ -72,10 +81,10 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
       {/* Headline results */}
       <div className="grid gap-px bg-border sm:grid-cols-2">
         {ex.results.map((r) => (
-          <div key={r.key} className="bg-surface px-4 py-4 sm:px-5">
-            <div className="flex items-baseline gap-2">
+          <div key={r.key} className="min-w-0 bg-surface px-4 py-4 sm:px-5">
+            <div className="flex flex-wrap items-baseline gap-2">
               <Sci className="mono text-lg text-muted">{r.symbol}</Sci>
-              <span className="mono text-3xl font-semibold tracking-tight text-accent">
+              <span className="mono break-all text-3xl font-semibold tracking-tight text-accent">
                 {r.value}
               </span>
               <span className="mono text-base text-muted">{r.unit}</span>
@@ -85,14 +94,18 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
         ))}
       </div>
 
-      {/* Assumptions */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-3 sm:px-5">
-        <span className="mr-1 text-xs font-medium text-faint">Assumptions</span>
-        {ex.assumptions.map((a) => (
-          <Chip key={a} variant="assumption">
-            {a}
-          </Chip>
-        ))}
+      {/* Assumptions — full sentences, so a wrapping list (never nowrap pills,
+          which would blow past a phone's width and clip inside this card). */}
+      <div className="border-b border-border px-4 py-3 sm:px-5">
+        <p className="mb-1.5 text-xs font-medium text-faint">Assumptions</p>
+        <ul className="space-y-1.5">
+          {ex.assumptions.map((a) => (
+            <li key={a} className="flex items-start gap-2 text-xs text-warning">
+              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
+              <span className="min-w-0 leading-relaxed">{a}</span>
+            </li>
+          ))}
+        </ul>
       </div>
 
       {/* Parameters — declare the nomenclature before the derivation */}
@@ -113,11 +126,11 @@ export function VerifiablePanel({ example: ex }: { example: WorkedExample }) {
 
       {/* Derivation + plot */}
       <div className="grid lg:grid-cols-5">
-        <div className="p-4 sm:p-5 lg:col-span-3 lg:border-r lg:border-border">
-          <WorkedCalculation steps={ex.steps} title={ex.title} />
+        <div className="min-w-0 p-4 sm:p-5 lg:col-span-3 lg:border-r lg:border-border">
+          <WorkedCalculation steps={ex.steps} title={ex.title} progressive={progressiveSteps} />
         </div>
 
-        <div className="space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0">
+        <div className="min-w-0 space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0">
           {narrowFigures.map((f) => (
             <PlotFrame key={f.id} title={f.title} caption={f.caption}>
               {f.node}

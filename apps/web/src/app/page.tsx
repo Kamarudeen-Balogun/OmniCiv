@@ -100,7 +100,7 @@ export default function HomePage() {
           </div>
 
           <div className="fade-in fade-in-2">
-            <VerifiablePanel example={TRIAXIAL_EXAMPLE} />
+            <VerifiablePanel example={TRIAXIAL_EXAMPLE} progressiveSteps />
           </div>
         </div>
       </section>
@@ -146,7 +146,7 @@ export default function HomePage() {
             </p>
           </div>
           <div className="mx-auto max-w-4xl fade-in">
-            <VerifiablePanel example={BEAM_EXAMPLE} />
+            <VerifiablePanel example={BEAM_EXAMPLE} progressiveSteps />
           </div>
         </div>
       </section>

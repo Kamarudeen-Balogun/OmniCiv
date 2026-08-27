@@ -129,12 +129,22 @@
 @layer base {
   html {
     font-family: Inter, system-ui, -apple-system, sans-serif;
+    /* Hard guard against horizontal overflow: no page may ever scroll
+       sideways. On mobile a single over-wide child (a long unbreakable
+       string, a nowrap pill, a fixed-width figure) would otherwise widen the
+       layout viewport, which slides the fixed bottom TabBar off-screen and
+       forces the user to pinch-zoom out. `clip` (not `hidden`) does NOT create
+       a scroll container, so it leaves `position: sticky` descendants working.
+       This is a safety net — real over-wide elements are still fixed at source
+       so their content stays visible, not merely clipped. */
+    overflow-x: clip;
   }
   body {
     background: var(--bg);
     color: var(--text);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
   ::selection {
     background: color-mix(in srgb, var(--primary) 26%, transparent);

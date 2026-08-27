@@ -79,7 +79,10 @@ export default async function ReportDetailPage({
               </div>
             ) : null}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {/* On mobile the toolbar takes a full row of its own and its controls
+              wrap; `shrink-0` (which would let it grow to all-five-on-one-line
+              and overflow the card) only returns at sm+ where there's room. */}
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
             <AddSectionsControl
               projectSlug={report.projectSlug}
               reportSlug={report.reportSlug}
