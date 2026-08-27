@@ -3,8 +3,8 @@ import { Logo, Icon, type IconName } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
-import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { DOMAINS as METHOD_DOMAINS, methodsByDomain, CATALOG_STATS } from "@/lib/data/methods";
 
 const PILLARS: { icon: IconName; title: string; body: string; accent: string; status: "live" | "soon" }[] = [
@@ -68,8 +68,8 @@ export default function HomePage() {
 
       {/* Hero */}
       <section className="blueprint relative border-b border-border">
-        <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:py-20">
-          <div className="fade-in">
+        <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:py-20">
+          <div className="fade-in flex flex-col">
             <h1 className="text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
               Engineering you can{" "}
               <span className="text-primary">verify.</span>
@@ -100,10 +100,30 @@ export default function HomePage() {
                 <Icon name="check" size={14} className="text-accent" /> No black-box math
               </span>
             </div>
+
+            {/* Coverage strip — anchored to the bottom of the column (mt-auto)
+                so on desktop the hero copy sits at the TOP beside the panel and
+                this fills what used to read as dead air before "How it works,"
+                instead of the write-up floating mid-page. Hidden on phones,
+                where the panel already follows straight under this column. */}
+            <dl className="mt-auto hidden gap-8 border-t border-border pt-6 lg:flex">
+              <div>
+                <dt className="mono text-2xl font-semibold tracking-tight">{CATALOG_STATS.live}</dt>
+                <dd className="mt-0.5 text-xs text-muted">verified modules live</dd>
+              </div>
+              <div>
+                <dt className="mono text-2xl font-semibold tracking-tight">{CATALOG_STATS.domains}</dt>
+                <dd className="mt-0.5 text-xs text-muted">departments covered</dd>
+              </div>
+              <div>
+                <dt className="mono text-2xl font-semibold tracking-tight">{CATALOG_STATS.total}</dt>
+                <dd className="mt-0.5 text-xs text-muted">methods catalogued</dd>
+              </div>
+            </dl>
           </div>
 
           <div className="fade-in fade-in-2">
-            <VerifiablePanel example={TRIAXIAL_EXAMPLE} progressiveSteps />
+            <VerifiablePanel example={RC_BEAM_FLEXURE_EXAMPLE} progressiveSteps />
           </div>
         </div>
       </section>
@@ -134,22 +154,23 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Second-discipline showcase — structural */}
+      {/* Second-discipline showcase — geotechnical (the hero is structural) */}
       <section className="border-t border-border">
         <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
           <div className="mb-8 text-center">
-            <p className="text-xs font-semibold uppercase tracking-wider text-faint">Not just geotech</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-faint">Not just structural</p>
             <h2 className="mt-1 text-2xl font-semibold tracking-tight">
               The same verifiable engine, across disciplines
             </h2>
             <p className="mx-auto mt-2 max-w-2xl text-sm text-muted">
-              A structural example: reactions, the shear-force diagram and the bending-moment
-              diagram for a simply-supported beam — every value from deterministic Python, with the
-              full worked derivation and proper diagrams drawn to scale.
+              A geotechnical example: consolidated-undrained triaxial specimens reduced to the
+              Mohr–Coulomb strength envelope — the effective cohesion c′ and friction angle φ′ from a
+              best-fit tangent to the Mohr circles, every intermediate step deterministic and drawn
+              to scale.
             </p>
           </div>
           <div className="mx-auto max-w-4xl fade-in">
-            <VerifiablePanel example={BEAM_EXAMPLE} progressiveSteps />
+            <VerifiablePanel example={TRIAXIAL_EXAMPLE} progressiveSteps />
           </div>
         </div>
       </section>

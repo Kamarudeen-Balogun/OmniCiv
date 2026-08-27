@@ -32,8 +32,8 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           (NeedsAttention returns null on an empty list; no empty state here). */}
       <NeedsAttention items={attention} heading="Needs attention in this project" />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-      <div className="space-y-4 lg:col-span-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="min-w-0 space-y-4 lg:col-span-2">
         {/* Stat tiles — compact on phones so all three fit the row without
             clipping (min-w-0 + smaller padding/number below sm). */}
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -95,7 +95,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
       </div>
 
       {/* Side column */}
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <div className="card p-4">
           <h2 className="text-sm font-semibold">Quick actions</h2>
           <div className="mt-3 flex flex-col gap-2">
