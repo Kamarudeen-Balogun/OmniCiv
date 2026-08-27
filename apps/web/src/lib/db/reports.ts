@@ -446,6 +446,11 @@ export type ReportWriteResult =
 
 export type SectionWriteResult = { ok: true; already?: boolean } | { ok: false; error: string };
 export type SimpleWriteResult = { ok: true } | { ok: false; error: string };
+/** Batch add: how many sections were actually inserted vs skipped (already in
+ *  the report, or the slug didn't resolve) — so the UI can report honestly. */
+export type BatchSectionWriteResult =
+  | { ok: true; added: number; skipped: number }
+  | { ok: false; error: string };
 
 /** Create an empty report under a project. Unique slug within the project;
  *  sort_order = max+1 so it sorts newest-first like `fetchReports`. */
@@ -537,6 +542,72 @@ export async function addAnalysisSection(input: {
   const { error } = await db.from("report_sections").insert(row);
   if (error) return { ok: false, error: `Could not add section: ${error.message}` };
   return { ok: true };
+}
+
+/**
+ * Batch-add several analyses to a report in one write — the "select all / add
+ * selected" path. Resolves the report once and reads its existing sections
+ * once (not per analysis), skips any slug that's already sectioned, unknown, or
+ * repeated within the batch, and inserts the survivors in a single call with
+ * contiguous order values. Returns added/skipped counts so the UI stays honest
+ * ("Added 3, 1 already in the report") rather than claiming a blanket success.
+ */
+export async function addAnalysisSections(input: {
+  projectSlug: string;
+  reportSlug: string;
+  analysisSlugs: string[];
+}): Promise<BatchSectionWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+
+  const slugs = [...new Set(input.analysisSlugs.filter(Boolean))];
+  if (slugs.length === 0) return { ok: true, added: 0, skipped: 0 };
+
+  const { data: existing, error: exErr } = await db
+    .from("report_sections")
+    .select("id,order,content")
+    .eq("report_id", report.id);
+  if (exErr) return { ok: false, error: `Could not read report: ${exErr.message}` };
+
+  // Analysis ids already in the report — the dedupe guard (also updated as we
+  // build the batch, so a slug can't be added twice in one call).
+  const present = new Set<string>();
+  for (const s of existing ?? []) {
+    const id = asContent(s.content).analysisId;
+    if (id) present.add(id);
+  }
+  let order = (existing ?? []).reduce((m, s) => Math.max(m, s.order), -1) + 1;
+
+  const rows: TablesInsert<"report_sections">[] = [];
+  let skipped = 0;
+  for (const slug of slugs) {
+    const analysis = await resolveAnalysis(db, project.id, slug);
+    if (!analysis || present.has(analysis.id)) {
+      skipped++;
+      continue;
+    }
+    present.add(analysis.id);
+    const content: SectionContent = {
+      analysisId: analysis.id,
+      analysisSlug: analysis.slug,
+      methodKey: analysis.method_key,
+      label: testTypeOf(analysis.method_key),
+    };
+    rows.push({
+      report_id: report.id,
+      order: order++,
+      kind: "analysis",
+      content: content as unknown as Json,
+    });
+  }
+
+  if (rows.length === 0) return { ok: true, added: 0, skipped };
+  const { error } = await db.from("report_sections").insert(rows);
+  if (error) return { ok: false, error: `Could not add sections: ${error.message}` };
+  return { ok: true, added: rows.length, skipped };
 }
 
 /** Create a report seeded with a single analysis (the "New report from this

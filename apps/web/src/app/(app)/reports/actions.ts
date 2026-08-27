@@ -6,6 +6,7 @@ import {
   createReportFromAnalysis,
   createCombinedReport,
   addAnalysisSection,
+  addAnalysisSections,
   renameReport,
   setReportTemplate,
   removeReportSection,
@@ -15,6 +16,7 @@ import {
   revokeShareLink,
   type ReportWriteResult,
   type SectionWriteResult,
+  type BatchSectionWriteResult,
   type SimpleWriteResult,
   type ShareLinkResult,
 } from "@/lib/db/reports";
@@ -80,6 +82,22 @@ export async function addAnalysisSectionAction(input: {
   label?: string;
 }): Promise<SectionWriteResult> {
   const res = await addAnalysisSection(input);
+  if (res.ok) {
+    revalidatePath(`/projects/${input.projectSlug}/reports`);
+    revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  }
+  return res;
+}
+
+/** Batch-add several analyses to a report in one write (the "select all / add
+ *  selected" path). Same revalidation as the single add; returns added/skipped
+ *  counts so the client can show an honest confirmation. */
+export async function addAnalysisSectionsAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+  analysisSlugs: string[];
+}): Promise<BatchSectionWriteResult> {
+  const res = await addAnalysisSections(input);
   if (res.ok) {
     revalidatePath(`/projects/${input.projectSlug}/reports`);
     revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
