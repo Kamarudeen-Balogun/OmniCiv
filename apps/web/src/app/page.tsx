@@ -70,13 +70,9 @@ export default function HomePage() {
       <section className="blueprint relative border-b border-border">
         <div className="mx-auto grid w-full max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:py-20">
           <div className="fade-in">
-            <span className="chip chip-info">
-              <Icon name="shield" size={13} />
-              Verifiable civil engineering
-            </span>
-            <h1 className="mt-4 text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
-              Every number{" "}
-              <span className="text-primary">shows its work.</span>
+            <h1 className="text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
+              Engineering you can{" "}
+              <span className="text-primary">verify.</span>
             </h1>
             <p className="mt-4 max-w-xl text-base text-muted sm:text-lg">
               OmniCiv is the engineering platform where deterministic Python does the math and every

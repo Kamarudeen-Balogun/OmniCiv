@@ -49,8 +49,11 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
   }
   if (plot.kind === "beam_diagram") {
     return (
+      // viewBox-based diagram: on a phone let it scale to the full column width
+      // (min-w-0) so it's big and fully visible with no sideways swipe; restore
+      // the intrinsic min-width from sm up, scrolling inside this box there.
       <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
-        <div className="min-w-[520px]">
+        <div className="min-w-0 sm:min-w-[520px]">
           <BeamDiagram
             length={plot.length}
             lengthUnit={plot.lengthUnit}

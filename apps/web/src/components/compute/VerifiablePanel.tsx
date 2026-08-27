@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { WorkedExample } from "@/lib/compute/types";
 import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
@@ -48,15 +49,46 @@ function fullTranscript(ex: WorkedExample): string {
   ].join("\n");
 }
 
+/**
+ * One collapsible section for the landing panel. Native <details> (no client
+ * JS) so the server-rendered KaTeX inside survives folding. The summary shows
+ * an explicit "Show …" ⇄ "Hide …" so every section can be compacted AND
+ * re-opened — the graph and the header are the only things that never fold.
+ */
+function LandingSection({
+  label,
+  defaultOpen = false,
+  children,
+}: {
+  label: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details className="disclosure border-b border-border" {...(defaultOpen ? { open: true } : {})}>
+      <summary className="flex items-center gap-2 bg-surface-2/40 px-4 py-2.5 text-xs font-medium text-primary transition-colors hover:bg-surface-2 sm:px-5">
+        <span data-chev className="inline-flex text-faint">
+          <Icon name="chevron-right" size={15} />
+        </span>
+        <span data-when-closed>Show {label}</span>
+        <span data-when-open>Hide {label}</span>
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 export function VerifiablePanel({
   example: ex,
   progressiveSteps = false,
   collapsible = false,
 }: {
   example: WorkedExample;
-  /** Landing page only: reveal the worked steps one at a time (keeps the graph
-   * high on the page and the first screenful short). Everywhere else the full
-   * derivation shows at once. */
+  /** Landing page: graph-first, with every section (results, parameters,
+   * assumptions, the worked steps and the self-checks) individually collapsible
+   * behind its own Show/Hide toggle — only the header and the figure stay put.
+   * The worked steps also reveal one at a time and can step back. Keeps the
+   * showcase compact and lets a visitor open exactly what they want to check. */
   progressiveSteps?: boolean;
   /** Compact mode (dashboard / project overview, chiefly for phones): the
    * header and the headline result numbers stay visible — that's the answer, the
@@ -74,25 +106,161 @@ export function VerifiablePanel({
   const wideFigures = figures.filter((f) => f.wide);
   const narrowFigures = figures.filter((f) => !f.wide);
 
+  // ── Shared building blocks ────────────────────────────────────────────────
+
+  const header = (
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-[0.95rem] font-semibold">{ex.title}</h2>
+        <Chip variant={ok ? "verified" : "danger"} icon="shield">
+          {ok ? "Verified" : "Anomaly"}
+        </Chip>
+        <span className="chip chip-neutral mono">{ex.provenance.moduleKey}</span>
+      </div>
+      <CopyButton text={fullTranscript(ex)} label="Copy result" />
+    </header>
+  );
+
+  // Headline results — the answer.
+  const resultsGrid = (
+    <div className="grid gap-px bg-border sm:grid-cols-2">
+      {ex.results.map((r) => (
+        <div key={r.key} className="min-w-0 bg-surface px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <Sci className="mono text-lg text-muted">{r.symbol}</Sci>
+            <span className="mono break-all text-2xl font-semibold tracking-tight text-accent sm:text-3xl">
+              {r.value}
+            </span>
+            <span className="mono text-base text-muted">{r.unit}</span>
+          </div>
+          <p className="mt-0.5 text-xs text-muted">{r.label}</p>
+        </div>
+      ))}
+    </div>
+  );
+
   // Assumptions — full sentences, so a wrapping list (never nowrap pills, which
   // would blow past a phone's width and clip inside this card).
-  const assumptions = (
-    <div className="border-b border-border px-4 py-3 sm:px-5">
-      <p className="mb-1.5 text-xs font-medium text-faint">Assumptions</p>
+  const assumptionsList = (
+    <ul className="space-y-1.5">
+      {ex.assumptions.map((a) => (
+        <li key={a} className="flex items-start gap-2 text-xs text-warning">
+          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
+          <span className="min-w-0 leading-relaxed">{a}</span>
+        </li>
+      ))}
+    </ul>
+  );
+
+  const checksNode = (
+    <div>
+      <p className="mb-2 text-xs font-medium text-faint">Engine self-checks</p>
       <ul className="space-y-1.5">
-        {ex.assumptions.map((a) => (
-          <li key={a} className="flex items-start gap-2 text-xs text-warning">
-            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
-            <span className="min-w-0 leading-relaxed">{a}</span>
+        {ex.checks.map((c) => (
+          <li key={c.name} className="flex items-start gap-2 text-xs">
+            <span
+              className={`mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full ${
+                c.passed ? "bg-accent-soft text-accent" : "bg-danger-soft text-danger"
+              }`}
+            >
+              <Icon name="check" size={11} />
+            </span>
+            <span className="text-muted">{c.detail}</span>
           </li>
         ))}
       </ul>
     </div>
   );
 
+  const hasParams = ex.parameters && ex.parameters.length > 0;
+
+  const footer = (
+    <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border bg-surface-2/40 px-4 py-3 text-xs text-muted sm:px-5">
+      <span className="inline-flex items-center gap-1.5">
+        <Icon name="cpu" size={14} className="text-faint" />
+        <span className="mono">
+          {ex.provenance.moduleKey} v{ex.provenance.moduleVersion}
+        </span>
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <Icon name="book" size={14} className="text-faint" />
+        {ex.provenance.standard}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <Icon name="shield" size={14} className="text-faint" />
+        Inputs SHA-256 hashed · reproducible
+      </span>
+    </footer>
+  );
+
+  // ── Landing (progressiveSteps): graph-first, everything else collapsible ───
+  if (progressiveSteps) {
+    const hasFigures = wideFigures.length > 0 || narrowFigures.length > 0;
+    return (
+      <section className="card overflow-hidden fade-in">
+        {header}
+
+        {/* The figure stays visible — it's what makes the showcase attractive,
+            and the one thing the user asked never to fold. */}
+        {hasFigures ? (
+          <div className="space-y-4 border-b border-border p-4 sm:p-5">
+            {wideFigures.map((f) => (
+              <PlotFrame key={f.id} wide title={f.title} caption={f.caption}>
+                {f.node}
+              </PlotFrame>
+            ))}
+            {narrowFigures.map((f) => (
+              <PlotFrame key={f.id} title={f.title} caption={f.caption}>
+                {f.node}
+              </PlotFrame>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Results — the answer, open by default but collapsible. */}
+        <LandingSection label="results" defaultOpen>
+          {resultsGrid}
+        </LandingSection>
+
+        {hasParams ? (
+          <LandingSection label={"parameters & nomenclature"}>
+            <div className="px-4 pb-4 pt-1 sm:px-5">
+              <ParametersTable parameters={ex.parameters!} />
+            </div>
+          </LandingSection>
+        ) : null}
+
+        <LandingSection label="assumptions">
+          <div className="px-4 pb-4 pt-1 sm:px-5">{assumptionsList}</div>
+        </LandingSection>
+
+        <LandingSection label={`worked calculation · ${ex.steps.length} steps`}>
+          <div className="p-4 sm:p-5">
+            <WorkedCalculation steps={ex.steps} title={ex.title} progressive />
+          </div>
+        </LandingSection>
+
+        <LandingSection label="engine self-checks">
+          <div className="p-4 sm:p-5">{checksNode}</div>
+        </LandingSection>
+
+        {footer}
+      </section>
+    );
+  }
+
+  // ── plain + collapsible modes ─────────────────────────────────────────────
+
+  // Assumptions band.
+  const assumptions = (
+    <div className="border-b border-border px-4 py-3 sm:px-5">
+      <p className="mb-1.5 text-xs font-medium text-faint">Assumptions</p>
+      {assumptionsList}
+    </div>
+  );
+
   // Parameters — declare the nomenclature before the derivation. In compact mode
   // this is its own nested collapse (open by default) so it can be tucked away.
-  const hasParams = ex.parameters && ex.parameters.length > 0;
   const parameters = hasParams ? (
     collapsible ? (
       <details className="disclosure border-b border-border" open>
@@ -135,23 +303,7 @@ export function VerifiablePanel({
           </PlotFrame>
         ))}
 
-        <div>
-          <p className="mb-2 text-xs font-medium text-faint">Engine self-checks</p>
-          <ul className="space-y-1.5">
-            {ex.checks.map((c) => (
-              <li key={c.name} className="flex items-start gap-2 text-xs">
-                <span
-                  className={`mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full ${
-                    c.passed ? "bg-accent-soft text-accent" : "bg-danger-soft text-danger"
-                  }`}
-                >
-                  <Icon name="check" size={11} />
-                </span>
-                <span className="text-muted">{c.detail}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        {checksNode}
       </div>
     </div>
   );
@@ -169,33 +321,10 @@ export function VerifiablePanel({
 
   return (
     <section className="card overflow-hidden fade-in">
-      {/* Header */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-[0.95rem] font-semibold">{ex.title}</h2>
-          <Chip variant={ok ? "verified" : "danger"} icon="shield">
-            {ok ? "Verified" : "Anomaly"}
-          </Chip>
-          <span className="chip chip-neutral mono">{ex.provenance.moduleKey}</span>
-        </div>
-        <CopyButton text={fullTranscript(ex)} label="Copy result" />
-      </header>
+      {header}
 
       {/* Headline results — the answer, always visible even when collapsed */}
-      <div className="grid gap-px bg-border sm:grid-cols-2">
-        {ex.results.map((r) => (
-          <div key={r.key} className="min-w-0 bg-surface px-4 py-4 sm:px-5">
-            <div className="flex flex-wrap items-baseline gap-2">
-              <Sci className="mono text-lg text-muted">{r.symbol}</Sci>
-              <span className="mono break-all text-2xl font-semibold tracking-tight text-accent sm:text-3xl">
-                {r.value}
-              </span>
-              <span className="mono text-base text-muted">{r.unit}</span>
-            </div>
-            <p className="mt-0.5 text-xs text-muted">{r.label}</p>
-          </div>
-        ))}
-      </div>
+      {resultsGrid}
 
       {collapsible ? (
         <details className="disclosure">
@@ -212,23 +341,7 @@ export function VerifiablePanel({
         body
       )}
 
-      {/* Provenance footer */}
-      <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border bg-surface-2/40 px-4 py-3 text-xs text-muted sm:px-5">
-        <span className="inline-flex items-center gap-1.5">
-          <Icon name="cpu" size={14} className="text-faint" />
-          <span className="mono">
-            {ex.provenance.moduleKey} v{ex.provenance.moduleVersion}
-          </span>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Icon name="book" size={14} className="text-faint" />
-          {ex.provenance.standard}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Icon name="shield" size={14} className="text-faint" />
-          Inputs SHA-256 hashed · reproducible
-        </span>
-      </footer>
+      {footer}
     </section>
   );
 }

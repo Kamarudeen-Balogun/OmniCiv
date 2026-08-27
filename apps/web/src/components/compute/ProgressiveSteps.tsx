@@ -28,6 +28,8 @@ export function ProgressiveSteps({
   const start = Math.min(Math.max(initial, 1), items.length);
   const [shown, setShown] = useState(start);
   const hasMore = shown < items.length;
+  // You can step/compact back down whenever more than the initial fold is open.
+  const canBack = shown > start;
 
   return (
     <div>
@@ -37,35 +39,54 @@ export function ProgressiveSteps({
           so a line naturally trails down toward the reveal control. */}
       <ol className="relative space-y-3">{items.slice(0, shown)}</ol>
 
-      {hasMore ? (
+      {hasMore || canBack ? (
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 pl-9">
-          <button
-            type="button"
-            onClick={() => setShown((s) => Math.min(s + 1, items.length))}
-            className="btn btn-soft h-8 text-xs"
-          >
-            Show next step
-            <span className="mono text-faint">
-              {shown} / {items.length}
+          {hasMore ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setShown((s) => Math.min(s + 1, items.length))}
+                className="btn btn-soft h-8 text-xs"
+              >
+                Show next step
+                <span className="mono text-faint">
+                  {shown} / {items.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShown(items.length)}
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Show all {items.length} steps
+              </button>
+            </>
+          ) : (
+            <span className="text-xs text-faint">
+              All {items.length} steps shown
             </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShown(items.length)}
-            className="text-xs font-medium text-primary hover:underline"
-          >
-            Show all {items.length} steps
-          </button>
-        </div>
-      ) : items.length > 1 ? (
-        <div className="mt-3 pl-9">
-          <button
-            type="button"
-            onClick={() => setShown(start)}
-            className="text-xs font-medium text-muted hover:underline"
-          >
-            Collapse steps
-          </button>
+          )}
+
+          {/* Go back — one step at a time, or compact the whole thing back to
+              the initial fold. Present whenever you're past that fold. */}
+          {canBack ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setShown((s) => Math.max(s - 1, start))}
+                className="text-xs font-medium text-muted hover:underline"
+              >
+                Step back
+              </button>
+              <button
+                type="button"
+                onClick={() => setShown(start)}
+                className="text-xs font-medium text-muted hover:underline"
+              >
+                Collapse
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
     </div>
