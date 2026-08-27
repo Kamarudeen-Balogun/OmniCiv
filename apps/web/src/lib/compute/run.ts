@@ -11,6 +11,7 @@ import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
+import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import type {
   CalcStep,
@@ -110,6 +111,14 @@ const FORMULA_LATEX: Record<string, string> = {
     "\\text{sta}_{BVC} = \\text{sta}_{PVI} - \\tfrac{L}{2},\\; \\text{sta}_{EVC} = \\text{sta}_{PVI} + \\tfrac{L}{2}",
   vertical_curve_elevation: "y(x) = y_{BVC} + g_1\\,x + \\dfrac{g_2 - g_1}{2L}\\,x^{2}",
   turning_point: "x_t = \\dfrac{-g_1\\,L}{g_2 - g_1}",
+  // Streeter–Phelps dissolved-oxygen sag (env.do_sag)
+  do_deficit:
+    "D(t) = \\dfrac{k_d L_0}{k_r - k_d}\\left(e^{-k_d t} - e^{-k_r t}\\right) + D_0\\,e^{-k_r t}",
+  critical_time:
+    "t_c = \\dfrac{1}{k_r - k_d}\\,\\ln\\!\\left[\\dfrac{k_r}{k_d}\\left(1 - \\dfrac{D_0\\,(k_r - k_d)}{k_d\\,L_0}\\right)\\right]",
+  critical_deficit: "D_c = \\dfrac{k_d}{k_r}\\,L_0\\,e^{-k_d t_c}",
+  do_minimum: "DO_{min} = DO_{sat} - D_c",
+  critical_distance: "x_c = u\\,t_c",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -333,6 +342,23 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       profile: (p.profile as { station: number; elevation: number }[]) ?? [],
     };
   }
+  if (p.kind === "do_sag") {
+    const zero = { t: 0, do: 0 };
+    const init = (p.initial as { t: number; do: number }) ?? zero;
+    const crit = (p.critical as { t: number; do: number; deficit: number }) ?? { ...zero, deficit: 0 };
+    return {
+      kind: "do_sag",
+      timeUnit: (p.time_unit as string) ?? "day",
+      doUnit: (p.do_unit as string) ?? "mg/L",
+      doSat: p.do_sat as number,
+      initial: { t: init.t, do: init.do },
+      critical: { t: crit.t, do: crit.do, deficit: crit.deficit },
+      velocity: (p.velocity as number | null) ?? null,
+      distanceUnit: (p.distance_unit as string) ?? "km",
+      criticalDistance: (p.critical_distance as number | null) ?? null,
+      profile: (p.profile as { t: number; do: number }[]) ?? [],
+    };
+  }
   return null;
 }
 
@@ -476,6 +502,14 @@ export type ComputeBody = {
   curveLength?: number;
   pviStation?: number;
   pviElevation?: number;
+  // dissolved-oxygen sag (env.do_sag) — scalar reach parameters; the engine
+  // derives the deficit profile, critical time/deficit, minimum DO and distance.
+  l0?: number;
+  d0?: number;
+  kd?: number;
+  kr?: number;
+  doSat?: number;
+  velocity?: number | null;
   standard?: string;
 };
 
@@ -882,6 +916,37 @@ const MODULES: Record<string, ModuleSpec> = {
       ];
     },
   },
+  "env.do_sag": {
+    engineKey: "env.do_sag",
+    domain: "environmental",
+    fallback: DO_SAG_EXAMPLE,
+    defaultStandard: DO_SAG_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const l0 = Number(b.l0);
+      const kd = Number(b.kd);
+      const kr = Number(b.kr);
+      const doSat = Number(b.doSat);
+      // The BOD load, both rate constants and the saturation DO must be positive
+      // to define a sag; the initial deficit defaults to 0 and velocity is
+      // optional. Validity constraints (kr > kd, D0 ≤ DO_sat) are the engine
+      // validator's to enforce, so a bad-but-complete run gets its specific error.
+      if (!(l0 > 0 && kd > 0 && kr > 0 && doSat > 0)) return null;
+      const d0 = b.d0 != null && Number(b.d0) >= 0 ? Number(b.d0) : 0;
+      const inputs: Record<string, unknown> = { l0, d0, kd, kr, do_sat: doSat };
+      if (b.velocity != null && Number(b.velocity) > 0) inputs.velocity = Number(b.velocity);
+      return inputs;
+    },
+    inputsSummary: (b) => [
+      { label: "Ultimate BOD at mix L₀", value: `${b.l0 ?? "?"} mg/L` },
+      { label: "Initial DO deficit D₀", value: `${b.d0 ?? 0} mg/L` },
+      { label: "Deoxygenation rate k_d", value: `${b.kd ?? "?"} 1/day` },
+      { label: "Reaeration rate k_r", value: `${b.kr ?? "?"} 1/day` },
+      { label: "Saturation DO", value: `${b.doSat ?? "?"} mg/L` },
+      ...(b.velocity != null && Number(b.velocity) > 0
+        ? [{ label: "Stream velocity u", value: `${b.velocity} m/s` }]
+        : []),
+    ],
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -920,6 +985,10 @@ const ALIASES: Record<string, string> = {
   "vertical-curve-parabolic": "trn.vertical_curve",
   "crest-curve": "trn.vertical_curve",
   "sag-curve": "trn.vertical_curve",
+  "do-sag": "env.do_sag",
+  "oxygen-sag": "env.do_sag",
+  "streeter-phelps": "env.do_sag",
+  "dissolved-oxygen": "env.do_sag",
 };
 
 function resolveModuleKey(module?: string): string {

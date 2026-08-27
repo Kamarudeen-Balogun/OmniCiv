@@ -484,6 +484,23 @@ export async function runSeed(): Promise<SeedReport> {
         lengthUnit: "m",
       },
     },
+    {
+      projectSlug: "riverside", // Riverside Bridge — DO sag downstream of a wastewater outfall
+      // A classic Streeter–Phelps reach below a discharge: ultimate BOD L₀ = 20 mg/L,
+      // initial deficit D₀ = 2 mg/L, k_d = 0.30 /day, k_r = 0.60 /day, DO_sat = 9 mg/L,
+      // stream velocity u = 0.4 m/s. → self-purification ratio f = 2.0, critical time
+      // t_c = 1.959 d, critical deficit D_c = 5.556 mg/L, minimum DO = 3.444 mg/L,
+      // reached x_c = 67.7 km downstream (Davis, Environmental Engineering).
+      body: {
+        module: "do-sag",
+        l0: 20,
+        d0: 2,
+        kd: 0.3,
+        kr: 0.6,
+        doSat: 9,
+        velocity: 0.4,
+      },
+    },
   ];
   let analysisCount = 0;
   for (const a of seededAnalyses) {

@@ -19,6 +19,7 @@ import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
+import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -46,7 +47,8 @@ type MethodKey =
   | "manning"
   | "concrete-strength"
   | "traverse-bowditch"
-  | "vertical-curve";
+  | "vertical-curve"
+  | "do-sag";
 
 type MethodConfig = {
   alias: MethodKey;
@@ -252,6 +254,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "AASHTO — A Policy on Geometric Design of Highways and Streets (the Green Book): equal-tangent parabolic vertical curves and the rate of vertical curvature K. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: VERTICAL_CURVE_EXAMPLE,
   },
+  "do-sag": {
+    alias: "do-sag",
+    moduleKey: "env.do_sag",
+    version: "0.1.0",
+    domainKey: "environmental",
+    domainName: "Environmental",
+    domainIcon: "sparkle",
+    name: "River DO sag (Streeter–Phelps)",
+    summary:
+      "Tracks the dissolved-oxygen deficit downstream of a waste discharge with the Streeter–Phelps model: the initial DO and self-purification ratio, the critical time at the bottom of the sag, the critical (maximum) deficit and the minimum DO the reach experiences, and — with a stream velocity — the distance below the outfall where the sag is worst.",
+    outputs: "do_min, critical_deficit, critical_time, critical_distance",
+    standardHeader: "Governing reference",
+    standard: DO_SAG_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Davis — Introduction to Environmental Engineering: the Streeter–Phelps dissolved-oxygen sag model (first-order deoxygenation and reaeration). The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: DO_SAG_EXAMPLE,
+  },
 };
 
 // Live, runnable methods grouped by department key — the Method step lists these
@@ -426,6 +445,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [vcLength, setVcLength] = useState<number>(300);
   const [vcPviSta, setVcPviSta] = useState<number>(1000);
   const [vcPviElev, setVcPviElev] = useState<number>(100);
+
+  // DO-sag (env.do_sag) inputs — scalar. Defaults reproduce the golden example:
+  // L₀=20, D₀=2, k_d=0.30, k_r=0.60, DO_sat=9, u=0.4 m/s → t_c=1.96 d,
+  // DO_min=3.44 mg/L, D_c=5.56 mg/L, x_c=67.7 km. Velocity is optional (0 skips
+  // the critical distance).
+  const [dsL0, setDsL0] = useState<number>(20);
+  const [dsD0, setDsD0] = useState<number>(2);
+  const [dsKd, setDsKd] = useState<number>(0.3);
+  const [dsKr, setDsKr] = useState<number>(0.6);
+  const [dsDoSat, setDsDoSat] = useState<number>(9);
+  const [dsVelocity, setDsVelocity] = useState<number>(0.4);
 
   // Concrete compressive-strength inputs — specimen geometry + RAW failure loads.
   // Defaults reproduce the golden example: three 150 mm cubes at 675/742.5/810 kN
@@ -608,8 +638,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         vcLength > 0 &&
         Math.abs(vcG2 - vcG1) > 1e-9
       );
+    if (method === "do-sag")
+      return dsL0 > 0 && dsKd > 0 && dsKr > 0 && dsDoSat > 0;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, travLegs, vcG1, vcG2, vcLength]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, travLegs, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -661,6 +693,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         pviStation: vcPviSta,
         pviElevation: vcPviElev,
         lengthUnit: "m",
+        standard,
+      };
+    if (method === "do-sag")
+      return {
+        module: "do-sag",
+        l0: dsL0,
+        d0: dsD0,
+        kd: dsKd,
+        kr: dsKr,
+        doSat: dsDoSat,
+        velocity: dsVelocity > 0 ? dsVelocity : null,
         standard,
       };
     return {
@@ -2108,6 +2151,115 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "do-sag" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Oxygen demand &amp; deficit at the mix point</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Conditions just downstream of the outfall, after the waste and stream are fully mixed: the ultimate
+                carbonaceous BOD L₀ that will be exerted, the initial DO deficit D₀ (saturation minus the mixed DO),
+                and the saturation DO for the river&apos;s temperature and elevation. The engine derives the initial
+                DO = DO_sat − D₀ and the self-purification ratio f = k_r / k_d.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Ultimate BOD at mix L₀ (mg/L)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={dsL0}
+                    min={0}
+                    onChange={(e) => setDsL0(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Initial DO deficit D₀ (mg/L)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={dsD0}
+                    min={0}
+                    onChange={(e) => setDsD0(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Saturation DO (mg/L)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={dsDoSat}
+                    min={0}
+                    onChange={(e) => setDsDoSat(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Rate constants &amp; travel</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                First-order deoxygenation k_d and reaeration k_r (base-e, per day); reaeration must exceed
+                deoxygenation (k_r &gt; k_d) for the reach to recover. A stream velocity is optional — give it to map
+                the critical time to a distance x_c = u·t_c below the outfall, or leave it 0 to report the sag in time
+                only.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Deoxygenation rate k_d (1/day)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={dsKd}
+                    min={0}
+                    onChange={(e) => setDsKd(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Reaeration rate k_r (1/day)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={dsKr}
+                    min={0}
+                    onChange={(e) => setDsKr(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Stream velocity u (m/s) — 0 to skip</span>
+                  <input
+                    type="number"
+                    step="0.05"
+                    value={dsVelocity}
+                    min={0}
+                    onChange={(e) => setDsVelocity(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive BOD load, both rate constants and the saturation DO. The engine enforces the
+                model&apos;s validity (k_r &gt; k_d, D₀ ≤ DO_sat) when it runs.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The initial DO, self-purification ratio, critical time, critical (maximum) deficit, minimum DO, the
+                DO-vs-time profile and (with a velocity) the critical distance are computed inside the sandboxed
+                engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "concrete-strength" && (
           <div className="space-y-5">
             {/* Specimen geometry + statistics are constant across the batch (one mix, one class). */}
@@ -2468,17 +2620,34 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                     ],
                                     ["Adjustment", "Bowditch (compass) rule → closed coordinates + area"],
                                   ]
-                                  : [
-                                      ["Domain", cfg.domainName],
-                                      ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
-                                      ["Standard", standard],
-                                      [
-                                        "Grades",
-                                        `g₁ = ${vcG1} % · g₂ = ${vcG2} % (${vcG1 > vcG2 ? "crest" : "sag"})`,
-                                      ],
-                                      ["Curve length L", `${vcLength} m`],
-                                      ["PVI", `station ${vcPviSta} m · elevation ${vcPviElev} m`],
-                                    ]
+                                  : method === "do-sag"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Mix point",
+                                          `L₀ ${dsL0} · D₀ ${dsD0} · DO_sat ${dsDoSat} mg/L`,
+                                        ],
+                                        ["Rate constants", `k_d ${dsKd} /day · k_r ${dsKr} /day`],
+                                        [
+                                          "Stream velocity",
+                                          dsVelocity > 0
+                                            ? `${dsVelocity} m/s → critical distance x_c`
+                                            : "not given (time only)",
+                                        ],
+                                      ]
+                                    : [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Grades",
+                                          `g₁ = ${vcG1} % · g₂ = ${vcG2} % (${vcG1 > vcG2 ? "crest" : "sag"})`,
+                                        ],
+                                        ["Curve length L", `${vcLength} m`],
+                                        ["PVI", `station ${vcPviSta} m · elevation ${vcPviElev} m`],
+                                      ]
               ).map(([k, v]) => (
                 <div key={k} className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
                   <dt className="text-muted">{k}</dt>

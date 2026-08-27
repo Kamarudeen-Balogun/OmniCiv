@@ -10,3 +10,4 @@ from . import hydraulics  # noqa: F401
 from . import materials  # noqa: F401
 from . import surveying  # noqa: F401
 from . import transportation  # noqa: F401
+from . import environmental  # noqa: F401

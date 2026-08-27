@@ -11,6 +11,7 @@ import { ChannelSection } from "./ChannelSection";
 import { ConcreteStrengthBar } from "./ConcreteStrengthBar";
 import { TraversePlot } from "./TraversePlot";
 import { VerticalCurvePlot } from "./VerticalCurvePlot";
+import { DoSagPlot } from "./DoSagPlot";
 import { Sci } from "./Sci";
 
 /**
@@ -354,6 +355,40 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               pvi={plot.pvi}
               evc={plot.evc}
               turning={plot.turning}
+              profile={plot.profile}
+            />
+          ),
+        },
+      ];
+
+    case "do_sag":
+      return [
+        {
+          id: "do-sag-profile",
+          title: "Dissolved-oxygen sag curve (Streeter–Phelps)",
+          caption: (
+            <>
+              The dashed line is the saturation level <Sci>DO_sat</Sci>; the solid curve is the DO the engine
+              sampled downstream — drawn down by microbial oxygen demand faster than the surface reaerates, then
+              recovering. The point marked in colour is the critical (sag-bottom) state <Sci>DO_min</Sci>, with the
+              critical deficit <Sci>D_c</Sci> shown as the gap from saturation and guides dropped to both axes so the
+              critical time reads straight off the gridlines.
+              {plot.velocity != null && plot.criticalDistance != null ? (
+                <> The top axis maps travel time to distance below the outfall, so the sag reaches its worst at{" "}
+                <Sci>x_c</Sci> downstream.</>
+              ) : null}
+            </>
+          ),
+          node: (
+            <DoSagPlot
+              timeUnit={plot.timeUnit}
+              doUnit={plot.doUnit}
+              doSat={plot.doSat}
+              initial={plot.initial}
+              critical={plot.critical}
+              velocity={plot.velocity}
+              distanceUnit={plot.distanceUnit}
+              criticalDistance={plot.criticalDistance}
               profile={plot.profile}
             />
           ),

@@ -68,6 +68,12 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   turning_elevation: { symbol: "y_t", label: "Turning-point elevation" },
   bvc_elevation: { symbol: "y_BVC", label: "BVC elevation" },
   evc_elevation: { symbol: "y_EVC", label: "EVC elevation" },
+  // env.do_sag
+  do_min: { symbol: "DO_min", label: "Minimum dissolved oxygen" },
+  critical_deficit: { symbol: "D_c", label: "Critical (maximum) deficit" },
+  critical_time: { symbol: "t_c", label: "Critical time" },
+  critical_distance: { symbol: "x_c", label: "Critical distance downstream" },
+  initial_do: { symbol: "DO_0", label: "Initial dissolved oxygen" },
 };
 
 /**
@@ -87,6 +93,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "mat.concrete_strength": "Concrete compressive strength",
   "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
   "trn.vertical_curve": "Vertical curve (crest / sag)",
+  "env.do_sag": "River DO sag (Streeter–Phelps)",
 };
 
 /** "deg" is stored canonically in the DB but shown as the degree sign. */

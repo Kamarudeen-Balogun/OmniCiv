@@ -249,6 +249,27 @@ export type VerticalCurvePlot = {
   profile: { station: number; elevation: number }[]; // BVC → EVC, ascending
 };
 
+/**
+ * Streeter–Phelps dissolved-oxygen sag for env.do_sag. Carries the saturation
+ * level (the reference line the deficit is measured from), the mix-point (initial)
+ * and critical (sag-bottom) states, the sampled DO-vs-time profile, and — when a
+ * stream velocity is given — the velocity in km/day and the critical distance, so
+ * the renderer can draw the sag curve, the saturation line and the critical point
+ * (optionally against a distance axis) without deriving anything itself.
+ */
+export type DoSagPlot = {
+  kind: "do_sag";
+  timeUnit: string; // "day"
+  doUnit: string; // "mg/L"
+  doSat: number; // saturation DO — the reference line
+  initial: { t: number; do: number }; // mix point (t = 0)
+  critical: { t: number; do: number; deficit: number }; // bottom of the sag
+  velocity: number | null; // stream velocity in km/day (null when not given)
+  distanceUnit: string; // "km"
+  criticalDistance: number | null; // x_c = u·t_c (null when no velocity)
+  profile: { t: number; do: number }[]; // mix point → recovery, ascending in t
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -260,7 +281,8 @@ export type PlotSpec =
   | ChannelSectionPlot
   | ConcreteStrengthPlot
   | TraversePlot
-  | VerticalCurvePlot;
+  | VerticalCurvePlot
+  | DoSagPlot;
 
 export type Provenance = {
   moduleKey: string;
