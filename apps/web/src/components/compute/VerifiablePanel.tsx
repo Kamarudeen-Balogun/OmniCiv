@@ -51,12 +51,21 @@ function fullTranscript(ex: WorkedExample): string {
 export function VerifiablePanel({
   example: ex,
   progressiveSteps = false,
+  collapsible = false,
 }: {
   example: WorkedExample;
   /** Landing page only: reveal the worked steps one at a time (keeps the graph
    * high on the page and the first screenful short). Everywhere else the full
    * derivation shows at once. */
   progressiveSteps?: boolean;
+  /** Compact mode (dashboard / project overview, chiefly for phones): the
+   * header and the headline result numbers stay visible — that's the answer, the
+   * "little basic important information" — and everything else (assumptions,
+   * parameters, figures, worked steps, self-checks) folds behind one native
+   * <details> that opens the whole derivation at once and closes back. Native
+   * <details> keeps its children in the DOM, so the server-rendered KaTeX steps
+   * survive folding without a client component. */
+  collapsible?: boolean;
 }) {
   const ok = ex.status === "ok";
   // Each plot spec becomes one or more titled figures; the beam trio is "wide"
@@ -64,6 +73,100 @@ export function VerifiablePanel({
   const figures = ex.plot ? plotFigures(ex.plot) : [];
   const wideFigures = figures.filter((f) => f.wide);
   const narrowFigures = figures.filter((f) => !f.wide);
+
+  // Assumptions — full sentences, so a wrapping list (never nowrap pills, which
+  // would blow past a phone's width and clip inside this card).
+  const assumptions = (
+    <div className="border-b border-border px-4 py-3 sm:px-5">
+      <p className="mb-1.5 text-xs font-medium text-faint">Assumptions</p>
+      <ul className="space-y-1.5">
+        {ex.assumptions.map((a) => (
+          <li key={a} className="flex items-start gap-2 text-xs text-warning">
+            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
+            <span className="min-w-0 leading-relaxed">{a}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+  // Parameters — declare the nomenclature before the derivation. In compact mode
+  // this is its own nested collapse (open by default) so it can be tucked away.
+  const hasParams = ex.parameters && ex.parameters.length > 0;
+  const parameters = hasParams ? (
+    collapsible ? (
+      <details className="disclosure border-b border-border" open>
+        <summary className="flex items-center gap-2 px-4 py-3 text-xs font-medium text-faint sm:px-5">
+          <span data-chev className="inline-flex text-faint">
+            <Icon name="chevron-right" size={14} />
+          </span>
+          Parameters &amp; nomenclature
+        </summary>
+        <div className="px-4 pb-4 sm:px-5">
+          <ParametersTable parameters={ex.parameters!} />
+        </div>
+      </details>
+    ) : (
+      <div className="border-b border-border px-4 py-4 sm:px-5">
+        <ParametersTable parameters={ex.parameters!} />
+      </div>
+    )
+  ) : null;
+
+  // Wide figures (the beam SFD/BMD trio) span the full panel width.
+  const wide = wideFigures.map((f) => (
+    <div key={f.id} className="border-b border-border px-4 py-4 sm:px-5">
+      <PlotFrame wide title={f.title} caption={f.caption}>
+        {f.node}
+      </PlotFrame>
+    </div>
+  ));
+
+  const derivation = (
+    <div className="grid lg:grid-cols-5">
+      <div className="min-w-0 p-4 sm:p-5 lg:col-span-3 lg:border-r lg:border-border">
+        <WorkedCalculation steps={ex.steps} title={ex.title} progressive={progressiveSteps} />
+      </div>
+
+      <div className="min-w-0 space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0">
+        {narrowFigures.map((f) => (
+          <PlotFrame key={f.id} title={f.title} caption={f.caption}>
+            {f.node}
+          </PlotFrame>
+        ))}
+
+        <div>
+          <p className="mb-2 text-xs font-medium text-faint">Engine self-checks</p>
+          <ul className="space-y-1.5">
+            {ex.checks.map((c) => (
+              <li key={c.name} className="flex items-start gap-2 text-xs">
+                <span
+                  className={`mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full ${
+                    c.passed ? "bg-accent-soft text-accent" : "bg-danger-soft text-danger"
+                  }`}
+                >
+                  <Icon name="check" size={11} />
+                </span>
+                <span className="text-muted">{c.detail}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+
+  // The full derivation body, shared by both modes. In compact mode it lives
+  // inside a master <details>; otherwise it renders inline as before.
+  const body = (
+    <>
+      {assumptions}
+      {parameters}
+      {wide}
+      {derivation}
+    </>
+  );
+
   return (
     <section className="card overflow-hidden fade-in">
       {/* Header */}
@@ -78,13 +181,13 @@ export function VerifiablePanel({
         <CopyButton text={fullTranscript(ex)} label="Copy result" />
       </header>
 
-      {/* Headline results */}
+      {/* Headline results — the answer, always visible even when collapsed */}
       <div className="grid gap-px bg-border sm:grid-cols-2">
         {ex.results.map((r) => (
           <div key={r.key} className="min-w-0 bg-surface px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-baseline gap-2">
               <Sci className="mono text-lg text-muted">{r.symbol}</Sci>
-              <span className="mono break-all text-3xl font-semibold tracking-tight text-accent">
+              <span className="mono break-all text-2xl font-semibold tracking-tight text-accent sm:text-3xl">
                 {r.value}
               </span>
               <span className="mono text-base text-muted">{r.unit}</span>
@@ -94,68 +197,20 @@ export function VerifiablePanel({
         ))}
       </div>
 
-      {/* Assumptions — full sentences, so a wrapping list (never nowrap pills,
-          which would blow past a phone's width and clip inside this card). */}
-      <div className="border-b border-border px-4 py-3 sm:px-5">
-        <p className="mb-1.5 text-xs font-medium text-faint">Assumptions</p>
-        <ul className="space-y-1.5">
-          {ex.assumptions.map((a) => (
-            <li key={a} className="flex items-start gap-2 text-xs text-warning">
-              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
-              <span className="min-w-0 leading-relaxed">{a}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {/* Parameters — declare the nomenclature before the derivation */}
-      {ex.parameters && ex.parameters.length > 0 ? (
-        <div className="border-b border-border px-4 py-4 sm:px-5">
-          <ParametersTable parameters={ex.parameters} />
-        </div>
-      ) : null}
-
-      {/* Wide figures (the beam SFD/BMD trio) span the full panel width. */}
-      {wideFigures.map((f) => (
-        <div key={f.id} className="border-b border-border px-4 py-4 sm:px-5">
-          <PlotFrame wide title={f.title} caption={f.caption}>
-            {f.node}
-          </PlotFrame>
-        </div>
-      ))}
-
-      {/* Derivation + plot */}
-      <div className="grid lg:grid-cols-5">
-        <div className="min-w-0 p-4 sm:p-5 lg:col-span-3 lg:border-r lg:border-border">
-          <WorkedCalculation steps={ex.steps} title={ex.title} progressive={progressiveSteps} />
-        </div>
-
-        <div className="min-w-0 space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0">
-          {narrowFigures.map((f) => (
-            <PlotFrame key={f.id} title={f.title} caption={f.caption}>
-              {f.node}
-            </PlotFrame>
-          ))}
-
-          <div>
-            <p className="mb-2 text-xs font-medium text-faint">Engine self-checks</p>
-            <ul className="space-y-1.5">
-              {ex.checks.map((c) => (
-                <li key={c.name} className="flex items-start gap-2 text-xs">
-                  <span
-                    className={`mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full ${
-                      c.passed ? "bg-accent-soft text-accent" : "bg-danger-soft text-danger"
-                    }`}
-                  >
-                    <Icon name="check" size={11} />
-                  </span>
-                  <span className="text-muted">{c.detail}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </div>
+      {collapsible ? (
+        <details className="disclosure">
+          <summary className="flex items-center gap-2 border-t border-border bg-surface-2/40 px-4 py-2.5 text-xs font-medium text-primary transition-colors hover:bg-surface-2 sm:px-5">
+            <span data-chev className="inline-flex text-faint">
+              <Icon name="chevron-right" size={15} />
+            </span>
+            <span data-when-closed>Show assumptions, parameters, worked steps &amp; self-checks</span>
+            <span data-when-open>Hide details</span>
+          </summary>
+          {body}
+        </details>
+      ) : (
+        body
+      )}
 
       {/* Provenance footer */}
       <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border bg-surface-2/40 px-4 py-3 text-xs text-muted sm:px-5">

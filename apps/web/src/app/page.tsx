@@ -5,6 +5,7 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+import { DOMAINS as METHOD_DOMAINS, methodsByDomain, CATALOG_STATS } from "@/lib/data/methods";
 
 const PILLARS: { icon: IconName; title: string; body: string; accent: string; status: "live" | "soon" }[] = [
   {
@@ -30,14 +31,20 @@ const PILLARS: { icon: IconName; title: string; body: string; accent: string; st
   },
 ];
 
-const DOMAINS: { name: string; modules: string; ready: boolean }[] = [
-  { name: "Geotechnical", modules: "Triaxial · bearing capacity · settlement", ready: true },
-  { name: "Structural", modules: "Beam statics · SFD/BMD · reactions", ready: true },
-  { name: "Hydraulics", modules: "Open channel · pipe networks", ready: false },
-  { name: "Transportation", modules: "Sight distance · pavement", ready: false },
-  { name: "Environmental", modules: "Mass balance · dispersion", ready: false },
-  { name: "Surveying", modules: "Traverse · level networks", ready: false },
-];
+// Coverage cards derive straight from the methods catalog (the same source of
+// truth that seeds the DB), so a department flips to "live" the moment its first
+// verified module lands — no hand-maintained list to drift out of sync. Live
+// modules are named honestly; dark departments say how many are on the roadmap.
+const DOMAIN_CARDS = METHOD_DOMAINS.map((d) => {
+  const methods = methodsByDomain(d.key);
+  const live = methods.filter((m) => m.status === "live");
+  const preview =
+    live.length > 0
+      ? live.slice(0, 2).map((m) => m.abbrev ?? m.name).join(" · ") +
+        (live.length > 2 ? ` +${live.length - 2} more` : "")
+      : `${methods.length} methods on the roadmap`;
+  return { name: d.name, modules: preview, liveCount: live.length };
+});
 
 export default function HomePage() {
   return (
@@ -162,19 +169,20 @@ export default function HomePage() {
               </h2>
             </div>
             <p className="max-w-sm text-sm text-muted">
-              Standards are cleanly divided per category, so the right code governs the right
-              calculation.
+              {CATALOG_STATS.live} verified modules live across {CATALOG_STATS.domains} departments,
+              of {CATALOG_STATS.total} catalogued — standards cleanly divided per category, so the
+              right code governs the right calculation.
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {DOMAINS.map((d) => (
-              <div key={d.name} className="card flex items-center justify-between p-4">
-                <div>
+            {DOMAIN_CARDS.map((d) => (
+              <div key={d.name} className="card flex items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
                   <h3 className="font-medium">{d.name}</h3>
                   <p className="mt-0.5 text-xs text-muted">{d.modules}</p>
                 </div>
-                <Chip variant={d.ready ? "verified" : "neutral"}>
-                  {d.ready ? "Live" : "Soon"}
+                <Chip variant={d.liveCount > 0 ? "verified" : "neutral"}>
+                  {d.liveCount > 0 ? `${d.liveCount} live` : "Soon"}
                 </Chip>
               </div>
             ))}

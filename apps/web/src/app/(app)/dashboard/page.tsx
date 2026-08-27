@@ -70,12 +70,6 @@ export default async function DashboardPage() {
         ))}
       </div>
 
-      {/* Needs attention — real, DB-derived unfinished work across the
-          workspace; renders "All clear" when there's genuinely nothing. */}
-      <div className="mt-4">
-        <NeedsAttention items={attention} showProject showWhenEmpty />
-      </div>
-
       {/* Main grid */}
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
@@ -88,7 +82,7 @@ export default async function DashboardPage() {
                 Run your own →
               </Link>
             </div>
-            <VerifiablePanel example={latest?.example ?? TRIAXIAL_EXAMPLE} />
+            <VerifiablePanel example={latest?.example ?? TRIAXIAL_EXAMPLE} collapsible />
             {latest ? (
               <p className="mt-2 text-xs text-faint">
                 {latest.projectName} · saved {latest.when} — every value above is cross-checkable, step by step.
@@ -159,6 +153,12 @@ export default async function DashboardPage() {
               </Link>
             </div>
           </div>
+
+          {/* Needs attention — real, DB-derived unfinished work across the
+              workspace. Self-hides when there's genuinely nothing (no "All
+              clear" filler), and sits in the side rail so it never dominates the
+              first mobile screenful ahead of the result and recent projects. */}
+          <NeedsAttention items={attention} showProject />
 
           {/* Per-project rollup — datasets / analyses / reports at a glance, a
               real count breakdown distinct from the recent-projects list. */}

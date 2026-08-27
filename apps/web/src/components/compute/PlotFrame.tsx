@@ -43,11 +43,14 @@ export function PlotFrame({
   const box = (
     <div className="rounded-md border border-border bg-surface p-2">
       {wide ? (
-        // Wide figures (the beam trio) keep an intrinsic min-width but scroll
-        // inside their own container, so the page never scrolls sideways on a
-        // phone (docs/UI_DESIGN.md §4.3).
+        // Wide figures (the beam trio) are viewBox-based, so on a phone we let
+        // them scale down to the full screen width (min-w-0) — the whole figure
+        // stays visible and as large as the screen allows, no sideways swipe.
+        // From `sm` up we restore the intrinsic min-width for crisp detail and
+        // scroll inside this container, so the page never scrolls sideways
+        // (docs/UI_DESIGN.md §4.3).
         <div className="overflow-x-auto">
-          <div className="min-w-[520px]">{children}</div>
+          <div className="min-w-0 sm:min-w-[520px]">{children}</div>
         </div>
       ) : (
         children
@@ -192,7 +195,7 @@ function PlotLightbox({
         </header>
 
         <div className="min-h-0 flex-1 overflow-auto bg-surface-2/30 p-4 sm:p-6">
-          <div ref={stageRef} className={wide ? "min-w-[640px]" : "mx-auto max-w-3xl"}>
+          <div ref={stageRef} className={wide ? "min-w-0 sm:min-w-[640px]" : "mx-auto max-w-3xl"}>
             {children}
           </div>
           {caption ? (

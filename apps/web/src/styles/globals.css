@@ -322,6 +322,28 @@
   /* Entrance animations for overlays */
   .pop-in { animation: pop-in var(--dur-med) var(--ease) both; }
   .overlay-in { animation: overlay-in var(--dur-fast) var(--ease) both; }
+
+  /* Native <details> disclosure — used by the collapsible result card so the
+     server-rendered worked steps (KaTeX) never need a client component to fold
+     away. The chevron is any child marked [data-chev]; it rotates only when its
+     OWN <details> is open. Scoping every rule with `> summary` (a direct child)
+     is what keeps a nested still-closed section from rotating while an outer
+     section is open. */
+  .disclosure > summary {
+    list-style: none;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .disclosure > summary::-webkit-details-marker { display: none; }
+  .disclosure > summary [data-chev] {
+    transition: transform var(--dur-fast) var(--ease);
+  }
+  .disclosure[open] > summary [data-chev] { transform: rotate(90deg); }
+  /* Swap the "show" / "hide" summary labels on open. */
+  .disclosure > summary [data-when-open] { display: none; }
+  .disclosure[open] > summary [data-when-open] { display: inline; }
+  .disclosure[open] > summary [data-when-closed] { display: none; }
 }
 
 @keyframes fade-in {

@@ -34,21 +34,22 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
 
       <div className="grid gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
-        {/* Stat tiles */}
-        <div className="grid grid-cols-3 gap-3">
+        {/* Stat tiles — compact on phones so all three fit the row without
+            clipping (min-w-0 + smaller padding/number below sm). */}
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
           {stats.map((s) => (
-            <Link key={s.label} href={s.href} className="card card-hover p-4">
-              <span className="grid h-8 w-8 place-items-center rounded-md bg-surface-2 text-primary">
+            <Link key={s.label} href={s.href} className="card card-hover min-w-0 p-3 sm:p-4">
+              <span className="grid h-7 w-7 place-items-center rounded-md bg-surface-2 text-primary sm:h-8 sm:w-8">
                 <Icon name={s.icon} size={16} />
               </span>
-              <p className="mono mt-3 text-2xl font-semibold tracking-tight">{s.value}</p>
-              <p className="text-xs text-muted">{s.label}</p>
+              <p className="mono mt-2 text-xl font-semibold tracking-tight sm:mt-3 sm:text-2xl">{s.value}</p>
+              <p className="truncate text-xs text-muted">{s.label}</p>
             </Link>
           ))}
         </div>
 
         {/* About */}
-        <div className="card p-5">
+        <div className="card p-4 sm:p-5">
           <h2 className="text-sm font-semibold text-muted">About this project</h2>
           <p className="mt-2 text-sm leading-relaxed">{project.description}</p>
         </div>
@@ -65,7 +66,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
                 All analyses →
               </Link>
             </div>
-            <VerifiablePanel example={latest.example} />
+            <VerifiablePanel example={latest.example} collapsible />
             <p className="mt-2 text-xs text-faint">Saved {latest.when} · every value above is cross-checkable, step by step.</p>
           </div>
         ) : analyses.length > 0 ? (
