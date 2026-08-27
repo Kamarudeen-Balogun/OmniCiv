@@ -74,6 +74,13 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   critical_time: { symbol: "t_c", label: "Critical time" },
   critical_distance: { symbol: "x_c", label: "Critical distance downstream" },
   initial_do: { symbol: "DO_0", label: "Initial dissolved oxygen" },
+  // hyd.hydraulic_jump
+  y2: { symbol: "y_2", label: "Sequent depth" },
+  energy_loss: { symbol: "ΔE", label: "Energy dissipated" },
+  Fr1: { symbol: "Fr_1", label: "Upstream Froude number" },
+  V1: { symbol: "V_1", label: "Upstream velocity" },
+  Fr2: { symbol: "Fr_2", label: "Downstream Froude number" },
+  critical_depth: { symbol: "y_c", label: "Critical depth" },
 };
 
 /**
@@ -94,6 +101,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
   "trn.vertical_curve": "Vertical curve (crest / sag)",
   "env.do_sag": "River DO sag (Streeter–Phelps)",
+  "hyd.hydraulic_jump": "Hydraulic jump (sequent depth, energy loss)",
 };
 
 /** "deg" is stored canonically in the DB but shown as the degree sign. */

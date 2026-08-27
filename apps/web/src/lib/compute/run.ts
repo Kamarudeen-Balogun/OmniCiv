@@ -12,6 +12,7 @@ import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-examp
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
+import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import type {
   CalcStep,
@@ -119,6 +120,14 @@ const FORMULA_LATEX: Record<string, string> = {
   critical_deficit: "D_c = \\dfrac{k_d}{k_r}\\,L_0\\,e^{-k_d t_c}",
   do_minimum: "DO_{min} = DO_{sat} - D_c",
   critical_distance: "x_c = u\\,t_c",
+  // hydraulic jump in a rectangular channel (hyd.hydraulic_jump)
+  jump_velocity: "V = \\dfrac{q}{y}",
+  jump_froude: "Fr = \\dfrac{V}{\\sqrt{g\\,y}}",
+  sequent_depth: "y_2 = \\dfrac{y_1}{2}\\left(\\sqrt{1 + 8\\,Fr_1^{2}} - 1\\right)",
+  specific_energy: "E = y + \\dfrac{V^{2}}{2g}",
+  energy_loss: "\\Delta E = \\dfrac{(y_2 - y_1)^{3}}{4\\,y_1\\,y_2}",
+  critical_depth: "y_c = \\left(\\dfrac{q^{2}}{g}\\right)^{1/3},\\quad E_{\\min} = \\tfrac{3}{2}\\,y_c",
+  jump_classification: "\\text{type}(Fr_1),\\quad h_j = y_2 - y_1,\\quad \\eta = \\dfrac{E_2}{E_1}",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -359,6 +368,28 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       profile: (p.profile as { t: number; do: number }[]) ?? [],
     };
   }
+  if (p.kind === "hydraulic_jump") {
+    const side = (o: unknown) =>
+      (o as { depth: number; energy: number; froude: number; label: string }) ?? {
+        depth: 0,
+        energy: 0,
+        froude: 0,
+        label: "",
+      };
+    const crit = (p.critical as { depth: number; energy: number }) ?? { depth: 0, energy: 0 };
+    return {
+      kind: "hydraulic_jump",
+      depthUnit: (p.depth_unit as string) ?? "m",
+      energyUnit: (p.energy_unit as string) ?? "m",
+      discharge: p.discharge as number,
+      critical: { depth: crit.depth, energy: crit.energy },
+      upstream: side(p.upstream),
+      downstream: side(p.downstream),
+      energyLoss: p.energy_loss as number,
+      jumpType: (p.jump_type as string) ?? "",
+      curve: (p.curve as { depth: number; energy: number }[]) ?? [],
+    };
+  }
   return null;
 }
 
@@ -510,6 +541,11 @@ export type ComputeBody = {
   kr?: number;
   doSat?: number;
   velocity?: number | null;
+  // hydraulic jump (hyd.hydraulic_jump) — scalar approach flow; the engine
+  // derives the sequent depth, energy loss, Froude numbers and critical depth.
+  y1?: number;
+  q?: number;
+  g?: number;
   standard?: string;
 };
 
@@ -947,6 +983,28 @@ const MODULES: Record<string, ModuleSpec> = {
         : []),
     ],
   },
+  "hyd.hydraulic_jump": {
+    engineKey: "hyd.hydraulic_jump",
+    domain: "hydraulics",
+    fallback: HYDRAULIC_JUMP_EXAMPLE,
+    defaultStandard: HYDRAULIC_JUMP_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const y1 = Number(b.y1);
+      const q = Number(b.q);
+      // The approach depth and unit discharge define the jump; g defaults to
+      // 9.81. Physical validity (a supercritical approach) is the engine's to
+      // judge — a subcritical-but-complete run returns its own "anomaly" state.
+      if (!(y1 > 0 && q > 0)) return null;
+      const inputs: Record<string, unknown> = { y1, q };
+      if (b.g != null && Number(b.g) > 0) inputs.g = Number(b.g);
+      return inputs;
+    },
+    inputsSummary: (b) => [
+      { label: "Upstream depth y₁", value: `${b.y1 ?? "?"} m` },
+      { label: "Unit discharge q", value: `${b.q ?? "?"} m²/s` },
+      { label: "Gravity g", value: `${b.g ?? 9.81} m/s²` },
+    ],
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -989,6 +1047,10 @@ const ALIASES: Record<string, string> = {
   "oxygen-sag": "env.do_sag",
   "streeter-phelps": "env.do_sag",
   "dissolved-oxygen": "env.do_sag",
+  "hydraulic-jump": "hyd.hydraulic_jump",
+  jump: "hyd.hydraulic_jump",
+  "sequent-depth": "hyd.hydraulic_jump",
+  belanger: "hyd.hydraulic_jump",
 };
 
 function resolveModuleKey(module?: string): string {

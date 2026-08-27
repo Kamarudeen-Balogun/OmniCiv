@@ -270,6 +270,28 @@ export type DoSagPlot = {
   profile: { t: number; do: number }[]; // mix point → recovery, ascending in t
 };
 
+/**
+ * Hydraulic-jump specific-energy diagram for hyd.hydraulic_jump. Carries the
+ * unit discharge, the E–y curve sampled along both limbs, the critical point
+ * (the nose of the curve), and the upstream/downstream states with their Froude
+ * numbers and specific energies — so the renderer draws the classic C-shaped
+ * specific-energy curve, marks the supercritical y₁ and subcritical y₂ on their
+ * respective limbs, and shows the energy loss ΔE as the horizontal gap, without
+ * deriving anything itself.
+ */
+export type HydraulicJumpPlot = {
+  kind: "hydraulic_jump";
+  depthUnit: string; // "m"
+  energyUnit: string; // "m"
+  discharge: number; // unit discharge q (m²/s)
+  critical: { depth: number; energy: number }; // nose: (E_min, y_c)
+  upstream: { depth: number; energy: number; froude: number; label: string }; // y₁ (supercritical)
+  downstream: { depth: number; energy: number; froude: number; label: string }; // y₂ (subcritical)
+  energyLoss: number; // ΔE = E₁ − E₂
+  jumpType: string; // USBR/Chow class, e.g. "oscillating jump"
+  curve: { depth: number; energy: number }[]; // E(y) samples, ascending in depth
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -282,7 +304,8 @@ export type PlotSpec =
   | ConcreteStrengthPlot
   | TraversePlot
   | VerticalCurvePlot
-  | DoSagPlot;
+  | DoSagPlot
+  | HydraulicJumpPlot;
 
 export type Provenance = {
   moduleKey: string;

@@ -20,6 +20,7 @@ import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-examp
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
+import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -48,7 +49,8 @@ type MethodKey =
   | "concrete-strength"
   | "traverse-bowditch"
   | "vertical-curve"
-  | "do-sag";
+  | "do-sag"
+  | "hydraulic-jump";
 
 type MethodConfig = {
   alias: MethodKey;
@@ -271,6 +273,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "Davis — Introduction to Environmental Engineering: the Streeter–Phelps dissolved-oxygen sag model (first-order deoxygenation and reaeration). The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: DO_SAG_EXAMPLE,
   },
+  "hydraulic-jump": {
+    alias: "hydraulic-jump",
+    moduleKey: "hyd.hydraulic_jump",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Hydraulics",
+    domainIcon: "activity",
+    name: "Hydraulic jump (sequent depth, energy loss)",
+    summary:
+      "Analyses a hydraulic jump in a wide rectangular channel from the approach depth and unit discharge: the upstream velocity and Froude number, the sequent depth from Bélanger's momentum equation, the downstream Froude number, the specific energy each side and the head dissipated ΔE, the critical depth, and the USBR/Chow jump classification.",
+    outputs: "y2, energy_loss, Fr1, V1, Fr2, critical_depth",
+    standardHeader: "Governing reference",
+    standard: HYDRAULIC_JUMP_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Chow — Open-Channel Hydraulics: the momentum (Bélanger) equation for the sequent depths of a jump and the specific-energy relations for the head it dissipates. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: HYDRAULIC_JUMP_EXAMPLE,
+  },
 };
 
 // Live, runnable methods grouped by department key — the Method step lists these
@@ -460,6 +479,13 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [dsKr, setDsKr] = useState<number>(0.6);
   const [dsDoSat, setDsDoSat] = useState<number>(9);
   const [dsVelocity, setDsVelocity] = useState<number>(0.4);
+
+  // Hydraulic-jump (hyd.hydraulic_jump) inputs — scalar. Defaults reproduce the
+  // golden example: y₁=0.5 m, q=3 m²/s, g=9.81 → V₁=6 m/s, Fr₁=2.71 (super-
+  // critical), y₂=1.682 m, ΔE=0.491 m, Fr₂=0.439, y_c=0.972 m, oscillating jump.
+  const [hjY1, setHjY1] = useState<number>(0.5);
+  const [hjQ, setHjQ] = useState<number>(3);
+  const [hjG, setHjG] = useState<number>(9.81);
 
   // Concrete compressive-strength inputs — specimen geometry + RAW failure loads.
   // Defaults reproduce the golden example: three 150 mm cubes at 675/742.5/810 kN
@@ -696,8 +722,9 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       );
     if (method === "do-sag")
       return dsL0 > 0 && dsKd > 0 && dsKr > 0 && dsDoSat > 0;
+    if (method === "hydraulic-jump") return hjY1 > 0 && hjQ > 0;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, travLegs, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, travLegs, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -760,6 +787,14 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         kr: dsKr,
         doSat: dsDoSat,
         velocity: dsVelocity > 0 ? dsVelocity : null,
+        standard,
+      };
+    if (method === "hydraulic-jump")
+      return {
+        module: "hydraulic-jump",
+        y1: hjY1,
+        q: hjQ,
+        g: hjG > 0 ? hjG : 9.81,
         standard,
       };
     return {
@@ -2348,6 +2383,69 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "hydraulic-jump" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Approach flow (supercritical)</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The rapid stream entering the jump in a wide rectangular channel: the approach depth y₁ and the unit
+                discharge q (flow per metre of width, q = Q/b). The engine forms the approach velocity V₁ = q/y₁ and
+                the Froude number Fr₁ = V₁/√(g·y₁); a real jump needs Fr₁ &gt; 1 (supercritical approach).
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Approach depth y₁ (m)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={hjY1}
+                    min={0}
+                    onChange={(e) => setHjY1(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Unit discharge q (m²/s)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={hjQ}
+                    min={0}
+                    onChange={(e) => setHjQ(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Gravity g (m/s²)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={hjG}
+                    min={0}
+                    onChange={(e) => setHjG(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive approach depth y₁ and unit discharge q. The engine flags a non-supercritical approach
+                (Fr₁ ≤ 1) when it runs — a hydraulic jump only forms from supercritical flow.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The approach velocity and Froude number, the sequent depth y₂ (Bélanger&apos;s momentum equation), the
+                downstream Froude number, the specific energy each side and the head dissipated ΔE, the critical depth
+                and the jump classification are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "concrete-strength" && (
           <div className="space-y-5">
             {/* Specimen geometry + statistics are constant across the batch (one mix, one class). */}
@@ -2723,6 +2821,18 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                           dsVelocity > 0
                                             ? `${dsVelocity} m/s → critical distance x_c`
                                             : "not given (time only)",
+                                        ],
+                                      ]
+                                    : method === "hydraulic-jump"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        ["Approach flow", `y₁ ${hjY1} m · q ${hjQ} m²/s`],
+                                        ["Gravity g", `${hjG} m/s²`],
+                                        [
+                                          "Result",
+                                          "sequent depth y₂, energy loss ΔE, jump classification",
                                         ],
                                       ]
                                     : [

@@ -501,6 +501,20 @@ export async function runSeed(): Promise<SeedReport> {
         velocity: 0.4,
       },
     },
+    {
+      projectSlug: "riverside", // Riverside Bridge — energy dissipation below a spillway/sluice
+      // A textbook hydraulic jump in a wide rectangular channel: approach depth
+      // y₁ = 0.5 m, unit discharge q = 3 m²/s, g = 9.81 → V₁ = 6 m/s, Fr₁ = 2.709
+      // (supercritical), sequent depth y₂ = 1.682 m, downstream Fr₂ = 0.439,
+      // head dissipated ΔE = 0.491 m, critical depth y_c = 0.972 m — an
+      // "oscillating jump" (Chow, Open-Channel Hydraulics).
+      body: {
+        module: "hydraulic-jump",
+        y1: 0.5,
+        q: 3,
+        g: 9.81,
+      },
+    },
   ];
   let analysisCount = 0;
   for (const a of seededAnalyses) {

@@ -12,6 +12,7 @@ import { ConcreteStrengthBar } from "./ConcreteStrengthBar";
 import { TraversePlot } from "./TraversePlot";
 import { VerticalCurvePlot } from "./VerticalCurvePlot";
 import { DoSagPlot } from "./DoSagPlot";
+import { HydraulicJumpPlot } from "./HydraulicJumpPlot";
 import { Sci } from "./Sci";
 
 /**
@@ -390,6 +391,39 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               distanceUnit={plot.distanceUnit}
               criticalDistance={plot.criticalDistance}
               profile={plot.profile}
+            />
+          ),
+        },
+      ];
+
+    // hydraulic_jump: figure is wired in compute Batch-1 Commit 4. Its type sits
+    // in the PlotSpec union and this case renders the specific-energy diagram.
+    case "hydraulic_jump":
+      return [
+        {
+          id: "hydraulic-jump-energy",
+          title: "Specific-energy diagram & the jump",
+          caption: (
+            <>
+              The C-shaped curve is the specific energy <Sci>E</Sci> = y + q²/(2g·y²) the discharge needs at
+              each depth; the two limbs meet at the critical nose (<Sci>E_min</Sci>, <Sci>y_c</Sci>), the least
+              energy the flow can pass at. The jump carries the stream from the supercritical approach{" "}
+              <Sci>y_1</Sci> on the lower limb up to its sequent depth <Sci>y_2</Sci> on the subcritical limb;
+              the horizontal gap between the two states is the head the jump destroys,{" "}
+              <Sci>{"\\Delta E"}</Sci> = <Sci>E_1</Sci> − <Sci>E_2</Sci>. Every point is from the engine — the
+              gap you see IS the energy loss, drawn to scale.
+            </>
+          ),
+          node: (
+            <HydraulicJumpPlot
+              depthUnit={plot.depthUnit}
+              energyUnit={plot.energyUnit}
+              critical={plot.critical}
+              upstream={plot.upstream}
+              downstream={plot.downstream}
+              energyLoss={plot.energyLoss}
+              jumpType={plot.jumpType}
+              curve={plot.curve}
             />
           ),
         },
