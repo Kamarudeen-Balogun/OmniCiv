@@ -26,9 +26,9 @@ export function CourseOverview({ course, progress }: { course: CourseMeta; progr
   const nextLesson = course.lessons.find((l) => !doneSet.has(l.id)) ?? course.lessons[0];
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       {/* Main column: lessons */}
-      <div className="space-y-4 lg:col-span-2">
+      <div className="min-w-0 space-y-4 lg:col-span-2">
         <div className="card p-5">
           <h2 className="text-sm font-semibold text-muted">What you'll be able to do</h2>
           <ul className="mt-3 space-y-2">
@@ -104,7 +104,7 @@ export function CourseOverview({ course, progress }: { course: CourseMeta; progr
       </div>
 
       {/* Side column: status */}
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <div className="card flex items-center gap-4 p-5">
           <ProgressRing pct={pct} size={64} stroke={6} tone={passed ? "accent" : "primary"} />
           <div className="min-w-0">
