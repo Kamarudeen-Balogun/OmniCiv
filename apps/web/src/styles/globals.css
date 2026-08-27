@@ -329,6 +329,22 @@
   to { opacity: 1; }
 }
 
+/* Toasts: slide-and-fade in from the edge, collapse out on dismiss. The host
+   is bottom-right on desktop and full-width bottom on mobile; these read well
+   in both because they animate on the Y axis. */
+.toast-in { animation: toast-in var(--dur-med) var(--ease) both; }
+.toast-out { animation: toast-out var(--dur-fast) var(--ease) both; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes toast-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(6px) scale(0.98); }
+}
+
 /* ── OmniCiv Guides: reading-progress bar + scroll-reveal ──────────────────
    The reader opens like a book. The progress bar is pinned just under the
    sticky top app bar (h-14 = 3.5rem). Scroll-reveal is progressive enhancement:

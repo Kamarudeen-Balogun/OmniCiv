@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { plotFigures } from "./plot-figures";
 import { svgToPngDataUrl, safeFilename } from "./plot-export";
@@ -74,6 +75,7 @@ export function BatchReportExport({
   const [busy, setBusy] = useState<null | "pdf" | "word">(null);
   const [error, setError] = useState<string | null>(null);
   const hostRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
+  const toast = useToast();
 
   // Flatten every selected report's every section's figures into one render plan
   // (ri = report, si = section, fi = figure) so each has a stable offscreen host.
@@ -132,12 +134,20 @@ export function BatchReportExport({
       const fname = safeFilename(`${orgName}-report-pack-${count}`);
       if (kind === "pdf") {
         const ok = openPrintWindow(html);
-        if (!ok) setError("Allow pop-ups for this site, then export again.");
+        if (ok) {
+          toast.success("Opening print view", `${count} ${count === 1 ? "report" : "reports"} — choose “Save as PDF”.`);
+        } else {
+          setError("Allow pop-ups for this site, then export again.");
+          toast.error("Pop-up blocked", "Allow pop-ups for this site, then export again.");
+        }
       } else {
         downloadWordDoc(html, fname);
+        toast.success("Word document downloaded", `${fname}.doc`);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not build the document.");
+      const msg = e instanceof Error ? e.message : "Could not build the document.";
+      setError(msg);
+      toast.error("Export failed", msg);
     } finally {
       setBusy(null);
     }

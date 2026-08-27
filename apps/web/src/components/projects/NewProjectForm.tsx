@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { DOMAINS } from "@/lib/data/methods";
 import { createProjectAction } from "@/app/(app)/projects/actions";
 
@@ -15,6 +16,7 @@ import { createProjectAction } from "@/app/(app)/projects/actions";
  */
 export function NewProjectForm() {
   const router = useRouter();
+  const toast = useToast();
   const [name, setName] = useState("");
   const [client, setClient] = useState("");
   const [location, setLocation] = useState("");
@@ -31,6 +33,7 @@ export function NewProjectForm() {
     start(async () => {
       const res = await createProjectAction({ name, client, location, domain, description });
       if (res.ok) {
+        toast.success("Project created", name.trim());
         router.push(`/projects/${res.slug}` as Route);
       } else {
         setError(res.error);

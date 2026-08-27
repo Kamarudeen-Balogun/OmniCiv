@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { REPORT_TEMPLATES, type ReportTemplateKey } from "@/components/compute/report-doc";
 import { setReportTemplateAction } from "@/app/(app)/reports/actions";
 
@@ -26,6 +27,7 @@ export function TemplatePickerControl({
   templateKey: ReportTemplateKey;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -36,10 +38,15 @@ export function TemplatePickerControl({
     setOpen(false);
     if (next === templateKey) return;
     setError(null);
+    const label = REPORT_TEMPLATES.find((t) => t.key === next)?.label ?? next;
     start(async () => {
       const res = await setReportTemplateAction({ projectSlug, reportSlug, templateKey: next });
-      if (res.ok) router.refresh();
-      else setError(res.error);
+      if (res.ok) {
+        toast.success("Template applied", `${label} — layout only, the numbers are unchanged.`);
+        router.refresh();
+      } else {
+        setError(res.error);
+      }
     });
   }
 

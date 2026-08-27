@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { createDatasetAction } from "@/app/(app)/projects/[id]/data/actions";
 
 /** Presentational mirror of the server's parser — the server recomputes this
@@ -31,6 +32,7 @@ function summarize(text: string): { rowCount: number; columns: string[] } | null
  */
 export function NewDatasetForm({ projectSlug }: { projectSlug: string }) {
   const router = useRouter();
+  const toast = useToast();
   const [name, setName] = useState("");
   const [kind, setKind] = useState("");
   const [standard, setStandard] = useState("");
@@ -47,6 +49,7 @@ export function NewDatasetForm({ projectSlug }: { projectSlug: string }) {
     start(async () => {
       const res = await createDatasetAction({ projectSlug, name, kind, standard, data });
       if (res.ok) {
+        toast.success("Dataset registered", name.trim());
         router.push(`/projects/${projectSlug}/data` as Route);
         router.refresh();
       } else {

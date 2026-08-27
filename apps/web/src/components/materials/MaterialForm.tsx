@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import {
   AUTHORABLE_SOURCES,
   MATERIAL_CATEGORIES,
@@ -25,6 +26,7 @@ import { createMaterialAction, updateMaterialAction } from "@/app/(app)/material
  */
 export function MaterialForm({ initial, editSlug }: { initial?: Material; editSlug?: string }) {
   const router = useRouter();
+  const toast = useToast();
   const editMode = !!editSlug;
 
   const [name, setName] = useState(initial?.name ?? "");
@@ -62,6 +64,7 @@ export function MaterialForm({ initial, editSlug }: { initial?: Material; editSl
         ? await updateMaterialAction(editSlug, input)
         : await createMaterialAction(input);
       if (res.ok) {
+        toast.success(editMode ? "Material saved" : "Material created", name.trim());
         router.push(`/materials/${res.slug}` as Route);
         router.refresh();
       } else {

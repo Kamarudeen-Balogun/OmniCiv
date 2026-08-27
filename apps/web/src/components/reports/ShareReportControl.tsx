@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { createShareLinkAction, revokeShareLinkAction } from "@/app/(app)/reports/actions";
 
 /**
@@ -25,6 +26,7 @@ export function ShareReportControl({
   shareToken: string | null;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState<string | null>(shareToken);
   const [busy, setBusy] = useState<null | "create" | "revoke">(null);
@@ -48,9 +50,11 @@ export function ShareReportControl({
       const res = await createShareLinkAction({ projectSlug, reportSlug });
       if (res.ok) {
         setToken(res.token);
+        toast.success("Share link created", "Anyone with the link can view — read-only.");
         router.refresh();
       } else {
         setError(res.error);
+        toast.error("Couldn’t create link", res.error);
       }
       setBusy(null);
     });
@@ -64,9 +68,11 @@ export function ShareReportControl({
       if (res.ok) {
         setToken(null);
         setCopied(false);
+        toast.success("Share link revoked", "The public URL no longer works.");
         router.refresh();
       } else {
         setError(res.error);
+        toast.error("Couldn’t revoke link", res.error);
       }
       setBusy(null);
     });
@@ -77,6 +83,7 @@ export function ShareReportControl({
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      toast.success("Link copied");
       window.setTimeout(() => setCopied(false), 1600);
     } catch {
       setError("Couldn't copy — select the link and copy it manually.");

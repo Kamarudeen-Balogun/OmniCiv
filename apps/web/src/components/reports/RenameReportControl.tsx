@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { renameReportAction } from "@/app/(app)/reports/actions";
 
 /**
@@ -19,6 +20,7 @@ export function RenameReportControl({
   title: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(title);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +40,7 @@ export function RenameReportControl({
       const res = await renameReportAction({ projectSlug, reportSlug, title: next });
       if (res.ok) {
         setEditing(false);
+        toast.success("Report renamed", next);
         router.refresh();
       } else {
         setError(res.error);

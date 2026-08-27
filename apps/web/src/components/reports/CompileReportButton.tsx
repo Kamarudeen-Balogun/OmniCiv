@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { createCombinedReportAction, createReportAction } from "@/app/(app)/reports/actions";
 
 /**
@@ -22,6 +23,7 @@ export function CompileReportButton({
   analysisCount: number;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [includeAll, setIncludeAll] = useState(true);
@@ -40,6 +42,12 @@ export function CompileReportButton({
         : await createReportAction({ projectSlug, title });
       if (res.ok) {
         setOpen(false);
+        toast.success(
+          seed ? "Report compiled" : "Report created",
+          seed
+            ? `${title} · ${analysisCount} ${analysisCount === 1 ? "section" : "sections"}`
+            : title,
+        );
         router.push(`/projects/${res.projectSlug}/reports/${res.reportSlug}`);
       } else {
         setError(res.error);

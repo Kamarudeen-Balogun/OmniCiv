@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import {
   addAnalysisSectionAction,
   addAnalysisSectionsAction,
@@ -35,6 +36,7 @@ export function AddSectionsControl({
   candidates: Candidate[];
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [busy, setBusy] = useState<string | null>(null); // one-by-one spinner
@@ -69,29 +71,54 @@ export function AddSectionsControl({
   // One-by-one: append a single analysis, drop it from the selection, keep the
   // menu open so more can be added without reopening.
   function addOne(slug: string) {
+    const label = candidates.find((c) => c.analysisSlug === slug)?.label;
     setBusy(slug);
     start(async () => {
-      await addAnalysisSectionAction({ projectSlug, reportSlug, analysisSlug: slug });
+      const res = await addAnalysisSectionAction({ projectSlug, reportSlug, analysisSlug: slug });
       setBusy(null);
-      setSelected((prev) => {
-        const next = new Set(prev);
-        next.delete(slug);
-        return next;
-      });
-      router.refresh();
+      if (res.ok) {
+        if (res.already) toast.info("Already in this report", label);
+        else toast.success("Added to report", label);
+        setSelected((prev) => {
+          const next = new Set(prev);
+          next.delete(slug);
+          return next;
+        });
+        router.refresh();
+      } else {
+        toast.error("Couldn’t add analysis", res.error);
+      }
     });
   }
 
   // Batch: append every selected analysis in one write, then close.
   function addBatch() {
     if (selectedList.length === 0) return;
+    const count = selectedList.length;
     setBatchBusy(true);
     start(async () => {
-      await addAnalysisSectionsAction({ projectSlug, reportSlug, analysisSlugs: selectedList });
+      const res = await addAnalysisSectionsAction({
+        projectSlug,
+        reportSlug,
+        analysisSlugs: selectedList,
+      });
       setBatchBusy(false);
-      setSelected(new Set());
-      setOpen(false);
-      router.refresh();
+      if (res.ok) {
+        const skipped = res.skipped > 0 ? ` · ${res.skipped} already in the report` : "";
+        if (res.added > 0) {
+          toast.success(
+            `Added ${res.added} ${res.added === 1 ? "analysis" : "analyses"}`,
+            `to this report${skipped}`,
+          );
+        } else {
+          toast.info("Nothing to add", `All ${count} were already in the report`);
+        }
+        setSelected(new Set());
+        setOpen(false);
+        router.refresh();
+      } else {
+        toast.error("Couldn’t add analyses", res.error);
+      }
     });
   }
 

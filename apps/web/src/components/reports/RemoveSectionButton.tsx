@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/Toast";
 import { removeReportSectionAction } from "@/app/(app)/reports/actions";
 
 /**
@@ -24,6 +25,7 @@ export function RemoveSectionButton({
   label: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +36,7 @@ export function RemoveSectionButton({
       const res = await removeReportSectionAction({ projectSlug, reportSlug, sectionId });
       if (res.ok) {
         setOpen(false);
+        toast.success("Section removed", label);
         router.refresh();
       } else {
         setError(res.error);

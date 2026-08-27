@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/Toast";
 import { deleteReportAction } from "@/app/(app)/reports/actions";
 
 /**
@@ -21,6 +22,7 @@ export function DeleteReportButton({
   reportSlug: string;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +33,7 @@ export function DeleteReportButton({
       const res = await deleteReportAction({ projectSlug, reportSlug });
       if (res.ok) {
         setOpen(false);
+        toast.success("Report deleted");
         router.push(`/projects/${projectSlug}/reports` as Route);
         router.refresh();
       } else {

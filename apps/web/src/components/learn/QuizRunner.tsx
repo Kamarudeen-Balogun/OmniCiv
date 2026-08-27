@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import type { QuizQuestion, CourseProgress } from "@/lib/data/learn";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { Math as Tex } from "@/components/compute/Math";
 import { recordAttemptAction, retakeCourseAction } from "@/app/(app)/learn/actions";
 
@@ -45,6 +46,7 @@ export function QuizRunner({
   progress: CourseProgress;
 }) {
   const router = useRouter();
+  const toast = useToast();
 
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [result, setResult] = useState<Graded | null>(null);
@@ -87,6 +89,7 @@ export function QuizRunner({
 
   const retakeAndReview = async () => {
     await retakeCourseAction(courseId);
+    toast.info("Course reset", "Progress cleared — starting from the first lesson.");
     router.push(`/learn/${courseId}/lessons/${firstLessonId}` as Route);
   };
 

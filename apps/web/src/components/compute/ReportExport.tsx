@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import type { WorkedExample } from "@/lib/compute/types";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { plotFigures } from "./plot-figures";
@@ -70,6 +71,7 @@ export function ReportExport({
   const [busy, setBusy] = useState<null | "pdf" | "word">(null);
   const [error, setError] = useState<string | null>(null);
   const hostRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
+  const toast = useToast();
 
   // Flatten every section's figures into one render plan (si = section index,
   // fi = figure index within that section) so each has a stable offscreen host.
@@ -135,12 +137,20 @@ export function ReportExport({
       const fname = safeFilename(`${meta.projectName}-${meta.reportTitle}`);
       if (kind === "pdf") {
         const ok = openPrintWindow(html);
-        if (!ok) setError("Allow pop-ups for this site, then export again.");
+        if (ok) {
+          toast.success("Opening print view", "Choose “Save as PDF” in the dialog.");
+        } else {
+          setError("Allow pop-ups for this site, then export again.");
+          toast.error("Pop-up blocked", "Allow pop-ups for this site, then export again.");
+        }
       } else {
         downloadWordDoc(html, fname);
+        toast.success("Word document downloaded", `${fname}.doc`);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not build the document.");
+      const msg = e instanceof Error ? e.message : "Could not build the document.";
+      setError(msg);
+      toast.error("Export failed", msg);
     } finally {
       setBusy(null);
     }

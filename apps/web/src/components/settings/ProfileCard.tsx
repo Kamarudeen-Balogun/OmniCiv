@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import type { UserView } from "@/lib/auth";
 import { updateProfileAction } from "@/app/(app)/settings/actions";
 
@@ -14,6 +15,7 @@ import { updateProfileAction } from "@/app/(app)/settings/actions";
  */
 export function ProfileCard({ user }: { user: UserView | null }) {
   const router = useRouter();
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user?.name ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +35,7 @@ export function ProfileCard({ user }: { user: UserView | null }) {
       const res = await updateProfileAction({ fullName: trimmed });
       if (res.ok) {
         setEditing(false);
+        toast.success("Profile saved", trimmed);
         router.refresh();
       } else {
         setError(res.error);

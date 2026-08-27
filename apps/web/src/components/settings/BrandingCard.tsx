@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import type { ReportBranding } from "@/components/compute/report-doc";
 import { updateWorkspaceBrandingAction } from "@/app/(app)/settings/actions";
 
@@ -38,6 +39,7 @@ const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 export function BrandingCard({ initial }: { initial: ReportBranding }) {
   const router = useRouter();
+  const toast = useToast();
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [orgName, setOrgName] = useState(initial.orgName ?? "");
@@ -110,6 +112,7 @@ export function BrandingCard({ initial }: { initial: ReportBranding }) {
         setAccent(res.branding.accent ?? "");
         setLogo(res.branding.logoDataUrl);
         setSaved(true);
+        toast.success("Branding saved", "Appears on new report views and exports.");
         router.refresh();
       } else {
         setError(res.error);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { useSearchParams } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
@@ -469,6 +470,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [projectSlug, setProjectSlug] = useState<string>(projects[0]?.id ?? "");
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
   const [saving, startSaving] = useTransition();
+  const toast = useToast();
 
   const standard = cfg.standard;
 
@@ -725,8 +727,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       if (res.ok) {
         const name = projects.find((p) => p.id === res.projectSlug)?.name ?? res.projectSlug;
         setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: name, analysisSlug: res.slug });
+        toast.success("Analysis saved", `${cfg.name} → ${name}`);
       } else {
         setSaveState({ kind: "error", message: res.error });
+        toast.error("Couldn’t save analysis", res.error);
       }
     });
   }
@@ -740,8 +744,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       const res = await saveAnalysisToNewProjectAction({ name: trimmed, body });
       if (res.ok) {
         setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: trimmed, analysisSlug: res.slug });
+        toast.success("Analysis saved", `${cfg.name} → ${trimmed}`);
       } else {
         setSaveState({ kind: "error", message: res.error });
+        toast.error("Couldn’t save analysis", res.error);
       }
     });
   }

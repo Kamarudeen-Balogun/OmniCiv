@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/Toast";
 import { deleteMaterialAction } from "@/app/(app)/materials/actions";
 
 /**
@@ -15,6 +16,7 @@ import { deleteMaterialAction } from "@/app/(app)/materials/actions";
  */
 export function DeleteMaterialButton({ slug }: { slug: string }) {
   const router = useRouter();
+  const toast = useToast();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +27,7 @@ export function DeleteMaterialButton({ slug }: { slug: string }) {
       const res = await deleteMaterialAction(slug);
       if (res.ok) {
         setOpen(false);
+        toast.success("Material deleted");
         router.push("/materials");
         router.refresh();
       } else {

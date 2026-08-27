@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import { completeLessonAction } from "@/app/(app)/learn/actions";
 
 /**
@@ -29,6 +30,7 @@ export function LessonFooterNav({
   done: boolean;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [saving, setSaving] = useState(false);
 
   const testHref = `/learn/${courseId}/test` as Route;
@@ -38,6 +40,13 @@ export function LessonFooterNav({
     setSaving(true);
     try {
       await completeLessonAction(courseId, lessonId);
+      // Only celebrate a *new* completion — re-reading a done lesson is silent.
+      if (!done) {
+        toast.success(
+          "Lesson complete",
+          isLast ? "Last lesson — time for the test." : "Nice — on to the next lesson.",
+        );
+      }
     } finally {
       // Move on regardless — the next page re-reads the saved state fresh.
       router.push(isLast ? testHref : (nextHref as Route));

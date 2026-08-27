@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
 import {
   listProjectReportsAction,
   createReportFromAnalysisAction,
@@ -37,6 +38,7 @@ export function AddToReportMenu({
   tone?: "primary" | "soft";
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [reports, setReports] = useState<ExistingReport[] | null>(null);
   const [name, setName] = useState("");
@@ -66,17 +68,28 @@ export function AddToReportMenu({
         analysisSlug,
         title: name.trim() || undefined,
       });
-      if (res.ok) goTo(res.reportSlug);
-      else setError(res.error);
+      if (res.ok) {
+        toast.success("Report created", "Seeded with this analysis.");
+        goTo(res.reportSlug);
+      } else {
+        setError(res.error);
+        toast.error("Couldn’t create report", res.error);
+      }
     });
   }
 
-  function addTo(reportSlug: string) {
+  function addTo(reportSlug: string, reportTitle: string) {
     setError(null);
     start(async () => {
       const res = await addAnalysisSectionAction({ projectSlug, reportSlug, analysisSlug, label });
-      if (res.ok) goTo(reportSlug);
-      else setError(res.error);
+      if (res.ok) {
+        if (res.already) toast.info("Already in this report", reportTitle);
+        else toast.success("Added to report", reportTitle);
+        goTo(reportSlug);
+      } else {
+        setError(res.error);
+        toast.error("Couldn’t add analysis", res.error);
+      }
     });
   }
 
@@ -141,7 +154,7 @@ export function AddToReportMenu({
                   <button
                     key={r.slug}
                     type="button"
-                    onClick={() => addTo(r.slug)}
+                    onClick={() => addTo(r.slug, r.title)}
                     disabled={pending}
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-surface-2 disabled:opacity-50"
                   >
