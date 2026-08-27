@@ -105,7 +105,8 @@ export function BatchReportExport({
         const host = hostRefs.current.get(`${ri}:${si}:${fi}`);
         const svgs = host ? Array.from(host.querySelectorAll("svg")) : [];
         if (!svgs.length) continue;
-        const dataUrl = await svgToPngDataUrl(svgs, { scale: 2 });
+        // Force fixed-light colors so the document reads white-backed in any theme.
+        const dataUrl = await svgToPngDataUrl(svgs, { scale: 2, light: true });
         figuresByReport[ri][si].push({ title, dataUrl });
       }
 
