@@ -17,8 +17,9 @@ import { AUTH_DISABLED } from "@/lib/flags";
 
 // Routes reachable without a session.
 const PUBLIC_PATHS = new Set<string>(["/", "/login"]);
-// Prefixes that must always pass (auth exchange, framework internals).
-const PUBLIC_PREFIXES = ["/auth/", "/_next/", "/api/compute"];
+// Prefixes that must always pass (auth exchange, framework internals, public
+// read-only shared reports at /r/<token> — the unguessable token is the auth).
+const PUBLIC_PREFIXES = ["/auth/", "/_next/", "/api/compute", "/r/"];
 
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return true;

@@ -9,6 +9,7 @@ import { ReportExport } from "@/components/compute/ReportExport";
 import { RenameReportControl } from "@/components/reports/RenameReportControl";
 import { AddSectionsControl } from "@/components/reports/AddSectionsControl";
 import { TemplatePickerControl } from "@/components/reports/TemplatePickerControl";
+import { ShareReportControl } from "@/components/reports/ShareReportControl";
 import { RemoveSectionButton } from "@/components/reports/RemoveSectionButton";
 import { DeleteReportButton } from "@/components/reports/DeleteReportButton";
 
@@ -88,6 +89,11 @@ export default async function ReportDetailPage({
               projectSlug={report.projectSlug}
               reportSlug={report.reportSlug}
               templateKey={report.templateKey}
+            />
+            <ShareReportControl
+              projectSlug={report.projectSlug}
+              reportSlug={report.reportSlug}
+              shareToken={report.shareToken}
             />
             <ReportExport
               meta={{

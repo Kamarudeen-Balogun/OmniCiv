@@ -11,9 +11,12 @@ import {
   removeReportSection,
   deleteReport,
   listProjectReports,
+  createShareLink,
+  revokeShareLink,
   type ReportWriteResult,
   type SectionWriteResult,
   type SimpleWriteResult,
+  type ShareLinkResult,
 } from "@/lib/db/reports";
 import type { ReportTemplateKey } from "@/components/compute/report-doc";
 
@@ -127,6 +130,27 @@ export async function listProjectReportsAction(
   projectSlug: string,
 ): Promise<{ slug: string; title: string; sections: number }[]> {
   return listProjectReports(projectSlug);
+}
+
+/** Publish a report to an unguessable read-only link (or return the existing one).
+ *  Revalidates the detail route so the share panel reflects the live token. */
+export async function createShareLinkAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<ShareLinkResult> {
+  const res = await createShareLink(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  return res;
+}
+
+/** Revoke a report's share link — the public URL 404s immediately after. */
+export async function revokeShareLinkAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await revokeShareLink(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  return res;
 }
 
 /** Delete a whole report. The detail page navigates back to the project's

@@ -45,8 +45,10 @@ function cleanLogo(v: unknown): { ok: true; value?: string } | { ok: false; erro
   return { ok: true, value: v };
 }
 
-/** Coerce a stored jsonb value into a clean ReportBranding (never throws). */
-function parseBranding(raw: Json | null | undefined): ReportBranding {
+/** Coerce a stored jsonb value into a clean ReportBranding (never throws).
+ *  Exported so the public share route can parse a workspace's branding via the
+ *  service-role client (no session), reusing the exact same sanitization. */
+export function parseBranding(raw: Json | null | undefined): ReportBranding {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const o = raw as Record<string, unknown>;
   const branding: ReportBranding = {};

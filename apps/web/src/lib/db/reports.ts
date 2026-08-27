@@ -1,5 +1,7 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { getDbContext } from "@/lib/db/context";
+import { getAdminClient } from "@/lib/supabase/admin";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
@@ -8,7 +10,7 @@ import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import type { ReportStatus } from "@/lib/data/projects";
 import type { ReportBranding, ReportTemplateKey } from "@/components/compute/report-doc";
 import { normalizeTemplateKey } from "@/components/compute/report-doc";
-import { fetchWorkspaceBranding } from "@/lib/db/branding";
+import { fetchWorkspaceBranding, parseBranding } from "@/lib/db/branding";
 
 /**
  * The Reports layer — compiling verified analyses into a reviewable, exportable
@@ -89,8 +91,8 @@ async function resolveReport(
   db: DbClient,
   projectId: string,
   reportSlug: string,
-): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null } | null> {
-  const cols = "id,slug,title,status,created_at,template_key";
+): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null; share_token: string | null } | null> {
+  const cols = "id,slug,title,status,created_at,template_key,share_token";
   const { data, error } = await db
     .from("reports")
     .select(cols)
@@ -169,9 +171,67 @@ export type ReportDetail = {
   templateKey: ReportTemplateKey;
   /** Workspace branding applied to the cover (name/tagline/accent/logo). */
   branding: ReportBranding;
+  /** The live share token if this report is published to a read-only link, else null. */
+  shareToken: string | null;
   /** Project analyses not yet in this report — the "add analysis" picker. */
   candidates: ReportCandidate[];
 };
+
+/** A project analysis carrying a render-ready snapshot. */
+type AnalysisSnapshotRow = {
+  id: string;
+  slug: string | null;
+  method_key: string;
+  result_payload: Json | null;
+};
+
+/**
+ * Rehydrate ordered report sections against the project's snapshot-bearing
+ * analyses — indexed by id AND slug so a section resolves whether its content
+ * stored the uuid or the slug. Shared by the workspace detail read and the
+ * public share read so both render from the exact same source and never drift.
+ * A section whose source analysis was deleted resolves to `example: null`.
+ */
+function buildResolvedSections(
+  sectionRows: { id: string; order: number; content: Json }[],
+  analysisRows: AnalysisSnapshotRow[] | null,
+): { sections: ReportSectionResolved[]; testTypes: string[]; usedAnalysisIds: Set<string> } {
+  const byId = new Map<string, AnalysisSnapshotRow>();
+  const bySlug = new Map<string, AnalysisSnapshotRow>();
+  for (const a of analysisRows ?? []) {
+    byId.set(a.id, a);
+    if (a.slug) bySlug.set(a.slug, a);
+  }
+
+  const usedAnalysisIds = new Set<string>();
+  const sections: ReportSectionResolved[] = sectionRows.map((row) => {
+    const c = asContent(row.content);
+    const hit =
+      (c.analysisId ? byId.get(c.analysisId) : undefined) ??
+      (c.analysisSlug ? bySlug.get(c.analysisSlug) : undefined);
+    if (hit) usedAnalysisIds.add(hit.id);
+    const methodKey = hit?.method_key ?? c.methodKey ?? null;
+    return {
+      sectionId: row.id,
+      order: row.order,
+      label: c.label ?? (methodKey ? testTypeOf(methodKey) : "Section"),
+      analysisSlug: hit?.slug ?? c.analysisSlug ?? null,
+      methodKey,
+      testType: methodKey ? testTypeOf(methodKey) : "—",
+      example: (hit?.result_payload as unknown as WorkedExample) ?? null,
+    };
+  });
+
+  const testTypes: string[] = [];
+  const seen = new Set<string>();
+  for (const s of sections) {
+    if (s.example && !seen.has(s.testType)) {
+      seen.add(s.testType);
+      testTypes.push(s.testType);
+    }
+  }
+  return { sections, testTypes, usedAnalysisIds };
+}
 
 /**
  * One report by slug, fully resolved for rendering + export: its metadata, its
@@ -205,45 +265,13 @@ export async function fetchReportDetail(
   ]);
   if (sectionRes.error) throw new Error(`fetchReportDetail.sections: ${sectionRes.error.message}`);
   if (analysisRes.error) throw new Error(`fetchReportDetail.analyses: ${analysisRes.error.message}`);
-  const sections = sectionRes.data ?? [];
-
-  // Every analysis in the project with a snapshot — indexed by id AND slug so a
-  // section resolves whether its content stored the uuid or the slug.
+  const sectionRows = sectionRes.data ?? [];
   const analysisRows = analysisRes.data;
-  const byId = new Map<string, (typeof analysisRows)[number]>();
-  const bySlug = new Map<string, (typeof analysisRows)[number]>();
-  for (const a of analysisRows ?? []) {
-    byId.set(a.id, a);
-    if (a.slug) bySlug.set(a.slug, a);
-  }
 
-  const usedAnalysisIds = new Set<string>();
-  const resolved: ReportSectionResolved[] = sections.map((row) => {
-    const c = asContent(row.content);
-    const hit =
-      (c.analysisId ? byId.get(c.analysisId) : undefined) ??
-      (c.analysisSlug ? bySlug.get(c.analysisSlug) : undefined);
-    if (hit) usedAnalysisIds.add(hit.id);
-    const methodKey = hit?.method_key ?? c.methodKey ?? null;
-    return {
-      sectionId: row.id,
-      order: row.order,
-      label: c.label ?? (methodKey ? testTypeOf(methodKey) : "Section"),
-      analysisSlug: hit?.slug ?? c.analysisSlug ?? null,
-      methodKey,
-      testType: methodKey ? testTypeOf(methodKey) : "—",
-      example: (hit?.result_payload as unknown as WorkedExample) ?? null,
-    };
-  });
-
-  const testTypes: string[] = [];
-  const seen = new Set<string>();
-  for (const s of resolved) {
-    if (s.example && !seen.has(s.testType)) {
-      seen.add(s.testType);
-      testTypes.push(s.testType);
-    }
-  }
+  const { sections: resolved, testTypes, usedAnalysisIds } = buildResolvedSections(
+    sectionRows,
+    analysisRows,
+  );
 
   const candidates: ReportCandidate[] = (analysisRows ?? [])
     .filter((a) => !usedAnalysisIds.has(a.id) && a.result_payload)
@@ -270,6 +298,7 @@ export async function fetchReportDetail(
     testTypes,
     templateKey: normalizeTemplateKey(report.template_key),
     branding,
+    shareToken: report.share_token,
     sections: resolved,
     candidates,
   };
@@ -554,4 +583,126 @@ export async function removeReportSection(input: {
     .eq("report_id", report.id);
   if (error) return { ok: false, error: `Could not remove section: ${error.message}` };
   return { ok: true };
+}
+
+// ── Shareable read-only links ────────────────────────────────────────────────
+
+export type ShareLinkResult = { ok: true; token: string } | { ok: false; error: string };
+
+/** Accept only what the column ever holds — a hex token. Guards the public route
+ *  before it touches the DB, and keeps `fetchSharedReport` from running a query
+ *  for an obviously malformed path. */
+const SHARE_TOKEN_RE = /^[a-f0-9]{16,64}$/i;
+
+/**
+ * Publish a report to an unguessable read-only link, or return the existing one.
+ * Idempotent: a report keeps a single stable token across clicks, so re-sharing an
+ * already-shared report just hands back its live link (existing recipients keep
+ * working). The token is 128 bits of random hex and IS the authorization for the
+ * public `/r/<token>` route, which resolves the report with no workspace scoping
+ * (see `fetchSharedReport`). Scoped through `getDbContext` like every other write.
+ */
+export async function createShareLink(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<ShareLinkResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  if (report.share_token) return { ok: true, token: report.share_token };
+
+  // 128 bits of random hex. A collision is astronomically unlikely; retry a few
+  // times against the partial unique index just so a rare clash never surfaces.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const token = randomUUID().replace(/-/g, "");
+    const { error } = await db.from("reports").update({ share_token: token }).eq("id", report.id);
+    if (!error) return { ok: true, token };
+    if (!/duplicate|unique/i.test(error.message)) {
+      return { ok: false, error: `Could not create share link: ${error.message}` };
+    }
+  }
+  return { ok: false, error: "Could not create a unique share link — please try again." };
+}
+
+/** Revoke a report's share link. The public `/r/<token>` URL 404s immediately
+ *  after, since `fetchSharedReport` finds no row for the (now-null) token. */
+export async function revokeShareLink(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const { error } = await db.from("reports").update({ share_token: null }).eq("id", report.id);
+  if (error) return { ok: false, error: `Could not revoke share link: ${error.message}` };
+  return { ok: true };
+}
+
+/**
+ * Resolve a report from its public share token — the ONE read in this layer that
+ * bypasses workspace scoping. The unguessable token is the authorization: we look
+ * the report up by `share_token` through the service-role client (`getAdminClient`),
+ * then load its project, sections, analyses and branding with no identity check.
+ * Returns the exact `ReportDetail` shape the private detail page renders (so
+ * `/r/<token>` is a faithful read-only snapshot), except `candidates` is always
+ * empty — a public viewer never sees the "add analysis" picker.
+ */
+export async function fetchSharedReport(token: string): Promise<ReportDetail | null> {
+  if (!SHARE_TOKEN_RE.test(token)) return null;
+  const db = getAdminClient();
+
+  const { data: report, error: rErr } = await db
+    .from("reports")
+    .select("id,slug,title,status,created_at,template_key,share_token,project_id")
+    .eq("share_token", token)
+    .maybeSingle();
+  if (rErr) throw new Error(`fetchSharedReport: ${rErr.message}`);
+  if (!report) return null;
+
+  const { data: project, error: pErr } = await db
+    .from("projects")
+    .select("id,name,slug,standards,workspace_id")
+    .eq("id", report.project_id)
+    .maybeSingle();
+  if (pErr) throw new Error(`fetchSharedReport.project: ${pErr.message}`);
+  if (!project) return null;
+
+  const [sectionRes, analysisRes, wsRes] = await Promise.all([
+    db
+      .from("report_sections")
+      .select("id,order,kind,content")
+      .eq("report_id", report.id)
+      .order("order", { ascending: true }),
+    db
+      .from("analyses")
+      .select("id,slug,method_key,result_payload")
+      .eq("project_id", project.id)
+      .not("result_payload", "is", null),
+    db.from("workspaces").select("branding").eq("id", project.workspace_id).maybeSingle(),
+  ]);
+  if (sectionRes.error) throw new Error(`fetchSharedReport.sections: ${sectionRes.error.message}`);
+  if (analysisRes.error) throw new Error(`fetchSharedReport.analyses: ${analysisRes.error.message}`);
+
+  const { sections, testTypes } = buildResolvedSections(sectionRes.data ?? [], analysisRes.data);
+
+  return {
+    reportSlug: report.slug ?? report.id,
+    title: report.title,
+    status: REPORT_STATUS[report.status] ?? "Draft",
+    projectName: project.name,
+    projectSlug: project.slug ?? project.id,
+    standards: project.standards ?? [],
+    updated: relativeTime(report.created_at),
+    createdAtISO: report.created_at,
+    testTypes,
+    templateKey: normalizeTemplateKey(report.template_key),
+    branding: parseBranding(wsRes.data?.branding),
+    shareToken: report.share_token,
+    sections,
+    candidates: [],
+  };
 }

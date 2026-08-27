@@ -1114,6 +1114,7 @@ export type Database = {
           project_id: string
           reviewed_by: string | null
           sealed_at: string | null
+          share_token: string | null
           slug: string | null
           sort_order: number
           status: string
@@ -1128,6 +1129,7 @@ export type Database = {
           project_id: string
           reviewed_by?: string | null
           sealed_at?: string | null
+          share_token?: string | null
           slug?: string | null
           sort_order?: number
           status?: string
@@ -1142,6 +1144,7 @@ export type Database = {
           project_id?: string
           reviewed_by?: string | null
           sealed_at?: string | null
+          share_token?: string | null
           slug?: string | null
           sort_order?: number
           status?: string
