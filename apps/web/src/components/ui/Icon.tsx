@@ -51,6 +51,7 @@ export type IconName =
   | "download"
   | "expand"
   | "pencil"
+  | "alert-triangle"
   | "file-text";
 
 const PATHS: Record<IconName, JSX.Element> = {
@@ -204,6 +205,13 @@ const PATHS: Record<IconName, JSX.Element> = {
   download: <path d="M12 4v11M8 11l4 4 4-4M5 20h14" />,
   expand: <path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5" />,
   pencil: <path d="M4 20h4L18.5 9.5a2 2 0 0 0-2.83-2.83L5 17.5zM14.5 8.5l3 3" />,
+  "alert-triangle": (
+    <>
+      <path d="M10.3 4.2 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z" />
+      <path d="M12 9.5v4" />
+      <path d="M12 17.2h.01" />
+    </>
+  ),
   "file-text": (
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5ZM14 3v5h5M9 13h6M9 17h4" />
   ),
