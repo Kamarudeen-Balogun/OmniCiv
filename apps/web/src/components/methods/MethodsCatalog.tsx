@@ -50,8 +50,9 @@ export function MethodsCatalog({
 
   return (
     <div className="fade-in">
-      {/* Stat strip */}
-      <div className="mb-5 grid grid-cols-3 gap-3">
+      {/* Stat strip — stacks on phones so the horizontal cards stay readable
+          (three across from sm up). */}
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard value={stats.total} label="Methods catalogued" icon="beaker" />
         <StatCard value={stats.live} label="Live now — verified engine" icon="cpu" tone="accent" />
         <StatCard value={stats.domains} label="Departments" icon="grid" />

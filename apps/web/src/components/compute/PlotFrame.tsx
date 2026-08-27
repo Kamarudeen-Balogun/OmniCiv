@@ -42,7 +42,16 @@ export function PlotFrame({
 
   const box = (
     <div className="rounded-md border border-border bg-surface p-2">
-      {wide ? <div className="min-w-[520px]">{children}</div> : children}
+      {wide ? (
+        // Wide figures (the beam trio) keep an intrinsic min-width but scroll
+        // inside their own container, so the page never scrolls sideways on a
+        // phone (docs/UI_DESIGN.md §4.3).
+        <div className="overflow-x-auto">
+          <div className="min-w-[520px]">{children}</div>
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 
