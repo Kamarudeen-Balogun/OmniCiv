@@ -333,6 +333,111 @@ export async function listProjectReports(
   }));
 }
 
+// ── Batch export ──────────────────────────────────────────────────────────
+
+/** One report resolved to export-ready render data (meta + sections carrying
+ *  their verified snapshots). `generatedISO`/`testTypes` are derived at export
+ *  time by the client, exactly as the single-report exporter does. */
+export type ReportExportBundle = {
+  reportSlug: string;
+  projectSlug: string;
+  meta: { reportTitle: string; projectName: string; statusLabel: ReportStatus; standards: string[] };
+  templateKey: ReportTemplateKey;
+  sections: { label: string; example: WorkedExample }[];
+};
+
+/**
+ * Every workspace report that has at least one renderable section, resolved to
+ * export-ready data — reusing `buildResolvedSections` so a batch export renders
+ * each report identically to its own detail page and never recomputes a value.
+ * Batched into a fixed set of queries regardless of report count, with the one
+ * workspace branding fetched once. A report whose sections are all orphaned (the
+ * source analysis is gone) has nothing to export and is omitted, so the caller's
+ * selection list only ever offers reports that will actually produce a document.
+ */
+export async function fetchWorkspaceReportsForExport(): Promise<{
+  reports: ReportExportBundle[];
+  branding: ReportBranding;
+}> {
+  const { db, workspaceId } = await getDbContext();
+
+  const { data: projectRows, error: pErr } = await db
+    .from("projects")
+    .select("id,name,slug,standards")
+    .eq("workspace_id", workspaceId);
+  if (pErr) throw new Error(`fetchWorkspaceReportsForExport.projects: ${pErr.message}`);
+  const projects = projectRows ?? [];
+  const branding = await fetchWorkspaceBranding();
+  if (projects.length === 0) return { reports: [], branding };
+
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+  const projectIds = projects.map((p) => p.id);
+
+  const [reportRes, analysisRes] = await Promise.all([
+    db
+      .from("reports")
+      .select("id,slug,title,status,template_key,project_id")
+      .in("project_id", projectIds)
+      .order("sort_order", { ascending: false }),
+    db
+      .from("analyses")
+      .select("id,slug,method_key,result_payload,project_id")
+      .in("project_id", projectIds)
+      .not("result_payload", "is", null),
+  ]);
+  if (reportRes.error) throw new Error(`fetchWorkspaceReportsForExport.reports: ${reportRes.error.message}`);
+  if (analysisRes.error) throw new Error(`fetchWorkspaceReportsForExport.analyses: ${analysisRes.error.message}`);
+  const reports = reportRes.data ?? [];
+  if (reports.length === 0) return { reports: [], branding };
+
+  const { data: sectionRows, error: sErr } = await db
+    .from("report_sections")
+    .select("id,order,content,report_id")
+    .in("report_id", reports.map((r) => r.id))
+    .order("order", { ascending: true });
+  if (sErr) throw new Error(`fetchWorkspaceReportsForExport.sections: ${sErr.message}`);
+
+  // Group the project analyses by project and the sections by report, so each
+  // report resolves against exactly its own project's snapshots.
+  const analysesByProject = new Map<string, AnalysisSnapshotRow[]>();
+  for (const a of analysisRes.data ?? []) {
+    const arr = analysesByProject.get(a.project_id);
+    if (arr) arr.push(a);
+    else analysesByProject.set(a.project_id, [a]);
+  }
+  const sectionsByReport = new Map<string, { id: string; order: number; content: Json }[]>();
+  for (const s of sectionRows ?? []) {
+    const arr = sectionsByReport.get(s.report_id);
+    if (arr) arr.push(s);
+    else sectionsByReport.set(s.report_id, [s]);
+  }
+
+  const bundles: ReportExportBundle[] = [];
+  for (const r of reports) {
+    const project = projectById.get(r.project_id);
+    if (!project) continue;
+    const { sections } = buildResolvedSections(
+      sectionsByReport.get(r.id) ?? [],
+      analysesByProject.get(r.project_id) ?? [],
+    );
+    const renderable = sections.filter((s) => s.example);
+    if (renderable.length === 0) continue; // orphaned-only report → nothing to export
+    bundles.push({
+      reportSlug: r.slug ?? r.id,
+      projectSlug: project.slug ?? project.id,
+      meta: {
+        reportTitle: r.title,
+        projectName: project.name,
+        statusLabel: REPORT_STATUS[r.status] ?? "Draft",
+        standards: project.standards ?? [],
+      },
+      templateKey: normalizeTemplateKey(r.template_key),
+      sections: renderable.map((s) => ({ label: s.label, example: s.example! })),
+    });
+  }
+  return { reports: bundles, branding };
+}
+
 // ── Writes ───────────────────────────────────────────────────────────────────
 
 export type ReportWriteResult =
