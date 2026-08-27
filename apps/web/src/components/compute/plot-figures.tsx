@@ -10,6 +10,7 @@ import { RcSection } from "./RcSection";
 import { ChannelSection } from "./ChannelSection";
 import { ConcreteStrengthBar } from "./ConcreteStrengthBar";
 import { TraversePlot } from "./TraversePlot";
+import { VerticalCurvePlot } from "./VerticalCurvePlot";
 import { Sci } from "./Sci";
 
 /**
@@ -325,6 +326,35 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               start={plot.start}
               misclosure={plot.misclosure}
               unit={plot.unit}
+            />
+          ),
+        },
+      ];
+
+    case "vertical_curve":
+      return [
+        {
+          id: "vertical-curve-profile",
+          title: `Vertical curve profile — ${plot.curveType}`,
+          caption: (
+            <>
+              The dashed lines are the two grade tangents, meeting at the PVI; the solid line is the equal-tangent
+              parabola the engine sampled. The {plot.curveType === "crest" ? "high" : "low"} point marked in colour is
+              the turning point, with guides dropped to both axes so its station and elevation read straight off the
+              gridlines. Station and elevation use independent scales — the vertical scale is exaggerated, as a road
+              profile conventionally is, since the curve is long and shallow.
+            </>
+          ),
+          node: (
+            <VerticalCurvePlot
+              curveType={plot.curveType}
+              stationUnit={plot.stationUnit}
+              elevationUnit={plot.elevationUnit}
+              bvc={plot.bvc}
+              pvi={plot.pvi}
+              evc={plot.evc}
+              turning={plot.turning}
+              profile={plot.profile}
             />
           ),
         },

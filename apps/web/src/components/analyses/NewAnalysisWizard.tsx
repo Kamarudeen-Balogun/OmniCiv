@@ -17,6 +17,7 @@ import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
+import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -43,7 +44,8 @@ type MethodKey =
   | "rc-beam-flexure"
   | "manning"
   | "concrete-strength"
-  | "traverse-bowditch";
+  | "traverse-bowditch"
+  | "vertical-curve";
 
 type MethodConfig = {
   alias: MethodKey;
@@ -232,6 +234,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "Ghilani — Elementary Surveying (traverse computation and the Bowditch/compass rule for balancing a closed traverse). The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: TRAVERSE_BOWDITCH_EXAMPLE,
   },
+  "vertical-curve": {
+    alias: "vertical-curve",
+    moduleKey: "trn.vertical_curve",
+    version: "0.1.0",
+    domainKey: "transportation",
+    domainName: "Transportation",
+    domainIcon: "grid",
+    name: "Vertical curve (crest / sag)",
+    summary:
+      "Sets out an equal-tangent parabolic vertical curve joining two grades: the algebraic grade difference A and rate of curvature K, the begin/end-of-curve (BVC/EVC) stations and elevations, the elevation at any station along the parabola, and the high/low turning point that governs drainage and sight distance.",
+    outputs: "A, K, BVC / EVC, turning point",
+    standardHeader: "Governing standard",
+    standard: VERTICAL_CURVE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "AASHTO — A Policy on Geometric Design of Highways and Streets (the Green Book): equal-tangent parabolic vertical curves and the rate of vertical curvature K. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: VERTICAL_CURVE_EXAMPLE,
+  },
 };
 
 // Live, runnable methods grouped by department key — the Method step lists these
@@ -397,6 +416,15 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [mnZ, setMnZ] = useState<number>(2);
   const [mnN, setMnN] = useState<number>(0.025);
   const [mnS, setMnS] = useState<number>(0.001);
+
+  // Vertical-curve (trn.vertical_curve) geometry — scalar. Defaults reproduce the
+  // golden crest example: g₁=+2 %, g₂=−4 %, L=300 m, PVI at sta 1000 / elev 100
+  // → A=6 %, K=50, turning point sta 950 / elev 98.
+  const [vcG1, setVcG1] = useState<number>(2);
+  const [vcG2, setVcG2] = useState<number>(-4);
+  const [vcLength, setVcLength] = useState<number>(300);
+  const [vcPviSta, setVcPviSta] = useState<number>(1000);
+  const [vcPviElev, setVcPviElev] = useState<number>(100);
 
   // Concrete compressive-strength inputs — specimen geometry + RAW failure loads.
   // Defaults reproduce the golden example: three 150 mm cubes at 675/742.5/810 kN
@@ -571,8 +599,15 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return csFractileK > 0 && concreteSpecimens.filter((s) => s.failureLoad > 0).length >= 1;
     if (method === "traverse-bowditch")
       return travLegs.filter((l) => l.length > 0).length >= 3;
+    if (method === "vertical-curve")
+      return (
+        Number.isFinite(vcG1) &&
+        Number.isFinite(vcG2) &&
+        vcLength > 0 &&
+        Math.abs(vcG2 - vcG1) > 1e-9
+      );
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, travLegs]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, travLegs, vcG1, vcG2, vcLength]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -612,6 +647,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         legs: travLegs,
         startEasting: travStartE,
         startNorthing: travStartN,
+        lengthUnit: "m",
+        standard,
+      };
+    if (method === "vertical-curve")
+      return {
+        module: "vertical-curve",
+        g1: vcG1,
+        g2: vcG2,
+        curveLength: vcLength,
+        pviStation: vcPviSta,
+        pviElevation: vcPviElev,
         lengthUnit: "m",
         standard,
       };
@@ -1966,6 +2012,96 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "vertical-curve" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Grades</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Incoming (g₁) and outgoing (g₂) grades in percent — rise per 100 of horizontal run; a downgrade
+                is negative. g₁ &gt; g₂ is a crest, g₁ &lt; g₂ is a sag, and the two must differ. The engine
+                derives the algebraic difference A = |g₂ − g₁| and the rate of curvature K = L / A.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Incoming grade g₁ (%)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={vcG1}
+                    onChange={(e) => setVcG1(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Outgoing grade g₂ (%)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={vcG2}
+                    onChange={(e) => setVcG2(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Curve length &amp; PVI</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The equal-tangent length L is split equally about the point of vertical intersection (PVI). Give
+                the PVI&apos;s station and elevation to place the curve; BVC and EVC fall L/2 either side.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Curve length L (m)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={vcLength}
+                    min={0}
+                    onChange={(e) => setVcLength(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">PVI station (m)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={vcPviSta}
+                    onChange={(e) => setVcPviSta(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">PVI elevation (m)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={vcPviElev}
+                    onChange={(e) => setVcPviElev(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter two different grades and a positive curve length — a vertical curve needs A = |g₂ − g₁| &gt; 0.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The grade difference A, rate of curvature K, the BVC/EVC stations and elevations, the elevation
+                profile and the high/low turning point are computed inside the sandboxed engine — not here in the
+                browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "concrete-strength" && (
           <div className="space-y-5">
             {/* Specimen geometry + statistics are constant across the batch (one mix, one class). */}
@@ -2314,7 +2450,8 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                     ["Roughness n", `${mnN}`],
                                     ["Bed slope S", `${mnS} m/m`],
                                   ]
-                                : [
+                                : method === "traverse-bowditch"
+                                  ? [
                                     ["Domain", cfg.domainName],
                                     ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
                                     ["Standard", standard],
@@ -2325,6 +2462,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                     ],
                                     ["Adjustment", "Bowditch (compass) rule → closed coordinates + area"],
                                   ]
+                                  : [
+                                      ["Domain", cfg.domainName],
+                                      ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                      ["Standard", standard],
+                                      [
+                                        "Grades",
+                                        `g₁ = ${vcG1} % · g₂ = ${vcG2} % (${vcG1 > vcG2 ? "crest" : "sag"})`,
+                                      ],
+                                      ["Curve length L", `${vcLength} m`],
+                                      ["PVI", `station ${vcPviSta} m · elevation ${vcPviElev} m`],
+                                    ]
               ).map(([k, v]) => (
                 <div key={k} className="flex items-center justify-between gap-4 px-4 py-2.5 text-sm">
                   <dt className="text-muted">{k}</dt>

@@ -10,6 +10,7 @@ import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
+import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import type {
   CalcStep,
@@ -102,6 +103,13 @@ const FORMULA_LATEX: Record<string, string> = {
     "\\delta\\Delta N_i = -e_N\\dfrac{L_i}{P},\\quad \\delta\\Delta E_i = -e_E\\dfrac{L_i}{P}",
   adjusted_coordinates: "E_i = E_{i-1} + \\Delta E_i',\\quad N_i = N_{i-1} + \\Delta N_i'",
   area_shoelace: "A = \\tfrac{1}{2}\\left|\\sum (E_i N_{i+1} - E_{i+1} N_i)\\right|",
+  // equal-tangent parabolic vertical curve (trn.vertical_curve)
+  grade_difference: "A = \\left| g_2 - g_1 \\right|",
+  k_value: "K = \\dfrac{L}{A}",
+  bvc_evc:
+    "\\text{sta}_{BVC} = \\text{sta}_{PVI} - \\tfrac{L}{2},\\; \\text{sta}_{EVC} = \\text{sta}_{PVI} + \\tfrac{L}{2}",
+  vertical_curve_elevation: "y(x) = y_{BVC} + g_1\\,x + \\dfrac{g_2 - g_1}{2L}\\,x^{2}",
+  turning_point: "x_t = \\dfrac{-g_1\\,L}{g_2 - g_1}",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -304,6 +312,27 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       misclosure: p.misclosure as number,
     };
   }
+  if (p.kind === "vertical_curve") {
+    const pt = (o: unknown) => (o as { station: number; elevation: number }) ?? { station: 0, elevation: 0 };
+    const turn = (p.turning as { station: number; elevation: number; interior: boolean }) ?? {
+      station: 0,
+      elevation: 0,
+      interior: false,
+    };
+    return {
+      kind: "vertical_curve",
+      curveType: p.curve_type as string,
+      stationUnit: p.station_unit as string,
+      elevationUnit: p.elevation_unit as string,
+      g1: p.g1 as number,
+      g2: p.g2 as number,
+      bvc: pt(p.bvc),
+      pvi: pt(p.pvi),
+      evc: pt(p.evc),
+      turning: { station: turn.station, elevation: turn.elevation, interior: turn.interior },
+      profile: (p.profile as { station: number; elevation: number }[]) ?? [],
+    };
+  }
   return null;
 }
 
@@ -440,6 +469,13 @@ export type ComputeBody = {
   startEasting?: number;
   startNorthing?: number;
   lengthUnit?: string;
+  // vertical curve (trn.vertical_curve) — scalar geometry of an equal-tangent
+  // parabola; the engine derives A, K, BVC/EVC, the profile and the turning point.
+  g1?: number;
+  g2?: number;
+  curveLength?: number;
+  pviStation?: number;
+  pviElevation?: number;
   standard?: string;
 };
 
@@ -811,6 +847,41 @@ const MODULES: Record<string, ModuleSpec> = {
       ];
     },
   },
+  "trn.vertical_curve": {
+    engineKey: "trn.vertical_curve",
+    domain: "transportation",
+    fallback: VERTICAL_CURVE_EXAMPLE,
+    defaultStandard: VERTICAL_CURVE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const g1 = Number(b.g1);
+      const g2 = Number(b.g2);
+      const length = Number(b.curveLength);
+      // Both grades and a positive length are required; equal grades need no
+      // curve (the engine's validator rejects A = 0, so screen it here too).
+      if (!Number.isFinite(g1) || !Number.isFinite(g2)) return null;
+      if (!(length > 0)) return null;
+      if (Math.abs(g2 - g1) < 1e-9) return null;
+      const inputs: Record<string, unknown> = {
+        g1,
+        g2,
+        length,
+        pvi_station: b.pviStation != null ? Number(b.pviStation) : 0,
+        pvi_elevation: b.pviElevation != null ? Number(b.pviElevation) : 0,
+      };
+      if (b.lengthUnit) inputs.length_unit = b.lengthUnit;
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const u = b.lengthUnit ?? "m";
+      return [
+        { label: "Incoming grade g₁", value: `${b.g1 ?? "?"} %` },
+        { label: "Outgoing grade g₂", value: `${b.g2 ?? "?"} %` },
+        { label: "Curve length L", value: `${b.curveLength ?? "?"} ${u}` },
+        { label: "PVI station", value: `${b.pviStation ?? 0} ${u}` },
+        { label: "PVI elevation", value: `${b.pviElevation ?? 0} ${u}` },
+      ];
+    },
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -845,6 +916,10 @@ const ALIASES: Record<string, string> = {
   traverse: "svy.traverse_bowditch",
   bowditch: "svy.traverse_bowditch",
   "traverse-adjustment": "svy.traverse_bowditch",
+  "vertical-curve": "trn.vertical_curve",
+  "vertical-curve-parabolic": "trn.vertical_curve",
+  "crest-curve": "trn.vertical_curve",
+  "sag-curve": "trn.vertical_curve",
 };
 
 function resolveModuleKey(module?: string): string {

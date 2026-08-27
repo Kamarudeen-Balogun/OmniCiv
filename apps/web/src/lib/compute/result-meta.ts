@@ -61,6 +61,13 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   perimeter: { symbol: "P", label: "Perimeter (ΣL)" },
   sum_lat: { symbol: "e_N", label: "Closing error in latitude" },
   sum_dep: { symbol: "e_E", label: "Closing error in departure" },
+  // trn.vertical_curve
+  grade_diff: { symbol: "A", label: "Algebraic grade difference" },
+  K: { symbol: "K", label: "Rate of vertical curvature" },
+  turning_station: { symbol: "sta_t", label: "Turning-point station" },
+  turning_elevation: { symbol: "y_t", label: "Turning-point elevation" },
+  bvc_elevation: { symbol: "y_BVC", label: "BVC elevation" },
+  evc_elevation: { symbol: "y_EVC", label: "EVC elevation" },
 };
 
 /**
@@ -79,6 +86,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "hyd.manning": "Manning uniform flow (open channel)",
   "mat.concrete_strength": "Concrete compressive strength",
   "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
+  "trn.vertical_curve": "Vertical curve (crest / sag)",
 };
 
 /** "deg" is stored canonically in the DB but shown as the degree sign. */

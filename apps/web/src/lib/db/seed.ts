@@ -468,6 +468,22 @@ export async function runSeed(): Promise<SeedReport> {
         lengthUnit: "m",
       },
     },
+    {
+      projectSlug: "riverside", // Riverside Bridge — crest vertical curve on the approach road
+      // An equal-tangent crest joining a +2 % up-grade to a −4 % down-grade over
+      // L = 300 m, PVI at station 1000 m / elevation 100.00 m. → A = 6 %, K = 50 m/%,
+      // BVC sta 850 / 97.00 m, EVC sta 1150 / 94.00 m, high point at sta 950 / 98.00 m
+      // (AASHTO Green Book, equal-tangent parabolic vertical curve).
+      body: {
+        module: "vertical-curve",
+        g1: 2,
+        g2: -4,
+        curveLength: 300,
+        pviStation: 1000,
+        pviElevation: 100,
+        lengthUnit: "m",
+      },
+    },
   ];
   let analysisCount = 0;
   for (const a of seededAnalyses) {

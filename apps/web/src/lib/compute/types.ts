@@ -227,6 +227,28 @@ export type TraversePlot = {
   misclosure: number; // length of the closing gap, in `unit`
 };
 
+/**
+ * Equal-tangent parabolic vertical curve for trn.vertical_curve. Carries the
+ * three control points (BVC, PVI, EVC), the two grades, the high/low turning
+ * point (with an `interior` flag — false when the grades don't reverse and the
+ * extreme is an endpoint), and the sampled elevation profile so the renderer
+ * draws the parabola, the incoming/outgoing tangents and the turning point
+ * without deriving anything itself.
+ */
+export type VerticalCurvePlot = {
+  kind: "vertical_curve";
+  curveType: string; // "crest" | "sag"
+  stationUnit: string; // "m"
+  elevationUnit: string; // "m"
+  g1: number; // incoming grade, percent
+  g2: number; // outgoing grade, percent
+  bvc: { station: number; elevation: number };
+  pvi: { station: number; elevation: number };
+  evc: { station: number; elevation: number };
+  turning: { station: number; elevation: number; interior: boolean };
+  profile: { station: number; elevation: number }[]; // BVC → EVC, ascending
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -237,7 +259,8 @@ export type PlotSpec =
   | RcSectionPlot
   | ChannelSectionPlot
   | ConcreteStrengthPlot
-  | TraversePlot;
+  | TraversePlot
+  | VerticalCurvePlot;
 
 export type Provenance = {
   moduleKey: string;
