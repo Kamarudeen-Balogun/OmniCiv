@@ -95,12 +95,19 @@ export type SaveResult =
 /**
  * Persist a computed analysis under a project. Replaces any prior analysis with
  * the same deterministic slug (idempotent). Returns the analysis slug on success.
+ *
+ * `ctx` lets a caller inject an explicit identity + client instead of resolving
+ * one from the request session. The signup/onboarding seed uses this to write an
+ * example analysis into a brand-new user's workspace with the service-role admin
+ * client, before any session cookie exists. Normal callers omit it and get the
+ * request-scoped context (demo admin client, or the signed-in user under RLS).
  */
 export async function persistAnalysis(params: {
   projectSlug: string;
   outcome: ComputeOutcome;
+  ctx?: { db: DbClient; workspaceId: string; userId: string };
 }): Promise<SaveResult> {
-  const { db, workspaceId, userId } = await getDbContext();
+  const { db, workspaceId, userId } = params.ctx ?? (await getDbContext());
   const { projectSlug, outcome } = params;
   const ex = outcome.example;
 

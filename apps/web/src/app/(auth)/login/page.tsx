@@ -1,3 +1,4 @@
+import { generateHumanChallenge } from "@/lib/auth/human-check";
 import { LoginForm } from "./LoginForm";
 
 /**
@@ -5,7 +6,15 @@ import { LoginForm } from "./LoginForm";
  * whether Supabase is configured without pulling `useSearchParams` (and its
  * Suspense requirement) into the client. The interactive form is a client
  * island below.
+ *
+ * We also mint the initial "prove you're human" challenge here, server-side, so
+ * the signup form renders with a ready question and the HMAC signing secret
+ * never reaches the browser. `force-dynamic` keeps every visit's token fresh —
+ * a statically-cached page would ship a token that's already expired by the
+ * time anyone loads it.
  */
+export const dynamic = "force-dynamic";
+
 export default function LoginPage({
   searchParams,
 }: {
@@ -20,5 +29,12 @@ export default function LoginPage({
       ? "We couldn't complete that sign-in link. Please try again."
       : undefined;
 
-  return <LoginForm configured={configured} next={next} initialError={initialError} />;
+  return (
+    <LoginForm
+      configured={configured}
+      next={next}
+      initialError={initialError}
+      initialChallenge={generateHumanChallenge()}
+    />
+  );
 }

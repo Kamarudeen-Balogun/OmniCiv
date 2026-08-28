@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { signUpAction } from "./actions";
+import type { HumanChallenge } from "@/lib/auth/human-check";
 
 type Mode = "signin" | "signup";
 
@@ -12,10 +14,12 @@ export function LoginForm({
   configured,
   next,
   initialError,
+  initialChallenge,
 }: {
   configured: boolean;
   next: string;
   initialError?: string;
+  initialChallenge: HumanChallenge;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("signin");
@@ -27,52 +31,102 @@ export function LoginForm({
   const [error, setError] = useState<string | undefined>(initialError);
   const [info, setInfo] = useState<string | undefined>();
 
+  // Human gate (signup only). Signin stays a direct browser call; signup goes
+  // through the `signUpAction` server action, which is what lets us skip the
+  // email-confirmation step on the free Supabase tier.
+  const [challenge, setChallenge] = useState<HumanChallenge>(initialChallenge);
+  const [humanAnswer, setHumanAnswer] = useState("");
+  const [contactPreference, setContactPreference] = useState(""); // honeypot — must stay empty
+  const [refreshing, setRefreshing] = useState(false);
+  const challengeShownAt = useRef<number>(0); // min-time clock; set when the question appears
+
   const dest = (next && next.startsWith("/") ? next : "/dashboard") as Route;
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  /** Pull a fresh, unexpired question and reset the min-time clock + answer. */
+  async function refreshChallenge() {
+    setRefreshing(true);
+    try {
+      const res = await fetch("/api/human-challenge", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as Partial<HumanChallenge>;
+        if (data?.token && data?.question) setChallenge({ token: data.token, question: data.question });
+      }
+    } catch {
+      // Keep the current (server-rendered) challenge on any network hiccup.
+    } finally {
+      challengeShownAt.current = Date.now();
+      setHumanAnswer("");
+      setRefreshing(false);
+    }
+  }
+
+  function switchMode() {
+    const nextMode: Mode = mode === "signin" ? "signup" : "signin";
+    setMode(nextMode);
     setError(undefined);
     setInfo(undefined);
+    if (nextMode === "signup") {
+      // Start the clock now and swap in a guaranteed-fresh question (the SSR one
+      // may be stale if the form sat open a while).
+      challengeShownAt.current = Date.now();
+      void refreshChallenge();
+    }
+  }
 
+  async function handleSignIn() {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       setError("Authentication isn't configured in this environment.");
       return;
     }
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    router.push(dest);
+    router.refresh();
+  }
 
+  async function handleSignUp() {
+    const elapsedMs = challengeShownAt.current ? Date.now() - challengeShownAt.current : undefined;
+    const res = await signUpAction({
+      email,
+      password,
+      fullName: fullName.trim() || undefined,
+      next,
+      challengeToken: challenge.token,
+      challengeAnswer: humanAnswer,
+      contactPreference,
+      elapsedMs,
+    });
+    if (res.ok) {
+      router.push(res.next as Route);
+      router.refresh();
+      return;
+    }
+    setError(res.error);
+    // Every failure returns a fresh challenge — swap it in so the question the
+    // user sees always matches the token we'll verify next.
+    if (res.challenge) {
+      setChallenge(res.challenge);
+      challengeShownAt.current = Date.now();
+      setHumanAnswer("");
+    }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(undefined);
+    setInfo(undefined);
+    if (!configured) {
+      setError("Authentication isn't configured in this environment.");
+      return;
+    }
     setLoading(true);
     try {
-      if (mode === "signin") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) {
-          setError(error.message);
-          return;
-        }
-        router.push(dest);
-        router.refresh();
-      } else {
-        const { data, error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { full_name: fullName.trim() || undefined },
-            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(dest)}`,
-          },
-        });
-        if (error) {
-          setError(error.message);
-          return;
-        }
-        if (data.session) {
-          // Email confirmation is OFF — we're signed in immediately.
-          router.push(dest);
-          router.refresh();
-        } else {
-          // Confirmation is ON — tell them to check their inbox.
-          setInfo(`We sent a confirmation link to ${email}. Confirm it, then sign in.`);
-          setMode("signin");
-        }
-      }
+      if (mode === "signin") await handleSignIn();
+      else await handleSignUp();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     } finally {
@@ -89,7 +143,7 @@ export function LoginForm({
         <p className="mt-1 text-sm text-muted">
           {mode === "signin"
             ? "Welcome back. Your verified work is waiting."
-            : "Start running standards-cited, cross-checkable analyses."}
+            : "Start running standards-cited, cross-checkable analyses — no email confirmation needed."}
         </p>
       </div>
 
@@ -154,16 +208,16 @@ export function LoginForm({
         <Field
           label="Password"
           aside={
-            mode === "signin" ? (
-              <span className="text-xs text-faint">min. 6 characters</span>
-            ) : undefined
+            <span className="text-xs text-faint">
+              min. {mode === "signup" ? 8 : 6} characters
+            </span>
           }
         >
           <div className="relative">
             <input
               type={showPw ? "text" : "password"}
               required
-              minLength={6}
+              minLength={mode === "signup" ? 8 : 6}
               autoComplete={mode === "signin" ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -181,6 +235,65 @@ export function LoginForm({
             </button>
           </div>
         </Field>
+
+        {/* Human check — signup only. A signed arithmetic question (verified
+            server-side); pairs with the honeypot + min-time in the action. */}
+        {mode === "signup" ? (
+          <Field
+            label="Quick human check"
+            aside={
+              <button
+                type="button"
+                onClick={() => void refreshChallenge()}
+                disabled={refreshing || !configured}
+                className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                tabIndex={-1}
+              >
+                New question
+              </button>
+            }
+          >
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="inline-flex h-11 shrink-0 items-center justify-center rounded-md border border-border bg-surface-2 px-3 text-sm font-semibold tabular-nums"
+              >
+                {challenge.question}&nbsp;=&nbsp;?
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="off"
+                required
+                value={humanAnswer}
+                onChange={(e) => setHumanAnswer(e.target.value)}
+                placeholder="Answer"
+                aria-label={`What is ${challenge.question}?`}
+                className="input flex-1"
+                disabled={!configured}
+              />
+            </div>
+          </Field>
+        ) : null}
+
+        {/* Honeypot: positioned off-screen (not display:none, which bots skip).
+            A real user never sees or fills this; a form-filler bot will. */}
+        {mode === "signup" ? (
+          <div aria-hidden="true" className="pointer-events-none absolute -left-[9999px] h-0 w-0 overflow-hidden">
+            <label>
+              Contact preference (leave this empty)
+              <input
+                type="text"
+                name="contactPreference"
+                tabIndex={-1}
+                autoComplete="off"
+                value={contactPreference}
+                onChange={(e) => setContactPreference(e.target.value)}
+              />
+            </label>
+          </div>
+        ) : null}
 
         <button
           type="submit"
@@ -204,11 +317,7 @@ export function LoginForm({
         {mode === "signin" ? "New to OmniCiv?" : "Already have an account?"}{" "}
         <button
           type="button"
-          onClick={() => {
-            setMode((m) => (m === "signin" ? "signup" : "signin"));
-            setError(undefined);
-            setInfo(undefined);
-          }}
+          onClick={switchMode}
           className="font-medium text-primary hover:underline"
         >
           {mode === "signin" ? "Create an account" : "Sign in"}
