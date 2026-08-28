@@ -10,7 +10,7 @@
  * These ids are verified against the seeded rows in Supabase (workspaces /
  * profiles / memberships). See docs/LIVE-DATA-ROADMAP.md.
  */
-export const DEMO_USER_ID = "83783228-84fa-4009-a92d-26ffeef62387";
+export const DEMO_USER_ID = "8c98acce-858f-4c5d-9d32-4252b2f859cd";
 export const DEMO_WORKSPACE_ID = "c9adac0c-3422-4d58-b167-53bc7b3c1eb2";
 export const DEMO_USER_NAME = "Kamarudeen Balogun";
 export const DEMO_WORKSPACE_NAME = "Kamarudeen Balogun's workspace";
