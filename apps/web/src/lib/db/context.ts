@@ -51,7 +51,17 @@ export async function getDbContext(): Promise<DbContext> {
     .select("workspace_id, role")
     .eq("user_id", user.id);
   const owned = memberships?.find((m) => m.role === "owner") ?? memberships?.[0];
-  const workspaceId = owned?.workspace_id ?? DEMO_WORKSPACE_ID;
+  if (!owned?.workspace_id) {
+    // Fail closed. A signed-in user with no membership must NEVER fall back to
+    // another tenant's workspace (that would be a cross-tenant data leak). The
+    // signup trigger (handle_new_user → personal workspace → owner membership)
+    // guarantees a membership, so this is unreachable in normal operation; if it
+    // ever fires, provisioning is broken and we stop rather than leak data.
+    throw new Error(
+      `No workspace provisioned for user ${user.id}. Expected an owner membership from the signup trigger.`,
+    );
+  }
+  const workspaceId = owned.workspace_id;
   // The ssr client is untyped (SupabaseClient); the data layer expects the
   // typed schema. Same runtime object — safe to present as the typed client.
   return {

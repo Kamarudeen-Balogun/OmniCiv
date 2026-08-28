@@ -108,8 +108,19 @@ Verified (2026-08-25): typecheck clean; resolver + spreadsheet internals unit-te
 ## Phase 8 — Deferred
 
 - [ ] R2 file uploads for datasets; report PDF sealing.
-- [ ] Auth re-enable (signup/login) — the data layer already assumes the real session path.
+- [x] **Auth re-enable (signup/login) — DONE 2026-08-28.** See "Phase 9" below.
 - [ ] Orchestrator/LLM narration over verified results.
+
+## Phase 9 — Real authentication turned on ✅ DONE (2026-08-28)
+
+Personal accounts, **email + password only** (no OAuth, no teams, no billing — all explicitly out of scope this pass). The auth system was **already fully built** (login/signup UI, `/auth/callback`, `/auth/signout`, middleware gate, 4 Supabase clients, RLS + policies + `authenticated` grants on all public tables, signup triggers that provision profile + personal workspace + owner membership). Turning it on was therefore a **flip + one security fix + a one-time data re-link**, not a build.
+
+- [x] **Flag off → auth on.** `NEXT_PUBLIC_AUTH_DISABLED=false` in `apps/web/.env.local` (already set) and `.env.local.example`. The `AUTH_DISABLED` flag + its branches are **kept** as a one-variable reversible rollback / demo switch (harmless when `false`).
+  - **Production must match:** `NEXT_PUBLIC_AUTH_DISABLED` unset or `false` in the deploy env (Vercel), or the app reverts to single-tenant demo mode.
+- [x] **Security hardening — `lib/db/context.ts` fails closed.** The live-auth branch used to fall back to `DEMO_WORKSPACE_ID` when a signed-in user had no membership — a latent cross-tenant leak. It now **throws** ("No workspace provisioned…") instead of ever resolving a foreign workspace. The signup trigger guarantees a membership, so this is unreachable in normal operation.
+- [ ] **One-time data re-link (pending user action).** The single auth account (`kayb32851@gmail.com`, old id `83783228-…` = the demo id) was deleted and will be recreated with a **new** id. All app data survived (no FK from `public.profiles` to `auth.users`, so no cascade) and is **orphaned** under the old id. After the account is recreated (Supabase Dashboard → Add user, auto-confirm, **or** app signup), re-point `memberships.user_id`, `workspaces.owner_id`, `progress.user_id`, `course_progress.user_id`, and `created_by` (projects/analyses/datasets/reports) old→new, delete the empty starter workspace signup creates, and drop the orphaned old profile. Run as a **guarded one-off** (`execute_sql`), never a committed migration.
+- [x] **Vercel deploy guidance** captured (root dir `apps/web`, no start command, env-var table, separately-hosted compute engine, Supabase redirect URLs). See the plan / hand-off notes.
+- [ ] **Manual (Supabase config):** enable Leaked-password protection (only `get_advisors` security WARN); confirm email-confirmation posture for new signups; add the deployed domain to Auth → URL Configuration.
 
 ---
 
