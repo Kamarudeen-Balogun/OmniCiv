@@ -30,6 +30,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   tone = "danger",
   pending = false,
+  confirmDisabled = false,
   error = null,
   icon = "alert-triangle",
 }: {
@@ -43,6 +44,7 @@ export function ConfirmDialog({
   cancelLabel?: string;
   tone?: "danger" | "primary";
   pending?: boolean;
+  confirmDisabled?: boolean;
   error?: string | null;
   icon?: IconName;
 }) {
@@ -117,7 +119,7 @@ export function ConfirmDialog({
             ref={confirmRef}
             type="button"
             onClick={onConfirm}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             className={`btn h-9 px-3.5 text-sm font-medium disabled:opacity-60 ${
               isDanger ? "bg-danger text-white hover:opacity-90" : "btn-primary"
             }`}

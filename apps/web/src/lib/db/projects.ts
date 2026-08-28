@@ -321,6 +321,16 @@ export async function fetchReports(projectSlug: string): Promise<Report[]> {
 
 // ── Writes ────────────────────────────────────────────────────────────────
 
+export type SimpleWriteResult = { ok: true } | { ok: false; error: string };
+
+/** UI status label → the canonical lowercase value the DB CHECK constraint
+ *  accepts. The inverse of PROJECT_STATUS above. */
+const PROJECT_STATUS_DB: Record<ProjectStatus, string> = {
+  Active: "active",
+  Draft: "draft",
+  Archived: "archived",
+};
+
 export type CreateProjectInput = {
   name: string;
   client?: string;
@@ -495,4 +505,45 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
   const { error } = await db.from("datasets").insert(row);
   if (error) return { ok: false, error: `Could not create dataset: ${error.message}` };
   return { ok: true, slug, name };
+}
+
+/**
+ * Move a project between lifecycle stages (Active / Draft / Archived). This is
+ * the write behind the project's status control. Stage is presentation + a
+ * filter bucket — it never deletes or hides content — so this is a plain,
+ * reversible update scoped to the workspace.
+ */
+export async function setProjectStatus(input: {
+  slug: string;
+  status: ProjectStatus;
+}): Promise<SimpleWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, input.slug);
+  if (!projectId) return { ok: false, error: "Project not found in this workspace." };
+  const dbStatus = PROJECT_STATUS_DB[input.status];
+  if (!dbStatus) return { ok: false, error: `Unknown status "${input.status}".` };
+
+  const { error } = await db.from("projects").update({ status: dbStatus }).eq("id", projectId);
+  if (error) return { ok: false, error: `Could not update status: ${error.message}` };
+  return { ok: true };
+}
+
+/**
+ * Permanently delete a project and everything under it. The database cascades
+ * the delete to the project's analyses (and their results, plots and
+ * provenance), datasets, and reports (and their sections) — one scoped delete
+ * removes the whole tree. This is irreversible; the UI guards it behind a
+ * type-the-name confirmation that shows the blast radius first.
+ *
+ * Scoped to the current workspace via `resolveProjectId`, so one workspace can
+ * never delete another's project.
+ */
+export async function deleteProject(input: { slug: string }): Promise<SimpleWriteResult> {
+  const { db, workspaceId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, input.slug);
+  if (!projectId) return { ok: false, error: "Project not found in this workspace." };
+
+  const { error } = await db.from("projects").delete().eq("id", projectId);
+  if (error) return { ok: false, error: `Could not delete project: ${error.message}` };
+  return { ok: true };
 }

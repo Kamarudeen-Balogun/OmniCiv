@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 
-type Variant = "verified" | "assumption" | "citation" | "info" | "danger" | "neutral";
+export type Variant = "verified" | "assumption" | "citation" | "info" | "danger" | "neutral";
 
 const CLASS: Record<Variant, string> = {
   verified: "chip chip-verified",

@@ -5,6 +5,9 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { NeedsAttention } from "@/components/dashboard/NeedsAttention";
+import { ProjectStatusControl } from "@/components/projects/ProjectStatusControl";
+import { ProjectStagesInfo } from "@/components/projects/ProjectStagesInfo";
+import { DeleteProjectButton } from "@/components/projects/DeleteProjectButton";
 import { fetchProject, fetchAnalyses } from "@/lib/db/projects";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchAttention } from "@/lib/db/attention";
@@ -133,6 +136,35 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           ) : (
             <p className="mt-2 text-xs text-muted">Nothing yet.</p>
           )}
+        </div>
+
+        {/* Manage project — stage control, an explanation of every stage, and
+            the (guarded) delete. Addresses "how do stages work / how do I set
+            them" and "let me delete a project" in one place. */}
+        <div className="card p-4">
+          <h2 className="text-sm font-semibold">Manage project</h2>
+          <p className="mt-0.5 text-xs text-muted">Set the project&rsquo;s stage.</p>
+          <div className="mt-3">
+            <ProjectStatusControl slug={project.id} status={project.status} />
+          </div>
+          <div className="mt-3.5">
+            <ProjectStagesInfo />
+          </div>
+          <div className="mt-4 border-t border-border pt-3.5">
+            <p className="text-xs font-semibold text-danger">Danger zone</p>
+            <p className="mb-2.5 mt-0.5 text-xs text-muted">
+              Permanently delete this project and everything in it. This cannot be undone.
+            </p>
+            <DeleteProjectButton
+              slug={project.id}
+              name={project.name}
+              counts={{
+                analyses: project.analyses,
+                datasets: project.datasets,
+                reports: project.reports,
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>
