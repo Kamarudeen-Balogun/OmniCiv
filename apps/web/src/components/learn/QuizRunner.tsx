@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import type { QuizQuestion, CourseProgress } from "@/lib/data/learn";
+import { buildQuizAttempt } from "@/lib/learn/quiz";
 import { Icon } from "@/components/ui/Icon";
+import { BrandLoader } from "@/components/ui/BrandLoader";
 import { useToast } from "@/components/ui/Toast";
 import { Math as Tex } from "@/components/compute/Math";
 import { recordAttemptAction, retakeCourseAction } from "@/app/(app)/learn/actions";
@@ -20,6 +22,11 @@ import { recordAttemptAction, retakeCourseAction } from "@/app/(app)/learn/actio
  *
  * Pass → points banked, course marked passed. Fail → the learner is sent back
  * to retake the course before trying again.
+ *
+ * Each sitting is a randomised *attempt* drawn from the course's question bank
+ * (see lib/learn/quiz.ts): a fresh selection that still covers the fundamentals,
+ * in a fresh order, with every question's options re-shuffled — so answers are
+ * never pinned to one position and no two attempts are identical.
  */
 type Graded = {
   correct: number;
@@ -51,17 +58,40 @@ export function QuizRunner({
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [result, setResult] = useState<Graded | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [attempt, setAttempt] = useState<QuizQuestion[] | null>(null);
+  const [nonce, setNonce] = useState(0);
   const topRef = useRef<HTMLDivElement>(null);
 
-  const total = useMemo(() => questions.reduce((s, q) => s + q.points, 0), [questions]);
+  // Build the randomised attempt after mount (never during SSR — avoids a
+  // hydration mismatch), and rebuild it whenever `nonce` bumps ("Try again").
+  // Answers/result reset with every fresh attempt.
+  useEffect(() => {
+    setAttempt(buildQuizAttempt(questions, Math.random));
+    setAnswers({});
+    setResult(null);
+  }, [questions, nonce]);
+
+  const total = useMemo(() => (attempt ?? []).reduce((s, q) => s + q.points, 0), [attempt]);
+
+  // Until the attempt is built, show the branded loader rather than a flash of
+  // the unshuffled bank. (All hooks run above this guard.)
+  if (!attempt) {
+    return (
+      <div className="card">
+        <BrandLoader label="Building your test…" sublabel="Selecting questions and shuffling the options." />
+      </div>
+    );
+  }
+
+  const questionList = attempt;
   const answeredCount = Object.keys(answers).length;
-  const allAnswered = answeredCount === questions.length;
+  const allAnswered = answeredCount === questionList.length;
 
   const submit = async () => {
     if (submitting) return;
     let correct = 0;
     let earned = 0;
-    for (const q of questions) {
+    for (const q of questionList) {
       if (answers[q.id] === q.answer) {
         correct += 1;
         earned += q.points;
@@ -76,14 +106,15 @@ export function QuizRunner({
       await recordAttemptAction(courseId, pct, earned, passed);
     } finally {
       setSubmitting(false);
-      setResult({ correct, questions: questions.length, earned, total, pct, passed });
+      setResult({ correct, questions: questionList.length, earned, total, pct, passed });
       topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
 
   const tryAgain = () => {
-    setAnswers({});
+    // Rebuild a fresh randomised attempt (the effect clears answers + result).
     setResult(null);
+    setNonce((n) => n + 1);
     topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
@@ -112,7 +143,7 @@ export function QuizRunner({
               <Icon name="target" size={20} />
             </span>
             <div>
-              <p className="text-sm font-semibold">Answer all {questions.length} questions</p>
+              <p className="text-sm font-semibold">Answer all {questionList.length} questions</p>
               <p className="text-xs text-muted">
                 {total} points · pass mark {passPct}%
                 {progress.attempts > 0
@@ -123,12 +154,12 @@ export function QuizRunner({
           </div>
           <div className="flex items-center gap-3">
             <span className="mono text-xs text-muted">
-              {answeredCount}/{questions.length} answered
+              {answeredCount}/{questionList.length} answered
             </span>
             <div className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-2">
               <div
                 className="h-full rounded-full bg-primary transition-all"
-                style={{ width: `${(answeredCount / questions.length) * 100}%` }}
+                style={{ width: `${(answeredCount / questionList.length) * 100}%` }}
               />
             </div>
           </div>
@@ -136,7 +167,7 @@ export function QuizRunner({
       )}
 
       {/* Questions */}
-      {questions.map((q, i) => {
+      {questionList.map((q, i) => {
         const selected = answers[q.id];
         const graded = result != null;
         return (
@@ -252,7 +283,7 @@ export function QuizRunner({
               </>
             ) : (
               <>
-                {allAnswered ? "Submit test" : `Answer all ${questions.length} to submit`}
+                {allAnswered ? "Submit test" : `Answer all ${questionList.length} to submit`}
                 <Icon name="check" size={17} />
               </>
             )}

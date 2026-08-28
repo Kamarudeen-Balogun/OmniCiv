@@ -12,6 +12,7 @@ import type {
   Level,
   QuizQuestion,
 } from "@/lib/data/learn";
+import { quizAskCount, quizAskPoints } from "@/lib/data/learn";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 
@@ -115,8 +116,8 @@ function toCourseMeta(
     summary: p.summary ?? "",
     outcomes: p.outcomes ?? [],
     lessonCount: lessons.length,
-    quizCount: quiz.length,
-    totalPoints: quiz.reduce((sum, q) => sum + (q.points ?? 0), 0),
+    quizCount: quizAskCount(quiz.length),
+    totalPoints: quizAskPoints(quiz),
     passPct: p.pass_pct,
     status: (p.status as "available" | "soon") ?? "soon",
     lessons: lessons.map((l) => ({

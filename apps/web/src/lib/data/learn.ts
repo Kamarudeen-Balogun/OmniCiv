@@ -42,7 +42,12 @@ export type Lesson = {
 };
 
 /** One multiple-choice test question. The correct answer is the fixed key;
- *  scoring is plain deterministic arithmetic (never the LLM). */
+ *  scoring is plain deterministic arithmetic (never the LLM).
+ *
+ *  `topic` and `core` drive test assembly ([[quiz]] · buildQuizAttempt): a bank
+ *  holds more questions than any one test asks, and each attempt is a randomised
+ *  selection that still covers the basics. `core` marks a fundamental that every
+ *  attempt must include; `topic` groups questions so every concept is represented. */
 export type QuizQuestion = {
   id: string;
   prompt: string;
@@ -52,6 +57,8 @@ export type QuizQuestion = {
   answer: number; // index into `choices`
   points: number;
   explanation: string;
+  topic?: string; // concept group (usually a lesson id) for coverage
+  core?: boolean; // a fundamental every attempt must ask
 };
 
 export type Course = {
@@ -224,25 +231,93 @@ const MOHR_COULOMB: Course = {
       ],
     },
   ],
+  // A bank larger than any one test asks: each attempt is a randomised subset
+  // that always covers the fundamentals (core) and every topic. Answer keys sit
+  // in varied positions and are re-shuffled per attempt (see lib/learn/quiz.ts).
   quiz: [
+    // ── Effective stress & shear strength ──────────────────────────────────
     {
-      id: "q1",
-      prompt: "A point in a saturated soil has total normal stress σ = 250 kPa and pore water pressure u = 90 kPa. What is the effective normal stress σ′?",
-      choices: ["160 kPa", "340 kPa", "90 kPa", "250 kPa"],
-      answer: 0,
+      id: "es-def",
+      topic: "effective-stress",
+      core: true,
+      prompt:
+        "A point in a saturated soil has total normal stress σ = 250 kPa and pore water pressure u = 90 kPa. What is the effective normal stress σ′?",
+      choices: ["340 kPa", "160 kPa", "90 kPa", "250 kPa"],
+      answer: 1,
       points: 20,
       explanation: "σ′ = σ − u = 250 − 90 = 160 kPa. Effective stress is total minus pore pressure.",
     },
     {
-      id: "q2",
-      prompt: "A triaxial test fails at σ₃ = 200 kPa and σ₁ = 560 kPa. What is the radius t of its Mohr circle?",
-      choices: ["180 kPa", "380 kPa", "360 kPa", "80 kPa"],
+      id: "es-num2",
+      topic: "effective-stress",
+      prompt: "At another point σ = 180 kPa and the pore pressure is u = 60 kPa. What is σ′?",
+      choices: ["120 kPa", "240 kPa", "60 kPa", "108 kPa"],
       answer: 0,
+      points: 20,
+      explanation: "σ′ = σ − u = 180 − 60 = 120 kPa.",
+    },
+    {
+      id: "es-governs",
+      topic: "effective-stress",
+      prompt: "Terzaghi's principle says that soil strength and volume change are governed by:",
+      choices: [
+        "The total stress alone",
+        "The pore water pressure alone",
+        "The effective stress carried by the soil skeleton",
+        "The overburden depth alone",
+      ],
+      answer: 2,
+      points: 20,
+      explanation:
+        "Strength and deformation depend on the effective stress — the part of the load carried grain-to-grain, σ′ = σ − u.",
+    },
+    {
+      id: "es-watertable",
+      topic: "effective-stress",
+      prompt:
+        "The water table rises while total stress at a point stays essentially unchanged. What happens to the soil's shear strength?",
+      choices: [
+        "It increases, because u rises",
+        "It is unaffected by pore pressure",
+        "It decreases, because σ′ falls",
+        "It decreases, because σ increases",
+      ],
+      answer: 2,
+      points: 20,
+      explanation:
+        "u rises, so σ′ = σ − u falls; strength τ_f = c′ + σ′·tan φ′ drops with σ′. Most stability failures are effective-stress failures.",
+    },
+    {
+      id: "es-criterion",
+      topic: "effective-stress",
+      core: true,
+      prompt: "Which equation is the Mohr–Coulomb failure criterion?",
+      choices: [
+        "\\tau_f = \\sigma' - u",
+        "\\sigma' = c' + \\tau_f\\,\\tan\\varphi'",
+        "\\tau_f = \\dfrac{\\sigma_1 + \\sigma_3}{2}",
+        "\\tau_f = c' + \\sigma'\\,\\tan\\varphi'",
+      ],
+      mathChoices: true,
+      answer: 3,
+      points: 20,
+      explanation: "Shear strength grows linearly with effective normal stress: τ_f = c′ + σ′·tan φ′.",
+    },
+    // ── The Mohr circle of stress ──────────────────────────────────────────
+    {
+      id: "mc-radius",
+      topic: "mohr-circle",
+      core: true,
+      prompt: "A triaxial test fails at σ₃ = 200 kPa and σ₁ = 560 kPa. What is the radius t of its Mohr circle?",
+      choices: ["380 kPa", "360 kPa", "180 kPa", "80 kPa"],
+      answer: 2,
       points: 20,
       explanation: "t = (σ₁ − σ₃)/2 = (560 − 200)/2 = 180 kPa. The radius is half the deviator stress.",
     },
     {
-      id: "q3",
+      id: "mc-centre",
+      topic: "mohr-circle",
+      core: true,
       prompt: "For that same test (σ₃ = 200, σ₁ = 560 kPa), where does the circle centre s sit on the σ-axis?",
       choices: ["380 kPa", "180 kPa", "760 kPa", "280 kPa"],
       answer: 0,
@@ -250,26 +325,80 @@ const MOHR_COULOMB: Course = {
       explanation: "s = (σ₁ + σ₃)/2 = (560 + 200)/2 = 380 kPa. The centre is the mean of the principal stresses.",
     },
     {
-      id: "q4",
+      id: "mc-deviator",
+      topic: "mohr-circle",
+      prompt: "What is the deviator stress (σ₁ − σ₃) for that test (σ₃ = 200, σ₁ = 560 kPa)?",
+      choices: ["180 kPa", "760 kPa", "380 kPa", "360 kPa"],
+      answer: 3,
+      points: 20,
+      explanation: "Deviator stress = σ₁ − σ₃ = 560 − 200 = 360 kPa — twice the circle radius.",
+    },
+    {
+      id: "mc-confining",
+      topic: "mohr-circle",
+      prompt: "In a triaxial test, the confining (cell) pressure acts all around the sample. Which stress is it?",
+      choices: [
+        "The major principal stress σ₁",
+        "The minor principal stress σ₃",
+        "The shear stress on the failure plane",
+        "The mean stress s",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "The all-round cell pressure is the minor principal stress σ₃; the ram adds axial stress up to σ₁.",
+    },
+    {
+      id: "mc-maxshear",
+      topic: "mohr-circle",
+      prompt: "A specimen has σ₁ = 300 kPa and σ₃ = 100 kPa. What is the maximum shear stress acting in it?",
+      choices: ["200 kPa", "100 kPa", "400 kPa", "150 kPa"],
+      answer: 1,
+      points: 20,
+      explanation: "Maximum shear = circle radius t = (σ₁ − σ₃)/2 = (300 − 100)/2 = 100 kPa (at the top of the circle).",
+    },
+    // ── Fitting the envelope: φ′ and c′ ────────────────────────────────────
+    {
+      id: "fe-phi",
+      topic: "fit-envelope",
+      core: true,
       prompt: "A best-fit stress-point line has slope tan α = 0.412. What is the effective friction angle φ′?",
-      choices: ["24.3°", "22.4°", "0.412°", "41.2°"],
-      answer: 0,
+      choices: ["22.4°", "41.2°", "24.3°", "0.412°"],
+      answer: 2,
       points: 20,
       explanation: "φ′ = arcsin(tan α) = arcsin(0.412) ≈ 24.3°, not the stress-point slope α = 22.4° itself.",
     },
     {
-      id: "q5",
-      prompt: "Which equation is the Mohr–Coulomb failure criterion?",
+      id: "fe-cohesion",
+      topic: "fit-envelope",
+      prompt:
+        "The fitted stress-point line has intercept a = 23.5 kPa and the friction angle is φ′ = 24.3°. What is the effective cohesion c′?",
+      choices: ["23.5 kPa", "25.8 kPa", "21.4 kPa", "9.7 kPa"],
+      answer: 1,
+      points: 20,
+      explanation: "c′ = a / cos φ′ = 23.5 / cos 24.3° = 23.5 / 0.911 ≈ 25.8 kPa.",
+    },
+    {
+      id: "fe-mistake",
+      topic: "fit-envelope",
+      prompt: "Why is reporting the stress-point slope α directly as the friction angle φ′ a mistake?",
       choices: [
-        "\\tau_f = c' + \\sigma'\\,\\tan\\varphi'",
-        "\\tau_f = \\sigma' - u",
-        "\\sigma' = c' + \\tau_f\\,\\tan\\varphi'",
-        "\\tau_f = \\dfrac{\\sigma_1 + \\sigma_3}{2}",
+        "φ′ = arcsin(tan α) is larger than α, so it under-predicts strength",
+        "α and φ′ are always equal, so it makes no difference",
+        "φ′ is smaller than α, so it over-predicts strength",
+        "α is measured in radians and φ′ in degrees",
       ],
-      mathChoices: true,
       answer: 0,
       points: 20,
-      explanation: "Shear strength grows linearly with effective normal stress: τ_f = c′ + σ′·tan φ′.",
+      explanation: "Because sin φ′ = tan α, φ′ = arcsin(tan α) > α. Using α under-predicts φ′ and therefore the strength.",
+    },
+    {
+      id: "fe-sin",
+      topic: "fit-envelope",
+      prompt: "The conversion is sin φ′ = tan α. If φ′ = 30°, what is the stress-point slope tan α?",
+      choices: ["0.577", "0.866", "0.500", "0.300"],
+      answer: 2,
+      points: 20,
+      explanation: "tan α = sin φ′ = sin 30° = 0.500.",
     },
   ],
   status: "available",
@@ -411,51 +540,153 @@ const BEAM_STATICS: Course = {
     },
   ],
   quiz: [
+    // ── Supports, loads & equilibrium ──────────────────────────────────────
     {
-      id: "q1",
+      id: "se-determinate",
+      topic: "supports-equilibrium",
+      core: true,
       prompt: "A beam on a pin at one end and a roller at the other, under vertical loads only, is:",
       choices: [
-        "Statically determinate — solvable by equilibrium alone",
         "Statically indeterminate — needs compatibility",
+        "Statically determinate — solvable by equilibrium alone",
         "A mechanism — unstable",
         "Determinate only if it is symmetric",
       ],
-      answer: 0,
+      answer: 1,
       points: 20,
-      explanation: "Two effective vertical reactions and two useful equations (ΣFy, ΣM) — determinate, solved by equilibrium.",
+      explanation: "Two effective vertical reactions and two useful equations (ΣF_y, ΣM) — determinate, solved by equilibrium.",
     },
     {
-      id: "q2",
-      prompt: "A span L = 8 m carries a full-span UDL w = 10 kN/m plus a point load P = 40 kN at mid-span. What is the total applied load W?",
-      choices: ["120 kN", "80 kN", "440 kN", "100 kN"],
+      id: "se-reactions",
+      topic: "supports-equilibrium",
+      prompt: "How many reaction components does a pin support provide, and a roller?",
+      choices: ["Pin 1, roller 1", "Pin 2, roller 2", "Pin 2, roller 1", "Pin 3, roller 1"],
+      answer: 2,
+      points: 20,
+      explanation: "A pin resists in two directions (vertical + horizontal); a roller resists in one (perpendicular to its plane).",
+    },
+    {
+      id: "se-equations",
+      topic: "supports-equilibrium",
+      prompt: "How many independent equilibrium equations are available for a planar (2-D) beam?",
+      choices: ["Three: ΣF_x, ΣF_y, ΣM", "Two: ΣF_y, ΣM", "Six", "One: ΣM"],
       answer: 0,
+      points: 20,
+      explanation: "In-plane statics gives three: ΣF_x = 0, ΣF_y = 0 and ΣM = 0.",
+    },
+    {
+      id: "se-sign",
+      topic: "supports-equilibrium",
+      prompt: "With the usual sign convention, a sagging (positive) bending moment puts which fibre in tension?",
+      choices: ["The top fibre", "The bottom fibre", "The neutral axis", "Neither — both in compression"],
+      answer: 1,
+      points: 20,
+      explanation: "A sagging moment bows the beam concave-up, stretching the bottom fibre — the convention used for the BMD.",
+    },
+    // ── Reactions from equilibrium ─────────────────────────────────────────
+    {
+      id: "re-total",
+      topic: "reactions",
+      core: true,
+      prompt:
+        "A span L = 8 m carries a full-span UDL w = 10 kN/m plus a point load P = 40 kN at mid-span. What is the total applied load W?",
+      choices: ["80 kN", "440 kN", "120 kN", "100 kN"],
+      answer: 2,
       points: 20,
       explanation: "W = w·L + P = 10·8 + 40 = 80 + 40 = 120 kN.",
     },
     {
-      id: "q3",
-      prompt: "For that beam (symmetric loading), what is each support reaction?",
+      id: "re-symmetric",
+      topic: "reactions",
+      core: true,
+      prompt: "For that beam (symmetric loading, W = 120 kN), what is each support reaction?",
       choices: ["60 kN", "120 kN", "40 kN", "80 kN"],
       answer: 0,
       points: 20,
       explanation: "By symmetry R_A = R_B = W/2 = 120/2 = 60 kN.",
     },
     {
-      id: "q4",
-      prompt: "What is the maximum bending moment for that beam?",
-      promptMath: "M_{max} = \\dfrac{wL^2}{8} + \\dfrac{PL}{4}",
-      choices: ["160 kN·m", "80 kN·m", "240 kN·m", "120 kN·m"],
+      id: "re-udl-resultant",
+      topic: "reactions",
+      prompt:
+        "For finding reactions, a full-span UDL of w = 10 kN/m over L = 8 m is replaced by a single resultant of what magnitude, acting where?",
+      choices: ["40 kN at the quarter-point", "80 kN at mid-span", "10 kN at mid-span", "80 kN at the support"],
+      answer: 1,
+      points: 20,
+      explanation: "Resultant = w·L = 10·8 = 80 kN, acting at the centroid of the load — mid-span.",
+    },
+    {
+      id: "re-asym",
+      topic: "reactions",
+      prompt: "A single point load P = 60 kN sits 2 m from A on a 6 m simple span (no other load). Taking ΣM about A, what is R_B?",
+      choices: ["40 kN", "30 kN", "20 kN", "60 kN"],
+      answer: 2,
+      points: 20,
+      explanation: "ΣM_A = 0: R_B·6 = 60·2 ⇒ R_B = 120/6 = 20 kN (and R_A = 60 − 20 = 40 kN).",
+    },
+    {
+      id: "re-check",
+      topic: "reactions",
+      prompt: "After solving for the reactions, what is the independent check that they are right?",
+      choices: [
+        "Take ΣM about the other support and confirm it closes to zero",
+        "Confirm both reactions are equal",
+        "Confirm the span times the UDL equals R_A",
+        "Re-measure the beam length",
+      ],
       answer: 0,
+      points: 20,
+      explanation: "A moment sum about the far support must independently close to zero; if it doesn't, a lever arm or load is wrong.",
+    },
+    // ── Shear-force & bending-moment diagrams ──────────────────────────────
+    {
+      id: "sb-mmax",
+      topic: "sfd-bmd",
+      core: true,
+      prompt: "For the L = 8 m beam with w = 10 kN/m and P = 40 kN at mid-span, what is the maximum bending moment?",
+      promptMath: "M_{max} = \\dfrac{wL^2}{8} + \\dfrac{PL}{4}",
+      choices: ["80 kN·m", "160 kN·m", "240 kN·m", "120 kN·m"],
+      answer: 1,
       points: 20,
       explanation: "M_max = wL²/8 + PL/4 = (10·8²)/8 + (40·8)/4 = 80 + 80 = 160 kN·m at mid-span.",
     },
     {
-      id: "q5",
+      id: "sb-vzero",
+      topic: "sfd-bmd",
+      core: true,
       prompt: "Along the span, the bending moment reaches its maximum where the shear force is:",
-      choices: ["Zero (or jumps through zero at a point load)", "Maximum", "Equal to the reaction", "Negative"],
-      answer: 0,
+      choices: ["Maximum", "Equal to the reaction", "Zero (or jumps through zero at a point load)", "Negative"],
+      answer: 2,
       points: 20,
       explanation: "Because dM/dx = V, M is stationary where V = 0 — or at a point load where V jumps through zero.",
+    },
+    {
+      id: "sb-dmdx",
+      topic: "sfd-bmd",
+      prompt: "What is the calculus relationship between the bending moment M(x) and the shear force V(x)?",
+      choices: ["\\dfrac{dM}{dx} = V", "\\dfrac{dV}{dx} = M", "M = V\\,x^2", "\\dfrac{dM}{dx} = -w"],
+      mathChoices: true,
+      answer: 0,
+      points: 20,
+      explanation: "Shear is the slope of the moment diagram: dM/dx = V (while dV/dx = −w).",
+    },
+    {
+      id: "sb-udl-only",
+      topic: "sfd-bmd",
+      prompt: "A simply-supported beam carries only a UDL w = 12 kN/m over L = 6 m. What is the maximum bending moment (M = wL²/8)?",
+      choices: ["36 kN·m", "54 kN·m", "108 kN·m", "27 kN·m"],
+      answer: 1,
+      points: 20,
+      explanation: "M_max = wL²/8 = 12·6²/8 = 12·36/8 = 54 kN·m at mid-span.",
+    },
+    {
+      id: "sb-point-only",
+      topic: "sfd-bmd",
+      prompt: "A simply-supported beam carries only a central point load P = 40 kN on span L = 8 m. What is the maximum moment (M = PL/4)?",
+      choices: ["160 kN·m", "40 kN·m", "80 kN·m", "320 kN·m"],
+      answer: 2,
+      points: 20,
+      explanation: "M_max = PL/4 = 40·8/4 = 80 kN·m under the load at mid-span.",
     },
   ],
   status: "available",
@@ -515,9 +746,28 @@ export function getLesson(courseId: string, lessonId: string): Lesson | undefine
   return getCourse(courseId)?.lessons.find((l) => l.id === lessonId);
 }
 
-/** Total points available on a course's test. */
+/** Total points authored in a course's whole question bank. */
 export function coursePoints(course: Course): number {
   return course.quiz.reduce((sum, q) => sum + q.points, 0);
+}
+
+/**
+ * How many questions a test actually asks, derived from the bank's size so a
+ * more substantial course (a bigger bank) asks more — bounded to [5, 10] and
+ * never more than the bank holds. Deterministic, so the course overview can
+ * promise exactly what a randomised attempt will ask (see lib/learn/quiz.ts).
+ */
+export function quizAskCount(bankLength: number): number {
+  if (bankLength <= 0) return 0;
+  const desired = Math.round(bankLength * 0.6);
+  return Math.min(bankLength, Math.max(5, Math.min(10, desired)));
+}
+
+/** Points a test is worth = asked-count × per-question points. Banks use
+ *  uniform points, so this matches every randomised attempt exactly. */
+export function quizAskPoints(bank: QuizQuestion[]): number {
+  if (bank.length === 0) return 0;
+  return quizAskCount(bank.length) * bank[0].points;
 }
 
 export const LEVEL_VARIANT: Record<Level, "verified" | "info" | "assumption"> = {
@@ -577,8 +827,8 @@ export function courseMeta(course: Course): CourseMeta {
     summary: course.summary,
     outcomes: course.outcomes,
     lessonCount: course.lessons.length,
-    quizCount: course.quiz.length,
-    totalPoints: coursePoints(course),
+    quizCount: quizAskCount(course.quiz.length),
+    totalPoints: quizAskPoints(course.quiz),
     passPct: course.passPct,
     status: course.status,
     lessons: course.lessons.map((l) => ({ id: l.id, title: l.title, minutes: l.minutes, summary: l.summary })),
