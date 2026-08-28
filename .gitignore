@@ -62,3 +62,7 @@ Thumbs.db
 logs/
 coverage/
 .nyc_output/
+
+# Local scratch / throwaway (screenshots, browser profiles, measure scripts)
+.tmp-shots/
+.scratch/
