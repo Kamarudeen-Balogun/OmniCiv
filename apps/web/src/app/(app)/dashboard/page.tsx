@@ -48,7 +48,7 @@ export default async function DashboardPage() {
         title="Welcome back"
         subtitle="Resume an analysis, start a new one, or continue a lesson — every result stays cited and cross-checkable."
         actions={
-          <Link href="/analyses/new" className="btn btn-primary h-10">
+          <Link href="/analyses/new" className="btn btn-primary h-10" data-tour="new-analysis">
             <Icon name="plus" size={17} />
             New analysis
           </Link>
@@ -73,7 +73,7 @@ export default async function DashboardPage() {
       {/* Main grid */}
       <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="min-w-0 space-y-4 lg:col-span-2">
-          <div>
+          <div data-tour="verified">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-muted">
                 {latest ? "Latest verified result" : "Example verified result"}

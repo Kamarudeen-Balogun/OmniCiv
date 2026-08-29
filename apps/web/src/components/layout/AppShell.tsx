@@ -17,6 +17,7 @@ import { ThemeToggle } from "./ThemeToggle";
 import { CommandTrigger } from "./CommandTrigger";
 import { UserMenu } from "./UserMenu";
 import { CommandPalette } from "@/components/command/CommandPalette";
+import { GuidedTour } from "@/components/onboarding/GuidedTour";
 
 export function AppShell({
   children,
@@ -31,6 +32,9 @@ export function AppShell({
     <div className="min-h-dvh bg-bg text-text">
       {/* Command palette (mounts hidden; ⌘K opens) */}
       <CommandPalette />
+
+      {/* Guided onboarding tour (auto-starts once per device on the dashboard) */}
+      <GuidedTour />
 
       {/* Top app bar */}
       <header className="sticky top-0 z-40 border-b border-border bg-surface/80 backdrop-blur">

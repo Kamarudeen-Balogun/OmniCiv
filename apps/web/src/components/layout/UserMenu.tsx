@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import type { UserView } from "@/lib/auth";
 import { AUTH_DISABLED } from "@/lib/flags";
+import { useTour } from "@/lib/stores/tour";
 
 /**
  * Header account control: avatar button that opens a dropdown with the user's
@@ -14,6 +15,7 @@ import { AUTH_DISABLED } from "@/lib/flags";
 export function UserMenu({ user }: { user: UserView | null }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const startTour = useTour((s) => s.start);
 
   useEffect(() => {
     function onClick(e: MouseEvent) {
@@ -71,6 +73,17 @@ export function UserMenu({ user }: { user: UserView | null }) {
               <Icon name="settings" size={16} className="text-muted" />
               Settings
             </Link>
+            <button
+              type="button"
+              className="menu-item w-full"
+              onClick={() => {
+                setOpen(false);
+                startTour();
+              }}
+            >
+              <Icon name="sparkle" size={16} className="text-muted" />
+              Take a tour
+            </button>
           </div>
 
           <form action="/auth/signout" method="post" className="border-t border-border pt-1">

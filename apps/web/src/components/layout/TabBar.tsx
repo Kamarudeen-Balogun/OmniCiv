@@ -36,6 +36,7 @@ export function TabBar() {
               key={item.href}
               href={item.href}
               aria-label={item.label}
+              data-tour={item.href === "/analyses/new" ? "new-analysis" : undefined}
               className="flex items-center justify-center"
             >
               <span className="-mt-5 grid h-12 w-12 place-items-center rounded-full bg-primary text-primary-fg shadow-lg ring-4 ring-surface transition-transform active:scale-95">
@@ -49,6 +50,7 @@ export function TabBar() {
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
+            data-tour={item.href === "/projects" ? "nav-projects" : undefined}
             className={[
               "flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[0.68rem] transition-colors",
               active ? "text-primary" : "text-muted",

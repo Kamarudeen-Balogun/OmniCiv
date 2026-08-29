@@ -42,6 +42,7 @@ function NavLink({ item, active }: { item: Item; active: boolean }) {
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
+      data-tour={item.href === "/projects" ? "nav-projects" : undefined}
       className={[
         "group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
         active

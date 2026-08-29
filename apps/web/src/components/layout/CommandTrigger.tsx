@@ -15,6 +15,7 @@ export function CommandTrigger({ variant = "bar" }: { variant?: "bar" | "icon" }
       <button
         type="button"
         aria-label="Search"
+        data-tour="search"
         onClick={() => setOpen(true)}
         className="grid h-9 w-9 place-items-center rounded-md border border-border text-muted transition-colors hover:bg-surface-2 hover:text-text md:hidden"
       >
@@ -26,6 +27,7 @@ export function CommandTrigger({ variant = "bar" }: { variant?: "bar" | "icon" }
   return (
     <button
       type="button"
+      data-tour="search"
       onClick={() => setOpen(true)}
       className="ml-4 hidden h-9 flex-1 items-center gap-2 rounded-md border border-border bg-surface-2 px-3 text-left text-sm text-muted transition-colors hover:border-border-strong md:flex md:max-w-md"
     >
