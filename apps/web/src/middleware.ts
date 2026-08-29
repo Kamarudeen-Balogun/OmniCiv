@@ -16,7 +16,11 @@ import { AUTH_DISABLED } from "@/lib/flags";
  */
 
 // Routes reachable without a session.
-const PUBLIC_PATHS = new Set<string>(["/", "/login"]);
+// `/api/human-challenge` mints the signup "prove you're human" question and is
+// fetched client-side from the public login page. It must stay open, or the
+// "New question" control silently no-ops and an expired server-rendered
+// challenge can never be refreshed — for exactly the logged-out users signing up.
+const PUBLIC_PATHS = new Set<string>(["/", "/login", "/api/human-challenge"]);
 // Prefixes that must always pass (auth exchange, framework internals, public
 // read-only shared reports at /r/<token> — the unguessable token is the auth).
 const PUBLIC_PREFIXES = ["/auth/", "/_next/", "/api/compute", "/r/"];
