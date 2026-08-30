@@ -9,6 +9,8 @@ import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
+import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
+import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
@@ -519,6 +521,24 @@ export type ComputeBody = {
   concreteSpecimens?: { failureLoad: number }[];
   specifiedStrength?: number | null;
   fractileK?: number;
+  // concrete flexural strength (mat.flexural_strength) — raw prism failure loads;
+  // the engine reduces them to a modulus of rupture, forms the statistics and
+  // the characteristic value, and checks any specified minimum.
+  flexLoading?: string;
+  flexSpan?: number;
+  flexWidth?: number;
+  flexDepth?: number;
+  flexSpecimens?: { failureLoad: number }[];
+  flexSpecifiedStrength?: number | null;
+  flexFractileK?: number;
+  // column buckling (struct.column_buckling) — scalar column properties; the
+  // engine derives L_e, r, λ, the Euler load P_cr, σ_cr and the short-column check.
+  colE?: number;
+  colI?: number;
+  colA?: number;
+  colL?: number;
+  colEndCondition?: string;
+  colYieldStrength?: number | null;
   // closed-loop traverse (svy.traverse_bowditch) — legs as surveyed; the engine
   // derives latitudes/departures, misclosure, Bowditch corrections, adjusted
   // coordinates and the enclosed area.
@@ -812,6 +832,38 @@ const MODULES: Record<string, ModuleSpec> = {
       { label: "Steel strength f_yk", value: `${b.fyk ?? "?"} MPa` },
     ],
   },
+  "struct.column_buckling": {
+    engineKey: "struct.column_buckling",
+    domain: "structural",
+    fallback: COLUMN_BUCKLING_EXAMPLE,
+    defaultStandard: COLUMN_BUCKLING_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const E = Number(b.colE);
+      const I = Number(b.colI);
+      const A = Number(b.colA);
+      const L = Number(b.colL);
+      // Modulus, section properties and length must all be positive to define the
+      // Euler problem; the end condition defaults to pinned–pinned.
+      if (!(E > 0 && I > 0 && A > 0 && L > 0)) return null;
+      const inputs: Record<string, unknown> = { E, I, A, L };
+      if (b.colEndCondition) inputs.end_condition = b.colEndCondition;
+      // Only run the short-column / yield check when a yield strength is given.
+      if (b.colYieldStrength != null && Number(b.colYieldStrength) > 0) {
+        inputs.yield_strength = Number(b.colYieldStrength);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => [
+      { label: "Modulus of elasticity E", value: `${b.colE ?? "?"} GPa` },
+      { label: "Second moment of area I", value: `${b.colI ?? "?"} mm⁴` },
+      { label: "Cross-sectional area A", value: `${b.colA ?? "?"} mm²` },
+      { label: "Unbraced length L", value: `${b.colL ?? "?"} mm` },
+      { label: "End restraint", value: `${COLUMN_END_LABELS[b.colEndCondition ?? "pinned_pinned"] ?? b.colEndCondition}` },
+      ...(b.colYieldStrength != null && Number(b.colYieldStrength) > 0
+        ? [{ label: "Yield strength f_y", value: `${b.colYieldStrength} MPa` }]
+        : []),
+    ],
+  },
   "hyd.manning": {
     engineKey: "hyd.manning",
     domain: "hydraulics",
@@ -874,6 +926,56 @@ const MODULES: Record<string, ModuleSpec> = {
         { label: "Lower-fractile factor k", value: `${b.fractileK ?? 1.64}` },
         ...(b.specifiedStrength != null && Number(b.specifiedStrength) > 0
           ? [{ label: "Specified strength f_ck", value: `${b.specifiedStrength} MPa` }]
+          : []),
+        ...specimens.map((s, i) => ({
+          label: `Specimen ${i + 1} — failure load`,
+          value: `${s.failureLoad} kN`,
+        })),
+      ];
+    },
+  },
+  "mat.flexural_strength": {
+    engineKey: "mat.flexural_strength",
+    domain: "materials",
+    fallback: FLEXURAL_STRENGTH_EXAMPLE,
+    defaultStandard: FLEXURAL_STRENGTH_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const specimens = (Array.isArray(b.flexSpecimens) ? b.flexSpecimens : []).filter(
+        (s) => Number(s.failureLoad) > 0,
+      );
+      if (specimens.length < 1) return null; // schema needs ≥1 specimen
+      const span = Number(b.flexSpan);
+      const width = Number(b.flexWidth);
+      const depth = Number(b.flexDepth);
+      // Span and both section dimensions must be positive to define Z = b·d²/6
+      // and the bending moment.
+      if (!(span > 0 && width > 0 && depth > 0)) return null;
+      const inputs: Record<string, unknown> = {
+        loading: b.flexLoading ?? "third_point",
+        span,
+        width,
+        depth,
+        specimens: specimens.map((s) => ({ failure_load: Number(s.failureLoad) })),
+        fractile_k:
+          b.flexFractileK != null && Number(b.flexFractileK) > 0 ? Number(b.flexFractileK) : 1.64,
+      };
+      // Only run the specified-minimum check when a value is supplied.
+      if (b.flexSpecifiedStrength != null && Number(b.flexSpecifiedStrength) > 0) {
+        inputs.specified_strength = Number(b.flexSpecifiedStrength);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const specimens = Array.isArray(b.flexSpecimens) ? b.flexSpecimens : [];
+      const loading = b.flexLoading ?? "third_point";
+      return [
+        { label: "Loading configuration", value: FLEX_LOADING_LABELS[loading] ?? loading },
+        { label: "Span L", value: `${b.flexSpan ?? "?"} mm` },
+        { label: "Prism width b", value: `${b.flexWidth ?? "?"} mm` },
+        { label: "Prism depth d", value: `${b.flexDepth ?? "?"} mm` },
+        { label: "Lower-fractile factor k", value: `${b.flexFractileK ?? 1.64}` },
+        ...(b.flexSpecifiedStrength != null && Number(b.flexSpecifiedStrength) > 0
+          ? [{ label: "Specified minimum f_r", value: `${b.flexSpecifiedStrength} MPa` }]
           : []),
         ...specimens.map((s, i) => ({
           label: `Specimen ${i + 1} — failure load`,
@@ -1014,6 +1116,20 @@ const SPECIMEN_LABELS: Record<string, string> = {
   cylinder_150x300: "150 × 300 mm cylinder",
 };
 
+/** Human-readable labels for the flexural loading configuration. */
+const FLEX_LOADING_LABELS: Record<string, string> = {
+  third_point: "Third-point (four-point) — BS EN 12390-5 / ASTM C78",
+  centre_point: "Centre-point (three-point) — ASTM C293",
+};
+
+/** Human-readable labels for the column end-restraint keys (K factor). */
+const COLUMN_END_LABELS: Record<string, string> = {
+  pinned_pinned: "Pinned–pinned (K = 1.0)",
+  fixed_fixed: "Fixed–fixed (K = 0.5)",
+  fixed_pinned: "Fixed–pinned (K = 0.7)",
+  fixed_free: "Fixed–free / cantilever (K = 2.0)",
+};
+
 // Accept both the engine key and the wizard's short alias.
 const ALIASES: Record<string, string> = {
   triaxial: "geotech.triaxial",
@@ -1035,6 +1151,14 @@ const ALIASES: Record<string, string> = {
   concrete: "mat.concrete_strength",
   "concrete-cube": "mat.concrete_strength",
   "compressive-strength": "mat.concrete_strength",
+  "flexural-strength": "mat.flexural_strength",
+  "modulus-of-rupture": "mat.flexural_strength",
+  "flexural-strength-concrete": "mat.flexural_strength",
+  "concrete-flexural": "mat.flexural_strength",
+  "column-buckling": "struct.column_buckling",
+  "euler-buckling": "struct.column_buckling",
+  buckling: "struct.column_buckling",
+  "column-stability": "struct.column_buckling",
   "traverse-bowditch": "svy.traverse_bowditch",
   traverse: "svy.traverse_bowditch",
   bowditch: "svy.traverse_bowditch",

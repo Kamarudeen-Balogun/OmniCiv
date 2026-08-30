@@ -54,6 +54,16 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   f_ck_est: { symbol: "f_ck", label: "Characteristic strength (est.)" },
   s: { symbol: "s", label: "Standard deviation" },
   f_ci_min: { symbol: "f_ci,min", label: "Minimum specimen strength" },
+  // mat.flexural_strength (modulus of rupture)
+  f_rm: { symbol: "f_rm", label: "Mean modulus of rupture" },
+  f_rk_est: { symbol: "f_rk", label: "Characteristic modulus of rupture (est.)" },
+  f_r_min: { symbol: "f_r,min", label: "Minimum specimen modulus of rupture" },
+  // struct.column_buckling (Euler critical load)
+  P_cr: { symbol: "P_cr", label: "Euler critical buckling load" },
+  sigma_cr: { symbol: "σ_cr", label: "Critical (Euler) stress" },
+  lambda: { symbol: "λ", label: "Slenderness ratio" },
+  L_e: { symbol: "L_e", label: "Effective length" },
+  r: { symbol: "r", label: "Radius of gyration" },
   // svy.traverse_bowditch
   misclosure: { symbol: "e", label: "Linear misclosure" },
   precision: { symbol: "1:x", label: "Relative precision (1 : x)" },
@@ -98,6 +108,8 @@ export const MODULE_NAMES: Record<string, string> = {
   "struct.rc_beam_flexure": "RC beam flexure (M_Rd, EC2)",
   "hyd.manning": "Manning uniform flow (open channel)",
   "mat.concrete_strength": "Concrete compressive strength",
+  "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",
+  "struct.column_buckling": "Column buckling (Euler critical load)",
   "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
   "trn.vertical_curve": "Vertical curve (crest / sag)",
   "env.do_sag": "River DO sag (Streeter–Phelps)",

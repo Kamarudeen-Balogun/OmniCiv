@@ -21,6 +21,8 @@ import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-examp
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
+import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
+import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -50,7 +52,9 @@ type MethodKey =
   | "traverse-bowditch"
   | "vertical-curve"
   | "do-sag"
-  | "hydraulic-jump";
+  | "hydraulic-jump"
+  | "flexural-strength"
+  | "column-buckling";
 
 type MethodConfig = {
   alias: MethodKey;
@@ -188,6 +192,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "BS EN 1992-1-1 (Eurocode 2) §6.1 — bending of reinforced-concrete sections at the ultimate limit state. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_BEAM_FLEXURE_EXAMPLE,
   },
+  "column-buckling": {
+    alias: "column-buckling",
+    moduleKey: "struct.column_buckling",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Column buckling (Euler critical load)",
+    summary:
+      "Finds the elastic critical (Euler) buckling load of an axially loaded column: the effective length K·L from the end restraints, the radius of gyration and slenderness from the section, and P_cr = π²EI/L_e² for the critical load and stress — with a slenderness check against the yield strength for whether elastic buckling or squashing governs.",
+    outputs: "P_cr, sigma_cr, lambda, L_e, r",
+    standardHeader: "Governing standard",
+    standard: COLUMN_BUCKLING_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1993-1-1 (Eurocode 3) §6.3 — buckling resistance of compression members, on the Euler elastic-critical-load basis. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: COLUMN_BUCKLING_EXAMPLE,
+  },
   manning: {
     alias: "manning",
     moduleKey: "hyd.manning",
@@ -221,6 +242,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS EN 12390-3 — testing hardened concrete, compressive strength of specimens; statistical acceptance to BS EN 206 / EN 1990. The standard is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: CONCRETE_STRENGTH_EXAMPLE,
+  },
+  "flexural-strength": {
+    alias: "flexural-strength",
+    moduleKey: "mat.flexural_strength",
+    version: "0.1.0",
+    domainKey: "materials",
+    domainName: "Materials",
+    domainIcon: "beaker",
+    name: "Concrete flexural strength (modulus of rupture)",
+    summary:
+      "Reduces the raw failure loads of concrete prisms to a modulus of rupture under third-point (four-point) or centre-point (three-point) loading, forms the sample mean and standard deviation, estimates the characteristic value f_rk = f_rm − k·s (5% fractile), and — when a minimum is specified — reports whether the concrete clears it.",
+    outputs: "f_rm, f_rk_est, s, f_r_min",
+    standardHeader: "Governing standard",
+    standard: FLEXURAL_STRENGTH_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 12390-5 — testing hardened concrete, flexural strength of test specimens; sample statistics and the characteristic fractile to BS EN 1990. The standard is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: FLEXURAL_STRENGTH_EXAMPLE,
   },
   "traverse-bowditch": {
     alias: "traverse-bowditch",
@@ -333,10 +371,24 @@ type ShearRow = { normalLoad: number; shearRingReading: number };
 // One concrete specimen as the single raw bench reading — the maximum (failure)
 // load it carried; the engine reduces it to a strength f_c = P/A.
 type ConcreteSpecimenRow = { failureLoad: number };
+// One concrete prism as the single raw bench reading — the maximum (failure)
+// load it carried in the flexure rig; the engine reduces it to a modulus of
+// rupture f_r from the span, width and depth under the chosen loading config.
+type FlexuralSpecimenRow = { failureLoad: number };
 // One traverse leg as surveyed: its whole-circle bearing (azimuth, clockwise
 // from north) and horizontal length. The engine derives the latitude/departure,
 // misclosure, Bowditch corrections, adjusted coordinates and enclosed area.
 type TraverseLegRow = { bearing: number; length: number };
+
+// Human-readable effective-length labels for the column end restraints, keyed by
+// the engine's end_condition values (struct.column_buckling). Shown on the review
+// step; the engine owns the actual K factors.
+const COL_END_LABELS: Record<string, string> = {
+  pinned_pinned: "pinned–pinned (K = 1.0)",
+  fixed_fixed: "fixed–fixed (K = 0.5)",
+  fixed_pinned: "fixed–pinned (K = 0.7)",
+  fixed_free: "fixed–free (K = 2.0)",
+};
 
 export type WizardProject = { id: string; name: string };
 
@@ -452,6 +504,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [rcFck, setRcFck] = useState<number>(30);
   const [rcFyk, setRcFyk] = useState<number>(500);
 
+  // Column-buckling (struct.column_buckling) inputs — scalar section properties.
+  // Defaults reproduce the golden example: 100×100 solid steel, pinned–pinned,
+  // L = 3000 → L_e 3000, r 28.868, λ 103.92, P_cr 1827.70 kN, σ_cr 182.77 MPa
+  // (slender: elastic buckling governs against f_y = 275 MPa).
+  const [colE, setColE] = useState<number>(200);
+  const [colI, setColI] = useState<number>(8333333.33);
+  const [colA, setColA] = useState<number>(10000);
+  const [colL, setColL] = useState<number>(3000);
+  const [colEnd, setColEnd] = useState<string>("pinned_pinned");
+  const [colYield, setColYield] = useState<number>(275);
+
   // Manning open-channel inputs — a single trapezoidal section (scalars).
   // Defaults reproduce the golden example (Q = 30.72 m³/s, Fr = 0.41).
   const [mnB, setMnB] = useState<number>(6);
@@ -497,6 +560,22 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     { failureLoad: 675 },
     { failureLoad: 742.5 },
     { failureLoad: 810 },
+  ]);
+
+  // Concrete flexural-strength inputs — specimen geometry + loading config + RAW
+  // failure loads. Defaults reproduce the golden example: third-point, span 300,
+  // 100×100 prisms at 15/16.5/18 kN → f_r 4.50/4.95/5.40, f_rm 4.95, s 0.45,
+  // f_rk 4.21; clears a specified minimum of 4.0 MPa.
+  const [flexLoading, setFlexLoading] = useState<string>("third_point");
+  const [flexSpan, setFlexSpan] = useState<number>(300);
+  const [flexWidth, setFlexWidth] = useState<number>(100);
+  const [flexDepth, setFlexDepth] = useState<number>(100);
+  const [flexFractileK, setFlexFractileK] = useState<number>(1.64);
+  const [flexSpecified, setFlexSpecified] = useState<number>(4);
+  const [flexSpecimens, setFlexSpecimens] = useState<FlexuralSpecimenRow[]>([
+    { failureLoad: 15 },
+    { failureLoad: 16.5 },
+    { failureLoad: 18 },
   ]);
 
   // Traverse (Bowditch) inputs — repeating legs {bearing°, length} + the start
@@ -640,6 +719,9 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   function setConcreteSpecimen(i: number, val: number) {
     setConcreteSpecimens((prev) => prev.map((t, idx) => (idx === i ? { failureLoad: val } : t)));
   }
+  function setFlexSpecimen(i: number, val: number) {
+    setFlexSpecimens((prev) => prev.map((t, idx) => (idx === i ? { failureLoad: val } : t)));
+  }
   function setTravLeg(i: number, field: keyof TraverseLegRow, val: number) {
     setTravLegs((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
   }
@@ -682,6 +764,8 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       setShearSpecimens(rows.map((r) => ({ normalLoad: r.normalLoad, shearRingReading: r.shearRingReading })));
     else if (method === "concrete-strength")
       setConcreteSpecimens(rows.map((r) => ({ failureLoad: r.failureLoad })));
+    else if (method === "flexural-strength")
+      setFlexSpecimens(rows.map((r) => ({ failureLoad: r.failureLoad })));
     else if (method === "traverse-bowditch")
       setTravLegs(rows.map((r) => ({ bearing: r.bearing, length: r.length })));
     resetRun();
@@ -711,6 +795,16 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return mnY > 0 && mnN > 0 && mnS > 0 && (mnB > 0 || mnZ > 0);
     if (method === "concrete-strength")
       return csFractileK > 0 && concreteSpecimens.filter((s) => s.failureLoad > 0).length >= 1;
+    if (method === "flexural-strength")
+      return (
+        flexSpan > 0 &&
+        flexWidth > 0 &&
+        flexDepth > 0 &&
+        flexFractileK > 0 &&
+        flexSpecimens.filter((s) => s.failureLoad > 0).length >= 1
+      );
+    if (method === "column-buckling")
+      return colE > 0 && colI > 0 && colA > 0 && colL > 0;
     if (method === "traverse-bowditch")
       return travLegs.filter((l) => l.length > 0).length >= 3;
     if (method === "vertical-curve")
@@ -724,7 +818,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return dsL0 > 0 && dsKd > 0 && dsKr > 0 && dsDoSat > 0;
     if (method === "hydraulic-jump") return hjY1 > 0 && hjQ > 0;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, travLegs, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -747,6 +841,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     if (method === "direct-shear") return { module: "direct-shear", boxSide, provingRing, shearSpecimens, standard };
     if (method === "rc-beam-flexure")
       return { module: "rc-beam-flexure", b: rcB, d: rcD, As: rcAs, fck: rcFck, fyk: rcFyk, standard };
+    if (method === "column-buckling")
+      return {
+        module: "column-buckling",
+        colE,
+        colI,
+        colA,
+        colL,
+        colEndCondition: colEnd,
+        colYieldStrength: colYield > 0 ? colYield : null,
+        standard,
+      };
     if (method === "manning")
       return { module: "manning", channelWidth: mnB, flowDepth: mnY, sideSlope: mnZ, roughness: mnN, bedSlope: mnS, standard };
     if (method === "concrete-strength")
@@ -756,6 +861,18 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         concreteSpecimens,
         specifiedStrength: csSpecified > 0 ? csSpecified : null,
         fractileK: csFractileK,
+        standard,
+      };
+    if (method === "flexural-strength")
+      return {
+        module: "flexural-strength",
+        flexLoading,
+        flexSpan,
+        flexWidth,
+        flexDepth,
+        flexSpecimens,
+        flexSpecifiedStrength: flexSpecified > 0 ? flexSpecified : null,
+        flexFractileK,
         standard,
       };
     if (method === "traverse-bowditch")
@@ -2093,6 +2210,114 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "column-buckling" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Section &amp; length</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A single axially loaded column — scalar properties, not a table. Enter the modulus of
+                elasticity, the second moment of area about the buckling axis, the cross-sectional area and
+                the unbraced length. The engine derives the effective length L_e, the radius of gyration r,
+                the slenderness λ, the Euler load P_cr and the critical stress σ_cr.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Modulus of elasticity E (GPa)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={colE}
+                    min={0}
+                    onChange={(e) => setColE(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Second moment of area I (mm⁴)</span>
+                  <input
+                    type="number"
+                    step="1000"
+                    value={colI}
+                    min={0}
+                    onChange={(e) => setColI(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Cross-sectional area A (mm²)</span>
+                  <input
+                    type="number"
+                    step="100"
+                    value={colA}
+                    min={0}
+                    onChange={(e) => setColA(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Unbraced length L (mm)</span>
+                  <input
+                    type="number"
+                    step="100"
+                    value={colL}
+                    min={0}
+                    onChange={(e) => setColL(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">End restraint &amp; material</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">End condition (effective-length K)</span>
+                  <select
+                    value={colEnd}
+                    onChange={(e) => setColEnd(e.target.value)}
+                    className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  >
+                    <option value="pinned_pinned">Pinned–pinned (K = 1.0)</option>
+                    <option value="fixed_fixed">Fixed–fixed (K = 0.5)</option>
+                    <option value="fixed_pinned">Fixed–pinned (K = 0.7)</option>
+                    <option value="fixed_free">Fixed–free cantilever (K = 2.0)</option>
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Yield strength f_y (MPa, optional)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={colYield}
+                    min={0}
+                    onChange={(e) => setColYield(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    Enables the slenderness check λ vs λ₁ = π√(E/f_y) — whether elastic (Euler) buckling or
+                    squashing governs. Leave 0 to skip.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive modulus E, second moment of area I, area A and length L.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The effective length L_e = K·L, radius of gyration r = √(I/A), slenderness λ = L_e/r, the
+                Euler critical load P_cr = π²EI/L_e² and the critical stress σ_cr are computed inside the
+                sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "manning" && (
           <div className="space-y-5">
             <div>
@@ -2570,6 +2795,162 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "flexural-strength" && (
+          <div className="space-y-5">
+            {/* Loading config + prism geometry + statistics are constant across the batch. */}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Loading configuration</span>
+                <select
+                  value={flexLoading}
+                  onChange={(e) => setFlexLoading(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                >
+                  <option value="third_point">Third-point (four-point)</option>
+                  <option value="centre_point">Centre-point (three-point)</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Span L (mm)</span>
+                <input
+                  type="number"
+                  step="10"
+                  value={flexSpan}
+                  min={0}
+                  onChange={(e) => setFlexSpan(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Prism width b (mm)</span>
+                <input
+                  type="number"
+                  step="5"
+                  value={flexWidth}
+                  min={0}
+                  onChange={(e) => setFlexWidth(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Prism depth d (mm)</span>
+                <input
+                  type="number"
+                  step="5"
+                  value={flexDepth}
+                  min={0}
+                  onChange={(e) => setFlexDepth(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Specified min f_r (MPa)</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={flexSpecified}
+                  min={0}
+                  onChange={(e) => setFlexSpecified(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Fractile factor k</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={flexFractileK}
+                  min={0}
+                  onChange={(e) => setFlexFractileK(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+            <p className="text-[0.7rem] leading-relaxed text-faint">
+              Third-point loading gives f_r = F·L/(b·d²); centre-point gives f_r = 3·F·L/(2·b·d²). A
+              specified minimum of 0 skips the acceptance check. k = 1.64 is the 5 % lower-fractile factor
+              from EN 1990 for an assumed-known standard deviation.
+            </p>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Specimens — the peak failure load F (kN) recorded in the flexure rig for each prism. The
+                engine derives the section modulus Z = b·d²/6, the modulus of rupture f_r per specimen, the
+                mean f_rm, the sample standard deviation s and the characteristic value f_rk.
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Failure load F (kN)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {flexSpecimens.map((t, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <input
+                            type="number"
+                            step="0.5"
+                            value={t.failureLoad}
+                            min={0}
+                            onChange={(e) => setFlexSpecimen(i, Number(e.target.value))}
+                            className="mono h-9 w-36 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {flexSpecimens.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFlexSpecimens((prev) => prev.filter((_, idx) => idx !== i))
+                              }
+                              aria-label={`Remove specimen ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setFlexSpecimens((prev) => [...prev, { failureLoad: 0 }])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add specimen
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive span, width, depth and fractile factor k, and at least one specimen with a
+                positive failure load. The standard deviation and characteristic value need two or more.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The section modulus Z, each specimen&apos;s modulus of rupture f_r, the mean f_rm, the sample
+                standard deviation s, the characteristic value f_rk = f_rm − k·s and any specified-minimum
+                check are all computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "traverse-bowditch" && (
           <div className="space-y-5">
             {/* Start station is fixed for the whole loop (one control point). */}
@@ -2833,6 +3214,46 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                         [
                                           "Result",
                                           "sequent depth y₂, energy loss ΔE, jump classification",
+                                        ],
+                                      ]
+                                    : method === "flexural-strength"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Loading",
+                                          flexLoading === "centre_point"
+                                            ? "Centre-point (three-point)"
+                                            : "Third-point (four-point)",
+                                        ],
+                                        ["Section", `L ${flexSpan} mm · b ${flexWidth} mm · d ${flexDepth} mm`],
+                                        [
+                                          "Specimens",
+                                          `${flexSpecimens.filter((s) => s.failureLoad > 0).length} · k ${flexFractileK}${flexSpecified > 0 ? ` · min f_r ${flexSpecified} MPa` : ""}`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "modulus of rupture f_rm, characteristic f_rk, acceptance",
+                                        ],
+                                      ]
+                                    : method === "column-buckling"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        ["Section", `E ${colE} GPa · I ${colI} mm⁴ · A ${colA} mm²`],
+                                        [
+                                          "Length & restraint",
+                                          `L ${colL} mm · ${COL_END_LABELS[colEnd] ?? colEnd}`,
+                                        ],
+                                        [
+                                          "Yield check",
+                                          colYield > 0 ? `f_y ${colYield} MPa` : "not given (elastic only)",
+                                        ],
+                                        [
+                                          "Result",
+                                          "Euler load P_cr, critical stress σ_cr, slenderness λ",
                                         ],
                                       ]
                                     : [

@@ -274,6 +274,23 @@ export const IMPORT_SCHEMAS: Record<string, ImportSchema> = {
       },
     ],
   },
+  "flexural-strength": {
+    method: "flexural-strength",
+    title: "Concrete prisms (flexure)",
+    hint: "One row per prism: the peak failure load F recorded in the flexure rig. The span, specimen width and depth, loading configuration and fractile factor are entered once on the form; the engine reduces each load to a modulus of rupture f_r, then forms the mean, standard deviation and characteristic value.",
+    minRows: 1,
+    fields: [
+      {
+        key: "failureLoad",
+        label: "Failure load F",
+        unit: "kN",
+        aliases: ["failure load", "peak load", "max load", "maximum load", "breaking load", "rupture load", "ultimate load", "load", "f", "p", "force", "failure"],
+        min: 0,
+        max: 1000000,
+        sample: [15, 16.5, 18],
+      },
+    ],
+  },
   "traverse-bowditch": {
     method: "traverse-bowditch",
     title: "Traverse legs",
