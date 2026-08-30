@@ -292,6 +292,41 @@ export type HydraulicJumpPlot = {
   curve: { depth: number; energy: number }[]; // E(y) samples, ascending in depth
 };
 
+/**
+ * Simple circular horizontal curve set out by deflection angles
+ * (svy.circular_curve). Carries the plan-frame geometry — the centre, the two
+ * tangent points PC and PT, the PI (apex) and the mid-curve point MC, the sampled
+ * arc, and the external/mid-ordinate offsets — plus the full setting-out schedule
+ * (a peg at each whole chainage with its arc distance, deflection angle in decimal
+ * degrees and d°m′s″, chord from PC and plan coordinates), so the renderer draws
+ * the plan and tabulates the schedule without deriving anything itself.
+ */
+export type CircularCurvePlot = {
+  kind: "circular_curve";
+  lengthUnit: string; // "m"
+  radius: number;
+  deflectionAngle: number; // Δ, degrees
+  center: { x: number; y: number };
+  pc: { x: number; y: number; station: number }; // point of curvature (back tangent point)
+  pt: { x: number; y: number; station: number }; // point of tangency (forward tangent point)
+  pi: { x: number; y: number; station: number }; // point of intersection (apex)
+  mc: { x: number; y: number; station: number }; // mid-curve point
+  chordMid: { x: number; y: number }; // midpoint of the long chord
+  arc: { x: number; y: number }[]; // PC → PT along the curve
+  pegs: {
+    station: number;
+    arc: number; // arc distance from PC
+    deflection: number; // decimal degrees from the back tangent
+    deflectionDms: string; // d°mm′ss″
+    chord: number; // straight chord from PC
+    x: number;
+    y: number;
+    kind: string; // "pc" | "peg" | "pt"
+  }[];
+  external: number; // E — PI to mid-curve
+  midOrdinate: number; // M — long chord to mid-curve
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -305,7 +340,8 @@ export type PlotSpec =
   | TraversePlot
   | VerticalCurvePlot
   | DoSagPlot
-  | HydraulicJumpPlot;
+  | HydraulicJumpPlot
+  | CircularCurvePlot;
 
 export type Provenance = {
   moduleKey: string;

@@ -18,6 +18,7 @@ import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
+import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
@@ -50,6 +51,7 @@ type MethodKey =
   | "manning"
   | "concrete-strength"
   | "traverse-bowditch"
+  | "circular-curve"
   | "vertical-curve"
   | "do-sag"
   | "hydraulic-jump"
@@ -276,6 +278,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "Ghilani — Elementary Surveying (traverse computation and the Bowditch/compass rule for balancing a closed traverse). The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: TRAVERSE_BOWDITCH_EXAMPLE,
+  },
+  "circular-curve": {
+    alias: "circular-curve",
+    moduleKey: "svy.circular_curve",
+    version: "0.1.0",
+    domainKey: "surveying",
+    domainName: "Surveying & Geomatics",
+    domainIcon: "target",
+    name: "Circular curve setting-out (deflection angles)",
+    summary:
+      "Sets out a simple circular horizontal curve from the deflection angle Δ, radius R and PI chainage: the tangent length T, arc length L, long chord C, external distance E, mid-ordinate M and degree of curve D, the PC/PT chainages, and the full peg-by-peg deflection-angle schedule (arc, deflection δ in decimal and d°m′s″, and chord from PC) that closes exactly on Δ/2 at the PT.",
+    outputs: "tangent, curve_length, external, pc_station, pt_station",
+    standardHeader: "Governing standard",
+    standard: CIRCULAR_CURVE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Ghilani — Elementary Surveying (circular-curve geometry and setting-out by deflection angles from the back tangent). The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: CIRCULAR_CURVE_EXAMPLE,
   },
   "vertical-curve": {
     alias: "vertical-curve",
@@ -591,6 +610,15 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     { bearing: 0, length: 99 },
   ]);
 
+  // Circular-curve (svy.circular_curve) geometry — scalar. Defaults reproduce the
+  // golden example: Δ = 60°, R = 300 m, PI at chainage 1000 m, pegs every 20 m
+  // → T = 173.205 m, L = 314.159 m, PC at 826.795, PT at 1140.954, E = 46.410 m,
+  // and the deflection schedule closes on Δ/2 = 30°00′00″ at the PT.
+  const [ccDelta, setCcDelta] = useState<number>(60);
+  const [ccRadius, setCcRadius] = useState<number>(300);
+  const [ccPiStation, setCcPiStation] = useState<number>(1000);
+  const [ccInterval, setCcInterval] = useState<number>(20);
+
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WorkedExample | null>(null);
@@ -807,6 +835,14 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return colE > 0 && colI > 0 && colA > 0 && colL > 0;
     if (method === "traverse-bowditch")
       return travLegs.filter((l) => l.length > 0).length >= 3;
+    if (method === "circular-curve")
+      return (
+        ccDelta > 0 &&
+        ccDelta < 180 &&
+        ccRadius > 0 &&
+        ccInterval > 0 &&
+        Number.isFinite(ccPiStation)
+      );
     if (method === "vertical-curve")
       return (
         Number.isFinite(vcG1) &&
@@ -818,7 +854,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return dsL0 > 0 && dsKd > 0 && dsKr > 0 && dsDoSat > 0;
     if (method === "hydraulic-jump") return hjY1 > 0 && hjQ > 0;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -881,6 +917,16 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         legs: travLegs,
         startEasting: travStartE,
         startNorthing: travStartN,
+        lengthUnit: "m",
+        standard,
+      };
+    if (method === "circular-curve")
+      return {
+        module: "circular-curve",
+        deflectionAngle: ccDelta,
+        radius: ccRadius,
+        piStation: ccPiStation,
+        pegInterval: ccInterval,
         lengthUnit: "m",
         standard,
       };
@@ -2499,6 +2545,92 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "circular-curve" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Curve geometry</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A simple circular horizontal curve is fixed by two numbers: the intersection (deflection) angle Δ
+                between the two straights, and the design radius R. From these the engine derives the tangent
+                length T = R·tan(Δ/2), the arc length L = R·Δ (Δ in radians), the long chord, the external
+                distance and the mid-ordinate. Δ must be between 0 and 180°.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Deflection angle Δ (°)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={ccDelta}
+                    min={0}
+                    max={180}
+                    onChange={(e) => setCcDelta(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Radius R (m)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={ccRadius}
+                    min={0}
+                    onChange={(e) => setCcRadius(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Chainage &amp; setting-out interval</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The chainage of the intersection point PI locates the curve along the alignment; the engine
+                subtracts the tangent to get the PC chainage and adds the arc to get the PT. Pegs are set out at
+                each whole multiple of the interval between them, with a deflection angle turned from the back
+                tangent — the schedule closes exactly on Δ/2 at the PT.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">PI chainage (m)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={ccPiStation}
+                    onChange={(e) => setCcPiStation(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Peg interval (m)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={ccInterval}
+                    min={0}
+                    onChange={(e) => setCcInterval(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a deflection angle 0 &lt; Δ &lt; 180°, a positive radius and a positive peg interval.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The tangent, arc length, long chord, external distance, mid-ordinate, the PC/PT chainages and the
+                full deflection-angle setting-out schedule are computed inside the sandboxed engine — not here in
+                the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "do-sag" && (
           <div className="space-y-5">
             <div>
@@ -3255,6 +3387,16 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                           "Result",
                                           "Euler load P_cr, critical stress σ_cr, slenderness λ",
                                         ],
+                                      ]
+                                    : method === "circular-curve"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        ["Deflection angle Δ", `${ccDelta}°`],
+                                        ["Radius R", `${ccRadius} m`],
+                                        ["PI chainage", `${ccPiStation} m`],
+                                        ["Peg interval", `${ccInterval} m`],
                                       ]
                                     : [
                                         ["Domain", cfg.domainName],

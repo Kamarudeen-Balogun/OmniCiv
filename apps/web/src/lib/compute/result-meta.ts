@@ -71,6 +71,15 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   perimeter: { symbol: "P", label: "Perimeter (ΣL)" },
   sum_lat: { symbol: "e_N", label: "Closing error in latitude" },
   sum_dep: { symbol: "e_E", label: "Closing error in departure" },
+  // svy.circular_curve (simple circular curve setting-out)
+  tangent: { symbol: "T", label: "Tangent length" },
+  curve_length: { symbol: "L", label: "Arc (curve) length" },
+  long_chord: { symbol: "C", label: "Long chord" },
+  external: { symbol: "E", label: "External distance" },
+  mid_ordinate: { symbol: "M", label: "Mid-ordinate" },
+  degree_of_curve: { symbol: "D", label: "Degree of curve" },
+  pc_station: { symbol: "ch_PC", label: "PC chainage (point of curvature)" },
+  pt_station: { symbol: "ch_PT", label: "PT chainage (point of tangency)" },
   // trn.vertical_curve
   grade_diff: { symbol: "A", label: "Algebraic grade difference" },
   K: { symbol: "K", label: "Rate of vertical curvature" },
@@ -111,6 +120,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",
   "struct.column_buckling": "Column buckling (Euler critical load)",
   "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
+  "svy.circular_curve": "Circular curve setting-out (deflection angles)",
   "trn.vertical_curve": "Vertical curve (crest / sag)",
   "env.do_sag": "River DO sag (Streeter–Phelps)",
   "hyd.hydraulic_jump": "Hydraulic jump (sequent depth, energy loss)",

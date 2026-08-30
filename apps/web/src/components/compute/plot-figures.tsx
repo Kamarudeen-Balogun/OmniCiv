@@ -13,6 +13,7 @@ import { TraversePlot } from "./TraversePlot";
 import { VerticalCurvePlot } from "./VerticalCurvePlot";
 import { DoSagPlot } from "./DoSagPlot";
 import { HydraulicJumpPlot } from "./HydraulicJumpPlot";
+import { CircularCurvePlot, CircularCurveSchedule } from "./CircularCurvePlot";
 import { Sci } from "./Sci";
 
 /**
@@ -426,6 +427,56 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               curve={plot.curve}
             />
           ),
+        },
+      ];
+
+    case "circular_curve":
+      // Two framed figures: the to-scale plan of the curve, then the setting-out
+      // schedule the field party pegs from — each enlarges and downloads on its own.
+      return [
+        {
+          id: "circular-curve-plan",
+          title: "Circular curve — plan (set out by deflection angles)",
+          caption: (
+            <>
+              Drawn to one uniform scale so the circle reads true. The heavy arc is the curve PC → PT
+              (radius <Sci>R</Sci>, central angle Δ at the centre O); the dashed straights are the back and
+              forward tangents (each length <Sci>T</Sci>) meeting at the apex PI, and the thin line PC → PT is
+              the long chord <Sci>C</Sci>. On the bisector, the external distance <Sci>E</Sci> (MC → PI) and the
+              mid-ordinate <Sci>M</Sci> (chord → MC) are highlighted. Small circles are the whole-chainage pegs.
+              Every coordinate is the engine&apos;s — nothing is derived in the drawing.
+            </>
+          ),
+          node: (
+            <CircularCurvePlot
+              lengthUnit={plot.lengthUnit}
+              radius={plot.radius}
+              deflectionAngle={plot.deflectionAngle}
+              center={plot.center}
+              pc={plot.pc}
+              pt={plot.pt}
+              pi={plot.pi}
+              mc={plot.mc}
+              chordMid={plot.chordMid}
+              arc={plot.arc}
+              pegs={plot.pegs}
+              external={plot.external}
+              midOrdinate={plot.midOrdinate}
+            />
+          ),
+        },
+        {
+          id: "circular-curve-schedule",
+          title: "Setting-out schedule (deflection angles from the back tangent)",
+          caption: (
+            <>
+              The table the theodolite party works from: for each peg its chainage, the arc distance <Sci>l</Sci>{" "}
+              from PC, the deflection angle δ (decimal and d°m′s″) turned from the back tangent, and the chord from
+              PC. Each δ is (<Sci>l</Sci>/<Sci>L</Sci>)·(Δ/2), so the last row closes exactly on Δ/2 at PT — the
+              built-in field check.
+            </>
+          ),
+          node: <CircularCurveSchedule lengthUnit={plot.lengthUnit} pegs={plot.pegs} />,
         },
       ];
   }

@@ -15,6 +15,7 @@ import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-examp
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
+import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import type {
   CalcStep,
@@ -130,6 +131,16 @@ const FORMULA_LATEX: Record<string, string> = {
   energy_loss: "\\Delta E = \\dfrac{(y_2 - y_1)^{3}}{4\\,y_1\\,y_2}",
   critical_depth: "y_c = \\left(\\dfrac{q^{2}}{g}\\right)^{1/3},\\quad E_{\\min} = \\tfrac{3}{2}\\,y_c",
   jump_classification: "\\text{type}(Fr_1),\\quad h_j = y_2 - y_1,\\quad \\eta = \\dfrac{E_2}{E_1}",
+  // simple circular horizontal curve, deflection-angle setting-out (svy.circular_curve)
+  curve_tangent: "T = R\\,\\tan\\dfrac{\\Delta}{2}",
+  curve_arc_length: "L = R\\,\\Delta_{\\text{rad}} = \\dfrac{\\pi R\\,\\Delta}{180}",
+  curve_long_chord: "C = 2R\\,\\sin\\dfrac{\\Delta}{2}",
+  curve_external: "E = R\\left(\\sec\\dfrac{\\Delta}{2} - 1\\right)",
+  curve_mid_ordinate: "M = R\\left(1 - \\cos\\dfrac{\\Delta}{2}\\right)",
+  curve_degree: "D = \\dfrac{5729.578}{R}",
+  curve_chainages:
+    "\\text{ch}_{PC} = \\text{ch}_{PI} - T,\\quad \\text{ch}_{PT} = \\text{ch}_{PC} + L",
+  curve_deflection: "\\delta_i = \\dfrac{l_i}{L}\\cdot\\dfrac{\\Delta}{2}",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -392,6 +403,34 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       curve: (p.curve as { depth: number; energy: number }[]) ?? [],
     };
   }
+  if (p.kind === "circular_curve") {
+    const pt3 = (o: unknown) => (o as { x: number; y: number; station?: number }) ?? { x: 0, y: 0 };
+    return {
+      kind: "circular_curve",
+      lengthUnit: (p.length_unit as string) ?? "m",
+      radius: p.radius as number,
+      deflectionAngle: p.deflection_angle as number,
+      center: (p.center as { x: number; y: number }) ?? { x: 0, y: 0 },
+      pc: pt3(p.pc) as { x: number; y: number; station: number },
+      pt: pt3(p.pt) as { x: number; y: number; station: number },
+      pi: pt3(p.pi) as { x: number; y: number; station: number },
+      mc: pt3(p.mc) as { x: number; y: number; station: number },
+      chordMid: (p.chord_mid as { x: number; y: number }) ?? { x: 0, y: 0 },
+      arc: (p.arc as { x: number; y: number }[]) ?? [],
+      pegs: ((p.pegs as Record<string, unknown>[]) ?? []).map((g) => ({
+        station: g.station as number,
+        arc: g.arc as number,
+        deflection: g.deflection as number,
+        deflectionDms: g.deflection_dms as string,
+        chord: g.chord as number,
+        x: g.x as number,
+        y: g.y as number,
+        kind: g.kind as string,
+      })),
+      external: p.external as number,
+      midOrdinate: p.mid_ordinate as number,
+    };
+  }
   return null;
 }
 
@@ -566,6 +605,13 @@ export type ComputeBody = {
   y1?: number;
   q?: number;
   g?: number;
+  // circular curve setting-out (svy.circular_curve) — scalar curve geometry; the
+  // engine derives T, L, C, E, M, D, the tangent-point chainages and the full
+  // deflection-angle setting-out schedule.
+  deflectionAngle?: number;
+  radius?: number;
+  piStation?: number;
+  pegInterval?: number;
   standard?: string;
 };
 
@@ -1054,6 +1100,44 @@ const MODULES: Record<string, ModuleSpec> = {
       ];
     },
   },
+  "svy.circular_curve": {
+    engineKey: "svy.circular_curve",
+    domain: "surveying",
+    fallback: CIRCULAR_CURVE_EXAMPLE,
+    defaultStandard: CIRCULAR_CURVE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const delta = Number(b.deflectionAngle);
+      const radius = Number(b.radius);
+      const piStation = Number(b.piStation);
+      const interval = Number(b.pegInterval);
+      // A deflection angle strictly between 0° and 180°, a positive radius and a
+      // positive peg interval are required; the PI chainage must be finite. The
+      // engine validator owns the deeper constraint (ch_PI ≥ T so PC ≥ 0), so a
+      // complete-but-invalid run gets its own specific error rather than a silent
+      // insufficient-inputs fallback.
+      if (!(delta > 0 && delta < 180)) return null;
+      if (!(radius > 0)) return null;
+      if (!(interval > 0)) return null;
+      if (!Number.isFinite(piStation)) return null;
+      const inputs: Record<string, unknown> = {
+        deflection_angle: delta,
+        radius,
+        pi_station: piStation,
+        peg_interval: interval,
+      };
+      if (b.lengthUnit) inputs.length_unit = b.lengthUnit;
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const u = b.lengthUnit ?? "m";
+      return [
+        { label: "Deflection angle Δ", value: `${b.deflectionAngle ?? "?"}°` },
+        { label: "Radius R", value: `${b.radius ?? "?"} ${u}` },
+        { label: "PI chainage", value: `${b.piStation ?? "?"} ${u}` },
+        { label: "Peg interval", value: `${b.pegInterval ?? "?"} ${u}` },
+      ];
+    },
+  },
   "env.do_sag": {
     engineKey: "env.do_sag",
     domain: "environmental",
@@ -1163,6 +1247,11 @@ const ALIASES: Record<string, string> = {
   traverse: "svy.traverse_bowditch",
   bowditch: "svy.traverse_bowditch",
   "traverse-adjustment": "svy.traverse_bowditch",
+  "circular-curve": "svy.circular_curve",
+  "curve-setting-out": "svy.circular_curve",
+  "circular-curve-setting-out": "svy.circular_curve",
+  "simple-curve": "svy.circular_curve",
+  "deflection-angles": "svy.circular_curve",
   "vertical-curve": "trn.vertical_curve",
   "vertical-curve-parabolic": "trn.vertical_curve",
   "crest-curve": "trn.vertical_curve",
