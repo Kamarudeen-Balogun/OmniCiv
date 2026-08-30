@@ -50,6 +50,43 @@ See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the full picture.
 
 ---
 
+## Quick start
+
+Two processes: the **Python compute engine** (`:8000`) and the **Next.js web
+app** (`:3000`). Run both in development.
+
+```bash
+# 0. Prerequisites: Node >=20, pnpm 9, Python >=3.11
+
+# 1. Install JS deps + Python deps
+pnpm install
+python -m pip install -r services/compute/requirements.txt
+
+# 2. Configure the web app's env (git-ignored; fill in your Supabase keys)
+cp apps/web/.env.local.example apps/web/.env.local
+
+# 3. Run — in two terminals
+pnpm compute:dev     # compute engine  → http://localhost:8000
+pnpm dev             # web app         → http://localhost:3000
+```
+
+Then open <http://localhost:3000>. With the engine down the app still runs;
+analyses show an honest *"didn't run"* state (never a fake number) until you
+start it.
+
+➡️ **[COMMANDS.md](COMMANDS.md)** — the complete command reference: setup, dev,
+tests, a full-stack **smoke test**, build/typecheck/lint, database & catalog
+re-seed, Docker, and every HTTP endpoint. (Windows/PowerShell notes included.)
+
+Verify the engine any time:
+
+```bash
+# 104 golden tests across the 15 live modules
+python -m pytest services/compute/tests -q
+```
+
+---
+
 ## Documentation
 
 | Doc | Purpose |
@@ -69,7 +106,28 @@ See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the full picture.
 
 ## Status
 
-🟡 **Foundation / scaffolding.** This repository currently contains the project brief, UI design, architecture docs, and a full folder tree with stub files. See [docs/ROADMAP.md](docs/ROADMAP.md) for what comes next.
+🟢 **Working platform.** Both **Practice** and **Learn** run on the live engine today:
+
+- **15 deterministic compute modules live across all 7 domains** —
+  *geotechnical* (triaxial CU, Atterberg limits, Proctor compaction,
+  particle-size, direct-shear), *structural* (simply-supported beam, RC beam
+  flexure, column buckling), *hydraulics* (Manning open-channel, hydraulic jump),
+  *materials* (concrete strength, flexural strength), *environmental* (DO-sag),
+  *surveying* (traverse adjustment), and *transportation* (vertical curve) —
+  each backed by **golden tests** (104 passing) against textbook / standard
+  worked examples.
+- **120-method catalog** (the 15 above live; the rest scoped as *planned*),
+  browsable across the 7 domains, with a `⌘K` command palette.
+- **Every number shows its work** — results carry a Worked Calculation `steps[]`
+  trace and provenance (input hash · module@version · standard citation).
+- **Reports** compiled from any/all analyses, exportable to **PDF and Word**.
+- **OmniCiv Guides** — an in-app textbook (Knowledge tab).
+- **Live data** on Supabase (Postgres, **28 migrations**) with **auth on**
+  (email + password) and row-level security across all tables.
+
+The **AI orchestrator** (LLM narration / RAG) is scaffolded but not yet wired —
+the deterministic engine is the source of every number regardless. See
+[docs/ROADMAP.md](docs/ROADMAP.md) and [docs/LIVE-DATA-ROADMAP.md](docs/LIVE-DATA-ROADMAP.md).
 
 ## Tech stack (summary)
 
