@@ -11,7 +11,7 @@ const ITEMS: Item[] = [
   { href: "/dashboard", label: "Home", icon: "home" },
   { href: "/projects", label: "Projects", icon: "projects" },
   { href: "/analyses/new", label: "New", icon: "plus", center: true },
-  { href: "/materials", label: "Materials", icon: "layers" },
+  { href: "/learn", label: "Learn", icon: "learn" },
   { href: "/more", label: "More", icon: "more" },
 ];
 

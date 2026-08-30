@@ -8,10 +8,9 @@ import { AUTH_DISABLED } from "@/lib/flags";
 export const dynamic = "force-dynamic";
 
 const LINKS: { href: Route; label: string; icon: IconName; desc: string }[] = [
-  { href: "/learn", label: "Learn", icon: "learn", desc: "Courses, lessons & worked theory" },
+  { href: "/materials", label: "Materials", icon: "layers", desc: "Material library & properties" },
   { href: "/reports", label: "Reports", icon: "reports", desc: "Compiled, cited deliverables" },
   { href: "/knowledge", label: "Knowledge base", icon: "knowledge", desc: "Grounded, cited answers" },
-  { href: "/projects", label: "Projects", icon: "projects", desc: "All your workspace projects" },
   { href: "/settings", label: "Settings", icon: "settings", desc: "Profile, workspace, engine" },
 ];
 
