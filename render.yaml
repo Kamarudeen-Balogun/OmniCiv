@@ -1,0 +1,56 @@
+# render.yaml — one-click Blueprint to host OmniCiv on Render's FREE tier.
+#
+# Setup: push this repo to GitHub, then in Render: New ▸ Blueprint ▸ pick the repo.
+# Render reads this file and creates BOTH services below. It prompts you for the two
+# secret env vars (Supabase anon key + service-role key); everything else is set here.
+#
+# FREE-TIER REALITY (both services use plan: free):
+#   • Each sleeps after ~15 min idle and takes ~1 min to wake (cold start).
+#   • 750 free instance-hours/month are SHARED across both services in your
+#     workspace — plenty for personal/demo use, since they sleep while idle.
+#   • No credit card required to start.
+#   • The compute engine runs on 512 MB. OmniCiv's calculations are tiny, so it
+#     fits; if it ever runs out of memory the app shows the honest "didn't run"
+#     state (never a crash). If that happens, move ONLY the engine to a roomier
+#     free host (e.g. Hugging Face Spaces, 16 GB) — the web app is unaffected.
+
+services:
+  # ── Python compute engine (FastAPI, built from services/compute/Dockerfile) ──
+  - type: web
+    name: omniciv-compute
+    runtime: docker
+    plan: free
+    rootDir: services/compute
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+
+  # ── Next.js web app (Node; pnpm workspace — build from the repo root) ────────
+  - type: web
+    name: omniciv-web
+    runtime: node
+    plan: free
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm build
+    startCommand: pnpm --filter @omniciv/web start
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # Public Supabase project URL (safe to commit — it ships to the browser anyway).
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        value: https://fdphksquwusmblpiumwp.supabase.co
+      # Secrets — you paste these once when Render creates the Blueprint. Never committed.
+      - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # These assume the service names below are free on onrender.com. If Render
+      # appended a random suffix (name already taken), fix these two + redeploy web.
+      - key: NEXT_PUBLIC_APP_URL
+        value: https://omniciv-web.onrender.com
+      - key: COMPUTE_URL
+        value: https://omniciv-compute.onrender.com
+      - key: NEXT_PUBLIC_AUTH_DISABLED
+        value: "false"
+      - key: NEXT_PUBLIC_FEATURE_LEARN_MODE
+        value: "true"
+      - key: NEXT_PUBLIC_FEATURE_OFFLINE_PYODIDE
+        value: "false"
