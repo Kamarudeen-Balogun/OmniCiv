@@ -25,8 +25,26 @@ const PUBLIC_PATHS = new Set<string>(["/", "/login", "/api/human-challenge"]);
 // read-only shared reports at /r/<token> — the unguessable token is the auth).
 const PUBLIC_PREFIXES = ["/auth/", "/_next/", "/api/compute", "/r/"];
 
+// Next's generated metadata routes must be fetchable with NO session — crawlers,
+// search engines and social unfurlers hit them logged-out. The matcher below
+// already lets image extensions (.svg/.png/…) skip middleware, but robots.txt,
+// sitemap.xml, the web manifest and the extensionless OG/Twitter/apple-icon
+// routes are NOT excluded there, so without this they'd redirect to /login and
+// break previews + indexing. Matched by basename to also cover a hashed/.png
+// variant (e.g. /opengraph-image, /opengraph-image.png).
+const PUBLIC_METADATA = [
+  "/robots.txt",
+  "/sitemap.xml",
+  "/manifest.webmanifest",
+  "/opengraph-image",
+  "/twitter-image",
+  "/apple-icon",
+  "/icon",
+];
+
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return true;
+  if (PUBLIC_METADATA.some((p) => pathname === p || pathname.startsWith(p + "."))) return true;
   return PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 }
 

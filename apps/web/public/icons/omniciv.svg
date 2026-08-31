@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="OmniCiv">
+  <rect width="512" height="512" fill="#0A0E16"/>
+  <path d="M256 96 400 176.8V335.2L256 416 112 335.2V176.8L256 96Z" fill="#12213E" stroke="#3B82F6" stroke-width="26" stroke-linejoin="round"/>
+  <path d="M198 258 242 302 322 206" fill="none" stroke="#22C79A" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

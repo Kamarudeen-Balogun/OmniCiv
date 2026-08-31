@@ -36,6 +36,8 @@ services/compute/scratch/
 *.svg
 !docs/**/*.svg
 !apps/web/public/**/*.svg
+# App Router file-based metadata icons (e.g. src/app/icon.svg) are source, not artifacts.
+!apps/web/src/**/*.svg
 
 # Supabase / DB
 supabase/.branches/

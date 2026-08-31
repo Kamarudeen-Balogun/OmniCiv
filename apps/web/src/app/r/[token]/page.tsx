@@ -30,10 +30,21 @@ export async function generateMetadata({
   params: { token: string };
 }): Promise<Metadata> {
   // A shared link is unguessable, not secret-forever — keep it out of indexes.
+  // (We do NOT block it in robots.txt, so social unfurlers can still read these
+  // tags and the sibling opengraph-image/twitter-image to build a rich preview.)
   const base: Metadata = { robots: { index: false, follow: false } };
   const report = await fetchSharedReport(params.token);
   if (!report) return { ...base, title: "Shared report" };
-  return { ...base, title: `${report.title} · ${report.projectName}` };
+  const title = `${report.title} · ${report.projectName}`;
+  const description =
+    "A verified engineering report shared via OmniCiv — every value is cross-checkable from its worked steps.";
+  return {
+    ...base,
+    title,
+    description,
+    openGraph: { title, description, type: "article" },
+    twitter: { card: "summary_large_image", title, description },
+  };
 }
 
 export default async function SharedReportPage({ params }: { params: { token: string } }) {
