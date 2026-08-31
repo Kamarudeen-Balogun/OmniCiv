@@ -73,22 +73,23 @@ export function LoginForm({
     }
   }
 
-  async function handleSignIn() {
+  async function handleSignIn(): Promise<boolean> {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       setError("Authentication isn't configured in this environment.");
-      return;
+      return false;
     }
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setError(error.message);
-      return;
+      return false;
     }
     router.push(dest);
     router.refresh();
+    return true;
   }
 
-  async function handleSignUp() {
+  async function handleSignUp(): Promise<boolean> {
     const elapsedMs = challengeShownAt.current ? Date.now() - challengeShownAt.current : undefined;
     const res = await signUpAction({
       email,
@@ -103,7 +104,7 @@ export function LoginForm({
     if (res.ok) {
       router.push(res.next as Route);
       router.refresh();
-      return;
+      return true;
     }
     setError(res.error);
     // Every failure returns a fresh challenge — swap it in so the question the
@@ -113,6 +114,7 @@ export function LoginForm({
       challengeShownAt.current = Date.now();
       setHumanAnswer("");
     }
+    return false;
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -125,11 +127,14 @@ export function LoginForm({
     }
     setLoading(true);
     try {
-      if (mode === "signin") await handleSignIn();
-      else await handleSignUp();
+      const ok = mode === "signin" ? await handleSignIn() : await handleSignUp();
+      // On success we're navigating away — keep the spinner running through the
+      // route change (the destination's loading.tsx takes over) so the button
+      // never flickers back to idle and looks like nothing happened. Only reset
+      // on failure, where the user stays on this form.
+      if (!ok) setLoading(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
-    } finally {
       setLoading(false);
     }
   }
