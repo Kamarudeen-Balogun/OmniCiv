@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { fetchSharedReport } from "@/lib/db/reports";
 import { normalizeAccent } from "@/components/compute/report-doc";
+import { BRAND_FONT, BRAND_FONT_NAME } from "@/lib/og/brand-font";
 
 // Per-report link-preview card. A shared report link pasted into Slack/WhatsApp/
 // X unfurls with the report's own title, project and verified-section count —
@@ -31,7 +32,7 @@ export default async function ReportOgImage({ params }: { params: { token: strin
           background: "linear-gradient(135deg, #0A0E16 0%, #101a2e 100%)",
           padding: "72px",
           color: "#E7EBF2",
-          fontFamily: "sans-serif",
+          fontFamily: BRAND_FONT_NAME,
           borderTop: `12px solid ${accent}`,
         }}
       >
@@ -112,6 +113,9 @@ export default async function ReportOgImage({ params }: { params: { token: strin
         </div>
       </div>
     ),
-    { ...size },
+    {
+      ...size,
+      fonts: [{ name: BRAND_FONT_NAME, data: BRAND_FONT, weight: 400, style: "normal" }],
+    },
   );
 }

@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 
 // iOS home-screen icon (Apple ignores SVG favicons). Rendered once at build via
 // next/og so there's no binary asset to keep in the repo. Mirrors icon.svg.
+// Pure SVG shield, no text — so no brand font is registered here.
 export const size = { width: 180, height: 180 };
 export const contentType = "image/png";
 
@@ -37,6 +38,8 @@ export default function AppleIcon() {
         </svg>
       </div>
     ),
-    { ...size },
+    {
+      ...size,
+    },
   );
 }
