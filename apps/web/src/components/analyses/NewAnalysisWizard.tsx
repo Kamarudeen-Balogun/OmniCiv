@@ -3568,9 +3568,15 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         )}
       </div>
 
-      {/* Wizard nav */}
+      {/* Wizard nav — pinned so Back/Continue are always reachable without
+          scrolling past a long test list. `sticky` keeps it near the bottom of
+          the viewport while its container is in view (html uses overflow-x:clip,
+          not a scroll container, so sticky descendants work). On < lg it rides
+          above the fixed bottom TabBar (lg:hidden, ~56px + safe-area); on lg+ the
+          TabBar is gone so it sits closer to the edge. Enable/disable logic is
+          unchanged: Back off on step 0, Continue off on Inputs when invalid. */}
       {!(step === 5 && ran) && (
-        <div className="mt-4 flex items-center justify-between">
+        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/90 px-3 py-2.5 shadow-md backdrop-blur lg:bottom-4">
           <button type="button" onClick={back} disabled={step === 0} className="btn btn-ghost h-10 disabled:opacity-40">
             <Icon name="arrow-right" size={16} className="rotate-180" /> Back
           </button>

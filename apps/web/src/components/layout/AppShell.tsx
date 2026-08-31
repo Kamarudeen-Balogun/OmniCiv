@@ -9,7 +9,8 @@
  */
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { Logo } from "@/components/ui/Icon";
+import type { Route } from "next";
+import { Icon, Logo } from "@/components/ui/Icon";
 import type { UserView } from "@/lib/auth";
 import { SideNav } from "./SideNav";
 import { TabBar } from "./TabBar";
@@ -47,6 +48,16 @@ export function AppShell({
           <CommandTrigger variant="bar" />
 
           <div className="flex flex-1 items-center justify-end gap-2 md:flex-none">
+            {/* Start an analysis from anywhere — desktop only (lg+). Below lg the
+                bottom TabBar is visible with its center "New" tab, so this would
+                be redundant there; the two are mutually exclusive by breakpoint. */}
+            <Link
+              href={"/analyses/new" as Route}
+              className="btn btn-primary hidden h-9 lg:inline-flex"
+            >
+              <Icon name="beaker" size={16} />
+              New analysis
+            </Link>
             <CommandTrigger variant="icon" />
             <ThemeToggle />
             <UserMenu user={user} />
