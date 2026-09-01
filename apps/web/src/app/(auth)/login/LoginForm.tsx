@@ -30,6 +30,7 @@ export function LoginForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | undefined>(initialError);
   const [info, setInfo] = useState<string | undefined>();
+  const [agreed, setAgreed] = useState(false); // signup: Terms + Privacy consent
 
   // Human gate (signup only). Signin stays a direct browser call; signup goes
   // through the `signUpAction` server action, which is what lets us skip the
@@ -300,10 +301,35 @@ export function LoginForm({
           </div>
         ) : null}
 
+        {/* Terms + Privacy consent — signup only, gates the submit. Links open in
+            a new tab so the half-filled form isn't lost. */}
+        {mode === "signup" ? (
+          <label className="flex items-start gap-2.5 text-xs text-muted">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+              disabled={!configured}
+            />
+            <span>
+              I agree to the{" "}
+              <a href="/terms" target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+                Terms of Service
+              </a>{" "}
+              and{" "}
+              <a href="/privacy" target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+                Privacy Policy
+              </a>
+              .
+            </span>
+          </label>
+        ) : null}
+
         <button
           type="submit"
-          disabled={loading || !configured}
-          className="btn btn-primary h-11 w-full"
+          disabled={loading || !configured || (mode === "signup" && !agreed)}
+          className="btn btn-primary h-11 w-full disabled:opacity-60"
         >
           {loading ? (
             <>

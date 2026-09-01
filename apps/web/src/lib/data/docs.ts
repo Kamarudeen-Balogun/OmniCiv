@@ -1,0 +1,381 @@
+/**
+ * Platform documentation — the public, crawlable "how OmniCiv works" pages
+ * (/docs). Fully static, dependency-free content (no DB, no server-only), so it
+ * renders in logged-out chrome and can be indexed. Mirrors the block-based
+ * content model of the OmniCiv Guides (lib/data/guides.ts) but simpler: these
+ * describe the product and its guarantees rather than teaching engineering.
+ *
+ * Live numbers (module count, departments) come from CATALOG_STATS so the docs
+ * never drift from the real catalog — the same source the app and landing read.
+ */
+import type { IconName } from "@/components/ui/Icon";
+import { slugify } from "@/lib/knowledge-slug";
+import { CATALOG_STATS, DOMAINS } from "@/lib/data/methods";
+
+// ── Content model ────────────────────────────────────────────────────────────
+// Inline markup supported in every `text`/`a`/`answer` string:
+//   **bold**   `code`   [label](/internal/href)   [label](https://external)
+
+export type DocBlock =
+  | { kind: "prose"; text: string }
+  | { kind: "heading"; text: string }
+  | { kind: "list"; ordered?: boolean; items: string[] }
+  | { kind: "steps"; items: { title: string; text: string }[] }
+  | { kind: "callout"; tone: "note" | "tip" | "warn" | "define"; title?: string; text: string }
+  | { kind: "stat"; items: { value: string; label: string }[] }
+  | { kind: "faq"; items: { q: string; a: string }[] };
+
+export type Doc = {
+  slug: string;
+  title: string;
+  /** One line — index card + <meta description>. */
+  summary: string;
+  /** Index grouping. */
+  section: string;
+  icon: IconName;
+  /** Derived read-time in minutes. */
+  minutes: number;
+  blocks: DocBlock[];
+};
+
+const WORDS_PER_MIN = 200;
+
+function words(block: DocBlock): number {
+  const count = (s: string) => s.trim().split(/\s+/).filter(Boolean).length;
+  switch (block.kind) {
+    case "prose":
+    case "heading":
+      return count(block.text);
+    case "callout":
+      return count(block.text) + (block.title ? count(block.title) : 0);
+    case "list":
+      return block.items.reduce((n, i) => n + count(i), 0);
+    case "steps":
+      return block.items.reduce((n, i) => n + count(i.title) + count(i.text), 0);
+    case "stat":
+      return block.items.reduce((n, i) => n + count(i.label) + count(i.value), 0);
+    case "faq":
+      return block.items.reduce((n, i) => n + count(i.q) + count(i.a), 0);
+  }
+}
+
+function defineDoc(doc: Omit<Doc, "minutes">): Doc {
+  const total = doc.blocks.reduce((n, b) => n + words(b), 0);
+  return { ...doc, minutes: Math.max(1, Math.round(total / WORDS_PER_MIN)) };
+}
+
+/** Section anchor id for a heading block — matches slugify used across Knowledge. */
+export function docHeadingId(text: string): string {
+  return slugify(text);
+}
+
+const DEPARTMENTS = DOMAINS.map((d) => d.name).join(", ");
+
+// ── The docs ─────────────────────────────────────────────────────────────────
+
+export const DOCS: Doc[] = [
+  defineDoc({
+    slug: "what-is-omniciv",
+    title: "What is OmniCiv?",
+    summary:
+      "A civil-engineering platform where deterministic code does the math and every result is cited to a standard and checkable to the last digit.",
+    section: "Start here",
+    icon: "shield",
+    blocks: [
+      {
+        kind: "prose",
+        text: "OmniCiv is a workspace for civil engineering built on one principle: **the software shows its work**. Every quantity it reports comes from deterministic code, is traceable to the inputs and the standard it follows, and can be re-derived by hand. It is a calculator you can audit, a study companion, and a place to keep your projects — not a black box that hands you a number to trust on faith.",
+      },
+      {
+        kind: "callout",
+        tone: "define",
+        title: "Verify-first",
+        text: "A result is only useful if you can check it. So OmniCiv never reports a value without also showing the formula, the substituted numbers, the units, and the reference clause behind it. If the computation can't run, it tells you plainly — it never falls back to a canned example.",
+      },
+      { kind: "heading", text: "The division of labor" },
+      {
+        kind: "prose",
+        text: "OmniCiv keeps three jobs clearly separated so you always know who is responsible for a number:",
+      },
+      {
+        kind: "list",
+        items: [
+          "**Deterministic code computes.** A Python engine runs the actual analysis. Same inputs always give the same outputs — no sampling, no approximation you didn't ask for.",
+          "**Standards govern.** Each method is attached to the code or reference it follows, so the assumptions and acceptance criteria are explicit.",
+          "**You verify.** Every step is laid out for you to cross-check against your own hand calc or an independent tool. OmniCiv's job is to make that check fast, not to replace it.",
+        ],
+      },
+      {
+        kind: "prose",
+        text: "This is what separates OmniCiv from a spreadsheet you can't see into or an AI that produces plausible-looking arithmetic. Assistive AI features are on the roadmap to help *plan and narrate* work — never to do the arithmetic in place of the verified engine.",
+      },
+      { kind: "heading", text: "Who it's for" },
+      {
+        kind: "list",
+        items: [
+          "**Students** learning to trust methods by seeing every step, then testing themselves.",
+          "**Practicing engineers** who want a fast, checkable second opinion with the governing clause attached.",
+          "**Educators** who need worked, reproducible examples across many topics.",
+        ],
+      },
+      {
+        kind: "prose",
+        text: "Next: read [How verification works](/docs/how-verification-works), or jump straight in and [run an analysis](/analyses/new).",
+      },
+    ],
+  }),
+
+  defineDoc({
+    slug: "how-verification-works",
+    title: "How verification works",
+    summary:
+      "The worked-calculation guarantee, provenance and reproducibility, standards citations, and what OmniCiv does when a computation can't run.",
+    section: "Start here",
+    icon: "check",
+    blocks: [
+      {
+        kind: "prose",
+        text: "\"Verifiable\" isn't a slogan here — it's a set of concrete guarantees that hold for every analysis you run.",
+      },
+      { kind: "heading", text: "Every number shows its work" },
+      {
+        kind: "prose",
+        text: "When OmniCiv reports a result it also shows the **formula**, the **substituted values with units**, and the **intermediate steps**. You can follow the calculation from your inputs to the final answer without leaving the page, and reproduce it on paper. Nothing is hidden inside a function that only emits a total.",
+      },
+      { kind: "heading", text: "Reproducible by construction" },
+      {
+        kind: "prose",
+        text: "The engine is **deterministic**: the same inputs always produce the same outputs, byte for byte. A saved analysis stores the exact inputs alongside the results, so re-opening it later — or handing it to a colleague — yields the identical worked calculation. There is no hidden state and no randomness.",
+      },
+      {
+        kind: "callout",
+        tone: "note",
+        text: "Because results are stored with their inputs, reports and shared links replay the saved calculation. They don't silently recompute against a changed engine, so a report you exported reads the same next month as it did the day you made it.",
+      },
+      { kind: "heading", text: "Cited to a standard" },
+      {
+        kind: "prose",
+        text: "Each method is tied to the code or reference it implements, and that citation travels with the result into reports. Where a value depends on an assumption — a factor of safety, a material property, a partial factor — the assumption is shown as an input you set, not buried as a constant.",
+      },
+      { kind: "heading", text: "Honest failure" },
+      {
+        kind: "callout",
+        tone: "warn",
+        title: "When a computation can't run",
+        text: "If the compute engine is unreachable or the inputs are out of range, OmniCiv says so and offers to retry — it **never** substitutes a bundled example or a guessed number. A blank or errored result is a truthful result. You can read more in [The compute engine](/docs/compute-engine).",
+      },
+      { kind: "heading", text: "What verification is not" },
+      {
+        kind: "prose",
+        text: "OmniCiv checks arithmetic and method application. It is **not** a substitute for professional engineering judgment, code interpretation for your jurisdiction, peer review, or a stamped design. Treat every result as a well-documented second opinion that you remain responsible for.",
+      },
+    ],
+  }),
+
+  defineDoc({
+    slug: "compute-engine",
+    title: "The compute engine & modules",
+    summary:
+      "How the deterministic Python engine works, what's live today across the seven departments, and how cold starts are handled on the free tier.",
+    section: "Using OmniCiv",
+    icon: "cpu",
+    blocks: [
+      {
+        kind: "stat",
+        items: [
+          { value: String(CATALOG_STATS.live), label: "modules live now" },
+          { value: String(CATALOG_STATS.domains), label: "departments" },
+          { value: String(CATALOG_STATS.total), label: "methods catalogued" },
+        ],
+      },
+      {
+        kind: "prose",
+        text: `The engine is a separate **Python service** that runs the actual engineering computations. It exposes one verified module per method — each module is unit-safe, deterministic, and covered by golden tests that pin its outputs to hand-checked reference values. The catalog currently spans ${CATALOG_STATS.domains} departments: ${DEPARTMENTS}.`,
+      },
+      { kind: "heading", text: "What a module is" },
+      {
+        kind: "list",
+        items: [
+          "**One method, fully worked** — e.g. a consolidated-drained triaxial reduction, a reinforced-concrete beam flexure check, or a Bowditch traverse adjustment.",
+          "**Unit-aware** — inputs carry units and are validated; the module refuses nonsensical ranges rather than returning a wrong number.",
+          "**Golden-tested** — every module ships with reference cases whose expected outputs are checked on every change, so a module can't quietly drift.",
+        ],
+      },
+      {
+        kind: "prose",
+        text: "The methods marked **live** run in the verified engine today. The rest of the catalog is the honest roadmap — visible so you can see where OmniCiv is going, but clearly not yet runnable. Browse everything from the [Methods catalog](/methods).",
+      },
+      { kind: "heading", text: "Live status & cold starts" },
+      {
+        kind: "prose",
+        text: "OmniCiv runs on a free hosting tier, so the compute service **sleeps after a period of inactivity** to save resources. The first analysis after an idle spell has to wake it, which can take a few extra seconds.",
+      },
+      {
+        kind: "callout",
+        tone: "tip",
+        text: "You never have to manage this. When the engine is asleep, the app detects it, wakes it from the same screen, shows live status, and continues your run automatically once it's ready. Learn/Test pages and report exports read **stored** results, so they stay instant and don't wake the engine at all.",
+      },
+      { kind: "heading", text: "Running one" },
+      {
+        kind: "prose",
+        text: "Start from [New analysis](/analyses/new), pick a method, enter your inputs, and run. The result appears with its full worked calculation and citation, ready to save into a project. See [Projects, analyses & reports](/docs/projects-analyses-reports) for the whole flow.",
+      },
+    ],
+  }),
+
+  defineDoc({
+    slug: "projects-analyses-reports",
+    title: "Projects, analyses & reports",
+    summary:
+      "The core workflow: create a project, run analyses, then compile, export, and share reports built from your saved, verified results.",
+    section: "Using OmniCiv",
+    icon: "reports",
+    blocks: [
+      {
+        kind: "prose",
+        text: "Everything you compute lives inside a **project**, so related analyses stay together and a report can draw from all of them. Here's the end-to-end flow.",
+      },
+      {
+        kind: "steps",
+        items: [
+          { title: "Create a project", text: "Give it a name and, optionally, organize work into stages. New accounts start with an example project so nothing is empty on day one." },
+          { title: "Run an analysis", text: "Pick a method, enter inputs, and run it through the verified engine. The worked result — formula, substitutions, citation — is saved to the project." },
+          { title: "Review the verified result", text: "Every saved analysis keeps its inputs and its full worked calculation, so you (or a reviewer) can re-check it any time." },
+          { title: "Compile a report", text: "Build a report from any or all analyses in the project. Add branding and a template; the report pulls the stored results." },
+          { title: "Export or share", text: "Export to PDF or Word, or create a read-only share link for someone without an account." },
+        ],
+      },
+      {
+        kind: "callout",
+        tone: "tip",
+        text: "Reports and share links use the **stored** results — they replay the saved calculation rather than recomputing. That makes export instant, keeps a report stable over time, and means it works even while the compute engine is asleep.",
+      },
+      { kind: "heading", text: "Insights across a project" },
+      {
+        kind: "prose",
+        text: "A project isn't just a list. OmniCiv surfaces an insights matrix and overlays across its analyses, and flags what needs attention — so a project reads as a coherent body of work, not scattered one-off calculations.",
+      },
+      { kind: "heading", text: "You're in control of your data" },
+      {
+        kind: "prose",
+        text: "You can delete individual analyses, stages, or whole projects. Deletions are explicit and confirmed — OmniCiv never removes your work on its own. See [Accounts, privacy & your data](/docs/accounts-and-data).",
+      },
+    ],
+  }),
+
+  defineDoc({
+    slug: "learn-and-knowledge",
+    title: "Learn mode & the Knowledge base",
+    summary:
+      "Courses, lessons and end-of-course tests, plus the Knowledge base: the OmniCiv Guides and a reference archive of standards and codes.",
+    section: "Using OmniCiv",
+    icon: "learn",
+    blocks: [
+      {
+        kind: "prose",
+        text: "Alongside the calculator, OmniCiv is a place to **learn the methods** — so the numbers mean something to you, not just the machine.",
+      },
+      { kind: "heading", text: "Learn mode" },
+      {
+        kind: "list",
+        items: [
+          "**Courses** group lessons around a topic — bearing capacity, open-channel flow, slope stability, and more.",
+          "**Lessons** teach a method step by step, with the same worked, cited style as the engine, including rendered math.",
+          "**Tests** at the end of a course check your understanding, with questions drawn in a randomized order so a retake isn't a memorization exercise.",
+          "**Progress** is tracked per account, so you can pick up where you left off.",
+        ],
+      },
+      {
+        kind: "prose",
+        text: "Start from [Learn](/learn) and open any course.",
+      },
+      { kind: "heading", text: "The Knowledge base" },
+      {
+        kind: "prose",
+        text: "The [Knowledge](/knowledge) area has two parts. The **OmniCiv Guides** are on-site chapters we author — a growing textbook that explains the theory behind the methods in depth. The **reference archive** catalogs the standards, codes, and books each method cites, so you can trace a result back to its source.",
+      },
+      {
+        kind: "callout",
+        tone: "note",
+        text: "OmniCiv doesn't reproduce copyrighted clause text. The Guides are our own writing, and the archive points you to the authoritative document to consult — it links and cites rather than copying.",
+      },
+    ],
+  }),
+
+  defineDoc({
+    slug: "accounts-and-data",
+    title: "Accounts, privacy & your data",
+    summary:
+      "How accounts work, what OmniCiv stores, how your data is isolated to your workspace, and where to find the terms and privacy policy.",
+    section: "Trust & data",
+    icon: "lock",
+    blocks: [
+      {
+        kind: "prose",
+        text: "OmniCiv accounts are **email and password** — no confirmation-email hoops to jump through before you can start. A lightweight human check keeps automated signups out. When you sign up, your workspace is seeded with an example project so the app is useful immediately.",
+      },
+      { kind: "heading", text: "What OmniCiv stores" },
+      {
+        kind: "list",
+        items: [
+          "Your **profile** — name, email, and role.",
+          "Your **workspace** and its members.",
+          "Your **projects and analyses** — including the inputs and worked results you compute.",
+          "Your **learning progress** — courses started and tests taken.",
+        ],
+      },
+      { kind: "heading", text: "Your data is isolated" },
+      {
+        kind: "prose",
+        text: "Data is scoped to your workspace and enforced at the database with row-level security, so one account cannot read another's projects. A **share link** is the only way a result leaves your workspace, and only for the specific report you choose to share — those links are unguessable and aren't indexed by search engines.",
+      },
+      { kind: "heading", text: "Terms & privacy" },
+      {
+        kind: "callout",
+        tone: "warn",
+        text: "OmniCiv's [Terms of Service](/terms) and [Privacy Policy](/privacy) are currently published as **templates pending finalization** — read them as drafts, not as a binding agreement, until they're finalized. If anything about your data matters to a decision you're making, check with us first.",
+      },
+      {
+        kind: "faq",
+        items: [
+          {
+            q: "Can I delete my data?",
+            a: "Yes. You can delete individual analyses, stages, and entire projects from within the app. Deletions are explicit and confirmed.",
+          },
+          {
+            q: "Does OmniCiv use my calculations to train models?",
+            a: "No. Your analyses are your data, isolated to your workspace. See the [Privacy Policy](/privacy) for the authoritative statement once finalized.",
+          },
+          {
+            q: "Is my work visible to other users?",
+            a: "Only if you create a share link for a specific report. Otherwise your projects are private to your workspace.",
+          },
+        ],
+      },
+    ],
+  }),
+];
+
+// ── Selectors ────────────────────────────────────────────────────────────────
+
+export function getDoc(slug: string): Doc | undefined {
+  return DOCS.find((d) => d.slug === slug);
+}
+
+export function docSlugs(): string[] {
+  return DOCS.map((d) => d.slug);
+}
+
+/** Ordered, unique section names — for grouping the index. */
+export function docSections(): string[] {
+  const seen: string[] = [];
+  for (const d of DOCS) if (!seen.includes(d.section)) seen.push(d.section);
+  return seen;
+}
+
+/** Previous/next in DOCS order — for footer navigation on a doc page. */
+export function docNeighbors(slug: string): { prev?: Doc; next?: Doc } {
+  const i = DOCS.findIndex((d) => d.slug === slug);
+  if (i === -1) return {};
+  return { prev: i > 0 ? DOCS[i - 1] : undefined, next: i < DOCS.length - 1 ? DOCS[i + 1] : undefined };
+}

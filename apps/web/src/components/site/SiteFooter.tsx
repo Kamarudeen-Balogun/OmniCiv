@@ -1,0 +1,85 @@
+import Link from "next/link";
+import type { Route } from "next";
+import { Logo } from "@/components/ui/Icon";
+
+/**
+ * SiteFooter — the shared footer for public chrome (landing, /docs, /terms,
+ * /privacy). One place to keep the site nav, legal links, and the OmniCiv
+ * promise line, so every public page ends the same way. App-surface links
+ * (Dashboard, Methods, …) are fine here: a logged-out click just lands on
+ * /login via middleware.
+ */
+type FooterLink = { label: string; href: Route };
+
+const COLUMNS: { title: string; links: FooterLink[] }[] = [
+  {
+    title: "Product",
+    links: [
+      { label: "Open the app", href: "/dashboard" },
+      { label: "New analysis", href: "/analyses/new" },
+      { label: "Methods catalog", href: "/methods" },
+      { label: "Learn mode", href: "/learn" },
+    ],
+  },
+  {
+    title: "Resources",
+    links: [
+      { label: "Documentation", href: "/docs" as Route },
+      { label: "What is OmniCiv?", href: "/docs/what-is-omniciv" as Route },
+      { label: "How verification works", href: "/docs/how-verification-works" as Route },
+      { label: "Knowledge base", href: "/knowledge" },
+    ],
+  },
+  {
+    title: "Legal",
+    links: [
+      { label: "Terms of Service", href: "/terms" as Route },
+      { label: "Privacy Policy", href: "/privacy" as Route },
+      { label: "Accounts & data", href: "/docs/accounts-and-data" as Route },
+    ],
+  },
+];
+
+export function SiteFooter() {
+  const year = new Date().getFullYear();
+  return (
+    <footer className="border-t border-border bg-surface-2/30">
+      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Brand */}
+          <div className="lg:col-span-1">
+            <Link href="/" className="flex items-center gap-2">
+              <Logo size={24} />
+              <span className="font-semibold tracking-tight text-text">OmniCiv</span>
+            </Link>
+            <p className="mt-3 max-w-xs text-sm text-muted">
+              Engineering you can verify — deterministic code does the math, cited to a standard and
+              checkable to the last digit.
+            </p>
+          </div>
+
+          {/* Nav columns */}
+          {COLUMNS.map((col) => (
+            <nav key={col.title} aria-label={col.title}>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">{col.title}</h2>
+              <ul className="mt-3 space-y-2">
+                {col.links.map((l) => (
+                  <li key={l.href}>
+                    <Link href={l.href} className="text-sm text-muted transition-colors hover:text-text">
+                      {l.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ))}
+        </div>
+
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
+          <p className="text-xs text-faint">© {year} OmniCiv · verifiable engineering</p>
+          <p className="text-xs text-faint">Python computes · cited to standards · you verify.</p>
+        </div>
+      </div>
+    </footer>
+  );
+}

@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Logo, Icon, type IconName } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
-import { ThemeToggle } from "@/components/layout/ThemeToggle";
+import { SiteHeader } from "@/components/site/SiteHeader";
+import { SiteFooter } from "@/components/site/SiteFooter";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
@@ -50,21 +51,7 @@ export default function HomePage() {
   return (
     <div className="min-h-dvh bg-bg text-text">
       {/* Top bar */}
-      <header className="sticky top-0 z-40 border-b border-border bg-surface/80 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-2">
-            <Logo size={26} />
-            <span className="font-semibold tracking-tight">OmniCiv</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Link href="/dashboard" className="btn btn-primary h-9">
-              Open the app
-              <Icon name="arrow-right" size={16} />
-            </Link>
-          </div>
-        </div>
-      </header>
+      <SiteHeader />
 
       {/* Hero */}
       <section className="blueprint relative border-b border-border">
@@ -208,18 +195,7 @@ export default function HomePage() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-border">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-8 text-sm text-muted sm:px-6">
-          <div className="flex items-center gap-2">
-            <Logo size={22} />
-            <span className="font-medium text-text">OmniCiv</span>
-            <span className="text-faint">· verifiable engineering</span>
-          </div>
-          <p className="text-xs text-faint">
-            Python computes · cited to standards · you verify.
-          </p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
