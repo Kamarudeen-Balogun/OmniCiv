@@ -9,6 +9,13 @@ import { COURSES, type LessonBlock } from "@/lib/data/learn";
 import { REFERENCES } from "@/lib/data/references";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
+import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
+import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
+import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
+import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
+import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { runCompute, type ComputeBody } from "@/lib/compute/run";
 import { persistAnalysis } from "@/lib/db/analyses";
 
@@ -43,14 +50,28 @@ const REPORT_STATUS_DB = { Final: "approved", Draft: "draft" } as const;
 const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
 
 // ── Live-example reference tags (identity → stable string the DB stores) ──────
-function exampleRef(example: unknown): "triaxial" | "beam" | null {
+function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "hydraulic-jump" | "do-sag" | null {
   if (example === TRIAXIAL_EXAMPLE) return "triaxial";
   if (example === BEAM_EXAMPLE) return "beam";
+  if (example === ATTERBERG_EXAMPLE) return "atterberg";
+  if (example === COMPACTION_EXAMPLE) return "compaction";
+  if (example === PARTICLE_SIZE_EXAMPLE) return "particle-size";
+  if (example === DIRECT_SHEAR_EXAMPLE) return "direct-shear";
+  if (example === MANNING_EXAMPLE) return "manning";
+  if (example === HYDRAULIC_JUMP_EXAMPLE) return "hydraulic-jump";
+  if (example === DO_SAG_EXAMPLE) return "do-sag";
   return null;
 }
-function plotRef(plot: unknown): "triaxial" | "beam" | null {
+function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "hydraulic-jump" | "do-sag" | null {
   if (plot === TRIAXIAL_EXAMPLE.plot) return "triaxial";
   if (plot === BEAM_EXAMPLE.plot) return "beam";
+  if (plot === ATTERBERG_EXAMPLE.plot) return "atterberg";
+  if (plot === COMPACTION_EXAMPLE.plot) return "compaction";
+  if (plot === PARTICLE_SIZE_EXAMPLE.plot) return "particle-size";
+  if (plot === DIRECT_SHEAR_EXAMPLE.plot) return "direct-shear";
+  if (plot === MANNING_EXAMPLE.plot) return "manning";
+  if (plot === HYDRAULIC_JUMP_EXAMPLE.plot) return "hydraulic-jump";
+  if (plot === DO_SAG_EXAMPLE.plot) return "do-sag";
   return null;
 }
 

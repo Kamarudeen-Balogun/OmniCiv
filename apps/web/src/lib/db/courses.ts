@@ -15,6 +15,13 @@ import type {
 import { quizAskCount, quizAskPoints } from "@/lib/data/learn";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
+import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
+import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
+import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
+import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
+import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 
 /**
  * Live reads for Learn mode — the course catalog, full lesson content, and the
@@ -41,6 +48,13 @@ const LEVEL: Record<string, Level> = {
 function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "triaxial") return TRIAXIAL_EXAMPLE;
   if (ref === "beam") return BEAM_EXAMPLE;
+  if (ref === "atterberg") return ATTERBERG_EXAMPLE;
+  if (ref === "compaction") return COMPACTION_EXAMPLE;
+  if (ref === "particle-size") return PARTICLE_SIZE_EXAMPLE;
+  if (ref === "direct-shear") return DIRECT_SHEAR_EXAMPLE;
+  if (ref === "manning") return MANNING_EXAMPLE;
+  if (ref === "hydraulic-jump") return HYDRAULIC_JUMP_EXAMPLE;
+  if (ref === "do-sag") return DO_SAG_EXAMPLE;
   return undefined;
 }
 function plotByRef(ref: unknown): PlotSpec | undefined {

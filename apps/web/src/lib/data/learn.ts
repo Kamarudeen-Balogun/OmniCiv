@@ -17,6 +17,12 @@ import type { Parameter, PlotSpec, WorkedExample } from "@/lib/compute/types";
 import type { IconName } from "@/components/ui/Icon";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
+import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
+import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
+import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
+import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
+import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 
 export type Level = "Beginner" | "Intermediate" | "Advanced";
 
@@ -143,6 +149,11 @@ const MOHR_COULOMB: Course = {
           title: "Why effective stress?",
           text: "Raise the water table and total stress barely changes, but pore pressure rises, so σ′ falls and the soil weakens. Most stability failures are really effective-stress failures.",
         },
+        {
+          kind: "worked",
+          example: TRIAXIAL_EXAMPLE,
+          note: "The live triaxial result makes the effective-stress relationship concrete: follow the engine's inputs, transformations, and verified strength output.",
+        },
       ],
     },
     {
@@ -185,6 +196,11 @@ const MOHR_COULOMB: Course = {
           caption:
             "Each circle is one test. The larger the deviator stress (σ₁ − σ₃), the larger the radius. The envelope is tangent to both — that tangency is what the next lesson fits.",
           plot: TRIAXIAL_EXAMPLE.plot as PlotSpec,
+        },
+        {
+          kind: "worked",
+          example: TRIAXIAL_EXAMPLE,
+          note: "The same live result supplies both the circles and the numeric stress values. Use the panel to check the centre and radius calculations.",
         },
       ],
     },
@@ -466,6 +482,11 @@ const BEAM_STATICS: Course = {
           title: "Sign convention",
           text: "Take upward forces and sagging moments as positive, and be consistent. A sagging moment puts the bottom fibre in tension — the usual convention for the BMD.",
         },
+        {
+          kind: "worked",
+          example: BEAM_EXAMPLE,
+          note: "The live beam result ties the support model to a complete equilibrium solution. Inspect the verified reactions before moving on.",
+        },
       ],
     },
     {
@@ -502,6 +523,11 @@ const BEAM_STATICS: Course = {
         {
           kind: "prose",
           text: "For a symmetric load case — a central point load plus a full-span UDL — symmetry alone tells you R_A = R_B = ½·(total load). That is a free sanity check before you trust the algebra.",
+        },
+        {
+          kind: "worked",
+          example: BEAM_EXAMPLE,
+          note: "Use the live result to reproduce the resultant-load and support-reaction checks described above.",
         },
       ],
     },
@@ -697,15 +723,63 @@ const SOON: Course[] = [
   {
     id: "bearing-capacity",
     title: "Shallow foundations & bearing capacity",
-    level: "Advanced",
+    level: "Intermediate",
     domain: "Geotechnical",
     icon: "cube",
     summary: "Terzaghi and Meyerhof bearing-capacity theory, factors, and settlement checks for shallow footings.",
-    outcomes: [],
-    lessons: [],
-    quiz: [],
+    outcomes: [
+      "Classify soil consistency and gradation from laboratory results",
+      "Explain how compaction and water content affect foundation performance",
+      "Choose bearing-capacity inputs and recognize settlement risk",
+    ],
+    lessons: [
+      {
+        id: "soil-characterization",
+        title: "Soil characterization for foundations",
+        minutes: 8,
+        summary: "Use consistency limits and grain-size results to build the soil description that a footing design depends on.",
+        objectives: ["Interpret liquid and plastic limits", "Distinguish fine- and coarse-grained behaviour"],
+        blocks: [
+          { kind: "prose", text: "Foundation capacity begins with a defensible soil description. **Plasticity** indicates how a fine-grained soil responds to water, while gradation describes the size distribution that controls packing and drainage." },
+          { kind: "math", latex: "PI = LL - PL", caption: "Plasticity index: the range of water contents over which soil behaves plastically." },
+          { kind: "worked", example: ATTERBERG_EXAMPLE, note: "The live Atterberg result demonstrates how consistency limits become a classification-ready soil description." },
+        ],
+      },
+      {
+        id: "compaction-and-capacity",
+        title: "Compaction and bearing resistance",
+        minutes: 9,
+        summary: "Connect dry density and moisture content to the quality of a compacted foundation layer.",
+        objectives: ["Read the optimum moisture content", "Explain why density affects capacity and settlement"],
+        blocks: [
+          { kind: "prose", text: "Compaction increases contact between particles and reduces voids. The Proctor curve gives the **maximum dry density** and the moisture content at which field effort is most effective." },
+          { kind: "callout", tone: "warn", title: "Do not chase density alone", text: "A density target without its moisture range can produce a brittle, poorly bonded layer or an under-compacted one. Report both values." },
+          { kind: "worked", example: COMPACTION_EXAMPLE, note: "Follow the live Proctor calculation to see optimum moisture content and maximum dry density reported together." },
+        ],
+      },
+      {
+        id: "settlement-screening",
+        title: "Settlement screening",
+        minutes: 8,
+        summary: "Screen a foundation investigation for compressibility clues before detailed bearing-capacity calculations.",
+        objectives: ["Use particle distribution as an early screening tool", "Separate strength checks from serviceability checks"],
+        blocks: [
+          { kind: "prose", text: "A footing can satisfy ultimate capacity and still perform poorly in service. Particle-size distribution helps identify drainage and packing behaviour, but settlement requires its own deformation assessment." },
+          { kind: "callout", tone: "define", title: "Two limit states", text: "Ultimate capacity asks whether the ground will fail. Settlement asks whether the movement will be acceptable. A sound design checks both." },
+          { kind: "worked", example: PARTICLE_SIZE_EXAMPLE, note: "The live sieve analysis provides the verified gradation metrics used in the screening discussion." },
+        ],
+      },
+    ],
+    quiz: [
+      { id: "bc-pi", topic: "soil-characterization", core: true, prompt: "What is the plasticity index?", choices: ["LL + PL", "LL − PL", "PL − LL", "LL / PL"], mathChoices: true, answer: 1, points: 20, explanation: "PI is the difference between the liquid limit and plastic limit: PI = LL − PL." },
+      { id: "bc-fines", topic: "soil-characterization", prompt: "Which result most directly describes the distribution of particle sizes?", choices: ["Gradation curve", "Pore pressure", "Bearing factor", "Water table elevation"], answer: 0, points: 20, explanation: "A particle-size distribution or gradation curve shows how mass is distributed across size fractions." },
+      { id: "bc-proctor", topic: "compaction-and-capacity", core: true, prompt: "The peak of a Proctor curve identifies the:", choices: ["Liquid limit", "Maximum dry density", "Undrained shear strength", "Critical depth"], answer: 1, points: 20, explanation: "The peak gives maximum dry density, paired with its optimum moisture content." },
+      { id: "bc-moisture", topic: "compaction-and-capacity", prompt: "Why is optimum moisture content reported with maximum dry density?", choices: ["Density is independent of water", "It identifies the most effective moisture condition for compaction", "It measures footing width", "It replaces settlement analysis"], answer: 1, points: 20, explanation: "The moisture condition strongly affects the density achieved by a given compactive effort." },
+      { id: "bc-limits", topic: "settlement-screening", core: true, prompt: "A complete foundation design should check:", choices: ["Ultimate capacity only", "Settlement only", "Both ultimate capacity and acceptable settlement", "Only the soil colour"], answer: 2, points: 20, explanation: "Strength and serviceability are separate limit states and both must be satisfied." },
+      { id: "bc-gradation", topic: "settlement-screening", prompt: "A gradation result is most useful as an early clue about:", choices: ["Particle packing and drainage", "The exact footing settlement", "The concrete strength", "The support reaction"], answer: 0, points: 20, explanation: "Gradation informs packing and drainage behaviour but does not by itself calculate settlement." },
+    ],
     passPct: 70,
-    status: "soon",
+    status: "available",
   },
   {
     id: "open-channel",
@@ -714,11 +788,55 @@ const SOON: Course[] = [
     domain: "Hydraulics",
     icon: "activity",
     summary: "Specific energy, critical depth and the Manning equation for uniform flow in channels.",
-    outcomes: [],
-    lessons: [],
-    quiz: [],
+    outcomes: ["Apply the Manning equation to uniform flow", "Recognize critical-flow conditions", "Explain the hydraulic jump and energy loss"],
+    lessons: [
+      {
+        id: "uniform-flow",
+        title: "Uniform flow and Manning's equation",
+        minutes: 9,
+        summary: "Relate discharge, roughness, area and hydraulic radius in a prismatic channel.",
+        objectives: ["Define hydraulic radius", "Use Manning's equation with consistent units"],
+        blocks: [
+          { kind: "prose", text: "In uniform flow, depth and velocity remain constant along a prismatic channel. The bed slope supplies the energy lost to resistance, and Manning's equation captures that balance through roughness and hydraulic radius." },
+          { kind: "math", latex: "Q = \\dfrac{1}{n}\\,A\\,R^{2/3}\\,S^{1/2}", caption: "Manning's equation for discharge Q." },
+          { kind: "worked", example: MANNING_EXAMPLE, note: "The live Manning result computes the discharge and hydraulic quantities for the worked channel geometry." },
+        ],
+      },
+      {
+        id: "critical-flow",
+        title: "Specific energy and critical depth",
+        minutes: 9,
+        summary: "Use specific energy to identify the minimum-energy depth and the transition between flow regimes.",
+        objectives: ["Define specific energy", "Recognize the critical condition"],
+        blocks: [
+          { kind: "prose", text: "Specific energy is measured relative to the channel bed. For a fixed discharge, the critical depth is the depth at which specific energy is minimum and the Froude number is one." },
+          { kind: "math", latex: "E = y + \\dfrac{V^2}{2g}", caption: "Specific energy in a rectangular channel." },
+          { kind: "worked", example: HYDRAULIC_JUMP_EXAMPLE, note: "The live hydraulic result provides a numerical reference for depth, velocity and energy changes." },
+        ],
+      },
+      {
+        id: "hydraulic-jump",
+        title: "The hydraulic jump",
+        minutes: 8,
+        summary: "Understand the abrupt change from supercritical to subcritical flow and its role in energy dissipation.",
+        objectives: ["Identify supercritical and subcritical flow", "Explain why a jump dissipates energy"],
+        blocks: [
+          { kind: "callout", tone: "define", title: "Hydraulic jump", text: "A hydraulic jump is a rapid transition from shallow, fast supercritical flow to deeper, slower subcritical flow, accompanied by substantial energy loss." },
+          { kind: "prose", text: "The jump is governed by momentum rather than conservation of specific energy. Its controlled energy dissipation is useful downstream of spillways and outlets." },
+          { kind: "worked", example: HYDRAULIC_JUMP_EXAMPLE, note: "The live hydraulic-jump result gives the paired sequent depths and the energy dissipated across the jump — the exact transition described above, every value cross-checkable from its worked steps." },
+        ],
+      },
+    ],
+    quiz: [
+      { id: "oc-manning", topic: "uniform-flow", core: true, prompt: "In Manning's equation, which property represents channel roughness?", choices: ["n", "A", "R", "S"], mathChoices: true, answer: 0, points: 20, explanation: "The Manning roughness coefficient n represents boundary resistance." },
+      { id: "oc-radius", topic: "uniform-flow", prompt: "Hydraulic radius is defined as:", choices: ["A / wetted perimeter", "Wetted perimeter / A", "Q / S", "y / V"], answer: 0, points: 20, explanation: "R = A/P, where P is the wetted perimeter." },
+      { id: "oc-critical", topic: "critical-flow", core: true, prompt: "At critical flow, the Froude number is:", choices: ["0", "Less than 0", "1", "Infinite"], answer: 2, points: 20, explanation: "Critical flow occurs at Fr = 1." },
+      { id: "oc-energy", topic: "critical-flow", prompt: "For fixed discharge, critical depth corresponds to:", choices: ["Maximum specific energy", "Minimum specific energy", "Zero velocity", "Zero depth"], answer: 1, points: 20, explanation: "Critical depth is the minimum of the specific-energy curve for a fixed discharge." },
+      { id: "oc-jump", topic: "hydraulic-jump", core: true, prompt: "A hydraulic jump changes flow from:", choices: ["Subcritical to supercritical", "Supercritical to subcritical", "Uniform to stagnant", "Laminar to solid"], answer: 1, points: 20, explanation: "The jump is a rapid supercritical-to-subcritical transition." },
+      { id: "oc-loss", topic: "hydraulic-jump", prompt: "What happens to specific energy across a hydraulic jump?", choices: ["It increases", "It is unchanged", "It decreases through dissipation", "It becomes negative"], answer: 2, points: 20, explanation: "The jump dissipates mechanical energy as turbulence and heat." },
+    ],
     passPct: 70,
-    status: "soon",
+    status: "available",
   },
   {
     id: "slope-stability",
@@ -727,11 +845,55 @@ const SOON: Course[] = [
     domain: "Geotechnical",
     icon: "layers",
     summary: "Method-of-slices limit equilibrium and the factor of safety against rotational failure.",
-    outcomes: [],
-    lessons: [],
-    quiz: [],
+    outcomes: ["Define driving and resisting forces", "Interpret factor of safety", "Explain how effective stress controls slope stability"],
+    lessons: [
+      {
+        id: "failure-mechanisms",
+        title: "Slope failure mechanisms",
+        minutes: 8,
+        summary: "Identify the forces and soil conditions that create a potential slip surface.",
+        objectives: ["Distinguish driving from resisting action", "Recognize rotational failure geometry"],
+        blocks: [
+          { kind: "prose", text: "A slope becomes unstable when the shear demand along a potential slip surface exceeds the available strength. Geometry, loading, groundwater and material strength all contribute to that balance." },
+          { kind: "math", latex: "FS = \\dfrac{\\text{available shear strength}}{\\text{mobilized shear stress}}", caption: "Factor of safety compares resistance with demand." },
+          { kind: "worked", example: DIRECT_SHEAR_EXAMPLE, note: "The live direct-shear result shows how measured soil strength becomes an input to stability reasoning." },
+        ],
+      },
+      {
+        id: "effective-stress-slope",
+        title: "Groundwater and effective stress",
+        minutes: 9,
+        summary: "See why rising pore pressure reduces the strength available along a slip surface.",
+        objectives: ["Apply effective stress to a slope", "Explain rainfall and drawdown effects"],
+        blocks: [
+          { kind: "math", latex: "\\tau_f = c' + (\\sigma - u)\\tan\\varphi'", caption: "Pore pressure u reduces the effective normal stress and available strength." },
+          { kind: "callout", tone: "warn", title: "Water is a stability load", text: "A rise in pore pressure can reduce resistance without changing the soil's total overburden. Rapid drawdown can also leave high pore pressure while external water support disappears." },
+          { kind: "worked", example: TRIAXIAL_EXAMPLE, note: "The live triaxial result provides the verified effective-stress and friction parameters used in this slope-stability discussion." },
+        ],
+      },
+      {
+        id: "slices-and-fs",
+        title: "Slices and the factor of safety",
+        minutes: 11,
+        summary: "Break a potential sliding mass into slices and assemble a limit-equilibrium check.",
+        objectives: ["Explain what a slice contributes", "Interpret a calculated factor of safety"],
+        blocks: [
+          { kind: "prose", text: "Method-of-slices approaches divide the potential sliding mass into vertical slices. Each slice contributes weight, pore pressure, normal force and shear resistance; the method combines them around the assumed slip surface." },
+          { kind: "callout", tone: "note", title: "Model discipline", text: "A factor of safety is conditional on the geometry, material parameters, groundwater model and equilibrium assumptions. Report those assumptions with the result." },
+          { kind: "worked", example: COMPACTION_EXAMPLE, note: "The live compaction result reinforces the importance of documenting material state and field assumptions alongside a stability calculation." },
+        ],
+      },
+    ],
+    quiz: [
+      { id: "ss-definition", topic: "failure-mechanisms", core: true, prompt: "Factor of safety is the ratio of:", choices: ["Demand to resistance", "Resistance to demand", "Slope angle to height", "Water to soil"], answer: 1, points: 20, explanation: "FS compares available resistance with mobilized demand." },
+      { id: "ss-driving", topic: "failure-mechanisms", prompt: "Which is commonly a driving action for a slope?", choices: ["The weight of the sliding mass", "Cohesion", "Frictional resistance", "A drainage blanket"], answer: 0, points: 20, explanation: "The mass weight contributes to the downslope driving action; cohesion and friction resist it." },
+      { id: "ss-pore", topic: "effective-stress-slope", core: true, prompt: "If total stress stays fixed and pore pressure rises, effective stress:", choices: ["Rises", "Falls", "Becomes total stress", "Is unchanged"], answer: 1, points: 20, explanation: "Effective stress is σ′ = σ − u, so increasing u reduces σ′." },
+      { id: "ss-rain", topic: "effective-stress-slope", prompt: "Why can prolonged rainfall reduce slope stability?", choices: ["It always increases cohesion", "It can raise pore pressure and reduce effective stress", "It removes all driving forces", "It makes the slope frictionless by definition"], answer: 1, points: 20, explanation: "Infiltration can raise pore pressure, reducing the effective normal stress and shear strength." },
+      { id: "ss-slices", topic: "slices-and-fs", core: true, prompt: "Why is a potential sliding mass divided into slices?", choices: ["To remove gravity", "To account for forces and resistance along segments of the slip surface", "To guarantee FS = 1", "To avoid defining groundwater"], answer: 1, points: 20, explanation: "Slices allow the method to assemble weight, pore pressure, normal force and resistance along the assumed surface." },
+      { id: "ss-assumptions", topic: "slices-and-fs", prompt: "A reported slope factor of safety should be accompanied by:", choices: ["Only a rounded number", "The geometry, parameters and groundwater assumptions", "The weather forecast only", "No model information"], answer: 1, points: 20, explanation: "The result is conditional on the model and its assumptions, which must be documented." },
+    ],
     passPct: 70,
-    status: "soon",
+    status: "available",
   },
 ];
 
