@@ -3,7 +3,9 @@ import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProfileCard } from "@/components/settings/ProfileCard";
 import { BrandingCard } from "@/components/settings/BrandingCard";
+import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
 import { getCurrentUserView } from "@/lib/auth-server";
+import { getSessionProfile } from "@/lib/supabase/server";
 import { fetchWorkspaceInfo } from "@/lib/db/workspace";
 import { fetchWorkspaceBranding } from "@/lib/db/branding";
 import { fetchCatalog } from "@/lib/db/methods";
@@ -23,13 +25,15 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default async function SettingsPage() {
-  const [user, workspace, branding, catalog] = await Promise.all([
+  const [user, workspace, branding, catalog, { profile }] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
     fetchCatalog(),
+    getSessionProfile(),
   ]);
   const liveModules = catalog.methods.filter((m) => m.status === "live");
+  const isAdmin = profile?.role_global === "admin";
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -100,6 +104,9 @@ export default async function SettingsPage() {
             </ul>
           )}
         </section>
+
+        {/* Catalog maintenance — admin-only reseed (no raw URL) */}
+        {isAdmin ? <ReseedCatalog /> : null}
 
         {/* About */}
         <section className="card p-4">

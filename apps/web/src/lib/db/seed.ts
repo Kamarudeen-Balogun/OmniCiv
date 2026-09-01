@@ -98,7 +98,15 @@ function serializeBlock(b: LessonBlock): { kind: string; content: Record<string,
 
 export type SeedReport = Record<string, number>;
 
-export async function runSeed(): Promise<SeedReport> {
+/** Options for a seed run. `analyses: false` skips the section-7 demo-analyses
+ *  loop — the only part that talks to the compute engine — so a catalog reseed
+ *  (methods, materials, courses, standards, projects, datasets, reports) runs
+ *  instantly and succeeds even when the engine is asleep. Defaults to a full
+ *  seed so existing callers (the raw endpoint / CI) are unchanged. */
+export type SeedOptions = { analyses?: boolean };
+
+export async function runSeed(opts: SeedOptions = {}): Promise<SeedReport> {
+  const { analyses: withAnalyses = true } = opts;
   const db = getAdminClient();
 
   // 1) Method domains (FK target for method_catalog.domain) — upsert on key.
@@ -537,13 +545,18 @@ export async function runSeed(): Promise<SeedReport> {
       },
     },
   ];
+  // Section 7 is the ONLY part that calls the compute engine. A catalog-only
+  // reseed (analyses:false) skips it entirely, so it never waits on a sleeping
+  // engine and never fails when the engine is unreachable.
   let analysisCount = 0;
-  for (const a of seededAnalyses) {
-    if (!idBySlug.get(a.projectSlug)) continue; // project must have been seeded
-    const outcome = await runCompute(a.body);
-    const res = await persistAnalysis({ projectSlug: a.projectSlug, outcome });
-    if (!res.ok) throw new Error(`seed analysis(${a.projectSlug}): ${res.error}`);
-    analysisCount++;
+  if (withAnalyses) {
+    for (const a of seededAnalyses) {
+      if (!idBySlug.get(a.projectSlug)) continue; // project must have been seeded
+      const outcome = await runCompute(a.body);
+      const res = await persistAnalysis({ projectSlug: a.projectSlug, outcome });
+      if (!res.ok) throw new Error(`seed analysis(${a.projectSlug}): ${res.error}`);
+      analysisCount++;
+    }
   }
 
   return {
