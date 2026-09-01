@@ -8,6 +8,8 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { EngineWakePanel } from "@/components/engine/EngineWakePanel";
+import { EngineWakeInline } from "@/components/engine/EngineWakeInline";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
@@ -415,7 +417,7 @@ export type WizardProject = { id: string; name: string };
 type SaveState =
   | { kind: "idle" }
   | { kind: "saved"; projectSlug: string; projectName: string; analysisSlug: string }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string; canWake?: boolean };
 
 export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const params = useSearchParams();
@@ -636,6 +638,9 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   // Save-to-project state.
   const [projectSlug, setProjectSlug] = useState<string>(projects[0]?.id ?? "");
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
+  // Bumped on every save attempt so a cold-start wake strip re-arms (remounts →
+  // auto-wakes again) after each fresh engine-unavailable failure.
+  const [saveAttempt, setSaveAttempt] = useState(0);
   const [saving, startSaving] = useTransition();
   const toast = useToast();
 
@@ -1016,9 +1021,13 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     }
   }
 
-  function save() {
-    if (!projectSlug || !ranBody) return;
+  // `rearm` (default) bumps saveAttempt so a cold-start failure mounts a FRESH
+  // auto-waking strip. The strip's own auto-retry passes rearm:false so it never
+  // remounts itself mid-flight (which would double-fire the save).
+  function save(rearm = true) {
+    if (!projectSlug || !ranBody || saving) return;
     const body = ranBody;
+    if (rearm) setSaveAttempt((n) => n + 1);
     startSaving(async () => {
       const res = await saveAnalysisAction({ projectSlug, body });
       if (res.ok) {
@@ -1026,25 +1035,30 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: name, analysisSlug: res.slug });
         toast.success("Analysis saved", `${cfg.name} → ${name}`);
       } else {
-        setSaveState({ kind: "error", message: res.error });
-        toast.error("Couldn’t save analysis", res.error);
+        const canWake = res.reason === "engine-unavailable";
+        setSaveState({ kind: "error", message: res.error, canWake });
+        // On a cold start the inline wake strip handles recovery; don't also fire
+        // an alarming error toast for the expected "engine's asleep" case.
+        if (!canWake) toast.error("Couldn’t save analysis", res.error);
       }
     });
   }
 
   // Inline "＋ New project": create it and save into it in one server round-trip.
-  function saveToNew(newName: string) {
+  function saveToNew(newName: string, rearm = true) {
     const trimmed = newName.trim();
-    if (!trimmed || !ranBody) return;
+    if (!trimmed || !ranBody || saving) return;
     const body = ranBody;
+    if (rearm) setSaveAttempt((n) => n + 1);
     startSaving(async () => {
       const res = await saveAnalysisToNewProjectAction({ name: trimmed, body });
       if (res.ok) {
         setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: trimmed, analysisSlug: res.slug });
         toast.success("Analysis saved", `${cfg.name} → ${trimmed}`);
       } else {
-        setSaveState({ kind: "error", message: res.error });
-        toast.error("Couldn’t save analysis", res.error);
+        const canWake = res.reason === "engine-unavailable";
+        setSaveState({ kind: "error", message: res.error, canWake });
+        if (!canWake) toast.error("Couldn’t save analysis", res.error);
       }
     });
   }
@@ -3472,6 +3486,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                   onSaveToNew={saveToNew}
                   saving={saving}
                   saveState={saveState}
+                  saveAttempt={saveAttempt}
                 />
 
                 <div className="flex flex-wrap gap-2">
@@ -3492,6 +3507,26 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
               /* Honest failure — the engine did NOT compute the entered inputs.
                  We never present a bundled example as the user's result. */
               <div className="space-y-4 fade-in">
+                {unavailable?.reason === "unreachable" ? (
+                  /* Cold-start: the engine is asleep/unreachable. Auto-wake it,
+                     count down, and rerun automatically once it's live. */
+                  <EngineWakePanel
+                    message={
+                      unavailable.message ??
+                      "The compute engine couldn't be reached, so your inputs weren't calculated."
+                    }
+                    detail={unavailable.detail}
+                    rerunning={loading}
+                    onRerun={run}
+                    onEditInputs={() => {
+                      setRan(false);
+                      setSaveState({ kind: "idle" });
+                      setStep(3);
+                    }}
+                    onToggleExample={() => setShowExample((v) => !v)}
+                    showingExample={showExample}
+                  />
+                ) : (
                 <div className="rounded-lg border border-danger bg-danger-soft/50 p-4">
                   <div className="flex items-start gap-3">
                     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-danger-soft text-danger">
@@ -3546,6 +3581,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                     </button>
                   </div>
                 </div>
+                )}
 
                 {/* Opt-in, clearly-labelled worked example — NOT the user's result */}
                 {showExample ? (
@@ -3606,20 +3642,30 @@ function SaveToProject({
   onSaveToNew,
   saving,
   saveState,
+  saveAttempt,
 }: {
   projects: WizardProject[];
   projectSlug: string;
   onProjectChange: (slug: string) => void;
-  onSave: () => void;
-  onSaveToNew: (name: string) => void;
+  onSave: (rearm?: boolean) => void;
+  onSaveToNew: (name: string, rearm?: boolean) => void;
   saving: boolean;
   saveState: SaveState;
+  saveAttempt: number;
 }) {
   // With no projects yet, the only option is to name a new one.
   const [mode, setMode] = useState<"existing" | "new">(
     projects.length === 0 ? "new" : "existing",
   );
   const [newName, setNewName] = useState("");
+
+  // Retry the save exactly as the user last set it up — used by the cold-start
+  // wake strip to auto-save the moment the engine is back. rearm:false so the
+  // strip doesn't remount itself mid-retry (which would double-fire the save).
+  const retrySave = () => {
+    if (mode === "existing" && projectSlug) onSave(false);
+    else if (newName.trim()) onSaveToNew(newName, false);
+  };
 
   if (saveState.kind === "saved") {
     return (
@@ -3695,7 +3741,7 @@ function SaveToProject({
           </select>
           <button
             type="button"
-            onClick={onSave}
+            onClick={() => onSave()}
             disabled={saving || !projectSlug}
             className="btn btn-primary h-10 px-5 disabled:opacity-60"
           >
@@ -3728,9 +3774,22 @@ function SaveToProject({
       )}
 
       {saveState.kind === "error" ? (
-        <p className="mt-2 flex items-start gap-2 text-xs text-danger">
-          <Icon name="shield" size={14} className="mt-px shrink-0" /> {saveState.message}
-        </p>
+        saveState.canWake ? (
+          // Cold start on save: the run succeeded earlier but the engine slept
+          // before this save re-ran it. Auto-wake and retry the save on boot,
+          // mirroring the run-failure panel — no dead error line.
+          <EngineWakeInline
+            key={saveAttempt}
+            onReady={retrySave}
+            busy={saving}
+            busyLabel={mode === "new" ? "Creating…" : "Saving…"}
+            retryLabel={mode === "new" ? "Create & save now" : "Save now"}
+          />
+        ) : (
+          <p className="mt-2 flex items-start gap-2 text-xs text-danger">
+            <Icon name="shield" size={14} className="mt-px shrink-0" /> {saveState.message}
+          </p>
+        )
       ) : null}
     </div>
   );

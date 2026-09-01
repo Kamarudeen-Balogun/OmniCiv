@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { EngineStatusPill } from "@/components/engine/EngineStatusPill";
 import { useCommandPalette } from "@/lib/stores/command";
 import type { UserView } from "@/lib/auth";
 
@@ -92,13 +93,7 @@ export function SideNav({ user }: { user?: UserView | null }) {
       </nav>
 
       <div className="mt-auto flex flex-col gap-3 pt-6">
-        <div className="flex items-center gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-muted">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
-          </span>
-          Compute engine ready
-        </div>
+        <EngineStatusPill />
 
         {/* Identity card */}
         {user ? (

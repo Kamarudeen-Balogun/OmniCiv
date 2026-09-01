@@ -1,0 +1,71 @@
+"use client";
+
+import { useEngineStatus } from "./useEngineStatus";
+import { Icon } from "@/components/ui/Icon";
+
+// Live compute-engine status for the sidebar footer. Replaces the old hardcoded
+// "Compute engine ready" (which was always green regardless of the truth). It
+// probes /api/health on mount and every 60s, and — when the engine is asleep —
+// offers a one-tap Wake that boots Render's container with a live countdown.
+export function EngineStatusPill() {
+  const { state, version, directUrl, countdown, wake } = useEngineStatus({
+    autoCheck: true,
+    refreshMs: 60_000,
+  });
+
+  const dot =
+    state === "online"
+      ? "bg-accent"
+      : state === "waking"
+        ? "bg-info"
+        : state === "checking"
+          ? "bg-border-strong"
+          : "bg-warning";
+
+  const label =
+    state === "online"
+      ? version
+        ? `Engine online · v${version}`
+        : "Engine online"
+      : state === "waking"
+        ? `Starting engine… ${countdown}s`
+        : state === "checking"
+          ? "Checking engine…"
+          : "Engine asleep";
+
+  const animate = state === "online" || state === "waking" || state === "checking";
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-muted">
+      <div className="flex items-center gap-2">
+        <span className="relative flex h-2 w-2 shrink-0">
+          {animate ? (
+            <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-60 ${dot}`} />
+          ) : null}
+          <span className={`relative inline-flex h-2 w-2 rounded-full ${dot}`} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {state === "offline" ? (
+          <button
+            type="button"
+            onClick={wake}
+            className="shrink-0 rounded border border-border-strong px-1.5 py-0.5 text-[0.68rem] font-medium text-text transition-colors hover:bg-surface"
+          >
+            Wake
+          </button>
+        ) : null}
+      </div>
+
+      {state === "offline" && directUrl ? (
+        <a
+          href={`${directUrl}/health`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 text-[0.68rem] text-faint transition-colors hover:text-muted"
+        >
+          <Icon name="external" size={11} /> Open engine directly
+        </a>
+      ) : null}
+    </div>
+  );
+}

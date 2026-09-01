@@ -12,6 +12,7 @@ import { fetchAttention } from "@/lib/db/attention";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchCourseMetas } from "@/lib/db/courses";
 import { checkEngineHealth } from "@/lib/compute/health";
+import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { STATUS_VARIANT } from "@/lib/data/projects";
 
 // Demo mode reads the workspace with the admin client (no cookies()), so opt out
@@ -234,22 +235,9 @@ export default async function DashboardPage() {
           <div className="card p-4">
             <h2 className="text-sm font-semibold">System status</h2>
             <ul className="mt-3 space-y-2 text-sm">
-              <li className="flex items-center justify-between">
-                <span className="text-muted">Compute engine</span>
-                {engine.online ? (
-                  <span className="inline-flex items-center gap-1.5 text-accent">
-                    <span className="relative flex h-2 w-2">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-                      <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
-                    </span>
-                    {engine.version ? `Ready · v${engine.version}` : "Ready"}
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 text-faint">
-                    <span className="inline-flex h-2 w-2 rounded-full bg-border-strong" />
-                    Offline
-                  </span>
-                )}
+              <li className="flex items-start justify-between">
+                <span className="pt-0.5 text-muted">Compute engine</span>
+                <EngineStatusInline initialOnline={engine.online} initialVersion={engine.version} />
               </li>
               <li className="flex items-center justify-between">
                 <span className="text-muted">Live modules</span>

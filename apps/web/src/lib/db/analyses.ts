@@ -90,7 +90,7 @@ async function makeFormulaResolver(db: DbClient, rawIds: string[]) {
 
 export type SaveResult =
   | { ok: true; slug: string; projectSlug: string }
-  | { ok: false; error: string };
+  | { ok: false; error: string; reason?: "engine-unavailable" };
 
 /**
  * Persist a computed analysis under a project. Replaces any prior analysis with

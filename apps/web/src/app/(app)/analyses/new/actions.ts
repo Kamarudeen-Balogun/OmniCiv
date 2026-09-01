@@ -26,13 +26,16 @@ export async function saveAnalysisAction(input: {
   const outcome = await runCompute(input.body);
   // Never persist a bundled example as if it were a real computation. If the
   // engine couldn't compute these inputs, refuse the save with the honest reason
-  // (the wizard shows the same failed state and offers a rerun).
+  // (the wizard shows the same failed state and offers a rerun). When the reason
+  // is a cold-started (unreachable) engine, flag it so the wizard can offer a
+  // one-tap wake + auto-retry instead of a dead error line.
   if (outcome.source !== "engine") {
     return {
       ok: false,
       error:
         outcome.unavailable?.message ??
         "The compute engine isn't available, so this analysis can't be saved with real results.",
+      reason: outcome.unavailable?.reason === "unreachable" ? "engine-unavailable" : undefined,
     };
   }
   const res = await persistAnalysis({ projectSlug: input.projectSlug, outcome });
@@ -65,6 +68,7 @@ export async function saveAnalysisToNewProjectAction(input: {
       error:
         outcome.unavailable?.message ??
         "The compute engine isn't available, so this analysis can't be saved with real results.",
+      reason: outcome.unavailable?.reason === "unreachable" ? "engine-unavailable" : undefined,
     };
   }
 
