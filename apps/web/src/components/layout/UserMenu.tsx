@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import type { UserView } from "@/lib/auth";
 import { AUTH_DISABLED } from "@/lib/flags";
@@ -72,6 +73,10 @@ export function UserMenu({ user }: { user: UserView | null }) {
             <Link href="/settings" className="menu-item" onClick={() => setOpen(false)}>
               <Icon name="settings" size={16} className="text-muted" />
               Settings
+            </Link>
+            <Link href={"/docs" as Route} className="menu-item" onClick={() => setOpen(false)}>
+              <Icon name="file-text" size={16} className="text-muted" />
+              Documentation
             </Link>
             <button
               type="button"

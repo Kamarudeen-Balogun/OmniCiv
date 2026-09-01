@@ -11,6 +11,7 @@ const LINKS: { href: Route; label: string; icon: IconName; desc: string }[] = [
   { href: "/materials", label: "Materials", icon: "layers", desc: "Material library & properties" },
   { href: "/reports", label: "Reports", icon: "reports", desc: "Compiled, cited deliverables" },
   { href: "/knowledge", label: "Knowledge base", icon: "knowledge", desc: "Grounded, cited answers" },
+  { href: "/docs" as Route, label: "Documentation", icon: "file-text", desc: "How OmniCiv works & guides" },
   { href: "/settings", label: "Settings", icon: "settings", desc: "Profile, workspace, engine" },
 ];
 
