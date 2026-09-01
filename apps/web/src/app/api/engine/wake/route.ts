@@ -1,44 +1,38 @@
 import { NextResponse } from "next/server";
+import { engineBaseUrl, publicEngineUrl, engineHealthUrl } from "@/lib/compute/engine-url";
 
 // Cold-start wake trigger for the compute engine. Render's free tier spins a
-// service down after ~15 min idle; the next request wakes it but takes ~30–60s.
+// service down after ~15 min idle; the next request wakes it but takes ~30–90s.
 // This route fires ONE server-side request at the engine's /health so Render's
-// router boots the container, then reports whether it answered in time. The
-// browser can't do this itself — the compute service sets no CORS headers — so
-// the wake must be proxied here. The client polls /api/health afterwards and
-// reruns automatically once the engine is up.
+// router boots the container, then reports what happened. The browser can't do
+// this itself — the compute service sets no CORS headers — so the wake is
+// proxied here. The client polls /api/health afterwards and reruns automatically
+// once the engine is up.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// A little longer than checkEngineHealth's 1.5s probe: give a booting container
-// a chance to answer within the request, but return promptly so the client can
-// start its countdown/poll regardless.
-const WAKE_TIMEOUT_MS = 9000;
-
-function engineUrl(): string | undefined {
-  const url = process.env.COMPUTE_URL ?? process.env.NEXT_PUBLIC_COMPUTE_URL;
-  return url ? url.replace(/\/+$/, "") : undefined;
-}
-
-function publicEngineUrl(): string | undefined {
-  const url = process.env.NEXT_PUBLIC_COMPUTE_URL ?? process.env.COMPUTE_URL;
-  return url && /^https:\/\//i.test(url) ? url.replace(/\/+$/, "") : undefined;
-}
+// Render's router accepts the TCP connection for a *sleeping* free service
+// almost instantly and then HOLDS the HTTP request while the container boots —
+// so a genuinely sleeping engine makes this request time out (that timeout IS
+// the boot being kicked), whereas a wrong/unreachable URL fails to connect right
+// away. We wait a good while so a quick cold start resolves in-request, but the
+// client polls /api/health regardless of how long this takes.
+const WAKE_TIMEOUT_MS = 20_000;
 
 export async function POST() {
-  const url = engineUrl();
+  const base = engineBaseUrl();
   const directUrl = publicEngineUrl();
 
-  if (!url) {
+  if (!base) {
     // Nothing to wake — the engine isn't configured for this deployment.
     return NextResponse.json(
-      { triggered: false, online: false, directUrl },
+      { triggered: false, online: false, reason: "not-configured", directUrl },
       { headers: { "cache-control": "no-store" } },
     );
   }
 
   try {
-    const res = await fetch(`${url}/health`, {
+    const res = await fetch(engineHealthUrl(base), {
       cache: "no-store",
       signal: AbortSignal.timeout(WAKE_TIMEOUT_MS),
     });
@@ -55,14 +49,23 @@ export async function POST() {
     // Reached Render but got a non-200 (still booting / proxy page): the boot
     // was triggered; the client should keep polling.
     return NextResponse.json(
-      { triggered: true, online: false, directUrl },
+      { triggered: true, online: false, reason: "booting", directUrl },
       { headers: { "cache-control": "no-store" } },
     );
-  } catch {
-    // Timed out or connection error — the request still hit Render's router and
-    // kicked the spin-up. Report "triggered" so the client counts down and polls.
+  } catch (err) {
+    // Two very different failures land here, and conflating them is what made a
+    // wrong COMPUTE_URL look like a working-but-slow wake:
+    //   • timeout/abort → Render is holding the request while it boots. The wake
+    //     WAS triggered; tell the client to count down and poll.
+    //   • connect error (bad host, DNS failure, refused) → we never reached the
+    //     engine. No amount of polling will help, so say it's unreachable and
+    //     let the UI point at the URL/env instead of faking a countdown.
+    const name = (err as { name?: string } | null)?.name;
+    const timedOut = name === "TimeoutError" || name === "AbortError";
     return NextResponse.json(
-      { triggered: true, online: false, directUrl },
+      timedOut
+        ? { triggered: true, online: false, reason: "booting", directUrl }
+        : { triggered: false, online: false, reason: "unreachable", directUrl },
       { headers: { "cache-control": "no-store" } },
     );
   }

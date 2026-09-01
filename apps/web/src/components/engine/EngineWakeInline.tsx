@@ -1,9 +1,7 @@
 "use client";
 
-import { useEngineStatus } from "./useEngineStatus";
+import { useEngineStatus, WAKE_WINDOW_S } from "./useEngineStatus";
 import { Icon } from "@/components/ui/Icon";
-
-const WAKE_WINDOW_S = 60;
 
 // Compact cold-start recovery for a server action that needs the engine but
 // found it asleep — the wizard's "Save to project" re-runs the computation
@@ -26,13 +24,14 @@ export function EngineWakeInline({
   busyLabel?: string;
   retryLabel?: string;
 }) {
-  const { state, countdown, directUrl, wake } = useEngineStatus({
+  const { state, countdown, directUrl, reason, wake } = useEngineStatus({
     autoWake: true,
     onOnline: onReady,
   });
 
   const timedOut = state === "offline";
   const online = state === "online";
+  const unreachable = timedOut && reason === "unreachable";
   const progress = Math.min(100, Math.max(0, ((WAKE_WINDOW_S - countdown) / WAKE_WINDOW_S) * 100));
 
   return (
@@ -56,14 +55,18 @@ export function EngineWakeInline({
           <p className="text-sm font-medium text-text">
             {online || busy
               ? "Engine's online — saving your analysis…"
-              : timedOut
-                ? "The engine is taking longer than usual"
-                : "Engine asleep — waking it to save…"}
+              : unreachable
+                ? "Can't reach the compute engine"
+                : timedOut
+                  ? "The engine is taking longer than usual"
+                  : "Engine asleep — waking it to save…"}
           </p>
           <p className="mt-0.5 text-xs text-muted">
-            {timedOut
-              ? "It should have woken by now. Wake it again or save now — the save is refused unless the engine recomputes your inputs, so no made-up numbers are stored."
-              : "Saving re-runs your inputs on the engine for provenance. It sleeps when idle; we'll save automatically once it's back (~30s)."}
+            {unreachable
+              ? "The engine URL didn't respond at all — it may be misconfigured. Open it directly to check; nothing is saved unless the engine recomputes your inputs."
+              : timedOut
+                ? "It should have woken by now. Wake it again or save now — the save is refused unless the engine recomputes your inputs, so no made-up numbers are stored."
+                : "Saving re-runs your inputs on the engine for provenance. It sleeps when idle; we'll save automatically once it's back (usually under a minute)."}
           </p>
 
           {!timedOut && !online && !busy ? (

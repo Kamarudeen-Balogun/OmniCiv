@@ -8,10 +8,12 @@ import { Icon } from "@/components/ui/Icon";
 // probes /api/health on mount and every 60s, and — when the engine is asleep —
 // offers a one-tap Wake that boots Render's container with a live countdown.
 export function EngineStatusPill() {
-  const { state, version, directUrl, countdown, wake } = useEngineStatus({
+  const { state, version, directUrl, countdown, reason, wake } = useEngineStatus({
     autoCheck: true,
     refreshMs: 60_000,
   });
+
+  const unreachable = state === "offline" && reason === "unreachable";
 
   const dot =
     state === "online"
@@ -31,7 +33,9 @@ export function EngineStatusPill() {
         ? `Starting engine… ${countdown}s`
         : state === "checking"
           ? "Checking engine…"
-          : "Engine asleep";
+          : unreachable
+            ? "Engine unreachable"
+            : "Engine asleep";
 
   const animate = state === "online" || state === "waking" || state === "checking";
 
@@ -51,10 +55,14 @@ export function EngineStatusPill() {
             onClick={wake}
             className="shrink-0 rounded border border-border-strong px-1.5 py-0.5 text-[0.68rem] font-medium text-text transition-colors hover:bg-surface"
           >
-            Wake
+            {unreachable ? "Retry" : "Wake"}
           </button>
         ) : null}
       </div>
+
+      {unreachable ? (
+        <span className="text-[0.68rem] text-warning">URL didn&apos;t respond — check COMPUTE_URL</span>
+      ) : null}
 
       {state === "offline" && directUrl ? (
         <a

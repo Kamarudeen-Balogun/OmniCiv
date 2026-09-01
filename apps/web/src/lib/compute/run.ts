@@ -17,6 +17,7 @@ import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
+import { engineBaseUrl } from "@/lib/compute/engine-url";
 import type {
   CalcStep,
   ComputeCheck,
@@ -1336,7 +1337,11 @@ export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
     .update(JSON.stringify({ moduleKey: spec.engineKey, inputs: engineInputs ?? body, standard }))
     .digest("hex");
 
-  const computeUrl = process.env.COMPUTE_URL ?? process.env.NEXT_PUBLIC_COMPUTE_URL;
+  // Resolved via the shared helper so the SAME base — trailing-slash- and
+  // "/health"-tolerant — drives the real compute call, the health probe and the
+  // wake trigger. A mistyped COMPUTE_URL that would otherwise 404 every run is
+  // normalized here too.
+  const computeUrl = engineBaseUrl();
 
   // Determine the fallback reason as we go: we only reach a fallback return if
   // the engine wasn't configured, the inputs were incomplete, or the request

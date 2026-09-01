@@ -17,12 +17,14 @@ export function EngineStatusInline({
   initialOnline?: boolean;
   initialVersion?: string;
 }) {
-  const { state, version, countdown, directUrl, wake } = useEngineStatus({
+  const { state, version, countdown, directUrl, reason, wake } = useEngineStatus({
     autoCheck: true,
     refreshMs: 60_000,
     initialOnline,
     initialVersion,
   });
+
+  const unreachable = state === "offline" && reason === "unreachable";
 
   return (
     <span className="flex flex-col items-end gap-1">
@@ -51,17 +53,21 @@ export function EngineStatusInline({
         <span className="inline-flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-faint">
             <span className="inline-flex h-2 w-2 rounded-full bg-warning" />
-            Asleep
+            {unreachable ? "Unreachable" : "Asleep"}
           </span>
           <button
             type="button"
             onClick={wake}
             className="rounded border border-border-strong px-1.5 py-0.5 text-[0.68rem] font-medium text-text transition-colors hover:bg-surface-2"
           >
-            Wake
+            {unreachable ? "Retry" : "Wake"}
           </button>
         </span>
       )}
+
+      {unreachable ? (
+        <span className="text-[0.68rem] text-warning">Engine URL didn&apos;t respond — check COMPUTE_URL</span>
+      ) : null}
 
       {state === "offline" && directUrl ? (
         <a

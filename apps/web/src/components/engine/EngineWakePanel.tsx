@@ -1,9 +1,7 @@
 "use client";
 
-import { useEngineStatus } from "./useEngineStatus";
+import { useEngineStatus, WAKE_WINDOW_S } from "./useEngineStatus";
 import { Icon } from "@/components/ui/Icon";
-
-const WAKE_WINDOW_S = 60;
 
 // The run-failure experience when the compute engine is asleep (Render free-tier
 // cold start). Instead of a dead "couldn't reach the engine" wall, we auto-fire
@@ -30,13 +28,14 @@ export function EngineWakePanel({
   showingExample: boolean;
 }) {
   // Auto-wake on mount; rerun the analysis automatically once the engine is up.
-  const { state, countdown, directUrl, wake } = useEngineStatus({
+  const { state, countdown, directUrl, reason, wake } = useEngineStatus({
     autoWake: true,
     onOnline: onRerun,
   });
 
   const timedOut = state === "offline";
   const online = state === "online";
+  const unreachable = timedOut && reason === "unreachable";
   const progress = Math.min(100, Math.max(0, ((WAKE_WINDOW_S - countdown) / WAKE_WINDOW_S) * 100));
 
   return (
@@ -70,10 +69,13 @@ export function EngineWakePanel({
             </>
           ) : timedOut ? (
             <>
-              <h2 className="text-base font-semibold text-text">The engine is taking longer than usual</h2>
+              <h2 className="text-base font-semibold text-text">
+                {unreachable ? "Can't reach the compute engine" : "The engine is taking longer than usual"}
+              </h2>
               <p className="mt-1 text-sm text-muted">
-                It should have woken by now. It may be under heavy load or temporarily down. You can
-                wake it again, open it directly to confirm, or view a worked example while you wait.
+                {unreachable
+                  ? "The engine URL didn't respond at all, which usually means it's misconfigured. Open it directly to confirm it's reachable, or view a worked example while you sort it out."
+                  : "It should have woken by now. It may be under heavy load or temporarily down. You can wake it again, open it directly to confirm, or view a worked example while you wait."}
               </p>
             </>
           ) : (
@@ -81,7 +83,7 @@ export function EngineWakePanel({
               <h2 className="text-base font-semibold text-text">Waking the compute engine…</h2>
               <p className="mt-1 text-sm text-muted">
                 The engine sleeps after a spell of inactivity to save resources. Starting it back up
-                takes about half a minute — we&apos;ll rerun your analysis automatically the moment
+                usually takes under a minute — we&apos;ll rerun your analysis automatically the moment
                 it&apos;s ready.
               </p>
             </>

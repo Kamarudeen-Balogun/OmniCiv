@@ -15,10 +15,22 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type EngineState = "checking" | "online" | "offline" | "waking";
 
 type HealthResponse = { online?: boolean; version?: string; directUrl?: string };
-type WakeResponse = { triggered?: boolean; online?: boolean; version?: string; directUrl?: string };
+type WakeResponse = {
+  triggered?: boolean;
+  online?: boolean;
+  version?: string;
+  directUrl?: string;
+  reason?: string;
+};
 
-/** How long we keep polling after a wake trigger before declaring a timeout. */
-const WAKE_WINDOW_S = 60;
+/**
+ * How long we keep polling after a wake trigger before declaring a timeout.
+ * Render free-tier cold starts — especially a Docker/Python image — routinely
+ * run past a minute, so 60s was declaring "timed out" while the engine was still
+ * legitimately booting. Exported so the wake panels' progress bars divide by the
+ * same window instead of a stale local copy.
+ */
+export const WAKE_WINDOW_S = 90;
 /** Health poll cadence while waking (ms). */
 const POLL_MS = 3000;
 
@@ -28,6 +40,13 @@ export type UseEngineStatus = {
   directUrl?: string;
   /** Seconds left in the current wake window; 0 when not waking. */
   countdown: number;
+  /**
+   * Why the last wake couldn't proceed, when known: "unreachable" (never
+   * reached the engine — almost always a wrong COMPUTE_URL) or "not-configured".
+   * Undefined otherwise. Lets a status surface show an honest cause instead of a
+   * bare "asleep".
+   */
+  reason?: string;
   /** One-shot health re-check (no wake). */
   refresh: () => void;
   /** Trigger a wake and poll until online or the window elapses. */
@@ -67,6 +86,7 @@ export function useEngineStatus(options?: {
   const [version, setVersion] = useState<string | undefined>(initialVersion);
   const [directUrl, setDirectUrl] = useState<string | undefined>();
   const [countdown, setCountdown] = useState(autoWake ? WAKE_WINDOW_S : 0);
+  const [reason, setReason] = useState<string | undefined>();
 
   const mounted = useRef(true);
   const timers = useRef<ReturnType<typeof setInterval>[]>([]);
@@ -86,6 +106,7 @@ export function useEngineStatus(options?: {
       if (!mounted.current) return;
       clearTimers();
       setCountdown(0);
+      setReason(undefined);
       if (v !== undefined) setVersion(v);
       if (d !== undefined) setDirectUrl(d);
       const wasOnline = stateRef.current === "online";
@@ -133,6 +154,7 @@ export function useEngineStatus(options?: {
   const wake = useCallback(() => {
     if (stateRef.current === "waking" || !mounted.current) return;
     clearTimers();
+    setReason(undefined);
     stateRef.current = "waking";
     setState("waking");
     setCountdown(WAKE_WINDOW_S);
@@ -143,7 +165,23 @@ export function useEngineStatus(options?: {
       .then(async (r) => {
         const d = (await r.json().catch(() => null)) as WakeResponse | null;
         if (d?.directUrl && mounted.current) setDirectUrl(d.directUrl);
-        if (d?.online) becomeOnline(d.version, d.directUrl);
+        if (d?.online) {
+          becomeOnline(d.version, d.directUrl);
+          return;
+        }
+        // We never reached the engine (bad URL / not configured): polling can't
+        // recover it, so stop the countdown now and surface the honest reason
+        // instead of pretending to wait out a boot that was never triggered.
+        if (
+          mounted.current &&
+          (d?.reason === "unreachable" || d?.reason === "not-configured")
+        ) {
+          clearTimers();
+          setCountdown(0);
+          setReason(d.reason);
+          stateRef.current = "offline";
+          setState("offline");
+        }
       })
       .catch(() => {});
 
@@ -190,5 +228,5 @@ export function useEngineStatus(options?: {
     return () => clearInterval(id);
   }, [refreshMs, refresh]);
 
-  return { state, version, directUrl, countdown, refresh, wake };
+  return { state, version, directUrl, countdown, reason, refresh, wake };
 }
