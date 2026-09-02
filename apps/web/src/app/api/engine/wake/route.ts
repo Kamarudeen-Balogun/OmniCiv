@@ -61,10 +61,26 @@ export async function POST() {
         { headers: { "cache-control": "no-store" } },
       );
     }
-    // Reached Render but got a non-200 (still booting / proxy page): the boot
-    // was triggered; the client should keep polling.
+    // Reached the edge but got a non-200 — the crux of the live bug: the wake was
+    // returning 429 in ~136ms, which is an EDGE rejection, not a spin-up hold.
+    // Cloudflare fronts Render (Server: cloudflare) and its per-IP rate limit is
+    // exactly HTTP 429 "error 1015". Capture who issued it + any Retry-After so we
+    // can tell an edge rate-limit apart from a Render spin-up page or an app error.
+    // TEMP; removed with the other [wake] diagnostics once the cause is confirmed.
+    const bodySnippet = (await res.text().catch(() => "")).slice(0, 200);
+    const diagFull = {
+      ...diag,
+      cfRay: res.headers.get("cf-ray"),
+      cfMitigated: res.headers.get("cf-mitigated"),
+      retryAfter: res.headers.get("retry-after"),
+      server: res.headers.get("server"),
+      xRenderRouting: res.headers.get("x-render-routing"),
+      bodySnippet,
+    };
+    // eslint-disable-next-line no-console
+    console.log("[wake route] non-200 from engine", diagFull);
     return NextResponse.json(
-      { triggered: true, online: false, reason: "booting", directUrl, diag },
+      { triggered: true, online: false, reason: "booting", directUrl, diag: diagFull },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (err) {
