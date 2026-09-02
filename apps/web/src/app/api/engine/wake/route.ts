@@ -11,13 +11,19 @@ import { engineBaseUrl, publicEngineUrl, engineHealthUrl } from "@/lib/compute/e
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Render's router accepts the TCP connection for a *sleeping* free service
-// almost instantly and then HOLDS the HTTP request while the container boots —
-// so a genuinely sleeping engine makes this request time out (that timeout IS
-// the boot being kicked), whereas a wrong/unreachable URL fails to connect right
-// away. We wait a good while so a quick cold start resolves in-request, but the
-// client polls /api/health regardless of how long this takes.
-const WAKE_TIMEOUT_MS = 20_000;
+// How long we hold this wake request open — the crux of a cold start. Render
+// accepts the TCP connection for a *sleeping* free service almost instantly and
+// then HOLDS the HTTP request while it boots the container (~25s, sometimes more)
+// and only answers once it's ready. So the boot completes *only* for a request
+// that stays connected the whole time: abort early and Render never finishes
+// booting, and the client's short /api/health polls (2.5s each) can't complete it
+// either. The old 20s ceiling severed this request ~4s before a measured 23.5s
+// boot answered — so nothing ever brought the engine up and every wake timed out.
+// We now wait well past a normal cold start; the engine answers in-request the
+// moment it's live and we report online:true immediately (a wrong/unreachable URL
+// still fails to connect right away → "unreachable"). The client's 90s poll
+// window is only a backstop, so this is kept just under it.
+const WAKE_TIMEOUT_MS = 85_000;
 
 export async function POST() {
   const base = engineBaseUrl();
