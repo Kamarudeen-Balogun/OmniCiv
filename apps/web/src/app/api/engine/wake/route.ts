@@ -32,30 +32,39 @@ export async function POST() {
   if (!base) {
     // Nothing to wake — the engine isn't configured for this deployment.
     return NextResponse.json(
-      { triggered: false, online: false, reason: "not-configured", directUrl },
+      { triggered: false, online: false, reason: "not-configured", directUrl, diag: { ceilingMs: WAKE_TIMEOUT_MS } },
       { headers: { "cache-control": "no-store" } },
     );
   }
 
+  // TEMP diagnostics: time the engine call and report exactly what Render did
+  // (held-then-200, fast non-200, real timeout, or connect error) plus ceilingMs
+  // so we can tell a stale deploy / platform cut-off apart from a genuine boot.
+  // Removed together with the client-side [wake] logs once the wake is confirmed.
+  const startedAt = Date.now();
   try {
     const res = await fetch(engineHealthUrl(base), {
       cache: "no-store",
       signal: AbortSignal.timeout(WAKE_TIMEOUT_MS),
     });
+    const elapsedMs = Date.now() - startedAt;
+    const diag = { ceilingMs: WAKE_TIMEOUT_MS, elapsedMs, httpStatus: res.status };
+    // eslint-disable-next-line no-console
+    console.log("[wake route] engine responded", diag);
     // If it answered, the container is already up.
     if (res.ok) {
       const data = (await res.json().catch(() => null)) as
         | { engine_version?: string; version?: string }
         | null;
       return NextResponse.json(
-        { triggered: true, online: true, version: data?.engine_version ?? data?.version, directUrl },
+        { triggered: true, online: true, version: data?.engine_version ?? data?.version, directUrl, diag },
         { headers: { "cache-control": "no-store" } },
       );
     }
     // Reached Render but got a non-200 (still booting / proxy page): the boot
     // was triggered; the client should keep polling.
     return NextResponse.json(
-      { triggered: true, online: false, reason: "booting", directUrl },
+      { triggered: true, online: false, reason: "booting", directUrl, diag },
       { headers: { "cache-control": "no-store" } },
     );
   } catch (err) {
@@ -66,12 +75,16 @@ export async function POST() {
     //   • connect error (bad host, DNS failure, refused) → we never reached the
     //     engine. No amount of polling will help, so say it's unreachable and
     //     let the UI point at the URL/env instead of faking a countdown.
+    const elapsedMs = Date.now() - startedAt;
     const name = (err as { name?: string } | null)?.name;
     const timedOut = name === "TimeoutError" || name === "AbortError";
+    const diag = { ceilingMs: WAKE_TIMEOUT_MS, elapsedMs, errName: name ?? "unknown" };
+    // eslint-disable-next-line no-console
+    console.log("[wake route] engine call threw", diag);
     return NextResponse.json(
       timedOut
-        ? { triggered: true, online: false, reason: "booting", directUrl }
-        : { triggered: false, online: false, reason: "unreachable", directUrl },
+        ? { triggered: true, online: false, reason: "booting", directUrl, diag }
+        : { triggered: false, online: false, reason: "unreachable", directUrl, diag },
       { headers: { "cache-control": "no-store" } },
     );
   }
