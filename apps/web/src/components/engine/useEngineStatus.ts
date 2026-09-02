@@ -103,6 +103,8 @@ export function useEngineStatus(options?: {
 
   const becomeOnline = useCallback(
     (v?: string, d?: string) => {
+      // eslint-disable-next-line no-console
+      console.log("[becomeOnline] mounted=", mounted.current, "-> setState(online)");
       if (!mounted.current) return;
       clearTimers();
       setCountdown(0);
@@ -152,6 +154,8 @@ export function useEngineStatus(options?: {
   }, [probe]);
 
   const wake = useCallback(() => {
+    // eslint-disable-next-line no-console
+    console.log("[wake] clicked. state=", stateRef.current, "mounted=", mounted.current);
     if (stateRef.current === "waking" || !mounted.current) return;
     clearTimers();
     setReason(undefined);
@@ -164,8 +168,12 @@ export function useEngineStatus(options?: {
     fetch("/api/engine/wake", { method: "POST", cache: "no-store" })
       .then(async (r) => {
         const d = (await r.json().catch(() => null)) as WakeResponse | null;
+        // eslint-disable-next-line no-console
+        console.log("[wake] POST resolved. status=", r.status, "online=", d?.online, "mounted=", mounted.current, "body=", d);
         if (d?.directUrl && mounted.current) setDirectUrl(d.directUrl);
         if (d?.online) {
+          // eslint-disable-next-line no-console
+          console.log("[wake] -> becomeOnline()");
           becomeOnline(d.version, d.directUrl);
           return;
         }
@@ -191,6 +199,8 @@ export function useEngineStatus(options?: {
       const remain = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       setCountdown(remain);
       if (remain <= 0) {
+        // eslint-disable-next-line no-console
+        console.log("[wake] countdown hit 0 -> giving up. state=", stateRef.current);
         clearTimers();
         if (stateRef.current === "waking") {
           stateRef.current = "offline";
@@ -201,6 +211,8 @@ export function useEngineStatus(options?: {
 
     // Health polling until online (probe → becomeOnline clears these timers).
     const poll = setInterval(() => {
+      // eslint-disable-next-line no-console
+      console.log("[wake] poll tick -> probe()");
       void probe();
     }, POLL_MS);
 
