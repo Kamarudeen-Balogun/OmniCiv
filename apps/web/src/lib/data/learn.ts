@@ -438,11 +438,12 @@ const BEAM_STATICS: Course = {
   domain: "Structural",
   icon: "activity",
   summary:
-    "Solve a simply-supported beam from equilibrium alone: find the reactions, build the shear-force and bending-moment diagrams, and locate the maximum moment — verified against the live engine.",
+    "Solve any statically-determinate beam from equilibrium — simply-supported, overhanging or cantilever: find the reactions, build the shear-force and bending-moment diagrams, and locate both the maximum moment and the points of contraflexure — verified against the live engine.",
   outcomes: [
     "Classify supports and test a beam for static determinacy",
     "Find support reactions from ΣM = 0 and ΣFy = 0",
     "Construct SFD/BMD and locate the maximum bending moment",
+    "Handle cantilevers, overhangs, partial/trapezoidal loads and applied couples",
   ],
   passPct: 70,
   lessons: [
@@ -568,6 +569,52 @@ const BEAM_STATICS: Course = {
           kind: "worked",
           example: BEAM_EXAMPLE,
           note: "The live engine result: L = 8 m, w = 10 kN/m and a 40 kN load at mid-span. Reactions of 60 kN each (symmetry), and M_max = wL²/8 + PL/4 = 80 + 80 = 160 kN·m at the centre, where the shear passes through zero. The diagrams are drawn to scale from the sampled V(x) and M(x).",
+        },
+      ],
+    },
+    {
+      id: "general-beams",
+      title: "Cantilevers, overhangs & general loads",
+      minutes: 11,
+      summary:
+        "The same equilibrium extends to any statically-determinate beam: count restraints to test stability, then handle fixed ends, overhangs, partial and trapezoidal loads, applied couples, and the points of contraflexure.",
+      objectives: [
+        "Count support restraints and classify a beam as mechanism, determinate or indeterminate",
+        "Recognise cantilevers, overhangs, distributed bands and applied couples",
+        "Interpret hogging moments and locate points of contraflexure",
+      ],
+      blocks: [
+        {
+          kind: "prose",
+          text: "A pin-and-roller span is only the simplest determinate beam. Replace one end with a **built-in (fixed)** support and you have a **cantilever**; slide a support inside the span and the beam **overhangs** it. Each still obeys the same equilibrium — you only have to check there are exactly enough restraints to hold the beam without over-restraining it.",
+        },
+        {
+          kind: "math",
+          latex:
+            "r \\;=\\; \\sum_{\\text{supports}} r_i, \\quad r_i = \\begin{cases} 1 & \\text{pin / roller} \\\\ 2 & \\text{fixed} \\end{cases}",
+          caption: "Restraint count for transverse loading, weighed against the two equations ΣF_y = 0 and ΣM = 0.",
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          title: "Mechanism, determinate, indeterminate",
+          text: "r < 2 is a **mechanism** — too few restraints, the beam is unstable. r = 2 is **statically determinate** — solvable by equilibrium alone (a cantilever's fixed end supplies both, r = 2). r > 2 is **statically indeterminate** — equilibrium is not enough; you need compatibility (moment distribution, slope-deflection), which continuous and fixed-fixed beams require.",
+        },
+        {
+          kind: "prose",
+          text: "Loads generalise too. A **distributed band** need not cover the whole span — it can act from 2 m to 4 m and again from 6 m to 7 m — and its intensity may be uniform or ramp linearly (a **triangular or trapezoidal** load). To find reactions, replace each band by its resultant (its area) acting at its centroid; a triangle's centroid is one-third from its tall edge. An **applied couple** — a concentrated moment — makes the bending-moment diagram jump by its magnitude at its point of action.",
+        },
+        {
+          kind: "callout",
+          tone: "define",
+          title: "Hogging and contraflexure",
+          text: "A cantilever's moment is **hogging** (negative) everywhere — largest at the wall — putting the top fibre in tension. An overhanging beam has sagging within the span and hogging over the overhang; between them the moment passes through zero at a **point of contraflexure**, where the curvature reverses. The engine locates every one.",
+        },
+        {
+          kind: "callout",
+          tone: "note",
+          title: "Try it on the live engine",
+          text: "Open a new Beam analysis and switch the support preset to Cantilever, or add a Custom support inside the span for an overhang, then add a partial distributed band or an applied moment. The reactions, SFD, BMD and points of contraflexure are solved and drawn for whatever you build — the same verified module behind this course.",
         },
       ],
     },
@@ -720,6 +767,87 @@ const BEAM_STATICS: Course = {
       answer: 2,
       points: 20,
       explanation: "M_max = PL/4 = 40·8/4 = 80 kN·m under the load at mid-span.",
+    },
+    // ── Cantilevers, overhangs & general loads ─────────────────────────────
+    {
+      id: "gb-cantilever-det",
+      topic: "general-beams",
+      core: true,
+      prompt: "A cantilever is built in (fixed) at one end and free at the other. Is it statically determinate?",
+      choices: [
+        "No — a fixed end makes it indeterminate",
+        "Yes — the fixed end supplies two restraints (r = 2), matched by the two equations",
+        "Only if it also carries a UDL",
+        "No — it is a mechanism",
+      ],
+      answer: 1,
+      points: 20,
+      explanation:
+        "A fixed support gives a vertical reaction and a fixing moment (r = 2); with ΣF_y = 0 and ΣM = 0 that is exactly determinate.",
+    },
+    {
+      id: "gb-restraint-count",
+      topic: "general-beams",
+      prompt: "For transverse loading, how many restraints does a fixed support contribute, and a roller?",
+      choices: ["Fixed 1, roller 1", "Fixed 2, roller 1", "Fixed 3, roller 2", "Fixed 2, roller 2"],
+      answer: 1,
+      points: 20,
+      explanation: "A fixed end resists vertical translation and rotation (2); a roller resists translation only (1).",
+    },
+    {
+      id: "gb-indeterminate",
+      topic: "general-beams",
+      prompt: "A beam has a total restraint count r = 4 against the two equilibrium equations. It is:",
+      choices: [
+        "A mechanism",
+        "Statically determinate",
+        "Statically indeterminate to degree 2",
+        "Statically indeterminate to degree 4",
+      ],
+      answer: 2,
+      points: 20,
+      explanation: "Degree of indeterminacy = r − 2 = 4 − 2 = 2; it needs compatibility, not equilibrium alone.",
+    },
+    {
+      id: "gb-cantilever-mmax",
+      topic: "general-beams",
+      core: true,
+      prompt:
+        "A cantilever of length L carries a full-length UDL w. What is the magnitude of the maximum (hogging) moment at the wall?",
+      promptMath: "M = \\dfrac{wL^2}{2}",
+      choices: ["wL²/8", "wL²/2", "wL²/4", "wL"],
+      answer: 1,
+      points: 20,
+      explanation:
+        "The resultant wL acts at L/2 from the wall, so the fixing moment is wL·(L/2) = wL²/2 — four times a simple span's wL²/8.",
+    },
+    {
+      id: "gb-contraflexure",
+      topic: "general-beams",
+      prompt: "A point of contraflexure on a bending-moment diagram is where:",
+      choices: [
+        "The shear force is maximum",
+        "The bending moment passes through zero and changes sign (sagging ↔ hogging)",
+        "The deflection is zero",
+        "A support is located",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "At contraflexure the moment is zero and the curvature reverses — sagging on one side, hogging on the other.",
+    },
+    {
+      id: "gb-couple",
+      topic: "general-beams",
+      prompt: "An applied couple (a concentrated moment) at a section causes the bending-moment diagram to:",
+      choices: [
+        "Stay continuous with no change",
+        "Jump (step) by the magnitude of the couple at that section",
+        "Drop to zero",
+        "Change slope but not value",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "A concentrated moment produces a step discontinuity in M(x) equal to the couple; the shear is unaffected.",
     },
   ],
   status: "available",

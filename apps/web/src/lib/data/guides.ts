@@ -541,7 +541,7 @@ const BEAM_STATICS = defineGuide({
   icon: "activity",
   status: "grounded",
   summary:
-    "Solving a simply-supported beam from equilibrium alone: the support reactions, the shear-force and bending-moment diagrams, and the location and size of the maximum moment.",
+    "Solving any statically-determinate beam from equilibrium alone — simply-supported, overhanging or cantilever: the support reactions, the shear-force and bending-moment diagrams, the governing moment and the points of contraflexure.",
   standards: ["OMNICIV-STR-01"],
   methodKey: "struct.beam_simply_supported",
   lessonRef: { courseId: "beam-statics", lessonId: "sfd-bmd" },
@@ -583,6 +583,28 @@ const BEAM_STATICS = defineGuide({
       tone: "warn",
       title: "Sign convention",
       text: "Take upward forces and sagging moments as positive, and stay consistent. A sagging moment puts the bottom fibre in tension — the usual convention for the bending-moment diagram.",
+    },
+    { kind: "heading", text: "Any determinate beam — supports, spans and loads" },
+    {
+      kind: "prose",
+      text: "The same equilibrium solves far more than a pin-and-roller pair. Because the loads here are transverse — no axial force — the horizontal equation ΣF_x = 0 is satisfied automatically and a pin's horizontal reaction is zero, so it is the **vertical restraints** that matter, weighed against the two remaining equations ΣF_y = 0 and ΣM = 0. Count the restraints r each support supplies: a pin or a roller gives one; a built-in (**fixed**) end gives two — a vertical reaction *and* a fixing moment. When **r = 2** the beam is statically determinate — a **cantilever** (one fixed end), an **overhang** (a support set inside the span so the beam projects beyond it), or the classic simply-supported span are all solved the same way. **r < 2** is a mechanism: unstable, it cannot carry load. **r > 2** is statically **indeterminate** — equilibrium alone no longer suffices and you need compatibility (slope-deflection, moment distribution); continuous, propped and fixed-fixed beams arrive in a later release.",
+    },
+    {
+      kind: "math",
+      latex:
+        "r \\;=\\; \\sum_{\\text{supports}} r_i, \\quad r_i = \\begin{cases} 1 & \\text{pin / roller} \\\\ 2 & \\text{fixed} \\end{cases} \\qquad r = 2 \\ \\Rightarrow\\ \\text{determinate}",
+      caption:
+        "Restraint count against the two equilibrium equations — the badge the input form shows live as you place supports (r < 2 unstable, r = 2 determinate, r > 2 indeterminate).",
+    },
+    {
+      kind: "prose",
+      text: "Loads are just as general. A **distributed band** carries a load over any interval — 2 m to 4 m and again from 6 m to 7 m, say — and its intensity may be uniform, or ramp linearly for a **triangular / trapezoidal** load; the engine replaces each band by its resultant at its centroid to find the reactions, then integrates the actual intensity for V(x) and M(x). **Point loads** sit anywhere along the span, and an **applied couple** (a concentrated moment, counter-clockwise positive) steps the bending-moment diagram by its magnitude at its point of action.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Hogging, sagging and contraflexure",
+      text: "Over a built-in end or an interior support the moment turns **negative — hogging** — putting the *top* fibre in tension, and the diagram is drawn on that side. A beam that both overhangs a support and is loaded within the span carries both signs at once: the section where the moment passes through zero between them is a **point of contraflexure**, where the curvature reverses and no bending moment acts. The engine reports every such point — they are where the reinforcement changes face and a natural place to splice.",
     },
     { kind: "heading", text: "Worked example" },
     {
