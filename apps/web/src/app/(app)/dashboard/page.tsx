@@ -12,6 +12,7 @@ import { fetchAttention } from "@/lib/db/attention";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchCourseMetas } from "@/lib/db/courses";
 import { checkEngineHealth } from "@/lib/compute/health";
+import { publicEngineUrl } from "@/lib/compute/engine-url";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { STATUS_VARIANT } from "@/lib/data/projects";
 
@@ -237,7 +238,11 @@ export default async function DashboardPage() {
             <ul className="mt-3 space-y-2 text-sm">
               <li className="flex items-start justify-between">
                 <span className="pt-0.5 text-muted">Compute engine</span>
-                <EngineStatusInline initialOnline={engine.online} initialVersion={engine.version} />
+                <EngineStatusInline
+                  initialOnline={engine.online}
+                  initialVersion={engine.version}
+                  initialDirectUrl={publicEngineUrl()}
+                />
               </li>
               <li className="flex items-center justify-between">
                 <span className="text-muted">Live modules</span>

@@ -99,6 +99,13 @@ export function useEngineStatus(options?: {
    */
   initialOnline?: boolean;
   initialVersion?: string;
+  /**
+   * Seed the engine's public URL (from publicEngineUrl() server-side) so a Wake
+   * click can fire the browser trigger immediately, without first probing
+   * /api/health just to learn the URL — one fewer request to a possibly-sleeping
+   * engine, and the wake feels instant.
+   */
+  initialDirectUrl?: string;
 }): UseEngineStatus {
   const {
     autoCheck = false,
@@ -107,6 +114,7 @@ export function useEngineStatus(options?: {
     onOnline,
     initialOnline,
     initialVersion,
+    initialDirectUrl,
   } = options ?? {};
 
   const [state, setState] = useState<EngineState>(
@@ -125,7 +133,7 @@ export function useEngineStatus(options?: {
             : "offline",
   );
   const [version, setVersion] = useState<string | undefined>(initialVersion);
-  const [directUrl, setDirectUrl] = useState<string | undefined>();
+  const [directUrl, setDirectUrl] = useState<string | undefined>(initialDirectUrl);
   const [countdown, setCountdown] = useState(autoWake ? WAKE_WINDOW_S : 0);
   const [reason, setReason] = useState<string | undefined>();
 
@@ -268,11 +276,13 @@ export function useEngineStatus(options?: {
 
       if (url) {
         // THE TRIGGER: one real request from this browser to the engine, like a
-        // manual visit. Render holds it and boots the container. Opaque response
-        // (no CORS) — we ignore it; readiness is detected by the polls below.
-        // eslint-disable-next-line no-console
-        console.log("[wake] browser trigger →", url);
-        fetch(url, {
+        // manual visit. Render holds it and boots the container. We hit /health
+        // (a real route) rather than the bare origin, so an already-awake engine
+        // answers 200 instead of a 404 in the console — the request still wakes a
+        // sleeping one either way, since Render's edge starts the container before
+        // routing to the app. Opaque response (no CORS) — we ignore it; readiness
+        // is detected by the polls below.
+        fetch(`${url.replace(/\/+$/, "")}/health`, {
           mode: "no-cors",
           cache: "no-store",
           signal: AbortSignal.timeout(WAKE_WINDOW_S * 1000),

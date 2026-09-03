@@ -13,15 +13,18 @@ import { Icon } from "@/components/ui/Icon";
 export function EngineStatusInline({
   initialOnline,
   initialVersion,
+  initialDirectUrl,
 }: {
   initialOnline?: boolean;
   initialVersion?: string;
+  initialDirectUrl?: string;
 }) {
   const { state, version, countdown, directUrl, reason, wake } = useEngineStatus({
     autoCheck: true,
     refreshMs: 60_000,
     initialOnline,
     initialVersion,
+    initialDirectUrl,
   });
 
   const unreachable = state === "offline" && reason === "unreachable";
