@@ -1,38 +1,51 @@
-"""struct.beam_simply_supported — reactions, shear & bending-moment diagrams for
-any statically-**determinate** prismatic beam.
+"""struct.beam_simply_supported — reactions, shear & bending-moment diagrams and
+deflections for any prismatic beam (determinate OR indeterminate).
 
-Handles, from static equilibrium alone (ΣF_y = 0, ΣM = 0):
+Handles:
   • simply-supported and overhanging beams  (two simple supports)
-  • cantilevers                              (one fixed support, at either end
-                                              or — determinate too — interior)
+  • cantilevers                              (one fixed support)
+  • continuous, propped-cantilever & fixed-fixed beams  (statically
+    indeterminate — solved by the direct-stiffness / matrix-displacement method)
 under any mix of
   • downward point loads P at a
   • distributed bands w(x): uniform, partial, triangular or trapezoidal
   • concentrated applied couples M₀ (CCW +).
 
+Determinate beams (reaction count r = 2) are solved in closed form from static
+equilibrium (ΣF_y = 0, ΣM = 0). Indeterminate beams (r > 2) add compatibility:
+the reactions come from assembling and solving K·d = F for a chain of
+Euler–Bernoulli beam elements (nodes at every support), which is exact for
+prismatic members — so the reactions/SFD/BMD do not depend on the value of EI.
+
+When the flexural rigidity EI is known, the elastic curve δ(x) and δ_max are
+reported for EVERY beam by double-integrating the exact M(x)/EI (y = 0 at
+supports, y′ = 0 at fixed ends) — one uniform method regardless of determinacy.
+
 Sign & axis conventions (stated once, used throughout):
   x measured from the LEFT END of the beam; downward load +, upward reaction +;
-  bending moment sagging +ve (drawn on the tension face). An applied/reaction
-  couple is CCW +; in the left-side summation it enters the bending moment as
-  −M (so a CCW couple steps the BMD DOWN by M as x passes it).
+  bending moment sagging +ve (drawn on the tension face); deflection δ downward
+  +ve. An applied/reaction couple is CCW +; in the left-side summation it enters
+  the bending moment as −M (so a CCW couple steps the BMD DOWN by M as x passes).
 
-Everything is derived by direct left-side summation and cross-checked against an
-independent global-equilibrium test, so every number in `results`/`steps` is
-reproducible by hand (docs/GUARDRAILS.md §4). The maximum/minimum moments are
-found EXACTLY — at every load/support station and at the zero-shear point of each
-segment (bisection on a monotone shear) — never by eyeballing the sampled curve.
-Only determinate beams reach here; the schema rejects indeterminate/unstable
-configurations rather than fabricating a result. The LLM must never reproduce
-this math itself.
+Everything is cross-checked against an independent global-equilibrium test, so
+every number in `results`/`steps` is reproducible by hand (docs/GUARDRAILS.md §4).
+The maximum/minimum moments are found EXACTLY — at every load/support station and
+at the zero-shear point of each segment (bisection on a monotone shear) — never
+by eyeballing the sampled curve. A mechanism (r < 2) is refused rather than
+fabricated. The LLM must never reproduce this math itself.
 """
 from __future__ import annotations
+
+import math
+
+import numpy as np
 
 from ...core import provenance, registry
 from ...core.units import magnitude, quantity
 from ...core.validation import Checks
 from ...schemas.structural.beam import BeamInput
 
-VERSION = "0.2.0"  # generalized to any determinate beam (was 0.1.0, simply-supported only)
+VERSION = "0.3.0"  # + indeterminate beams (stiffness) + deflections (was 0.2.0, determinate only)
 _LEN = "m"
 _FORCE = "kN"
 _MOMENT = "kN·m"
@@ -81,6 +94,327 @@ def _band_resultant(a: float, b: float, w1: float, w2: float) -> tuple[float, fl
     else:
         c = a + (b - a) * (w1 + 2.0 * w2) / (3.0 * (w1 + w2))
     return r, c
+
+
+# ── Euler–Bernoulli beam element (for the indeterminate stiffness solve) ─────
+# DOF order per element: [v_i, θ_i, v_j, θ_j], v up +, θ CCW +. Loads are entered
+# downward +, so a downward intensity enters the consistent load vector as −w.
+_GAUSS4 = (
+    (-0.8611363115940526, 0.3478548451374538),
+    (-0.3399810435848563, 0.6521451548625461),
+    (0.3399810435848563, 0.6521451548625461),
+    (0.8611363115940526, 0.3478548451374538),
+)
+
+
+def _hermite(xi: float, L: float) -> tuple[float, float, float, float]:
+    """Cubic (Hermite) shape functions at local coord xi ∈ [0, L]."""
+    s = xi / L
+    return (
+        1 - 3 * s * s + 2 * s**3,      # N1  (v_i)
+        xi * (1 - s) ** 2,             # N2  (θ_i)
+        3 * s * s - 2 * s**3,          # N3  (v_j)
+        xi * (s * s - s),              # N4  (θ_j)
+    )
+
+
+def _hermite_d(xi: float, L: float) -> tuple[float, float, float, float]:
+    """dN/dξ — the slope shape functions (used for a concentrated couple)."""
+    s = xi / L
+    return (
+        6 * (s * s - s) / L,
+        1 - 4 * s + 3 * s * s,
+        6 * (s - s * s) / L,
+        3 * s * s - 2 * s,
+    )
+
+
+def _ke(L: float) -> np.ndarray:
+    """4×4 Euler–Bernoulli beam element stiffness with EI = 1 (prismatic)."""
+    return np.array(
+        [
+            [12, 6 * L, -12, 6 * L],
+            [6 * L, 4 * L * L, -6 * L, 2 * L * L],
+            [-12, -6 * L, 12, -6 * L],
+            [6 * L, 2 * L * L, -6 * L, 4 * L * L],
+        ],
+        dtype=float,
+    ) / L**3
+
+
+def _consistent_load(
+    L: float,
+    el_points: list[tuple[float, float]],
+    el_bands: list[tuple[float, float, float, float]],
+    el_couples: list[tuple[float, float]],
+) -> np.ndarray:
+    """Work-equivalent nodal load vector for one element (local coords)."""
+    f = np.zeros(4)
+    for p, a in el_points:  # downward point load P at local a
+        f -= p * np.array(_hermite(a, L))
+    for a, b, w1, w2 in el_bands:  # downward band, w linear a→b (local)
+        span = b - a
+        if span <= _EPS:
+            continue
+        for t, wt in _GAUSS4:  # 4-pt Gauss (exact for the cubic·linear integrand)
+            xi = 0.5 * (a + b) + 0.5 * span * t
+            wq = w1 + (w2 - w1) * (xi - a) / span
+            f -= 0.5 * span * wt * wq * np.array(_hermite(xi, L))
+    for m0, c in el_couples:  # applied couple (CCW +) at local c
+        f += m0 * np.array(_hermite_d(c, L))
+    return f
+
+
+def _elem_of(node_x: list[float], a: float) -> int:
+    """Index of the element [node_x[e], node_x[e+1]) containing position a."""
+    for e in range(len(node_x) - 1):
+        if node_x[e] - _EPS <= a < node_x[e + 1] - _EPS:
+            return e
+    return len(node_x) - 2  # a at the far right end → last element
+
+
+def _solve_indeterminate(
+    length: float,
+    supports: list[tuple[float, str]],
+    points: list[tuple[float, float]],
+    bands: list[tuple[float, float, float, float]],
+    couples: list[tuple[float, float]],
+    standard_citation: str | None,
+) -> dict:
+    """Reactions of a statically-indeterminate prismatic beam by the direct
+    stiffness method. EI cancels for a prismatic beam, so it is solved with
+    EI = 1 and the reactions are exact. Returns the same reaction structures the
+    determinate branch builds, plus teachable steps."""
+    node_x = sorted({0.0, length} | {sx for sx, _ in supports})
+    # merge near-duplicate nodes (supports coinciding with the ends)
+    merged: list[float] = []
+    for x in node_x:
+        if not merged or abs(x - merged[-1]) > 1e-9:
+            merged.append(x)
+    node_x = merged
+    n_nodes = len(node_x)
+    n_dof = 2 * n_nodes
+    node_of = {round(x, 9): i for i, x in enumerate(node_x)}
+
+    K = np.zeros((n_dof, n_dof))
+    F = np.zeros(n_dof)
+    span_fems: list[tuple[float, float, float, float]] = []  # (xi, xj, |Mi|, |Mj|)
+    support_x = {round(sx, 9) for sx, _ in supports}
+
+    for e in range(n_nodes - 1):
+        xi, xj = node_x[e], node_x[e + 1]
+        Le = xj - xi
+        el_points = [(p, a - xi) for p, a in points if _elem_of(node_x, a) == e]
+        el_couples = [(m0, a - xi) for m0, a in couples if _elem_of(node_x, a) == e]
+        el_bands: list[tuple[float, float, float, float]] = []
+        for a, b, w1, w2 in bands:
+            lo, hi = max(a, xi), min(b, xj)
+            if hi - lo > _EPS:
+                span = b - a
+                wl = w1 + (w2 - w1) * (lo - a) / span if span > _EPS else w1
+                wh = w1 + (w2 - w1) * (hi - a) / span if span > _EPS else w1
+                el_bands.append((lo - xi, hi - xi, wl, wh))
+        fe = _consistent_load(Le, el_points, el_bands, el_couples)
+        ke = _ke(Le)
+        idx = [2 * e, 2 * e + 1, 2 * e + 2, 2 * e + 3]
+        for r in range(4):
+            F[idx[r]] += fe[r]
+            for c in range(4):
+                K[idx[r], idx[c]] += ke[r, c]
+        if round(xi, 9) in support_x and round(xj, 9) in support_x:
+            span_fems.append((xi, xj, abs(fe[1]), abs(fe[3])))
+
+    # Boundary conditions: v = 0 at every support; θ = 0 additionally at fixed.
+    constrained: set[int] = set()
+    for sx, kd in supports:
+        n = node_of[round(sx, 9)]
+        constrained.add(2 * n)
+        if kd == "fixed":
+            constrained.add(2 * n + 1)
+    free = [d for d in range(n_dof) if d not in constrained]
+
+    d = np.zeros(n_dof)
+    if free:
+        Kff = K[np.ix_(free, free)]
+        Ff = F[free]
+        try:
+            d[free] = np.linalg.solve(Kff, Ff)
+        except np.linalg.LinAlgError as exc:  # pragma: no cover - gated upstream
+            raise ValueError(
+                "This support arrangement is unstable (the stiffness system is singular)."
+            ) from exc
+    reactions = K @ d - F  # support forces on the structure (up +, CCW +)
+
+    reaction_forces: list[tuple[float, float]] = []
+    reaction_couples: list[tuple[float, float]] = []
+    reactions_out: list[dict] = []
+    result_rows: list[dict] = []
+    param_reactions: list[dict] = []
+    fixing: list[tuple[str, float]] = []
+    for i, (sx, kd) in enumerate(supports):
+        n = node_of[round(sx, 9)]
+        r_up = float(reactions[2 * n])
+        lab = _lbl(i)
+        reaction_forces.append((sx, r_up))
+        m_fix = None
+        if kd == "fixed":
+            m_fix = float(reactions[2 * n + 1])
+            reaction_couples.append((sx, m_fix))
+            fixing.append((lab, m_fix))
+        reactions_out.append(
+            {"position": sx, "value": round(r_up, 3), "label": f"R_{lab}", "moment": (round(m_fix, 3) if m_fix is not None else None)}
+        )
+        result_rows.append(
+            {"key": f"R_{lab}", "symbol": f"R_{lab}", "value": round(r_up, 3), "unit": _FORCE, "classification": "result"}
+        )
+        param_reactions.append(
+            {"symbol": f"R_{lab}", "name": f"Reaction at support {lab} ({kd})", "value": f"{r_up:.3g}", "unit": _FORCE, "role": "derived"}
+        )
+    if fixing:
+        gov_lab, gov_m = max(fixing, key=lambda t: abs(t[1]))
+        result_rows.append(
+            {"key": "M_fix", "symbol": "M_fix", "value": round(gov_m, 3), "unit": _MOMENT, "classification": "result"}
+        )
+        for lab, mf in fixing:
+            param_reactions.append(
+                {"symbol": f"M_fix,{lab}", "name": f"Fixing moment at {lab}", "value": f"{mf:.3g}", "unit": _MOMENT, "role": "derived"}
+            )
+
+    steps: list[dict] = []
+    if span_fems:
+        parts = ", ".join(
+            f"{_lbl(node_of[round(xi, 9)])}{_lbl(node_of[round(xj, 9)])} (ℓ={_g(xj - xi)} m): |Mᶠ| = {_g(mi)}"
+            + ("" if abs(mi - mj) < 1e-6 else f", {_g(mj)}")
+            + " kN·m"
+            for xi, xj, mi, mj in span_fems
+        )
+        steps.append(
+            {
+                "label": "Fixed-end moments per span (each span clamped)",
+                "expression": r"\text{UDL span: } M^{F}=\tfrac{w\ell^{2}}{12}; \quad \text{central } P: \tfrac{P\ell}{8}",
+                "substituted": parts,
+                "value": round(span_fems[0][2], 3),
+                "unit": _MOMENT,
+                "formula_id": "beam_statics",
+            }
+        )
+    react_txt = "; ".join(
+        f"R_{r['label'][2:]} = {_g(r['value'])} kN"
+        + ("" if r["moment"] is None else f" (M_fix = {_g(r['moment'])} kN·m)")
+        for r in reactions_out
+    )
+    steps.append(
+        {
+            "label": "Support reactions (compatibility + equilibrium)",
+            "expression": r"K\,\mathbf{d}=\mathbf{F}\ \Rightarrow\ \mathbf{R}=K\mathbf{d}-\mathbf{F}",
+            "substituted": react_txt,
+            "value": round(reaction_forces[0][1], 3),
+            "unit": _FORCE,
+            "formula_id": "beam_statics",
+            "citation": standard_citation,
+        }
+    )
+
+    return {
+        "reaction_forces": reaction_forces,
+        "reaction_couples": reaction_couples,
+        "reactions_out": reactions_out,
+        "result_rows": result_rows,
+        "param_reactions": param_reactions,
+        "steps": steps,
+    }
+
+
+def _resolve_ei(model: BeamInput, steps: list[dict]) -> float | None:
+    """Flexural rigidity EI in kN·m² from whatever the question gives (ei, or
+    E·I, or E and a section shape → I). Appends the I / EI worked steps. None
+    when EI is not supplied (statics only, no deflection)."""
+    if model.ei is not None:
+        return magnitude(quantity(model.ei.model_dump()), "kN*m**2")
+    E = magnitude(quantity(model.E.model_dump()), "kPa") if model.E is not None else None  # kN/m²
+    I = None
+    if model.second_moment is not None:
+        I = magnitude(quantity(model.second_moment.model_dump()), "m**4")
+    elif model.section is not None:
+        sec = model.section
+        if sec.shape == "rectangular":
+            b = magnitude(quantity(sec.b.model_dump()), "m")
+            h = magnitude(quantity(sec.h.model_dump()), "m")
+            I = b * h**3 / 12.0
+            steps.append(
+                {
+                    "label": "Second moment of area (rectangular section)",
+                    "expression": r"I = \dfrac{b\,h^{3}}{12}",
+                    "substituted": f"I = {_g(b * 1000)}·{_g(h * 1000)}³/12 = {I * 1e12:.4g} mm⁴ ({I:.4g} m⁴)",
+                    "value": round(I * 1e12, 3),
+                    "unit": "mm⁴",
+                    "formula_id": "beam_statics",
+                }
+            )
+        elif sec.shape == "circular":
+            dia = magnitude(quantity(sec.d.model_dump()), "m")
+            I = math.pi * dia**4 / 64.0
+            steps.append(
+                {
+                    "label": "Second moment of area (circular section)",
+                    "expression": r"I = \dfrac{\pi d^{4}}{64}",
+                    "substituted": f"I = π·{_g(dia * 1000)}⁴/64 = {I * 1e12:.4g} mm⁴ ({I:.4g} m⁴)",
+                    "value": round(I * 1e12, 3),
+                    "unit": "mm⁴",
+                    "formula_id": "beam_statics",
+                }
+            )
+    if E is None or I is None:
+        return None
+    ei = E * I  # (kN/m²)·(m⁴) = kN·m²
+    steps.append(
+        {
+            "label": "Flexural rigidity",
+            "expression": r"EI = E\,I",
+            "substituted": f"EI = {_g(E / 1e6)} GPa × {I:.4g} m⁴ = {ei:.4g} kN·m²",
+            "value": round(ei, 3),
+            "unit": "kN·m²",
+            "formula_id": "beam_statics",
+        }
+    )
+    return ei
+
+
+def _deflection_curve(
+    length: float,
+    ei: float,
+    m_at,
+    supports: list[tuple[float, str]],
+) -> tuple[list[dict], dict]:
+    """Elastic curve by double integration of M(x)/EI, with y = 0 at supports
+    and y′ = 0 at fixed ends. Returns (curve[{x,y}], max_deflection{x,y}) with y
+    the downward deflection in mm. Uniform for determinate & indeterminate."""
+    n = 400
+    xs = sorted(set(length * i / n for i in range(n + 1)) | {sx for sx, _ in supports})
+    X = np.array([x for x in xs if -_EPS <= x <= length + _EPS])
+    M = np.array([m_at(float(x)) for x in X])  # kN·m
+    kappa = M / ei  # curvature, 1/m
+    dx = np.diff(X)
+    theta_p = np.concatenate([[0.0], np.cumsum(0.5 * (kappa[:-1] + kappa[1:]) * dx)])
+    y_p = np.concatenate([[0.0], np.cumsum(0.5 * (theta_p[:-1] + theta_p[1:]) * dx)])
+
+    # y(x) = y_p + C1·x + C2 ; θ(x) = θ_p + C1. Fit C1,C2 to the BCs.
+    rows: list[list[float]] = []
+    rhs: list[float] = []
+    for sx, _kd in supports:  # y = 0 at every support
+        rows.append([sx, 1.0])
+        rhs.append(-float(np.interp(sx, X, y_p)))
+    for sx, kd in supports:  # y' = 0 additionally at fixed ends
+        if kd == "fixed":
+            rows.append([1.0, 0.0])
+            rhs.append(-float(np.interp(sx, X, theta_p)))
+    (c1, c2), *_ = np.linalg.lstsq(np.array(rows), np.array(rhs), rcond=None)
+
+    y_up = y_p + c1 * X + c2          # metres, positive up
+    defl_mm = -y_up * 1000.0          # downward +, mm
+    curve = [{"x": round(float(x), 4), "y": round(float(v), 4)} for x, v in zip(X, defl_mm)]
+    k = int(np.argmax(np.abs(defl_mm)))
+    return curve, {"x": round(float(X[k]), 4), "y": round(float(defl_mm[k]), 3)}
 
 
 def run(model: BeamInput, standard_citation: str | None = None) -> dict:
@@ -160,17 +494,35 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
     total_down = sum(p for p, _ in points) + sum(r for r, _ in band_resultants)
     n_fixed = sum(1 for _, k in supports if k == "fixed")
 
-    # ── 2. Classify (echo the determinacy the schema already gated on) ──────
+    # ── 2. Classify determinacy (r = 2 determinate; r > 2 indeterminate) ────
     r_count = sum(2 if k == "fixed" else 1 for _, k in supports)
-    kind_word = "cantilever" if n_fixed == 1 else ("simply-supported / overhanging" if len(supports) == 2 else "determinate")
+    degree = r_count - 2
+    indeterminate = degree > 0
+    if indeterminate:
+        if n_fixed == 2 and len(supports) == 2:
+            kind_word = "fixed–fixed"
+        elif n_fixed == 1 and len(supports) == 2:
+            kind_word = "propped cantilever"
+        elif len(supports) >= 3:
+            kind_word = "continuous"
+        else:
+            kind_word = "indeterminate"
+        verdict = (
+            f"  →  r = {r_count} > 2  ⇒  statically indeterminate to degree {degree} "
+            f"({kind_word}); the {degree} extra unknown(s) need compatibility "
+            "(matching slopes/deflections), solved here by the direct-stiffness method"
+        )
+    else:
+        kind_word = "cantilever" if n_fixed == 1 else "simply-supported / overhanging"
+        verdict = f"  →  r = {r_count} = 2  ⇒  statically determinate ({kind_word})"
     steps.append(
         {
             "label": "Support conditions & determinacy",
-            "expression": r"r = \sum r_i,\quad \text{determinate when } r = 2 \ (\Sigma F_y,\ \Sigma M)",
+            "expression": r"r = \sum r_i;\ \ r = 2 \Rightarrow \text{determinate},\ \ r > 2 \Rightarrow \text{indeterminate to degree } (r-2)",
             "substituted": (
                 "supports: "
                 + ", ".join(f"{_lbl(i)} {k} @ x = {_g(sx)} m" for i, (sx, k) in enumerate(supports))
-                + f"  →  r = {r_count} = 2  ⇒  statically determinate ({kind_word})"
+                + verdict
             ),
             "value": r_count,
             "unit": None,
@@ -192,7 +544,19 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
     result_rows: list[dict] = []
     param_reactions: list[dict] = []
 
-    if n_fixed == 1:
+    if indeterminate:
+        # r > 2: compatibility is required. The direct-stiffness solve returns the
+        # reactions (exact for a prismatic beam, and independent of EI) plus its
+        # teachable steps, in the SAME shape the determinate branches produce — so
+        # §4–§9 (v_at / m_at, extrema, diagrams, equilibrium check) are all shared.
+        sol = _solve_indeterminate(length, supports, points, bands, couples, standard_citation)
+        reaction_forces = sol["reaction_forces"]
+        reaction_couples = sol["reaction_couples"]
+        reactions_out = sol["reactions_out"]
+        result_rows = sol["result_rows"]
+        param_reactions = sol["param_reactions"]
+        steps += sol["steps"]
+    elif n_fixed == 1:
         # Cantilever: one fixed support carries the whole load + the fixing moment.
         xf, _k = next((sx, k) for sx, k in supports if k == "fixed")
         r_v = total_down
@@ -417,7 +781,10 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
             moment_pts.append({"x": round(x, 4), "m": round(m_at(x, "left"), 4)})
             moment_pts.append({"x": round(x, 4), "m": round(m_at(x, "right"), 4)})
         else:
-            moment_pts.append({"x": round(x, 4), "m": round(m_at(x), 4)})
+            # At the right end a fixing/end couple must show the internal moment
+            # just inside the beam (its "left" limit), not the zero limit beyond.
+            at = "left" if x >= length - _EPS else "right"
+            moment_pts.append({"x": round(x, 4), "m": round(m_at(x, at), 4)})
 
     v_max = max((abs(pt["v"]) for pt in shear), default=0.0)
 
@@ -474,6 +841,25 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
         }
     )
 
+    # ── 8b. Deflection δ(x) — for ANY beam once EI is known ─────────────────
+    # Same double-integration of the exact M(x)/EI regardless of determinacy.
+    ei = _resolve_ei(model, steps)
+    deflection_curve: list[dict] | None = None
+    max_deflection: dict | None = None
+    if ei is not None and ei > 0:
+        deflection_curve, max_deflection = _deflection_curve(length, ei, m_at, supports)
+        steps.append(
+            {
+                "label": "Maximum deflection (double integration of M/EI)",
+                "expression": r"EI\,\dfrac{d^{2}y}{dx^{2}} = M(x)\ \Rightarrow\ \delta_{max} = \max_x |y(x)|",
+                "substituted": f"δ_max = {_g(max_deflection['y'])} mm at x = {_g(max_deflection['x'])} m (downward +)",
+                "value": round(max_deflection["y"], 3),
+                "unit": "mm",
+                "formula_id": "beam_statics",
+                "citation": standard_citation,
+            }
+        )
+
     # ── 9. Results, parameters, plot ────────────────────────────────────────
     result_rows.append(
         {"key": "M_max", "symbol": "M_max", "value": round(m_gov, 3), "unit": _MOMENT, "classification": "result"}
@@ -488,6 +874,10 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
     result_rows.append(
         {"key": "V_max", "symbol": "V_max", "value": round(v_max, 3), "unit": _FORCE, "classification": "result"}
     )
+    if max_deflection is not None:
+        result_rows.append(
+            {"key": "delta_max", "symbol": "δ_max", "value": round(max_deflection["y"], 3), "unit": "mm", "classification": "result"}
+        )
 
     parameters = [
         {"symbol": "L", "name": "Beam length", "value": f"{length:g}", "unit": _LEN, "role": "given"},
@@ -518,11 +908,34 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
     ]
 
     assumptions = [
-        f"statically determinate ({kind_word}); solved by equilibrium alone",
-        "small deflections; prismatic, linear-elastic beam",
-        "downward loads +, upward reactions +; sagging moment +ve",
+        (
+            f"statically indeterminate to degree {degree} ({kind_word}); reactions from the "
+            "direct-stiffness (compatibility) method — exact and EI-independent for a prismatic beam"
+            if indeterminate
+            else f"statically determinate ({kind_word}); solved by equilibrium alone"
+        ),
+        "small deflections; prismatic, linear-elastic beam (constant EI)",
+        "downward loads +, upward reactions +; sagging moment +ve; deflection δ downward +",
         "applied/reaction couples counterclockwise +; self-weight excluded unless entered",
     ]
+    if max_deflection is not None:
+        assumptions.append(
+            "deflection by double integration of M(x)/EI (y = 0 at supports, y′ = 0 at fixed ends)"
+        )
+    elif model.E is not None or model.ei is not None or model.section is not None:
+        assumptions.append(
+            "EI input incomplete → deflection not computed (reactions / SFD / BMD are unaffected)"
+        )
+    # An interior fixed support is valid but easily mistaken for "continuous over
+    # a support": it fully clamps the beam (θ = 0), decoupling the spans. Flag it.
+    interior_fixed = [sx for sx, k in supports if k == "fixed" and _EPS < sx < length - _EPS]
+    if interior_fixed:
+        where = ", ".join(f"x = {sx:g} m" for sx in interior_fixed)
+        assumptions.append(
+            f"a fixed support at an interior point ({where}) rigidly clamps the beam there "
+            "(θ = 0), so the spans on either side act independently and do not share bending "
+            "moment — use a pin/roller if the beam is meant to be continuous over that support"
+        )
 
     # Legacy single-UDL field kept for older renderers: only when the whole
     # distributed load is exactly one full-span uniform band. The current
@@ -562,6 +975,9 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
                 "max_moment": {"x": round(m_gov_x, 4), "m": round(m_gov, 3)},
                 "max_hogging": ({"x": round(x_neg, 4), "m": round(m_neg, 3)} if has_hog else None),
                 "contraflexure": contraflexure,
+                "deflection": deflection_curve,
+                "max_deflection": max_deflection,
+                "deflection_unit": "mm",
             }
         ],
         "checks": checks.items,
@@ -582,7 +998,7 @@ registry.register(
         domain="structural",
         schema=BeamInput,
         fn=run,
-        output_keys=["R_A", "R_B", "M_fix", "M_max", "M_hog", "V_max"],
+        output_keys=["R_A", "R_B", "R_C", "R_D", "R_E", "R_F", "M_fix", "M_max", "M_hog", "V_max", "delta_max"],
         formula_ids=["beam_statics"],
     )
 )

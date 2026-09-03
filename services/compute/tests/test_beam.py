@@ -205,8 +205,14 @@ def test_applied_couple_flips_moment_sign():
     assert math.isclose(vals["M_hog"], -5.0, abs_tol=0.05)
 
 
-def test_rejects_indeterminate_three_supports():
-    # Three simple supports → r = 3 > 2 → statically indeterminate → refused.
+def test_continuous_two_equal_spans():
+    # Continuous beam, L = 10 m, pin @ 0 / roller @ 5 / roller @ 10, UDL 5 kN/m.
+    # Statically indeterminate (r = 3) → solved by the direct-stiffness method.
+    #   End reactions   R_A = R_C = 3wℓ/8 = 9.375 kN   (ℓ = 5 m span)
+    #   Interior        R_B      = 10wℓ/8 = 31.25 kN
+    #   Interior hog    M_B = −wℓ²/8 = −15.625 kN·m     (governing)
+    #   Max sag/span    +9wℓ²/128 = 8.789 kN·m at x = 3ℓ/8 = 1.875 m
+    # No EI supplied → statics only (no deflection), and the answer is still exact.
     out = _run(
         {
             "span": {"value": 10, "unit": "m"},
@@ -218,11 +224,21 @@ def test_rejects_indeterminate_three_supports():
             ],
         }
     )
-    assert out["status"] == "validation_error"
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 9.375, abs_tol=0.03)
+    assert math.isclose(vals["R_B"], 31.25, abs_tol=0.03)
+    assert math.isclose(vals["R_C"], 9.375, abs_tol=0.03)
+    assert math.isclose(vals["M_max"], -15.625, abs_tol=0.05)  # governing = interior hogging
+    assert math.isclose(vals["M_sag"], 8.789, abs_tol=0.05)    # max sagging in a span
+    assert "delta_max" not in vals  # EI omitted → no deflection, reactions unaffected
 
 
-def test_rejects_propped_cantilever():
-    # Fixed (r=2) + a roller (r=1) → r = 3 > 2 → indeterminate → refused.
+def test_propped_cantilever():
+    # Fixed @ 0 + roller @ 6, UDL 8 kN/m, L = 6 m → r = 3 → indeterminate.
+    #   R_fix = 5wL/8 = 30 kN,  R_roller = 3wL/8 = 18 kN
+    #   M_fix (wall) = wL²/8 = 36 kN·m (CCW +) → BMD −36 kN·m (hogging, governing)
+    #   Max sag +9wL²/128 = 20.25 kN·m at x = 5L/8 = 3.75 m
     out = _run(
         {
             "span": {"value": 6, "unit": "m"},
@@ -233,7 +249,120 @@ def test_rejects_propped_cantilever():
             ],
         }
     )
-    assert out["status"] == "validation_error"
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 30.0, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], 18.0, abs_tol=0.05)
+    assert math.isclose(vals["M_fix"], 36.0, abs_tol=0.05)   # CCW + fixing moment
+    assert math.isclose(vals["M_max"], -36.0, abs_tol=0.05)  # governing hogging at the wall
+    assert math.isclose(vals["M_sag"], 20.25, abs_tol=0.1)
+    # The BMD marks the governing moment — the hogging −36 at the wall (x = 0).
+    assert math.isclose(out["plots"][0]["max_moment"]["x"], 0.0, abs_tol=0.05)
+    assert math.isclose(out["plots"][0]["max_moment"]["m"], -36.0, abs_tol=0.05)
+
+
+def test_fixed_fixed_beam_with_deflection():
+    # Both ends fixed, UDL 8 kN/m, L = 6 m → r = 4 → indeterminate to degree 2.
+    #   R_A = R_B = wL/2 = 24 kN;  M_end = wL²/12 = 24 kN·m (hog); M_mid = wL²/24 = 12 (sag)
+    #   With EI = 10000 kN·m²:  δ_max = wL⁴/384EI = 8·6⁴/(384·10000) = 2.7 mm at midspan.
+    out = _run(
+        {
+            "span": {"value": 6, "unit": "m"},
+            "udl": {"value": 8, "unit": "kN/m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "supports": [
+                {"position": {"value": 0, "unit": "m"}, "kind": "fixed"},
+                {"position": {"value": 6, "unit": "m"}, "kind": "fixed"},
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 24.0, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], 24.0, abs_tol=0.05)
+    assert math.isclose(abs(vals["M_fix"]), 24.0, abs_tol=0.05)  # end hogging wL²/12
+    assert math.isclose(vals["M_max"], -24.0, abs_tol=0.1)       # governing hogging at ends
+    assert math.isclose(vals["M_sag"], 12.0, abs_tol=0.1)        # midspan sagging wL²/24
+    assert math.isclose(vals["delta_max"], 2.7, abs_tol=0.03)
+    assert math.isclose(out["plots"][0]["max_deflection"]["x"], 3.0, abs_tol=0.05)
+
+
+def test_simply_supported_udl_deflection():
+    # SS beam, L = 4 m, UDL 10 kN/m, E = 200 GPa, I = 5e-5 m⁴ → EI = 10000 kN·m².
+    #   δ_max = 5wL⁴/384EI = 5·10·256/(384·10000) = 3.333 mm at midspan (x = 2 m).
+    out = _run(
+        {
+            "span": {"value": 4, "unit": "m"},
+            "udl": {"value": 10, "unit": "kN/m"},
+            "E": {"value": 200, "unit": "GPa"},
+            "second_moment": {"value": 5e-5, "unit": "m**4"},
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["delta_max"], 3.333, abs_tol=0.02)
+    assert math.isclose(out["plots"][0]["max_deflection"]["x"], 2.0, abs_tol=0.05)
+    assert out["plots"][0]["deflection_unit"] == "mm"
+    assert len(out["plots"][0]["deflection"]) > 50  # a sampled elastic curve
+
+
+def test_cantilever_tip_load_deflection():
+    # Cantilever, L = 4 m, tip load P = 10 kN, EI = 10000 kN·m² (given directly).
+    #   δ_tip = PL³/3EI = 10·64/(3·10000) = 21.333 mm at the free end (x = 4 m).
+    out = _run(
+        {
+            "span": {"value": 4, "unit": "m"},
+            "ei": {"value": 10000, "unit": "kN*m**2"},
+            "supports": [{"position": {"value": 0, "unit": "m"}, "kind": "fixed"}],
+            "point_loads": [
+                {"magnitude": {"value": 10, "unit": "kN"}, "position": {"value": 4, "unit": "m"}}
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["delta_max"], 21.333, abs_tol=0.1)
+    assert math.isclose(out["plots"][0]["max_deflection"]["x"], 4.0, abs_tol=0.05)
+
+
+def test_section_second_moment_is_a_worked_step():
+    # A question often gives the SECTION, not I. SS L = 4 m, UDL 10 kN/m,
+    # E = 200 GPa, rectangular b = 0.1 m × h = 0.2 m → I = bh³/12 = 6.667e-5 m⁴,
+    # EI = 13333 kN·m², δ_max = 5wL⁴/384EI = 2.5 mm. The I-derivation is shown.
+    out = _run(
+        {
+            "span": {"value": 4, "unit": "m"},
+            "udl": {"value": 10, "unit": "kN/m"},
+            "E": {"value": 200, "unit": "GPa"},
+            "section": {
+                "shape": "rectangular",
+                "b": {"value": 0.1, "unit": "m"},
+                "h": {"value": 0.2, "unit": "m"},
+            },
+        }
+    )
+    assert out["status"] == "ok"
+    labels = [s["label"] for s in out["steps"]]
+    assert any("Second moment of area (rectangular" in lab for lab in labels), labels
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["delta_max"], 2.5, abs_tol=0.03)
+
+
+def test_interior_fixed_support_solves_with_a_warning():
+    # A fixed support NOT at an end is valid (a double cantilever / interior clamp):
+    # we SOLVE it, but flag that it clamps the beam and splits the spans (rather
+    # than refusing a correct configuration).
+    out = _run(
+        {
+            "span": {"value": 4, "unit": "m"},
+            "udl": {"value": 10, "unit": "kN/m"},
+            "supports": [{"position": {"value": 1, "unit": "m"}, "kind": "fixed"}],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 40.0, abs_tol=0.05)  # one fixed support carries all load
+    assert any("interior point" in a for a in out["assumptions"]), out["assumptions"]
 
 
 def test_rejects_unstable_single_roller():

@@ -18,16 +18,30 @@ can enter almost any real-life beam:
 Positions are measured from the **left end of the beam** (x = 0), not from the
 first support (so an overhang to the left of support A is expressible).
 
-ONLY statically-determinate beams are solved. Determinacy is decided from the
-support reactions: pin/roller = 1 vertical reaction, fixed = 2 (vertical +
-moment); a transversely-loaded 2-D beam has 2 useful equilibrium equations
-(ΣF_y = 0, ΣM = 0). So the beam is determinate when the reaction count r = 2:
+Determinacy is decided from the support reactions: pin/roller = 1 vertical
+reaction, fixed = 2 (vertical + moment); a transversely-loaded 2-D beam has 2
+useful equilibrium equations (ΣF_y = 0, ΣM = 0). The reaction count r classifies
+the beam:
 
-    r = 2  →  determinate  (two simple supports, or one fixed → cantilever)
-    r < 2  →  unstable / mechanism           → rejected (never fabricate)
-    r > 2  →  statically indeterminate        → rejected (continuous / propped /
-              fixed-fixed need the next release's stiffness/moment-distribution
-              solver; refusing is honest — see docs/GUARDRAILS.md §5)
+    r = 2  →  determinate    (two simple supports, or one fixed → cantilever)
+              — solved in closed form from equilibrium alone
+    r > 2  →  indeterminate   (continuous / propped-cantilever / fixed-fixed)
+              — solved by the direct-stiffness (matrix displacement) method,
+                which adds compatibility to equilibrium (module handles it)
+    r < 2  →  unstable / mechanism → rejected (never fabricate a result)
+
+Optional flexural rigidity EI (for deflections; the elastic curve is reported
+for ANY beam once EI is known). Supply it however the question states it:
+
+    ei              flexural rigidity EI directly (e.g. kN·m²)
+    E + second_moment   Young's modulus E and second moment of area I
+    E + section     E and a section shape → I computed (rectangular b·h³/12,
+                    circular πd⁴/64) and shown as a worked step, because a
+                    question often gives the section, not I itself.
+
+EI is entirely optional — omitted, the beam still returns reactions/SFD/BMD
+(for a prismatic beam the reactions are independent of EI); given, it also
+returns δ(x) and δ_max.
 """
 from __future__ import annotations
 
@@ -74,6 +88,16 @@ class AppliedMoment(BaseModel):
     position: Quantity = Field(description="Distance x from the left end of the beam")
 
 
+class Section(BaseModel):
+    """A cross-section shape from which the second moment of area I is computed
+    (used only for deflection). Rectangular → I = b·h³/12; circular → I = πd⁴/64."""
+
+    shape: Literal["rectangular", "circular"] = Field(description="Section shape")
+    b: Quantity | None = Field(default=None, description="Width b (rectangular)")
+    h: Quantity | None = Field(default=None, description="Height/depth h (rectangular)")
+    d: Quantity | None = Field(default=None, description="Diameter d (circular)")
+
+
 def _m(q: Quantity | None, unit: str) -> float | None:
     """Numeric magnitude of a schema Quantity in `unit` (None passes through)."""
     return None if q is None else magnitude(quantity(q.model_dump()), unit)
@@ -97,6 +121,19 @@ class BeamInput(BaseModel):
     )
     applied_moments: list[AppliedMoment] = Field(
         default_factory=list, description="Concentrated applied couples (CCW +)"
+    )
+    # ── Optional flexural rigidity EI (for deflection δ(x); see module docstring) ──
+    E: Quantity | None = Field(
+        default=None, description="Young's modulus E (e.g. GPa) — pair with I or a section"
+    )
+    second_moment: Quantity | None = Field(
+        default=None, description="Second moment of area I (e.g. mm⁴, m⁴) — pair with E"
+    )
+    ei: Quantity | None = Field(
+        default=None, description="Flexural rigidity EI directly (e.g. kN·m²) — overrides E·I"
+    )
+    section: Section | None = Field(
+        default=None, description="Section shape to compute I from (pair with E)"
     )
 
     @model_validator(mode="after")
@@ -127,17 +164,24 @@ class BeamInput(BaseModel):
             r = 2
 
         # ── Determinacy / stability gate (honest failure, never fabricate) ─
+        # r < 2 is a mechanism (refused). r = 2 is determinate (closed form);
+        # r > 2 is indeterminate and now solved by the module's stiffness method.
         if r < 2:
             raise ValueError(
-                "This beam is a mechanism (too few reactions to be stable). A determinate beam "
+                "This beam is a mechanism (too few reactions to be stable). A stable beam "
                 "needs either two simple supports (pin/roller) or one fixed support (a cantilever)."
             )
-        if r > 2:
-            degree = r - 2
-            raise ValueError(
-                f"This beam is statically indeterminate to degree {degree} "
-                f"({r} reactions, 2 equilibrium equations). Indeterminate beams "
-                "(continuous, propped-cantilever, fixed-fixed) are coming in the next release. "
-                "For now enter a determinate beam: two simple supports, or one fixed support (cantilever)."
-            )
+
+        # ── Optional EI inputs: if given, they must be usable ──────────────
+        for name, q in (("E", self.E), ("second_moment", self.second_moment), ("ei", self.ei)):
+            if q is not None and q.value <= 0:
+                raise ValueError(f"{name} must be greater than zero.")
+        if self.section is not None:
+            s = self.section
+            if s.shape == "rectangular" and (s.b is None or s.h is None):
+                raise ValueError("A rectangular section needs both width b and height h.")
+            if s.shape == "circular" and s.d is None:
+                raise ValueError("A circular section needs a diameter d.")
+            if self.E is None and self.ei is None:
+                raise ValueError("A section gives I; pair it with Young's modulus E (or give EI directly).")
         return self
