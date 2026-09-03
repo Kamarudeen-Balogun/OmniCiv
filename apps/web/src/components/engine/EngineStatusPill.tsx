@@ -15,6 +15,21 @@ export function EngineStatusPill() {
 
   const unreachable = state === "offline" && reason === "unreachable";
 
+  // Honest one-liner under the pill when asleep, matched to why the last wake
+  // couldn't finish. Config problems get a warning tone; transient ones stay faint.
+  const note =
+    state !== "offline"
+      ? null
+      : reason === "unreachable"
+        ? { text: "URL didn't respond — check COMPUTE_URL", warn: true }
+        : reason === "not-configured"
+          ? { text: "No compute engine configured", warn: true }
+          : reason === "throttled"
+            ? { text: "Render is warming up — wait a few seconds, then Wake", warn: false }
+            : reason === "booting"
+              ? { text: "Still starting — tap Wake to keep waiting", warn: false }
+              : null;
+
   const dot =
     state === "online"
       ? "bg-accent"
@@ -60,8 +75,8 @@ export function EngineStatusPill() {
         ) : null}
       </div>
 
-      {unreachable ? (
-        <span className="text-[0.68rem] text-warning">URL didn&apos;t respond — check COMPUTE_URL</span>
+      {note ? (
+        <span className={`text-[0.68rem] ${note.warn ? "text-warning" : "text-faint"}`}>{note.text}</span>
       ) : null}
 
       {state === "offline" && directUrl ? (

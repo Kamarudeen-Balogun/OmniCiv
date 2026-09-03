@@ -2,16 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-// Shared client-side engine status + wake orchestration, used by both the
-// sidebar status pill and the run-failure wake panel. It:
-//   • probes /api/health (GET) for live status,
-//   • fires ONE held /api/engine/wake (POST) to boot a sleeping Render container
-//     and waits on it — no health-poll storm alongside, because a burst at a
-//     hibernating service trips Render's wake rate-limit and stops it booting,
-//   • runs a smooth display countdown while that single request is in flight and
-//     flips to "online" the instant it resolves,
-//   • calls onOnline() once on each offline→online transition (the wake panel
-//     passes the wizard's run() here, so a successful boot auto-reruns).
+// Shared client-side engine status + wake orchestration, used by the sidebar
+// status pill, the dashboard inline status, and the two wizard wake panels.
+//
+// THE WAKE MECHANISM (hard-won — see the wake saga in [[engine-cold-start-wake]]):
+// Render's free tier hibernates a service after ~15 min idle. The documented — and
+// user-confirmed — way it wakes is a *browser* request: Render HOLDS that request
+// while the container boots (~25–60s) and serves it once ready. A server-to-server
+// fetch is treated differently and gets `429 x-render-routing: hibernate-rate-limited`,
+// and firing a *burst* (our old poll storm) keeps that throttle window tripped so it
+// never boots at all. So we wake it the proven way:
+//   1. TRIGGER the boot with ONE real request from THIS browser straight to the
+//      engine's public URL — exactly what a manual visit does. The response is
+//      opaque (the engine sets no CORS headers) and we ignore it; its only job is
+//      to make Render start the container.
+//   2. DETECT readiness by polling our own /api/health proxy gently. By the time
+//      the first poll fires the engine is already BOOTING (not hibernating), so
+//      these hit a waking service — never the hibernate rate-limit.
+//   3. FLIP to "online" the instant a poll answers, and call onOnline() once
+//      (the wizard passes its run()/save() here, so a boot auto-continues).
+// We never poll a *sleeping* engine on a fast loop again — that was the bug.
 // All timers are cleared on unmount; setState after unmount is guarded.
 
 export type EngineState = "checking" | "online" | "offline" | "waking";
@@ -26,24 +36,18 @@ type WakeResponse = {
 };
 
 /**
- * The wake window: how long the UI waits on the single held /api/engine/wake
- * request before declaring a timeout, and the span the countdown runs over.
- * Render free-tier cold starts — especially a Docker/Python image — can run past
- * a minute, so a shorter window declared "timed out" while the engine was still
- * legitimately booting. Exported so the wake panels' progress bars divide by the
- * same window instead of a stale local copy.
+ * The wake window: how long the UI waits for the engine to come up before
+ * declaring it still-booting, and the span the countdown runs over. Render
+ * free-tier cold starts — especially a Docker/Python image — can run past a
+ * minute, so a shorter window declared "timed out" while it was still booting.
+ * Exported so the wake panels' progress bars divide by the same window.
  */
 export const WAKE_WINDOW_S = 90;
-/**
- * Idle re-probe cadence while the engine is ASLEEP (ms). Deliberately slow.
- * A health check hits the engine, and repeatedly poking a hibernating Render
- * service trips its wake rate-limit (x-render-routing: hibernate-rate-limited) —
- * the very failure that kept the engine from booting. So while offline we probe
- * rarely (just often enough to notice an external wake); while online we use the
- * caller's refreshMs to catch it going down. There is no fast poll during a wake:
- * the single held /api/engine/wake request is the signal, on purpose.
- */
-const OFFLINE_POLL_MS = 300_000;
+/** Delay before the first readiness poll, so the browser trigger has reached
+ * Render and moved the service out of hibernation into "booting" first. */
+const FIRST_POLL_MS = 5_000;
+/** Cadence of readiness polls during a wake. Gentle — they hit a booting engine. */
+const POLL_EVERY_MS = 6_000;
 
 // ── Cross-instance online signal (in-process, zero network) ─────────────────
 // The sidebar pill, the dashboard inline status, and a wake panel can all be
@@ -66,15 +70,15 @@ export type UseEngineStatus = {
   /** Seconds left in the current wake window; 0 when not waking. */
   countdown: number;
   /**
-   * Why the last wake couldn't proceed, when known: "unreachable" (never
-   * reached the engine — almost always a wrong COMPUTE_URL) or "not-configured".
-   * Undefined otherwise. Lets a status surface show an honest cause instead of a
-   * bare "asleep".
+   * Why the last wake couldn't finish, when known: "unreachable" (never reached
+   * the engine — almost always a wrong COMPUTE_URL), "not-configured" (no engine
+   * URL set), "throttled" (Render's hibernate rate-limit — wait a moment) or
+   * "booting" (window elapsed while it was still starting). Undefined otherwise.
    */
   reason?: string;
   /** One-shot health re-check (no wake). */
   refresh: () => void;
-  /** Trigger a wake and poll until online or the window elapses. */
+  /** Trigger a wake and watch until online or the window elapses. */
   wake: () => void;
 };
 
@@ -83,7 +87,7 @@ export function useEngineStatus(options?: {
   autoCheck?: boolean;
   /** Trigger a wake immediately on mount (run-failure panel). */
   autoWake?: boolean;
-  /** Re-probe on this interval while idle (ms); 0 disables. Skipped while waking. */
+  /** Re-probe on this interval while ONLINE (ms) to notice it sleeping; 0 disables. */
   refreshMs?: number;
   /** Called once on each transition into "online". */
   onOnline?: () => void;
@@ -114,20 +118,27 @@ export function useEngineStatus(options?: {
   const [reason, setReason] = useState<string | undefined>();
 
   const mounted = useRef(true);
+  // Display/heartbeat intervals (setInterval ids).
   const timers = useRef<ReturnType<typeof setInterval>[]>([]);
+  // The recursive readiness-poll timeout during a wake (setTimeout id).
+  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
-  // When we last actually hit the engine, so the idle interval can throttle
-  // itself to OFFLINE_POLL_MS while asleep instead of hammering a sleeping
-  // service (which trips Render's hibernate rate-limit).
+  // When we last actually hit the engine, so the online heartbeat can throttle.
   const lastProbeAt = useRef(0);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const directUrlRef = useRef(directUrl);
+  directUrlRef.current = directUrl;
   const onOnlineRef = useRef(onOnline);
   onOnlineRef.current = onOnline;
 
   const clearTimers = useCallback(() => {
     timers.current.forEach((t) => clearInterval(t));
     timers.current = [];
+    if (pollTimer.current) {
+      clearTimeout(pollTimer.current);
+      pollTimer.current = null;
+    }
   }, []);
 
   const becomeOnline = useCallback(
@@ -149,7 +160,20 @@ export function useEngineStatus(options?: {
     [clearTimers],
   );
 
-  // Single health probe. Resolves to whether the engine is online. Never throws.
+  const endWakeOffline = useCallback(
+    (why?: string) => {
+      if (!mounted.current) return;
+      clearTimers();
+      setCountdown(0);
+      setReason(why);
+      stateRef.current = "offline";
+      setState("offline");
+    },
+    [clearTimers],
+  );
+
+  // Single health probe against our own proxy. Resolves to whether the engine is
+  // online, and refreshes directUrl. Never throws.
   const probe = useCallback(async (): Promise<boolean> => {
     if (inFlight.current) return stateRef.current === "online";
     inFlight.current = true;
@@ -171,7 +195,7 @@ export function useEngineStatus(options?: {
   }, [becomeOnline]);
 
   const refresh = useCallback(() => {
-    if (stateRef.current === "waking") return; // don't fight the wake loop
+    if (stateRef.current === "waking") return; // don't fight a wake in progress
     if (mounted.current && stateRef.current !== "online") {
       stateRef.current = "checking";
       setState("checking");
@@ -185,8 +209,6 @@ export function useEngineStatus(options?: {
   }, [probe]);
 
   const wake = useCallback(() => {
-    // eslint-disable-next-line no-console
-    console.log("[wake] clicked. state=", stateRef.current, "mounted=", mounted.current);
     if (stateRef.current === "waking" || !mounted.current) return;
     clearTimers();
     setReason(undefined);
@@ -195,53 +217,90 @@ export function useEngineStatus(options?: {
     setCountdown(WAKE_WINDOW_S);
     const endAt = Date.now() + WAKE_WINDOW_S * 1000;
 
-    // ONE held request — nothing else. The server route holds this open through
-    // Render's cold boot (~25s) and gently retries past the hibernate rate-limit,
-    // resolving `online` the moment the engine answers. We deliberately do NOT
-    // fire a health-poll loop alongside it: a burst of requests at a sleeping
-    // Render service is exactly what trips `x-render-routing: hibernate-rate-limited`
-    // and stops it ever booting. The countdown below is display-only.
-    fetch("/api/engine/wake", { method: "POST", cache: "no-store" })
-      .then(async (r) => {
-        const d = (await r.json().catch(() => null)) as WakeResponse | null;
-        // eslint-disable-next-line no-console
-        console.log("[wake] POST resolved. status=", r.status, "online=", d?.online, "body=", d);
-        if (!mounted.current) return;
-        if (d?.directUrl) setDirectUrl(d.directUrl);
-        if (d?.online) {
-          becomeOnline(d.version, d.directUrl);
-          return;
-        }
-        // Didn't come up within the server's budget, or a hard failure
-        // (unreachable / not-configured / still booting). Stop the countdown and
-        // surface an honest reason; the Wake button lets them try again.
-        clearTimers();
-        setCountdown(0);
-        setReason(d?.reason);
-        stateRef.current = "offline";
-        setState("offline");
-      })
-      .catch(() => {
-        // Connection dropped before the wake resolved. The display countdown
-        // below returns the UI to "offline" rather than hanging on "waking".
-      });
-
-    // Display-only countdown; also the safety net if the held POST never resolves.
+    // Display-only countdown; also the safety net that ends the wake if nothing
+    // else resolved it (still booting past the window).
     const display = setInterval(() => {
       if (!mounted.current) return;
       const remain = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
       setCountdown(remain);
-      if (remain <= 0) {
-        clearTimers();
-        if (stateRef.current === "waking") {
-          stateRef.current = "offline";
-          setState("offline");
-        }
+      if (remain <= 0 && stateRef.current === "waking") {
+        endWakeOffline("booting");
       }
     }, 250);
-
     timers.current = [display];
-  }, [becomeOnline, clearTimers]);
+
+    // Kick off trigger + readiness detection (async, self-cleaning).
+    void (async () => {
+      // Learn the engine's public URL if we don't have it yet (and catch an
+      // engine that's already up). directUrl comes from env server-side, so this
+      // works even if the engine itself doesn't answer.
+      let url = directUrlRef.current;
+      if (!url) {
+        try {
+          const res = await fetch("/api/health", { cache: "no-store" });
+          const d = (await res.json().catch(() => null)) as HealthResponse | null;
+          if (!mounted.current || stateRef.current !== "waking") return;
+          if (d?.online) {
+            becomeOnline(d.version, d.directUrl);
+            return;
+          }
+          if (d?.directUrl) {
+            url = d.directUrl;
+            setDirectUrl(d.directUrl);
+          }
+        } catch {
+          /* fall through — we'll try the server fallback below */
+        }
+      }
+      if (!mounted.current || stateRef.current !== "waking") return;
+
+      if (url) {
+        // THE TRIGGER: one real request from this browser to the engine, like a
+        // manual visit. Render holds it and boots the container. Opaque response
+        // (no CORS) — we ignore it; readiness is detected by the polls below.
+        // eslint-disable-next-line no-console
+        console.log("[wake] browser trigger →", url);
+        fetch(url, {
+          mode: "no-cors",
+          cache: "no-store",
+          signal: AbortSignal.timeout(WAKE_WINDOW_S * 1000),
+        }).catch(() => {});
+      } else {
+        // No public https URL to hit from the browser (non-https / unconfigured).
+        // Fall back to the server holding ONE request — never a retry storm, which
+        // only sustains Render's hibernate throttle.
+        try {
+          const res = await fetch("/api/engine/wake", { method: "POST", cache: "no-store" });
+          const d = (await res.json().catch(() => null)) as WakeResponse | null;
+          if (!mounted.current || stateRef.current !== "waking") return;
+          if (d?.directUrl) setDirectUrl(d.directUrl);
+          if (d?.online) {
+            becomeOnline(d.version, d.directUrl);
+            return;
+          }
+          if (d?.reason && d.reason !== "booting") {
+            // Hard stop (unreachable / not-configured / throttled) — surface it.
+            endWakeOffline(d.reason);
+            return;
+          }
+        } catch {
+          /* fall through to polling; the display countdown is the safety net */
+        }
+      }
+
+      // DETECT: gentle readiness polls. First a few seconds in (let the trigger
+      // land), then every POLL_EVERY_MS. probe() flips us online and clears the
+      // timers the instant the engine answers.
+      const tick = async () => {
+        if (!mounted.current || stateRef.current !== "waking") return;
+        if (Date.now() >= endAt) return; // the display countdown ends the wake
+        const online = await probe();
+        if (online || !mounted.current || stateRef.current !== "waking") return;
+        pollTimer.current = setTimeout(tick, POLL_EVERY_MS);
+      };
+      pollTimer.current = setTimeout(tick, FIRST_POLL_MS);
+    })();
+  }, [becomeOnline, endWakeOffline, clearTimers, probe]);
 
   // Mount behaviour: auto-wake (panel) or auto-check (pill). We skip the on-mount
   // probe when a server seed is present (the dashboard already checked health as
@@ -269,17 +328,16 @@ export function useEngineStatus(options?: {
     };
   }, [becomeOnline]);
 
-  // Periodic idle refresh (pill/dashboard). Never runs while waking. Crucially,
-  // while the engine is asleep we probe only every OFFLINE_POLL_MS (not every
-  // refreshMs): a health check hits the engine, and hammering a hibernating
-  // Render service trips its wake rate-limit. Once online we use refreshMs to
-  // notice it going down (that hits an awake engine — no limit).
+  // Online heartbeat (pill/dashboard). Runs ONLY while online, to notice the
+  // engine going to sleep — that hits an awake engine, no rate-limit. We never
+  // poll while offline/asleep: repeatedly touching a hibernating Render service
+  // trips its wake rate-limit, and an asleep engine only changes when someone
+  // wakes it (a wake through our UI broadcasts in-process, no probe needed).
   useEffect(() => {
     if (!refreshMs) return;
     const id = setInterval(() => {
-      if (stateRef.current === "waking") return;
-      const minGap = stateRef.current === "online" ? refreshMs : OFFLINE_POLL_MS;
-      if (Date.now() - lastProbeAt.current < minGap) return;
+      if (stateRef.current !== "online") return;
+      if (Date.now() - lastProbeAt.current < refreshMs) return;
       refresh();
     }, refreshMs);
     return () => clearInterval(id);

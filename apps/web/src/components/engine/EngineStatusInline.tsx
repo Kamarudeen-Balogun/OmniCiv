@@ -26,6 +26,20 @@ export function EngineStatusInline({
 
   const unreachable = state === "offline" && reason === "unreachable";
 
+  // Honest one-liner when asleep, matched to why the last wake couldn't finish.
+  const note =
+    state !== "offline"
+      ? null
+      : reason === "unreachable"
+        ? { text: "Engine URL didn't respond — check COMPUTE_URL", warn: true }
+        : reason === "not-configured"
+          ? { text: "No compute engine configured", warn: true }
+          : reason === "throttled"
+            ? { text: "Render is warming up — wait a few seconds, then Wake", warn: false }
+            : reason === "booting"
+              ? { text: "Still starting — tap Wake to keep waiting", warn: false }
+              : null;
+
   return (
     <span className="flex flex-col items-end gap-1">
       {state === "online" ? (
@@ -65,8 +79,8 @@ export function EngineStatusInline({
         </span>
       )}
 
-      {unreachable ? (
-        <span className="text-[0.68rem] text-warning">Engine URL didn&apos;t respond — check COMPUTE_URL</span>
+      {note ? (
+        <span className={`text-[0.68rem] ${note.warn ? "text-warning" : "text-faint"}`}>{note.text}</span>
       ) : null}
 
       {state === "offline" && directUrl ? (
