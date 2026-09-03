@@ -110,7 +110,19 @@ export function useEngineStatus(options?: {
   } = options ?? {};
 
   const [state, setState] = useState<EngineState>(
-    autoWake ? "waking" : initialOnline ? "online" : autoCheck ? "checking" : "offline",
+    // A server seed is authoritative: initialOnline===false means "checked, and
+    // it's asleep" → show offline (with a Wake button) immediately, NOT "checking"
+    // (which, with no offline heartbeat, would stick forever). Only fall to
+    // "checking" when there's no seed and we'll probe on mount.
+    autoWake
+      ? "waking"
+      : initialOnline === true
+        ? "online"
+        : initialOnline === false
+          ? "offline"
+          : autoCheck
+            ? "checking"
+            : "offline",
   );
   const [version, setVersion] = useState<string | undefined>(initialVersion);
   const [directUrl, setDirectUrl] = useState<string | undefined>();
