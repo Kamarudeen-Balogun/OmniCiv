@@ -536,12 +536,12 @@ const DIRECT_SHEAR = defineGuide({
 // Ch. Beam statics — struct.beam_simply_supported — OMNICIV-STR-01
 const BEAM_STATICS = defineGuide({
   slug: "beam-statics",
-  title: "Beam statics — reactions, SFD & BMD",
+  title: "Beam analysis — reactions, SFD, BMD & deflection",
   domain: "structural",
   icon: "activity",
   status: "grounded",
   summary:
-    "Solving any statically-determinate beam from equilibrium alone — simply-supported, overhanging or cantilever: the support reactions, the shear-force and bending-moment diagrams, the governing moment and the points of contraflexure.",
+    "Solving any prismatic beam — determinate (simply-supported, overhanging, cantilever) or indeterminate (continuous, propped-cantilever, fixed-fixed): the support reactions, the shear-force and bending-moment diagrams, the governing moment, the points of contraflexure, and the deflected shape δ(x) once the flexural rigidity EI is known.",
   standards: ["OMNICIV-STR-01"],
   methodKey: "struct.beam_simply_supported",
   lessonRef: { courseId: "beam-statics", lessonId: "sfd-bmd" },
@@ -587,7 +587,7 @@ const BEAM_STATICS = defineGuide({
     { kind: "heading", text: "Any determinate beam — supports, spans and loads" },
     {
       kind: "prose",
-      text: "The same equilibrium solves far more than a pin-and-roller pair. Because the loads here are transverse — no axial force — the horizontal equation ΣF_x = 0 is satisfied automatically and a pin's horizontal reaction is zero, so it is the **vertical restraints** that matter, weighed against the two remaining equations ΣF_y = 0 and ΣM = 0. Count the restraints r each support supplies: a pin or a roller gives one; a built-in (**fixed**) end gives two — a vertical reaction *and* a fixing moment. When **r = 2** the beam is statically determinate — a **cantilever** (one fixed end), an **overhang** (a support set inside the span so the beam projects beyond it), or the classic simply-supported span are all solved the same way. **r < 2** is a mechanism: unstable, it cannot carry load. **r > 2** is statically **indeterminate** — equilibrium alone no longer suffices and you need compatibility (slope-deflection, moment distribution); continuous, propped and fixed-fixed beams arrive in a later release.",
+      text: "The same equilibrium solves far more than a pin-and-roller pair. Because the loads here are transverse — no axial force — the horizontal equation ΣF_x = 0 is satisfied automatically and a pin's horizontal reaction is zero, so it is the **vertical restraints** that matter, weighed against the two remaining equations ΣF_y = 0 and ΣM = 0. Count the restraints r each support supplies: a pin or a roller gives one; a built-in (**fixed**) end gives two — a vertical reaction *and* a fixing moment. When **r = 2** the beam is statically determinate — a **cantilever** (one fixed end), an **overhang** (a support set inside the span so the beam projects beyond it), or the classic simply-supported span are all solved from equilibrium alone. **r < 2** is a mechanism: unstable, it cannot carry load, and the engine refuses it. **r > 2** is statically **indeterminate** — equilibrium alone no longer suffices — and the engine now solves it too, by compatibility (the direct-stiffness method below): continuous, propped-cantilever and fixed-fixed beams all run.",
     },
     {
       kind: "math",
@@ -605,6 +605,37 @@ const BEAM_STATICS = defineGuide({
       tone: "warn",
       title: "Hogging, sagging and contraflexure",
       text: "Over a built-in end or an interior support the moment turns **negative — hogging** — putting the *top* fibre in tension, and the diagram is drawn on that side. A beam that both overhangs a support and is loaded within the span carries both signs at once: the section where the moment passes through zero between them is a **point of contraflexure**, where the curvature reverses and no bending moment acts. The engine reports every such point — they are where the reinforcement changes face and a natural place to splice.",
+    },
+    { kind: "heading", text: "Indeterminate beams and compatibility" },
+    {
+      kind: "prose",
+      text: "When there are more restraints than equilibrium can pin down — a **continuous** beam over three or more supports, a **propped cantilever** (fixed end plus a prop), a **fixed-fixed** span — the two equations ΣF_y = 0 and ΣM = 0 leave some reactions undetermined. The number left over is the **degree of static indeterminacy**, r − 2. What closes the gap is **compatibility**: the beam is one continuous elastic member, so its deflected shape must be consistent with every support — zero deflection at each prop, and additionally **zero slope** at each built-in end. Those geometric conditions supply exactly the missing equations.",
+    },
+    {
+      kind: "math",
+      latex: "\\text{degree of static indeterminacy} \\;=\\; r - 2",
+      caption: "How many extra conditions compatibility must supply — one per redundant restraint.",
+    },
+    {
+      kind: "prose",
+      text: "OmniCiv solves the indeterminate beam by the **direct-stiffness (matrix displacement) method**: the beam is split into elements at every support and load break, each node carries a deflection and a rotation, and the span loads are carried as **fixed-end moments and equivalent nodal forces**. Assembling the element stiffnesses gives one linear system **K·d = F**; solving it yields the nodal displacements, and back-substitution gives every reaction and support moment. For a **prismatic** beam the reactions come out **independent of EI**, so an indeterminate beam's reactions and bending-moment diagram are solved correctly even when no stiffness is entered — EI is needed only for the deflected shape.",
+    },
+    { kind: "heading", text: "The deflected shape δ(x)" },
+    {
+      kind: "prose",
+      text: "The curvature at any section is the bending moment divided by the **flexural rigidity EI** — the product of the material's Young's modulus E and the section's second moment of area I. Integrating M(x)/EI once gives the slope, and again gives the deflection δ(x); the two constants of integration are fixed by the same support conditions used for compatibility. A stiffer beam — larger E or larger I — deflects less, and δ grows steeply with span (as L³ or L⁴). OmniCiv reports the whole curve and the maximum deflection δ_max whenever EI is supplied.",
+    },
+    {
+      kind: "math",
+      latex:
+        "EI\\,\\dfrac{d^2 y}{dx^2} = M(x) \\qquad\\Longrightarrow\\qquad \\delta_{\\max}^{\\,SS,\\,UDL} = \\dfrac{5\\,w\\,L^4}{384\\,EI}, \\qquad \\delta_{\\text{tip}}^{\\,\\text{cant.}} = \\dfrac{P\\,L^3}{3\\,EI}",
+      caption: "The elastic-curve equation, with two classic closed forms the engine reproduces exactly.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "When the question gives a section, not I",
+      text: "A problem often states the shape rather than I directly. For a solid rectangle b wide and h deep, I = bh³/12; for a solid circle of diameter d, I = πd⁴/64. Enter the section and OmniCiv shows the I = bh³/12 step, then uses EI = E·I for the deflection — every number still shows its work. Give no section or E and you still get the full reactions, SFD and BMD.",
     },
     { kind: "heading", text: "Worked example" },
     {
