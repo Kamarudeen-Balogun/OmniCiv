@@ -13,10 +13,13 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   c_prime: { symbol: "c′", label: "Effective cohesion" },
   phi_cu: { symbol: "φ_cu", label: "Total (CU) friction angle" },
   c_cu: { symbol: "c_cu", label: "Total (CU) cohesion" },
-  // struct.beam_simply_supported
+  // struct.beam_simply_supported (any statically-determinate beam)
   R_A: { symbol: "R_A", label: "Left reaction" },
   R_B: { symbol: "R_B", label: "Right reaction" },
+  M_fix: { symbol: "M_fix", label: "Fixing moment (at the wall)" },
   M_max: { symbol: "M_max", label: "Max bending moment" },
+  M_hog: { symbol: "M_hog", label: "Max hogging moment" },
+  M_sag: { symbol: "M_sag", label: "Max sagging moment" },
   V_max: { symbol: "V_max", label: "Max shear force" },
   // geotech.atterberg
   LL: { symbol: "w_L", label: "Liquid limit" },
@@ -109,7 +112,7 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
  */
 export const MODULE_NAMES: Record<string, string> = {
   "geotech.triaxial": "Triaxial shear strength (CU)",
-  "struct.beam_simply_supported": "Simply-supported beam (SFD / BMD)",
+  "struct.beam_simply_supported": "Beam analysis — reactions, SFD & BMD",
   "geotech.atterberg": "Atterberg limits (LL, PL, PI)",
   "geotech.compaction": "Proctor compaction (OMC, MDD)",
   "geotech.particle_size": "Particle-size distribution (sieve analysis)",

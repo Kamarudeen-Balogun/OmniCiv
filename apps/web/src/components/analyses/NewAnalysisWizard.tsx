@@ -372,6 +372,28 @@ type TriaxialSpecimenRow = {
   porePressure: number; // pore-water pressure u at failure (kPa)
 };
 type BeamLoad = { magnitude: number; position: number };
+// A support and its restraint. Pin/roller carry a vertical reaction (r = 1);
+// a fixed (built-in) end also carries a moment (r = 2). Determinacy compares
+// Σr against the two planar equilibrium equations.
+type BeamSupportKind = "pin" | "roller" | "fixed";
+type BeamSupportRow = { position: number; kind: BeamSupportKind };
+// A distributed-load band over [start, end]; uniform when wEnd is null (== wStart),
+// otherwise a trapezoid/triangle from wStart to wEnd. Adds to any full-span w.
+type BeamBandRow = { start: number; end: number; wStart: number; wEnd: number | null };
+// An applied couple (moment) at a point; CCW positive.
+type BeamMomentRow = { magnitude: number; position: number };
+// Support shape presets. "simple" and "cantilever" derive their supports from L
+// (so they track the span); "custom" exposes the full editor.
+type BeamPreset = "simple" | "cantilever" | "custom";
+const SUPPORT_R: Record<BeamSupportKind, number> = { pin: 1, roller: 1, fixed: 2 };
+// Static determinacy of a planar beam: r = Σ(support restraints) vs 2 equations.
+function beamDeterminacy(supports: BeamSupportRow[]): {
+  r: number;
+  state: "mechanism" | "determinate" | "indeterminate";
+} {
+  const r = supports.reduce((sum, s) => sum + SUPPORT_R[s.kind], 0);
+  return { r, state: r < 2 ? "mechanism" : r === 2 ? "determinate" : "indeterminate" };
+}
 // Raw tin weighings for one moisture determination — the engine derives w.
 type MoistureRow = {
   tinMass: number; // empty moisture tin, m_c (g)
@@ -454,6 +476,14 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [span, setSpan] = useState(8);
   const [udl, setUdl] = useState<number>(10);
   const [loads, setLoads] = useState<BeamLoad[]>([{ magnitude: 40, position: 4 }]);
+  // Support configuration + the real-life load kinds the unified beam module now
+  // accepts: any supports (incl. cantilever), partial/trapezoidal distributed
+  // bands, and applied couples. "simple"/"cantilever" derive supports from L;
+  // "custom" edits `beamSupports` directly (overhangs = supports inside the span).
+  const [beamPreset, setBeamPreset] = useState<BeamPreset>("simple");
+  const [beamSupports, setBeamSupports] = useState<BeamSupportRow[]>([]);
+  const [beamBands, setBeamBands] = useState<BeamBandRow[]>([]);
+  const [beamMoments, setBeamMoments] = useState<BeamMomentRow[]>([]);
 
   // Atterberg inputs — RAW tin weighings (defaults reproduce the golden example:
   // empty tin 12 g holding 20 g of dry soil, so the engine derives LL waters
@@ -731,6 +761,26 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   function setLoad(i: number, field: keyof BeamLoad, val: number) {
     setLoads((prev) => prev.map((l, idx) => (idx === i ? { ...l, [field]: val } : l)));
   }
+  function setSupport(i: number, patch: Partial<BeamSupportRow>) {
+    setBeamSupports((prev) => prev.map((s, idx) => (idx === i ? { ...s, ...patch } : s)));
+  }
+  function setBand(i: number, field: keyof BeamBandRow, val: number | null) {
+    setBeamBands((prev) => prev.map((b, idx) => (idx === i ? { ...b, [field]: val } : b)));
+  }
+  function setMoment(i: number, field: keyof BeamMomentRow, val: number) {
+    setBeamMoments((prev) => prev.map((m, idx) => (idx === i ? { ...m, [field]: val } : m)));
+  }
+  // Switch support preset. Custom is seeded from the current span so the editor
+  // opens with a sensible simply-supported pair to adjust rather than a blank.
+  function chooseBeamPreset(p: BeamPreset) {
+    setBeamPreset(p);
+    if (p === "custom" && beamSupports.length === 0) {
+      setBeamSupports([
+        { position: 0, kind: "pin" },
+        { position: span, kind: "roller" },
+      ]);
+    }
+  }
   function setLlTrial(i: number, field: keyof LLTrialRow, val: number) {
     setLlTrials((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
   }
@@ -804,6 +854,20 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     resetRun();
   }
 
+  // The conceptual supports for the current preset. "simple"/"cantilever" derive
+  // from the span so they always track L; "custom" uses the edited list. Sent to
+  // the engine as-is (a two-support pin+roller pair is exactly its default).
+  const effectiveSupports: BeamSupportRow[] =
+    beamPreset === "simple"
+      ? [
+          { position: 0, kind: "pin" },
+          { position: span, kind: "roller" },
+        ]
+      : beamPreset === "cantilever"
+        ? [{ position: 0, kind: "fixed" }]
+        : beamSupports;
+  const beamDet = beamDeterminacy(effectiveSupports);
+
   // Enough to compute? (the engine validates strictly; this just guards the UI)
   const inputsValid = useMemo(() => {
     if (method === "triaxial")
@@ -813,7 +877,12 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         triaxRing > 0 &&
         specimens.filter((s) => s.cellPressure > 0).length >= 2
       );
-    if (method === "beam") return span > 0 && (loads.length > 0 || udl > 0);
+    if (method === "beam")
+      return (
+        span > 0 &&
+        (loads.length > 0 || udl > 0 || beamBands.length > 0 || beamMoments.length > 0) &&
+        beamDet.state !== "mechanism"
+      );
     if (method === "compaction") return compTrials.length >= 3;
     if (method === "particle-size") return sieves.filter((s) => s.size > 0).length >= 3;
     if (method === "direct-shear")
@@ -859,7 +928,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       return dsL0 > 0 && dsKd > 0 && dsKr > 0 && dsDoSat > 0;
     if (method === "hydraulic-jump") return hjY1 > 0 && hjQ > 0;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -874,7 +943,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         specimens,
         standard,
       };
-    if (method === "beam") return { module: "beam", span, udl: udl > 0 ? udl : null, pointLoads: loads, standard };
+    if (method === "beam")
+      return {
+        module: "beam",
+        span,
+        udl: udl > 0 ? udl : null,
+        pointLoads: loads,
+        supports: effectiveSupports,
+        distributedLoads: beamBands,
+        appliedMoments: beamMoments,
+        standard,
+      };
     if (method === "compaction")
       return { module: "compaction", mouldMass, mouldVolume, compTrials, specificGravity, waterDensity, standard };
     if (method === "particle-size")
@@ -1457,7 +1536,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                 />
               </label>
               <label className="block">
-                <span className="text-xs font-medium text-faint">Uniform load w (kN/m) — 0 for none</span>
+                <span className="text-xs font-medium text-faint">Full-span uniform load w (kN/m) — 0 for none</span>
                 <input
                   type="number"
                   value={udl}
@@ -1468,8 +1547,233 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
               </label>
             </div>
 
+            {/* Supports — shape preset + (custom) editor, with a live determinacy read-out */}
             <div>
-              <p className="mb-2 text-xs font-medium text-faint">Point loads (measured from support A)</p>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-medium text-faint">Supports</p>
+                <div className="flex rounded-md border border-border p-0.5 text-xs">
+                  {(
+                    [
+                      ["simple", "Simply supported"],
+                      ["cantilever", "Cantilever"],
+                      ["custom", "Custom"],
+                    ] as [BeamPreset, string][]
+                  ).map(([p, lbl]) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => chooseBeamPreset(p)}
+                      className={`rounded px-2.5 py-1 font-medium transition-colors ${
+                        beamPreset === p ? "bg-primary text-primary-fg" : "text-muted hover:text-text"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {beamPreset === "simple" ? (
+                <p className="text-xs text-muted">
+                  Pin at x = 0 and roller at x = L — the classic determinate beam. Reactions are two
+                  vertical forces.
+                </p>
+              ) : beamPreset === "cantilever" ? (
+                <p className="text-xs text-muted">
+                  Built-in (fixed) at x = 0, free at x = L. The wall carries a vertical reaction and a
+                  fixing moment.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted">
+                    Place supports anywhere on the span (measured from the left end, x = 0). Supports
+                    <em> inside</em> the span create overhangs. Pin/roller give one restraint; fixed gives two.
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-left text-xs text-faint">
+                          <th className="pb-2 font-medium">#</th>
+                          <th className="pb-2 font-medium">Position x (m)</th>
+                          <th className="pb-2 font-medium">Restraint</th>
+                          <th className="pb-2" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {beamSupports.map((s, i) => (
+                          <tr key={i}>
+                            <td className="py-1.5 pr-3 text-muted">{String.fromCharCode(65 + i)}</td>
+                            <td className="py-1.5 pr-3">
+                              <input
+                                type="number"
+                                value={s.position}
+                                onChange={(e) => setSupport(i, { position: Number(e.target.value) })}
+                                className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                              />
+                            </td>
+                            <td className="py-1.5 pr-3">
+                              <select
+                                value={s.kind}
+                                onChange={(e) => setSupport(i, { kind: e.target.value as BeamSupportKind })}
+                                className="h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                              >
+                                <option value="pin">Pin (r = 1)</option>
+                                <option value="roller">Roller (r = 1)</option>
+                                <option value="fixed">Fixed (r = 2)</option>
+                              </select>
+                            </td>
+                            <td className="py-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setBeamSupports((prev) => prev.filter((_, idx) => idx !== i))}
+                                aria-label={`Remove support ${String.fromCharCode(65 + i)}`}
+                                className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                              >
+                                <Icon name="x" size={15} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBeamSupports((prev) => [
+                        ...prev,
+                        { position: Math.round((span / 2) * 10) / 10, kind: "roller" },
+                      ])
+                    }
+                    className="btn btn-soft h-9"
+                  >
+                    <Icon name="plus" size={15} /> Add support
+                  </button>
+                </div>
+              )}
+
+              {/* Live determinacy read-out — teaches the equilibrium/DOF idea before running */}
+              <p
+                className={`mt-2 flex items-start gap-2 text-xs ${
+                  beamDet.state === "mechanism"
+                    ? "text-danger"
+                    : beamDet.state === "indeterminate"
+                      ? "text-warning"
+                      : "text-accent"
+                }`}
+              >
+                <Icon
+                  name={beamDet.state === "determinate" ? "check" : "shield"}
+                  size={15}
+                  className="mt-px shrink-0"
+                />
+                {beamDet.state === "mechanism"
+                  ? `Mechanism — only r = ${beamDet.r} restraint${beamDet.r === 1 ? "" : "s"} against 2 equilibrium equations. The beam is unstable; add a support or fix an end.`
+                  : beamDet.state === "indeterminate"
+                    ? `Statically indeterminate to degree ${beamDet.r - 2} (r = ${beamDet.r} > 2). Continuous / propped / fixed-fixed beams arrive in the next release — the engine will say so honestly if you run it.`
+                    : `Statically determinate (r = 2) — solvable by static equilibrium alone (ΣF_y = 0, ΣM = 0).`}
+              </p>
+            </div>
+
+            {/* Distributed-load bands — partial spans and triangular/trapezoidal intensity */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">
+                Distributed load bands — partial spans &amp; varying intensity
+              </p>
+              <p className="mb-2 text-xs text-muted">
+                Load any interval (e.g. 2–4 m and 6–7 m). Leave <span className="mono">w end</span> blank
+                for a uniform patch, or set it for a triangular/trapezoidal load. These add to the
+                full-span w above by superposition.
+              </p>
+              {beamBands.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-faint">
+                        <th className="pb-2 font-medium">#</th>
+                        <th className="pb-2 font-medium">Start (m)</th>
+                        <th className="pb-2 font-medium">End (m)</th>
+                        <th className="pb-2 font-medium">w start (kN/m)</th>
+                        <th className="pb-2 font-medium">w end (kN/m)</th>
+                        <th className="pb-2" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {beamBands.map((b, i) => (
+                        <tr key={i}>
+                          <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                          <td className="py-1.5 pr-3">
+                            <input
+                              type="number"
+                              value={b.start}
+                              onChange={(e) => setBand(i, "start", Number(e.target.value))}
+                              className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </td>
+                          <td className="py-1.5 pr-3">
+                            <input
+                              type="number"
+                              value={b.end}
+                              onChange={(e) => setBand(i, "end", Number(e.target.value))}
+                              className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </td>
+                          <td className="py-1.5 pr-3">
+                            <input
+                              type="number"
+                              value={b.wStart}
+                              onChange={(e) => setBand(i, "wStart", Number(e.target.value))}
+                              className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </td>
+                          <td className="py-1.5 pr-3">
+                            <input
+                              type="number"
+                              value={b.wEnd ?? ""}
+                              placeholder="uniform"
+                              onChange={(e) =>
+                                setBand(i, "wEnd", e.target.value === "" ? null : Number(e.target.value))
+                              }
+                              className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </td>
+                          <td className="py-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setBeamBands((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove distributed load ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setBeamBands((prev) => [
+                    ...prev,
+                    {
+                      start: 0,
+                      end: Math.round((span / 2) * 10) / 10,
+                      wStart: 10,
+                      wEnd: null,
+                    },
+                  ])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add distributed band
+              </button>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Point loads (measured from the left end, x = 0)</p>
               <div className="mb-2">
                 <ImportTrials method={method} onImport={importTrials} />
               </div>
@@ -1527,16 +1831,84 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
               </button>
             </div>
 
+            {/* Applied couples — external moments (CCW positive) */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Applied moments / couples (kN·m, counter-clockwise positive)
+              </p>
+              {beamMoments.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-xs text-faint">
+                        <th className="pb-2 font-medium">#</th>
+                        <th className="pb-2 font-medium">Magnitude M (kN·m)</th>
+                        <th className="pb-2 font-medium">Position a (m)</th>
+                        <th className="pb-2" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {beamMoments.map((m, i) => (
+                        <tr key={i}>
+                          <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                          <td className="py-1.5 pr-3">
+                            <input
+                              type="number"
+                              value={m.magnitude}
+                              onChange={(e) => setMoment(i, "magnitude", Number(e.target.value))}
+                              className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </td>
+                          <td className="py-1.5 pr-3">
+                            <input
+                              type="number"
+                              value={m.position}
+                              onChange={(e) => setMoment(i, "position", Number(e.target.value))}
+                              className="mono h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </td>
+                          <td className="py-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setBeamMoments((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove applied moment ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setBeamMoments((prev) => [
+                    ...prev,
+                    { magnitude: 10, position: Math.round((span / 2) * 10) / 10 },
+                  ])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add applied moment
+              </button>
+            </div>
+
             {!inputsValid ? (
               <p className="flex items-start gap-2 text-xs text-danger">
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
-                Give a positive span and at least one point load or a UDL.
+                {beamDet.state === "mechanism"
+                  ? "The support arrangement is unstable — fix the determinacy warning above before continuing."
+                  : "Give a positive span and at least one load (uniform w, a distributed band, a point load, or an applied moment)."}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
-                Positions and units are validated (0 ≤ a ≤ L) inside the sandboxed engine — not here in
-                the browser.
+                Every position and unit is validated (0 ≤ x ≤ L) inside the sandboxed engine — the
+                reactions, SFD, BMD and points of contraflexure are all solved there, not in the browser.
               </p>
             )}
           </div>
@@ -3237,9 +3609,54 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                       ["Domain", cfg.domainName],
                       ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
                       ["Basis", standard],
+                      [
+                        "Configuration",
+                        beamPreset === "simple"
+                          ? "Simply supported (pin + roller)"
+                          : beamPreset === "cantilever"
+                            ? "Cantilever (fixed end)"
+                            : "Custom supports",
+                      ],
+                      [
+                        "Supports",
+                        `${effectiveSupports
+                          .slice()
+                          .sort((a, b) => a.position - b.position)
+                          .map((s) => `${s.kind} @ ${s.position} m`)
+                          .join(", ")} · ${
+                          beamDet.state === "determinate"
+                            ? "statically determinate"
+                            : beamDet.state === "indeterminate"
+                              ? `indeterminate (degree ${beamDet.r - 2})`
+                              : "unstable (mechanism)"
+                        }`,
+                      ],
                       ["Span", `${span} m`],
                       ["Uniform load", udl > 0 ? `${udl} kN/m (full span)` : "none"],
-                      ["Point loads", `${loads.length}`],
+                      [
+                        "Distributed bands",
+                        beamBands.length
+                          ? beamBands
+                              .map((b) =>
+                                b.wEnd == null || Math.abs(b.wEnd - b.wStart) < 1e-9
+                                  ? `${b.wStart} kN/m over ${b.start}–${b.end} m`
+                                  : `${b.wStart}→${b.wEnd} kN/m over ${b.start}–${b.end} m`,
+                              )
+                              .join("; ")
+                          : "none",
+                      ],
+                      [
+                        "Point loads",
+                        loads.length
+                          ? `${loads.length} (${loads.map((l) => `${l.magnitude} kN @ ${l.position} m`).join(", ")})`
+                          : "none",
+                      ],
+                      [
+                        "Applied moments",
+                        beamMoments.length
+                          ? beamMoments.map((m) => `${m.magnitude} kN·m @ ${m.position} m`).join(", ")
+                          : "none",
+                      ],
                     ]
                   : method === "atterberg"
                     ? [

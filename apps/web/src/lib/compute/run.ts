@@ -220,13 +220,31 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       lengthUnit: p.length_unit as string,
       forceUnit: p.force_unit as string,
       momentUnit: p.moment_unit as string,
-      supports: p.supports as { position: number; kind: "pin" | "roller" }[],
+      supports: p.supports as { position: number; kind: "pin" | "roller" | "fixed" }[],
       pointLoads: p.point_loads as { position: number; magnitude: number }[],
+      distributedLoads:
+        (p.distributed_loads as
+          | { start: number; end: number; w_start: number; w_end: number }[]
+          | undefined)?.map((b) => ({
+          start: b.start,
+          end: b.end,
+          wStart: b.w_start,
+          wEnd: b.w_end,
+        })) ?? [],
       udl: (p.udl as { w: number; from: number; to: number } | null) ?? null,
-      reactions: p.reactions as { position: number; value: number; label: string }[],
+      appliedMoments:
+        (p.applied_moments as { position: number; magnitude: number }[] | undefined) ?? [],
+      reactions: p.reactions as {
+        position: number;
+        value: number;
+        label: string;
+        moment?: number | null;
+      }[],
       shear: p.shear as { x: number; v: number }[],
       moment: p.moment as { x: number; m: number }[],
       maxMoment: p.max_moment as { x: number; m: number },
+      maxHogging: (p.max_hogging as { x: number; m: number } | null) ?? null,
+      contraflexure: (p.contraflexure as number[] | undefined) ?? [],
     };
   }
   if (p.kind === "plasticity_chart") {
@@ -488,6 +506,12 @@ function mapEngine(
 // ── Module registry (data, not logic) ───────────────────────────────────────
 
 export type BeamLoad = { magnitude: number; position: number };
+/** A beam support: pin/roller carry a vertical reaction, fixed also a moment. */
+export type BeamSupport = { position: number; kind: "pin" | "roller" | "fixed" };
+/** A distributed-load band: uniform when wEnd is null/omitted, else trapezoidal. */
+export type BeamBand = { start: number; end: number; wStart: number; wEnd?: number | null };
+/** A concentrated applied couple (CCW +). */
+export type BeamMoment = { magnitude: number; position: number };
 /** One moisture determination as the three masses a bench records. */
 export type MoistureSpecimen = { tinMass: number; tinWetMass: number; tinDryMass: number };
 /** A Casagrande-cup point: blow count plus its raw tin weighings. */
@@ -517,10 +541,13 @@ export type ComputeBody = {
   initialDiameter?: number;
   initialLength?: number;
   specimens?: TriaxialSpecimen[];
-  // beam
+  // beam (general determinate: any supports + partial/trapezoidal loads + couples)
   span?: number;
   udl?: number | null;
   pointLoads?: BeamLoad[];
+  supports?: BeamSupport[];
+  distributedLoads?: BeamBand[];
+  appliedMoments?: BeamMoment[];
   // atterberg (raw tin weighings; the engine derives every water content)
   llTrials?: LiquidLimitTrial[];
   plTrials?: MoistureSpecimen[];
@@ -679,9 +706,13 @@ const MODULES: Record<string, ModuleSpec> = {
     buildInputs: (b) => {
       const span = Number(b.span);
       const loads = Array.isArray(b.pointLoads) ? b.pointLoads : [];
+      const bands = Array.isArray(b.distributedLoads) ? b.distributedLoads : [];
+      const moments = Array.isArray(b.appliedMoments) ? b.appliedMoments : [];
+      const supports = Array.isArray(b.supports) ? b.supports : [];
       const hasUdl = b.udl != null && Number(b.udl) > 0;
       if (!(span > 0)) return null;
-      if (loads.length === 0 && !hasUdl) return null; // schema needs ≥1 load
+      // Schema needs ≥1 load of any kind (point, UDL, band, or applied couple).
+      if (loads.length === 0 && !hasUdl && bands.length === 0 && moments.length === 0) return null;
       return {
         span: { value: span, unit: "m" },
         point_loads: loads.map((p) => ({
@@ -689,19 +720,63 @@ const MODULES: Record<string, ModuleSpec> = {
           position: { value: p.position, unit: "m" },
         })),
         udl: hasUdl ? { value: Number(b.udl), unit: "kN/m" } : null,
+        // Omit `supports` when none given → engine defaults to pin @ 0 + roller @ L.
+        ...(supports.length > 0
+          ? {
+              supports: supports.map((s) => ({
+                position: { value: s.position, unit: "m" },
+                kind: s.kind,
+              })),
+            }
+          : {}),
+        distributed_loads: bands.map((band) => ({
+          start: { value: band.start, unit: "m" },
+          end: { value: band.end, unit: "m" },
+          w_start: { value: band.wStart, unit: "kN/m" },
+          w_end:
+            band.wEnd != null && band.wEnd !== band.wStart
+              ? { value: band.wEnd, unit: "kN/m" }
+              : null,
+        })),
+        applied_moments: moments.map((mo) => ({
+          magnitude: { value: mo.magnitude, unit: "kN·m" },
+          position: { value: mo.position, unit: "m" },
+        })),
       };
     },
     inputsSummary: (b) => {
       const loads = Array.isArray(b.pointLoads) ? b.pointLoads : [];
+      const bands = Array.isArray(b.distributedLoads) ? b.distributedLoads : [];
+      const moments = Array.isArray(b.appliedMoments) ? b.appliedMoments : [];
+      const supports = Array.isArray(b.supports) ? b.supports : [];
       const hasUdl = b.udl != null && Number(b.udl) > 0;
+      const supportText =
+        supports.length > 0
+          ? supports
+              .slice()
+              .sort((s1, s2) => s1.position - s2.position)
+              .map((s, i) => `${String.fromCharCode(65 + i)} ${s.kind} @ ${s.position} m`)
+              .join(", ")
+          : "Pin (A) @ 0 + roller (B) @ L (default)";
       return [
         { label: "Span L", value: `${b.span ?? "?"} m` },
         ...(hasUdl ? [{ label: "Uniform load w", value: `${b.udl} kN/m (full span)` }] : []),
+        ...bands.map((band, i) => ({
+          label: `Distributed load ${i + 1}`,
+          value:
+            band.wEnd != null && band.wEnd !== band.wStart
+              ? `${band.wStart}→${band.wEnd} kN/m over ${band.start}–${band.end} m`
+              : `${band.wStart} kN/m over ${band.start}–${band.end} m`,
+        })),
         ...loads.map((p, i) => ({
           label: `Point load P${i + 1}`,
           value: `${p.magnitude} kN at x = ${p.position} m`,
         })),
-        { label: "Supports", value: "Pin (A) + roller (B)" },
+        ...moments.map((mo, i) => ({
+          label: `Applied moment M${i + 1}`,
+          value: `${mo.magnitude} kN·m (CCW +) at x = ${mo.position} m`,
+        })),
+        { label: "Supports", value: supportText },
       ];
     },
   },

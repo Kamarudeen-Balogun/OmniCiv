@@ -67,20 +67,32 @@ export type MohrPlot = {
   secondaryLabel?: string; // legend for the secondary layer, e.g. "Total (σ)"
 };
 
-/** Shear-force & bending-moment diagram for a 1-D beam. */
+/** Shear-force & bending-moment diagram for a 1-D beam.
+ *
+ * Generalised to any statically-determinate beam (simply-supported, overhang,
+ * cantilever) under point loads, partial/trapezoidal distributed bands and
+ * applied couples. Older fields (`udl`, reactions without `moment`) are kept so
+ * previously-stored results still render; the renderer prefers `distributedLoads`
+ * and falls back to `udl` only when the band list is empty. */
 export type BeamPlot = {
   kind: "beam_diagram";
   length: number; // span L
   lengthUnit: string; // "m"
   forceUnit: string; // "kN"
   momentUnit: string; // "kN·m"
-  supports: { position: number; kind: "pin" | "roller" }[];
+  supports: { position: number; kind: "pin" | "roller" | "fixed" }[];
   pointLoads: { position: number; magnitude: number }[];
-  udl?: { w: number; from: number; to: number } | null;
-  reactions: { position: number; value: number; label: string }[];
+  // Distributed-load bands: uniform when wStart === wEnd, else trapezoidal/triangular.
+  distributedLoads?: { start: number; end: number; wStart: number; wEnd: number }[];
+  udl?: { w: number; from: number; to: number } | null; // legacy single full-span UDL
+  appliedMoments?: { position: number; magnitude: number }[]; // couples, CCW +
+  // `moment` present (a fixing moment, CCW +) on a fixed-support reaction.
+  reactions: { position: number; value: number; label: string; moment?: number | null }[];
   shear: { x: number; v: number }[]; // sampled V(x); duplicate x = a jump
-  moment: { x: number; m: number }[]; // sampled M(x)
-  maxMoment: { x: number; m: number };
+  moment: { x: number; m: number }[]; // sampled M(x); duplicate x = a couple step
+  maxMoment: { x: number; m: number }; // governing extreme (signed; negative = hogging)
+  maxHogging?: { x: number; m: number } | null; // hogging peak when both regions exist
+  contraflexure?: number[]; // interior x where M = 0
 };
 
 /**

@@ -7,10 +7,13 @@ import type { BeamPlot } from "@/lib/compute/types";
  * reactions), the shear-force diagram (SFD), and the bending-moment diagram
  * (BMD). Dependency-free, theme-aware SVG.
  *
- * Pure presentation of engine output — reactions, the sampled V(x)/M(x) curves
- * and the exact maximum moment are all computed in Python; nothing here derives
- * a number. The BMD follows the civil convention: sagging moment is positive
- * and drawn on the tension side (downward).
+ * Pure presentation of engine output — reactions, the sampled V(x)/M(x) curves,
+ * the exact governing moment and the points of contraflexure are all computed
+ * in Python; nothing here derives a number. It renders any statically-
+ * determinate beam the engine solves: simply-supported, overhanging or
+ * cantilever, under point loads, partial/trapezoidal distributed bands and
+ * applied couples. The BMD follows the civil convention: sagging moment is
+ * positive and drawn on the tension side (downward); hogging is drawn upward.
  */
 const fmt = (n: number) =>
   Number.isInteger(n) ? String(n) : Math.abs(n) < 100 ? n.toFixed(2).replace(/0$/, "") : n.toFixed(1);
@@ -21,6 +24,8 @@ const PAD_R = 46;
 const PLOT_W = 368;
 const W = PAD_L + PLOT_W + PAD_R;
 
+type Band = { start: number; end: number; wStart: number; wEnd: number };
+
 export function BeamDiagram({
   length = 0,
   lengthUnit = "m",
@@ -28,18 +33,30 @@ export function BeamDiagram({
   momentUnit = "kN·m",
   supports = [],
   pointLoads = [],
+  distributedLoads = [],
   udl = null,
+  appliedMoments = [],
   reactions = [],
   shear = [],
   moment = [],
   maxMoment,
+  maxHogging = null,
+  contraflexure = [],
   className,
 }: Partial<Omit<BeamPlot, "kind">> & { className?: string }) {
   if (!length || shear.length === 0 || moment.length === 0) return null;
 
   const X = (x: number) => PAD_L + (x / length) * PLOT_W;
   const vAbs = Math.max(1e-9, ...shear.map((p) => Math.abs(p.v)));
-  const mAbs = Math.max(1e-9, ...moment.map((p) => Math.abs(p.m)));
+
+  // Prefer the general band list; fall back to a legacy single full-span UDL so
+  // previously-stored results still draw their load.
+  const bands: Band[] =
+    distributedLoads && distributedLoads.length
+      ? distributedLoads.map((b) => ({ start: b.start, end: b.end, wStart: b.wStart, wEnd: b.wEnd }))
+      : udl
+        ? [{ start: udl.from, end: udl.to, wStart: udl.w, wEnd: udl.w }]
+        : [];
 
   // Quarter-point ticks along the shared x-axis.
   const xTicks = Array.from({ length: 5 }, (_, i) => (length * i) / 4);
@@ -54,17 +71,21 @@ export function BeamDiagram({
         length={length}
         lengthUnit={lengthUnit}
         forceUnit={forceUnit}
+        momentUnit={momentUnit}
         supports={supports}
         pointLoads={pointLoads}
-        udl={udl}
+        bands={bands}
+        appliedMoments={appliedMoments ?? []}
         reactions={reactions}
         X={X}
       />
 
-      {/* ── Shear-force diagram ─────────────────────────────────────── */}
+      {/* ── Shear-force diagram (positive shear drawn upward) ─────────── */}
       <Panel label={`Shear force  V (${forceUnit})`} height={104}>
-        {(zeroY, hh) => {
-          const yV = (v: number) => zeroY - (v / vAbs) * hh;
+        {({ plotTop, plotBottom }) => {
+          const zeroY = (plotTop + plotBottom) / 2;
+          const half = zeroY - plotTop;
+          const yV = (v: number) => zeroY - (v / vAbs) * half;
           const curve = shear.map((p) => ({ x: p.x, y: yV(p.v) }));
           const area = `M ${X(shear[0].x).toFixed(1)},${zeroY} ${curve
             .map((p) => `L ${X(p.x).toFixed(1)},${p.y.toFixed(1)}`)
@@ -88,37 +109,51 @@ export function BeamDiagram({
         }}
       </Panel>
 
-      {/* ── Bending-moment diagram (sagging +ve, drawn downward) ─────── */}
-      <Panel label={`Bending moment  M (${momentUnit}) — sagging +ve`} height={124} baselineAtTop>
-        {(zeroY, depth) => {
-          const yM = (m: number) => zeroY + (m / mAbs) * depth;
+      {/* ── Bending-moment diagram (sagging +ve down, hogging up) ─────── */}
+      <Panel label={`Bending moment  M (${momentUnit}) — sagging +ve`} height={132}>
+        {({ plotTop, plotBottom }) => {
+          // Reposition the zero line so hogging (negative M) has room above it
+          // and sagging below — a cantilever (all hogging) is no longer clipped.
+          const mMax = Math.max(0, ...moment.map((p) => p.m));
+          const mMin = Math.min(0, ...moment.map((p) => p.m));
+          const range = Math.max(1e-9, mMax - mMin);
+          const plotH = plotBottom - plotTop;
+          const zeroY = plotTop + (Math.abs(mMin) / range) * plotH;
+          const k = plotH / range;
+          const yM = (m: number) => zeroY + m * k;
+
           const curve = moment.map((p) => ({ x: p.x, y: yM(p.m) }));
           const area = `M ${X(moment[0].x).toFixed(1)},${zeroY} ${curve
             .map((p) => `L ${X(p.x).toFixed(1)},${p.y.toFixed(1)}`)
             .join(" ")} L ${X(moment[moment.length - 1].x).toFixed(1)},${zeroY} Z`;
           const mx = maxMoment;
+          const hog = maxHogging;
+          const showHog = hog && mx && Math.abs(hog.x - mx.x) > 1e-3 && Math.abs(hog.m - mx.m) > 1e-6;
           return (
             <>
               <path d={area} fill="var(--accent)" fillOpacity={0.12} />
               <polyline points={poly(curve)} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" />
               <line x1={X(0)} y1={zeroY} x2={X(length)} y2={zeroY} stroke="var(--border-strong)" strokeWidth={1.25} />
+
+              {/* Points of contraflexure (M = 0) on the zero line. */}
+              {(contraflexure ?? []).map((xc, i) => (
+                <g key={`cf${i}`}>
+                  <circle cx={X(xc)} cy={zeroY} r={2.6} fill="var(--surface)" stroke="var(--text-muted)" strokeWidth={1.25} />
+                  <text x={X(xc)} y={zeroY - 5} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 7.5, fontFamily: "JetBrains Mono, monospace" }}>
+                    {fmt(xc)}
+                  </text>
+                </g>
+              ))}
+
+              {/* Governing extreme (signed; hogging when negative). */}
               {mx ? (
                 <>
-                  <line
-                    x1={X(mx.x)}
-                    y1={zeroY}
-                    x2={X(mx.x)}
-                    y2={yM(mx.m)}
-                    stroke="var(--accent)"
-                    strokeWidth={1}
-                    strokeDasharray="3 2"
-                    strokeOpacity={0.7}
-                  />
+                  <line x1={X(mx.x)} y1={zeroY} x2={X(mx.x)} y2={yM(mx.m)} stroke="var(--accent)" strokeWidth={1} strokeDasharray="3 2" strokeOpacity={0.7} />
                   <circle cx={X(mx.x)} cy={yM(mx.m)} r={3.5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={1.5} />
                   <ValueTag
                     x={X(mx.x)}
                     y={yM(mx.m)}
-                    dy={16}
+                    dy={mx.m >= 0 ? 16 : -8}
                     anchor={mx.x > length / 2 ? "end" : "start"}
                     base="M"
                     sub="max"
@@ -129,13 +164,28 @@ export function BeamDiagram({
                 </>
               ) : null}
 
+              {/* Secondary hogging peak, when both regions coexist. */}
+              {showHog ? (
+                <>
+                  <circle cx={X(hog!.x)} cy={yM(hog!.m)} r={3} fill="var(--surface)" stroke="var(--accent)" strokeWidth={1.5} />
+                  <ValueTag
+                    x={X(hog!.x)}
+                    y={yM(hog!.m)}
+                    dy={-6}
+                    anchor={hog!.x > length / 2 ? "end" : "start"}
+                    text={`${fmt(hog!.m)}`}
+                    color="var(--accent)"
+                  />
+                </>
+              ) : null}
+
               {/* Shared x-axis ticks (distance along the span). */}
               {xTicks.map((t) => (
                 <g key={`xt${t}`}>
-                  <line x1={X(t)} y1={zeroY} x2={X(t)} y2={zeroY + 3} stroke="var(--text-faint)" strokeWidth={1} />
+                  <line x1={X(t)} y1={plotBottom} x2={X(t)} y2={plotBottom + 3} stroke="var(--text-faint)" strokeWidth={1} />
                   <text
                     x={X(t)}
-                    y={depth + zeroY + 4}
+                    y={plotBottom + 12}
                     textAnchor="middle"
                     fill="var(--text-faint)"
                     style={{ fontSize: 8.5, fontFamily: "JetBrains Mono, monospace" }}
@@ -144,7 +194,7 @@ export function BeamDiagram({
                   </text>
                 </g>
               ))}
-              <text x={X(length)} y={depth + zeroY + 4} textAnchor="start" dx={8} fill="var(--text-muted)" style={{ fontSize: 8.5 }}>
+              <text x={X(length)} y={plotBottom + 12} textAnchor="start" dx={8} fill="var(--text-muted)" style={{ fontSize: 8.5 }}>
                 x ({lengthUnit})
               </text>
             </>
@@ -155,55 +205,59 @@ export function BeamDiagram({
   );
 }
 
-/* ── A shear/moment sub-panel with its own zero-line and y-scale. ──────── */
+/* ── A sub-panel with a label and a drawable box; the child places its own
+      zero line, so the SFD can centre it and the BMD can shift it. ────────── */
 function Panel({
   label,
   height,
-  baselineAtTop = false,
   children,
 }: {
   label: string;
   height: number;
-  baselineAtTop?: boolean;
-  children: (zeroY: number, span: number) => ReactNode;
+  children: (box: { plotTop: number; plotBottom: number }) => ReactNode;
 }) {
-  const labelH = 16;
-  const pad = 12;
-  const zeroY = baselineAtTop ? labelH + pad : labelH + (height - labelH) / 2;
-  const span = baselineAtTop ? height - zeroY - pad : (height - labelH) / 2 - pad;
+  const plotTop = 22;
+  const plotBottom = height - 18;
   return (
     <svg viewBox={`0 0 ${W} ${height}`} className="mt-1 h-auto w-full" role="img" aria-label={label}>
       <text x={PAD_L} y={11} fill="var(--text-muted)" style={{ fontSize: 9.5, fontWeight: 600 }}>
         {label}
       </text>
-      {children(zeroY, span)}
+      {children({ plotTop, plotBottom })}
     </svg>
   );
 }
 
-/* ── The loading diagram: beam, supports, applied loads, reactions. ────── */
+/* ── The loading diagram: beam, supports, applied loads/couples, reactions. ── */
 function LoadingPanel({
   length,
   lengthUnit,
   forceUnit,
+  momentUnit,
   supports,
   pointLoads,
-  udl,
+  bands,
+  appliedMoments,
   reactions,
   X,
 }: {
   length: number;
   lengthUnit: string;
   forceUnit: string;
-  supports: { position: number; kind: "pin" | "roller" }[];
+  momentUnit: string;
+  supports: { position: number; kind: "pin" | "roller" | "fixed" }[];
   pointLoads: { position: number; magnitude: number }[];
-  udl?: { w: number; from: number; to: number } | null;
-  reactions: { position: number; value: number; label: string }[];
+  bands: Band[];
+  appliedMoments: { position: number; magnitude: number }[];
+  reactions: { position: number; value: number; label: string; moment?: number | null }[];
   X: (x: number) => number;
 }) {
-  const H = 120;
-  const yBeam = 72;
+  const H = 150;
+  const yBeam = 88;
   const beamTop = yBeam - 3;
+  const bandH = 20; // pixels for the tallest load intensity
+  const wPeak = Math.max(1e-9, ...bands.map((b) => Math.max(Math.abs(b.wStart), Math.abs(b.wEnd))));
+  const wY = (w: number) => beamTop - (Math.abs(w) / wPeak) * bandH; // profile height above the beam
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Beam loading diagram">
@@ -211,50 +265,65 @@ function LoadingPanel({
         Loading  (span L = {fmt(length)} {lengthUnit})
       </text>
 
-      {/* UDL band with tick arrows */}
-      {udl ? (
-        <g>
-          <rect
-            x={X(udl.from)}
-            y={beamTop - 18}
-            width={X(udl.to) - X(udl.from)}
-            height={18}
-            fill="var(--primary)"
-            fillOpacity={0.1}
-            stroke="var(--primary)"
-            strokeOpacity={0.5}
-            strokeWidth={1}
-          />
-          {Array.from({ length: 9 }, (_, i) => {
-            const xx = udl.from + ((udl.to - udl.from) * i) / 8;
-            return (
-              <line key={`u${i}`} x1={X(xx)} y1={beamTop - 18} x2={X(xx)} y2={beamTop - 2} stroke="var(--primary)" strokeWidth={1} strokeOpacity={0.6} />
-            );
-          })}
-          <text
-            x={(X(udl.from) + X(udl.to)) / 2}
-            y={beamTop - 22}
-            textAnchor="middle"
-            fill="var(--primary)"
-            style={{ fontSize: 9, fontWeight: 600 }}
-          >
-            w = {fmt(udl.w)} {forceUnit}/{lengthUnit}
-          </text>
-        </g>
-      ) : null}
+      {/* Distributed-load bands (uniform, triangular or trapezoidal). */}
+      {bands.map((b, i) => {
+        const x0 = X(b.start);
+        const x1 = X(b.end);
+        const y0 = wY(b.wStart);
+        const y1 = wY(b.wEnd);
+        const uniform = Math.abs(b.wStart - b.wEnd) < 1e-9;
+        const nTicks = Math.max(2, Math.min(12, Math.round((b.end - b.start) / (length / 12)) + 1));
+        return (
+          <g key={`b${i}`}>
+            <path
+              d={`M ${x0},${beamTop - 1} L ${x0},${y0.toFixed(1)} L ${x1},${y1.toFixed(1)} L ${x1},${beamTop - 1} Z`}
+              fill="var(--primary)"
+              fillOpacity={0.1}
+              stroke="var(--primary)"
+              strokeOpacity={0.5}
+              strokeWidth={1}
+            />
+            {Array.from({ length: nTicks }, (_, j) => {
+              const t = nTicks === 1 ? 0 : j / (nTicks - 1);
+              const xx = b.start + (b.end - b.start) * t;
+              const yy = b.wStart + (b.wEnd - b.wStart) * t;
+              return (
+                <line key={`t${j}`} x1={X(xx)} y1={wY(yy)} x2={X(xx)} y2={beamTop - 2} stroke="var(--primary)" strokeWidth={1} strokeOpacity={0.6} />
+              );
+            })}
+            <text x={(x0 + x1) / 2} y={Math.min(y0, y1) - 4} textAnchor="middle" fill="var(--primary)" style={{ fontSize: 9, fontWeight: 600 }}>
+              {uniform
+                ? `w = ${fmt(b.wStart)} ${forceUnit}/${lengthUnit}`
+                : `${fmt(b.wStart)}→${fmt(b.wEnd)} ${forceUnit}/${lengthUnit}`}
+            </text>
+          </g>
+        );
+      })}
 
-      {/* Point loads: bold downward arrows */}
+      {/* Point loads: bold downward arrows. */}
       {pointLoads.map((pl, i) => (
         <g key={`p${i}`}>
-          <line x1={X(pl.position)} y1={18} x2={X(pl.position)} y2={beamTop - 1} stroke="var(--text)" strokeWidth={1.75} />
+          <line x1={X(pl.position)} y1={30} x2={X(pl.position)} y2={beamTop - 1} stroke="var(--text)" strokeWidth={1.75} />
           <polygon
             points={`${X(pl.position)},${beamTop} ${X(pl.position) - 4},${beamTop - 7} ${X(pl.position) + 4},${beamTop - 7}`}
             fill="var(--text)"
           />
-          <text x={X(pl.position)} y={13} textAnchor="middle" fill="var(--text)" style={{ fontSize: 9, fontWeight: 600 }}>
+          <text x={X(pl.position)} y={25} textAnchor="middle" fill="var(--text)" style={{ fontSize: 9, fontWeight: 600 }}>
             {fmt(pl.magnitude)} {forceUnit}
           </text>
         </g>
+      ))}
+
+      {/* Applied couples: curved arrows straddling the beam (CCW +). */}
+      {appliedMoments.map((mo, i) => (
+        <MomentArc
+          key={`m${i}`}
+          cx={X(mo.position)}
+          cy={beamTop - 13}
+          ccw={mo.magnitude >= 0}
+          color="var(--text)"
+          label={`${fmt(Math.abs(mo.magnitude))} ${momentUnit}`}
+        />
       ))}
 
       {/* Beam */}
@@ -265,6 +334,31 @@ function LoadingPanel({
         const x = X(s.position);
         const top = yBeam + 4;
         const base = yBeam + 18;
+        if (s.kind === "fixed") {
+          // A wall on the side away from the span, with diagonal hatching.
+          const leftWall = s.position <= length / 2;
+          const wx = leftWall ? x - 3 : x + 3;
+          return (
+            <g key={`s${i}`}>
+              <line x1={x} y1={yBeam - 14} x2={x} y2={yBeam + 14} stroke="var(--text-muted)" strokeWidth={1.5} />
+              {Array.from({ length: 6 }, (_, j) => {
+                const hy = yBeam - 12 + j * 5;
+                return (
+                  <line
+                    key={`h${j}`}
+                    x1={wx}
+                    y1={hy}
+                    x2={wx + (leftWall ? -7 : 7)}
+                    y2={hy + 6}
+                    stroke="var(--text-muted)"
+                    strokeWidth={1}
+                    strokeOpacity={0.8}
+                  />
+                );
+              })}
+            </g>
+          );
+        }
         return (
           <g key={`s${i}`}>
             <polygon points={`${x},${top} ${x - 8},${base} ${x + 8},${base}`} fill="none" stroke="var(--text-muted)" strokeWidth={1.25} />
@@ -280,22 +374,86 @@ function LoadingPanel({
         );
       })}
 
-      {/* Reactions: upward arrows below supports */}
+      {/* Reactions: upward force arrows + a curved arrow for any fixing moment. */}
       {reactions.map((r, i) => {
         const x = X(r.position);
-        const bottom = yBeam + 44;
-        const topY = yBeam + 26;
+        const bottom = yBeam + 46;
+        const topY = yBeam + 28;
+        const up = r.value >= 0;
         return (
           <g key={`r${i}`}>
-            <line x1={x} y1={bottom} x2={x} y2={topY} stroke="var(--accent)" strokeWidth={1.75} />
-            <polygon points={`${x},${topY - 1} ${x - 4},${topY + 6} ${x + 4},${topY + 6}`} fill="var(--accent)" />
-            <text x={x} y={bottom + 11} textAnchor="middle" fill="var(--accent)" style={{ fontSize: 9, fontWeight: 600 }}>
+            {/* arrow points up for a positive (upward) reaction, down if it pulls down */}
+            <line x1={x} y1={up ? bottom : topY} x2={x} y2={up ? topY : bottom} stroke="var(--accent)" strokeWidth={1.75} />
+            <polygon
+              points={
+                up
+                  ? `${x},${topY - 1} ${x - 4},${topY + 6} ${x + 4},${topY + 6}`
+                  : `${x},${bottom + 1} ${x - 4},${bottom - 6} ${x + 4},${bottom - 6}`
+              }
+              fill="var(--accent)"
+            />
+            <text x={x} y={bottom + 12} textAnchor="middle" fill="var(--accent)" style={{ fontSize: 9, fontWeight: 600 }}>
               {r.label} = {fmt(r.value)} {forceUnit}
             </text>
+            {r.moment != null && Math.abs(r.moment) > 1e-9 ? (
+              <>
+                <MomentArc cx={x} cy={yBeam} ccw={r.moment >= 0} color="var(--accent)" />
+                <text x={x} y={bottom + 23} textAnchor="middle" fill="var(--accent)" style={{ fontSize: 8.5, fontWeight: 600 }}>
+                  M = {fmt(r.moment)} {momentUnit}
+                </text>
+              </>
+            ) : null}
           </g>
         );
       })}
     </svg>
+  );
+}
+
+/* ── A curved arrow denoting a couple; direction by `ccw`. ─────────────────── */
+function MomentArc({
+  cx,
+  cy,
+  r = 10,
+  ccw,
+  color,
+  label,
+}: {
+  cx: number;
+  cy: number;
+  r?: number;
+  ccw: boolean;
+  color: string;
+  label?: string;
+}) {
+  // A ~280° arc leaving a gap; the arrowhead sits at the leading tip.
+  const p = (deg: number) => {
+    const a = (deg * Math.PI) / 180;
+    return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+  };
+  // In screen coords (y down) an increasing SVG sweep is clockwise; flip for CCW.
+  const startDeg = ccw ? 40 : 140;
+  const endDeg = ccw ? -240 : 400; // 280° span, opposite directions
+  const s = p(startDeg);
+  const e = p(endDeg);
+  const sweep = endDeg > startDeg ? 1 : 0;
+  const path = `M ${s.x.toFixed(1)},${s.y.toFixed(1)} A ${r} ${r} 0 1 ${sweep} ${e.x.toFixed(1)},${e.y.toFixed(1)}`;
+  // Arrowhead: small triangle tangent to the arc at the leading end.
+  const near = p(endDeg + (ccw ? 12 : -12));
+  const ang = Math.atan2(e.y - near.y, e.x - near.x);
+  const ah = 4.5;
+  const a1 = { x: e.x - ah * Math.cos(ang - 0.5), y: e.y - ah * Math.sin(ang - 0.5) };
+  const a2 = { x: e.x - ah * Math.cos(ang + 0.5), y: e.y - ah * Math.sin(ang + 0.5) };
+  return (
+    <g>
+      <path d={path} fill="none" stroke={color} strokeWidth={1.6} />
+      <polygon points={`${e.x.toFixed(1)},${e.y.toFixed(1)} ${a1.x.toFixed(1)},${a1.y.toFixed(1)} ${a2.x.toFixed(1)},${a2.y.toFixed(1)}`} fill={color} />
+      {label ? (
+        <text x={cx} y={cy - r - 4} textAnchor="middle" fill={color} style={{ fontSize: 9, fontWeight: 600 }}>
+          {label}
+        </text>
+      ) : null}
+    </g>
   );
 }
 
