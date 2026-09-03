@@ -69,9 +69,11 @@ export type MohrPlot = {
 
 /** Shear-force & bending-moment diagram for a 1-D beam.
  *
- * Generalised to any statically-determinate beam (simply-supported, overhang,
- * cantilever) under point loads, partial/trapezoidal distributed bands and
- * applied couples. Older fields (`udl`, reactions without `moment`) are kept so
+ * Generalised to ANY prismatic beam — determinate (simply-supported, overhang,
+ * cantilever) or indeterminate (continuous, propped-cantilever, fixed-fixed) —
+ * under point loads, partial/trapezoidal distributed bands and applied couples.
+ * When flexural rigidity EI is supplied the engine also returns the deflected
+ * shape. Older fields (`udl`, reactions without `moment`) are kept so
  * previously-stored results still render; the renderer prefers `distributedLoads`
  * and falls back to `udl` only when the band list is empty. */
 export type BeamPlot = {
@@ -93,6 +95,11 @@ export type BeamPlot = {
   maxMoment: { x: number; m: number }; // governing extreme (signed; negative = hogging)
   maxHogging?: { x: number; m: number } | null; // hogging peak when both regions exist
   contraflexure?: number[]; // interior x where M = 0
+  // Deflected shape δ(x), present only when flexural rigidity EI resolves (given
+  // directly, as E·I, or from a section). `y` is downward-positive in `deflectionUnit`.
+  deflection?: { x: number; y: number }[];
+  maxDeflection?: { x: number; y: number } | null; // signed peak (downward +)
+  deflectionUnit?: string; // "mm"
 };
 
 /**

@@ -245,6 +245,9 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       maxMoment: p.max_moment as { x: number; m: number },
       maxHogging: (p.max_hogging as { x: number; m: number } | null) ?? null,
       contraflexure: (p.contraflexure as number[] | undefined) ?? [],
+      deflection: (p.deflection as { x: number; y: number }[] | undefined) ?? [],
+      maxDeflection: (p.max_deflection as { x: number; y: number } | null) ?? null,
+      deflectionUnit: (p.deflection_unit as string) ?? "mm",
     };
   }
   if (p.kind === "plasticity_chart") {
@@ -505,6 +508,32 @@ function mapEngine(
 
 // ── Module registry (data, not logic) ───────────────────────────────────────
 
+/** Human-readable echo of any flexural rigidity the user gave the beam (for the
+ * result's Inputs header). Empty when none is supplied — the beam then reports
+ * statics only, no deflection. */
+function beamStiffnessSummary(b: ComputeBody): { label: string; value: string }[] {
+  const rows: { label: string; value: string }[] = [];
+  if (b.beamEI != null && Number(b.beamEI) > 0) {
+    rows.push({ label: "Flexural rigidity EI", value: `${b.beamEI} kN·m²` });
+  }
+  if (b.beamE != null && Number(b.beamE) > 0) {
+    rows.push({ label: "Young's modulus E", value: `${b.beamE} GPa` });
+  }
+  if (b.beamSecondMoment != null && Number(b.beamSecondMoment) > 0) {
+    rows.push({ label: "Second moment of area I", value: `${b.beamSecondMoment} m⁴` });
+  }
+  const sec = b.beamSection ?? null;
+  if (sec != null) {
+    const shape = sec.shape === "circular" ? "circular" : "rectangular";
+    const dims =
+      sec.shape === "circular"
+        ? `d = ${sec.d ?? "?"} m`
+        : `b = ${sec.b ?? "?"} m × h = ${sec.h ?? "?"} m`;
+    rows.push({ label: `Section (${shape})`, value: dims });
+  }
+  return rows;
+}
+
 export type BeamLoad = { magnitude: number; position: number };
 /** A beam support: pin/roller carry a vertical reaction, fixed also a moment. */
 export type BeamSupport = { position: number; kind: "pin" | "roller" | "fixed" };
@@ -548,6 +577,18 @@ export type ComputeBody = {
   supports?: BeamSupport[];
   distributedLoads?: BeamBand[];
   appliedMoments?: BeamMoment[];
+  // beam flexural rigidity EI (optional; enables the deflected shape δ(x)). Give
+  // it any one way: EI directly, E + I, or E + a section shape (I is derived and
+  // shown as a worked step). Units: E in GPa, I in m⁴, EI in kN·m².
+  beamE?: number | null;
+  beamSecondMoment?: number | null;
+  beamEI?: number | null;
+  beamSection?: {
+    shape: "rectangular" | "circular";
+    b?: number | null;
+    h?: number | null;
+    d?: number | null;
+  } | null;
   // atterberg (raw tin weighings; the engine derives every water content)
   llTrials?: LiquidLimitTrial[];
   plTrials?: MoistureSpecimen[];
@@ -713,7 +754,7 @@ const MODULES: Record<string, ModuleSpec> = {
       if (!(span > 0)) return null;
       // Schema needs ≥1 load of any kind (point, UDL, band, or applied couple).
       if (loads.length === 0 && !hasUdl && bands.length === 0 && moments.length === 0) return null;
-      return {
+      const inputs: Record<string, unknown> = {
         span: { value: span, unit: "m" },
         point_loads: loads.map((p) => ({
           magnitude: { value: p.magnitude, unit: "kN" },
@@ -743,6 +784,33 @@ const MODULES: Record<string, ModuleSpec> = {
           position: { value: mo.position, unit: "m" },
         })),
       };
+      // Optional flexural rigidity EI (for the deflected shape). Forward whatever
+      // the user supplied — EI directly, E, I, and/or a section — and let the
+      // engine resolve/validate (a section alone without E or EI is rejected
+      // there). Units mirror the engine schema: E in GPa, I in m⁴, EI in kN·m².
+      const beamEI = b.beamEI != null && Number(b.beamEI) > 0 ? Number(b.beamEI) : null;
+      const beamE = b.beamE != null && Number(b.beamE) > 0 ? Number(b.beamE) : null;
+      const beamI = b.beamSecondMoment != null && Number(b.beamSecondMoment) > 0 ? Number(b.beamSecondMoment) : null;
+      const sec = b.beamSection ?? null;
+      const secComplete =
+        sec != null &&
+        (sec.shape === "rectangular"
+          ? sec.b != null && Number(sec.b) > 0 && sec.h != null && Number(sec.h) > 0
+          : sec.d != null && Number(sec.d) > 0);
+      if (beamEI != null) inputs.ei = { value: beamEI, unit: "kN*m**2" };
+      if (beamE != null) inputs.E = { value: beamE, unit: "GPa" };
+      if (beamI != null) inputs.second_moment = { value: beamI, unit: "m**4" };
+      // Only attach a section when EI can actually use it (E or EI present), so a
+      // half-filled section never trips the engine's "pair it with E" rejection.
+      if (secComplete && (beamE != null || beamEI != null)) {
+        inputs.section = {
+          shape: sec!.shape,
+          ...(sec!.b != null ? { b: { value: Number(sec!.b), unit: "m" } } : {}),
+          ...(sec!.h != null ? { h: { value: Number(sec!.h), unit: "m" } } : {}),
+          ...(sec!.d != null ? { d: { value: Number(sec!.d), unit: "m" } } : {}),
+        };
+      }
+      return inputs;
     },
     inputsSummary: (b) => {
       const loads = Array.isArray(b.pointLoads) ? b.pointLoads : [];
@@ -777,6 +845,7 @@ const MODULES: Record<string, ModuleSpec> = {
           value: `${mo.magnitude} kN·m (CCW +) at x = ${mo.position} m`,
         })),
         { label: "Supports", value: supportText },
+        ...beamStiffnessSummary(b),
       ];
     },
   },

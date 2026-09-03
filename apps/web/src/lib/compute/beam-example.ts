@@ -50,9 +50,9 @@ const MOMENT: [number, number][] = [
 ];
 
 export const BEAM_EXAMPLE: WorkedExample = {
-  title: "Simply-supported beam (SFD / BMD)",
+  title: "Beam analysis — reactions, SFD & BMD",
   summary:
-    "A simply-supported beam under a uniform load plus a central point load, solved from static equilibrium for its reactions, shear-force and bending-moment diagrams.",
+    "Reactions, shear-force and bending-moment diagrams for a prismatic beam — determinate (simply-supported, overhang, cantilever) or indeterminate (continuous, propped, fixed-fixed) — with the deflected shape when the flexural rigidity EI is given. This worked example is a simply-supported beam under a uniform load plus a central point load.",
   status: "ok",
   inputs: [
     { label: "Span L", value: "8 m" },
@@ -151,7 +151,7 @@ export const BEAM_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.beam_simply_supported",
-    moduleVersion: "0.2.0",
+    moduleVersion: "0.3.0",
     formulaId: "beam_statics",
     formulaLatex: "M(x) = R_A x - \\tfrac{1}{2} w x^2 - \\sum P_i \\langle x - a_i\\rangle",
     standard: "Static equilibrium (ΣFy = 0, ΣM = 0)",

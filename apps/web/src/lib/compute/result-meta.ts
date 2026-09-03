@@ -13,14 +13,20 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   c_prime: { symbol: "c′", label: "Effective cohesion" },
   phi_cu: { symbol: "φ_cu", label: "Total (CU) friction angle" },
   c_cu: { symbol: "c_cu", label: "Total (CU) cohesion" },
-  // struct.beam_simply_supported (any statically-determinate beam)
+  // struct.beam_simply_supported (any beam — determinate or indeterminate;
+  // reactions, SFD, BMD, and the deflected shape when EI is given)
   R_A: { symbol: "R_A", label: "Left reaction" },
   R_B: { symbol: "R_B", label: "Right reaction" },
+  R_C: { symbol: "R_C", label: "Reaction at C" },
+  R_D: { symbol: "R_D", label: "Reaction at D" },
+  R_E: { symbol: "R_E", label: "Reaction at E" },
+  R_F: { symbol: "R_F", label: "Reaction at F" },
   M_fix: { symbol: "M_fix", label: "Fixing moment (at the wall)" },
   M_max: { symbol: "M_max", label: "Max bending moment" },
   M_hog: { symbol: "M_hog", label: "Max hogging moment" },
   M_sag: { symbol: "M_sag", label: "Max sagging moment" },
   V_max: { symbol: "V_max", label: "Max shear force" },
+  delta_max: { symbol: "δ_max", label: "Maximum deflection" },
   // geotech.atterberg
   LL: { symbol: "w_L", label: "Liquid limit" },
   PL: { symbol: "w_P", label: "Plastic limit" },

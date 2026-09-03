@@ -9,11 +9,14 @@ import type { BeamPlot } from "@/lib/compute/types";
  *
  * Pure presentation of engine output — reactions, the sampled V(x)/M(x) curves,
  * the exact governing moment and the points of contraflexure are all computed
- * in Python; nothing here derives a number. It renders any statically-
- * determinate beam the engine solves: simply-supported, overhanging or
- * cantilever, under point loads, partial/trapezoidal distributed bands and
- * applied couples. The BMD follows the civil convention: sagging moment is
- * positive and drawn on the tension side (downward); hogging is drawn upward.
+ * in Python; nothing here derives a number. It renders ANY beam the engine
+ * solves — determinate (simply-supported, overhanging, cantilever) or
+ * indeterminate (continuous, propped-cantilever, fixed-fixed) — under point
+ * loads, partial/trapezoidal distributed bands and applied couples. The BMD
+ * follows the civil convention: sagging moment is positive and drawn on the
+ * tension side (downward); hogging is drawn upward. When the engine resolves
+ * the flexural rigidity EI it also returns the deflected shape δ(x), drawn as a
+ * fourth panel (downward deflection positive, below the undeformed axis).
  */
 const fmt = (n: number) =>
   Number.isInteger(n) ? String(n) : Math.abs(n) < 100 ? n.toFixed(2).replace(/0$/, "") : n.toFixed(1);
@@ -42,6 +45,9 @@ export function BeamDiagram({
   maxMoment,
   maxHogging = null,
   contraflexure = [],
+  deflection = [],
+  maxDeflection = null,
+  deflectionUnit = "mm",
   className,
 }: Partial<Omit<BeamPlot, "kind">> & { className?: string }) {
   if (!length || shear.length === 0 || moment.length === 0) return null;
@@ -201,6 +207,72 @@ export function BeamDiagram({
           );
         }}
       </Panel>
+
+      {/* ── Deflected shape δ(x) — only when the engine resolved EI ─────── */}
+      {deflection && deflection.length ? (
+        <Panel label={`Deflected shape  δ (${deflectionUnit}) — downward +ve`} height={112}>
+          {({ plotTop, plotBottom }) => {
+            // Downward deflection (positive) is drawn below the undeformed axis,
+            // mirroring the sagging convention; an upward heave sits above it.
+            const dMax = Math.max(0, ...deflection.map((p) => p.y));
+            const dMin = Math.min(0, ...deflection.map((p) => p.y));
+            const range = Math.max(1e-9, dMax - dMin);
+            const plotH = plotBottom - plotTop;
+            const zeroY = plotTop + (Math.abs(dMin) / range) * plotH;
+            const k = plotH / range;
+            const yD = (y: number) => zeroY + y * k;
+            const curve = deflection.map((p) => ({ x: p.x, y: yD(p.y) }));
+            const md = maxDeflection;
+            return (
+              <>
+                {/* Undeformed axis (dashed) — the reference δ is measured from. */}
+                <line
+                  x1={X(0)}
+                  y1={zeroY}
+                  x2={X(length)}
+                  y2={zeroY}
+                  stroke="var(--border-strong)"
+                  strokeWidth={1}
+                  strokeDasharray="4 3"
+                />
+                <polyline
+                  points={poly(curve)}
+                  fill="none"
+                  stroke="var(--primary)"
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                />
+                {md && Math.abs(md.y) > 1e-9 ? (
+                  <>
+                    <line
+                      x1={X(md.x)}
+                      y1={zeroY}
+                      x2={X(md.x)}
+                      y2={yD(md.y)}
+                      stroke="var(--primary)"
+                      strokeWidth={1}
+                      strokeDasharray="3 2"
+                      strokeOpacity={0.7}
+                    />
+                    <circle cx={X(md.x)} cy={yD(md.y)} r={3.5} fill="var(--primary)" stroke="var(--surface)" strokeWidth={1.5} />
+                    <ValueTag
+                      x={X(md.x)}
+                      y={yD(md.y)}
+                      dy={md.y >= 0 ? 16 : -8}
+                      anchor={md.x > length / 2 ? "end" : "start"}
+                      base="δ"
+                      sub="max"
+                      tail={` = ${fmt(md.y)} ${deflectionUnit}`}
+                      color="var(--primary)"
+                      bold
+                    />
+                  </>
+                ) : null}
+              </>
+            );
+          }}
+        </Panel>
+      ) : null}
     </figure>
   );
 }

@@ -101,9 +101,11 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           wide: true,
           caption: (
             <>
-              Reactions from static equilibrium; V(x) and M(x) sampled along the span. The bending moment
-              follows the civil convention — sagging is positive, drawn on the tension side. The marked peak
-              is the exact maximum (at a load point or a zero-shear point), not read off the curve.
+              Reactions from static equilibrium (or, for an indeterminate beam, the compatibility
+              method); V(x) and M(x) sampled along the span. The bending moment follows the civil
+              convention — sagging is positive, drawn on the tension side. The marked peak is the exact
+              maximum (at a load point or a zero-shear point), not read off the curve. When the flexural
+              rigidity EI is given, the deflected shape δ(x) is drawn below with its maximum marked.
             </>
           ),
           node: (
@@ -114,11 +116,18 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               momentUnit={plot.momentUnit}
               supports={plot.supports}
               pointLoads={plot.pointLoads}
+              distributedLoads={plot.distributedLoads}
               udl={plot.udl}
+              appliedMoments={plot.appliedMoments}
               reactions={plot.reactions}
               shear={plot.shear}
               moment={plot.moment}
               maxMoment={plot.maxMoment}
+              maxHogging={plot.maxHogging}
+              contraflexure={plot.contraflexure}
+              deflection={plot.deflection}
+              maxDeflection={plot.maxDeflection}
+              deflectionUnit={plot.deflectionUnit}
             />
           ),
         },

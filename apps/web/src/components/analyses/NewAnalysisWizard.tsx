@@ -97,18 +97,18 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
   beam: {
     alias: "beam",
     moduleKey: "struct.beam_simply_supported",
-    version: "0.1.0",
+    version: "0.3.0",
     domainKey: "structural",
     domainName: "Structural",
     domainIcon: "cube",
-    name: "Simply-supported beam (SFD / BMD)",
+    name: "Beam analysis",
     summary:
-      "Reactions, shear-force and bending-moment diagrams of a simply-supported beam under point loads and a UDL, from static equilibrium alone.",
-    outputs: "R_A, R_B, M_max, V_max",
+      "Reactions, shear-force and bending-moment diagrams for any prismatic beam — determinate (simply-supported, overhang, cantilever) or indeterminate (continuous, propped, fixed-fixed) — under point loads, partial/trapezoidal distributed bands and applied couples. Add a section and material and it also returns the deflected shape δ(x).",
+    outputs: "R_A…R_F, M_max, M_hog, V_max, δ_max",
     standardHeader: "Governing principle",
     standard: BEAM_EXAMPLE.provenance.standard,
     standardBlurb:
-      "Static equilibrium (ΣF_y = 0, ΣM = 0). The governing principle is stated up front and cited on the derivation — no result is shown without the basis that backs it.",
+      "Static equilibrium (ΣF_y = 0, ΣM = 0) for a determinate beam; the compatibility (direct-stiffness) method when the beam is indeterminate. The governing principle is stated up front and cited on the derivation — no result is shown without the basis that backs it.",
     example: BEAM_EXAMPLE,
   },
   atterberg: {
@@ -484,6 +484,19 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [beamSupports, setBeamSupports] = useState<BeamSupportRow[]>([]);
   const [beamBands, setBeamBands] = useState<BeamBandRow[]>([]);
   const [beamMoments, setBeamMoments] = useState<BeamMomentRow[]>([]);
+  // Optional section & material → the deflected shape δ(x). Off by default (many
+  // questions ask only for reactions and the BMD). When on, the engine resolves
+  // the flexural rigidity EI from E and I — I entered directly, or derived from a
+  // section shape (rectangular b×h → I = bh³/12, circular d → I = πd⁴/64, shown
+  // as a worked step) — and returns δ_max plus the elastic curve.
+  const [beamStiffnessOn, setBeamStiffnessOn] = useState(false);
+  const [beamE, setBeamE] = useState<number>(200); // Young's modulus E, GPa (steel)
+  const [beamIMode, setBeamIMode] = useState<"section" | "direct">("section");
+  const [beamSecondMoment, setBeamSecondMoment] = useState<number>(1e-4); // I, m⁴ (direct)
+  const [beamSectionShape, setBeamSectionShape] = useState<"rectangular" | "circular">("rectangular");
+  const [beamSecB, setBeamSecB] = useState<number>(0.1); // width b, m
+  const [beamSecH, setBeamSecH] = useState<number>(0.3); // height h, m
+  const [beamSecD, setBeamSecD] = useState<number>(0.2); // diameter d, m
 
   // Atterberg inputs — RAW tin weighings (defaults reproduce the golden example:
   // empty tin 12 g holding 20 g of dry soil, so the engine derives LL waters
@@ -867,6 +880,21 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         ? [{ position: 0, kind: "fixed" }]
         : beamSupports;
   const beamDet = beamDeterminacy(effectiveSupports);
+  // A fixed support that isn't at an end is valid mechanics (an interior clamp /
+  // double cantilever) but changes the behaviour — it forces θ = 0 there and
+  // splits the beam into independent spans. We solve it and flag the assumption.
+  const beamHasInteriorFixed = effectiveSupports.some(
+    (s) => s.kind === "fixed" && s.position > 1e-6 && s.position < span - 1e-6,
+  );
+  // I from the chosen section (bh³/12 or πd⁴/64), and the resolved EI in kN·m²
+  // (E in GPa = 1e6 kN/m², so EI = E·1e6·I). Shown live so every number is checkable.
+  const beamSecondMomentPreview =
+    beamSectionShape === "rectangular"
+      ? (beamSecB * beamSecH ** 3) / 12
+      : (Math.PI * beamSecD ** 4) / 64;
+  const beamResolvedI = beamIMode === "direct" ? beamSecondMoment : beamSecondMomentPreview;
+  const beamResolvedEI =
+    beamStiffnessOn && beamE > 0 && beamResolvedI > 0 ? beamE * 1e6 * beamResolvedI : null;
 
   // Enough to compute? (the engine validates strictly; this just guards the UI)
   const inputsValid = useMemo(() => {
@@ -943,8 +971,8 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         specimens,
         standard,
       };
-    if (method === "beam")
-      return {
+    if (method === "beam") {
+      const body: ComputeBody = {
         module: "beam",
         span,
         udl: udl > 0 ? udl : null,
@@ -954,6 +982,21 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         appliedMoments: beamMoments,
         standard,
       };
+      // Optional stiffness → deflection. Send E always; I either directly or as a
+      // section shape the engine turns into I (shown as a worked step).
+      if (beamStiffnessOn && beamE > 0) {
+        body.beamE = beamE;
+        if (beamIMode === "direct") {
+          if (beamSecondMoment > 0) body.beamSecondMoment = beamSecondMoment;
+        } else {
+          body.beamSection =
+            beamSectionShape === "rectangular"
+              ? { shape: "rectangular", b: beamSecB, h: beamSecH }
+              : { shape: "circular", d: beamSecD };
+        }
+      }
+      return body;
+    }
     if (method === "compaction")
       return { module: "compaction", mouldMass, mouldVolume, compTrials, specificGravity, waterDensity, standard };
     if (method === "particle-size")
@@ -1670,9 +1713,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                 {beamDet.state === "mechanism"
                   ? `Mechanism — only r = ${beamDet.r} restraint${beamDet.r === 1 ? "" : "s"} against 2 equilibrium equations. The beam is unstable; add a support or fix an end.`
                   : beamDet.state === "indeterminate"
-                    ? `Statically indeterminate to degree ${beamDet.r - 2} (r = ${beamDet.r} > 2). Continuous / propped / fixed-fixed beams arrive in the next release — the engine will say so honestly if you run it.`
+                    ? `Statically indeterminate to degree ${beamDet.r - 2} (r = ${beamDet.r} > 2) — solved by the compatibility (direct-stiffness) method. Continuous, propped-cantilever and fixed-fixed beams all run.`
                     : `Statically determinate (r = 2) — solvable by static equilibrium alone (ΣF_y = 0, ΣM = 0).`}
               </p>
+              {beamHasInteriorFixed && (
+                <p className="mt-1 flex items-start gap-2 text-xs text-warning">
+                  <Icon name="shield" size={15} className="mt-px shrink-0" />
+                  A fixed support away from the ends is valid, but it clamps the beam (rotation θ = 0
+                  there) and splits it into independent spans. The engine solves it and notes this
+                  assumption on the result.
+                </p>
+              )}
             </div>
 
             {/* Distributed-load bands — partial spans and triangular/trapezoidal intensity */}
@@ -1895,6 +1946,176 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
               >
                 <Icon name="plus" size={15} /> Add applied moment
               </button>
+            </div>
+
+            {/* Section & material — optional; unlocks the deflected shape δ(x) */}
+            <div className="rounded-lg border border-border bg-surface-2/40 p-3">
+              <label className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={beamStiffnessOn}
+                  onChange={(e) => setBeamStiffnessOn(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                />
+                <span>
+                  <span className="text-sm font-medium">Section &amp; material — solve the deflection</span>
+                  <span className="mt-0.5 block text-xs text-muted">
+                    Optional. Give the flexural rigidity EI (Young&apos;s modulus E and the second moment
+                    of area I) and the engine also returns the maximum deflection δ_max and the elastic
+                    curve. Leave off for reactions and the BMD alone.
+                  </span>
+                </span>
+              </label>
+
+              {beamStiffnessOn && (
+                <div className="mt-3 space-y-3 border-t border-border pt-3">
+                  {/* Young's modulus with common presets */}
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-faint">Young&apos;s modulus E (GPa)</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="number"
+                        value={beamE}
+                        onChange={(e) => setBeamE(Number(e.target.value))}
+                        className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      {(
+                        [
+                          ["Steel", 200],
+                          ["Concrete", 33],
+                          ["Aluminium", 69],
+                          ["Timber", 11],
+                        ] as const
+                      ).map(([label, val]) => (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => setBeamE(val)}
+                          className={`h-8 rounded-md border px-2.5 text-xs ${
+                            Math.abs(beamE - val) < 1e-9
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "border-border text-muted hover:bg-surface-2"
+                          }`}
+                        >
+                          {label} · {val}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Second moment of area — from a section, or entered directly */}
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-faint">Second moment of area I</p>
+                    <div className="mb-2 inline-flex rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["section", "From a section"],
+                          ["direct", "Enter I directly"],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setBeamIMode(mode)}
+                          className={`h-7 rounded px-2.5 ${
+                            beamIMode === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {beamIMode === "direct" ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          step="any"
+                          value={beamSecondMoment}
+                          onChange={(e) => setBeamSecondMoment(Number(e.target.value))}
+                          className="mono h-9 w-40 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <span className="text-xs text-muted">m⁴</span>
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="inline-flex rounded-md border border-border p-0.5 text-xs">
+                          {(
+                            [
+                              ["rectangular", "Rectangular b×h"],
+                              ["circular", "Circular d"],
+                            ] as const
+                          ).map(([shape, label]) => (
+                            <button
+                              key={shape}
+                              type="button"
+                              onClick={() => setBeamSectionShape(shape)}
+                              className={`h-7 rounded px-2.5 ${
+                                beamSectionShape === shape
+                                  ? "bg-primary text-primary-fg"
+                                  : "text-muted hover:bg-surface-2"
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {beamSectionShape === "rectangular" ? (
+                            <>
+                              <label className="flex items-center gap-1.5 text-xs text-muted">
+                                b
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={beamSecB}
+                                  onChange={(e) => setBeamSecB(Number(e.target.value))}
+                                  className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                                />
+                                m
+                              </label>
+                              <label className="flex items-center gap-1.5 text-xs text-muted">
+                                h
+                                <input
+                                  type="number"
+                                  step="any"
+                                  value={beamSecH}
+                                  onChange={(e) => setBeamSecH(Number(e.target.value))}
+                                  className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                                />
+                                m
+                              </label>
+                            </>
+                          ) : (
+                            <label className="flex items-center gap-1.5 text-xs text-muted">
+                              d
+                              <input
+                                type="number"
+                                step="any"
+                                value={beamSecD}
+                                onChange={(e) => setBeamSecD(Number(e.target.value))}
+                                className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                              />
+                              m
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Live read-out of the resolved I and EI — every number shows its work */}
+                    <p className="mt-2 text-xs text-muted">
+                      {beamIMode === "section" &&
+                        `${
+                          beamSectionShape === "rectangular" ? "I = bh³/12" : "I = πd⁴/64"
+                        } = ${beamSecondMomentPreview.toExponential(3)} m⁴ · `}
+                      {beamResolvedEI != null
+                        ? `EI = ${Math.round(beamResolvedEI).toLocaleString()} kN·m²`
+                        : "Enter a positive E and I to resolve EI and solve the deflection."}
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
 
             {!inputsValid ? (
@@ -3656,6 +3877,16 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                         beamMoments.length
                           ? beamMoments.map((m) => `${m.magnitude} kN·m @ ${m.position} m`).join(", ")
                           : "none",
+                      ],
+                      [
+                        "Section & deflection",
+                        beamResolvedEI != null
+                          ? `E ${beamE} GPa · I ${beamResolvedI.toExponential(3)} m⁴${
+                              beamIMode === "section"
+                                ? ` (${beamSectionShape === "rectangular" ? `rect ${beamSecB}×${beamSecH} m` : `circ d ${beamSecD} m`})`
+                                : ""
+                            } · EI ${Math.round(beamResolvedEI).toLocaleString()} kN·m² → δ(x) solved`
+                          : "not given → reactions & BMD only",
                       ],
                     ]
                   : method === "atterberg"

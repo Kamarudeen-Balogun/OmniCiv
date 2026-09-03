@@ -61,11 +61,18 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             momentUnit={plot.momentUnit}
             supports={plot.supports}
             pointLoads={plot.pointLoads}
+            distributedLoads={plot.distributedLoads}
             udl={plot.udl}
+            appliedMoments={plot.appliedMoments}
             reactions={plot.reactions}
             shear={plot.shear}
             moment={plot.moment}
             maxMoment={plot.maxMoment}
+            maxHogging={plot.maxHogging}
+            contraflexure={plot.contraflexure}
+            deflection={plot.deflection}
+            maxDeflection={plot.maxDeflection}
+            deflectionUnit={plot.deflectionUnit}
           />
         </div>
       </div>
