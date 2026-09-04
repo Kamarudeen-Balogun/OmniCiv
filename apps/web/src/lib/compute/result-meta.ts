@@ -58,6 +58,10 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   R: { symbol: "R", label: "Hydraulic radius" },
   Fr: { symbol: "Fr", label: "Froude number" },
   A: { symbol: "A", label: "Flow area" },
+  // hyd.manning — solved unknown (when solving for something other than Q)
+  y_n: { symbol: "y_n", label: "Normal depth" },
+  S: { symbol: "S", label: "Bed slope" },
+  n: { symbol: "n", label: "Manning roughness" },
   // mat.concrete_strength
   f_cm: { symbol: "f_cm", label: "Mean compressive strength" },
   f_ck_est: { symbol: "f_ck", label: "Characteristic strength (est.)" },
@@ -124,7 +128,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "geotech.particle_size": "Particle-size distribution (sieve analysis)",
   "geotech.direct_shear": "Direct shear box (φ, c envelope)",
   "struct.rc_beam_flexure": "RC beam flexure (M_Rd, EC2)",
-  "hyd.manning": "Manning uniform flow (open channel)",
+  "hyd.manning": "Manning open-channel flow (any section, any unknown)",
   "mat.concrete_strength": "Concrete compressive strength",
   "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",
   "struct.column_buckling": "Column buckling (Euler critical load)",

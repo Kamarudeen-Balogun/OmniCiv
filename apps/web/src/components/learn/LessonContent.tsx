@@ -5,6 +5,7 @@ import { Math } from "@/components/compute/Math";
 import { ParametersTable } from "@/components/compute/ParametersTable";
 import { MohrCircle } from "@/components/compute/MohrCircle";
 import { BeamDiagram } from "@/components/compute/BeamDiagram";
+import { ChannelSection } from "@/components/compute/ChannelSection";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -73,6 +74,30 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             deflection={plot.deflection}
             maxDeflection={plot.maxDeflection}
             deflectionUnit={plot.deflectionUnit}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "channel_section") {
+    return (
+      // Same responsive treatment as the beam diagram: full column width on a
+      // phone, intrinsic width from sm up (scrolls inside the box there).
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[360px]">
+          <ChannelSection
+            shape={plot.shape}
+            b={plot.b}
+            y={plot.y}
+            sideSlope={plot.sideSlope}
+            diameter={plot.diameter}
+            topWidth={plot.topWidth}
+            area={plot.area}
+            wettedPerimeter={plot.wettedPerimeter}
+            hydraulicRadius={plot.hydraulicRadius}
+            froude={plot.froude}
+            regime={plot.regime}
+            lengthUnit={plot.lengthUnit}
           />
         </div>
       </div>

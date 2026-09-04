@@ -194,17 +194,20 @@ export type RcSectionPlot = {
 };
 
 /**
- * Trapezoidal open-channel cross-section for hyd.manning. Carries the section
- * geometry (bottom width b, flow depth y, side slope z) and the solved hydraulic
- * quantities — flow area A, wetted perimeter P, hydraulic radius R, top width T,
- * Froude number and the regime it implies — so the renderer draws the section,
- * the water body and the wetted perimeter without deriving anything itself.
+ * Open-channel cross-section for hyd.manning. Carries the section shape and its
+ * geometry — a trapezoidal family (bottom width b, flow depth y, side slope z)
+ * or a circular pipe of given diameter running part-full — plus the solved
+ * hydraulic quantities (flow area A, wetted perimeter P, hydraulic radius R, top
+ * width T, Froude number and the regime it implies), so the renderer draws the
+ * section, the water body and the wetted perimeter without deriving anything.
  */
 export type ChannelSectionPlot = {
   kind: "channel_section";
-  b: number; // bottom width
+  shape: string; // "trapezoidal" | "rectangular" | "triangular" | "circular"
+  b: number; // bottom width (0 for circular/triangular)
   y: number; // flow (normal) depth
-  sideSlope: number; // z (horizontal run per unit rise)
+  sideSlope: number; // z (horizontal run per unit rise; 0 for circular/rectangular)
+  diameter?: number; // pipe diameter D (circular only)
   topWidth: number; // free-surface width T
   area: number; // flow area A
   wettedPerimeter: number; // P

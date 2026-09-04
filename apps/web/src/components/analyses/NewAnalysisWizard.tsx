@@ -216,14 +216,14 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
   manning: {
     alias: "manning",
     moduleKey: "hyd.manning",
-    version: "0.1.0",
+    version: "0.2.0",
     domainKey: "hydraulics",
     domainName: "Water & Hydraulics",
     domainIcon: "activity",
-    name: "Uniform flow (Manning)",
+    name: "Manning open-channel flow",
     summary:
-      "Solves steady uniform flow in a prismatic trapezoidal channel with Manning's equation: flow area and wetted perimeter from the section, the hydraulic radius, the mean velocity and discharge, and the Froude number that classifies the regime.",
-    outputs: "Q, V, R, Fr",
+      "Steady uniform flow by Manning's equation in ANY prismatic section — rectangular, triangular, trapezoidal or a circular pipe running part-full — solving for whichever quantity is unknown: discharge Q from a known depth, the normal depth from a target Q (by iteration), the bed slope, or the roughness. Returns the full hydraulic picture (A, P, R, V, Q, T, Fr) and the section diagram.",
+    outputs: "Q, V, R, Fr, y_n, S, n",
     standardHeader: "Governing principle",
     standard: MANNING_EXAMPLE.provenance.standard,
     standardBlurb:
@@ -581,11 +581,15 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
 
   // Manning open-channel inputs — a single trapezoidal section (scalars).
   // Defaults reproduce the golden example (Q = 30.72 m³/s, Fr = 0.41).
+  const [mnShape, setMnShape] = useState<"trapezoidal" | "rectangular" | "triangular" | "circular">("trapezoidal");
+  const [mnSolveFor, setMnSolveFor] = useState<"Q" | "normal_depth" | "slope" | "roughness">("Q");
   const [mnB, setMnB] = useState<number>(6);
   const [mnY, setMnY] = useState<number>(2);
   const [mnZ, setMnZ] = useState<number>(2);
   const [mnN, setMnN] = useState<number>(0.025);
   const [mnS, setMnS] = useState<number>(0.001);
+  const [mnDiameter, setMnDiameter] = useState<number>(1.2);
+  const [mnTargetQ, setMnTargetQ] = useState<number>(1.5);
 
   // Vertical-curve (trn.vertical_curve) geometry — scalar. Defaults reproduce the
   // golden crest example: g₁=+2 %, g₂=−4 %, L=300 m, PVI at sta 1000 / elev 100
@@ -921,8 +925,22 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       );
     if (method === "rc-beam-flexure")
       return rcB > 0 && rcD > 0 && rcAs > 0 && rcFck > 0 && rcFyk > 0;
-    if (method === "manning")
-      return mnY > 0 && mnN > 0 && mnS > 0 && (mnB > 0 || mnZ > 0);
+    if (method === "manning") {
+      const sectionOk =
+        mnShape === "circular"
+          ? mnDiameter > 0
+          : mnShape === "rectangular"
+            ? mnB > 0
+            : mnShape === "triangular"
+              ? mnZ > 0
+              : mnB > 0 || mnZ > 0; // trapezoidal
+      // The depth is an INPUT for every mode except when we're solving FOR it.
+      const depthOk = mnSolveFor === "normal_depth" || (mnY > 0 && (mnShape !== "circular" || mnY <= mnDiameter));
+      const nOk = mnSolveFor === "roughness" || mnN > 0; // roughness is the unknown → not required
+      const sOk = mnSolveFor === "slope" || mnS > 0; // slope is the unknown → not required
+      const targetOk = mnSolveFor === "Q" || mnTargetQ > 0; // Q known-forward needs no target
+      return sectionOk && depthOk && nOk && sOk && targetOk;
+    }
     if (method === "concrete-strength")
       return csFractileK > 0 && concreteSpecimens.filter((s) => s.failureLoad > 0).length >= 1;
     if (method === "flexural-strength")
@@ -1016,7 +1034,19 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         standard,
       };
     if (method === "manning")
-      return { module: "manning", channelWidth: mnB, flowDepth: mnY, sideSlope: mnZ, roughness: mnN, bedSlope: mnS, standard };
+      return {
+        module: "manning",
+        channelShape: mnShape,
+        solveFor: mnSolveFor,
+        channelWidth: mnB,
+        flowDepth: mnY,
+        sideSlope: mnZ,
+        roughness: mnN,
+        bedSlope: mnS,
+        channelDiameter: mnDiameter,
+        targetQ: mnTargetQ,
+        standard,
+      };
     if (method === "concrete-strength")
       return {
         module: "concrete-strength",
@@ -2974,89 +3004,181 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         {step === 3 && method === "manning" && (
           <div className="space-y-5">
             <div>
-              <p className="mb-1 text-xs font-medium text-faint">Trapezoidal channel section</p>
-              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
-                A single prismatic section carrying steady uniform (normal) flow — scalar properties, not a
-                table. Set a vertical-walled rectangle with side slope z = 0, or a triangular channel with
-                bottom width b = 0. The engine forms the area and wetted perimeter from this geometry.
+              <p className="mb-1 text-xs font-medium text-faint">Channel section</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Any prismatic section carrying steady uniform (normal) flow. Pick the shape — a circular pipe
+                runs part-full to the depth y; a rectangle is a channel with vertical walls; a triangle has no
+                flat bed. The engine forms the flow area and wetted perimeter from this geometry.
               </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["trapezoidal", "Trapezoidal"],
+                    ["rectangular", "Rectangular"],
+                    ["triangular", "Triangular"],
+                    ["circular", "Circular pipe"],
+                  ] as const
+                ).map(([shape, label]) => (
+                  <button
+                    key={shape}
+                    type="button"
+                    onClick={() => setMnShape(shape)}
+                    className={`h-7 rounded px-2.5 ${
+                      mnShape === shape ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="grid gap-4 sm:grid-cols-3">
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Bottom width b (m)</span>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={mnB}
-                    min={0}
-                    onChange={(e) => setMnB(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Flow depth y (m)</span>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={mnY}
-                    min={0}
-                    onChange={(e) => setMnY(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Side slope z (H : 1V)</span>
-                  <input
-                    type="number"
-                    step="0.5"
-                    value={mnZ}
-                    min={0}
-                    onChange={(e) => setMnZ(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {mnShape === "circular" ? (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Pipe diameter D (m)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={mnDiameter}
+                      min={0}
+                      onChange={(e) => setMnDiameter(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                ) : (
+                  <>
+                    {mnShape !== "triangular" && (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Bottom width b (m)</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          value={mnB}
+                          min={0}
+                          onChange={(e) => setMnB(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    )}
+                    {mnShape !== "rectangular" && (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Side slope z (H : 1V)</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          value={mnZ}
+                          min={0}
+                          onChange={(e) => setMnZ(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
               </div>
             </div>
 
             <div>
-              <p className="mb-2 text-xs font-medium text-faint">Resistance &amp; slope</p>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Choose the unknown. Give the discharge and read the normal depth back (found by iteration), or
+                give the depth and read the discharge — or back-calculate the bed slope or the roughness from a
+                measured discharge. The field for the unknown is replaced by a target discharge Q.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["Q", "Discharge Q"],
+                    ["normal_depth", "Normal depth"],
+                    ["slope", "Bed slope"],
+                    ["roughness", "Roughness n"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setMnSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${
+                      mnSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Manning roughness n</span>
-                  <input
-                    type="number"
-                    step="0.001"
-                    value={mnN}
-                    min={0}
-                    onChange={(e) => setMnN(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Bed slope S (m/m)</span>
-                  <input
-                    type="number"
-                    step="0.0005"
-                    value={mnS}
-                    min={0}
-                    onChange={(e) => setMnS(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {mnSolveFor !== "Q" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Target discharge Q (m³/s)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={mnTargetQ}
+                      min={0}
+                      onChange={(e) => setMnTargetQ(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {mnSolveFor !== "normal_depth" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">
+                      Flow depth y (m){mnShape === "circular" ? " — must be ≤ D" : ""}
+                    </span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={mnY}
+                      min={0}
+                      onChange={(e) => setMnY(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {mnSolveFor !== "roughness" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Manning roughness n</span>
+                    <input
+                      type="number"
+                      step="0.001"
+                      value={mnN}
+                      min={0}
+                      onChange={(e) => setMnN(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {mnSolveFor !== "slope" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Bed slope S (m/m)</span>
+                    <input
+                      type="number"
+                      step="0.0005"
+                      value={mnS}
+                      min={0}
+                      onChange={(e) => setMnS(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
               </div>
             </div>
 
             {!inputsValid ? (
               <p className="flex items-start gap-2 text-xs text-danger">
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
-                Give a positive flow depth, roughness and bed slope, and some width (bottom width b or side
-                slope z &gt; 0).
+                Give the section geometry ({mnShape === "circular" ? "a positive diameter" : "a positive bottom width and/or side slope"}) and every flow quantity except the one you&apos;re solving for
+                {mnShape === "circular" && mnSolveFor !== "normal_depth" ? " (a part-full pipe needs y ≤ D)" : ""}.
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
-                The flow area A, wetted perimeter P, hydraulic radius R, mean velocity V = (1/n)·R^(2/3)·√S,
-                discharge Q = V·A and the Froude number Fr are computed inside the sandboxed engine — not here
-                in the browser.
+                {mnSolveFor === "Q"
+                  ? "The flow area A, wetted perimeter P, hydraulic radius R, mean velocity V = (1/n)·R^(2/3)·√S, discharge Q = V·A and the Froude number Fr are computed inside the sandboxed engine — not here in the browser."
+                  : mnSolveFor === "normal_depth"
+                    ? "The normal depth is found by iterating Manning's Q(y) up to the target discharge (the bisection trace is shown), then the full hydraulic picture (A, P, R, V, Q, T, Fr) follows — all inside the sandboxed engine."
+                    : mnSolveFor === "slope"
+                      ? "The bed slope S = (Q·n / (A·R^(2/3)))² is back-calculated from the target discharge, then the velocity and Froude number follow — all inside the sandboxed engine."
+                      : "The roughness n = A·R^(2/3)·√S / Q is back-calculated from the target discharge, then the velocity and Froude number follow — all inside the sandboxed engine."}
               </p>
             )}
           </div>
@@ -3965,9 +4087,30 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                     ["Domain", cfg.domainName],
                                     ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
                                     ["Basis", standard],
-                                    ["Section", `b = ${mnB} m · y = ${mnY} m · z = ${mnZ}H:1V`],
-                                    ["Roughness n", `${mnN}`],
-                                    ["Bed slope S", `${mnS} m/m`],
+                                    [
+                                      "Section",
+                                      mnShape === "circular"
+                                        ? `circular · D = ${mnDiameter} m`
+                                        : mnShape === "rectangular"
+                                          ? `rectangular · b = ${mnB} m`
+                                          : mnShape === "triangular"
+                                            ? `triangular · z = ${mnZ}H:1V`
+                                            : `trapezoidal · b = ${mnB} m · z = ${mnZ}H:1V`,
+                                    ],
+                                    [
+                                      "Solve for",
+                                      mnSolveFor === "Q"
+                                        ? "Discharge Q"
+                                        : mnSolveFor === "normal_depth"
+                                          ? "Normal depth y_n"
+                                          : mnSolveFor === "slope"
+                                            ? "Bed slope S"
+                                            : "Roughness n",
+                                    ],
+                                    ...(mnSolveFor !== "Q" ? [["Target Q", `${mnTargetQ} m³/s`]] : []),
+                                    ...(mnSolveFor !== "normal_depth" ? [["Flow depth y", `${mnY} m`]] : []),
+                                    ...(mnSolveFor !== "roughness" ? [["Roughness n", `${mnN}`]] : []),
+                                    ...(mnSolveFor !== "slope" ? [["Bed slope S", `${mnS} m/m`]] : []),
                                   ]
                                 : method === "traverse-bowditch"
                                   ? [

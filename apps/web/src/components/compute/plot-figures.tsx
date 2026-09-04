@@ -269,16 +269,19 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           title: "Channel section & hydraulic properties",
           caption: (
             <>
-              The shaded water body reaches the normal depth y; the heavy line is the wetted perimeter P (bed
-              plus the two side slopes) that resists the flow. The hydraulic radius R = A/P feeds Manning&apos;s
-              equation, and the Froude number Fr = V/√(g·A/T) classifies the regime (Fr &lt; 1 subcritical).
+              The shaded water body reaches the normal depth y; the heavy line is the wetted perimeter P — the
+              bed and side slopes for an open channel, or the bore arc below the surface for a circular pipe —
+              that resists the flow. The hydraulic radius R = A/P feeds Manning&apos;s equation, and the Froude
+              number Fr = V/√(g·A/T) classifies the regime (Fr &lt; 1 subcritical).
             </>
           ),
           node: (
             <ChannelSection
+              shape={plot.shape}
               b={plot.b}
               y={plot.y}
               sideSlope={plot.sideSlope}
+              diameter={plot.diameter}
               topWidth={plot.topWidth}
               area={plot.area}
               wettedPerimeter={plot.wettedPerimeter}

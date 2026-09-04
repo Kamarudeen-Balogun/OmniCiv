@@ -333,9 +333,11 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
   if (p.kind === "channel_section") {
     return {
       kind: "channel_section",
+      shape: (p.shape as string) ?? "trapezoidal",
       b: p.b as number,
       y: p.y as number,
       sideSlope: p.side_slope as number,
+      diameter: (p.diameter as number | null) ?? undefined,
       topWidth: p.top_width as number,
       area: p.area as number,
       wettedPerimeter: p.wetted_perimeter as number,
@@ -617,7 +619,11 @@ export type ComputeBody = {
   alphaCc?: number;
   gammaC?: number;
   gammaS?: number;
-  // manning open channel
+  // manning open channel — any section, solve for any single unknown
+  channelShape?: string; // "trapezoidal" | "rectangular" | "triangular" | "circular"
+  channelDiameter?: number; // pipe diameter D (circular only)
+  solveFor?: string; // "Q" | "normal_depth" | "slope" | "roughness"
+  targetQ?: number; // target discharge (when not solving for Q)
   channelWidth?: number;
   flowDepth?: number;
   sideSlope?: number;
@@ -1061,31 +1067,92 @@ const MODULES: Record<string, ModuleSpec> = {
     fallback: MANNING_EXAMPLE,
     defaultStandard: MANNING_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
+      const shape = (b.channelShape as string) ?? "trapezoidal";
+      const solveFor = (b.solveFor as string) ?? "Q";
       const width = Number(b.channelWidth);
       const depth = Number(b.flowDepth);
       const z = b.sideSlope != null ? Number(b.sideSlope) : 0;
       const n = Number(b.roughness);
       const slope = Number(b.bedSlope);
-      // Depth, roughness and slope must be positive; the section needs some
-      // width — a positive bottom width or a positive side slope (mirrors the
-      // engine's degenerate-section guard).
-      if (!(depth > 0 && n > 0 && slope > 0)) return null;
-      if (!(width > 0 || z > 0)) return null;
-      return {
-        b: width >= 0 ? width : 0,
-        y: depth,
-        side_slope: z >= 0 ? z : 0,
-        n,
-        bed_slope: slope,
-      };
+      const diameter = Number(b.channelDiameter);
+      const targetQ = Number(b.targetQ);
+
+      const input: Record<string, unknown> = { shape, solve_for: solveFor };
+
+      // Section geometry per shape — mirror the engine's per-shape guards so we
+      // never post a degenerate section (which the engine would reject anyway).
+      if (shape === "circular") {
+        if (!(diameter > 0)) return null;
+        input.diameter = diameter;
+      } else if (shape === "rectangular") {
+        if (!(width > 0)) return null;
+        input.b = width;
+        input.side_slope = 0;
+      } else if (shape === "triangular") {
+        if (!(z > 0)) return null;
+        input.b = 0;
+        input.side_slope = z;
+      } else {
+        // trapezoidal: needs a positive bottom width or a positive side slope
+        if (!(width > 0 || z > 0)) return null;
+        input.b = width >= 0 ? width : 0;
+        input.side_slope = z >= 0 ? z : 0;
+      }
+
+      // Flow parameters — the quantity being solved for is omitted; the rest are
+      // required and must be positive (a part-full pipe also needs y ≤ D).
+      const depthOk = depth > 0 && (shape !== "circular" || depth <= diameter);
+      if (solveFor === "Q") {
+        if (!(depthOk && n > 0 && slope > 0)) return null;
+        input.y = depth;
+        input.n = n;
+        input.bed_slope = slope;
+      } else {
+        if (!(targetQ > 0)) return null;
+        input.target_Q = targetQ;
+        if (solveFor === "normal_depth") {
+          if (!(n > 0 && slope > 0)) return null;
+          input.n = n;
+          input.bed_slope = slope;
+        } else if (solveFor === "slope") {
+          if (!(depthOk && n > 0)) return null;
+          input.y = depth;
+          input.n = n;
+        } else if (solveFor === "roughness") {
+          if (!(depthOk && slope > 0)) return null;
+          input.y = depth;
+          input.bed_slope = slope;
+        } else {
+          return null;
+        }
+      }
+      return input;
     },
-    inputsSummary: (b) => [
-      { label: "Bottom width b", value: `${b.channelWidth ?? "?"} m` },
-      { label: "Flow depth y", value: `${b.flowDepth ?? "?"} m` },
-      { label: "Side slope z (H:V)", value: `${b.sideSlope ?? 0}` },
-      { label: "Manning roughness n", value: `${b.roughness ?? "?"}` },
-      { label: "Bed slope S", value: `${b.bedSlope ?? "?"} m/m` },
-    ],
+    inputsSummary: (b) => {
+      const shape = (b.channelShape as string) ?? "trapezoidal";
+      const solveFor = (b.solveFor as string) ?? "Q";
+      const solveLabel: Record<string, string> = {
+        Q: "Discharge Q",
+        normal_depth: "Normal depth y",
+        slope: "Bed slope S",
+        roughness: "Manning roughness n",
+      };
+      const rows: { label: string; value: string }[] = [
+        { label: "Section", value: shape },
+      ];
+      if (shape === "circular") {
+        rows.push({ label: "Diameter D", value: `${b.channelDiameter ?? "?"} m` });
+      } else {
+        if (shape !== "triangular") rows.push({ label: "Bottom width b", value: `${b.channelWidth ?? "?"} m` });
+        if (shape !== "rectangular") rows.push({ label: "Side slope z (H:V)", value: `${b.sideSlope ?? 0}` });
+      }
+      rows.push({ label: "Solve for", value: solveLabel[solveFor] ?? solveFor });
+      if (solveFor !== "normal_depth") rows.push({ label: "Flow depth y", value: `${b.flowDepth ?? "?"} m` });
+      if (solveFor !== "roughness") rows.push({ label: "Manning roughness n", value: `${b.roughness ?? "?"}` });
+      if (solveFor !== "slope") rows.push({ label: "Bed slope S", value: `${b.bedSlope ?? "?"} m/m` });
+      if (solveFor !== "Q") rows.push({ label: "Target discharge Q", value: `${b.targetQ ?? "?"} m³/s` });
+      return rows;
+    },
   },
   "mat.concrete_strength": {
     engineKey: "mat.concrete_strength",
