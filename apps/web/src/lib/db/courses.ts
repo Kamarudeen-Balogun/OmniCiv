@@ -19,7 +19,7 @@ import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
 import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
 import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
-import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { MANNING_EXAMPLE, MANNING_CIRCULAR_EXAMPLE } from "@/lib/compute/manning-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
@@ -59,6 +59,7 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "particle-size") return PARTICLE_SIZE_EXAMPLE;
   if (ref === "direct-shear") return DIRECT_SHEAR_EXAMPLE;
   if (ref === "manning") return MANNING_EXAMPLE;
+  if (ref === "manning-circular") return MANNING_CIRCULAR_EXAMPLE;
   if (ref === "hydraulic-jump") return HYDRAULIC_JUMP_EXAMPLE;
   if (ref === "rc-beam-flexure") return RC_BEAM_FLEXURE_EXAMPLE;
   if (ref === "concrete-strength") return CONCRETE_STRENGTH_EXAMPLE;
