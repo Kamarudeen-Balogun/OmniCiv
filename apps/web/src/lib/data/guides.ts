@@ -25,7 +25,7 @@ import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
-import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { MANNING_EXAMPLE, MANNING_CIRCULAR_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 
 /**
@@ -715,7 +715,7 @@ const MANNING = defineGuide({
   icon: "activity",
   status: "grounded",
   summary:
-    "Steady uniform flow in an open channel: the section geometry gives the area and hydraulic radius, the Manning equation gives the velocity and discharge, and the Froude number classifies the flow regime.",
+    "Steady uniform flow in any prismatic open channel — rectangular, triangular, trapezoidal or a circular pipe running part-full. The section geometry gives the area and hydraulic radius, the Manning equation gives the velocity and discharge, and the Froude number classifies the regime. Solve for whichever quantity is unknown: discharge from a depth, the normal depth from a discharge (by iteration), or the bed slope or roughness by back-calculation.",
   standards: ["Chow — Open-Channel Hydraulics"],
   methodKey: "hyd.manning",
   blocks: [
@@ -728,14 +728,17 @@ const MANNING = defineGuide({
       kind: "params",
       title: "Nomenclature",
       parameters: [
-        { symbol: "b", name: "Channel bottom width", role: "given", unit: "m" },
+        { symbol: "b", name: "Channel bottom width (0 for a triangle)", role: "given", unit: "m" },
         { symbol: "y", name: "Flow (normal) depth", role: "given", unit: "m" },
-        { symbol: "z", name: "Side slope (H per unit V)", role: "given", unit: "" },
+        { symbol: "z", name: "Side slope (H per unit V; 0 for a rectangle)", role: "given", unit: "" },
+        { symbol: "D", name: "Pipe diameter (circular section)", role: "given", unit: "m" },
         { symbol: "n", name: "Manning roughness coefficient", role: "given", unit: "" },
         { symbol: "S", name: "Channel bed slope", role: "given", unit: "m/m" },
+        { symbol: "\\theta", name: "Fill (subtended) angle of a part-full pipe", role: "derived", unit: "rad" },
         { symbol: "A", name: "Flow cross-sectional area", role: "derived", unit: "m²" },
         { symbol: "R", name: "Hydraulic radius (A/P)", role: "derived", unit: "m" },
         { symbol: "Q", name: "Discharge", role: "derived", unit: "m³/s" },
+        { symbol: "y_n", name: "Normal depth (when solved from a discharge)", role: "derived", unit: "m" },
         { symbol: "Fr", name: "Froude number", role: "derived", unit: "" },
       ],
     },
@@ -765,6 +768,37 @@ const MANNING = defineGuide({
       kind: "worked",
       example: MANNING_EXAMPLE,
       note: "Live output of the hyd.manning module: a 6 m trapezoidal channel at 2 m depth gives A = 20.0 m², R = 1.338 m, V = 1.536 m/s and Q = 30.72 m³/s, with Fr = 0.41 — subcritical.",
+    },
+    { kind: "heading", text: "Any section — including circular pipes" },
+    {
+      kind: "prose",
+      text: "Everything downstream of the geometry — R, V, Q, T, Fr — is the same for any section; only the area and wetted perimeter change. A **circular pipe running part-full** is the most common real-world case. Its geometry follows from the **fill angle** θ subtended at the centre by the water surface: the deeper the flow, the larger θ.",
+    },
+    {
+      kind: "math",
+      latex: "\\theta = 2\\arccos\\!\\left(1 - \\dfrac{2y}{D}\\right), \\quad A = \\dfrac{D^2}{8}\\,(\\theta - \\sin\\theta), \\quad P = \\dfrac{D\\,\\theta}{2}, \\quad T = D\\,\\sin\\tfrac{\\theta}{2}",
+      caption: "Part-full circular geometry from the fill angle θ (θ in radians).",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "A pipe carries most at ~94% full, not 100%",
+      text: "As a circular pipe approaches full bore the wetted perimeter keeps growing while the area barely does, so the discharge Q(y) actually peaks near y ≈ 0.94D and then dips slightly to the full-bore value. Normal depth is taken on the sub-maximum branch; the module reports the maximum available discharge honestly if a target exceeds it rather than inventing a depth.",
+    },
+    { kind: "heading", text: "Solving for the unknown" },
+    {
+      kind: "prose",
+      text: "Real problems rarely hand you the depth. The module solves for whichever quantity is unknown. Given a discharge, the **normal depth** is found by iteration — Manning's Q(y) rises monotonically (on a pipe's sub-maximum branch), so the depth is bracketed and squeezed by **bisection**, and every iteration is shown. The **bed slope** and the **roughness** invert the Manning equation in closed form.",
+    },
+    {
+      kind: "math",
+      latex: "\\text{find } y_n:\\; Q(y_n) = Q_{\\text{target}}, \\qquad S = \\left(\\dfrac{Q\\,n}{A\\,R^{2/3}}\\right)^{2}, \\qquad n = \\dfrac{A\\,R^{2/3}\\,S^{1/2}}{Q}",
+      caption: "Normal depth by iteration; bed slope and roughness by back-calculation.",
+    },
+    {
+      kind: "worked",
+      example: MANNING_CIRCULAR_EXAMPLE,
+      note: "Live output of the hyd.manning module solving for normal depth: a 1.2 m pipe (n = 0.013, S = 0.004) carrying 1.5 m³/s runs at y_n = 0.676 m (θ = 3.39 rad, A = 0.656 m², R = 0.322 m, V = 2.286 m/s), with Fr = 0.98 — subcritical. The bisection trace shows the depth converging.",
     },
   ],
 });

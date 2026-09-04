@@ -21,7 +21,7 @@ import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
 import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
 import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
-import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { MANNING_EXAMPLE, MANNING_CIRCULAR_EXAMPLE } from "@/lib/compute/manning-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
@@ -1034,8 +1034,8 @@ const SOON: Course[] = [
     level: "Intermediate",
     domain: "Hydraulics",
     icon: "activity",
-    summary: "Specific energy, critical depth and the Manning equation for uniform flow in channels.",
-    outcomes: ["Apply the Manning equation to uniform flow", "Recognize critical-flow conditions", "Explain the hydraulic jump and energy loss"],
+    summary: "Specific energy, critical depth and the Manning equation for uniform flow in channels — in any section, solving for any unknown.",
+    outcomes: ["Apply the Manning equation to uniform flow in any section", "Find normal depth from a discharge by iteration", "Recognize critical-flow conditions", "Explain the hydraulic jump and energy loss"],
     lessons: [
       {
         id: "uniform-flow",
@@ -1047,6 +1047,20 @@ const SOON: Course[] = [
           { kind: "prose", text: "In uniform flow, depth and velocity remain constant along a prismatic channel. The bed slope supplies the energy lost to resistance, and Manning's equation captures that balance through roughness and hydraulic radius." },
           { kind: "math", latex: "Q = \\dfrac{1}{n}\\,A\\,R^{2/3}\\,S^{1/2}", caption: "Manning's equation for discharge Q." },
           { kind: "worked", example: MANNING_EXAMPLE, note: "The live Manning result computes the discharge and hydraulic quantities for the worked channel geometry." },
+        ],
+      },
+      {
+        id: "any-section",
+        title: "Any section & solving for the unknown",
+        minutes: 10,
+        summary: "Extend Manning to circular pipes running part-full, and solve for whichever quantity is unknown — normal depth, slope or roughness.",
+        objectives: ["Form part-full circular geometry from the fill angle θ", "Find normal depth from a discharge by iteration"],
+        blocks: [
+          { kind: "prose", text: "Everything after the geometry — R, V, Q, T, Fr — is the same for any section; only the area and wetted perimeter change with the shape. The most common real case is a **circular pipe running part-full**, whose geometry follows from the fill angle θ subtended by the water surface." },
+          { kind: "math", latex: "\\theta = 2\\arccos\\!\\left(1 - \\dfrac{2y}{D}\\right), \\quad A = \\dfrac{D^2}{8}(\\theta - \\sin\\theta), \\quad P = \\dfrac{D\\,\\theta}{2}", caption: "Part-full circular geometry from the fill angle θ (radians)." },
+          { kind: "callout", tone: "warn", title: "Peak discharge is near 94% full", text: "As a pipe nears full bore its wetted perimeter grows faster than its area, so Q(y) peaks around y ≈ 0.94D then dips to the full-bore value. Normal depth is read on the sub-maximum branch." },
+          { kind: "prose", text: "Real problems usually give the discharge and ask for the depth. Manning's Q(y) is monotone on the sub-maximum branch, so the **normal depth** is bracketed and squeezed by **bisection** — an iterative solve shown step by step. The **bed slope** S = (Qn/AR^{2/3})² and the **roughness** n = AR^{2/3}√S / Q invert the equation in closed form." },
+          { kind: "worked", example: MANNING_CIRCULAR_EXAMPLE, note: "The live Manning result solves for normal depth in a 1.2 m pipe carrying 1.5 m³/s: y_n = 0.676 m, found by the bisection trace shown, then the full hydraulic picture follows — every value cross-checkable from its worked steps." },
         ],
       },
       {
@@ -1077,6 +1091,9 @@ const SOON: Course[] = [
     quiz: [
       { id: "oc-manning", topic: "uniform-flow", core: true, prompt: "In Manning's equation, which property represents channel roughness?", choices: ["n", "A", "R", "S"], mathChoices: true, answer: 0, points: 20, explanation: "The Manning roughness coefficient n represents boundary resistance." },
       { id: "oc-radius", topic: "uniform-flow", prompt: "Hydraulic radius is defined as:", choices: ["A / wetted perimeter", "Wetted perimeter / A", "Q / S", "y / V"], answer: 0, points: 20, explanation: "R = A/P, where P is the wetted perimeter." },
+      { id: "oc-fill-angle", topic: "any-section", core: true, prompt: "For a circular pipe running part-full, the flow area is found from:", choices: ["The fill angle θ subtended by the water surface", "The pipe diameter alone", "The bed slope", "The Froude number"], answer: 0, points: 20, explanation: "θ = 2·arccos(1 − 2y/D) sets A = (D²/8)(θ − sinθ) and P = Dθ/2." },
+      { id: "oc-normal-depth", topic: "any-section", prompt: "Given a discharge, the normal depth is found by:", choices: ["A single closed-form formula", "Iteration (bracketing then bisection) on Q(y)", "Reading it off the Froude number", "Assuming the pipe is full"], answer: 1, points: 20, explanation: "Q(y) is monotone on the sub-maximum branch, so the depth is bracketed and squeezed by bisection." },
+      { id: "oc-pipe-peak", topic: "any-section", prompt: "A circular pipe carries its maximum discharge at about:", choices: ["50% full", "75% full", "94% full", "Exactly full (100%)"], answer: 2, points: 20, explanation: "Near full bore the wetted perimeter outgrows the area, so Q peaks around y ≈ 0.94D then dips to the full-bore value." },
       { id: "oc-critical", topic: "critical-flow", core: true, prompt: "At critical flow, the Froude number is:", choices: ["0", "Less than 0", "1", "Infinite"], answer: 2, points: 20, explanation: "Critical flow occurs at Fr = 1." },
       { id: "oc-energy", topic: "critical-flow", prompt: "For fixed discharge, critical depth corresponds to:", choices: ["Maximum specific energy", "Minimum specific energy", "Zero velocity", "Zero depth"], answer: 1, points: 20, explanation: "Critical depth is the minimum of the specific-energy curve for a fixed discharge." },
       { id: "oc-jump", topic: "hydraulic-jump", core: true, prompt: "A hydraulic jump changes flow from:", choices: ["Subcritical to supercritical", "Supercritical to subcritical", "Uniform to stagnant", "Laminar to solid"], answer: 1, points: 20, explanation: "The jump is a rapid supercritical-to-subcritical transition." },
