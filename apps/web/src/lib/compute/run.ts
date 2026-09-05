@@ -142,6 +142,16 @@ const FORMULA_LATEX: Record<string, string> = {
   curve_chainages:
     "\\text{ch}_{PC} = \\text{ch}_{PI} - T,\\quad \\text{ch}_{PT} = \\text{ch}_{PC} + L",
   curve_deflection: "\\delta_i = \\dfrac{l_i}{L}\\cdot\\dfrac{\\Delta}{2}",
+  // column buckling (struct.column_buckling) — Euler critical load + code resistance
+  effective_length: "L_e = K\\,L",
+  radius_of_gyration: "r = \\sqrt{I/A}",
+  slenderness: "\\lambda = L_e/r",
+  critical_load: "P_{cr} = \\dfrac{\\pi^2\\,E\\,I}{L_e^2}",
+  critical_stress: "\\sigma_{cr} = \\dfrac{\\pi^2 E}{\\lambda^2}",
+  ec3_lambda_bar: "\\bar{\\lambda} = \\sqrt{\\dfrac{A\\,f_y}{N_{cr}}}",
+  ec3_nbrd: "N_{b,Rd} = \\dfrac{\\chi\\,A\\,f_y}{\\gamma_{M1}}",
+  aisc_fcr: "F_{cr} = \\left[0.658^{\\,F_y/F_e}\\right]F_y",
+  aisc_phi_pn: "\\phi_c P_n = 0.90\\,F_{cr}\\,A_g",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -465,6 +475,23 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       midOrdinate: p.mid_ordinate as number,
     };
   }
+  if (p.kind === "column_curve") {
+    // The engine already emits this plot in camelCase (eulerCurve/codeCurve/…).
+    return {
+      kind: "column_curve",
+      title: (p.title as string) ?? "",
+      curve: (p.curve as "euler" | "ec3" | "aisc") ?? "euler",
+      normalized: Boolean(p.normalized),
+      xLabel: (p.xLabel as string) ?? "",
+      yLabel: (p.yLabel as string) ?? "",
+      eulerCurve: (p.eulerCurve as { x: number; y: number }[]) ?? [],
+      codeCurve: (p.codeCurve as { x: number; y: number }[] | null) ?? null,
+      yieldCut: (p.yieldCut as number | null) ?? null,
+      marker: p.marker as { x: number; y: number; label: string },
+      shape: (p.shape as string) ?? undefined,
+      diameter: (p.diameter as number | null) ?? undefined,
+    };
+  }
   return null;
 }
 
@@ -665,14 +692,26 @@ export type ComputeBody = {
   flexSpecimens?: { failureLoad: number }[];
   flexSpecifiedStrength?: number | null;
   flexFractileK?: number;
-  // column buckling (struct.column_buckling) — scalar column properties; the
-  // engine derives L_e, r, λ, the Euler load P_cr, σ_cr and the short-column check.
+  // column buckling (struct.column_buckling) — generalised: any section (custom
+  // I/A or a real rectangle/solid/hollow circle), Euler | EC3 | AISC resistance,
+  // and solving for the capacity at a length OR the longest length for a target.
   colE?: number;
   colI?: number;
   colA?: number;
   colL?: number;
   colEndCondition?: string;
   colYieldStrength?: number | null;
+  colMethod?: string; // "euler" | "ec3" | "aisc"
+  colShape?: string; // "custom" | "rectangular" | "solid_circular" | "hollow_circular"
+  colSolveFor?: string; // "capacity" | "max_length"
+  colBucklingCurve?: string; // EC3 curve "a0" | "a" | "b" | "c" | "d"
+  colGammaM1?: number; // EC3 partial factor γ_M1
+  colB?: number; // rectangle width b
+  colH?: number; // rectangle depth h
+  colD?: number; // outer diameter D (circular)
+  colT?: number; // wall thickness t (hollow circular)
+  colAxialLoad?: number | null; // applied N_Ed / P_u (kN) — optional utilisation check
+  colTargetLoad?: number | null; // target load (kN) — required for max_length
   // closed-loop traverse (svy.traverse_bowditch) — legs as surveyed; the engine
   // derives latitudes/departures, misclosure, Bowditch corrections, adjusted
   // coordinates and the enclosed area.
@@ -1112,30 +1151,120 @@ const MODULES: Record<string, ModuleSpec> = {
     defaultStandard: COLUMN_BUCKLING_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const E = Number(b.colE);
-      const I = Number(b.colI);
-      const A = Number(b.colA);
-      const L = Number(b.colL);
-      // Modulus, section properties and length must all be positive to define the
-      // Euler problem; the end condition defaults to pinned–pinned.
-      if (!(E > 0 && I > 0 && A > 0 && L > 0)) return null;
-      const inputs: Record<string, unknown> = { E, I, A, L };
+      if (!(E > 0)) return null;
+      const method = b.colMethod === "ec3" || b.colMethod === "aisc" ? b.colMethod : "euler";
+      const shape =
+        b.colShape === "rectangular" || b.colShape === "solid_circular" || b.colShape === "hollow_circular"
+          ? b.colShape
+          : "custom";
+      const solveFor = b.colSolveFor === "max_length" ? "max_length" : "capacity";
+      const inputs: Record<string, unknown> = { E, method, shape, solve_for: solveFor };
+
+      // Cross-section — either I & A directly, or the dimensions of a real section.
+      if (shape === "custom") {
+        const I = Number(b.colI);
+        const A = Number(b.colA);
+        if (!(I > 0 && A > 0)) return null;
+        inputs.I = I;
+        inputs.A = A;
+      } else if (shape === "rectangular") {
+        const bb = Number(b.colB);
+        const hh = Number(b.colH);
+        if (!(bb > 0 && hh > 0)) return null;
+        inputs.width_b = bb;
+        inputs.height_h = hh;
+      } else if (shape === "solid_circular") {
+        const D = Number(b.colD);
+        if (!(D > 0)) return null;
+        inputs.D = D;
+      } else {
+        const D = Number(b.colD);
+        const t = Number(b.colT);
+        if (!(D > 0 && t > 0 && t < D / 2)) return null; // positive bore required
+        inputs.D = D;
+        inputs.t = t;
+      }
+
       if (b.colEndCondition) inputs.end_condition = b.colEndCondition;
-      // Only run the short-column / yield check when a yield strength is given.
-      if (b.colYieldStrength != null && Number(b.colYieldStrength) > 0) {
-        inputs.yield_strength = Number(b.colYieldStrength);
+
+      // The code curves need a yield strength; for Euler it is optional (drives the
+      // short-column check). EC3 also takes a buckling curve and partial factor.
+      const fy = Number(b.colYieldStrength);
+      if (method === "ec3" || method === "aisc") {
+        if (!(fy > 0)) return null;
+        inputs.yield_strength = fy;
+      } else if (b.colYieldStrength != null && fy > 0) {
+        inputs.yield_strength = fy;
+      }
+      if (method === "ec3") {
+        if (b.colBucklingCurve) inputs.buckling_curve = b.colBucklingCurve;
+        if (b.colGammaM1 != null && Number(b.colGammaM1) > 0) inputs.gamma_m1 = Number(b.colGammaM1);
+      }
+
+      // The unknown depends on solve_for: a length for capacity, a target load for
+      // the max-length inverse.
+      if (solveFor === "capacity") {
+        const L = Number(b.colL);
+        if (!(L > 0)) return null;
+        inputs.L = L;
+        if (b.colAxialLoad != null && Number(b.colAxialLoad) > 0) inputs.axial_load = Number(b.colAxialLoad);
+      } else {
+        const target = Number(b.colTargetLoad);
+        if (!(target > 0)) return null;
+        inputs.target_load = target;
       }
       return inputs;
     },
-    inputsSummary: (b) => [
-      { label: "Modulus of elasticity E", value: `${b.colE ?? "?"} GPa` },
-      { label: "Second moment of area I", value: `${b.colI ?? "?"} mm⁴` },
-      { label: "Cross-sectional area A", value: `${b.colA ?? "?"} mm²` },
-      { label: "Unbraced length L", value: `${b.colL ?? "?"} mm` },
-      { label: "End restraint", value: `${COLUMN_END_LABELS[b.colEndCondition ?? "pinned_pinned"] ?? b.colEndCondition}` },
-      ...(b.colYieldStrength != null && Number(b.colYieldStrength) > 0
-        ? [{ label: "Yield strength f_y", value: `${b.colYieldStrength} MPa` }]
-        : []),
-    ],
+    inputsSummary: (b) => {
+      const method = b.colMethod === "ec3" || b.colMethod === "aisc" ? b.colMethod : "euler";
+      const shape =
+        b.colShape === "rectangular" || b.colShape === "solid_circular" || b.colShape === "hollow_circular"
+          ? b.colShape
+          : "custom";
+      const solveFor = b.colSolveFor === "max_length" ? "max_length" : "capacity";
+      const methodLabel = method === "ec3" ? "EC3 (BS EN 1993-1-1)" : method === "aisc" ? "AISC 360" : "Euler (elastic critical)";
+      const shapeLabel =
+        shape === "rectangular"
+          ? "Rectangular"
+          : shape === "solid_circular"
+            ? "Solid circular"
+            : shape === "hollow_circular"
+              ? "Hollow circular (tube)"
+              : "Custom (I & A)";
+      const rows: { label: string; value: string }[] = [
+        { label: "Method", value: methodLabel },
+        { label: "Section / solve for", value: `${shapeLabel} · ${solveFor === "max_length" ? "maximum length" : "capacity"}` },
+        { label: "Modulus of elasticity E", value: `${b.colE ?? "?"} GPa` },
+      ];
+      if (shape === "custom") {
+        rows.push({ label: "Second moment of area I", value: `${b.colI ?? "?"} mm⁴` });
+        rows.push({ label: "Cross-sectional area A", value: `${b.colA ?? "?"} mm²` });
+      } else if (shape === "rectangular") {
+        rows.push({ label: "Rectangle b × h", value: `${b.colB ?? "?"} × ${b.colH ?? "?"} mm` });
+      } else if (shape === "solid_circular") {
+        rows.push({ label: "Diameter D", value: `${b.colD ?? "?"} mm` });
+      } else {
+        rows.push({ label: "Tube D × t", value: `${b.colD ?? "?"} × ${b.colT ?? "?"} mm` });
+      }
+      if (solveFor === "max_length") {
+        rows.push({ label: "Target axial load", value: `${b.colTargetLoad ?? "?"} kN` });
+      } else {
+        rows.push({ label: "Unbraced length L", value: `${b.colL ?? "?"} mm` });
+      }
+      rows.push({ label: "End restraint", value: `${COLUMN_END_LABELS[b.colEndCondition ?? "pinned_pinned"] ?? b.colEndCondition}` });
+      if (method === "ec3" || method === "aisc") {
+        rows.push({ label: method === "aisc" ? "Yield strength F_y" : "Yield strength f_y", value: `${b.colYieldStrength ?? "?"} MPa` });
+      } else if (b.colYieldStrength != null && Number(b.colYieldStrength) > 0) {
+        rows.push({ label: "Yield strength f_y", value: `${b.colYieldStrength} MPa` });
+      }
+      if (method === "ec3") {
+        rows.push({ label: "Buckling curve", value: `${(b.colBucklingCurve ?? "c").toUpperCase()}` });
+      }
+      if (solveFor === "capacity" && b.colAxialLoad != null && Number(b.colAxialLoad) > 0) {
+        rows.push({ label: "Applied load N_Ed", value: `${b.colAxialLoad} kN` });
+      }
+      return rows;
+    },
   },
   "hyd.manning": {
     engineKey: "hyd.manning",

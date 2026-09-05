@@ -14,6 +14,7 @@ import { VerticalCurvePlot } from "./VerticalCurvePlot";
 import { DoSagPlot } from "./DoSagPlot";
 import { HydraulicJumpPlot } from "./HydraulicJumpPlot";
 import { CircularCurvePlot, CircularCurveSchedule } from "./CircularCurvePlot";
+import { ColumnCurve } from "./ColumnCurve";
 import { Sci } from "./Sci";
 
 /**
@@ -500,6 +501,45 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             </>
           ),
           node: <CircularCurveSchedule lengthUnit={plot.lengthUnit} pegs={plot.pegs} />,
+        },
+      ];
+
+    case "column_curve":
+      return [
+        {
+          id: "column-curve",
+          title: plot.normalized ? "Buckling curve — reduction χ vs slenderness λ̄" : "Euler critical stress vs slenderness λ",
+          caption: plot.normalized ? (
+            <>
+              This column placed on the buckling envelope. The faint dashed line is the ideal Euler branch
+              χ = 1/λ̄²; the flat <Sci>{"\\chi = 1"}</Sci> line is the yield (squash) cap a real column can never
+              exceed. The heavy line is the {plot.curve === "aisc" ? "AISC 360 §E3" : "EC3 §6.3.1"} reduction
+              curve — the design resistance after imperfections and yielding, always tucked under both. The marked
+              point is the analysed column at (λ̄, χ); every point is the engine&apos;s.
+            </>
+          ) : (
+            <>
+              The Euler hyperbola σ_cr = π²E/λ²: the ideal elastic critical stress falls with slenderness. The
+              low-slenderness end shoots off the top of the frame (clipped) because Euler over-predicts there — a
+              real column yields first. The marked point is this column at (λ, σ_cr); supply a yield strength to
+              switch to the normalised χ–λ̄ design curve.
+            </>
+          ),
+          node: (
+            <ColumnCurve
+              title={plot.title}
+              curve={plot.curve}
+              normalized={plot.normalized}
+              xLabel={plot.xLabel}
+              yLabel={plot.yLabel}
+              eulerCurve={plot.eulerCurve}
+              codeCurve={plot.codeCurve}
+              yieldCut={plot.yieldCut}
+              marker={plot.marker}
+              shape={plot.shape}
+              diameter={plot.diameter}
+            />
+          ),
         },
       ];
   }

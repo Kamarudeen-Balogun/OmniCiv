@@ -362,6 +362,30 @@ export type CircularCurvePlot = {
   midOrdinate: number; // M — long chord to mid-curve
 };
 
+/**
+ * Slenderness / strength curve for struct.column_buckling. Places this column on
+ * the buckling envelope: the ideal Euler branch, the yield (squash) cap and — for
+ * a code run — the EC3/AISC reduction curve, with a marker at the analysed column.
+ * Normalised (χ vs λ̄, with the Euler branch χ = 1/λ̄² and the yield cap χ = 1)
+ * whenever a yield strength is known; otherwise the dimensional Euler hyperbola
+ * (σ_cr = π²E/λ² vs λ), so the renderer draws the whole picture without deriving
+ * anything itself.
+ */
+export type ColumnCurvePlot = {
+  kind: "column_curve";
+  title: string;
+  curve: "euler" | "ec3" | "aisc"; // which reduction curve the code branch draws
+  normalized: boolean; // true → χ-vs-λ̄ axes; false → σ_cr-vs-λ (pure Euler, no f_y)
+  xLabel: string;
+  yLabel: string;
+  eulerCurve: { x: number; y: number }[]; // ideal branch (χ = 1/λ̄² or σ_cr = π²E/λ²)
+  codeCurve: { x: number; y: number }[] | null; // EC3/AISC reduction curve (null for pure Euler)
+  yieldCut: number | null; // squash cap χ = 1 (normalised only)
+  marker: { x: number; y: number; label: string }; // this column's (λ̄, χ) or (λ, σ_cr)
+  shape?: string; // "custom" | "rectangular" | "solid_circular" | "hollow_circular"
+  diameter?: number | null; // outer diameter D (circular sections)
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -376,7 +400,8 @@ export type PlotSpec =
   | VerticalCurvePlot
   | DoSagPlot
   | HydraulicJumpPlot
-  | CircularCurvePlot;
+  | CircularCurvePlot
+  | ColumnCurvePlot;
 
 export type Provenance = {
   moduleKey: string;

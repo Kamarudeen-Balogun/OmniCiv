@@ -22,7 +22,11 @@ import {
 } from "@/lib/compute/rc-beam-flexure-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
-import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
+import {
+  COLUMN_BUCKLING_EXAMPLE,
+  COLUMN_BUCKLING_EC3_EXAMPLE,
+  COLUMN_BUCKLING_AISC_EXAMPLE,
+} from "@/lib/compute/column-buckling-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
@@ -60,7 +64,7 @@ const REPORT_STATUS_DB = { Final: "approved", Draft: "draft" } as const;
 const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
 
 // ── Live-example reference tags (identity → stable string the DB stores) ──────
-function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
+function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
   if (example === TRIAXIAL_EXAMPLE) return "triaxial";
   if (example === BEAM_EXAMPLE) return "beam";
   if (example === ATTERBERG_EXAMPLE) return "atterberg";
@@ -76,12 +80,14 @@ function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "comp
   if (example === CONCRETE_STRENGTH_EXAMPLE) return "concrete-strength";
   if (example === FLEXURAL_STRENGTH_EXAMPLE) return "flexural-strength";
   if (example === COLUMN_BUCKLING_EXAMPLE) return "column-buckling";
+  if (example === COLUMN_BUCKLING_EC3_EXAMPLE) return "column-buckling-ec3";
+  if (example === COLUMN_BUCKLING_AISC_EXAMPLE) return "column-buckling-aisc";
   if (example === TRAVERSE_BOWDITCH_EXAMPLE) return "traverse-bowditch";
   if (example === CIRCULAR_CURVE_EXAMPLE) return "circular-curve";
   if (example === VERTICAL_CURVE_EXAMPLE) return "vertical-curve";
   return null;
 }
-function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
+function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
   if (plot === TRIAXIAL_EXAMPLE.plot) return "triaxial";
   if (plot === BEAM_EXAMPLE.plot) return "beam";
   if (plot === ATTERBERG_EXAMPLE.plot) return "atterberg";
@@ -97,6 +103,8 @@ function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction
   if (plot === CONCRETE_STRENGTH_EXAMPLE.plot) return "concrete-strength";
   if (plot === FLEXURAL_STRENGTH_EXAMPLE.plot) return "flexural-strength";
   if (plot === COLUMN_BUCKLING_EXAMPLE.plot) return "column-buckling";
+  if (plot === COLUMN_BUCKLING_EC3_EXAMPLE.plot) return "column-buckling-ec3";
+  if (plot === COLUMN_BUCKLING_AISC_EXAMPLE.plot) return "column-buckling-aisc";
   if (plot === TRAVERSE_BOWDITCH_EXAMPLE.plot) return "traverse-bowditch";
   if (plot === CIRCULAR_CURVE_EXAMPLE.plot) return "circular-curve";
   if (plot === VERTICAL_CURVE_EXAMPLE.plot) return "vertical-curve";

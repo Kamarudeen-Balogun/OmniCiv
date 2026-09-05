@@ -587,6 +587,19 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [colL, setColL] = useState<number>(3000);
   const [colEnd, setColEnd] = useState<string>("pinned_pinned");
   const [colYield, setColYield] = useState<number>(275);
+  // v2 generalization: method (Euler / EC3 / AISC), section shape and the unknown.
+  // Defaults reproduce the original Euler + custom + capacity golden byte-for-byte.
+  const [colMethod, setColMethod] = useState<"euler" | "ec3" | "aisc">("euler");
+  const [colShape, setColShape] = useState<"custom" | "rectangular" | "solid_circular" | "hollow_circular">("custom");
+  const [colSolveFor, setColSolveFor] = useState<"capacity" | "max_length">("capacity");
+  const [colBucklingCurve, setColBucklingCurve] = useState<"a0" | "a" | "b" | "c" | "d">("c");
+  const [colGammaM1, setColGammaM1] = useState<number>(1.0);
+  const [colB, setColB] = useState<number>(100); // rectangle width b (mm)
+  const [colH, setColH] = useState<number>(100); // rectangle depth h (mm)
+  const [colD, setColD] = useState<number>(114.3); // outer diameter D (mm, circular)
+  const [colT, setColT] = useState<number>(6.3); // wall thickness t (mm, hollow)
+  const [colAxial, setColAxial] = useState<number>(0); // applied N_Ed (kN, optional check)
+  const [colTarget, setColTarget] = useState<number>(1000); // target load (kN, max-length mode)
 
   // Manning open-channel inputs — a single trapezoidal section (scalars).
   // Defaults reproduce the golden example (Q = 30.72 m³/s, Fr = 0.41).
@@ -968,8 +981,25 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         flexFractileK > 0 &&
         flexSpecimens.filter((s) => s.failureLoad > 0).length >= 1
       );
-    if (method === "column-buckling")
-      return colE > 0 && colI > 0 && colA > 0 && colL > 0;
+    if (method === "column-buckling") {
+      if (!(colE > 0)) return false;
+      // Section adequacy depends on the shape: I & A direct, or real dimensions
+      // (a hollow tube needs a positive bore, t < D/2).
+      const sectionOk =
+        colShape === "custom"
+          ? colI > 0 && colA > 0
+          : colShape === "rectangular"
+            ? colB > 0 && colH > 0
+            : colShape === "solid_circular"
+              ? colD > 0
+              : colD > 0 && colT > 0 && colT < colD / 2;
+      if (!sectionOk) return false;
+      // The code methods need a yield strength (EC3 also a positive γ_M1).
+      if ((colMethod === "ec3" || colMethod === "aisc") && !(colYield > 0)) return false;
+      if (colMethod === "ec3" && !(colGammaM1 > 0)) return false;
+      // The unknown: a target load when solving for the max length, else a length.
+      return colSolveFor === "max_length" ? colTarget > 0 : colL > 0;
+    }
     if (method === "traverse-bowditch")
       return travLegs.filter((l) => l.length > 0).length >= 3;
     if (method === "circular-curve")
@@ -1066,17 +1096,48 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       }
       return body;
     }
-    if (method === "column-buckling")
-      return {
+    if (method === "column-buckling") {
+      const body: ComputeBody = {
         module: "column-buckling",
         colE,
-        colI,
-        colA,
-        colL,
+        colMethod,
+        colShape,
+        colSolveFor,
         colEndCondition: colEnd,
-        colYieldStrength: colYield > 0 ? colYield : null,
         standard,
       };
+      // Section — I & A directly, or the dimensions of a real section.
+      if (colShape === "custom") {
+        body.colI = colI;
+        body.colA = colA;
+      } else if (colShape === "rectangular") {
+        body.colB = colB;
+        body.colH = colH;
+      } else if (colShape === "solid_circular") {
+        body.colD = colD;
+      } else {
+        body.colD = colD;
+        body.colT = colT;
+      }
+      // Material — required for the code methods, optional short-column check for Euler.
+      if (colMethod === "ec3" || colMethod === "aisc") {
+        body.colYieldStrength = colYield;
+      } else if (colYield > 0) {
+        body.colYieldStrength = colYield;
+      }
+      if (colMethod === "ec3") {
+        body.colBucklingCurve = colBucklingCurve;
+        body.colGammaM1 = colGammaM1;
+      }
+      // The unknown: a target load (max length) or an unbraced length (capacity).
+      if (colSolveFor === "max_length") {
+        body.colTargetLoad = colTarget;
+      } else {
+        body.colL = colL;
+        if (colAxial > 0) body.colAxialLoad = colAxial;
+      }
+      return body;
+    }
     if (method === "manning")
       return {
         module: "manning",
@@ -3110,14 +3171,64 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
 
         {step === 3 && method === "column-buckling" && (
           <div className="space-y-5">
+            {/* Method / design code */}
             <div>
-              <p className="mb-1 text-xs font-medium text-faint">Section &amp; length</p>
-              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
-                A single axially loaded column — scalar properties, not a table. Enter the modulus of
-                elasticity, the second moment of area about the buckling axis, the cross-sectional area and
-                the unbraced length. The engine derives the effective length L_e, the radius of gyration r,
-                the slenderness λ, the Euler load P_cr and the critical stress σ_cr.
+              <p className="mb-1 text-xs font-medium text-faint">Method</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Euler</strong> is the ideal elastic critical load
+                P_cr = π²EI/L_e² — the theoretical ceiling. <strong className="font-semibold text-text">EC3</strong>{" "}
+                (BS EN 1993-1-1 §6.3.1) folds imperfections and yielding into a reduction factor χ to give the
+                design resistance N_b,Rd. <strong className="font-semibold text-text">AISC 360</strong> §E3 does the
+                same via F_cr (inelastic 0.658^… or elastic 0.877 F_e) → φ_c·P_n. The code methods need a yield
+                strength.
               </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["euler", "Euler (elastic)"],
+                    ["ec3", "EC3 §6.3.1"],
+                    ["aisc", "AISC 360 §E3"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setColMethod(m)}
+                    className={`h-7 rounded px-2.5 ${colMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Section shape */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Section shape</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Enter I &amp; A directly (any section), or give the dimensions of a real one — the engine derives
+                the second moment of area about the weak axis. A rectangle uses the minor axis I = b·h³/12 (the
+                axis that governs); circles use I = πD⁴/64, a tube subtracts the bore.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["custom", "Custom (I & A)"],
+                    ["rectangular", "Rectangular"],
+                    ["solid_circular", "Solid circular"],
+                    ["hollow_circular", "Hollow (tube)"],
+                  ] as const
+                ).map(([sh, label]) => (
+                  <button
+                    key={sh}
+                    type="button"
+                    onClick={() => setColShape(sh)}
+                    className={`h-7 rounded px-2.5 ${colShape === sh ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Modulus of elasticity E (GPa)</span>
@@ -3130,42 +3241,178 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Second moment of area I (mm⁴)</span>
-                  <input
-                    type="number"
-                    step="1000"
-                    value={colI}
-                    min={0}
-                    onChange={(e) => setColI(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Cross-sectional area A (mm²)</span>
-                  <input
-                    type="number"
-                    step="100"
-                    value={colA}
-                    min={0}
-                    onChange={(e) => setColA(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Unbraced length L (mm)</span>
-                  <input
-                    type="number"
-                    step="100"
-                    value={colL}
-                    min={0}
-                    onChange={(e) => setColL(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {colShape === "custom" && (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Second moment of area I (mm⁴)</span>
+                      <input
+                        type="number"
+                        step="1000"
+                        value={colI}
+                        min={0}
+                        onChange={(e) => setColI(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Cross-sectional area A (mm²)</span>
+                      <input
+                        type="number"
+                        step="100"
+                        value={colA}
+                        min={0}
+                        onChange={(e) => setColA(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </>
+                )}
+                {colShape === "rectangular" && (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Width b (mm)</span>
+                      <input
+                        type="number"
+                        step="5"
+                        value={colB}
+                        min={0}
+                        onChange={(e) => setColB(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Depth h (mm)</span>
+                      <input
+                        type="number"
+                        step="5"
+                        value={colH}
+                        min={0}
+                        onChange={(e) => setColH(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </>
+                )}
+                {colShape === "solid_circular" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Diameter D (mm)</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={colD}
+                      min={0}
+                      onChange={(e) => setColD(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {colShape === "hollow_circular" && (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Outer diameter D (mm)</span>
+                      <input
+                        type="number"
+                        step="1"
+                        value={colD}
+                        min={0}
+                        onChange={(e) => setColD(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Wall thickness t (mm)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={colT}
+                        min={0}
+                        onChange={(e) => setColT(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                        Must be less than D/2 so the bore is positive.
+                      </span>
+                    </label>
+                  </>
+                )}
               </div>
             </div>
 
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Capacity</strong>: give the unbraced length, read back
+                the buckling load/resistance. <strong className="font-semibold text-text">Maximum length</strong>{" "}
+                (design inverse): give a target axial load, read back the longest column that still carries it —
+                closed-form for Euler, an iterated solve for the code curves.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["capacity", "Capacity"],
+                    ["max_length", "Maximum length"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setColSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${colSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {colSolveFor === "capacity" ? (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Unbraced length L (mm)</span>
+                      <input
+                        type="number"
+                        step="100"
+                        value={colL}
+                        min={0}
+                        onChange={(e) => setColL(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Applied axial load N_Ed (kN, optional)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        value={colAxial}
+                        min={0}
+                        onChange={(e) => setColAxial(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                        Adds a utilisation check N_Ed / capacity. Leave 0 to skip.
+                      </span>
+                    </label>
+                  </>
+                ) : (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Target axial load (kN)</span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={colTarget}
+                      min={0}
+                      onChange={(e) => setColTarget(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                      The longest column that still carries this load is returned as L_max.
+                    </span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* End restraint & material */}
             <div>
               <p className="mb-2 text-xs font-medium text-faint">End restraint &amp; material</p>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -3183,7 +3430,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Yield strength f_y (MPa, optional)</span>
+                  <span className="text-xs font-medium text-faint">
+                    {colMethod === "aisc" ? "Yield strength F_y (MPa)" : "Yield strength f_y (MPa)"}
+                    {colMethod === "euler" ? ", optional" : ""}
+                  </span>
                   <input
                     type="number"
                     step="5"
@@ -3193,24 +3443,68 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                   <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
-                    Enables the slenderness check λ vs λ₁ = π√(E/f_y) — whether elastic (Euler) buckling or
-                    squashing governs. Leave 0 to skip.
+                    {colMethod === "euler"
+                      ? "Enables the slenderness check λ vs λ₁ = π√(E/f_y) — elastic buckling or squashing. Leave 0 to skip."
+                      : "Required: the code reduction (χ or F_cr) folds yielding into the design resistance."}
                   </span>
                 </label>
               </div>
             </div>
 
+            {/* EC3 buckling curve & partial factor */}
+            {colMethod === "ec3" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">EC3 buckling curve &amp; partial factor</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Buckling curve (imperfection α)</span>
+                    <select
+                      value={colBucklingCurve}
+                      onChange={(e) => setColBucklingCurve(e.target.value as "a0" | "a" | "b" | "c" | "d")}
+                      className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    >
+                      <option value="a0">a0 (α = 0.13)</option>
+                      <option value="a">a (α = 0.21)</option>
+                      <option value="b">b (α = 0.34)</option>
+                      <option value="c">c (α = 0.49)</option>
+                      <option value="d">d (α = 0.76)</option>
+                    </select>
+                    <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                      From EN 1993-1-1 Table 6.2 for the section type and buckling axis.
+                    </span>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Partial factor γ_M1</span>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={colGammaM1}
+                      min={0}
+                      onChange={(e) => setColGammaM1(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
             {!inputsValid ? (
               <p className="flex items-start gap-2 text-xs text-danger">
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
-                Give a positive modulus E, second moment of area I, area A and length L.
+                {colMethod === "ec3" || colMethod === "aisc"
+                  ? "Give a positive E, a valid section, a yield strength, and "
+                  : "Give a positive E, a valid section, and "}
+                {colSolveFor === "max_length" ? "a target load." : "an unbraced length."}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
-                The effective length L_e = K·L, radius of gyration r = √(I/A), slenderness λ = L_e/r, the
-                Euler critical load P_cr = π²EI/L_e² and the critical stress σ_cr are computed inside the
-                sandboxed engine — not here in the browser.
+                {colMethod === "euler"
+                  ? "The effective length L_e = K·L, radius of gyration r = √(I/A), slenderness λ, Euler load P_cr = π²EI/L_e² and critical stress σ_cr"
+                  : colMethod === "ec3"
+                    ? "The slenderness λ̄, reduction factor χ and design buckling resistance N_b,Rd = χ·A·f_y/γ_M1 — plus the slenderness curve"
+                    : "The elastic stress F_e, critical stress F_cr and design strength φ_c·P_n — plus the slenderness curve"}{" "}
+                are computed inside the sandboxed engine — not here in the browser.
               </p>
             )}
           </div>
@@ -4413,18 +4707,55 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                         ["Domain", cfg.domainName],
                                         ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
                                         ["Standard", standard],
-                                        ["Section", `E ${colE} GPa · I ${colI} mm⁴ · A ${colA} mm²`],
                                         [
-                                          "Length & restraint",
-                                          `L ${colL} mm · ${COL_END_LABELS[colEnd] ?? colEnd}`,
+                                          "Design method",
+                                          colMethod === "euler"
+                                            ? "Euler (elastic critical load)"
+                                            : colMethod === "ec3"
+                                            ? "EC3 §6.3.1 (design resistance)"
+                                            : "AISC 360 §E3 (design strength)",
                                         ],
                                         [
-                                          "Yield check",
-                                          colYield > 0 ? `f_y ${colYield} MPa` : "not given (elastic only)",
+                                          "Section",
+                                          colShape === "custom"
+                                            ? `E ${colE} GPa · I ${colI} mm⁴ · A ${colA} mm²`
+                                            : colShape === "rectangular"
+                                            ? `E ${colE} GPa · ${colB}×${colH} mm rectangle`
+                                            : colShape === "solid_circular"
+                                            ? `E ${colE} GPa · ⌀${colD} mm solid`
+                                            : `E ${colE} GPa · ⌀${colD} mm × ${colT} mm tube`,
                                         ],
+                                        colSolveFor === "capacity"
+                                          ? [
+                                              "Length & restraint",
+                                              `L ${colL} mm · ${COL_END_LABELS[colEnd] ?? colEnd}`,
+                                            ]
+                                          : [
+                                              "Target & restraint",
+                                              `${colTarget} kN · ${COL_END_LABELS[colEnd] ?? colEnd}`,
+                                            ],
+                                        ...(colSolveFor === "capacity" && colAxial > 0
+                                          ? [["Applied load", `N_Ed ${colAxial} kN (utilisation check)`]]
+                                          : []),
+                                        colMethod === "euler"
+                                          ? [
+                                              "Yield check",
+                                              colYield > 0 ? `f_y ${colYield} MPa` : "not given (elastic only)",
+                                            ]
+                                          : colMethod === "ec3"
+                                          ? [
+                                              "Material & curve",
+                                              `f_y ${colYield} MPa · curve ${colBucklingCurve} · γ_M1 ${colGammaM1}`,
+                                            ]
+                                          : ["Material", `F_y ${colYield} MPa · φ_c 0.90 (LRFD)`],
                                         [
                                           "Result",
-                                          "Euler load P_cr, critical stress σ_cr, slenderness λ",
+                                          (colSolveFor === "max_length" ? "maximum length L_max, " : "") +
+                                            (colMethod === "euler"
+                                              ? "Euler load P_cr, critical stress σ_cr, slenderness λ"
+                                              : colMethod === "ec3"
+                                              ? "design resistance N_b,Rd, reduction χ, slenderness λ̄"
+                                              : "design strength φ_c·P_n, critical stress F_cr, slenderness λ"),
                                         ],
                                       ]
                                     : method === "circular-curve"

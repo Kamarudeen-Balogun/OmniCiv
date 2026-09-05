@@ -7,6 +7,7 @@ import { MohrCircle } from "@/components/compute/MohrCircle";
 import { BeamDiagram } from "@/components/compute/BeamDiagram";
 import { ChannelSection } from "@/components/compute/ChannelSection";
 import { RcSection } from "@/components/compute/RcSection";
+import { ColumnCurve } from "@/components/compute/ColumnCurve";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -131,6 +132,29 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             lengthUnit={plot.lengthUnit}
             stressUnit={plot.stressUnit}
             forceUnit={plot.forceUnit}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "column_curve") {
+    return (
+      // Same responsive treatment: full column width on a phone, intrinsic width
+      // from sm up (the χ–λ̄ / σ_cr–λ curve is ~380px wide).
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[380px]">
+          <ColumnCurve
+            title={plot.title}
+            curve={plot.curve}
+            normalized={plot.normalized}
+            xLabel={plot.xLabel}
+            yLabel={plot.yLabel}
+            eulerCurve={plot.eulerCurve}
+            codeCurve={plot.codeCurve}
+            yieldCut={plot.yieldCut}
+            marker={plot.marker}
+            shape={plot.shape}
+            diameter={plot.diameter}
           />
         </div>
       </div>
