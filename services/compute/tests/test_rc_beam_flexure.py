@@ -80,3 +80,154 @@ def test_rejects_invalid_inputs():
     module = registry.get("struct.rc_beam_flexure")
     bad = module.run({"b": 300.0, "d": 450.0, "As": -10.0, "fck": 30.0, "fyk": 500.0})
     assert bad["status"] == "validation_error"
+
+
+# ── Design mode (solve_for="steel"): moment → required steel ──────────────────
+
+def test_ec2_design_round_trip_recovers_golden_steel():
+    """Designing the golden section for its own capacity M_Ed = 247.561 kN·m must
+    recover A_s ≈ 1470 mm² — the analysis and design paths are consistent."""
+    out = _result({
+        "solve_for": "steel", "b": 300.0, "d": 450.0,
+        "M_Ed": EXPECTED_M_RD, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    # solved unknown is the FIRST result row
+    assert out["results"][0]["key"] == "A_s_req"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["A_s_req"], 1470.0, abs_tol=1.0)
+    assert "A_s_prime" not in vals  # singly-reinforced — no compression steel
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["resists_design_moment"] is True
+    assert checks["neutral_axis_in_section"] is True
+
+
+def test_ec2_doubly_design_adds_compression_steel():
+    """A demand above the balanced limit (K > K') must be met with compression
+    steel, computed — not flagged as an anomaly (that gap is now closed)."""
+    out = _result({
+        "solve_for": "steel", "b": 300.0, "d": 500.0,
+        "M_Ed": 600.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert vals["A_s_prime"] > 0.0
+    assert math.isclose(vals["A_s_prime"], 1142.9, abs_tol=6.0)
+    assert math.isclose(vals["A_s_req"], 3254.0, abs_tol=12.0)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["resists_design_moment"] is True
+
+
+def test_ec2_doubly_analysis_is_ductile():
+    """A section that would be over-reinforced singly is analysable once
+    compression steel is supplied."""
+    out = _result({
+        "b": 300.0, "d": 500.0, "As": 3000.0,
+        "As_prime": 1200.0, "d_prime": 50.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["section_ductile"] is True
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert vals["x_over_d"] < 0.45
+    # the doubly-reinforced equilibrium step is present
+    assert any("f_sc" in (s.get("substituted") or "") or "compression steel" in s["label"].lower() for s in out["steps"])
+
+
+# ── Flanged (T/L) sections ────────────────────────────────────────────────────
+
+def test_ec2_tbeam_neutral_axis_in_flange():
+    out = _result({
+        "shape": "T", "bf": 1000.0, "hf": 150.0, "bw": 250.0,
+        "d": 450.0, "b": 250.0, "As": 1470.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    plot = out["plots"][0]
+    assert plot["shape"] == "T"
+    assert plot["lambda_x"] <= plot["hf"]  # stress block stays within the flange
+
+
+def test_ec2_tbeam_neutral_axis_in_web():
+    out = _result({
+        "shape": "T", "bf": 600.0, "hf": 100.0, "bw": 300.0,
+        "d": 500.0, "b": 300.0, "As": 2500.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    plot = out["plots"][0]
+    assert plot["lambda_x"] > plot["hf"]  # block reaches into the web
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["section_ductile"] is True
+
+
+# ── ACI 318 (Whitney block, φ) ────────────────────────────────────────────────
+
+def test_aci_rectangular_analysis():
+    out = _result({
+        "code": "ACI", "b": 300.0, "d": 450.0, "As": 1470.0,
+        "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    # φM_n with φ = 0.90 (tension-controlled): hand calc ≈ 265.9 kN·m
+    assert math.isclose(vals["M_Rd"], 265.9, abs_tol=0.6)
+    plot = out["plots"][0]
+    assert plot["code"] == "ACI"
+    assert math.isclose(plot["phi"], 0.90, abs_tol=1e-6)
+
+
+def test_aci_design_round_trip():
+    """ACI analysis → φM_n, then design for that M_u recovers the steel."""
+    fwd = _result({"code": "ACI", "b": 300.0, "d": 450.0, "As": 1470.0, "fck": 30.0, "fyk": 500.0})
+    m_u = {r["key"]: r["value"] for r in fwd["results"]}["M_Rd"]
+    out = _result({"code": "ACI", "solve_for": "steel", "b": 300.0, "d": 450.0, "M_Ed": m_u, "fck": 30.0, "fyk": 500.0})
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["A_s_req"], 1470.0, abs_tol=15.0)
+
+
+def test_aci_tbeam_analysis():
+    out = _result({
+        "code": "ACI", "shape": "T", "bf": 800.0, "hf": 120.0, "bw": 300.0,
+        "d": 450.0, "b": 300.0, "As": 2000.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    plot = out["plots"][0]
+    assert plot["code"] == "ACI" and plot["shape"] == "T"
+
+
+def test_aci_doubly_design():
+    out = _result({
+        "code": "ACI", "solve_for": "steel", "b": 300.0, "d": 500.0,
+        "M_Ed": 600.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert vals["A_s_prime"] > 0.0
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["resists_design_moment"] is True
+
+
+# ── Honest failure (never fabricate a number) ─────────────────────────────────
+
+def test_design_infeasible_compression_steel_below_na_is_flagged():
+    """Compression steel placed below the balanced neutral axis cannot act — the
+    module reports an anomaly with a clear reason, not a fabricated design."""
+    out = _result({
+        "solve_for": "steel", "b": 250.0, "d": 400.0,
+        "M_Ed": 400.0, "d_prime": 190.0, "fck": 25.0, "fyk": 500.0,
+    })
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert any("neutral axis" in lim.lower() or "d'" in lim for lim in out.get("limitations", []))
+
+
+def test_tbeam_missing_flange_geometry_rejected():
+    module = registry.get("struct.rc_beam_flexure")
+    bad = module.run({"shape": "T", "b": 300.0, "d": 450.0, "As": 1470.0, "fck": 30.0, "fyk": 500.0})
+    assert bad["status"] == "validation_error"
+
+
+def test_design_forbids_supplying_steel():
+    module = registry.get("struct.rc_beam_flexure")
+    bad = module.run({"solve_for": "steel", "b": 300.0, "d": 450.0, "As": 1470.0, "M_Ed": 200.0, "fck": 30.0, "fyk": 500.0})
+    assert bad["status"] == "validation_error"

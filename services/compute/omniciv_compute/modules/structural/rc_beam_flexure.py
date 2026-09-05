@@ -1,24 +1,40 @@
-"""struct.rc_beam_flexure — ultimate moment of resistance of a singly-reinforced
-rectangular RC section (EC2 / BS EN 1992-1-1, §3.1.7 & §6.1).
+"""struct.rc_beam_flexure — flexure of a reinforced-concrete beam section, for
+**any common section**, under **either design code**, solving for **whichever
+quantity is unknown**.
 
-Given a rectangular beam (width b, effective depth d) with a tension-steel area
-A_s, and the material strengths f_ck (concrete) and f_yk (steel), the section is
-analysed with the EC2 rectangular concrete stress block:
+Sections
+--------
+* **rectangular** width b, effective depth d (the default).
+* **T / L (flanged)** effective flange (b_f × h_f) on a web of width b_w. When
+  the compression block stays within the flange the section behaves like a
+  rectangle of width b_f; when it reaches into the web the compression is split
+  into a flange part and a web part.
 
-    design strengths:   f_cd = α_cc·f_ck / γ_c ,   f_yd = f_yk / γ_s
-    stress-block:        depth = λ·x ,  stress = η·f_cd     (λ, η per EC2 §3.1.7)
-    equilibrium:         η·f_cd·b·(λ·x) = A_s·f_yd    →    x = A_s·f_yd / (η·f_cd·b·λ)
-    lever arm:           z = min( d − λ·x/2 ,  0.95·d )
-    resistance:          M_Rd = A_s·f_yd·z
+Reinforcement
+-------------
+Tension steel A_s at depth d, plus optional compression steel A_s' at depth d'
+(a *doubly-reinforced* section). In design mode the required A_s' is found
+automatically when a singly-reinforced section would be over-reinforced.
 
-Only a *singly-reinforced* section is handled. If the neutral-axis depth exceeds
-the ductility limit x/d (0.45 for ≤ C50/60, else 0.35) the section would need
-compression reinforcement — this is flagged as a failed check and a limitation,
-never silently reported as an over-reinforced capacity.
+Code
+----
+* **EC2** (BS EN 1992-1-1): rectangular stress block, depth λ·x, stress η·f_cd,
+  with f_cd = α_cc·f_ck/γ_c and f_yd = f_yk/γ_s. Ductility limit on x/d.
+* **ACI 318**: Whitney stress block, depth a = β₁·c, stress 0.85·f'_c, with the
+  strength-reduction factor φ from the net tensile strain ε_t. f_ck is read as
+  f'_c and f_yk as f_y.
 
-Deterministic, self-checking and fully transparent — the returned `steps[]` are
+Solve-for
+---------
+* **moment** (analysis): steel → design moment capacity M_Rd (EC2) / φ·M_n (ACI).
+* **steel** (design): design moment M_Ed → required tension steel A_s (and
+  compression steel A_s' when the section must be doubly-reinforced).
+
+Deterministic, self-checking and fully transparent — the returned ``steps[]`` are
 a Worked Calculation sufficient to reproduce every number by hand
-(docs/GUARDRAILS.md §4). The LLM must never reproduce this math itself.
+(docs/GUARDRAILS.md §4). A section that cannot carry the demand, or a geometry
+that is impossible, is reported honestly rather than fabricated. The LLM must
+never reproduce this math itself.
 """
 from __future__ import annotations
 
@@ -28,12 +44,28 @@ from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.structural.rc_beam_flexure import RcBeamFlexureInput
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 _MM = "mm"
+_MM2 = "mm²"
 _MPA = "MPa"
 _KNM = "kN·m"
 _KN = "kN"
-_ES = 200000.0  # modulus of elasticity of reinforcement, MPa (EC2 §3.2.7)
+_ES = 200000.0  # modulus of elasticity of reinforcement, MPa
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
 
 
 def _stress_block_factors(fck: float) -> tuple[float, float, float]:
@@ -47,219 +79,553 @@ def _stress_block_factors(fck: float) -> tuple[float, float, float]:
     return lam, eta, eps_cu3
 
 
+def _aci_beta1(fc: float) -> float:
+    """ACI 318 §22.2.2.4.3 stress-block depth factor β₁ (SI)."""
+    if fc <= 28.0:
+        return 0.85
+    return max(0.65, 0.85 - 0.05 * (fc - 28.0) / 7.0)
+
+
+def _aci_phi(eps_t: float, eps_ty: float) -> tuple[float, str]:
+    """ACI 318 strength-reduction factor φ for a tied member, from the net
+    tensile strain ε_t (0.65 compression-controlled → 0.90 tension-controlled)."""
+    if eps_t >= 0.005:
+        return 0.90, "tension-controlled"
+    if eps_t <= eps_ty:
+        return 0.65, "compression-controlled"
+    return 0.65 + 0.25 * (eps_t - eps_ty) / (0.005 - eps_ty), "transition"
+
+
+def _compression(shape: str, b, bf, hf, bw, sigma: float, a: float) -> tuple[float, float]:
+    """Concrete compression force F_c (N) and the depth ȳ of its resultant below
+    the top fibre, for a stress block of depth ``a`` and uniform stress ``sigma``.
+    Handles the flange/web split of a T/L section when the block reaches the web."""
+    if shape in ("T", "L") and a > hf:
+        a_f = bf * hf            # flange contribution (full width over the flange)
+        a_w = bw * (a - hf)      # web contribution below the flange
+        fc = sigma * (a_f + a_w)
+        ybar = (a_f * (hf / 2.0) + a_w * (hf + (a - hf) / 2.0)) / (a_f + a_w)
+        return fc, ybar
+    width = bf if shape in ("T", "L") else b
+    return sigma * width * a, a / 2.0
+
+
+def _solve_a_singly(shape: str, b, bf, hf, bw, sigma: float, Fs: float) -> float:
+    """Block depth ``a`` that balances a tension force ``Fs`` (singly-reinforced),
+    following the flange→web transition for a T/L section."""
+    if shape in ("T", "L"):
+        a = Fs / (sigma * bf)
+        if a > hf:  # block reaches into the web
+            a = hf + (Fs - sigma * bf * hf) / (sigma * bw)
+        return a
+    return Fs / (sigma * b)
+
+
+def _fctm(fck: float) -> float:
+    return 0.30 * fck ** (2.0 / 3.0) if fck <= 50.0 else 2.12 * math.log(1.0 + (fck + 8.0) / 10.0)
+
+
+def _fail(model, steps, checks, limitations, standard_citation):
+    """Honest failure: no fabricated number. The reason is shown in the steps and
+    stated as a limitation, with the checks accumulated so far preserved."""
+    return {
+        "status": "anomaly",
+        "results": [],
+        "parameters": [],
+        "assumptions": [
+            "EC2/ACI rectangular concrete stress block; plane sections remain plane",
+            "concrete tensile strength neglected in flexure",
+        ],
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="struct.rc_beam_flexure",
+            module_version=VERSION,
+            formula_id="rc_moment_resistance",
+            standard_citation=standard_citation,
+        ),
+    }
+
+
 def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
+    limitations: list[str] = []
 
-    b, d, As = model.b, model.d, model.As
+    code = model.code
+    shape = model.shape
+    solve_for = model.solve_for
+    cite = standard_citation
+
+    b, d = model.b, model.d
+    bf = model.bf
+    hf = model.hf
+    bw = model.bw
     fck, fyk = model.fck, model.fyk
-    acc, gc, gs = model.alpha_cc, model.gamma_c, model.gamma_s
 
-    # 1. Design compressive strength of the concrete.
-    fcd = acc * fck / gc
-    steps.append(
-        {
-            "label": "Design compressive strength of concrete",
-            "expression": r"f_{cd} = \dfrac{\alpha_{cc}\,f_{ck}}{\gamma_c}",
-            "substituted": f"f_cd = {acc:g}·{fck:g}/{gc:g} = {fcd:.3f} {_MPA}",
-            "value": round(fcd, 3),
-            "unit": _MPA,
-            "formula_id": "rc_fcd",
-            "citation": standard_citation,
-        }
-    )
+    # ── Design basis: stress-block parameters and design strengths per code ────
+    if code == "EC2":
+        acc, gc, gs = model.alpha_cc, model.gamma_c, model.gamma_s
+        fcd = acc * fck / gc
+        fyd = fyk / gs
+        lam, eta, eps_cu = _stress_block_factors(fck)
+        sigma = eta * fcd          # effective compressive stress on the block
+        beta = lam                 # a = beta·x
+        xd_lim = 0.45 if fck <= 50.0 else 0.35
+        cap95 = True               # EC2 caps the lever arm at 0.95 d
+        steps.append(_step(
+            "Design compressive strength of concrete",
+            r"f_{cd} = \dfrac{\alpha_{cc}\,f_{ck}}{\gamma_c}",
+            f"f_cd = {acc:g}·{fck:g}/{gc:g} = {fcd:.3f} {_MPA}",
+            round(fcd, 3), _MPA, "rc_fcd", cite,
+        ))
+        steps.append(_step(
+            "Design yield strength of reinforcement",
+            r"f_{yd} = \dfrac{f_{yk}}{\gamma_s}",
+            f"f_yd = {fyk:g}/{gs:g} = {fyd:.3f} {_MPA}",
+            round(fyd, 3), _MPA, "rc_fyd", cite,
+        ))
+        steps.append(_step(
+            "Rectangular stress-block factors (EC2 §3.1.7)",
+            r"\lambda,\ \eta,\ \varepsilon_{cu}",
+            f"f_ck = {fck:g} MPa → λ = {lam:.4f}, η = {eta:.4f}, ε_cu = {eps_cu:.4f}",
+            round(lam, 4), None, "rc_stress_block", cite,
+        ))
+        sigma_expr = r"\eta\,f_{cd}"
+    else:  # ACI 318
+        beta1 = _aci_beta1(fck)
+        sigma = 0.85 * fck
+        beta = beta1
+        fyd = fyk                  # ACI uses f_y directly; φ carries the safety margin
+        eps_cu = 0.003
+        eps_ty = fyk / _ES
+        xd_lim = 0.375             # tension-controlled target: c/d ≤ 0.003/0.008
+        cap95 = False
+        fcd = sigma
+        steps.append(_step(
+            "Whitney stress-block factor (ACI 318 §22.2.2.4)",
+            r"\beta_1,\quad \sigma = 0.85\,f'_c",
+            f"f'_c = {fck:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}",
+            round(beta1, 4), None, "aci_beta1", cite,
+        ))
+        sigma_expr = r"0.85\,f'_c"
 
-    # 2. Design yield strength of the reinforcement.
-    fyd = fyk / gs
-    steps.append(
-        {
-            "label": "Design yield strength of reinforcement",
-            "expression": r"f_{yd} = \dfrac{f_{yk}}{\gamma_s}",
-            "substituted": f"f_yd = {fyk:g}/{gs:g} = {fyd:.3f} {_MPA}",
-            "value": round(fyd, 3),
-            "unit": _MPA,
-            "formula_id": "rc_fyd",
-            "citation": standard_citation,
-        }
-    )
+    eps_y = fyd / _ES  # yield strain of the tension steel (EC2 ε_yd / ACI ε_ty)
 
-    # 3. Rectangular stress-block factors (EC2 §3.1.7).
-    lam, eta, eps_cu = _stress_block_factors(fck)
-    steps.append(
-        {
-            "label": "Rectangular stress-block factors",
-            "expression": r"\lambda,\ \eta \ \text{(EC2 §3.1.7)}",
-            "substituted": (
-                f"f_ck = {fck:g} MPa → λ = {lam:.4f}, η = {eta:.4f}, ε_cu = {eps_cu:.4f}"
-            ),
-            "value": round(lam, 4),
-            "unit": None,
-            "formula_id": "rc_neutral_axis",
-            "citation": standard_citation,
-        }
-    )
+    # width used for reinforcement ratio & minimum steel (web for flanged)
+    bt = bw if shape in ("T", "L") else b
 
-    # 4. Neutral-axis depth from force equilibrium (tension steel assumed to yield).
-    Fs = As * fyd  # N
-    x = Fs / (eta * fcd * b * lam)
-    steps.append(
-        {
-            "label": "Neutral-axis depth (force equilibrium)",
-            "expression": r"x = \dfrac{A_s\,f_{yd}}{\eta\,f_{cd}\,b\,\lambda}",
-            "substituted": (
-                f"x = ({As:g}·{fyd:.3f})/({eta:g}·{fcd:.3f}·{b:g}·{lam:g}) = {x:.3f} {_MM}"
-            ),
-            "value": round(x, 3),
-            "unit": _MM,
-            "formula_id": "rc_neutral_axis",
-            "citation": standard_citation,
-        }
-    )
-    checks.assert_true("neutral_axis_in_section", 0.0 < x < d, "neutral axis must lie within the effective depth (0 < x < d)")
+    # values the common tail (results / plot / params) reads, filled per mode
+    Asp_used = 0.0
+    dprime_used = None
+    Fsc = 0.0
+    phi = 1.0
+    phi_label = None
 
-    # 5. Ductility limit — a singly-reinforced section must be under-reinforced.
-    xd = x / d
-    xd_limit = 0.45 if fck <= 50.0 else 0.35
-    steps.append(
-        {
-            "label": "Ductility check (limit on x/d)",
-            "expression": r"\dfrac{x}{d} \le \left(\dfrac{x}{d}\right)_{lim}",
-            "substituted": f"x/d = {xd:.4f} ≤ {xd_limit:g} → {'ductile' if xd <= xd_limit else 'OVER-reinforced'}",
-            "value": round(xd, 4),
-            "unit": None,
-            "formula_id": "rc_neutral_axis",
-            "citation": standard_citation,
-        }
-    )
-    checks.assert_true(
-        "section_ductile",
-        xd <= xd_limit,
-        f"x/d must be ≤ {xd_limit:g} for a singly-reinforced (ductile) section; otherwise compression steel is required",
-    )
+    # ══════════════════════════════════════════════════════════════════════════
+    # ANALYSIS  (solve_for == "moment"):  steel → capacity
+    # ══════════════════════════════════════════════════════════════════════════
+    if solve_for == "moment":
+        As = model.As
+        Asp = model.As_prime or 0.0
+        dprime = model.d_prime
+        doubly = Asp > 0.0
+        Fs = As * fyd
 
-    # Steel-yield verification (the equilibrium above assumed f_s = f_yd).
-    eps_s = eps_cu * (d - x) / x
-    eps_yd = fyd / _ES
-    checks.assert_true(
-        "tension_steel_yields",
-        eps_s >= eps_yd,
-        f"tension steel strain ε_s = {eps_s:.5f} must reach yield ε_yd = {eps_yd:.5f}",
-    )
+        if not doubly:
+            a = _solve_a_singly(shape, b, bf, hf, bw, sigma, Fs)
+            x = a / beta
+            Fc, ybar = _compression(shape, b, bf, hf, bw, sigma, a)
+            width_note = (
+                f"flange width b_f = {bf:g}" if shape in ("T", "L") and a <= hf
+                else (f"flange + web (block reaches {a - hf:.1f} mm into the web)" if shape in ("T", "L") else f"width b = {b:g}")
+            )
+            steps.append(_step(
+                "Neutral-axis depth from horizontal equilibrium",
+                r"F_c = \sigma\,A_{c}(a) = A_s\,f_{yd},\quad a = \beta\,x",
+                f"F_s = {As:g}·{fyd:.3f} = {Fs / 1e3:.1f} kN → block depth a = {a:.3f} mm ({width_note}); x = a/β = {x:.3f} {_MM}",
+                round(x, 3), _MM, "rc_neutral_axis", cite,
+            ))
+        else:
+            # Doubly-reinforced: solve x with the compression block over width W.
+            # W = b_f for flanged sections (compression stays high in the flange),
+            # else b. Compression steel may or may not have yielded.
+            W = bf if shape in ("T", "L") else b
+            dprime_used = dprime
+            # First assume the compression steel yields (f_sc = f_yd):
+            x = (As - Asp) * fyd / (sigma * W * beta)
+            if x <= 0:
+                limitations.append("compression steel exceeds tension steel — section is not a valid singly/doubly beam")
+                checks.assert_true("valid_doubly_section", False, "A_s must exceed A_s' for a doubly-reinforced beam in flexure")
+                return _fail(model, steps, checks, limitations, cite)
+            eps_sc = eps_cu * (x - dprime) / x
+            if eps_sc < eps_y:
+                # Compression steel has not yielded → solve the quadratic in x.
+                A2 = sigma * W * beta
+                B2 = Asp * eps_cu * _ES - As * fyd
+                C2 = -Asp * eps_cu * _ES * dprime
+                disc = B2 * B2 - 4.0 * A2 * C2
+                x = (-B2 + math.sqrt(disc)) / (2.0 * A2)
+                eps_sc = eps_cu * (x - dprime) / x
+            fsc = min(fyd, eps_sc * _ES)
+            a = beta * x
+            Fc, ybar = _compression(shape, b, bf, hf, bw, sigma, a)
+            Fsc = Asp * fsc
+            steps.append(_step(
+                "Neutral-axis depth (doubly-reinforced equilibrium)",
+                r"\sigma\,b\,\lambda x + A'_s\,f_{sc} = A_s\,f_{yd}",
+                f"solve → x = {x:.3f} mm, a = {a:.3f} mm; compression steel stress f_sc = {fsc:.1f} MPa"
+                + ("  (yielded)" if fsc >= fyd - 1e-6 else "  (not yielded)"),
+                round(x, 3), _MM, "rc_compression_steel", cite,
+            ))
 
-    # 6. Lever arm (EC2 caps it at 0.95 d).
-    z_uncapped = d - lam * x / 2.0
-    z = min(z_uncapped, 0.95 * d)
-    capped = z < z_uncapped - 1e-9
-    steps.append(
-        {
-            "label": "Lever arm of the internal couple",
-            "expression": r"z = \min\!\left(d - \tfrac{\lambda x}{2},\; 0.95\,d\right)",
-            "substituted": (
-                f"z = min({d:g} − {lam:g}·{x:.3f}/2, 0.95·{d:g}) = min({z_uncapped:.3f}, {0.95 * d:.3f})"
-                f" = {z:.3f} {_MM}" + ("  (0.95 d governs)" if capped else "")
-            ),
-            "value": round(z, 3),
-            "unit": _MM,
-            "formula_id": "rc_lever_arm",
-            "citation": standard_citation,
-        }
-    )
+        checks.assert_true("neutral_axis_in_section", 0.0 < x < d, "neutral axis must lie within the effective depth (0 < x < d)")
 
-    # 7. Design moment of resistance.
-    m_rd = Fs * z / 1.0e6  # N·mm → kN·m
-    steps.append(
-        {
-            "label": "Design moment of resistance",
-            "expression": r"M_{Rd} = A_s\,f_{yd}\,z",
-            "substituted": f"M_Rd = {As:g}·{fyd:.3f}·{z:.3f} = {m_rd:.3f} {_KNM}",
-            "value": round(m_rd, 3),
-            "unit": _KNM,
-            "formula_id": "rc_moment_resistance",
-            "citation": standard_citation,
-        }
-    )
-    checks.non_negative("moment_positive", m_rd, "M_Rd")
+        # Ductility / net-tensile-strain check.
+        xd = x / d
+        if code == "EC2":
+            ductile = xd <= xd_lim
+            steps.append(_step(
+                "Ductility check (limit on x/d)",
+                r"\dfrac{x}{d} \le \left(\dfrac{x}{d}\right)_{lim}",
+                f"x/d = {xd:.4f} {'≤' if ductile else '>'} {xd_lim:g} → {'ductile' if ductile else 'OVER-reinforced'}",
+                round(xd, 4), None, "rc_neutral_axis", cite,
+            ))
+            eps_s = eps_cu * (d - x) / x
+            checks.assert_true("tension_steel_yields", eps_s >= eps_y, f"tension steel strain ε_s = {eps_s:.5f} must reach yield ε_yd = {eps_y:.5f}")
+        else:
+            eps_s = eps_cu * (d - x) / x  # net tensile strain ε_t at the tension steel
+            phi, phi_label = _aci_phi(eps_s, eps_y)
+            ductile = eps_s >= 0.004
+            steps.append(_step(
+                "Net tensile strain and strength-reduction factor",
+                r"\varepsilon_t = \varepsilon_{cu}\dfrac{d-c}{c},\quad \phi(\varepsilon_t)",
+                f"ε_t = {eps_s:.5f} → {phi_label}, φ = {phi:.3f}  (c/d = {xd:.4f})",
+                round(eps_s, 5), None, "aci_phi_factor", cite,
+            ))
+            checks.assert_true("tension_steel_yields", eps_s >= eps_y, f"tension steel strain ε_t = {eps_s:.5f} must reach yield ε_ty = {eps_y:.5f}")
 
-    # 8. Reinforcement ratio and EC2 minimum-steel check (§9.2.1.1).
-    rho = As / (b * d) * 100.0
-    fctm = 0.30 * fck ** (2.0 / 3.0) if fck <= 50.0 else 2.12 * math.log(1.0 + (fck + 8.0) / 10.0)
-    as_min = max(0.26 * fctm / fyk * b * d, 0.0013 * b * d)
-    steps.append(
-        {
-            "label": "Reinforcement ratio and minimum-steel check",
-            "expression": r"\rho = \dfrac{A_s}{b\,d}, \quad A_{s,min} = \max\!\left(0.26\dfrac{f_{ctm}}{f_{yk}}b d,\ 0.0013\,b d\right)",
-            "substituted": (
-                f"ρ = {As:g}/({b:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm²"
-                f" → A_s = {As:g} mm² {'≥' if As >= as_min else '<'} A_s,min"
-            ),
-            "value": round(rho, 3),
-            "unit": "%",
-            "formula_id": "rc_moment_resistance",
-            "citation": standard_citation,
-        }
-    )
-    checks.assert_true("minimum_reinforcement", As >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm² (EC2 §9.2.1.1)")
+        # Over-reinforced singly section: honest anomaly — no fabricated capacity.
+        if not ductile and not doubly:
+            checks.assert_true("section_ductile", False, "section is over-reinforced")
+            limitations.append(
+                "the section is over-reinforced — compression reinforcement is required (not computed here); "
+                "provide A_s' to analyse a doubly-reinforced section, or use design mode (solve_for='steel')"
+            )
+            return _fail(model, steps, checks, limitations, cite)
+        checks.assert_true("section_ductile", ductile, "section must be under-reinforced / tension-controlled")
 
-    results = [
+        # Lever arm and internal couple.
+        z_unc = d - ybar
+        z = min(z_unc, 0.95 * d) if cap95 else z_unc
+        steps.append(_step(
+            "Lever arm of the internal couple",
+            r"z = d - \bar{y}_c" + (r" \le 0.95\,d" if cap95 else ""),
+            f"z = {d:g} − {ybar:.3f} = {z_unc:.3f} mm" + (f" → {z:.3f} mm (0.95 d governs)" if cap95 and z < z_unc - 1e-9 else ""),
+            round(z, 3), _MM, "rc_lever_arm", cite,
+        ))
+
+        if doubly:
+            m_couple = Fc * (d - ybar) + Fsc * (d - dprime_used)
+            m_expr = r"M = F_c\,(d-\bar{y}_c) + F'_s\,(d-d')"
+            m_sub = f"M = {Fc / 1e3:.1f}·{(d - ybar) / 1e3:.4f} + {Fsc / 1e3:.1f}·{(d - dprime_used) / 1e3:.4f}"
+        else:
+            m_couple = Fc * z
+            m_expr = r"M = F_c\,z = A_s\,f_{yd}\,z"
+            m_sub = f"M = {Fs / 1e3:.1f}·{z / 1e3:.4f}"
+        if code == "ACI":
+            m_rd = phi * m_couple / 1.0e6
+            steps.append(_step(
+                "Design flexural strength",
+                r"\phi M_n = \phi\,F_c\,z",
+                f"φM_n = {phi:.3f}·{m_couple / 1e6:.3f} = {m_rd:.3f} {_KNM}",
+                round(m_rd, 3), _KNM, "aci_moment_nominal", cite,
+            ))
+        else:
+            m_rd = m_couple / 1.0e6
+            steps.append(_step(
+                "Design moment of resistance",
+                m_expr,
+                f"{m_sub} = {m_rd:.3f} {_KNM}",
+                round(m_rd, 3), _KNM, "rc_moment_resistance", cite,
+            ))
+        checks.non_negative("moment_positive", m_rd, "M_Rd")
+        Asp_used = Asp
+        As_final = As
+        m_ed_kn = None
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # DESIGN  (solve_for == "steel"):  moment → required steel
+    # ══════════════════════════════════════════════════════════════════════════
+    else:
+        m_ed_kn = model.M_Ed
+        M_ed = m_ed_kn * 1.0e6  # kN·m → N·mm
+        if code == "ACI":
+            phi = 0.90            # design for a tension-controlled section
+            phi_label = "tension-controlled"
+            M_target = M_ed / phi
+        else:
+            M_target = M_ed
+        dprime = model.d_prime
+
+        a_bal = beta * xd_lim * d
+
+        def design_block(w: float, m_tgt: float):
+            """Design a rectangular compression zone of width ``w`` for moment
+            ``m_tgt``. Returns (ok, info) — singly or doubly with the extra steel."""
+            disc = d * d - 2.0 * m_tgt / (sigma * w)
+            a_try = (d - math.sqrt(disc)) if disc >= 0.0 else (a_bal + 1.0)
+            if a_try <= a_bal + 1e-9:
+                a_ = a_try
+                x_ = a_ / beta
+                z_ = min(d - a_ / 2.0, 0.95 * d) if cap95 else d - a_ / 2.0
+                As_ = sigma * w * a_ / fyd
+                return True, {"mode": "singly", "a": a_, "x": x_, "z": z_, "As": As_, "Asp": 0.0}
+            # Doubly: cap concrete at the balanced block, add compression steel.
+            a_ = a_bal
+            x_ = xd_lim * d
+            z_bal = d - a_ / 2.0
+            m_bal = sigma * w * a_ * z_bal
+            dp = dprime if dprime is not None else 0.10 * d
+            if dp >= x_:
+                return False, {"detail": f"compression steel at d' = {dp:.0f} mm lies below the neutral axis x = {x_:.0f} mm — it cannot act in compression; reduce d' or deepen the section"}
+            eps_sc = eps_cu * (x_ - dp) / x_
+            fsc = min(fyd, eps_sc * _ES)
+            if fsc <= 0.0:
+                return False, {"detail": "compression steel would not be in compression at the balanced neutral axis"}
+            dM = m_tgt - m_bal
+            Asp_ = dM / (fsc * (d - dp))
+            As_ = m_bal / (fyd * z_bal) + Asp_ * fsc / fyd
+            return True, {"mode": "doubly", "a": a_, "x": x_, "z": z_bal, "As": As_, "Asp": Asp_,
+                          "m_bal": m_bal, "dM": dM, "fsc": fsc, "dprime": dp}
+
+        # Report the demand utilisation (EC2 K / ACI R_n).
+        w0 = bf if shape in ("T", "L") else b
+        if code == "EC2":
+            K = M_ed / (w0 * d * d * fck)
+            K_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0)
+            steps.append(_step(
+                "Demand ratio K and balanced limit K'",
+                r"K = \dfrac{M_{Ed}}{b\,d^{2}\,f_{ck}},\quad K' \text{ at } (x/d)_{lim}",
+                f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  K' = {K_bal:.4f} → {'singly' if K <= K_bal else 'doubly (compression steel needed)'}",
+                round(K, 4), None, "rc_design_K", cite,
+            ))
+        else:
+            Rn = M_ed / (phi * w0 * d * d)
+            steps.append(_step(
+                "Required flexural resistance factor R_n",
+                r"R_n = \dfrac{M_u}{\phi\,b\,d^{2}}",
+                f"R_n = {m_ed_kn:g}·10⁶/({phi:g}·{w0:g}·{d:g}²) = {Rn:.4f} {_MPA}",
+                round(Rn, 4), _MPA, "aci_rho_required", cite,
+            ))
+
+        if shape in ("T", "L"):
+            # Does the compression block stay within the flange?
+            disc_f = d * d - 2.0 * M_target / (sigma * bf)
+            a_flange = (d - math.sqrt(disc_f)) if disc_f >= 0.0 else (hf + 1.0)
+            if a_flange <= hf + 1e-9:
+                ok, info = design_block(bf, M_target)  # rectangular within the flange
+                steps.append(_step(
+                    "Compression block within the flange",
+                    r"a \le h_f \Rightarrow \text{design as rectangular } b_f",
+                    f"a = {a_flange:.3f} mm ≤ h_f = {hf:g} mm → rectangular flange behaviour (b_f = {bf:g} mm)",
+                    round(a_flange, 3), _MM, "rc_flange_web", cite,
+                ))
+            else:
+                # Block reaches the web: overhanging flanges + web.
+                m1 = sigma * (bf - bw) * hf * (d - hf / 2.0)
+                as1 = sigma * (bf - bw) * hf / fyd
+                m2 = M_target - m1
+                steps.append(_step(
+                    "Flanged section — split into overhang + web",
+                    r"M_{1}=\sigma(b_f-b_w)h_f(d-\tfrac{h_f}{2}),\ M_{2}=M-M_{1}",
+                    f"M₁ (overhang) = {m1 / 1e6:.3f} kN·m (A_s1 = {as1:.0f} mm²); M₂ (web) = {m2 / 1e6:.3f} {_KNM}",
+                    round(m2 / 1e6, 3), _KNM, "rc_flange_web", cite,
+                ))
+                if m2 < 0:
+                    return _fail(model, steps, checks, ["the flange overhangs alone exceed the demand — reduce b_f or check the geometry"], cite)
+                ok, info = design_block(bw, m2)
+                if ok:
+                    info["As"] += as1
+                    info["as1"] = as1
+        else:
+            ok, info = design_block(b, M_target)
+
+        if not ok:
+            limitations.append(info["detail"] + " — section too small for the demand even with compression steel")
+            checks.assert_true("section_adequate", False, info["detail"])
+            return _fail(model, steps, checks, limitations, cite)
+
+        a = info["a"]
+        x = info["x"]
+        z = info["z"]
+        As_final = info["As"]
+        Asp_used = info["Asp"]
+        Fs = As_final * fyd
+        Fc, ybar = _compression(shape, b, bf, hf, bw, sigma, a)
+
+        if info["mode"] == "doubly":
+            dprime_used = info["dprime"]
+            fsc = info["fsc"]
+            Fsc = Asp_used * fsc
+            if dprime is None:
+                limitations.append(f"compression-steel depth d' not given — assumed d' = {dprime_used:.0f} mm (0.10 d)")
+            steps.append(_step(
+                "Balanced concrete couple and the excess moment",
+                r"M_{bal}=\sigma\,b\,a_{bal}\,z_{bal},\quad \Delta M = M - M_{bal}",
+                f"M_bal = {info['m_bal'] / 1e6:.3f} kN·m; ΔM = {info['dM'] / 1e6:.3f} {_KNM} (carried by compression steel)",
+                round(info["dM"] / 1e6, 3), _KNM, "rc_compression_steel", cite,
+            ))
+            steps.append(_step(
+                "Required compression steel",
+                r"A'_s = \dfrac{\Delta M}{f_{sc}\,(d-d')}",
+                f"A'_s = {info['dM'] / 1e6:.3f}·10⁶/({fsc:.1f}·({d:g}−{dprime_used:.0f})) = {Asp_used:.1f} {_MM2}  (f_sc = {fsc:.1f} MPa)",
+                round(Asp_used, 1), _MM2, "rc_compression_steel", cite,
+            ))
+        else:
+            steps.append(_step(
+                "Lever arm of the internal couple",
+                r"z = d - \tfrac{a}{2}" + (r"\le 0.95 d" if cap95 else ""),
+                f"a = {a:.3f} mm → z = {z:.3f} {_MM}",
+                round(z, 3), _MM, "rc_lever_arm", cite,
+            ))
+
+        steps.append(_step(
+            "Required tension steel",
+            r"A_s = \dfrac{M}{f_{yd}\,z}" if info["mode"] == "singly" else r"A_s = \dfrac{M_{bal}}{f_{yd} z_{bal}} + A'_s\dfrac{f_{sc}}{f_{yd}}",
+            f"A_s = {As_final:.1f} {_MM2}" + (f"  (incl. flange steel {info['as1']:.0f} mm²)" if "as1" in info else ""),
+            round(As_final, 1), _MM2, "rc_design_steel", cite,
+        ))
+        checks.assert_true("neutral_axis_in_section", 0.0 < x < d, "neutral axis must lie within the effective depth")
+
+        # Verify the designed section actually carries the demand.
+        if info["mode"] == "doubly":
+            m_check = (Fc * (d - ybar) + Fsc * (d - dprime_used))
+        else:
+            m_check = Fc * z
+        m_check_kn = (phi * m_check if code == "ACI" else m_check) / 1e6
+        checks.assert_true(
+            "resists_design_moment",
+            m_check_kn >= m_ed_kn - max(1e-3 * m_ed_kn, 1e-3),
+            f"designed capacity {m_check_kn:.3f} kN·m must reach the demand {m_ed_kn:g} kN·m",
+        )
+        m_rd = m_ed_kn  # the section is designed to resist M_Ed
+        As = As_final
+        eps_s = eps_cu * (d - x) / x
+        xd = x / d
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # Common tail — reinforcement ratio, minimum steel, results, plot, params
+    # ══════════════════════════════════════════════════════════════════════════
+    rho = As_final / (bt * d) * 100.0
+    if code == "EC2":
+        fctm = _fctm(fck)
+        as_min = max(0.26 * fctm / fyk * bt * d, 0.0013 * bt * d)
+        min_expr = r"A_{s,min} = \max\!\left(0.26\dfrac{f_{ctm}}{f_{yk}}b_t d,\ 0.0013\,b_t d\right)"
+    else:
+        rho_min = max(0.25 * math.sqrt(fck) / fyk, 1.4 / fyk)
+        as_min = rho_min * bt * d
+        min_expr = r"A_{s,min} = \max\!\left(\dfrac{0.25\sqrt{f'_c}}{f_y},\dfrac{1.4}{f_y}\right) b_w d"
+    steps.append(_step(
+        "Reinforcement ratio and minimum-steel check",
+        r"\rho = \dfrac{A_s}{b_t\,d};\quad " + min_expr,
+        f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm² → A_s = {As_final:.0f} mm² {'≥' if As_final >= as_min else '<'} A_s,min",
+        round(rho, 3), "%", "rc_min_steel", cite,
+    ))
+    checks.assert_true("minimum_reinforcement", As_final >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm²")
+
+    # ── Results: solved unknown first (design), then the headline capacity ─────
+    headline = [
         {"key": "M_Rd", "symbol": "M_{Rd}", "value": round(m_rd, 3), "unit": _KNM, "classification": "result"},
-        {"key": "x", "symbol": "x", "value": round(x, 3), "unit": _MM, "classification": "result"},
+        {"key": "x", "symbol": "x" if code == "EC2" else "c", "value": round(x, 3), "unit": _MM, "classification": "result"},
         {"key": "z", "symbol": "z", "value": round(z, 3), "unit": _MM, "classification": "result"},
         {"key": "x_over_d", "symbol": "x/d", "value": round(xd, 4), "unit": "", "classification": "intermediate"},
         {"key": "rho", "symbol": r"\rho", "value": round(rho, 3), "unit": "%", "classification": "intermediate"},
     ]
+    solved: list[dict] = []
+    if solve_for == "steel":
+        solved.append({"key": "A_s_req", "symbol": "A_s", "value": round(As_final, 1), "unit": _MM2, "classification": "result"})
+        if Asp_used > 0:
+            solved.append({"key": "A_s_prime", "symbol": "A'_s", "value": round(Asp_used, 1), "unit": _MM2, "classification": "result"})
+    results = solved + headline
 
-    parameters = [
-        {"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": _MM, "role": "given"},
-        {"symbol": "d", "name": "Effective depth to tension steel", "value": f"{d:g}", "unit": _MM, "role": "given"},
-        {"symbol": "A_s", "name": "Area of tension reinforcement", "value": f"{As:g}", "unit": "mm²", "role": "given"},
-        {"symbol": "f_{ck}", "name": "Characteristic concrete cylinder strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"},
-        {"symbol": "f_{yk}", "name": "Characteristic steel yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"},
-        {"symbol": r"\alpha_{cc}", "name": "Concrete long-term coefficient", "value": f"{acc:g}", "unit": "", "role": "given"},
-        {"symbol": r"\gamma_c", "name": "Partial factor, concrete", "value": f"{gc:g}", "unit": "", "role": "given"},
-        {"symbol": r"\gamma_s", "name": "Partial factor, steel", "value": f"{gs:g}", "unit": "", "role": "given"},
-        {"symbol": "f_{cd}", "name": "Design concrete strength", "value": f"{fcd:.3f}", "unit": _MPA, "role": "derived"},
-        {"symbol": "f_{yd}", "name": "Design steel strength", "value": f"{fyd:.3f}", "unit": _MPA, "role": "derived"},
-        {"symbol": r"\lambda", "name": "Stress-block depth factor", "value": f"{lam:.4f}", "unit": "", "role": "derived"},
-        {"symbol": r"\eta", "name": "Stress-block intensity factor", "value": f"{eta:.4f}", "unit": "", "role": "derived"},
-        {"symbol": "x", "name": "Neutral-axis depth", "value": f"{x:.3f}", "unit": _MM, "role": "derived"},
+    # ── Parameters (nomenclature) ─────────────────────────────────────────────
+    parameters: list[dict] = []
+    parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "ACI 318"), "unit": "", "role": "given"})
+    if shape in ("T", "L"):
+        parameters.append({"symbol": "b_f", "name": "Effective flange width", "value": f"{bf:g}", "unit": _MM, "role": "given"})
+        parameters.append({"symbol": "h_f", "name": "Flange thickness", "value": f"{hf:g}", "unit": _MM, "role": "given"})
+        parameters.append({"symbol": "b_w", "name": "Web width", "value": f"{bw:g}", "unit": _MM, "role": "given"})
+    else:
+        parameters.append({"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "d", "name": "Effective depth", "value": f"{d:g}", "unit": _MM, "role": "given"})
+    as_role = "derived" if solve_for == "steel" else "given"
+    parameters.append({"symbol": "A_s", "name": "Tension reinforcement", "value": f"{As_final:.1f}" if as_role == "derived" else f"{As_final:g}", "unit": _MM2, "role": as_role})
+    if Asp_used > 0 or (solve_for == "moment" and model.As_prime):
+        parameters.append({"symbol": "A'_s", "name": "Compression reinforcement", "value": f"{Asp_used:.1f}", "unit": _MM2, "role": as_role})
+        if dprime_used is not None:
+            parameters.append({"symbol": "d'", "name": "Depth to compression steel", "value": f"{dprime_used:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": ("f_{yk}" if code == "EC2" else "f_y"), "name": "Steel yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
+    if solve_for == "steel":
+        parameters.append({"symbol": "M_{Ed}", "name": "Design moment (demand)", "value": f"{m_ed_kn:g}", "unit": _KNM, "role": "given"})
+    if code == "ACI":
+        parameters.append({"symbol": r"\phi", "name": "Strength-reduction factor" + (f" ({phi_label})" if phi_label else ""), "value": f"{phi:.3f}", "unit": "", "role": "derived"})
+    parameters.extend([
+        {"symbol": ("f_{cd}" if code == "EC2" else "0.85 f'_c"), "name": "Design concrete stress", "value": f"{sigma:.3f}", "unit": _MPA, "role": "derived"},
+        {"symbol": ("x" if code == "EC2" else "c"), "name": "Neutral-axis depth", "value": f"{x:.3f}", "unit": _MM, "role": "derived"},
         {"symbol": "z", "name": "Lever arm", "value": f"{z:.3f}", "unit": _MM, "role": "derived"},
-        {"symbol": "M_{Rd}", "name": "Design moment of resistance", "value": f"{m_rd:.3f}", "unit": _KNM, "role": "derived"},
-    ]
+        {"symbol": "M_{Rd}", "name": "Design moment capacity", "value": f"{m_rd:.3f}", "unit": _KNM, "role": "derived"},
+    ])
 
+    assumptions = [
+        f"{shape} section, {'doubly' if Asp_used > 0 else 'singly'}-reinforced",
+        ("EC2 rectangular concrete stress block" if code == "EC2" else "ACI 318 Whitney stress block") + "; plane sections remain plane",
+        "tension steel has yielded at the ultimate limit state (verified)",
+        "concrete tensile strength neglected in flexure",
+    ]
+    if solve_for == "steel":
+        assumptions.append("design mode: A_s (and A_s' when needed) sized so the section resists M_Ed; provide/adjust bar sizes to suit")
+
+    a_block = beta * x
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
         "results": results,
         "parameters": parameters,
-        "assumptions": [
-            "singly-reinforced rectangular section (no compression steel)",
-            "EC2 rectangular concrete stress block; plane sections remain plane",
-            "tension steel has yielded at the ultimate limit state (verified)",
-            "concrete tensile strength neglected in flexure",
-        ],
-        "limitations": (
-            []
-            if checks.all_passed
-            else ["x/d exceeds the ductility limit — compression reinforcement is required (not computed here)"]
-        ),
+        "assumptions": assumptions,
+        "limitations": limitations,
         "steps": steps,
         "plots": [
             {
                 "kind": "rc_section",
                 "format": "svg",
-                "storage_path": None,  # TODO: render with matplotlib in implementation
+                "storage_path": None,
+                "code": code,
+                "shape": shape,
+                "mode": solve_for,
                 "b": round(b, 3),
                 "d": round(d, 3),
+                "bf": round(bf, 3) if bf else None,
+                "hf": round(hf, 3) if hf else None,
+                "bw": round(bw, 3) if bw else None,
                 "x": round(x, 3),
-                "lambda_x": round(lam * x, 3),
+                "lambda_x": round(a_block, 3),
                 "z": round(z, 3),
+                "d_prime": round(dprime_used, 3) if dprime_used else None,
+                "As_prime": round(Asp_used, 1) if Asp_used else None,
                 "fcd": round(fcd, 3),
-                "eta_fcd": round(eta * fcd, 3),
-                "Fc": round(eta * fcd * b * lam * x / 1000.0, 3),
+                "eta_fcd": round(sigma, 3),
+                "Fc": round(Fc / 1000.0, 3),
                 "Fs": round(Fs / 1000.0, 3),
+                "Fsc": round(Fsc / 1000.0, 3) if Fsc else None,
+                "phi": round(phi, 3) if code == "ACI" else None,
                 "eps_cu": round(eps_cu, 5),
                 "eps_s": round(eps_s, 5),
-                "eps_yd": round(eps_yd, 5),
+                "eps_yd": round(eps_y, 5),
                 "length_unit": _MM,
                 "stress_unit": _MPA,
                 "force_unit": _KN,
@@ -270,7 +636,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             inputs=model.model_dump(),
             module_key="struct.rc_beam_flexure",
             module_version=VERSION,
-            formula_id="rc_moment_resistance",
+            formula_id="rc_moment_resistance" if solve_for == "moment" else "rc_design_steel",
             standard_citation=standard_citation,
         ),
     }
@@ -284,6 +650,22 @@ registry.register(
         schema=RcBeamFlexureInput,
         fn=run,
         output_keys=["M_Rd", "x", "z", "x_over_d", "rho"],
-        formula_ids=["rc_fcd", "rc_fyd", "rc_neutral_axis", "rc_lever_arm", "rc_moment_resistance"],
+        formula_ids=[
+            "rc_fcd",
+            "rc_fyd",
+            "rc_stress_block",
+            "rc_neutral_axis",
+            "rc_lever_arm",
+            "rc_moment_resistance",
+            "rc_flange_web",
+            "rc_compression_steel",
+            "rc_design_K",
+            "rc_design_steel",
+            "rc_min_steel",
+            "aci_beta1",
+            "aci_phi_factor",
+            "aci_moment_nominal",
+            "aci_rho_required",
+        ],
     )
 )
