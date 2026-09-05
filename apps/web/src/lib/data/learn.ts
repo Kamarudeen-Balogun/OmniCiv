@@ -23,7 +23,11 @@ import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { MANNING_EXAMPLE, MANNING_CIRCULAR_EXAMPLE } from "@/lib/compute/manning-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
-import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_FLEXURE_EXAMPLE,
+  RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_ACI_EXAMPLE,
+} from "@/lib/compute/rc-beam-flexure-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
@@ -1165,11 +1169,11 @@ const SOON: Course[] = [
     level: "Intermediate",
     domain: "Structural",
     icon: "activity",
-    summary: "Design singly-reinforced rectangular beams for bending and shear, calculate the lever arm and verify capacity — grounded in the live engine.",
+    summary: "Analyse and design reinforced-concrete sections for bending — rectangular or flanged, singly or doubly reinforced, to Eurocode 2 or ACI 318 — grounded in the live engine.",
     outcomes: [
       "Relate reinforcement to moment of resistance via the lever arm",
-      "Perform a capacity check against applied moment",
-      "Size shear reinforcement and verify spacing",
+      "Analyse a section's capacity, or design the steel for a given moment",
+      "Handle flanged and doubly-reinforced sections, and compare EC2 with ACI 318",
     ],
     lessons: [
       {
@@ -1214,7 +1218,26 @@ const SOON: Course[] = [
           { kind: "prose", text: "Shear reinforcement — usually small-diameter vertical bars (stirrups) around the beam perimeter — carries the shear force that concrete alone cannot resist. Stirrup spacing is tighter near supports where shear is highest." },
           { kind: "math", latex: "V_s = \\dfrac{A_{sv}\\,f_y\\,d}{s}", caption: "Shear capacity from stirrups: stirrup area × steel strength × depth ÷ spacing." },
           { kind: "callout", tone: "warn", title: "Spacing limits", text: "Stirrups cannot be spaced too far apart or the concrete between them will crack in shear. Maximum spacing is typically d/2 or 300 mm, whichever is smaller." },
-          { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "The live result includes the shear-force diagram and design shear reinforcement, showing how spacing is varied along the span." },
+          { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "The live engine result shown is the flexural section analysis — this module covers bending (the internal couple and lever arm). Shear links are sized by a separate check; the dedicated RC shear module is a planned addition." },
+        ],
+      },
+      {
+        id: "any-section-codes",
+        title: "Any section, either code — analysis or design",
+        minutes: 12,
+        summary: "Go beyond the singly-reinforced rectangle: flanged and doubly-reinforced sections, designing the steel for a given moment, and switching between Eurocode 2 and ACI 318 on the same section.",
+        objectives: [
+          "Design a section for a demand moment M_Ed (the inverse problem)",
+          "Recognise when compression steel is required, and how flanged sections differ",
+          "Compare an EC2 capacity with the ACI 318 φM_n on the same section",
+        ],
+        blocks: [
+          { kind: "prose", text: "The same internal couple answers two opposite questions. **Analysis** takes the steel and returns the capacity M_Rd. **Design** takes the demand moment M_Ed and returns the steel you must provide. The bridge is the dimensionless demand ratio K = M_Ed/(b·d²·f_ck): compare it with the balanced limit K′, and if K ≤ K′ the section is singly-reinforced and A_s = M_Ed/(f_yd·z)." },
+          { kind: "math", latex: "K = \\dfrac{M_{Ed}}{b\\,d^{2}\\,f_{ck}}, \\qquad A_s = \\dfrac{M_{Ed}}{f_{yd}\\,z}\\;\\;(K \\le K')", caption: "The K-method: if the demand ratio is within the balanced limit, size the tension steel directly." },
+          { kind: "worked", example: RC_BEAM_FLEXURE_DESIGN_EXAMPLE, note: "Design on the same 300 × 450 C30/500 section: given M_Ed = 247.56 kN·m, K = 0.136 < K′ = 0.167, so it is singly-reinforced and A_s = 1470 mm² — the exact inverse of the capacity example in lesson 1." },
+          { kind: "callout", tone: "note", title: "Flanged & doubly-reinforced", text: "A T/L section behaves like a wide rectangle of width b_f while the stress block stays in the flange; once it reaches the web the compression is split flange-plus-web. When K > K′, compression steel A′_s at depth d′ is added so the section can carry more moment while staying ductile." },
+          { kind: "prose", text: "Switching codes changes only the stress block and the safety format. **ACI 318** uses the Whitney block (0.85 f′_c over a = β₁c) with specified material strengths, then reduces the nominal strength by a factor φ set by the net tensile strain — φ = 0.90 for a tension-controlled section, falling toward 0.65 as it becomes compression-controlled." },
+          { kind: "worked", example: RC_BEAM_FLEXURE_ACI_EXAMPLE, note: "The identical section to ACI 318: β₁ = 0.836, tension-controlled so φ = 0.90, giving φM_n = 265.9 kN·m — compare with the EC2 M_Rd = 247.56 kN·m to see how the two codes' factors differ." },
         ],
       },
     ],
@@ -1225,6 +1248,9 @@ const SOON: Course[] = [
       { id: "rc-design", topic: "moment-capacity-check", prompt: "If the capacity ratio is < 1.0, the section is:", choices: ["Adequate", "Inadequate — requires larger depth or more steel", "Perfectly optimized", "No information"], answer: 1, points: 20, explanation: "A ratio < 1.0 means M_R < M_applied, so the section cannot carry the applied moment." },
       { id: "rc-shear", topic: "shear-reinforcement", core: true, prompt: "Why is stirrup spacing typically smaller near the supports?", choices: ["To reduce cost", "Because shear force is larger near supports", "To make the beam stiffer", "Because the architect requires it"], answer: 1, points: 20, explanation: "Shear force is maximum at the supports, so more stirrups (closer spacing) are needed there." },
       { id: "rc-spacing", topic: "shear-reinforcement", prompt: "If the effective depth d = 500 mm, a typical maximum stirrup spacing is:", choices: ["d = 500 mm", "d/2 = 250 mm or 300 mm (whichever is smaller)", "1000 mm", "100 mm everywhere"], answer: 1, points: 20, explanation: "Maximum stirrup spacing is usually limited to d/2 or 300 mm — whichever is smaller — to prevent shear cracks." },
+      { id: "rc-design-mode", topic: "any-section-codes", core: true, prompt: "In design mode the engine is given M_Ed and returns:", choices: ["The applied load", "The required area of steel A_s", "The span length", "The concrete grade"], answer: 1, points: 20, explanation: "Design is the inverse of analysis: given the demand moment M_Ed, the module sizes the required tension steel A_s (and compression steel A′_s when needed)." },
+      { id: "rc-k-method", topic: "any-section-codes", prompt: "In the K-method, K ≤ K′ tells you that:", choices: ["The beam has failed", "A singly-reinforced section is adequate (no compression steel needed)", "The concrete has cracked", "The span is too long"], answer: 1, points: 20, explanation: "K is the demand ratio and K′ the balanced limit; K ≤ K′ means the concrete can carry the compression ductilely, so the section is singly-reinforced." },
+      { id: "rc-aci-phi", topic: "any-section-codes", prompt: "In ACI 318, a tension-controlled section uses a strength-reduction factor φ of:", choices: ["0.65", "0.75", "0.90", "1.00"], answer: 2, points: 20, explanation: "A tension-controlled section (net tensile strain ε_t ≥ 0.005) uses φ = 0.90; φ falls toward 0.65 as the section becomes compression-controlled." },
     ],
     passPct: 70,
     status: "available",

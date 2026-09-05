@@ -24,7 +24,11 @@ import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
 import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
-import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_FLEXURE_EXAMPLE,
+  RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_ACI_EXAMPLE,
+} from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE, MANNING_CIRCULAR_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 
@@ -646,34 +650,39 @@ const BEAM_STATICS = defineGuide({
   ],
 });
 
-// Ch. RC beam flexure — struct.rc_beam_flexure — BS EN 1992-1-1
+// Ch. RC beam flexure — struct.rc_beam_flexure — BS EN 1992-1-1 / ACI 318
 const RC_BEAM_FLEXURE = defineGuide({
   slug: "rc-beam-flexure",
-  title: "RC beam flexure (Eurocode 2)",
+  title: "RC beam flexure (Eurocode 2 & ACI 318)",
   domain: "structural",
   icon: "cube",
   status: "grounded",
   summary:
-    "The ultimate moment of resistance of a singly-reinforced rectangular concrete section, from the EC2 rectangular stress block and horizontal equilibrium of the internal couple.",
-  standards: ["BS EN 1992-1-1"],
+    "The ultimate flexural strength of a reinforced-concrete section — rectangular or T/L-flanged, singly or doubly reinforced — from the rectangular stress block and horizontal equilibrium of the internal couple. Analyse a section for its moment capacity, or design it for a given moment; to Eurocode 2 or to ACI 318.",
+  standards: ["BS EN 1992-1-1", "ACI 318"],
   methodKey: "struct.rc_beam_flexure",
   blocks: [
     { kind: "heading", text: "The internal couple" },
     {
       kind: "prose",
-      text: "At the ultimate limit state a reinforced-concrete section resists moment as a **couple**: the concrete above the neutral axis carries compression, the steel below carries tension, and the two equal-and-opposite forces act over a lever arm. Eurocode 2 idealises the concrete compression as a rectangular stress block of intensity η·f_cd over a depth λ·x.",
+      text: "At the ultimate limit state a reinforced-concrete section resists moment as a **couple**: the concrete above the neutral axis carries compression, the steel below carries tension, and the two equal-and-opposite forces act over a lever arm. Eurocode 2 idealises the concrete compression as a rectangular stress block of intensity η·f_cd over a depth λ·x; ACI 318 uses the Whitney block, 0.85 f′_c over a depth a = β₁·c. The two codes differ only in how the block and the material factors are set — the equilibrium is identical.",
     },
     {
       kind: "params",
       title: "Nomenclature",
       parameters: [
-        { symbol: "b", name: "Section width", role: "given", unit: "mm" },
+        { symbol: "b", name: "Section width (rectangular)", role: "given", unit: "mm" },
+        { symbol: "b_f, h_f", name: "Flange width & thickness (T/L)", role: "given", unit: "mm" },
+        { symbol: "b_w", name: "Web width (T/L)", role: "given", unit: "mm" },
         { symbol: "d", name: "Effective depth to tension steel", role: "given", unit: "mm" },
         { symbol: "A_s", name: "Area of tension reinforcement", role: "given", unit: "mm²" },
-        { symbol: "f_{ck}", name: "Characteristic concrete strength", role: "given", unit: "MPa" },
-        { symbol: "f_{yk}", name: "Characteristic steel yield strength", role: "given", unit: "MPa" },
-        { symbol: "x", name: "Neutral-axis depth", role: "derived", unit: "mm" },
+        { symbol: "A'_s, d'", name: "Compression steel & its depth (doubly)", role: "given", unit: "mm²" },
+        { symbol: "M_{Ed}", name: "Design moment / demand (design mode)", role: "given", unit: "kN·m" },
+        { symbol: "f_{ck}\\,/\\,f'_c", name: "Characteristic / specified concrete strength", role: "given", unit: "MPa" },
+        { symbol: "f_{yk}\\,/\\,f_y", name: "Characteristic / specified steel strength", role: "given", unit: "MPa" },
+        { symbol: "x\\,/\\,c", name: "Neutral-axis depth", role: "derived", unit: "mm" },
         { symbol: "z", name: "Lever arm of the internal couple", role: "derived", unit: "mm" },
+        { symbol: "\\phi", name: "Strength-reduction factor (ACI)", role: "derived", unit: "" },
         { symbol: "M_{Rd}", name: "Design moment of resistance", role: "derived", unit: "kN·m" },
       ],
     },
@@ -685,7 +694,7 @@ const RC_BEAM_FLEXURE = defineGuide({
     {
       kind: "math",
       latex: "f_{cd} = \\dfrac{\\alpha_{cc}\\,f_{ck}}{\\gamma_c}, \\quad f_{yd} = \\dfrac{f_{yk}}{\\gamma_s}, \\quad x = \\dfrac{A_s\\,f_{yd}}{\\eta\\,f_{cd}\\,b\\,\\lambda}",
-      caption: "Design strengths and the neutral-axis depth from horizontal equilibrium.",
+      caption: "EC2 design strengths and the neutral-axis depth from horizontal equilibrium.",
     },
     {
       kind: "math",
@@ -698,11 +707,51 @@ const RC_BEAM_FLEXURE = defineGuide({
       title: "Check ductility",
       text: "A singly-reinforced section must be under-reinforced so the steel yields before the concrete crushes. EC2 limits x/d (≈ 0.45 for lower-strength concrete); beyond it, compression reinforcement is required.",
     },
-    { kind: "heading", text: "Worked example" },
+    { kind: "heading", text: "Worked example — moment capacity (EC2)" },
     {
       kind: "worked",
       example: RC_BEAM_FLEXURE_EXAMPLE,
       note: "Live output of the struct.rc_beam_flexure module: f_cd = 17.0 MPa and f_yd = 434.8 MPa give x = 156.65 mm (x/d = 0.35 ≤ 0.45, ductile) and z = 387.34 mm, so M_Rd = 247.56 kN·m.",
+    },
+    { kind: "heading", text: "Any section: flanged (T/L) and doubly-reinforced" },
+    {
+      kind: "prose",
+      text: "A **flanged** section (a slab acting with a beam web) is handled by where the compression block ends. While the stress block stays within the flange (λx ≤ h_f) the section behaves exactly like a rectangle of width b_f; once it reaches the web, the compression splits into a flange part and a web part and the two contributions are summed. A **doubly-reinforced** section adds compression steel A′_s at depth d′ — used when a singly-reinforced section would be over-reinforced (x/d beyond the ductility limit). The compression steel carries part of the couple so the tension steel can be increased while the section stays ductile.",
+    },
+    {
+      kind: "math",
+      latex: "F_c = \\eta f_{cd}\\big[\\,b_f h_f + b_w(\\lambda x - h_f)\\,\\big] \\;\\;(\\lambda x > h_f), \\qquad M_{Rd} = F_c\\,z_c + A'_s f_{yd}\\,(d - d')",
+      caption: "Flange/web split of the compression resultant, and the doubly-reinforced moment (concrete couple plus the compression-steel couple).",
+    },
+    { kind: "heading", text: "Designing the steel (the inverse problem)" },
+    {
+      kind: "prose",
+      text: "Design reverses the question: the demand moment M_Ed is given and the steel is the unknown. The dimensionless demand ratio K is compared with the balanced limit K′ (the value at the ductility limit). If K ≤ K′ the section is singly-reinforced — the lever arm follows directly and A_s = M_Ed/(f_yd·z). If K > K′ the concrete alone cannot carry the compression ductilely, so compression steel A′_s is added and the tension steel is sized for the combined couple.",
+    },
+    {
+      kind: "math",
+      latex: "K = \\dfrac{M_{Ed}}{b\\,d^{2}\\,f_{ck}}, \\qquad A_s = \\dfrac{M_{Ed}}{f_{yd}\\,z} \\;\\; (K \\le K')",
+      caption: "The K-method: demand ratio and the required tension steel for a singly-reinforced section.",
+    },
+    {
+      kind: "worked",
+      example: RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
+      note: "The exact inverse of the example above, on the same section: given M_Ed = 247.56 kN·m, K = 0.1358 < K′ = 0.1673 confirms a singly-reinforced section, and A_s = M/(f_yd·z) recovers 1470 mm² — closing the loop.",
+    },
+    { kind: "heading", text: "The other code: ACI 318" },
+    {
+      kind: "prose",
+      text: "ACI 318 replaces the EC2 block with the Whitney block — a uniform 0.85 f′_c over a depth a = β₁·c — and applies material strengths at their specified (unfactored) values, reducing the nominal strength instead by a strength-reduction factor φ that depends on the net tensile strain ε_t. A tension-controlled section (ε_t ≥ 0.005) gets φ = 0.90; as the section becomes compression-controlled φ falls toward 0.65. The same section can therefore be checked to either code by flipping the code selector.",
+    },
+    {
+      kind: "math",
+      latex: "\\beta_1 = 0.85 - \\dfrac{0.05\\,(f'_c - 28)}{7}\\;(\\ge 0.65), \\qquad a = \\beta_1 c, \\qquad \\phi M_n = \\phi\\,A_s f_y\\!\\left(d - \\tfrac{a}{2}\\right)",
+      caption: "ACI 318 Whitney-block factor, block depth, and the design flexural strength.",
+    },
+    {
+      kind: "worked",
+      example: RC_BEAM_FLEXURE_ACI_EXAMPLE,
+      note: "The same 300 × 450 C30/500 section to ACI 318: β₁ = 0.836, the section is tension-controlled (ε_t = 0.0087) so φ = 0.90, giving φM_n = 265.9 kN·m — a useful side-by-side with the EC2 M_Rd = 247.56 kN·m on the identical section.",
     },
   ],
 });

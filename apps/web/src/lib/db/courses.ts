@@ -21,7 +21,11 @@ import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { MANNING_EXAMPLE, MANNING_CIRCULAR_EXAMPLE } from "@/lib/compute/manning-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
-import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_FLEXURE_EXAMPLE,
+  RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_ACI_EXAMPLE,
+} from "@/lib/compute/rc-beam-flexure-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
@@ -62,6 +66,8 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "manning-circular") return MANNING_CIRCULAR_EXAMPLE;
   if (ref === "hydraulic-jump") return HYDRAULIC_JUMP_EXAMPLE;
   if (ref === "rc-beam-flexure") return RC_BEAM_FLEXURE_EXAMPLE;
+  if (ref === "rc-beam-flexure-design") return RC_BEAM_FLEXURE_DESIGN_EXAMPLE;
+  if (ref === "rc-beam-flexure-aci") return RC_BEAM_FLEXURE_ACI_EXAMPLE;
   if (ref === "concrete-strength") return CONCRETE_STRENGTH_EXAMPLE;
   if (ref === "flexural-strength") return FLEXURAL_STRENGTH_EXAMPLE;
   if (ref === "column-buckling") return COLUMN_BUCKLING_EXAMPLE;
