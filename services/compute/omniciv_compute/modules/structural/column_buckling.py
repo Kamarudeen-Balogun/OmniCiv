@@ -345,6 +345,17 @@ def _column_curve(
     }
 
 
+def marker_chi(model: ColumnBucklingInput, chi: float | None, F_cr: float | None, f_y: float | None) -> float | None:
+    """Reduction that places the column marker on its GOVERNING curve: the EC3 χ,
+    the AISC nominal F_cr/F_y (matching the nominal AISC curve, no φ_c), or None for
+    pure Euler — where the marker rides the ideal Euler branch χ = 1/λ̄²."""
+    if model.method == "ec3":
+        return chi
+    if model.method == "aisc" and F_cr is not None and f_y:
+        return F_cr / f_y
+    return None
+
+
 def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
@@ -742,7 +753,7 @@ def run(model: ColumnBucklingInput, standard_citation: str | None = None) -> dic
             "σ_cr exceeds the yield strength — this is a short/intermediate column that yields before it buckles elastically; the Euler load is not attainable",
         )
 
-    plots = [_column_curve(model, lam, sigma_cr, E_mpa, f_y, chi)]
+    plots = [_column_curve(model, lam, sigma_cr, E_mpa, f_y, marker_chi(model, chi, F_cr, f_y))]
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
