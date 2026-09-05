@@ -101,3 +101,127 @@ def test_rejects_invalid_inputs():
     module = registry.get("struct.column_buckling")
     bad = module.run({"E": -1.0, "I": 8_333_333.333, "A": 10_000.0, "L": 3000.0})
     assert bad["status"] == "validation_error"
+
+
+# --------------------------------------------------------------------------- #
+# v0.2.0 — real sections entered by dimension (I and A are derived + shown).
+# --------------------------------------------------------------------------- #
+def test_rectangular_section_uses_weak_axis():
+    """A 100×60 rectangle buckles about its weak axis: I = min(bh³/12, hb³/12)."""
+    out = _result({"E": 200.0, "shape": "rectangular", "width_b": 100.0, "height_h": 60.0, "L": 3000.0})
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["P_cr"], 394.78, abs_tol=0.2)   # I = 1.8e6, A = 6000
+    assert math.isclose(vals["r"], 17.3205, abs_tol=0.001)   # r = h/√12
+    sec = [s for s in out["steps"] if s["formula_id"] == "section_rectangular"]
+    assert len(sec) == 1 and math.isclose(sec[0]["value"], 1_800_000.0, abs_tol=1.0)
+
+
+def test_solid_circular_section():
+    out = _result({"E": 200.0, "shape": "solid_circular", "D": 100.0, "L": 3000.0})
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["P_cr"], 1076.61, abs_tol=0.3)  # I = πD⁴/64, A = πD²/4
+    assert math.isclose(vals["r"], 25.0, abs_tol=0.01)       # r = D/4
+    assert any(s["formula_id"] == "section_circular" for s in out["steps"])
+
+
+def test_hollow_circular_section():
+    out = _result({"E": 200.0, "shape": "hollow_circular", "D": 100.0, "t": 10.0, "L": 3000.0})
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["P_cr"], 635.63, abs_tol=0.3)
+    assert math.isclose(vals["r"], 32.0156, abs_tol=0.001)
+    assert any(s["formula_id"] == "section_hollow_circular" for s in out["steps"])
+
+
+def test_hollow_wall_too_thick_is_rejected():
+    module = registry.get("struct.column_buckling")
+    bad = module.run({"E": 200.0, "shape": "hollow_circular", "D": 100.0, "t": 60.0, "L": 3000.0})
+    assert bad["status"] == "validation_error"  # t ≥ D/2 → no bore
+
+
+# --------------------------------------------------------------------------- #
+# v0.2.0 — real design resistance on top of the elastic critical load.
+# --------------------------------------------------------------------------- #
+def test_ec3_reduction_curve_gives_design_resistance():
+    """BS EN 1993-1-1 §6.3.1 curve c on the golden column: λ̄=1.227, χ=0.421,
+    N_b,Rd = χ·A·f_y/γ_M1 = 1158.46 kN — the imperfection/yield-reduced resistance,
+    always below the ideal Euler load N_cr = 1827.70 kN."""
+    out = _result({**INPUTS, "method": "ec3", "buckling_curve": "c"})
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["lambda_bar"], 1.2266, abs_tol=0.001)
+    assert math.isclose(vals["chi"], 0.4213, abs_tol=0.001)
+    assert math.isclose(vals["N_b_Rd"], 1158.46, abs_tol=0.5)
+    assert vals["N_b_Rd"] < vals["P_cr"]           # design resistance below ideal N_cr
+    assert out["status"] == "ok"
+    ids = {s["formula_id"] for s in out["steps"]}
+    assert {"ec3_lambda_bar", "ec3_phi", "ec3_chi", "ec3_nbrd"} <= ids
+
+
+def test_aisc_inelastic_column():
+    """AISC 360 §E3 on the golden column: λ = 103.9 ≤ 4.71√(E/F_y) = 127.0 → the
+    inelastic branch F_cr = 0.658^(F_y/F_e)·F_y = 146.5 MPa; φ_c P_n = 1318.5 kN."""
+    out = _result({**INPUTS, "method": "aisc"})
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["F_cr"], 146.50, abs_tol=0.5)
+    assert math.isclose(vals["P_n"], 1464.98, abs_tol=1.0)
+    assert math.isclose(vals["phi_Pn"], 1318.48, abs_tol=1.0)
+    assert out["status"] == "ok"
+    assert any(s["formula_id"] == "aisc_fcr" and "inelastic" in s["substituted"] for s in out["steps"])
+
+
+def test_utilisation_check_when_load_supplied():
+    """A supplied applied load triggers a pass/fail utilisation step + check."""
+    out = _result({**INPUTS, "method": "ec3", "axial_load": 900.0})  # 900 < 1158.46 → OK
+    util = [s for s in out["steps"] if s["formula_id"] == "utilization"]
+    assert len(util) == 1 and math.isclose(util[0]["value"], 900.0 / 1158.46, abs_tol=0.005)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["member_adequate"] is True
+    over = _result({**INPUTS, "method": "ec3", "axial_load": 1500.0})  # 1500 > 1158.46 → fails
+    checks_over = {c["name"]: c["passed"] for c in over["checks"]}
+    assert checks_over["member_adequate"] is False
+    assert over["status"] == "anomaly"
+
+
+# --------------------------------------------------------------------------- #
+# v0.2.0 — design inverse: the longest column carrying a target load.
+# --------------------------------------------------------------------------- #
+def test_max_length_euler_round_trip():
+    """Euler is closed form: the length that makes P_cr = 1827.70 kN is L = 3000 mm."""
+    out = _result({"E": 200.0, "I": 8_333_333.333, "A": 10_000.0, "solve_for": "max_length", "target_load": 1827.70})
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["L_max"], 3000.0, abs_tol=1.0)
+    assert any(s["formula_id"] == "euler_max_length" for s in out["steps"])
+
+
+def test_max_length_ec3_round_trip():
+    """The code curve is monotone in L, so the iterative solver recovers L ≈ 3000 mm
+    for the resistance the capacity mode reports there (1158.46 kN)."""
+    out = _result(
+        {**INPUTS, "method": "ec3", "buckling_curve": "c", "L": None, "solve_for": "max_length", "target_load": 1158.46}
+    )
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["L_max"], 3000.0, abs_tol=3.0)
+    assert any(s["formula_id"] == "code_max_length" for s in out["steps"])
+
+
+def test_max_length_unreachable_target_is_honest():
+    """A target above the section's short-column squash resistance has NO valid
+    length — the engine flags an anomaly and fabricates no number."""
+    out = _result(
+        {**INPUTS, "method": "ec3", "L": None, "solve_for": "max_length", "target_load": 3000.0}  # > A·f_y = 2750 kN
+    )
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert any("exceed" in lim.lower() or "larger cross-section" in lim.lower() for lim in out["limitations"])
+
+
+# --------------------------------------------------------------------------- #
+# v0.2.0 — the slenderness/strength curve (fills the self-flagged diagram gap).
+# --------------------------------------------------------------------------- #
+def test_column_curve_plot_present():
+    out = _result({**INPUTS, "method": "ec3", "buckling_curve": "c"})
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "column_curve" and plot["normalized"] is True
+    assert plot["curve"] == "ec3"
+    assert len(plot["eulerCurve"]) > 10 and plot["codeCurve"] is not None
+    assert plot["marker"]["label"] == "this column"
