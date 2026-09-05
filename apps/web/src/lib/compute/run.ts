@@ -313,15 +313,25 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
   if (p.kind === "rc_section") {
     return {
       kind: "rc_section",
+      shape: (p.shape as string) ?? "rectangular",
+      code: (p.code as string) ?? "EC2",
+      mode: (p.mode as string) ?? "moment",
       b: p.b as number,
       d: p.d as number,
+      bf: (p.bf as number | null) ?? null,
+      hf: (p.hf as number | null) ?? null,
+      bw: (p.bw as number | null) ?? null,
       x: p.x as number,
       lambdaX: p.lambda_x as number,
       z: p.z as number,
+      dPrime: (p.d_prime as number | null) ?? null,
+      AsPrime: (p.As_prime as number | null) ?? null,
       fcd: p.fcd as number,
       etaFcd: p.eta_fcd as number,
       Fc: p.Fc as number,
       Fs: p.Fs as number,
+      Fsc: (p.Fsc as number | null) ?? null,
+      phi: (p.phi as number | null) ?? null,
       epsCu: p.eps_cu as number,
       epsS: p.eps_s as number,
       epsYd: p.eps_yd as number,
@@ -610,7 +620,8 @@ export type ComputeBody = {
   boxSide?: number;
   provingRing?: number;
   shearSpecimens?: ShearSpecimen[];
-  // rc beam flexure
+  // rc beam flexure — any section (rect / T / L), either code (EC2 / ACI),
+  // solving for capacity (moment) or required steel (steel = design)
   b?: number;
   d?: number;
   As?: number;
@@ -619,6 +630,15 @@ export type ComputeBody = {
   alphaCc?: number;
   gammaC?: number;
   gammaS?: number;
+  rcCode?: string; // "EC2" | "ACI"
+  rcShape?: string; // "rectangular" | "T" | "L"
+  rcSolveFor?: string; // "moment" (analysis) | "steel" (design)
+  rcBf?: number; // effective flange width (T/L)
+  rcHf?: number; // flange thickness (T/L)
+  rcBw?: number; // web width (T/L)
+  rcAsPrime?: number; // compression steel A_s' (doubly-reinforced)
+  rcDPrime?: number; // depth to compression steel d'
+  rcMEd?: number; // design moment M_Ed (design mode)
   // manning open channel — any section, solve for any single unknown
   channelShape?: string; // "trapezoidal" | "rectangular" | "triangular" | "circular"
   channelDiameter?: number; // pipe diameter D (circular only)
@@ -1009,25 +1029,81 @@ const MODULES: Record<string, ModuleSpec> = {
     buildInputs: (b) => {
       const width = Number(b.b);
       const depth = Number(b.d);
-      const as = Number(b.As);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
-      // All five section quantities must be positive to analyse the section.
-      if (!(width > 0 && depth > 0 && as > 0 && fck > 0 && fyk > 0)) return null;
-      const inputs: Record<string, unknown> = { b: width, d: depth, As: as, fck, fyk };
+      // Geometry + materials are always required and must be positive.
+      if (!(width > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const code = b.rcCode === "ACI" ? "ACI" : "EC2";
+      const shape = b.rcShape === "T" || b.rcShape === "L" ? b.rcShape : "rectangular";
+      const solveFor = b.rcSolveFor === "steel" ? "steel" : "moment";
+      const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, b: width, d: depth, fck, fyk };
+
+      // Flanged sections need the full flange/web geometry.
+      if (shape === "T" || shape === "L") {
+        const bf = Number(b.rcBf);
+        const hf = Number(b.rcHf);
+        const bw = Number(b.rcBw);
+        if (!(bf > 0 && hf > 0 && bw > 0)) return null;
+        inputs.bf = bf;
+        inputs.hf = hf;
+        inputs.bw = bw;
+      }
+
+      // Analysis needs the tension steel; design needs the demand (and forbids A_s).
+      if (solveFor === "moment") {
+        const as = Number(b.As);
+        if (!(as > 0)) return null;
+        inputs.As = as;
+        // Optional compression steel (doubly-reinforced analysis).
+        if (b.rcAsPrime != null && Number(b.rcAsPrime) > 0) {
+          const dp = Number(b.rcDPrime);
+          if (!(dp > 0)) return null;
+          inputs.As_prime = Number(b.rcAsPrime);
+          inputs.d_prime = dp;
+        }
+      } else {
+        const med = Number(b.rcMEd);
+        if (!(med > 0)) return null;
+        inputs.M_Ed = med;
+        // Optional d' for doubly-reinforced design (engine assumes 0.1d otherwise).
+        if (b.rcDPrime != null && Number(b.rcDPrime) > 0) inputs.d_prime = Number(b.rcDPrime);
+      }
+
       // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
-      if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = Number(b.alphaCc);
-      if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
-      if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      if (code === "EC2") {
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = Number(b.alphaCc);
+        if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
+        if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      }
       return inputs;
     },
-    inputsSummary: (b) => [
-      { label: "Section width b", value: `${b.b ?? "?"} mm` },
-      { label: "Effective depth d", value: `${b.d ?? "?"} mm` },
-      { label: "Tension steel A_s", value: `${b.As ?? "?"} mm²` },
-      { label: "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` },
-      { label: "Steel strength f_yk", value: `${b.fyk ?? "?"} MPa` },
-    ],
+    inputsSummary: (b) => {
+      const code = b.rcCode === "ACI" ? "ACI 318" : "EC2";
+      const shape = b.rcShape === "T" || b.rcShape === "L" ? b.rcShape : "rectangular";
+      const solveFor = b.rcSolveFor === "steel" ? "steel" : "moment";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Section / solve for", value: `${shape} · ${solveFor === "steel" ? "required steel (design)" : "moment capacity"}` },
+      ];
+      if (shape === "T" || shape === "L") {
+        rows.push({ label: "Flange b_f × h_f", value: `${b.rcBf ?? "?"} × ${b.rcHf ?? "?"} mm` });
+        rows.push({ label: "Web width b_w", value: `${b.rcBw ?? "?"} mm` });
+      } else {
+        rows.push({ label: "Section width b", value: `${b.b ?? "?"} mm` });
+      }
+      rows.push({ label: "Effective depth d", value: `${b.d ?? "?"} mm` });
+      if (solveFor === "steel") {
+        rows.push({ label: "Design moment M_Ed", value: `${b.rcMEd ?? "?"} kN·m` });
+      } else {
+        rows.push({ label: "Tension steel A_s", value: `${b.As ?? "?"} mm²` });
+        if (b.rcAsPrime != null && Number(b.rcAsPrime) > 0) {
+          rows.push({ label: "Compression steel A_s'", value: `${b.rcAsPrime} mm² @ d' = ${b.rcDPrime ?? "?"} mm` });
+        }
+      }
+      rows.push({ label: b.rcCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.rcCode === "ACI" ? "Steel strength f_y" : "Steel strength f_yk", value: `${b.fyk ?? "?"} MPa` });
+      return rows;
+    },
   },
   "struct.column_buckling": {
     engineKey: "struct.column_buckling",

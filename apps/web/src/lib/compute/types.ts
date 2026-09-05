@@ -168,26 +168,39 @@ export type ShearEnvelopePlot = {
 
 /**
  * Reinforced-concrete flexural section for struct.rc_beam_flexure. Carries the
- * section geometry (b, d), the solved neutral-axis depth x and stress-block
- * depth λx, the lever arm z, the concrete stress-block intensity η·f_cd, the
- * internal force couple (F_c, F_s) and the ultimate/steel strains — enough for
- * the renderer to draw the section, the rectangular stress block and the couple
- * without deriving anything itself.
+ * section shape (rectangular or T/L flanged) and design code (EC2 or ACI), the
+ * geometry (b, d — plus b_f/h_f/b_w for flanged sections), the solved
+ * neutral-axis depth x and stress-block depth λx (a = β₁x for ACI), the lever
+ * arm z, the concrete stress-block intensity (η·f_cd, or 0.85f′_c), the internal
+ * force couple (F_c, F_s — plus F_sc for a doubly-reinforced section) and the
+ * ultimate/steel strains — enough for the renderer to draw the section, the
+ * rectangular stress block, the compression steel and the couple without
+ * deriving anything itself.
  */
 export type RcSectionPlot = {
   kind: "rc_section";
+  shape?: string; // "rectangular" | "T" | "L"
+  code?: string; // "EC2" | "ACI"
+  mode?: string; // solve_for: "moment" (analysis) | "steel" (design)
   b: number;
   d: number;
+  bf?: number | null; // effective flange width (T/L)
+  hf?: number | null; // flange thickness (T/L)
+  bw?: number | null; // web width (T/L)
   x: number; // neutral-axis depth
-  lambdaX: number; // rectangular stress-block depth λ·x
+  lambdaX: number; // stress-block depth (λ·x for EC2, β₁·c for ACI)
   z: number; // lever arm
+  dPrime?: number | null; // depth to compression steel d' (doubly-reinforced)
+  AsPrime?: number | null; // compression steel area A_s' (doubly-reinforced)
   fcd: number; // design concrete strength
-  etaFcd: number; // stress-block intensity η·f_cd
+  etaFcd: number; // stress-block intensity η·f_cd (or 0.85 f′_c)
   Fc: number; // concrete compression resultant
   Fs: number; // steel tension resultant
+  Fsc?: number | null; // compression-steel resultant (doubly-reinforced)
+  phi?: number | null; // ACI strength-reduction factor φ
   epsCu: number; // ultimate concrete strain ε_cu
-  epsS: number; // tension-steel strain ε_s
-  epsYd: number; // steel design yield strain ε_yd
+  epsS: number; // tension-steel strain ε_s (ε_t for ACI)
+  epsYd: number; // steel design yield strain ε_yd (ε_ty for ACI)
   lengthUnit: string; // "mm"
   stressUnit: string; // "MPa"
   forceUnit: string; // "kN"

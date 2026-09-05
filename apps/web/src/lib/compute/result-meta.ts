@@ -52,6 +52,9 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   z: { symbol: "z", label: "Lever arm" },
   x_over_d: { symbol: "x/d", label: "Neutral-axis depth ratio" },
   rho: { symbol: "ρ", label: "Tension reinforcement ratio" },
+  // struct.rc_beam_flexure — solved unknown (design mode)
+  A_s_req: { symbol: "A_s", label: "Required tension steel" },
+  A_s_prime: { symbol: "A'_s", label: "Required compression steel" },
   // hyd.manning
   Q: { symbol: "Q", label: "Discharge" },
   V: { symbol: "V", label: "Mean velocity" },
@@ -127,7 +130,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "geotech.compaction": "Proctor compaction (OMC, MDD)",
   "geotech.particle_size": "Particle-size distribution (sieve analysis)",
   "geotech.direct_shear": "Direct shear box (φ, c envelope)",
-  "struct.rc_beam_flexure": "RC beam flexure (M_Rd, EC2)",
+  "struct.rc_beam_flexure": "RC beam flexure (any section, EC2 / ACI, analysis or design)",
   "hyd.manning": "Manning open-channel flow (any section, any unknown)",
   "mat.concrete_strength": "Concrete compressive strength",
   "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",

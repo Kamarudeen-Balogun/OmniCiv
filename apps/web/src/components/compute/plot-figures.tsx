@@ -239,21 +239,32 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           caption: (
             <>
               The neutral axis sits at depth x; concrete above it carries a rectangular stress block
-              η·<Sci>f_cd</Sci> over depth λx. Its resultant <Sci>F_c</Sci> balances the steel tension{" "}
-              <Sci>F_s</Sci> (equilibrium the engine solved), and <Sci>M_Rd</Sci> is that force acting
-              over the lever arm z.
+              {plot.code === "ACI" ? " 0.85·" : " η·"}<Sci>f_cd</Sci> over depth {plot.code === "ACI" ? "β₁c" : "λx"}. Its resultant <Sci>F_c</Sci>{" "}
+              balances the steel tension <Sci>F_s</Sci>
+              {plot.AsPrime ? <> (with compression steel <Sci>F_sc</Sci> at d′)</> : null} — equilibrium the engine
+              solved — and <Sci>M_Rd</Sci> is that couple over the lever arm z
+              {plot.code === "ACI" && plot.phi != null ? <>, reduced by φ = {plot.phi.toFixed(2)}</> : null}.
             </>
           ),
           node: (
             <RcSection
+              shape={plot.shape}
+              code={plot.code}
               b={plot.b}
               d={plot.d}
+              bf={plot.bf}
+              hf={plot.hf}
+              bw={plot.bw}
               x={plot.x}
               lambdaX={plot.lambdaX}
               z={plot.z}
+              dPrime={plot.dPrime}
+              AsPrime={plot.AsPrime}
               etaFcd={plot.etaFcd}
               Fc={plot.Fc}
               Fs={plot.Fs}
+              Fsc={plot.Fsc}
+              phi={plot.phi}
               lengthUnit={plot.lengthUnit}
               stressUnit={plot.stressUnit}
               forceUnit={plot.forceUnit}

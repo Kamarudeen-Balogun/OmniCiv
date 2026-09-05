@@ -6,6 +6,7 @@ import { ParametersTable } from "@/components/compute/ParametersTable";
 import { MohrCircle } from "@/components/compute/MohrCircle";
 import { BeamDiagram } from "@/components/compute/BeamDiagram";
 import { ChannelSection } from "@/components/compute/ChannelSection";
+import { RcSection } from "@/components/compute/RcSection";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -98,6 +99,38 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             froude={plot.froude}
             regime={plot.regime}
             lengthUnit={plot.lengthUnit}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "rc_section") {
+    return (
+      // Same responsive treatment: full column width on a phone, intrinsic
+      // width from sm up (the two-panel section + stress block is ~360px wide).
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[360px]">
+          <RcSection
+            shape={plot.shape}
+            code={plot.code}
+            b={plot.b}
+            d={plot.d}
+            bf={plot.bf}
+            hf={plot.hf}
+            bw={plot.bw}
+            x={plot.x}
+            lambdaX={plot.lambdaX}
+            z={plot.z}
+            dPrime={plot.dPrime}
+            AsPrime={plot.AsPrime}
+            etaFcd={plot.etaFcd}
+            Fc={plot.Fc}
+            Fs={plot.Fs}
+            Fsc={plot.Fsc}
+            phi={plot.phi}
+            lengthUnit={plot.lengthUnit}
+            stressUnit={plot.stressUnit}
+            forceUnit={plot.forceUnit}
           />
         </div>
       </div>

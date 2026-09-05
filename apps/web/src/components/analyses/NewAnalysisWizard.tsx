@@ -562,11 +562,20 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
 
   // RC beam flexure inputs — a single section (scalar properties), not a table.
   // Defaults reproduce the golden example (M_Rd = 247.56 kN·m).
+  const [rcCode, setRcCode] = useState<"EC2" | "ACI">("EC2");
+  const [rcShape, setRcShape] = useState<"rectangular" | "T" | "L">("rectangular");
+  const [rcSolveFor, setRcSolveFor] = useState<"moment" | "steel">("moment");
   const [rcB, setRcB] = useState<number>(300);
   const [rcD, setRcD] = useState<number>(450);
   const [rcAs, setRcAs] = useState<number>(1470);
   const [rcFck, setRcFck] = useState<number>(30);
   const [rcFyk, setRcFyk] = useState<number>(500);
+  const [rcBf, setRcBf] = useState<number>(1000);
+  const [rcHf, setRcHf] = useState<number>(150);
+  const [rcBw, setRcBw] = useState<number>(300);
+  const [rcAsPrime, setRcAsPrime] = useState<number>(0);
+  const [rcDPrime, setRcDPrime] = useState<number>(50);
+  const [rcMEd, setRcMEd] = useState<number>(247.56);
 
   // Column-buckling (struct.column_buckling) inputs — scalar section properties.
   // Defaults reproduce the golden example: 100×100 solid steel, pinned–pinned,
@@ -923,8 +932,16 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         provingRing > 0 &&
         shearSpecimens.filter((s) => s.normalLoad > 0 && s.shearRingReading > 0).length >= 2
       );
-    if (method === "rc-beam-flexure")
-      return rcB > 0 && rcD > 0 && rcAs > 0 && rcFck > 0 && rcFyk > 0;
+    if (method === "rc-beam-flexure") {
+      const matOk = rcD > 0 && rcFck > 0 && rcFyk > 0;
+      const geomOk =
+        rcShape === "rectangular" ? rcB > 0 : rcBf > 0 && rcHf > 0 && rcBw > 0 && rcHf < rcD && rcBf >= rcBw;
+      // Analysis needs the tension steel; design needs the demand moment instead.
+      const demandOk = rcSolveFor === "steel" ? rcMEd > 0 : rcAs > 0;
+      // Doubly-reinforced analysis needs d' when A_s' is given.
+      const compOk = rcSolveFor === "steel" || !(rcAsPrime > 0) || rcDPrime > 0;
+      return matOk && geomOk && demandOk && compOk;
+    }
     if (method === "manning") {
       const sectionOk =
         mnShape === "circular"
@@ -1020,8 +1037,35 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     if (method === "particle-size")
       return { module: "particle-size", sieves, panMass: panMass > 0 ? panMass : null, standard };
     if (method === "direct-shear") return { module: "direct-shear", boxSide, provingRing, shearSpecimens, standard };
-    if (method === "rc-beam-flexure")
-      return { module: "rc-beam-flexure", b: rcB, d: rcD, As: rcAs, fck: rcFck, fyk: rcFyk, standard };
+    if (method === "rc-beam-flexure") {
+      const body: ComputeBody = {
+        module: "rc-beam-flexure",
+        rcCode,
+        rcShape,
+        rcSolveFor,
+        b: rcB,
+        d: rcD,
+        fck: rcFck,
+        fyk: rcFyk,
+        standard,
+      };
+      if (rcShape === "T" || rcShape === "L") {
+        body.rcBf = rcBf;
+        body.rcHf = rcHf;
+        body.rcBw = rcBw;
+      }
+      if (rcSolveFor === "steel") {
+        body.rcMEd = rcMEd;
+        if (rcDPrime > 0) body.rcDPrime = rcDPrime; // optional d' for doubly design
+      } else {
+        body.As = rcAs;
+        if (rcAsPrime > 0) {
+          body.rcAsPrime = rcAsPrime;
+          body.rcDPrime = rcDPrime;
+        }
+      }
+      return body;
+    }
     if (method === "column-buckling")
       return {
         module: "column-buckling",
@@ -2805,25 +2849,109 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
 
         {step === 3 && method === "rc-beam-flexure" && (
           <div className="space-y-5">
+            {/* Design code */}
             <div>
-              <p className="mb-1 text-xs font-medium text-faint">Section geometry &amp; reinforcement</p>
-              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
-                A single singly-reinforced rectangular section — scalar properties, not a table. The
-                engine applies the EC2 partial factors (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) and the
-                rectangular stress block.
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                EC2 uses the λ/η rectangular block with partial factors (f_cd = α_cc·f_ck/γ_c, f_yd = f_yk/γ_s).
+                ACI 318 uses the Whitney block (0.85 f′_c over β₁c) and a strength-reduction factor φ. Under ACI,
+                f_ck is read as f′_c and f_yk as f_y.
               </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC2", "EC2 (BS EN 1992-1-1)"],
+                    ["ACI", "ACI 318"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setRcCode(c)}
+                    className={`h-7 rounded px-2.5 ${rcCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Section shape */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Section shape</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                A rectangular section, or a T/L flanged section (an effective flange b_f × h_f on a web b_w). When
+                the compression block stays within the flange the section behaves like a rectangle of width b_f;
+                when it reaches the web the engine splits the compression into flange and web parts.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["rectangular", "Rectangular"],
+                    ["T", "T-beam"],
+                    ["L", "L-beam"],
+                  ] as const
+                ).map(([sh, label]) => (
+                  <button
+                    key={sh}
+                    type="button"
+                    onClick={() => setRcShape(sh)}
+                    className={`h-7 rounded px-2.5 ${rcShape === sh ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               <div className="grid gap-4 sm:grid-cols-3">
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Width b (mm)</span>
-                  <input
-                    type="number"
-                    step="10"
-                    value={rcB}
-                    min={0}
-                    onChange={(e) => setRcB(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
+                {rcShape === "rectangular" ? (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Width b (mm)</span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={rcB}
+                      min={0}
+                      onChange={(e) => setRcB(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Flange width b_f (mm)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        value={rcBf}
+                        min={0}
+                        onChange={(e) => setRcBf(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Flange thickness h_f (mm)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        value={rcHf}
+                        min={0}
+                        onChange={(e) => setRcHf(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Web width b_w (mm)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        value={rcBw}
+                        min={0}
+                        onChange={(e) => setRcBw(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </>
+                )}
                 <label className="block">
                   <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
                   <input
@@ -2835,25 +2963,108 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                <label className="block">
-                  <span className="text-xs font-medium text-faint">Tension steel A_s (mm²)</span>
-                  <input
-                    type="number"
-                    step="10"
-                    value={rcAs}
-                    min={0}
-                    onChange={(e) => setRcAs(Number(e.target.value))}
-                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
-                  />
-                </label>
               </div>
             </div>
 
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Moment capacity</strong> (analysis): give the steel,
+                read back M_Rd. <strong className="font-semibold text-text">Required steel</strong> (design): give
+                the design moment M_Ed, read back the tension steel A_s — and compression steel A_s′ when a
+                singly-reinforced section would be over-reinforced.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["moment", "Moment capacity"],
+                    ["steel", "Required steel (design)"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setRcSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${rcSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {rcSolveFor === "steel" ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Design moment M_Ed (kN·m)</span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={rcMEd}
+                      min={0}
+                      onChange={(e) => setRcMEd(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">d′ to compression steel (mm, optional)</span>
+                    <input
+                      type="number"
+                      step="5"
+                      value={rcDPrime}
+                      min={0}
+                      onChange={(e) => setRcDPrime(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Used only if the section must be doubly-reinforced; 0.1 d assumed if left blank.</span>
+                  </label>
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Tension steel A_s (mm²)</span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={rcAs}
+                      min={0}
+                      onChange={(e) => setRcAs(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Compression steel A_s′ (mm², optional)</span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={rcAsPrime}
+                      min={0}
+                      onChange={(e) => setRcAsPrime(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  {rcAsPrime > 0 && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">d′ to compression steel (mm)</span>
+                      <input
+                        type="number"
+                        step="5"
+                        value={rcDPrime}
+                        min={0}
+                        onChange={(e) => setRcDPrime(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Material strengths */}
             <div>
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Concrete f_ck (MPa)</span>
+                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" ? "Concrete f′_c (MPa)" : "Concrete f_ck (MPa)"}</span>
                   <input
                     type="number"
                     step="1"
@@ -2864,7 +3075,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">Steel f_yk (MPa)</span>
+                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
                   <input
                     type="number"
                     step="10"
@@ -2880,14 +3091,18 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
             {!inputsValid ? (
               <p className="flex items-start gap-2 text-xs text-danger">
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
-                Give a positive width, depth, steel area and both material strengths.
+                {rcShape === "rectangular"
+                  ? "Give a positive width and depth, both material strengths, and "
+                  : "Give the flange (b_f × h_f, with h_f < d) and web (b_w ≤ b_f) geometry, the depth, both strengths, and "}
+                {rcSolveFor === "steel" ? "a positive design moment M_Ed." : "a positive tension-steel area (and d′ if you give A_s′)."}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
-                The neutral-axis depth x (force equilibrium), the ductility check x/d, the lever arm z and
-                the design moment of resistance M_Rd = A_s·f_yd·z are computed inside the sandboxed engine
-                — not here in the browser.
+                {rcSolveFor === "steel"
+                  ? "The demand ratio, the lever arm, the required tension steel A_s (and compression steel A_s′ when the section must be doubly-reinforced), and a check that the section resists M_Ed"
+                  : "The neutral-axis depth x (force equilibrium), the ductility check, the lever arm z and the design moment of resistance M_Rd"}{" "}
+                are computed inside the sandboxed engine — not here in the browser.
               </p>
             )}
           </div>
@@ -4055,10 +4270,29 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                             ? [
                                 ["Domain", cfg.domainName],
                                 ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
-                                ["Standard", standard],
-                                ["Section", `b = ${rcB} mm · d = ${rcD} mm`],
-                                ["Reinforcement", `A_s = ${rcAs} mm²`],
-                                ["Materials", `f_ck = ${rcFck} MPa · f_yk = ${rcFyk} MPa`],
+                                ["Standard", rcCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
+                                [
+                                  "Code · solve for",
+                                  `${rcCode === "ACI" ? "ACI 318" : "EC2"} · ${rcSolveFor === "steel" ? "required steel (design)" : "moment capacity (analysis)"}`,
+                                ],
+                                [
+                                  "Section",
+                                  rcShape === "rectangular"
+                                    ? `rectangular · b = ${rcB} mm · d = ${rcD} mm`
+                                    : `${rcShape}-beam · b_f = ${rcBf} · h_f = ${rcHf} · b_w = ${rcBw} · d = ${rcD} mm`,
+                                ],
+                                [
+                                  rcSolveFor === "steel" ? "Demand" : "Reinforcement",
+                                  rcSolveFor === "steel"
+                                    ? `M_Ed = ${rcMEd} kN·m${rcDPrime > 0 ? ` · d′ = ${rcDPrime} mm` : ""}`
+                                    : `A_s = ${rcAs} mm²${rcAsPrime > 0 ? ` · A_s′ = ${rcAsPrime} mm² @ d′ = ${rcDPrime} mm` : ""}`,
+                                ],
+                                [
+                                  "Materials",
+                                  rcCode === "ACI"
+                                    ? `f′_c = ${rcFck} MPa · f_y = ${rcFyk} MPa`
+                                    : `f_ck = ${rcFck} MPa · f_yk = ${rcFyk} MPa`,
+                                ],
                               ]
                             : method === "concrete-strength"
                               ? [
