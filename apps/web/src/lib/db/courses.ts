@@ -38,6 +38,7 @@ import {
   COLUMN_BUCKLING_EC3_EXAMPLE,
   COLUMN_BUCKLING_AISC_EXAMPLE,
 } from "@/lib/compute/column-buckling-example";
+import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
@@ -85,6 +86,7 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "column-buckling") return COLUMN_BUCKLING_EXAMPLE;
   if (ref === "column-buckling-ec3") return COLUMN_BUCKLING_EC3_EXAMPLE;
   if (ref === "column-buckling-aisc") return COLUMN_BUCKLING_AISC_EXAMPLE;
+  if (ref === "rc-column") return RC_COLUMN_EXAMPLE;
   if (ref === "traverse-bowditch") return TRAVERSE_BOWDITCH_EXAMPLE;
   if (ref === "circular-curve") return CIRCULAR_CURVE_EXAMPLE;
   if (ref === "vertical-curve") return VERTICAL_CURVE_EXAMPLE;

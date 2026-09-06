@@ -16,6 +16,7 @@ import { DoSagPlot } from "./DoSagPlot";
 import { HydraulicJumpPlot } from "./HydraulicJumpPlot";
 import { CircularCurvePlot, CircularCurveSchedule } from "./CircularCurvePlot";
 import { ColumnCurve } from "./ColumnCurve";
+import { RcInteraction } from "./RcInteraction";
 import { Sci } from "./Sci";
 
 /**
@@ -571,6 +572,36 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               marker={plot.marker}
               shape={plot.shape}
               diameter={plot.diameter}
+            />
+          ),
+        },
+      ];
+
+    case "rc_interaction":
+      return [
+        {
+          id: "rc-interaction",
+          title: "Axial–moment (N–M) interaction diagram",
+          caption: (
+            <>
+              The strength envelope of this {plot.shape} section under the {plot.code === "ACI" ? "ACI 318" : "EC2"} code:
+              every point is a different neutral-axis depth, from pure tension up to the squash load <Sci>N_0</Sci>. The
+              widest point is the balanced point, where the extreme steel yields just as the concrete crushes. The marked
+              point is {plot.mode === "check" ? "the factored demand (N_Ed, M_Ed)" : "this column's capacity M_Rd at the axial demand N_Ed"} —
+              {plot.mode === "check" ? " inside the envelope means it is safe." : " the ordinate of the envelope at that axial level."} Every
+              point is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <RcInteraction
+              code={plot.code}
+              shape={plot.shape}
+              mode={plot.mode}
+              curve={plot.curve}
+              anchors={plot.anchors}
+              marker={plot.marker}
+              momentUnit={plot.momentUnit}
+              axialUnit={plot.axialUnit}
             />
           ),
         },

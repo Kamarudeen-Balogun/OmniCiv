@@ -12,6 +12,7 @@ import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
+import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
@@ -171,6 +172,18 @@ const FORMULA_LATEX: Record<string, string> = {
   ec3_nbrd: "N_{b,Rd} = \\dfrac{\\chi\\,A\\,f_y}{\\gamma_{M1}}",
   aisc_fcr: "F_{cr} = \\left[0.658^{\\,F_y/F_e}\\right]F_y",
   aisc_phi_pn: "\\phi_c P_n = 0.90\\,F_{cr}\\,A_g",
+  // rc column N–M interaction (struct.rc_column) — strain-compatibility envelope
+  rc_col_fcd: "f_{cd} = \\dfrac{\\alpha_{cc}\\,f_{ck}}{\\gamma_c},\\quad f_{yd} = \\dfrac{f_{yk}}{\\gamma_s}",
+  aci_beta1: "\\beta_1 = 0.85 - 0.05\\,\\dfrac{f'_c - 28}{7}\\;(0.65 \\le \\beta_1 \\le 0.85)",
+  rc_col_section:
+    "N = F_c + \\sum A_{si}(f_{si} - \\sigma),\\quad M = F_c\\,z_c + \\sum A_{si}(f_{si}-\\sigma)\\,z_i",
+  rc_col_squash: "N_0 = \\sigma\\,(A_g - A_{st}) + f_{yd}\\,A_{st}",
+  rc_col_balanced:
+    "c_{bal} = \\dfrac{\\varepsilon_{cu}}{\\varepsilon_{cu} + \\varepsilon_{yd}}\\,d",
+  rc_col_pure_bending: "M_0 = M\\big|_{N = 0}",
+  rc_col_capacity: "M_{Rd} = M(c)\\big|_{N(c) = N_{Ed}}",
+  rc_col_utilization: "U = \\dfrac{M_{Ed}}{M_{Rd}\\;\\text{at}\\;N_{Ed}}",
+  rc_col_interaction: "\\text{envelope } (N, M) \\text{ over neutral-axis depth } c",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -528,6 +541,29 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       diameter: (p.diameter as number | null) ?? undefined,
     };
   }
+  if (p.kind === "rc_interaction") {
+    const anc = (p.anchors as Record<string, { M: number; N: number }>) ?? {};
+    return {
+      kind: "rc_interaction",
+      code: (p.code as string) ?? "EC2",
+      shape: (p.shape as string) ?? "rectangular",
+      mode: (p.mode as string) ?? "moment",
+      b: (p.b as number | null) ?? null,
+      h: (p.h as number | null) ?? null,
+      D: (p.D as number | null) ?? null,
+      curve: (p.curve as { M: number; N: number }[]) ?? [],
+      anchors: {
+        squash: anc.squash ?? { M: 0, N: 0 },
+        squashNominal: anc.squash_nominal ?? anc.squash ?? { M: 0, N: 0 },
+        balanced: anc.balanced ?? { M: 0, N: 0 },
+        pureBending: anc.pure_bending ?? { M: 0, N: 0 },
+        pureTension: anc.pure_tension ?? { M: 0, N: 0 },
+      },
+      marker: p.marker as { M: number; N: number; label: string },
+      momentUnit: (p.moment_unit as string) ?? "kN·m",
+      axialUnit: (p.axial_unit as string) ?? "kN",
+    };
+  }
   return null;
 }
 
@@ -766,6 +802,22 @@ export type ComputeBody = {
   colT?: number; // wall thickness t (hollow circular)
   colAxialLoad?: number | null; // applied N_Ed / P_u (kN) — optional utilisation check
   colTargetLoad?: number | null; // target load (kN) — required for max_length
+  // RC column N–M interaction (struct.rc_column) — any section, EC2/ACI, solve
+  // for moment capacity at a given axial load or check a demand pair. The engine
+  // builds the interaction diagram from strain compatibility and reports anchors.
+  rcolCode?: string; // "EC2" | "ACI"
+  rcolShape?: string; // "rectangular" | "circular"
+  rcolSolveFor?: string; // "moment" | "check"
+  rcolB?: number; // rectangular width b (mm)
+  rcolH?: number; // rectangular depth h (mm)
+  rcolD?: number; // circular diameter D (mm)
+  rcolCover?: number; // cover to bar centroid (mm)
+  rcolAs1?: number; // tension-face steel A_s1 (mm²) — rectangular
+  rcolAs2?: number | null; // compression-face steel A_s2 (mm²) — rectangular, defaults to As1
+  rcolNBars?: number; // number of bars on the ring — circular
+  rcolAsTotal?: number; // total longitudinal steel A_s,tot (mm²) — circular
+  rcolNEd?: number | null; // factored axial load N_Ed / P_u (kN, + compression)
+  rcolMEd?: number | null; // factored moment M_Ed / M_u (kN·m) — required for check
   // closed-loop traverse (svy.traverse_bowditch) — legs as surveyed; the engine
   // derives latitudes/departures, misclosure, Bowditch corrections, adjusted
   // coordinates and the enclosed area.
@@ -1284,6 +1336,93 @@ const MODULES: Record<string, ModuleSpec> = {
       if (code === "EC2" && b.rsAsl != null && Number(b.rsAsl) > 0) {
         rows.push({ label: "Longitudinal steel A_sl", value: `${b.rsAsl} mm²` });
       }
+      return rows;
+    },
+  },
+  "struct.rc_column": {
+    engineKey: "struct.rc_column",
+    domain: "structural",
+    fallback: RC_COLUMN_EXAMPLE,
+    defaultStandard: RC_COLUMN_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      if (!(fck > 0 && fyk > 0)) return null;
+      const code = b.rcolCode === "ACI" ? "ACI" : "EC2";
+      const shape = b.rcolShape === "circular" ? "circular" : "rectangular";
+      const solveFor = b.rcolSolveFor === "check" ? "check" : "moment";
+      if (b.rcolNEd == null || !Number.isFinite(Number(b.rcolNEd))) return null;
+      const inputs: Record<string, unknown> = {
+        code,
+        shape,
+        solve_for: solveFor,
+        N_Ed: Number(b.rcolNEd),
+        fck,
+        fyk,
+      };
+      if (b.rcolCover != null && Number(b.rcolCover) > 0) inputs.cover = Number(b.rcolCover);
+
+      // Section geometry + reinforcement per shape.
+      if (shape === "rectangular") {
+        const width = Number(b.rcolB);
+        const depth = Number(b.rcolH);
+        const as1 = Number(b.rcolAs1);
+        if (!(width > 0 && depth > 0 && as1 > 0)) return null;
+        inputs.b = width;
+        inputs.h = depth;
+        inputs.As1 = as1;
+        // Compression-face steel — defaults to As1 (symmetric) when omitted.
+        if (b.rcolAs2 != null && Number(b.rcolAs2) >= 0) inputs.As2 = Number(b.rcolAs2);
+      } else {
+        const D = Number(b.rcolD);
+        const n = Number(b.rcolNBars);
+        const asTot = Number(b.rcolAsTotal);
+        if (!(D > 0 && n >= 4 && asTot > 0)) return null;
+        inputs.D = D;
+        inputs.n_bars = Math.round(n);
+        inputs.As_total = asTot;
+      }
+
+      // Check mode needs the moment demand.
+      if (solveFor === "check") {
+        const med = Number(b.rcolMEd);
+        if (!(med >= 0)) return null;
+        inputs.M_Ed = med;
+      }
+
+      // Only override EC2 defaults when explicitly supplied.
+      if (code === "EC2") {
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = Number(b.alphaCc);
+        if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
+        if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.rcolCode === "ACI" ? "ACI 318" : "EC2";
+      const shape = b.rcolShape === "circular" ? "circular" : "rectangular";
+      const solveFor = b.rcolSolveFor === "check" ? "check" : "moment";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        {
+          label: "Section / solve for",
+          value: `${shape} · ${solveFor === "check" ? "utilisation check" : "moment capacity at N_Ed"}`,
+        },
+      ];
+      if (shape === "rectangular") {
+        rows.push({ label: "Section b × h", value: `${b.rcolB ?? "?"} × ${b.rcolH ?? "?"} mm` });
+        rows.push({ label: "Steel per face A_s", value: `${b.rcolAs1 ?? "?"} mm²${b.rcolAs2 != null ? ` / ${b.rcolAs2} mm²` : ""}` });
+      } else {
+        rows.push({ label: "Diameter D", value: `${b.rcolD ?? "?"} mm` });
+        rows.push({ label: "Bars", value: `${b.rcolNBars ?? "?"} × total ${b.rcolAsTotal ?? "?"} mm²` });
+      }
+      rows.push({ label: "Cover to bar centre", value: `${b.rcolCover ?? 40} mm` });
+      rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} kN` });
+      if (solveFor === "check") {
+        rows.push({ label: "Moment demand M_Ed", value: `${b.rcolMEd ?? "?"} kN·m` });
+      }
+      rows.push({ label: b.rcolCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.rcolCode === "ACI" ? "Steel yield f_y" : "Steel yield f_yk", value: `${b.fyk ?? "?"} MPa` });
       return rows;
     },
   },
@@ -1807,6 +1946,11 @@ const ALIASES: Record<string, string> = {
   "euler-buckling": "struct.column_buckling",
   buckling: "struct.column_buckling",
   "column-stability": "struct.column_buckling",
+  "rc-column": "struct.rc_column",
+  "rc-column-interaction": "struct.rc_column",
+  "column-interaction": "struct.rc_column",
+  "n-m-interaction": "struct.rc_column",
+  "concrete-column": "struct.rc_column",
   "traverse-bowditch": "svy.traverse_bowditch",
   traverse: "svy.traverse_bowditch",
   bowditch: "svy.traverse_bowditch",

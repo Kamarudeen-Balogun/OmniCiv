@@ -409,6 +409,34 @@ export type ColumnCurvePlot = {
   diameter?: number | null; // outer diameter D (circular sections)
 };
 
+/**
+ * RC column axial–moment (N–M) interaction diagram — the strength envelope of a
+ * short RC column section. Each point on the curve is a different neutral-axis
+ * depth found from strain compatibility; the anchors are the squash load, the
+ * balanced point, pure bending and pure tension. The marker is either the
+ * demand/capacity point (moment mode) or the demand pair (check mode).
+ */
+export type RcInteractionPlot = {
+  kind: "rc_interaction";
+  code: string; // "EC2" | "ACI"
+  shape: string; // "rectangular" | "circular"
+  mode: string; // "moment" | "check"
+  b: number | null;
+  h: number | null;
+  D: number | null;
+  curve: { M: number; N: number }[];
+  anchors: {
+    squash: { M: number; N: number }; // design squash (ACI: after axial cap)
+    squashNominal: { M: number; N: number }; // pure axial N₀ (M = 0)
+    balanced: { M: number; N: number }; // extreme steel yields as concrete crushes
+    pureBending: { M: number; N: number }; // N = 0
+    pureTension: { M: number; N: number }; // M = 0, all steel in tension
+  };
+  marker: { M: number; N: number; label: string };
+  momentUnit: string;
+  axialUnit: string;
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -425,7 +453,8 @@ export type PlotSpec =
   | DoSagPlot
   | HydraulicJumpPlot
   | CircularCurvePlot
-  | ColumnCurvePlot;
+  | ColumnCurvePlot
+  | RcInteractionPlot;
 
 export type Provenance = {
   moduleKey: string;

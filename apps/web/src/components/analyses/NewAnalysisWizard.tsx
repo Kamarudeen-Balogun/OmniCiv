@@ -27,6 +27,7 @@ import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
+import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -60,7 +61,8 @@ type MethodKey =
   | "hydraulic-jump"
   | "flexural-strength"
   | "rc-beam-shear"
-  | "column-buckling";
+  | "column-buckling"
+  | "rc-column";
 
 type MethodConfig = {
   alias: MethodKey;
@@ -231,6 +233,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS EN 1993-1-1 (Eurocode 3) §6.3 — buckling resistance of compression members, on the Euler elastic-critical-load basis. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: COLUMN_BUCKLING_EXAMPLE,
+  },
+  "rc-column": {
+    alias: "rc-column",
+    moduleKey: "struct.rc_column",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "RC column N–M interaction (any section, EC2 / ACI)",
+    summary:
+      "Builds the axial–moment (N–M) interaction diagram of a short RC column from strain compatibility — squash load, balanced point, pure bending and pure tension anchors — for a rectangular or circular section by EC2 or ACI 318. Solve for the moment capacity M_Rd at a given axial load, or check a demand pair (N_Ed, M_Ed) against the envelope.",
+    outputs: "M_Rd, N_bal, M_bal, N_0, M_0, utilization",
+    standardHeader: "Governing standard",
+    standard: RC_COLUMN_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1992-1-1 (Eurocode 2) §6.1 — combined axial force and bending of RC sections; ACI 318 §22.4 for the US strength-reduction alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: RC_COLUMN_EXAMPLE,
   },
   manning: {
     alias: "manning",
@@ -635,6 +654,25 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [colT, setColT] = useState<number>(6.3); // wall thickness t (mm, hollow)
   const [colAxial, setColAxial] = useState<number>(0); // applied N_Ed (kN, optional check)
   const [colTarget, setColTarget] = useState<number>(1000); // target load (kN, max-length mode)
+
+  // RC column N–M interaction (struct.rc_column) inputs — a single section.
+  // Defaults reproduce the flagship EC2 golden: 300×500 rectangular, As1 = As2 =
+  // 1470, cover 50, N_Ed = 1107.57 (the balanced point) → M_Rd = 408.0 kN·m.
+  const [rcolCode, setRcolCode] = useState<"EC2" | "ACI">("EC2");
+  const [rcolShape, setRcolShape] = useState<"rectangular" | "circular">("rectangular");
+  const [rcolSolveFor, setRcolSolveFor] = useState<"moment" | "check">("moment");
+  const [rcolB, setRcolB] = useState<number>(300); // rectangular width b (mm)
+  const [rcolH, setRcolH] = useState<number>(500); // rectangular depth h (mm)
+  const [rcolD, setRcolD] = useState<number>(500); // circular diameter D (mm)
+  const [rcolCover, setRcolCover] = useState<number>(50); // cover to bar centroid (mm)
+  const [rcolAs1, setRcolAs1] = useState<number>(1470); // tension-face steel (mm²)
+  const [rcolAs2, setRcolAs2] = useState<number>(1470); // compression-face steel (mm²)
+  const [rcolNBars, setRcolNBars] = useState<number>(8); // bars on the ring (circular)
+  const [rcolAsTotal, setRcolAsTotal] = useState<number>(3216); // total steel (mm², circular)
+  const [rcolNEd, setRcolNEd] = useState<number>(1107.57); // factored axial load (kN)
+  const [rcolMEd, setRcolMEd] = useState<number>(300); // factored moment (kN·m, check mode)
+  const [rcolFck, setRcolFck] = useState<number>(30); // concrete strength f_ck / f'_c (MPa)
+  const [rcolFyk, setRcolFyk] = useState<number>(500); // steel yield f_yk / f_y (MPa)
 
   // Manning open-channel inputs — a single trapezoidal section (scalars).
   // Defaults reproduce the golden example (Q = 30.72 m³/s, Fr = 0.41).
@@ -1041,6 +1079,19 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       // The unknown: a target load when solving for the max length, else a length.
       return colSolveFor === "max_length" ? colTarget > 0 : colL > 0;
     }
+    if (method === "rc-column") {
+      const matOk = rcolFck > 0 && rcolFyk > 0 && rcolCover > 0;
+      // Section adequacy: rectangular by b×h with tension-face steel; circular by
+      // D with a bar count on the ring and a total steel area.
+      const sectionOk =
+        rcolShape === "rectangular"
+          ? rcolB > 0 && rcolH > 0 && rcolAs1 > 0 && rcolCover < rcolH / 2
+          : rcolD > 0 && rcolNBars >= 4 && rcolAsTotal > 0 && rcolCover < rcolD / 2;
+      if (!(matOk && sectionOk)) return false;
+      // Capacity mode needs the axial load; check mode also needs the demand moment.
+      const demandOk = rcolSolveFor === "check" ? rcolNEd !== 0 && rcolMEd >= 0 : Number.isFinite(rcolNEd);
+      return demandOk;
+    }
     if (method === "traverse-bowditch")
       return travLegs.filter((l) => l.length > 0).length >= 3;
     if (method === "circular-curve")
@@ -1202,6 +1253,33 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         body.colL = colL;
         if (colAxial > 0) body.colAxialLoad = colAxial;
       }
+      return body;
+    }
+    if (method === "rc-column") {
+      const body: ComputeBody = {
+        module: "rc-column",
+        rcolCode,
+        rcolShape,
+        rcolSolveFor,
+        rcolCover,
+        rcolNEd,
+        fck: rcolFck,
+        fyk: rcolFyk,
+        standard,
+      };
+      // Section geometry + reinforcement per shape.
+      if (rcolShape === "rectangular") {
+        body.rcolB = rcolB;
+        body.rcolH = rcolH;
+        body.rcolAs1 = rcolAs1;
+        body.rcolAs2 = rcolAs2; // compression-face steel (defaults symmetric if equal)
+      } else {
+        body.rcolD = rcolD;
+        body.rcolNBars = rcolNBars;
+        body.rcolAsTotal = rcolAsTotal;
+      }
+      // Check mode also carries the demand moment.
+      if (rcolSolveFor === "check") body.rcolMEd = rcolMEd;
       return body;
     }
     if (method === "manning")
@@ -3795,6 +3873,272 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "rc-column" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">EC2</strong> (BS EN 1992-1-1 §6.1) uses the rectangular
+                stress block (depth λ·x, stress η·f_cd) with f_cd = α_cc·f_ck/γ_c and f_yd = f_yk/γ_s.{" "}
+                <strong className="font-semibold text-text">ACI 318</strong> uses the Whitney block (depth a = β₁·c,
+                stress 0.85·f′_c) with the strength-reduction factor φ and the tied-column axial cap. Both build the
+                same N–M interaction envelope by strain compatibility.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC2", "EC2 (BS EN 1992-1-1)"],
+                    ["ACI", "ACI 318"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setRcolCode(c)}
+                    className={`h-7 rounded px-2.5 ${rcolCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Section shape */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Section shape</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                A <strong className="font-semibold text-text">rectangular</strong> section carries steel on the two
+                faces (tension + compression). A <strong className="font-semibold text-text">circular</strong>{" "}
+                section spreads a total steel area over n bars equally spaced on a ring — the engine integrates each
+                bar&apos;s strain around the perimeter.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["rectangular", "Rectangular"],
+                    ["circular", "Circular"],
+                  ] as const
+                ).map(([sh, label]) => (
+                  <button
+                    key={sh}
+                    type="button"
+                    onClick={() => setRcolShape(sh)}
+                    className={`h-7 rounded px-2.5 ${rcolShape === sh ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {rcolShape === "rectangular" ? (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Width b (mm)</span>
+                      <input
+                        type="number"
+                        step="5"
+                        value={rcolB}
+                        min={0}
+                        onChange={(e) => setRcolB(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Depth h (mm)</span>
+                      <input
+                        type="number"
+                        step="5"
+                        value={rcolH}
+                        min={0}
+                        onChange={(e) => setRcolH(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Tension-face steel A_s1 (mm²)</span>
+                      <input
+                        type="number"
+                        step="50"
+                        value={rcolAs1}
+                        min={0}
+                        onChange={(e) => setRcolAs1(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Compression-face steel A_s2 (mm²)</span>
+                      <input
+                        type="number"
+                        step="50"
+                        value={rcolAs2}
+                        min={0}
+                        onChange={(e) => setRcolAs2(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                        Set equal to A_s1 for a symmetric column (the usual case).
+                      </span>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Diameter D (mm)</span>
+                      <input
+                        type="number"
+                        step="5"
+                        value={rcolD}
+                        min={0}
+                        onChange={(e) => setRcolD(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Number of bars on the ring</span>
+                      <input
+                        type="number"
+                        step="1"
+                        value={rcolNBars}
+                        min={4}
+                        onChange={(e) => setRcolNBars(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                        At least 4, spaced equally around the perimeter.
+                      </span>
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Total steel area A_s,tot (mm²)</span>
+                      <input
+                        type="number"
+                        step="50"
+                        value={rcolAsTotal}
+                        min={0}
+                        onChange={(e) => setRcolAsTotal(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </>
+                )}
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Cover to bar centre (mm)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={rcolCover}
+                    min={0}
+                    onChange={(e) => setRcolCover(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Materials */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Materials</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    {rcolCode === "ACI" ? "Concrete strength f′_c (MPa)" : "Concrete strength f_ck (MPa)"}
+                  </span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={rcolFck}
+                    min={0}
+                    onChange={(e) => setRcolFck(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    {rcolCode === "ACI" ? "Steel yield f_y (MPa)" : "Steel yield f_yk (MPa)"}
+                  </span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcolFyk}
+                    min={0}
+                    onChange={(e) => setRcolFyk(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Moment capacity</strong>: give the factored axial load
+                N_Ed, read back the moment of resistance M_Rd at that load (where it sits on the interaction
+                envelope). <strong className="font-semibold text-text">Check a demand</strong>: give a pair (N_Ed,
+                M_Ed) and read back the utilisation against the envelope.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["moment", "Moment capacity"],
+                    ["check", "Check a demand"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setRcolSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${rcolSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Axial load N_Ed (kN, + compression)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcolNEd}
+                    onChange={(e) => setRcolNEd(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {rcolSolveFor === "check" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Moment demand M_Ed (kN·m)</span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={rcolMEd}
+                      min={0}
+                      onChange={(e) => setRcolMEd(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a valid section (dimensions + steel), positive material strengths, an axial load
+                {rcolSolveFor === "check" ? ", and a moment demand." : "."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {rcolSolveFor === "moment"
+                  ? "The interaction anchors (squash N₀, balanced point, pure bending M₀, pure tension N_t) and the moment capacity M_Rd at N_Ed — plus the N–M interaction diagram with this column's point marked"
+                  : "The interaction envelope and the utilisation of the demand pair (N_Ed, M_Ed) against it — plus the N–M diagram with the demand point marked"}{" "}
+                are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "manning" && (
           <div className="space-y-5">
             <div>
@@ -5067,6 +5411,41 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                               : colMethod === "ec3"
                                               ? "design resistance N_b,Rd, reduction χ, slenderness λ̄"
                                               : "design strength φ_c·P_n, critical stress F_cr, slenderness λ"),
+                                        ],
+                                      ]
+                                    : method === "rc-column"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", rcolCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
+                                        [
+                                          "Code · solve for",
+                                          `${rcolCode === "ACI" ? "ACI 318" : "EC2"} · ${rcolSolveFor === "check" ? "check demand (utilisation)" : "moment capacity at N_Ed"}`,
+                                        ],
+                                        [
+                                          "Section",
+                                          rcolShape === "rectangular"
+                                            ? `rectangular · b ${rcolB} × h ${rcolH} mm · A_s1 ${rcolAs1}/A_s2 ${rcolAs2} mm²`
+                                            : `circular · ⌀${rcolD} mm · ${rcolNBars} bars · A_s,tot ${rcolAsTotal} mm²`,
+                                        ],
+                                        ["Cover", `${rcolCover} mm to bar centre`],
+                                        [
+                                          rcolSolveFor === "check" ? "Demand" : "Axial load",
+                                          rcolSolveFor === "check"
+                                            ? `N_Ed ${rcolNEd} kN · M_Ed ${rcolMEd} kN·m`
+                                            : `N_Ed ${rcolNEd} kN`,
+                                        ],
+                                        [
+                                          "Materials",
+                                          rcolCode === "ACI"
+                                            ? `f′_c ${rcolFck} MPa · f_y ${rcolFyk} MPa`
+                                            : `f_ck ${rcolFck} MPa · f_yk ${rcolFyk} MPa`,
+                                        ],
+                                        [
+                                          "Result",
+                                          rcolSolveFor === "check"
+                                            ? "utilisation of (N_Ed, M_Ed) against the N–M envelope"
+                                            : "moment capacity M_Rd at N_Ed + interaction anchors (N₀, balanced, M₀, N_t)",
                                         ],
                                       ]
                                     : method === "circular-curve"

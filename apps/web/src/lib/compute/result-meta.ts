@@ -55,6 +55,15 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   // struct.rc_beam_flexure — solved unknown (design mode)
   A_s_req: { symbol: "A_s", label: "Required tension steel" },
   A_s_prime: { symbol: "A'_s", label: "Required compression steel" },
+  // struct.rc_column (N–M interaction — any section, EC2 / ACI)
+  N_Ed: { symbol: "N_Ed", label: "Factored axial load" },
+  N_0: { symbol: "N_0", label: "Squash load (pure axial)" },
+  N_bal: { symbol: "N_bal", label: "Balanced-point axial load" },
+  M_bal: { symbol: "M_bal", label: "Balanced-point moment" },
+  M_0: { symbol: "M_0", label: "Pure-bending moment capacity" },
+  N_t: { symbol: "N_t", label: "Pure tension capacity" },
+  e: { symbol: "e", label: "Load eccentricity (M/N)" },
+  utilization: { symbol: "U", label: "Utilisation ratio (demand ÷ capacity)" },
   // struct.rc_beam_shear (EC2 variable-strut truss + ACI V_c + V_s)
   asw_s: { symbol: "A_sw/s", label: "Link intensity (area per unit length)" },
   V_Rd: { symbol: "V_Rd", label: "Shear resistance" },
@@ -147,6 +156,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "geotech.direct_shear": "Direct shear box (φ, c envelope)",
   "struct.rc_beam_flexure": "RC beam flexure (any section, EC2 / ACI, analysis or design)",
   "struct.rc_beam_shear": "RC beam shear (any section, EC2 / ACI, capacity or required links)",
+  "struct.rc_column": "RC column N–M interaction (any section, EC2 / ACI, capacity or check)",
   "hyd.manning": "Manning open-channel flow (any section, any unknown)",
   "mat.concrete_strength": "Concrete compressive strength",
   "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",

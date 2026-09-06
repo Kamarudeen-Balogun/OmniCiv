@@ -9,6 +9,7 @@ import { ChannelSection } from "@/components/compute/ChannelSection";
 import { RcSection } from "@/components/compute/RcSection";
 import { ShearTruss } from "@/components/compute/ShearTruss";
 import { ColumnCurve } from "@/components/compute/ColumnCurve";
+import { RcInteraction } from "@/components/compute/RcInteraction";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -180,6 +181,26 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             marker={plot.marker}
             shape={plot.shape}
             diameter={plot.diameter}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "rc_interaction") {
+    return (
+      // Same responsive treatment: full column width on a phone, intrinsic width
+      // from sm up (the N–M interaction diagram is ~400px wide).
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[400px]">
+          <RcInteraction
+            code={plot.code}
+            shape={plot.shape}
+            mode={plot.mode}
+            curve={plot.curve}
+            anchors={plot.anchors}
+            marker={plot.marker}
+            momentUnit={plot.momentUnit}
+            axialUnit={plot.axialUnit}
           />
         </div>
       </div>
