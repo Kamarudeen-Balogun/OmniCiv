@@ -1,0 +1,499 @@
+"""struct.rc_beam_shear — shear of a reinforced-concrete beam section, for
+**any common section**, under **either design code**, solving for **whichever
+quantity is unknown**.
+
+The direct sibling of ``struct.rc_beam_flexure``: flexure sizes the longitudinal
+steel over the depth, shear sizes the transverse links along the span. Shear is
+carried by the web, so only the web width governs.
+
+Sections
+--------
+* **rectangular** width b (= web width b_w) — the default.
+* **T / L (flanged)** — the web ``bw`` carries the shear; the flange is ignored
+  for the strut / stirrup check.
+
+Code
+----
+* **EC2** (BS EN 1992-1-1 §6.2): the *variable-strut-inclination* truss. The web
+  concrete forms inclined struts at angle θ (cot θ = 2.5 → 1.0, i.e. 21.8°→45°)
+  tied by the shear links. Two limits govern — the link tie ``V_Rd,s`` and the
+  strut-crushing limit ``V_Rd,max`` — with the concrete-alone resistance
+  ``V_Rd,c`` for members not needing designed links.
+* **ACI 318** (§22.5): ``V_n = V_c + V_s`` with concrete term
+  ``V_c = 0.17 λ √f'_c b_w d`` and stirrup term ``V_s = A_v f_yt d / s``, reduced
+  by ``φ = 0.75``. ``fck`` is read as ``f'_c`` and ``fyk`` as ``f_yt``.
+
+Solve-for
+---------
+* **capacity** (analysis): links → shear resistance V_Rd (EC2 min of tie & strut;
+  ACI φV_n).
+* **links** (design): design shear V_Ed → required link intensity A_sw/s (and the
+  governing strut angle for EC2), with minimum-link and web-crushing checks.
+
+Deterministic, self-checking and fully transparent — the returned ``steps[]`` are
+a Worked Calculation sufficient to reproduce every number by hand
+(docs/GUARDRAILS.md §4). A web too small to carry the demand without crushing is
+reported honestly rather than fabricated. The LLM must never reproduce this math.
+"""
+from __future__ import annotations
+
+import math
+
+from ...core import provenance, registry
+from ...core.validation import Checks
+from ...schemas.structural.rc_beam_shear import RcBeamShearInput
+
+VERSION = "0.1.0"
+_MM = "mm"
+_MM2 = "mm²"
+_MM2MM = "mm²/mm"
+_MPA = "MPa"
+_KN = "kN"
+_DEG = "°"
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
+
+
+def _fail(model, steps, checks, limitations, standard_citation):
+    """Honest failure: no fabricated number. The reason is shown in the steps and
+    stated as a limitation, with the checks accumulated so far preserved."""
+    return {
+        "status": "anomaly",
+        "results": [],
+        "parameters": [],
+        "assumptions": [
+            "EC2 variable-strut-inclination truss / ACI V_c + V_s shear model",
+            "vertical shear links (α = 90°); shear carried by the web",
+        ],
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="struct.rc_beam_shear",
+            module_version=VERSION,
+            formula_id="rcs_vrd_max",
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+def _shear_truss_plot(code, shape, bw, d, z, theta_deg, v_rd, v_ed, asw_s, mode):
+    """A strut-and-tie truss diagram: inclined concrete struts at θ, vertical link
+    ties, tension & compression chords over the lever arm z."""
+    return {
+        "kind": "shear_truss",
+        "format": "svg",
+        "storage_path": None,
+        "code": code,
+        "shape": shape,
+        "bw": round(bw, 3),
+        "d": round(d, 3),
+        "z": round(z, 3),
+        "theta_deg": round(theta_deg, 2) if theta_deg is not None else None,
+        "V_Rd": round(v_rd, 2) if v_rd is not None else None,
+        "V_Ed": round(v_ed, 2) if v_ed is not None else None,
+        "asw_s": round(asw_s, 4) if asw_s is not None else None,
+        "mode": mode,
+        "length_unit": _MM,
+        "force_unit": _KN,
+    }
+
+
+def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
+    checks = Checks()
+    steps: list[dict] = []
+    limitations: list[str] = []
+
+    code = model.code
+    shape = model.shape
+    solve_for = model.solve_for
+    cite = standard_citation
+
+    d = model.d
+    bw = model.bw if shape in ("T", "L") else model.b
+    fck, fyk = model.fck, model.fyk
+
+    # values the common tail reads, filled per mode/code
+    theta_deg = None
+    v_rd = None
+    v_ed_kn = model.V_Ed
+    asw_s = None
+    v_rd_max = None
+    v_rd_s = None
+    v_rd_c = None
+    v_c = None
+    v_s = None
+    asw_s_min = None
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # EC2 — BS EN 1992-1-1 §6.2 variable-strut-inclination truss
+    # ══════════════════════════════════════════════════════════════════════════
+    if code == "EC2":
+        gc, gs = model.gamma_c, model.gamma_s
+        acc, acw = model.alpha_cc, model.alpha_cw
+        fcd = acc * fck / gc
+        fywd = fyk / gs
+        z = 0.9 * d
+        nu1 = 0.6 * (1.0 - fck / 250.0)
+
+        steps.append(_step(
+            "Lever arm for shear",
+            r"z \approx 0.9\,d",
+            f"z = 0.9·{d:g} = {z:.3f} {_MM}",
+            round(z, 3), _MM, "rcs_lever_arm", cite,
+        ))
+        steps.append(_step(
+            "Design concrete strength and strength-reduction factor",
+            r"f_{cd} = \dfrac{\alpha_{cc} f_{ck}}{\gamma_c},\quad \nu_1 = 0.6\left(1-\dfrac{f_{ck}}{250}\right)",
+            f"f_cd = {acc:g}·{fck:g}/{gc:g} = {fcd:.3f} MPa;  ν₁ = 0.6(1−{fck:g}/250) = {nu1:.4f}",
+            round(fcd, 3), _MPA, "rcs_nu1", cite,
+        ))
+        steps.append(_step(
+            "Design yield strength of the links",
+            r"f_{ywd} = \dfrac{f_{ywk}}{\gamma_s}",
+            f"f_ywd = {fyk:g}/{gs:g} = {fywd:.3f} {_MPA}",
+            round(fywd, 3), _MPA, "rcs_fywd", cite,
+        ))
+
+        # Concrete-alone resistance V_Rd,c (informational; governs whether designed
+        # links are needed). Requires the longitudinal steel ratio; skipped if A_sl
+        # is not supplied.
+        if model.Asl is not None and model.Asl > 0:
+            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            rho_l = min(model.Asl / (bw * d), 0.02)
+            c_rdc = 0.18 / gc
+            sigma_cp = min(model.N_Ed * 1e3 / (bw * d), 0.2 * fcd) if model.N_Ed else 0.0
+            v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
+            v_rdc_stress = c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0) + 0.15 * sigma_cp
+            v_rdc_stress = max(v_rdc_stress, v_min + 0.15 * sigma_cp)
+            v_rd_c = v_rdc_stress * bw * d / 1e3
+            steps.append(_step(
+                "Concrete-alone shear resistance",
+                r"V_{Rd,c} = \left[C_{Rd,c}\,k\,(100\rho_l f_{ck})^{1/3} + 0.15\sigma_{cp}\right] b_w d",
+                f"k = {k:.3f}, ρ_l = {rho_l:.4f} → V_Rd,c = {v_rd_c:.2f} {_KN}",
+                round(v_rd_c, 2), _KN, "rcs_vrd_c", cite,
+            ))
+
+        # ── EC2 minimum links (ρ_w,min, §9.2.2) ────────────────────────────────
+        rho_w_min = 0.08 * math.sqrt(fck) / fyk
+        asw_s_min = rho_w_min * bw  # vertical links, sin α = 1
+
+        # ── ANALYSIS: links → V_Rd ─────────────────────────────────────────────
+        if solve_for == "capacity":
+            asw = model.Asw
+            s = model.s
+            asw_s = asw / s
+            theta_deg = model.theta_deg if model.theta_deg is not None else 21.8
+            cot = 1.0 / math.tan(math.radians(theta_deg))
+            tan = math.tan(math.radians(theta_deg))
+            v_rd_s = asw_s * z * fywd * cot / 1e3
+            v_rd_max = acw * bw * z * nu1 * fcd / (cot + tan) / 1e3
+            v_rd = min(v_rd_s, v_rd_max)
+            steps.append(_step(
+                "Strut angle and link tie resistance",
+                r"V_{Rd,s} = \dfrac{A_{sw}}{s}\,z\,f_{ywd}\,\cot\theta",
+                f"θ = {theta_deg:.1f}° (cot θ = {cot:.3f}); A_sw/s = {asw:g}/{s:g} = {asw_s:.4f} mm²/mm → "
+                f"V_Rd,s = {v_rd_s:.2f} {_KN}",
+                round(v_rd_s, 2), _KN, "rcs_vrd_s", cite,
+            ))
+            steps.append(_step(
+                "Web-crushing (strut) limit",
+                r"V_{Rd,max} = \dfrac{\alpha_{cw}\,b_w\,z\,\nu_1\,f_{cd}}{\cot\theta + \tan\theta}",
+                f"V_Rd,max = ({acw:g}·{bw:g}·{z:.1f}·{nu1:.4f}·{fcd:.2f})/({cot:.3f}+{tan:.3f}) = {v_rd_max:.2f} {_KN}",
+                round(v_rd_max, 2), _KN, "rcs_vrd_max", cite,
+            ))
+            governs = "links (V_Rd,s)" if v_rd_s <= v_rd_max else "web crushing (V_Rd,max)"
+            steps.append(_step(
+                "Shear resistance",
+                r"V_{Rd} = \min(V_{Rd,s},\ V_{Rd,max})",
+                f"V_Rd = min({v_rd_s:.2f}, {v_rd_max:.2f}) = {v_rd:.2f} kN  ({governs} governs)",
+                round(v_rd, 2), _KN, "rcs_vrd_s", cite,
+            ))
+            checks.assert_true("web_not_crushed", v_rd_s <= v_rd_max + 1e-6 or v_rd_max >= v_rd_s,
+                               "the provided links must not exceed the web-crushing limit V_Rd,max")
+            checks.assert_true("links_above_minimum", asw_s >= asw_s_min - 1e-9,
+                               f"A_sw/s = {asw_s:.4f} must meet the minimum {asw_s_min:.4f} mm²/mm")
+            checks.non_negative("resistance_positive", v_rd, "V_Rd")
+
+        # ── DESIGN: V_Ed → required links ──────────────────────────────────────
+        else:
+            v_ed = v_ed_kn * 1e3  # kN → N
+            v_rd_max_25 = acw * bw * z * nu1 * fcd / (2.5 + 0.4) / 1e3   # cot θ = 2.5
+            v_rd_max_45 = acw * bw * z * nu1 * fcd / (1.0 + 1.0) / 1e3   # cot θ = 1.0 (max)
+            steps.append(_step(
+                "Web-crushing limits at the strut-angle bounds",
+                r"V_{Rd,max}(\cot\theta{=}2.5)\ \text{and}\ V_{Rd,max}(\cot\theta{=}1.0)",
+                f"V_Rd,max = {v_rd_max_25:.2f} kN (θ=21.8°) … {v_rd_max_45:.2f} kN (θ=45°)",
+                round(v_rd_max_25, 2), _KN, "rcs_vrd_max", cite,
+            ))
+            if v_ed_kn > v_rd_max_45:
+                limitations.append(
+                    f"the web crushes: V_Ed = {v_ed_kn:g} kN exceeds V_Rd,max = {v_rd_max_45:.1f} kN even at θ = 45° — "
+                    "enlarge the web b_w, increase d, or raise the concrete grade"
+                )
+                checks.assert_true("web_not_crushed", False, "V_Ed must not exceed the maximum strut resistance")
+                return _fail(model, steps, checks, limitations, cite)
+
+            if v_ed_kn <= v_rd_max_25:
+                theta_deg = 21.8
+                cot = 2.5
+                v_rd_max = v_rd_max_25
+                steps.append(_step(
+                    "Strut angle",
+                    r"V_{Ed} \le V_{Rd,max}(\cot\theta{=}2.5) \Rightarrow \cot\theta = 2.5",
+                    f"V_Ed = {v_ed_kn:g} ≤ {v_rd_max_25:.1f} kN → use the flattest strut θ = 21.8° (cot θ = 2.5)",
+                    21.8, _DEG, "rcs_strut_angle", cite,
+                ))
+            else:
+                # Solve θ so that V_Rd,max = V_Ed:  cotθ + tanθ = α_cw b_w z ν₁ f_cd / V_Ed
+                m = acw * bw * z * nu1 * fcd / v_ed
+                theta = 0.5 * math.asin(min(2.0 / m, 1.0))
+                theta_deg = math.degrees(theta)
+                cot = 1.0 / math.tan(theta)
+                v_rd_max = v_ed_kn
+                steps.append(_step(
+                    "Strut angle (steepened so the strut just resists V_Ed)",
+                    r"\cot\theta + \tan\theta = \dfrac{\alpha_{cw} b_w z \nu_1 f_{cd}}{V_{Ed}}",
+                    f"cot θ + tan θ = {m:.3f} → θ = {theta_deg:.2f}° (cot θ = {cot:.3f})",
+                    round(theta_deg, 2), _DEG, "rcs_strut_angle", cite,
+                ))
+
+            asw_s_req = v_ed / (z * fywd * cot)
+            asw_s = max(asw_s_req, asw_s_min)
+            governed_by_min = asw_s_min > asw_s_req
+            steps.append(_step(
+                "Required link intensity",
+                r"\dfrac{A_{sw}}{s} = \dfrac{V_{Ed}}{z\,f_{ywd}\,\cot\theta}",
+                f"A_sw/s = {v_ed_kn:g}·10³/({z:.1f}·{fywd:.2f}·{cot:.3f}) = {asw_s_req:.4f} mm²/mm"
+                + (f" → {asw_s:.4f} (minimum ρ_w,min governs)" if governed_by_min else ""),
+                round(asw_s, 4), _MM2MM, "rcs_asw_req", cite,
+            ))
+            steps.append(_step(
+                "Minimum shear reinforcement",
+                r"\left(\dfrac{A_{sw}}{s}\right)_{min} = \dfrac{0.08\sqrt{f_{ck}}}{f_{ywk}}\,b_w",
+                f"ρ_w,min = 0.08√{fck:g}/{fyk:g} → (A_sw/s)_min = {asw_s_min:.4f} {_MM2MM}",
+                round(asw_s_min, 4), _MM2MM, "rcs_min_links", cite,
+            ))
+            v_rd = v_ed_kn  # links are designed to resist V_Ed
+            # verify the designed links carry the demand
+            v_rd_s = asw_s * z * fywd * cot / 1e3
+            checks.assert_true("resists_design_shear", v_rd_s >= v_ed_kn - max(1e-3 * v_ed_kn, 1e-3),
+                               f"designed links resist {v_rd_s:.2f} kN ≥ demand {v_ed_kn:g} kN")
+            checks.assert_true("links_above_minimum", asw_s >= asw_s_min - 1e-9, "links must meet the code minimum")
+            checks.assert_true("web_not_crushed", v_ed_kn <= v_rd_max_45 + 1e-6, "web must not crush")
+
+        # results assembly (EC2)
+        fcd_out, fywd_out = fcd, fywd
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # ACI 318 §22.5 — V_n = V_c + V_s, reduced by φ = 0.75
+    # ══════════════════════════════════════════════════════════════════════════
+    else:
+        phi = 0.75
+        lam = 1.0  # normalweight concrete
+        z = d      # ACI stirrup term uses d directly
+        sqfc = math.sqrt(fck)
+        v_c = 0.17 * lam * sqfc * bw * d / 1e3  # kN
+        v_s_max = 0.66 * sqfc * bw * d / 1e3    # ACI 22.5.1.2 upper limit on V_s
+        steps.append(_step(
+            "Concrete shear contribution",
+            r"V_c = 0.17\,\lambda\sqrt{f'_c}\,b_w\,d",
+            f"V_c = 0.17·1.0·√{fck:g}·{bw:g}·{d:g} = {v_c:.2f} {_KN}",
+            round(v_c, 2), _KN, "aci_vc", cite,
+        ))
+        # ACI minimum stirrups (§9.6.3)
+        asw_s_min = max(0.062 * sqfc * bw / fyk, 0.35 * bw / fyk)
+
+        if solve_for == "capacity":
+            asw = model.Asw
+            s = model.s
+            asw_s = asw / s
+            v_s = asw_s * fyk * d / 1e3
+            v_s_capped = min(v_s, v_s_max)
+            v_n = v_c + v_s_capped
+            v_rd = phi * v_n
+            steps.append(_step(
+                "Stirrup shear contribution",
+                r"V_s = \dfrac{A_v\,f_{yt}\,d}{s}",
+                f"V_s = ({asw:g}·{fyk:g}·{d:g})/{s:g} = {v_s:.2f} kN"
+                + (f" → capped at {v_s_max:.2f} kN" if v_s > v_s_max else ""),
+                round(v_s_capped, 2), _KN, "aci_vs", cite,
+            ))
+            steps.append(_step(
+                "Design shear strength",
+                r"\phi V_n = \phi\,(V_c + V_s)",
+                f"φV_n = 0.75·({v_c:.2f} + {v_s_capped:.2f}) = {v_rd:.2f} {_KN}",
+                round(v_rd, 2), _KN, "aci_vn", cite,
+            ))
+            checks.assert_true("stirrups_within_limit", v_s <= v_s_max + 1e-6,
+                               f"V_s = {v_s:.2f} kN must not exceed 0.66√f'_c·b_w·d = {v_s_max:.2f} kN")
+            checks.assert_true("stirrups_above_minimum", asw_s >= asw_s_min - 1e-9,
+                               f"A_v/s = {asw_s:.4f} must meet the minimum {asw_s_min:.4f} mm²/mm")
+            checks.non_negative("resistance_positive", v_rd, "φV_n")
+        else:
+            v_u = v_ed_kn
+            v_n_req = v_u / phi
+            v_s_req = v_n_req - v_c
+            steps.append(_step(
+                "Required nominal and stirrup shear",
+                r"V_n = \dfrac{V_u}{\phi},\quad V_s = V_n - V_c",
+                f"V_n = {v_u:g}/0.75 = {v_n_req:.2f} kN;  V_s = {v_n_req:.2f} − {v_c:.2f} = {v_s_req:.2f} {_KN}",
+                round(v_s_req, 2), _KN, "aci_vs_required", cite,
+            ))
+            if v_s_req > v_s_max:
+                limitations.append(
+                    f"the section is too small: required V_s = {v_s_req:.1f} kN exceeds 0.66√f'_c·b_w·d = {v_s_max:.1f} kN — "
+                    "enlarge the web b_w, increase d, or raise the concrete grade (ACI 318 §22.5.1.2)"
+                )
+                checks.assert_true("stirrups_within_limit", False, "required V_s must not exceed the ACI upper limit")
+                return _fail(model, steps, checks, limitations, cite)
+            if v_s_req <= 0:
+                asw_s_req = 0.0
+                note = "V_u is within φV_c — provide minimum stirrups only"
+            else:
+                asw_s_req = v_s_req * 1e3 / (fyk * d)
+                note = None
+            asw_s = max(asw_s_req, asw_s_min)
+            governed_by_min = asw_s_min > asw_s_req
+            steps.append(_step(
+                "Required stirrup intensity",
+                r"\dfrac{A_v}{s} = \dfrac{V_s}{f_{yt}\,d}",
+                f"A_v/s = {v_s_req:.1f}·10³/({fyk:g}·{d:g}) = {asw_s_req:.4f} mm²/mm"
+                + (f" → {asw_s:.4f} (minimum governs)" if governed_by_min else ""),
+                round(asw_s, 4), _MM2MM, "aci_av_required", cite, note=note,
+            ))
+            steps.append(_step(
+                "Minimum stirrups",
+                r"\left(\dfrac{A_v}{s}\right)_{min} = \max\!\left(\dfrac{0.062\sqrt{f'_c}}{f_{yt}},\dfrac{0.35}{f_{yt}}\right) b_w",
+                f"(A_v/s)_min = {asw_s_min:.4f} {_MM2MM}",
+                round(asw_s_min, 4), _MM2MM, "aci_min_stirrups", cite,
+            ))
+            v_s = asw_s * fyk * d / 1e3
+            v_rd = phi * (v_c + min(v_s, v_s_max))
+            checks.assert_true("resists_design_shear", v_rd >= v_u - max(1e-3 * v_u, 1e-3),
+                               f"designed φV_n = {v_rd:.2f} kN ≥ demand V_u = {v_u:g} kN")
+            checks.assert_true("stirrups_above_minimum", asw_s >= asw_s_min - 1e-9, "stirrups must meet the code minimum")
+            checks.assert_true("stirrups_within_limit", v_s_req <= v_s_max + 1e-6, "V_s must be within the ACI upper limit")
+        fcd_out, fywd_out = None, None
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # Common tail — results, parameters, plot
+    # ══════════════════════════════════════════════════════════════════════════
+    vrd_symbol = "V_{Rd}" if code == "EC2" else r"\phi V_n"
+    headline = [
+        {"key": "V_Rd", "symbol": vrd_symbol, "value": round(v_rd, 2), "unit": _KN, "classification": "result"},
+    ]
+    if code == "EC2":
+        if v_rd_max is not None:
+            headline.append({"key": "V_Rd_max", "symbol": "V_{Rd,max}", "value": round(v_rd_max, 2), "unit": _KN, "classification": "intermediate"})
+        if theta_deg is not None:
+            headline.append({"key": "theta", "symbol": r"\theta", "value": round(theta_deg, 2), "unit": _DEG, "classification": "intermediate"})
+        if v_rd_c is not None:
+            headline.append({"key": "V_Rd_c", "symbol": "V_{Rd,c}", "value": round(v_rd_c, 2), "unit": _KN, "classification": "intermediate"})
+    else:
+        if v_c is not None:
+            headline.append({"key": "V_c", "symbol": "V_c", "value": round(v_c, 2), "unit": _KN, "classification": "intermediate"})
+        if v_s is not None:
+            headline.append({"key": "V_s", "symbol": "V_s", "value": round(v_s, 2), "unit": _KN, "classification": "intermediate"})
+
+    solved: list[dict] = []
+    if solve_for == "links":
+        solved.append({"key": "asw_s", "symbol": r"A_{sw}/s", "value": round(asw_s, 4), "unit": _MM2MM, "classification": "result"})
+    else:
+        solved.append({"key": "asw_s", "symbol": r"A_{sw}/s", "value": round(asw_s, 4), "unit": _MM2MM, "classification": "intermediate"})
+    results = solved + headline
+
+    # ── Parameters (nomenclature) ─────────────────────────────────────────────
+    parameters: list[dict] = []
+    parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "ACI 318"), "unit": "", "role": "given"})
+    parameters.append({"symbol": "b_w", "name": "Web width", "value": f"{bw:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "d", "name": "Effective depth", "value": f"{d:g}", "unit": _MM, "role": "given"})
+    asw_role = "derived" if solve_for == "links" else "given"
+    if solve_for == "capacity":
+        parameters.append({"symbol": "A_{sw}", "name": "Link area per set", "value": f"{model.Asw:g}", "unit": _MM2, "role": "given"})
+        parameters.append({"symbol": "s", "name": "Link spacing", "value": f"{model.s:g}", "unit": _MM, "role": "given"})
+    else:
+        parameters.append({"symbol": "V_{Ed}", "name": "Design shear (demand)", "value": f"{v_ed_kn:g}", "unit": _KN, "role": "given"})
+    parameters.append({"symbol": r"A_{sw}/s", "name": "Link intensity", "value": f"{asw_s:.4f}", "unit": _MM2MM, "role": asw_role})
+    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": ("f_{ywk}" if code == "EC2" else "f_{yt}"), "name": "Link yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
+    if code == "EC2":
+        parameters.append({"symbol": "z", "name": "Lever arm for shear", "value": f"{0.9 * d:.3f}", "unit": _MM, "role": "derived"})
+        if theta_deg is not None:
+            parameters.append({"symbol": r"\theta", "name": "Strut inclination", "value": f"{theta_deg:.2f}", "unit": _DEG, "role": "derived"})
+    else:
+        parameters.append({"symbol": r"\phi", "name": "Strength-reduction factor (shear)", "value": "0.750", "unit": "", "role": "given"})
+        if v_c is not None:
+            parameters.append({"symbol": "V_c", "name": "Concrete shear contribution", "value": f"{v_c:.2f}", "unit": _KN, "role": "derived"})
+    parameters.append({"symbol": vrd_symbol, "name": "Shear resistance", "value": f"{v_rd:.2f}", "unit": _KN, "role": "derived"})
+
+    assumptions = [
+        f"{shape} section — shear carried by the web (b_w = {bw:g} mm)",
+        ("EC2 variable-strut-inclination truss (21.8° ≤ θ ≤ 45°)" if code == "EC2" else "ACI 318 V_n = V_c + V_s, φ = 0.75"),
+        "vertical shear links (α = 90°); links fully anchored and yielding",
+    ]
+    if solve_for == "links":
+        assumptions.append("design mode: A_sw/s sized so the section resists the design shear; choose bar size + spacing to suit")
+
+    status = "ok" if checks.all_passed else "anomaly"
+    return {
+        "status": status,
+        "results": results,
+        "parameters": parameters,
+        "assumptions": assumptions,
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [_shear_truss_plot(code, shape, bw, d, 0.9 * d if code == "EC2" else d, theta_deg, v_rd, v_ed_kn, asw_s, solve_for)],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="struct.rc_beam_shear",
+            module_version=VERSION,
+            formula_id="rcs_asw_req" if solve_for == "links" else ("rcs_vrd_s" if code == "EC2" else "aci_vn"),
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+registry.register(
+    registry.Module(
+        key="struct.rc_beam_shear",
+        version=VERSION,
+        domain="structural",
+        schema=RcBeamShearInput,
+        fn=run,
+        output_keys=["V_Rd", "asw_s", "theta", "V_Rd_max", "V_Rd_c", "V_c", "V_s"],
+        formula_ids=[
+            "rcs_lever_arm",
+            "rcs_nu1",
+            "rcs_fywd",
+            "rcs_vrd_c",
+            "rcs_vrd_s",
+            "rcs_vrd_max",
+            "rcs_strut_angle",
+            "rcs_asw_req",
+            "rcs_min_links",
+            "aci_vc",
+            "aci_vs",
+            "aci_vn",
+            "aci_vs_required",
+            "aci_av_required",
+            "aci_min_stirrups",
+        ],
+    )
+)

@@ -1,0 +1,202 @@
+"""Golden test for struct.rc_beam_shear (EC2 variable-strut + ACI 318 V_c+V_s).
+
+Verifies the module: (a) is registered, (b) reproduces the hand calculation for
+both codes and both solve targets, (c) returns a Worked Calculation trace with a
+strut-and-tie plot, (d) is reproducible, (e) rejects invalid / ill-posed inputs,
+(f) flags a web-crushing / too-small section instead of fabricating a number,
+(g) design↔analysis round-trips are consistent.
+
+Golden section (all by hand):
+    b_w = 300 mm, d = 500 mm, f_ck/f'_c = 30 MPa, f_ywk/f_yt = 500 MPa
+
+EC2 (α_cc = 1.0, γ_c = 1.5, γ_s = 1.15):
+    z = 0.9d = 450 mm ;  f_cd = 30/1.5 = 20.0 ;  f_ywd = 500/1.15 = 434.783
+    ν₁ = 0.6(1 − 30/250) = 0.528
+    V_Rd,max(cot θ = 2.5) = 300·450·0.528·20.0 / 2.9 = 491.59 kN
+    Design V_Ed = 400 kN ≤ 491.59 → θ = 21.8° (cot θ = 2.5)
+    A_sw/s = 400·10³ / (450·434.783·2.5) = 0.8178 mm²/mm
+
+ACI 318 (φ = 0.75, λ = 1):
+    V_c = 0.17·√30·300·500 = 139.67 kN
+    Design V_u = 400 kN → V_n = 533.33, V_s = 393.66 kN
+    A_v/s = 393.66·10³ / (500·500) = 1.5747 mm²/mm
+    V_s,max = 0.66·√30·300·500 = 542.25 kN (not exceeded)
+"""
+from __future__ import annotations
+
+import math
+
+from omniciv_compute.core import registry
+
+
+def _result(inputs, cite="BS EN 1992-1-1:2004, §6.2"):
+    module = registry.get("struct.rc_beam_shear")
+    assert module is not None, "struct.rc_beam_shear should be registered"
+    return module.run(inputs, standard_citation=cite)
+
+
+# ── EC2 design (links) ────────────────────────────────────────────────────────
+
+def test_ec2_design_matches_hand_calc():
+    out = _result({
+        "code": "EC2", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    assert out["results"][0]["key"] == "asw_s"  # solved unknown first
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 0.8178, abs_tol=0.001)
+    assert math.isclose(vals["theta"], 21.8, abs_tol=0.05)
+    assert math.isclose(vals["V_Rd_max"], 491.59, abs_tol=0.5)
+
+
+def test_ec2_worked_calculation_and_plot_present():
+    out = _result({
+        "code": "EC2", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert len(out["steps"]) >= 5
+    assert all("expression" in s for s in out["steps"])
+    assert out["provenance"]["input_hash"].startswith("sha256:")
+    plot = out["plots"][0]
+    assert plot["kind"] == "shear_truss"
+    assert plot["code"] == "EC2"
+
+
+def test_ec2_checks_pass():
+    out = _result({
+        "code": "EC2", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+    })
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["resists_design_shear"] is True
+    assert checks["links_above_minimum"] is True
+    assert checks["web_not_crushed"] is True
+
+
+def test_ec2_reproducible():
+    inp = {"code": "EC2", "solve_for": "links", "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0}
+    assert _result(inp)["results"] == _result(inp)["results"]
+
+
+# ── EC2 capacity (analysis) — round-trips the design ──────────────────────────
+
+def test_ec2_capacity_round_trip():
+    """Analyse the section with the designed links (A_sw/s = 0.8178, take s=200 →
+    A_sw = 163.56) at θ = 21.8° → V_Rd should recover ≈ 400 kN."""
+    s = 200.0
+    asw = 0.8178 * s  # 163.56 mm²
+    out = _result({
+        "code": "EC2", "solve_for": "capacity",
+        "b": 300.0, "d": 500.0, "Asw": asw, "s": s, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["V_Rd"], 400.0, abs_tol=0.5)
+
+
+def test_ec2_web_crushing_governs_capacity():
+    """Very heavy links → V_Rd is capped at the web-crushing limit V_Rd,max, not
+    the (larger) tie resistance."""
+    out = _result({
+        "code": "EC2", "solve_for": "capacity",
+        "b": 300.0, "d": 500.0, "Asw": 1000.0, "s": 100.0, "fck": 30.0, "fyk": 500.0,
+    })
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["V_Rd"], vals["V_Rd_max"], rel_tol=1e-6)
+
+
+# ── EC2 honest failure (web crushes) ──────────────────────────────────────────
+
+def test_ec2_web_crushing_is_flagged():
+    """A demand above V_Rd,max even at θ = 45° → anomaly + limitation, no number."""
+    out = _result({
+        "code": "EC2", "solve_for": "links",
+        "b": 200.0, "d": 300.0, "V_Ed": 900.0, "fck": 25.0, "fyk": 500.0,
+    })
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert any("crush" in lim.lower() for lim in out.get("limitations", []))
+
+
+# ── ACI design (stirrups) ─────────────────────────────────────────────────────
+
+def test_aci_design_matches_hand_calc():
+    out = _result({
+        "code": "ACI", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 1.5747, abs_tol=0.001)
+    assert math.isclose(vals["V_c"], 139.67, abs_tol=0.3)
+
+
+def test_aci_capacity_round_trip():
+    """Analyse with the designed stirrups (A_v/s = 1.5747, s=150 → A_v=236.2) →
+    φV_n should recover ≈ 400 kN."""
+    s = 150.0
+    av = 1.5747 * s
+    out = _result({
+        "code": "ACI", "solve_for": "capacity",
+        "b": 300.0, "d": 500.0, "Asw": av, "s": s, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["V_Rd"], 400.0, abs_tol=0.5)
+
+
+def test_aci_too_small_section_is_flagged():
+    """Required V_s beyond 0.66√f'_c·b_w·d → anomaly, never a fabricated stirrup."""
+    out = _result({
+        "code": "ACI", "solve_for": "links",
+        "b": 200.0, "d": 300.0, "V_Ed": 700.0, "fck": 25.0, "fyk": 500.0,
+    })
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert any("small" in lim.lower() or "exceed" in lim.lower() for lim in out.get("limitations", []))
+
+
+# ── T / L (flanged) sections — web governs shear ──────────────────────────────
+
+def test_ec2_tbeam_uses_web_width():
+    """A T-section's shear check uses b_w, so its result equals the rectangular
+    section of that web width."""
+    t = _result({
+        "code": "EC2", "solve_for": "links", "shape": "T",
+        "b": 800.0, "bw": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+    })
+    rect = _result({
+        "code": "EC2", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert t["status"] == "ok"
+    tv = {r["key"]: r["value"] for r in t["results"]}
+    rv = {r["key"]: r["value"] for r in rect["results"]}
+    assert math.isclose(tv["asw_s"], rv["asw_s"], abs_tol=1e-6)
+
+
+# ── Validation / ill-posed inputs ─────────────────────────────────────────────
+
+def test_rejects_negative_geometry():
+    module = registry.get("struct.rc_beam_shear")
+    bad = module.run({"code": "EC2", "solve_for": "links", "b": -300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0})
+    assert bad["status"] == "validation_error"
+
+
+def test_capacity_requires_links():
+    module = registry.get("struct.rc_beam_shear")
+    bad = module.run({"code": "EC2", "solve_for": "capacity", "b": 300.0, "d": 500.0, "fck": 30.0, "fyk": 500.0})
+    assert bad["status"] == "validation_error"
+
+
+def test_design_forbids_supplying_links():
+    module = registry.get("struct.rc_beam_shear")
+    bad = module.run({"code": "EC2", "solve_for": "links", "b": 300.0, "d": 500.0, "V_Ed": 400.0, "Asw": 100.0, "s": 200.0, "fck": 30.0, "fyk": 500.0})
+    assert bad["status"] == "validation_error"
+
+
+def test_tbeam_missing_web_rejected():
+    module = registry.get("struct.rc_beam_shear")
+    bad = module.run({"code": "EC2", "solve_for": "links", "shape": "T", "b": 800.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0})
+    assert bad["status"] == "validation_error"
