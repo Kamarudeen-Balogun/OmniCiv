@@ -1,0 +1,401 @@
+import type { WorkedExample } from "./types";
+
+/**
+ * Verifiable example: required shear links of a rectangular RC section by the
+ * EC2 variable-strut-inclination truss (module struct.rc_beam_shear,
+ * BS EN 1992-1-1 §6.2). Every value below is copied from the engine's golden
+ * output so the fallback shows exactly what the live engine returns.
+ *
+ * Golden section (EC2 defaults γ_c = 1.5, γ_s = 1.15, α_cc = α_cw = 1.0):
+ *   b_w = 300 mm, d = 500 mm, V_Ed = 400 kN, f_ck = 30 MPa, f_ywk = 500 MPa,
+ *   A_sl = 1470 mm² (for the concrete-alone check V_Rd,c)
+ *   z = 0.9d = 450 mm ;  f_cd = 30/1.5 = 20.000 ;  f_ywd = 500/1.15 = 434.783
+ *   ν₁ = 0.6(1 − 30/250) = 0.528
+ *   V_Rd,max(cot θ = 2.5) = 300·450·0.528·20.0/2.9 = 491.59 kN
+ *   V_Ed = 400 ≤ 491.59 → flattest strut θ = 21.8° (cot θ = 2.5)
+ *   A_sw/s = 400·10³/(450·434.783·2.5) = 0.8178 mm²/mm  (≥ minimum 0.2629)
+ */
+export const RC_BEAM_SHEAR_EXAMPLE: WorkedExample = {
+  title: "RC beam shear — required links (EC2)",
+  summary:
+    "Sizes the shear links of a rectangular section by the EC2 variable-strut-inclination truss. The flattest strut (θ = 21.8°, cot θ = 2.5) is used whenever the web-crushing limit V_Rd,max allows, minimising the links; the required link intensity A_sw/s then follows from the truss tie equation and is checked against the code minimum. Solving for the demand V_Ed = 400 kN on a 300 × 500 C30 section.",
+  status: "ok",
+  inputs: [
+    { label: "Design code", value: "EC2 (BS EN 1992-1-1)" },
+    { label: "Web width b_w", value: "300 mm" },
+    { label: "Effective depth d", value: "500 mm" },
+    { label: "Design shear V_Ed", value: "400 kN" },
+    { label: "Concrete strength f_ck", value: "30 MPa" },
+    { label: "Link yield f_ywk", value: "500 MPa" },
+    { label: "Longitudinal steel A_sl", value: "1470 mm²" },
+  ],
+  parameters: [
+    { symbol: "code", name: "Design code", value: "BS EN 1992-1-1", unit: "", role: "given" },
+    { symbol: "b_w", name: "Web width", value: "300", unit: "mm", role: "given" },
+    { symbol: "d", name: "Effective depth", value: "500", unit: "mm", role: "given" },
+    { symbol: "V_{Ed}", name: "Design shear (demand)", value: "400", unit: "kN", role: "given" },
+    { symbol: "A_{sw}/s", name: "Link intensity", value: "0.8178", unit: "mm²/mm", role: "derived" },
+    { symbol: "f_{ck}", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
+    { symbol: "f_{ywk}", name: "Link yield strength", value: "500", unit: "MPa", role: "given" },
+    { symbol: "z", name: "Lever arm for shear", value: "450.000", unit: "mm", role: "derived" },
+    { symbol: "\\theta", name: "Strut inclination", value: "21.80", unit: "°", role: "derived" },
+    { symbol: "V_{Rd}", name: "Shear resistance", value: "400.00", unit: "kN", role: "derived" },
+  ],
+  results: [
+    { key: "asw_s", symbol: "A_{sw}/s", label: "Required link intensity", value: 0.8178, unit: "mm²/mm", classification: "result" },
+    { key: "V_Rd", symbol: "V_{Rd}", label: "Shear resistance", value: 400.0, unit: "kN", classification: "result" },
+    { key: "V_Rd_max", symbol: "V_{Rd,max}", label: "Web-crushing limit", value: 491.59, unit: "kN", classification: "intermediate" },
+    { key: "theta", symbol: "\\theta", label: "Strut inclination", value: 21.8, unit: "°", classification: "intermediate" },
+    { key: "V_Rd_c", symbol: "V_{Rd,c}", label: "Concrete-alone resistance", value: 90.69, unit: "kN", classification: "intermediate" },
+  ],
+  assumptions: [
+    "rectangular section — shear carried by the web (b_w = 300 mm)",
+    "EC2 variable-strut-inclination truss (21.8° ≤ θ ≤ 45°)",
+    "vertical shear links (α = 90°); links fully anchored and yielding",
+    "design mode: A_sw/s sized so the section resists the design shear; choose bar size + spacing to suit",
+  ],
+  steps: [
+    {
+      label: "Lever arm for shear",
+      expression: "z \\approx 0.9\\,d",
+      substituted: "z = 0.9·500 = 450.000 mm",
+      value: 450.0,
+      unit: "mm",
+      formulaId: "rcs_lever_arm",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Design concrete strength and strength-reduction factor",
+      expression: "f_{cd} = \\dfrac{\\alpha_{cc} f_{ck}}{\\gamma_c},\\quad \\nu_1 = 0.6\\left(1-\\dfrac{f_{ck}}{250}\\right)",
+      substituted: "f_cd = 1·30/1.5 = 20.000 MPa;  ν₁ = 0.6(1−30/250) = 0.5280",
+      value: 20.0,
+      unit: "MPa",
+      formulaId: "rcs_nu1",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Design yield strength of the links",
+      expression: "f_{ywd} = \\dfrac{f_{ywk}}{\\gamma_s}",
+      substituted: "f_ywd = 500/1.15 = 434.783 MPa",
+      value: 434.783,
+      unit: "MPa",
+      formulaId: "rcs_fywd",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Concrete-alone shear resistance",
+      expression: "V_{Rd,c} = \\left[C_{Rd,c}\\,k\\,(100\\rho_l f_{ck})^{1/3} + 0.15\\sigma_{cp}\\right] b_w d",
+      substituted: "k = 1.632, ρ_l = 0.0098 → V_Rd,c = 90.69 kN",
+      value: 90.69,
+      unit: "kN",
+      formulaId: "rcs_vrd_c",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Web-crushing limits at the strut-angle bounds",
+      expression: "V_{Rd,max}(\\cot\\theta{=}2.5)\\ \\text{and}\\ V_{Rd,max}(\\cot\\theta{=}1.0)",
+      substituted: "V_Rd,max = 491.59 kN (θ=21.8°) … 712.80 kN (θ=45°)",
+      value: 491.59,
+      unit: "kN",
+      formulaId: "rcs_vrd_max",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Strut angle",
+      expression: "V_{Ed} \\le V_{Rd,max}(\\cot\\theta{=}2.5) \\Rightarrow \\cot\\theta = 2.5",
+      substituted: "V_Ed = 400 ≤ 491.6 kN → use the flattest strut θ = 21.8° (cot θ = 2.5)",
+      value: 21.8,
+      unit: "°",
+      formulaId: "rcs_strut_angle",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Required link intensity",
+      expression: "\\dfrac{A_{sw}}{s} = \\dfrac{V_{Ed}}{z\\,f_{ywd}\\,\\cot\\theta}",
+      substituted: "A_sw/s = 400·10³/(450.0·434.78·2.500) = 0.8178 mm²/mm",
+      value: 0.8178,
+      unit: "mm²/mm",
+      formulaId: "rcs_asw_req",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Minimum shear reinforcement",
+      expression: "\\left(\\dfrac{A_{sw}}{s}\\right)_{min} = \\dfrac{0.08\\sqrt{f_{ck}}}{f_{ywk}}\\,b_w",
+      substituted: "ρ_w,min = 0.08√30/500 → (A_sw/s)_min = 0.2629 mm²/mm",
+      value: 0.2629,
+      unit: "mm²/mm",
+      formulaId: "rcs_min_links",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+  ],
+  plot: {
+    kind: "shear_truss",
+    code: "EC2",
+    shape: "rectangular",
+    bw: 300,
+    d: 500,
+    z: 450,
+    thetaDeg: 21.8,
+    VRd: 400.0,
+    VEd: 400.0,
+    aswS: 0.8178,
+    mode: "links",
+    lengthUnit: "mm",
+    forceUnit: "kN",
+  },
+  checks: [
+    { name: "resists_design_shear", passed: true, detail: "designed links resist 400.00 kN ≥ demand 400 kN" },
+    { name: "links_above_minimum", passed: true, detail: "links must meet the code minimum" },
+    { name: "web_not_crushed", passed: true, detail: "web must not crush" },
+  ],
+  provenance: {
+    moduleKey: "struct.rc_beam_shear",
+    moduleVersion: "0.1.0",
+    formulaId: "rcs_asw_req",
+    formulaLatex: "\\dfrac{A_{sw}}{s} = \\dfrac{V_{Ed}}{z\\,f_{ywd}\\,\\cot\\theta}",
+    standard: "BS EN 1992-1-1:2004, §6.2",
+  },
+};
+
+/**
+ * Verifiable example: shear *capacity* (analysis) of the same section with a
+ * given set of links (module struct.rc_beam_shear, solve_for = "capacity", EC2).
+ * The provided links A_sw = 157 mm² at s = 200 mm give A_sw/s = 0.785 mm²/mm; at
+ * the flattest strut θ = 21.8° the tie resistance V_Rd,s = 383.99 kN governs over
+ * the web-crushing limit V_Rd,max = 491.56 kN, so V_Rd = 383.99 kN. Every value
+ * is copied from the engine's golden output.
+ */
+export const RC_BEAM_SHEAR_CAPACITY_EXAMPLE: WorkedExample = {
+  title: "RC beam shear — capacity of a section with links (EC2)",
+  summary:
+    "The analysis (forward) problem: given the shear links, find the shear resistance V_Rd. The links act as the truss ties (resistance V_Rd,s) while the web concrete forms the struts (crushing limit V_Rd,max); V_Rd is the smaller of the two. It is the inverse of the design example — the same 300 × 500 C30 section, links supplied.",
+  status: "ok",
+  inputs: [
+    { label: "Design code", value: "EC2 (BS EN 1992-1-1)" },
+    { label: "Web width b_w", value: "300 mm" },
+    { label: "Effective depth d", value: "500 mm" },
+    { label: "Link area A_sw", value: "157 mm²" },
+    { label: "Link spacing s", value: "200 mm" },
+    { label: "Concrete strength f_ck", value: "30 MPa" },
+    { label: "Link yield f_ywk", value: "500 MPa" },
+  ],
+  parameters: [
+    { symbol: "code", name: "Design code", value: "BS EN 1992-1-1", unit: "", role: "given" },
+    { symbol: "b_w", name: "Web width", value: "300", unit: "mm", role: "given" },
+    { symbol: "d", name: "Effective depth", value: "500", unit: "mm", role: "given" },
+    { symbol: "A_{sw}", name: "Link area per set", value: "157", unit: "mm²", role: "given" },
+    { symbol: "s", name: "Link spacing", value: "200", unit: "mm", role: "given" },
+    { symbol: "A_{sw}/s", name: "Link intensity", value: "0.7850", unit: "mm²/mm", role: "given" },
+    { symbol: "f_{ck}", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
+    { symbol: "f_{ywk}", name: "Link yield strength", value: "500", unit: "MPa", role: "given" },
+    { symbol: "z", name: "Lever arm for shear", value: "450.000", unit: "mm", role: "derived" },
+    { symbol: "\\theta", name: "Strut inclination", value: "21.80", unit: "°", role: "derived" },
+    { symbol: "V_{Rd}", name: "Shear resistance", value: "383.99", unit: "kN", role: "derived" },
+  ],
+  results: [
+    { key: "asw_s", symbol: "A_{sw}/s", label: "Link intensity", value: 0.785, unit: "mm²/mm", classification: "intermediate" },
+    { key: "V_Rd", symbol: "V_{Rd}", label: "Shear resistance", value: 383.99, unit: "kN", classification: "result" },
+    { key: "V_Rd_max", symbol: "V_{Rd,max}", label: "Web-crushing limit", value: 491.56, unit: "kN", classification: "intermediate" },
+    { key: "theta", symbol: "\\theta", label: "Strut inclination", value: 21.8, unit: "°", classification: "intermediate" },
+  ],
+  assumptions: [
+    "rectangular section — shear carried by the web (b_w = 300 mm)",
+    "EC2 variable-strut-inclination truss (21.8° ≤ θ ≤ 45°)",
+    "vertical shear links (α = 90°); links fully anchored and yielding",
+  ],
+  steps: [
+    {
+      label: "Lever arm for shear",
+      expression: "z \\approx 0.9\\,d",
+      substituted: "z = 0.9·500 = 450.000 mm",
+      value: 450.0,
+      unit: "mm",
+      formulaId: "rcs_lever_arm",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Design concrete strength and strength-reduction factor",
+      expression: "f_{cd} = \\dfrac{\\alpha_{cc} f_{ck}}{\\gamma_c},\\quad \\nu_1 = 0.6\\left(1-\\dfrac{f_{ck}}{250}\\right)",
+      substituted: "f_cd = 1·30/1.5 = 20.000 MPa;  ν₁ = 0.6(1−30/250) = 0.5280",
+      value: 20.0,
+      unit: "MPa",
+      formulaId: "rcs_nu1",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Design yield strength of the links",
+      expression: "f_{ywd} = \\dfrac{f_{ywk}}{\\gamma_s}",
+      substituted: "f_ywd = 500/1.15 = 434.783 MPa",
+      value: 434.783,
+      unit: "MPa",
+      formulaId: "rcs_fywd",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Strut angle and link tie resistance",
+      expression: "V_{Rd,s} = \\dfrac{A_{sw}}{s}\\,z\\,f_{ywd}\\,\\cot\\theta",
+      substituted: "θ = 21.8° (cot θ = 2.500); A_sw/s = 157/200 = 0.7850 mm²/mm → V_Rd,s = 383.99 kN",
+      value: 383.99,
+      unit: "kN",
+      formulaId: "rcs_vrd_s",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Web-crushing (strut) limit",
+      expression: "V_{Rd,max} = \\dfrac{\\alpha_{cw}\\,b_w\\,z\\,\\nu_1\\,f_{cd}}{\\cot\\theta + \\tan\\theta}",
+      substituted: "V_Rd,max = (1·300·450.0·0.5280·20.00)/(2.500+0.400) = 491.56 kN",
+      value: 491.56,
+      unit: "kN",
+      formulaId: "rcs_vrd_max",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+    {
+      label: "Shear resistance",
+      expression: "V_{Rd} = \\min(V_{Rd,s},\\ V_{Rd,max})",
+      substituted: "V_Rd = min(383.99, 491.56) = 383.99 kN  (links (V_Rd,s) governs)",
+      value: 383.99,
+      unit: "kN",
+      formulaId: "rcs_vrd_s",
+      citation: "BS EN 1992-1-1:2004, §6.2",
+    },
+  ],
+  plot: {
+    kind: "shear_truss",
+    code: "EC2",
+    shape: "rectangular",
+    bw: 300,
+    d: 500,
+    z: 450,
+    thetaDeg: 21.8,
+    VRd: 383.99,
+    VEd: null,
+    aswS: 0.785,
+    mode: "capacity",
+    lengthUnit: "mm",
+    forceUnit: "kN",
+  },
+  checks: [
+    { name: "web_not_crushed", passed: true, detail: "the provided links must not exceed the web-crushing limit V_Rd,max" },
+    { name: "links_above_minimum", passed: true, detail: "A_sw/s = 0.7850 must meet the minimum 0.2629 mm²/mm" },
+    { name: "resistance_positive", passed: true, detail: "V_Rd must be ≥ 0" },
+  ],
+  provenance: {
+    moduleKey: "struct.rc_beam_shear",
+    moduleVersion: "0.1.0",
+    formulaId: "rcs_vrd_s",
+    formulaLatex: "V_{Rd,s} = \\dfrac{A_{sw}}{s}\\,z\\,f_{ywd}\\,\\cot\\theta",
+    standard: "BS EN 1992-1-1:2004, §6.2",
+  },
+};
+
+/**
+ * Verifiable example: the same 300 × 500 section designed to ACI 318 instead of
+ * EC2 (module struct.rc_beam_shear, code = "ACI"). ACI uses V_n = V_c + V_s with
+ * φ = 0.75: the concrete term V_c = 0.17√f′_c·b_w·d = 139.67 kN, the required
+ * stirrup term V_s = V_u/φ − V_c = 393.66 kN, and A_v/s = V_s/(f_yt·d) = 1.5747
+ * mm²/mm. Shown on the same section as the EC2 example for a direct comparison.
+ * Every value is copied from the engine's golden output.
+ */
+export const RC_BEAM_SHEAR_ACI_EXAMPLE: WorkedExample = {
+  title: "RC beam shear — required stirrups (ACI 318)",
+  summary:
+    "The same section designed to ACI 318: the nominal shear strength is V_n = V_c + V_s, reduced by φ = 0.75. The concrete carries V_c = 0.17√f′_c·b_w·d; the stirrups make up the balance V_s = V_u/φ − V_c, giving the required intensity A_v/s = V_s/(f_yt·d), checked against both the code minimum and the web-crushing ceiling 0.66√f′_c·b_w·d.",
+  status: "ok",
+  inputs: [
+    { label: "Design code", value: "ACI 318" },
+    { label: "Web width b_w", value: "300 mm" },
+    { label: "Effective depth d", value: "500 mm" },
+    { label: "Design shear V_u", value: "400 kN" },
+    { label: "Concrete strength f′_c", value: "30 MPa" },
+    { label: "Stirrup yield f_yt", value: "500 MPa" },
+  ],
+  parameters: [
+    { symbol: "code", name: "Design code", value: "ACI 318", unit: "", role: "given" },
+    { symbol: "b_w", name: "Web width", value: "300", unit: "mm", role: "given" },
+    { symbol: "d", name: "Effective depth", value: "500", unit: "mm", role: "given" },
+    { symbol: "V_{Ed}", name: "Design shear (demand)", value: "400", unit: "kN", role: "given" },
+    { symbol: "A_{sw}/s", name: "Stirrup intensity", value: "1.5747", unit: "mm²/mm", role: "derived" },
+    { symbol: "f'_c", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
+    { symbol: "f_{yt}", name: "Stirrup yield strength", value: "500", unit: "MPa", role: "given" },
+    { symbol: "\\phi", name: "Strength-reduction factor (shear)", value: "0.750", unit: "", role: "given" },
+    { symbol: "V_c", name: "Concrete shear contribution", value: "139.67", unit: "kN", role: "derived" },
+    { symbol: "\\phi V_n", name: "Shear resistance", value: "400.00", unit: "kN", role: "derived" },
+  ],
+  results: [
+    { key: "asw_s", symbol: "A_{sw}/s", label: "Required stirrup intensity", value: 1.5747, unit: "mm²/mm", classification: "result" },
+    { key: "V_Rd", symbol: "\\phi V_n", label: "Design shear strength", value: 400.0, unit: "kN", classification: "result" },
+    { key: "V_c", symbol: "V_c", label: "Concrete contribution", value: 139.67, unit: "kN", classification: "intermediate" },
+    { key: "V_s", symbol: "V_s", label: "Stirrup contribution", value: 393.66, unit: "kN", classification: "intermediate" },
+  ],
+  assumptions: [
+    "rectangular section — shear carried by the web (b_w = 300 mm)",
+    "ACI 318 V_n = V_c + V_s, φ = 0.75",
+    "vertical shear links (α = 90°); links fully anchored and yielding",
+    "design mode: A_sw/s sized so the section resists the design shear; choose bar size + spacing to suit",
+  ],
+  steps: [
+    {
+      label: "Concrete shear contribution",
+      expression: "V_c = 0.17\\,\\lambda\\sqrt{f'_c}\\,b_w\\,d",
+      substituted: "V_c = 0.17·1.0·√30·300·500 = 139.67 kN",
+      value: 139.67,
+      unit: "kN",
+      formulaId: "aci_vc",
+      citation: "ACI 318-19, §22.5",
+    },
+    {
+      label: "Required nominal and stirrup shear",
+      expression: "V_n = \\dfrac{V_u}{\\phi},\\quad V_s = V_n - V_c",
+      substituted: "V_n = 400/0.75 = 533.33 kN;  V_s = 533.33 − 139.67 = 393.66 kN",
+      value: 393.66,
+      unit: "kN",
+      formulaId: "aci_vs_required",
+      citation: "ACI 318-19, §22.5",
+    },
+    {
+      label: "Required stirrup intensity",
+      expression: "\\dfrac{A_v}{s} = \\dfrac{V_s}{f_{yt}\\,d}",
+      substituted: "A_v/s = 393.7·10³/(500·500) = 1.5747 mm²/mm",
+      value: 1.5747,
+      unit: "mm²/mm",
+      formulaId: "aci_av_required",
+      citation: "ACI 318-19, §22.5",
+    },
+    {
+      label: "Minimum stirrups",
+      expression: "\\left(\\dfrac{A_v}{s}\\right)_{min} = \\max\\!\\left(\\dfrac{0.062\\sqrt{f'_c}}{f_{yt}},\\dfrac{0.35}{f_{yt}}\\right) b_w",
+      substituted: "(A_v/s)_min = 0.2100 mm²/mm",
+      value: 0.21,
+      unit: "mm²/mm",
+      formulaId: "aci_min_stirrups",
+      citation: "ACI 318-19, §22.5",
+    },
+  ],
+  plot: {
+    kind: "shear_truss",
+    code: "ACI",
+    shape: "rectangular",
+    bw: 300,
+    d: 500,
+    z: 500,
+    thetaDeg: null,
+    VRd: 400.0,
+    VEd: 400.0,
+    aswS: 1.5747,
+    mode: "links",
+    lengthUnit: "mm",
+    forceUnit: "kN",
+  },
+  checks: [
+    { name: "resists_design_shear", passed: true, detail: "designed φV_n = 400.00 kN ≥ demand V_u = 400 kN" },
+    { name: "stirrups_above_minimum", passed: true, detail: "stirrups must meet the code minimum" },
+    { name: "stirrups_within_limit", passed: true, detail: "V_s must be within the ACI upper limit" },
+  ],
+  provenance: {
+    moduleKey: "struct.rc_beam_shear",
+    moduleVersion: "0.1.0",
+    formulaId: "aci_av_required",
+    formulaLatex: "\\dfrac{A_v}{s} = \\dfrac{V_s}{f_{yt}\\,d}",
+    standard: "ACI 318-19, §22.5",
+  },
+};

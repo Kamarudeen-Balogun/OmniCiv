@@ -55,6 +55,14 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   // struct.rc_beam_flexure — solved unknown (design mode)
   A_s_req: { symbol: "A_s", label: "Required tension steel" },
   A_s_prime: { symbol: "A'_s", label: "Required compression steel" },
+  // struct.rc_beam_shear (EC2 variable-strut truss + ACI V_c + V_s)
+  asw_s: { symbol: "A_sw/s", label: "Link intensity (area per unit length)" },
+  V_Rd: { symbol: "V_Rd", label: "Shear resistance" },
+  V_Rd_max: { symbol: "V_Rd,max", label: "Web-crushing (strut) limit" },
+  theta: { symbol: "θ", label: "Strut inclination" },
+  V_Rd_c: { symbol: "V_Rd,c", label: "Concrete-alone shear resistance" },
+  V_c: { symbol: "V_c", label: "Concrete shear contribution" },
+  V_s: { symbol: "V_s", label: "Stirrup shear contribution" },
   // hyd.manning
   Q: { symbol: "Q", label: "Discharge" },
   V: { symbol: "V", label: "Mean velocity" },
@@ -138,6 +146,7 @@ export const MODULE_NAMES: Record<string, string> = {
   "geotech.particle_size": "Particle-size distribution (sieve analysis)",
   "geotech.direct_shear": "Direct shear box (φ, c envelope)",
   "struct.rc_beam_flexure": "RC beam flexure (any section, EC2 / ACI, analysis or design)",
+  "struct.rc_beam_shear": "RC beam shear (any section, EC2 / ACI, capacity or required links)",
   "hyd.manning": "Manning open-channel flow (any section, any unknown)",
   "mat.concrete_strength": "Concrete compressive strength",
   "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",

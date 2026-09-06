@@ -7,6 +7,7 @@ import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
 import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
@@ -86,6 +87,24 @@ const FORMULA_LATEX: Record<string, string> = {
   rc_neutral_axis: "x = \\dfrac{A_s\\,f_{yd}}{\\eta\\,f_{cd}\\,b\\,\\lambda}",
   rc_lever_arm: "z = \\min\\!\\left(d - \\tfrac{\\lambda x}{2},\\; 0.95\\,d\\right)",
   rc_moment_resistance: "M_{Rd} = A_s\\,f_{yd}\\,z",
+  // rc beam shear (struct.rc_beam_shear) — EC2 variable-strut truss + ACI V_c+V_s
+  rcs_lever_arm: "z \\approx 0.9\\,d",
+  rcs_nu1: "\\nu_1 = 0.6\\left(1 - \\dfrac{f_{ck}}{250}\\right)",
+  rcs_fywd: "f_{ywd} = \\dfrac{f_{ywk}}{\\gamma_s}",
+  rcs_vrd_c:
+    "V_{Rd,c} = \\left[C_{Rd,c}\\,k\\,(100\\,\\rho_l\\,f_{ck})^{1/3} + 0.15\\,\\sigma_{cp}\\right] b_w\\,d",
+  rcs_vrd_s: "V_{Rd,s} = \\dfrac{A_{sw}}{s}\\,z\\,f_{ywd}\\,\\cot\\theta",
+  rcs_vrd_max: "V_{Rd,max} = \\dfrac{\\alpha_{cw}\\,b_w\\,z\\,\\nu_1\\,f_{cd}}{\\cot\\theta + \\tan\\theta}",
+  rcs_strut_angle: "\\cot\\theta + \\tan\\theta = \\dfrac{\\alpha_{cw}\\,b_w\\,z\\,\\nu_1\\,f_{cd}}{V_{Ed}}",
+  rcs_asw_req: "\\dfrac{A_{sw}}{s} = \\dfrac{V_{Ed}}{z\\,f_{ywd}\\,\\cot\\theta}",
+  rcs_min_links: "\\left(\\dfrac{A_{sw}}{s}\\right)_{min} = \\dfrac{0.08\\sqrt{f_{ck}}}{f_{ywk}}\\,b_w",
+  aci_vc: "V_c = 0.17\\,\\lambda\\sqrt{f'_c}\\,b_w\\,d",
+  aci_vs: "V_s = \\dfrac{A_v\\,f_{yt}\\,d}{s}",
+  aci_vn: "\\phi V_n = \\phi\\,(V_c + V_s)",
+  aci_vs_required: "V_n = \\dfrac{V_u}{\\phi},\\quad V_s = V_n - V_c",
+  aci_av_required: "\\dfrac{A_v}{s} = \\dfrac{V_s}{f_{yt}\\,d}",
+  aci_min_stirrups:
+    "\\left(\\dfrac{A_v}{s}\\right)_{min} = \\max\\!\\left(\\dfrac{0.062\\sqrt{f'_c}}{f_{yt}},\\dfrac{0.35}{f_{yt}}\\right) b_w",
   manning_area: "A = (b + z\\,y)\\,y",
   manning_wetted_perimeter: "P = b + 2y\\sqrt{1 + z^2}",
   manning_hydraulic_radius: "R = \\dfrac{A}{P}",
@@ -348,6 +367,23 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       lengthUnit: p.length_unit as string,
       stressUnit: p.stress_unit as string,
       forceUnit: p.force_unit as string,
+    };
+  }
+  if (p.kind === "shear_truss") {
+    return {
+      kind: "shear_truss",
+      code: (p.code as string) ?? "EC2",
+      shape: (p.shape as string) ?? "rectangular",
+      bw: p.bw as number,
+      d: p.d as number,
+      z: p.z as number,
+      thetaDeg: (p.theta_deg as number | null) ?? null,
+      VRd: (p.V_Rd as number | null) ?? null,
+      VEd: (p.V_Ed as number | null) ?? null,
+      aswS: (p.asw_s as number | null) ?? null,
+      mode: (p.mode as string) ?? "capacity",
+      lengthUnit: (p.length_unit as string) ?? "mm",
+      forceUnit: (p.force_unit as string) ?? "kN",
     };
   }
   if (p.kind === "channel_section") {
@@ -666,6 +702,24 @@ export type ComputeBody = {
   rcAsPrime?: number; // compression steel A_s' (doubly-reinforced)
   rcDPrime?: number; // depth to compression steel d'
   rcMEd?: number; // design moment M_Ed (design mode)
+  // rc beam shear — any section (rect / T / L web-governed), either code
+  // (EC2 variable-strut / ACI V_c+V_s), solving for capacity (links → V_Rd)
+  // or required links (V_Ed → A_sw/s).
+  rsCode?: string; // "EC2" | "ACI"
+  rsShape?: string; // "rectangular" | "T" | "L"
+  rsSolveFor?: string; // "capacity" (analysis) | "links" (design)
+  rsD?: number; // effective depth d (shear-specific; falls back to shared d)
+  rsBw?: number; // web width b_w (T/L)
+  rsAsw?: number; // link area per set A_sw (capacity)
+  rsS?: number; // link spacing s (capacity)
+  rsTheta?: number | null; // strut inclination θ (EC2 capacity; optional)
+  rsVEd?: number; // design shear demand V_Ed (design)
+  rsAsl?: number | null; // longitudinal tension steel A_sl (optional V_Rd,c)
+  rsNEd?: number | null; // axial force N_Ed (optional σ_cp)
+  rsGammaC?: number; // EC2 partial factor γ_c
+  rsGammaS?: number; // EC2 partial factor γ_s
+  rsAlphaCc?: number; // EC2 α_cc
+  rsAlphaCw?: number; // EC2 α_cw
   // manning open channel — any section, solve for any single unknown
   channelShape?: string; // "trapezoidal" | "rectangular" | "triangular" | "circular"
   channelDiameter?: number; // pipe diameter D (circular only)
@@ -1141,6 +1195,95 @@ const MODULES: Record<string, ModuleSpec> = {
       }
       rows.push({ label: b.rcCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.rcCode === "ACI" ? "Steel strength f_y" : "Steel strength f_yk", value: `${b.fyk ?? "?"} MPa` });
+      return rows;
+    },
+  },
+  "struct.rc_beam_shear": {
+    engineKey: "struct.rc_beam_shear",
+    domain: "structural",
+    fallback: RC_BEAM_SHEAR_EXAMPLE,
+    defaultStandard: RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const depth = Number(b.rsD ?? b.d);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // Effective depth + materials are always required and must be positive.
+      if (!(depth > 0 && fck > 0 && fyk > 0)) return null;
+      const code = b.rsCode === "ACI" ? "ACI" : "EC2";
+      const shape = b.rsShape === "T" || b.rsShape === "L" ? b.rsShape : "rectangular";
+      const solveFor = b.rsSolveFor === "links" ? "links" : "capacity";
+      const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, d: depth, fck, fyk };
+
+      // Rectangular: b is the web width. Flanged: the web b_w carries the shear.
+      if (shape === "T" || shape === "L") {
+        const bw = Number(b.rsBw);
+        if (!(bw > 0)) return null;
+        inputs.bw = bw;
+        // b (overall flange width) is informational for a shear check; pass if given.
+        if (b.b != null && Number(b.b) > 0) inputs.b = Number(b.b);
+      } else {
+        const width = Number(b.b);
+        if (!(width > 0)) return null;
+        inputs.b = width;
+      }
+
+      // Analysis (capacity) needs the links; design (links) needs the demand and
+      // must NOT supply links.
+      if (solveFor === "capacity") {
+        const asw = Number(b.rsAsw);
+        const s = Number(b.rsS);
+        if (!(asw > 0 && s > 0)) return null;
+        inputs.Asw = asw;
+        inputs.s = s;
+        if (code === "EC2" && b.rsTheta != null && Number(b.rsTheta) > 0) inputs.theta_deg = Number(b.rsTheta);
+      } else {
+        const ved = Number(b.rsVEd);
+        if (!(ved > 0)) return null;
+        inputs.V_Ed = ved;
+      }
+
+      // Optional EC2 concrete-alone check (needs longitudinal steel) + axial force.
+      if (code === "EC2") {
+        if (b.rsAsl != null && Number(b.rsAsl) > 0) inputs.Asl = Number(b.rsAsl);
+        if (b.rsNEd != null && Number(b.rsNEd) !== 0) inputs.N_Ed = Number(b.rsNEd);
+        // Only override EC2 defaults when explicitly supplied.
+        if (b.rsGammaC != null && Number(b.rsGammaC) > 0) inputs.gamma_c = Number(b.rsGammaC);
+        if (b.rsGammaS != null && Number(b.rsGammaS) > 0) inputs.gamma_s = Number(b.rsGammaS);
+        if (b.rsAlphaCc != null && Number(b.rsAlphaCc) > 0) inputs.alpha_cc = Number(b.rsAlphaCc);
+        if (b.rsAlphaCw != null && Number(b.rsAlphaCw) > 0) inputs.alpha_cw = Number(b.rsAlphaCw);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.rsCode === "ACI" ? "ACI 318" : "EC2";
+      const shape = b.rsShape === "T" || b.rsShape === "L" ? b.rsShape : "rectangular";
+      const solveFor = b.rsSolveFor === "links" ? "links" : "capacity";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        {
+          label: "Section / solve for",
+          value: `${shape} · ${solveFor === "links" ? "required links (design)" : "shear capacity"}`,
+        },
+      ];
+      if (shape === "T" || shape === "L") {
+        rows.push({ label: "Web width b_w", value: `${b.rsBw ?? "?"} mm` });
+      } else {
+        rows.push({ label: "Section width b", value: `${b.b ?? "?"} mm` });
+      }
+      rows.push({ label: "Effective depth d", value: `${b.rsD ?? b.d ?? "?"} mm` });
+      if (solveFor === "links") {
+        rows.push({ label: "Design shear V_Ed", value: `${b.rsVEd ?? "?"} kN` });
+      } else {
+        rows.push({ label: "Links A_sw @ s", value: `${b.rsAsw ?? "?"} mm² @ ${b.rsS ?? "?"} mm` });
+        if (code === "EC2" && b.rsTheta != null && Number(b.rsTheta) > 0) {
+          rows.push({ label: "Strut angle θ", value: `${b.rsTheta}°` });
+        }
+      }
+      rows.push({ label: b.rsCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.rsCode === "ACI" ? "Stirrup yield f_yt" : "Link yield f_ywk", value: `${b.fyk ?? "?"} MPa` });
+      if (code === "EC2" && b.rsAsl != null && Number(b.rsAsl) > 0) {
+        rows.push({ label: "Longitudinal steel A_sl", value: `${b.rsAsl} mm²` });
+      }
       return rows;
     },
   },
@@ -1645,6 +1788,10 @@ const ALIASES: Record<string, string> = {
   "rc-beam-flexure": "struct.rc_beam_flexure",
   "rc-beam": "struct.rc_beam_flexure",
   flexure: "struct.rc_beam_flexure",
+  "rc-beam-shear": "struct.rc_beam_shear",
+  shear: "struct.rc_beam_shear",
+  "beam-shear": "struct.rc_beam_shear",
+  "shear-links": "struct.rc_beam_shear",
   manning: "hyd.manning",
   "manning-open-channel": "hyd.manning",
   "open-channel": "hyd.manning",

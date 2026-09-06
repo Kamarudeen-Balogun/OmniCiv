@@ -26,6 +26,11 @@ import {
   RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_ACI_EXAMPLE,
 } from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_SHEAR_EXAMPLE,
+  RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_ACI_EXAMPLE,
+} from "@/lib/compute/rc-beam-shear-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import {
@@ -72,6 +77,9 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "rc-beam-flexure") return RC_BEAM_FLEXURE_EXAMPLE;
   if (ref === "rc-beam-flexure-design") return RC_BEAM_FLEXURE_DESIGN_EXAMPLE;
   if (ref === "rc-beam-flexure-aci") return RC_BEAM_FLEXURE_ACI_EXAMPLE;
+  if (ref === "rc-beam-shear") return RC_BEAM_SHEAR_EXAMPLE;
+  if (ref === "rc-beam-shear-capacity") return RC_BEAM_SHEAR_CAPACITY_EXAMPLE;
+  if (ref === "rc-beam-shear-aci") return RC_BEAM_SHEAR_ACI_EXAMPLE;
   if (ref === "concrete-strength") return CONCRETE_STRENGTH_EXAMPLE;
   if (ref === "flexural-strength") return FLEXURAL_STRENGTH_EXAMPLE;
   if (ref === "column-buckling") return COLUMN_BUCKLING_EXAMPLE;

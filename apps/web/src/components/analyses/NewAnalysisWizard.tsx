@@ -26,6 +26,7 @@ import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
+import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -58,6 +59,7 @@ type MethodKey =
   | "do-sag"
   | "hydraulic-jump"
   | "flexural-strength"
+  | "rc-beam-shear"
   | "column-buckling";
 
 type MethodConfig = {
@@ -195,6 +197,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS EN 1992-1-1 (Eurocode 2) §6.1 — bending of reinforced-concrete sections at the ultimate limit state. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_BEAM_FLEXURE_EXAMPLE,
+  },
+  "rc-beam-shear": {
+    alias: "rc-beam-shear",
+    moduleKey: "struct.rc_beam_shear",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "RC beam shear (any section, EC2 / ACI)",
+    summary:
+      "Designs or checks the shear reinforcement of any RC section by the EC2 variable-strut-inclination truss or the ACI 318 V_c + V_s model. Solve for the required links A_sw/s given a design shear, or the shear resistance V_Rd given the links — with the strut angle θ, the web-crushing limit and the code minimum all worked through.",
+    outputs: "V_Rd, A_sw/s, θ, V_Rd,max, V_c, V_s",
+    standardHeader: "Governing standard",
+    standard: RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1992-1-1 (Eurocode 2) §6.2 — shear, on the variable-strut-inclination truss; ACI 318 §22.5 for the V_c + V_s alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: RC_BEAM_SHEAR_EXAMPLE,
   },
   "column-buckling": {
     alias: "column-buckling",
@@ -577,6 +596,22 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [rcDPrime, setRcDPrime] = useState<number>(50);
   const [rcMEd, setRcMEd] = useState<number>(247.56);
 
+  // RC beam shear (struct.rc_beam_shear) inputs — a single section (scalars).
+  // Defaults reproduce the EC2 golden example: b_w = 300, d = 500, V_Ed = 400 kN,
+  // f_ck = 30, f_ywk = 500, A_sl = 1470 → θ = 21.8°, A_sw/s = 0.8178 mm²/mm,
+  // V_Rd = 400 kN (design mode).
+  const [rsCode, setRsCode] = useState<"EC2" | "ACI">("EC2");
+  const [rsShape, setRsShape] = useState<"rectangular" | "T" | "L">("rectangular");
+  const [rsSolveFor, setRsSolveFor] = useState<"links" | "capacity">("links");
+  const [rsBw, setRsBw] = useState<number>(300);
+  const [rsD, setRsD] = useState<number>(500);
+  const [rsFck, setRsFck] = useState<number>(30);
+  const [rsFywk, setRsFywk] = useState<number>(500);
+  const [rsVEd, setRsVEd] = useState<number>(400);
+  const [rsAsw, setRsAsw] = useState<number>(157);
+  const [rsS, setRsS] = useState<number>(200);
+  const [rsAsl, setRsAsl] = useState<number>(1470);
+
   // Column-buckling (struct.column_buckling) inputs — scalar section properties.
   // Defaults reproduce the golden example: 100×100 solid steel, pinned–pinned,
   // L = 3000 → L_e 3000, r 28.868, λ 103.92, P_cr 1827.70 kN, σ_cr 182.77 MPa
@@ -955,6 +990,12 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       const compOk = rcSolveFor === "steel" || !(rcAsPrime > 0) || rcDPrime > 0;
       return matOk && geomOk && demandOk && compOk;
     }
+    if (method === "rc-beam-shear") {
+      const matOk = rsBw > 0 && rsD > 0 && rsFck > 0 && rsFywk > 0;
+      // Design (links) needs the demand shear; analysis (capacity) needs the links.
+      const demandOk = rsSolveFor === "links" ? rsVEd > 0 : rsAsw > 0 && rsS > 0;
+      return matOk && demandOk;
+    }
     if (method === "manning") {
       const sectionOk =
         mnShape === "circular"
@@ -1094,6 +1135,31 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           body.rcDPrime = rcDPrime;
         }
       }
+      return body;
+    }
+    if (method === "rc-beam-shear") {
+      const body: ComputeBody = {
+        module: "rc-beam-shear",
+        rsCode,
+        rsShape,
+        rsSolveFor,
+        // The web width is the shear-carrying width for every shape; run.ts reads
+        // it from b (rectangular) or rsBw (flanged), so send both.
+        b: rsBw,
+        rsBw,
+        rsD,
+        fck: rsFck,
+        fyk: rsFywk,
+        standard,
+      };
+      if (rsSolveFor === "links") {
+        body.rsVEd = rsVEd;
+      } else {
+        body.rsAsw = rsAsw;
+        body.rsS = rsS;
+      }
+      // Optional EC2 concrete-alone check needs the longitudinal steel.
+      if (rsCode === "EC2" && rsAsl > 0) body.rsAsl = rsAsl;
       return body;
     }
     if (method === "column-buckling") {
@@ -3169,6 +3235,225 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "rc-beam-shear" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">EC2</strong> (BS EN 1992-1-1 §6.2) uses the
+                variable-strut-inclination truss: the flattest strut (θ = 21.8°, cot θ = 2.5) the web-crushing limit
+                V_Rd,max allows, minimising links. <strong className="font-semibold text-text">ACI 318</strong> §22.5
+                uses V_n = V_c + V_s with φ = 0.75. Under ACI, f_ck is read as f′_c and f_ywk as f_yt.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC2", "EC2 (BS EN 1992-1-1)"],
+                    ["ACI", "ACI 318"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setRsCode(c)}
+                    className={`h-7 rounded px-2.5 ${rsCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Section shape */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Section shape</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Shear is carried by the web. A rectangular section uses its full width; a T/L flanged section uses
+                the web width b_w. Give the effective depth d to the tension steel.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["rectangular", "Rectangular"],
+                    ["T", "T-beam"],
+                    ["L", "L-beam"],
+                  ] as const
+                ).map(([sh, label]) => (
+                  <button
+                    key={sh}
+                    type="button"
+                    onClick={() => setRsShape(sh)}
+                    className={`h-7 rounded px-2.5 ${rsShape === sh ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    {rsShape === "rectangular" ? "Web width b_w (mm)" : "Web width b_w (mm)"}
+                  </span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rsBw}
+                    min={0}
+                    onChange={(e) => setRsBw(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rsD}
+                    min={0}
+                    onChange={(e) => setRsD(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Required links</strong> (design): give the design shear
+                V_Ed, read back the link intensity A_sw/s.{" "}
+                <strong className="font-semibold text-text">Shear capacity</strong> (analysis): give the links
+                (A_sw at spacing s), read back the shear resistance V_Rd.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["links", "Required links (design)"],
+                    ["capacity", "Shear capacity (analysis)"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setRsSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${rsSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {rsSolveFor === "links" ? (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">
+                      {rsCode === "ACI" ? "Design shear V_u (kN)" : "Design shear V_Ed (kN)"}
+                    </span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={rsVEd}
+                      min={0}
+                      onChange={(e) => setRsVEd(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Link area A_sw (mm², per set)</span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={rsAsw}
+                      min={0}
+                      onChange={(e) => setRsAsw(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Two legs of an 8 mm link ≈ 100 mm²; of a 10 mm link ≈ 157 mm².</span>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Link spacing s (mm)</span>
+                    <input
+                      type="number"
+                      step="25"
+                      value={rsS}
+                      min={0}
+                      onChange={(e) => setRsS(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {/* Material strengths */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Concrete f′_c (MPa)" : "Concrete f_ck (MPa)"}</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={rsFck}
+                    min={0}
+                    onChange={(e) => setRsFck(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Stirrup yield f_yt (MPa)" : "Link yield f_ywk (MPa)"}</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rsFywk}
+                    min={0}
+                    onChange={(e) => setRsFywk(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {rsCode === "EC2" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Longitudinal steel A_sl (mm², optional)</span>
+                    <input
+                      type="number"
+                      step="10"
+                      value={rsAsl}
+                      min={0}
+                      onChange={(e) => setRsAsl(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Drives the concrete-alone check V_Rd,c only; the truss resistance ignores it.</span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive web width b_w, effective depth d, both material strengths, and{" "}
+                {rsSolveFor === "links" ? "a positive design shear V_Ed." : "positive links (A_sw at spacing s)."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {rsSolveFor === "links"
+                  ? rsCode === "ACI"
+                    ? "The concrete contribution V_c, the required stirrup shear V_s, the stirrup intensity A_v/s and the minimum-steel check"
+                    : "The lever arm z, the strut angle θ, the web-crushing limit V_Rd,max, the required link intensity A_sw/s and the minimum-link check"
+                  : rsCode === "ACI"
+                    ? "The concrete contribution V_c, the stirrup contribution V_s and the shear resistance φV_n"
+                    : "The lever arm z, the strut angle θ, the link tie resistance V_Rd,s, the web-crushing limit V_Rd,max and the shear resistance V_Rd"}{" "}
+                are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "column-buckling" && (
           <div className="space-y-5">
             {/* Method / design code */}
@@ -4586,6 +4871,32 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                   rcCode === "ACI"
                                     ? `f′_c = ${rcFck} MPa · f_y = ${rcFyk} MPa`
                                     : `f_ck = ${rcFck} MPa · f_yk = ${rcFyk} MPa`,
+                                ],
+                              ]
+                            : method === "rc-beam-shear"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", rsCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
+                                [
+                                  "Code · solve for",
+                                  `${rsCode === "ACI" ? "ACI 318" : "EC2"} · ${rsSolveFor === "links" ? "required links (design)" : "shear capacity (analysis)"}`,
+                                ],
+                                [
+                                  "Section",
+                                  `${rsShape === "rectangular" ? "rectangular" : `${rsShape}-beam`} · b_w = ${rsBw} mm · d = ${rsD} mm`,
+                                ],
+                                [
+                                  rsSolveFor === "links" ? "Demand" : "Links",
+                                  rsSolveFor === "links"
+                                    ? `${rsCode === "ACI" ? "V_u" : "V_Ed"} = ${rsVEd} kN`
+                                    : `A_sw = ${rsAsw} mm² @ s = ${rsS} mm`,
+                                ],
+                                [
+                                  "Materials",
+                                  rsCode === "ACI"
+                                    ? `f′_c = ${rsFck} MPa · f_yt = ${rsFywk} MPa`
+                                    : `f_ck = ${rsFck} MPa · f_ywk = ${rsFywk} MPa${rsAsl > 0 ? ` · A_sl = ${rsAsl} mm²` : ""}`,
                                 ],
                               ]
                             : method === "concrete-strength"

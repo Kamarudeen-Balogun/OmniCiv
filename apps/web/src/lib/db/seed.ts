@@ -20,6 +20,11 @@ import {
   RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_ACI_EXAMPLE,
 } from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_SHEAR_EXAMPLE,
+  RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_ACI_EXAMPLE,
+} from "@/lib/compute/rc-beam-shear-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import {
@@ -64,7 +69,7 @@ const REPORT_STATUS_DB = { Final: "approved", Draft: "draft" } as const;
 const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
 
 // ── Live-example reference tags (identity → stable string the DB stores) ──────
-function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
+function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
   if (example === TRIAXIAL_EXAMPLE) return "triaxial";
   if (example === BEAM_EXAMPLE) return "beam";
   if (example === ATTERBERG_EXAMPLE) return "atterberg";
@@ -77,6 +82,9 @@ function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "comp
   if (example === RC_BEAM_FLEXURE_EXAMPLE) return "rc-beam-flexure";
   if (example === RC_BEAM_FLEXURE_DESIGN_EXAMPLE) return "rc-beam-flexure-design";
   if (example === RC_BEAM_FLEXURE_ACI_EXAMPLE) return "rc-beam-flexure-aci";
+  if (example === RC_BEAM_SHEAR_EXAMPLE) return "rc-beam-shear";
+  if (example === RC_BEAM_SHEAR_CAPACITY_EXAMPLE) return "rc-beam-shear-capacity";
+  if (example === RC_BEAM_SHEAR_ACI_EXAMPLE) return "rc-beam-shear-aci";
   if (example === CONCRETE_STRENGTH_EXAMPLE) return "concrete-strength";
   if (example === FLEXURAL_STRENGTH_EXAMPLE) return "flexural-strength";
   if (example === COLUMN_BUCKLING_EXAMPLE) return "column-buckling";
@@ -87,7 +95,7 @@ function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "comp
   if (example === VERTICAL_CURVE_EXAMPLE) return "vertical-curve";
   return null;
 }
-function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
+function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
   if (plot === TRIAXIAL_EXAMPLE.plot) return "triaxial";
   if (plot === BEAM_EXAMPLE.plot) return "beam";
   if (plot === ATTERBERG_EXAMPLE.plot) return "atterberg";
@@ -100,6 +108,9 @@ function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction
   if (plot === RC_BEAM_FLEXURE_EXAMPLE.plot) return "rc-beam-flexure";
   if (plot === RC_BEAM_FLEXURE_DESIGN_EXAMPLE.plot) return "rc-beam-flexure-design";
   if (plot === RC_BEAM_FLEXURE_ACI_EXAMPLE.plot) return "rc-beam-flexure-aci";
+  if (plot === RC_BEAM_SHEAR_EXAMPLE.plot) return "rc-beam-shear";
+  if (plot === RC_BEAM_SHEAR_CAPACITY_EXAMPLE.plot) return "rc-beam-shear-capacity";
+  if (plot === RC_BEAM_SHEAR_ACI_EXAMPLE.plot) return "rc-beam-shear-aci";
   if (plot === CONCRETE_STRENGTH_EXAMPLE.plot) return "concrete-strength";
   if (plot === FLEXURAL_STRENGTH_EXAMPLE.plot) return "flexural-strength";
   if (plot === COLUMN_BUCKLING_EXAMPLE.plot) return "column-buckling";

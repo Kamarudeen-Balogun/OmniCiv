@@ -207,6 +207,29 @@ export type RcSectionPlot = {
 };
 
 /**
+ * Strut-and-tie truss for struct.rc_beam_shear. Carries the web geometry (b_w, d,
+ * lever arm z), the governing strut angle θ (EC2) and the solved resistances, so
+ * the renderer draws the inclined concrete struts, the vertical link ties and the
+ * tension/compression chords without deriving anything itself. ACI (no variable
+ * strut) leaves θ null and the renderer draws a fixed 45° reference truss.
+ */
+export type ShearTrussPlot = {
+  kind: "shear_truss";
+  code: string; // "EC2" | "ACI"
+  shape: string; // "rectangular" | "T" | "L"
+  bw: number; // web width (governs shear)
+  d: number; // effective depth
+  z: number; // lever arm (0.9d for EC2, d for ACI)
+  thetaDeg?: number | null; // strut inclination θ (EC2; null for ACI)
+  VRd?: number | null; // shear resistance (kN)
+  VEd?: number | null; // design shear demand (kN; design mode)
+  aswS?: number | null; // link intensity A_sw/s (mm²/mm)
+  mode: string; // solve_for: "capacity" (analysis) | "links" (design)
+  lengthUnit: string; // "mm"
+  forceUnit: string; // "kN"
+};
+
+/**
  * Open-channel cross-section for hyd.manning. Carries the section shape and its
  * geometry — a trapezoidal family (bottom width b, flow depth y, side slope z)
  * or a circular pipe of given diameter running part-full — plus the solved
@@ -394,6 +417,7 @@ export type PlotSpec =
   | GradingPlot
   | ShearEnvelopePlot
   | RcSectionPlot
+  | ShearTrussPlot
   | ChannelSectionPlot
   | ConcreteStrengthPlot
   | TraversePlot

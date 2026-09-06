@@ -7,6 +7,7 @@ import { CompactionCurve } from "./CompactionCurve";
 import { GradingCurve } from "./GradingCurve";
 import { ShearEnvelope } from "./ShearEnvelope";
 import { RcSection } from "./RcSection";
+import { ShearTruss } from "./ShearTruss";
 import { ChannelSection } from "./ChannelSection";
 import { ConcreteStrengthBar } from "./ConcreteStrengthBar";
 import { TraversePlot } from "./TraversePlot";
@@ -268,6 +269,38 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               phi={plot.phi}
               lengthUnit={plot.lengthUnit}
               stressUnit={plot.stressUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+
+    case "shear_truss":
+      return [
+        {
+          id: "shear-truss",
+          title: "Shear model — strut-and-tie truss",
+          caption: (
+            <>
+              Shear is carried by an internal truss over the lever arm z: the top compression chord and the
+              bottom tension chord (the longitudinal steel) sit z apart, the inclined concrete struts run at
+              {plot.thetaDeg != null ? <> the strut angle θ = {plot.thetaDeg.toFixed(1)}°</> : <> 45°</>}, and the
+              vertical links are the ties. {plot.code === "ACI" ? <><Sci>φV_n</Sci> = <Sci>V_c</Sci> + <Sci>V_s</Sci> is the concrete plus stirrup contribution</> : <>The links are sized at the flattest strut the web-crushing limit <Sci>V_Rd,max</Sci> allows, minimising steel</>}.
+            </>
+          ),
+          node: (
+            <ShearTruss
+              code={plot.code}
+              shape={plot.shape}
+              bw={plot.bw}
+              d={plot.d}
+              z={plot.z}
+              thetaDeg={plot.thetaDeg}
+              VRd={plot.VRd}
+              VEd={plot.VEd}
+              aswS={plot.aswS}
+              mode={plot.mode}
+              lengthUnit={plot.lengthUnit}
               forceUnit={plot.forceUnit}
             />
           ),

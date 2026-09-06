@@ -7,6 +7,7 @@ import { MohrCircle } from "@/components/compute/MohrCircle";
 import { BeamDiagram } from "@/components/compute/BeamDiagram";
 import { ChannelSection } from "@/components/compute/ChannelSection";
 import { RcSection } from "@/components/compute/RcSection";
+import { ShearTruss } from "@/components/compute/ShearTruss";
 import { ColumnCurve } from "@/components/compute/ColumnCurve";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -131,6 +132,30 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             phi={plot.phi}
             lengthUnit={plot.lengthUnit}
             stressUnit={plot.stressUnit}
+            forceUnit={plot.forceUnit}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "shear_truss") {
+    return (
+      // Same responsive treatment: full column width on a phone, intrinsic width
+      // from sm up (the strut-and-tie truss is ~360px wide).
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[360px]">
+          <ShearTruss
+            code={plot.code}
+            shape={plot.shape}
+            bw={plot.bw}
+            d={plot.d}
+            z={plot.z}
+            thetaDeg={plot.thetaDeg}
+            VRd={plot.VRd}
+            VEd={plot.VEd}
+            aswS={plot.aswS}
+            mode={plot.mode}
+            lengthUnit={plot.lengthUnit}
             forceUnit={plot.forceUnit}
           />
         </div>
