@@ -377,9 +377,12 @@ export const METHODS: Method[] = [
     category: "RC design",
     name: "RC column (N–M interaction)",
     standards: ["BS EN 1992-1-1", "ACI 318"],
-    summary: "Axial-moment interaction capacity of a short rectangular RC column.",
-    outputs: ["N_Rd", "M_Rd", "Interaction curve"],
-    status: "planned",
+    summary:
+      "Axial–moment (N–M) interaction of a short RC column built from strain compatibility — squash load, balanced point, pure bending and pure tension anchors — for a rectangular or circular section by EC2 or ACI 318. Solve for the moment capacity M_Rd at a given axial load, or check a demand pair (N_Ed, M_Ed) against the envelope, with the neutral-axis depth and every anchor worked through.",
+    outputs: ["M_Rd", "N_bal", "M_bal", "N_0", "M_0", "utilisation"],
+    status: "live",
+    moduleKey: "struct.rc_column",
+    href: "/analyses/new?method=rc-column",
   },
   {
     id: "steel-beam",

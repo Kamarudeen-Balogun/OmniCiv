@@ -41,6 +41,7 @@ import {
   COLUMN_BUCKLING_EC3_EXAMPLE,
   COLUMN_BUCKLING_AISC_EXAMPLE,
 } from "@/lib/compute/column-buckling-example";
+import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 
 /**
  * A block of guide content — a small discriminated union so a chapter is
@@ -1156,6 +1157,109 @@ const COLUMN_BUCKLING = defineGuide({
   ],
 });
 
+const RC_COLUMN = defineGuide({
+  slug: "rc-column",
+  title: "RC column — axial–moment (N–M) interaction",
+  domain: "structural",
+  icon: "cube",
+  status: "grounded",
+  summary:
+    "A short reinforced-concrete column carries axial load and bending together, and its strength is not a single number but an envelope of (N, M) pairs — the interaction diagram. This builds that diagram from strain compatibility: the squash load, the balanced point, pure bending and pure tension anchors, then the moment capacity M_Rd at a given axial load, or a utilisation check of a demand pair. Works for a rectangular or circular section by EC2 or ACI 318.",
+  standards: ["BS EN 1992-1-1", "ACI 318"],
+  methodKey: "struct.rc_column",
+  blocks: [
+    { kind: "heading", text: "Why a column has an interaction diagram" },
+    {
+      kind: "prose",
+      text: "A beam has one bending capacity; a column does not. Adding axial compression first **helps** — it closes the tension crack and lets the section carry more moment — until the concrete reaches its crushing strain, after which more axial load **reduces** the moment it can also carry. The full strength is therefore a curve in the (N, M) plane: the **interaction diagram**. A demand point (N_Ed, M_Ed) is safe when it falls inside that envelope. Every point on the curve is a different **neutral-axis depth c**, found from the same rule as a beam — plane sections stay plane, the concrete crushes at its ultimate strain ε_cu, and the steel is elastic–perfectly-plastic to ±f_yd.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "b, h", name: "Rectangular width and depth", role: "given", unit: "mm" },
+        { symbol: "D", name: "Circular diameter", role: "given", unit: "mm" },
+        { symbol: "A_{st}", name: "Total longitudinal steel area", role: "given", unit: "mm²" },
+        { symbol: "f_{ck}\\,/\\,f'_c", name: "Concrete strength (EC2 / ACI)", role: "given", unit: "MPa" },
+        { symbol: "f_{yk}\\,/\\,f_y", name: "Steel yield (EC2 / ACI)", role: "given", unit: "MPa" },
+        { symbol: "N_{Ed}\\,/\\,P_u", name: "Factored axial load", role: "given", unit: "kN" },
+        { symbol: "M_{Ed}\\,/\\,M_u", name: "Factored moment (check mode)", role: "given", unit: "kN·m" },
+        { symbol: "c", name: "Neutral-axis depth", role: "derived", unit: "mm" },
+        { symbol: "\\varepsilon_{cu}", name: "Ultimate concrete strain", role: "derived", unit: "" },
+        { symbol: "N_0", name: "Squash load (pure axial)", role: "derived", unit: "kN" },
+        { symbol: "N_{bal}, M_{bal}", name: "Balanced-point axial and moment", role: "derived", unit: "kN / kN·m" },
+        { symbol: "M_0", name: "Pure-bending capacity (N = 0)", role: "derived", unit: "kN·m" },
+        { symbol: "N_t", name: "Pure-tension capacity", role: "derived", unit: "kN" },
+        { symbol: "M_{Rd}", name: "Moment capacity at N_Ed", role: "derived", unit: "kN·m" },
+      ],
+    },
+    { kind: "heading", text: "The four anchor points" },
+    {
+      kind: "prose",
+      text: "The whole envelope is pinned down by four points that need no iteration. The **squash load** N₀ is the pure axial capacity — the entire concrete and all the steel in compression. The **pure-tension** capacity N_t is all the steel yielding in tension with the concrete cracked out. Between them, the **balanced point** is where the extreme tension steel just reaches yield as the concrete crushes — the transition between compression-controlled (above) and tension-controlled (below) behaviour — and **pure bending** M₀ is the moment when the net axial force is zero, the section acting as a beam.",
+    },
+    {
+      kind: "math",
+      latex: "N_0 = \\sigma(A_g - A_{st}) + f_{yd}A_{st}, \\quad N_t = -f_{yd}A_{st}, \\quad c_{bal} = \\dfrac{\\varepsilon_{cu}}{\\varepsilon_{cu} + \\varepsilon_y}\\,d",
+      caption: "Squash load, pure-tension anchor, and the neutral-axis depth at the balanced point (ε_y = f_yd/E_s).",
+    },
+    {
+      kind: "callout",
+      tone: "define",
+      title: "Compression- vs tension-controlled",
+      text: "Above the balanced point (N > N_bal) the concrete crushes before the steel yields — a brittle, compression-controlled failure. Below it the steel yields first, giving warning by deflection and cracking. Codes reward the ductile region: EC2 through the strain limits, ACI 318 by raising φ from 0.65 toward 0.90 as the net tensile strain grows.",
+    },
+    { kind: "heading", text: "EC2 — the rectangular stress block" },
+    {
+      kind: "prose",
+      text: "Eurocode 2 models the compression zone as a rectangular block of depth λ·c carrying a uniform stress η·f_cd, with f_cd = α_cc·f_ck/γ_c (α_cc = 0.85, γ_c = 1.5) and steel design yield f_yd = f_yk/γ_s (γ_s = 1.15). For strengths up to C50/60, λ = 0.8, η = 1.0 and the crushing strain ε_cu = 0.0035. Summing the concrete block and every reinforcement layer at its own strain gives the axial force N(c) and moment M(c) for any neutral-axis depth c.",
+    },
+    {
+      kind: "math",
+      latex: "f_{cd} = \\dfrac{\\alpha_{cc} f_{ck}}{\\gamma_c}, \\quad f_{yd} = \\dfrac{f_{yk}}{\\gamma_s}, \\quad \\text{block: depth } \\lambda c \\text{ at stress } \\eta f_{cd}, \\;\\; \\varepsilon_{cu} = 0.0035",
+      caption: "EC2 §3.1.7 design strengths and the rectangular stress-block geometry.",
+    },
+    { kind: "heading", text: "ACI 318 — the Whitney block" },
+    {
+      kind: "prose",
+      text: "ACI 318 uses the equivalent rectangular (Whitney) block: a uniform stress 0.85·f'_c over a depth a = β₁·c, with β₁ = 0.85 for f'_c ≤ 28 MPa reducing by 0.05 per 7 MPa above (floor 0.65), and ε_cu = 0.003. The nominal capacity is then reduced by a strength-reduction factor φ that varies with the net tensile strain — 0.65 for compression-controlled sections, rising to 0.90 when the section is tension-controlled — and a tied column's axial strength is capped at 0.80·φ·P₀.",
+    },
+    {
+      kind: "math",
+      latex: "\\sigma = 0.85\\,f'_c, \\quad a = \\beta_1 c, \\quad \\varepsilon_{cu} = 0.003, \\quad \\phi P_n \\le 0.80\\,\\phi P_0 \\;(\\text{tied})",
+      caption: "ACI 318 §22.2 / §22.4: the Whitney block, its depth factor, and the tied-column axial cap.",
+    },
+    { kind: "heading", text: "Any section" },
+    {
+      kind: "prose",
+      text: "The method only needs the concrete outline and where the steel sits, so it generalises to any section. A **rectangular** column takes b × h with the steel given per face; a **circular** column takes the diameter D with n bars spread on a ring at the cover radius, and the engine integrates the curved compression zone the same way. In both, each reinforcement layer contributes at the strain its depth implies under the assumed neutral axis.",
+    },
+    { kind: "heading", text: "Solving for the unknown" },
+    {
+      kind: "prose",
+      text: "Two questions share one machine. **Capacity** (solve for the moment): given the factored axial load N_Ed, find the neutral-axis depth c whose axial force matches it, and read off M_Rd = M(c) — the moment the column can carry at that axial load. **Check** (utilisation): given a demand pair (N_Ed, M_Ed), find M_Rd at that N_Ed and report util = M_Ed/M_Rd ≤ 1, i.e. whether the point sits inside the envelope. Because N(c) is monotonic, the depth that matches N_Ed is unique.",
+    },
+    {
+      kind: "math",
+      latex: "\\text{find } c:\\; N_d(c) = N_{Ed} \\;\\Rightarrow\\; M_{Rd} = M_d(c), \\qquad \\text{util} = \\dfrac{M_{Ed}}{M_{Rd}} \\le 1",
+      caption: "The capacity solve (neutral-axis depth matching N_Ed) and the utilisation check against the envelope.",
+    },
+    { kind: "heading", text: "Worked example — moment capacity at N_Ed (EC2)" },
+    {
+      kind: "worked",
+      example: RC_COLUMN_EXAMPLE,
+      note: "Live output of the struct.rc_column module: a 300 × 500 mm EC2 column with symmetric steel (1470 mm² per face). f_cd = 17.0 MPa, squash N₀ = 3778.3 kN, pure tension N_t = −1278.3 kN. At N_Ed = 1107.57 kN the neutral axis lands at c = 277.59 mm — exactly the balanced depth — so M_Rd = 408.0 kN·m equals the balanced moment.",
+    },
+    {
+      kind: "figure",
+      title: "N–M interaction diagram",
+      caption:
+        "The interaction envelope for the worked column, swept from pure tension (N_t = −1278 kN) through pure bending (M₀ = 262 kN·m) and the balanced point to the squash load (N₀ = 3778 kN). The marker at (M = 408, N = 1108) sits on the balanced nose, where moment capacity peaks.",
+      plot: RC_COLUMN_EXAMPLE.plot as PlotSpec,
+    },
+  ],
+});
+
 /* ──────────────────────────────────────────────────────────────────────────
    The catalogue. Order sets prev/next reading flow: foundations first, then
    geotechnical applications, structural, hydraulics, materials.
@@ -1172,6 +1276,7 @@ export const GUIDES: Guide[] = [
   RC_BEAM_FLEXURE,
   RC_BEAM_SHEAR,
   COLUMN_BUCKLING,
+  RC_COLUMN,
   MANNING,
   CONCRETE_STRENGTH,
 ];

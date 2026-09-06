@@ -40,6 +40,7 @@ import {
   COLUMN_BUCKLING_EC3_EXAMPLE,
   COLUMN_BUCKLING_AISC_EXAMPLE,
 } from "@/lib/compute/column-buckling-example";
+import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
@@ -1487,6 +1488,82 @@ const SOON: Course[] = [
       { id: "sh-govern", topic: "capacity-and-aci", core: true, prompt: "When checking a section, the shear resistance V_Rd is taken as:", choices: ["The larger of V_Rd,s and V_Rd,max", "The smaller of V_Rd,s (links) and V_Rd,max (web crushing)", "Always V_Rd,max", "The sum of the two"], answer: 1, points: 20, explanation: "V_Rd = min(V_Rd,s, V_Rd,max): the section fails at whichever comes first — the links yielding or the web crushing." },
       { id: "sh-aci-split", topic: "capacity-and-aci", core: true, prompt: "ACI 318 splits the shear resistance into:", choices: ["Only a stirrup term", "A concrete contribution V_c plus a stirrup contribution V_s", "Only a concrete term", "A moment and an axial term"], answer: 1, points: 20, explanation: "ACI uses V_n = V_c + V_s with a fixed 45° strut, then applies φ = 0.75 — unlike EC2, which assigns all shear to the truss and varies θ." },
       { id: "sh-code-compare", topic: "capacity-and-aci", prompt: "On the identical section and shear, EC2 typically needs fewer links than ACI 318 because:", choices: ["EC2 ignores the concrete", "EC2's flatter strut (down to 21.8°) crosses more links than ACI's fixed 45°", "ACI uses a higher steel strength", "EC2 uses a larger φ factor"], answer: 1, points: 20, explanation: "EC2's variable strut can flatten to 21.8°, so each link set crosses more cracks; ACI fixes the strut at 45°, so its links each carry more and more steel is required." },
+    ],
+    passPct: 70,
+    status: "available",
+  },
+  {
+    id: "rc-column",
+    title: "RC column design (N–M interaction)",
+    level: "Advanced",
+    domain: "Structural",
+    icon: "cube",
+    summary: "Build the axial–moment interaction diagram of a short reinforced-concrete column from strain compatibility, find the moment capacity at a given axial load, and check a demand point against the envelope — for a rectangular or circular section by Eurocode 2 or ACI 318, grounded in the live engine.",
+    outcomes: [
+      "Explain why a column's strength is an interaction diagram, not a single number",
+      "Locate the four anchor points — squash load, balanced point, pure bending and pure tension",
+      "Find the moment capacity M_Rd at a given axial load, or check a demand pair (N_Ed, M_Ed)",
+      "Compare the EC2 rectangular stress block with the ACI 318 Whitney block and φ factor",
+    ],
+    lessons: [
+      {
+        id: "why-interaction",
+        title: "Why a column has an interaction diagram",
+        minutes: 10,
+        summary: "See why axial load and moment cannot be checked separately, and how the (N, M) envelope is built.",
+        objectives: ["Explain the coupling between axial load and moment", "Read a demand point against the interaction envelope"],
+        blocks: [
+          { kind: "prose", text: "A beam has one bending capacity; a column does not. Adding axial compression first **helps** — it closes the tension crack and lets the section carry more moment — until the concrete reaches its crushing strain, after which more axial load **reduces** the moment it can also carry. The full strength is therefore a curve in the (N, M) plane, the **interaction diagram**, and a demand point (N_Ed, M_Ed) is safe only when it falls inside that envelope." },
+          { kind: "prose", text: "Every point on the curve is a different **neutral-axis depth c**, found from the same rule as a beam: plane sections stay plane, the concrete crushes at its ultimate strain ε_cu, and the steel is elastic–perfectly-plastic to ±f_yd. Sweeping c from a fully-cracked tension state to full compression traces the whole envelope." },
+          { kind: "params", title: "Interaction parameters", parameters: [
+            { symbol: "N_{Ed}", name: "Factored axial load", role: "given", unit: "kN" },
+            { symbol: "M_{Ed}", name: "Factored moment (check mode)", role: "given", unit: "kN·m" },
+            { symbol: "c", name: "Neutral-axis depth", role: "derived", unit: "mm" },
+            { symbol: "\\varepsilon_{cu}", name: "Ultimate concrete strain", role: "derived", unit: "—" },
+            { symbol: "M_{Rd}", name: "Moment capacity at N_Ed", role: "derived", unit: "kN·m" },
+          ] },
+          { kind: "worked", example: RC_COLUMN_EXAMPLE, note: "The live rc_column result builds the whole envelope for a 300 × 500 mm EC2 column and returns the moment capacity at the axial demand — every anchor and the neutral-axis depth shown and cross-checkable." },
+        ],
+      },
+      {
+        id: "anchor-points",
+        title: "The four anchor points",
+        minutes: 10,
+        summary: "Pin down the envelope with the squash load, balanced point, pure bending and pure tension — no iteration needed.",
+        objectives: ["Compute the squash load N₀ and pure-tension anchor N_t", "Locate the balanced point and explain compression- vs tension-controlled failure"],
+        blocks: [
+          { kind: "prose", text: "The whole envelope is pinned down by four points that need no iteration. The **squash load** N₀ is the pure axial capacity — the entire concrete and all the steel in compression. The **pure-tension** capacity N_t is all the steel yielding in tension with the concrete cracked out. Between them, the **balanced point** is where the extreme tension steel just reaches yield as the concrete crushes, and **pure bending** M₀ is the moment when the net axial force is zero." },
+          { kind: "math", latex: "N_0 = \\sigma(A_g - A_{st}) + f_{yd}A_{st}, \\quad N_t = -f_{yd}A_{st}, \\quad c_{bal} = \\dfrac{\\varepsilon_{cu}}{\\varepsilon_{cu} + \\varepsilon_y}\\,d", caption: "Squash load, pure-tension anchor, and the balanced neutral-axis depth (ε_y = f_yd/E_s)." },
+          { kind: "callout", tone: "warn", title: "Compression- vs tension-controlled", text: "Above the balanced point (N > N_bal) the concrete crushes before the steel yields — a brittle, compression-controlled failure. Below it the steel yields first, giving warning by deflection and cracking. Codes reward the ductile region, ACI 318 by raising φ from 0.65 toward 0.90 as the net tensile strain grows." },
+          { kind: "worked", example: RC_COLUMN_EXAMPLE, note: "The result reports N₀ = 3778.3 kN, N_t = −1278.3 kN and the balanced point at c = 277.59 mm — here the axial demand N_Ed = 1107.57 kN lands exactly on the balanced nose, so the moment capacity equals the balanced moment M_bal = 408.0 kN·m." },
+        ],
+      },
+      {
+        id: "codes-and-sections",
+        title: "EC2, ACI 318 and any section",
+        minutes: 12,
+        summary: "Compare the EC2 rectangular block with the ACI Whitney block, and generalise to rectangular or circular sections.",
+        objectives: ["State the EC2 and ACI concrete stress blocks and design strengths", "Solve for the moment capacity or check a utilisation, for a rectangular or circular section"],
+        blocks: [
+          { kind: "prose", text: "Eurocode 2 models the compression zone as a rectangular block of depth λ·c at a uniform stress η·f_cd, with f_cd = α_cc·f_ck/γ_c (α_cc = 0.85, γ_c = 1.5), f_yd = f_yk/γ_s (γ_s = 1.15) and ε_cu = 0.0035 up to C50/60. Summing the block and every reinforcement layer at its own strain gives N(c) and M(c) for any neutral-axis depth." },
+          { kind: "math", latex: "f_{cd} = \\dfrac{\\alpha_{cc} f_{ck}}{\\gamma_c}, \\quad f_{yd} = \\dfrac{f_{yk}}{\\gamma_s}, \\quad \\text{block: depth } \\lambda c \\text{ at } \\eta f_{cd}, \\;\\; \\varepsilon_{cu} = 0.0035", caption: "EC2 §3.1.7 design strengths and the rectangular stress-block geometry." },
+          { kind: "prose", text: "ACI 318 uses the equivalent rectangular (Whitney) block: stress 0.85·f'_c over a depth a = β₁·c, with β₁ = 0.85 for f'_c ≤ 28 MPa (reducing by 0.05 per 7 MPa above, floor 0.65) and ε_cu = 0.003. The nominal capacity is reduced by φ, which rises from 0.65 (compression-controlled) to 0.90 (tension-controlled), and a tied column's axial strength is capped at 0.80·φ·P₀." },
+          { kind: "math", latex: "\\sigma = 0.85\\,f'_c, \\quad a = \\beta_1 c, \\quad \\varepsilon_{cu} = 0.003, \\quad \\phi P_n \\le 0.80\\,\\phi P_0 \\;(\\text{tied})", caption: "ACI 318 §22.2 / §22.4: the Whitney block, its depth factor, and the tied-column axial cap." },
+          { kind: "callout", tone: "define", title: "Any section, either question", text: "A rectangular column takes b × h with steel per face; a circular column takes the diameter D with n bars on a ring. And one machine answers two questions — solve for the moment capacity M_Rd at a given N_Ed, or check a demand pair (N_Ed, M_Ed) and report util = M_Ed/M_Rd ≤ 1." },
+          { kind: "figure", title: "N–M interaction diagram", caption: "The interaction envelope for the worked EC2 column, from pure tension through pure bending and the balanced point to the squash load, with the demand point marked on the balanced nose.", plot: RC_COLUMN_EXAMPLE.plot as PlotSpec },
+        ],
+      },
+    ],
+    quiz: [
+      { id: "rcc-envelope", topic: "why-interaction", core: true, prompt: "A short column's strength is best described as:", choices: ["A single axial capacity", "A single moment capacity", "An interaction envelope of (N, M) pairs", "Independent of the moment"], answer: 2, points: 20, explanation: "Axial load and moment are coupled — the strength is a curve in the (N, M) plane, and a demand point is safe only inside that envelope." },
+      { id: "rcc-coupling", topic: "why-interaction", prompt: "Adding a moderate axial compression to a column section:", choices: ["Always reduces the moment it can carry", "First increases the moment capacity, then reduces it past the balanced point", "Has no effect on moment capacity", "Removes the need for reinforcement"], answer: 1, points: 20, explanation: "Compression first closes the tension crack and raises moment capacity; beyond the balanced point extra axial load reduces the moment the section can also carry." },
+      { id: "rcc-c", topic: "why-interaction", prompt: "Each point on the interaction diagram corresponds to a different:", choices: ["Concrete grade", "Neutral-axis depth c", "Column length", "Load factor"], answer: 1, points: 20, explanation: "Sweeping the neutral-axis depth c through strain compatibility traces the whole envelope; each c gives one compatible (N, M) pair." },
+      { id: "rcc-squash", topic: "anchor-points", core: true, prompt: "The squash load N₀ is:", choices: ["The pure-bending moment", "The pure axial capacity — all concrete and steel in compression", "The load at first cracking", "Always negative"], answer: 1, points: 20, explanation: "N₀ = σ(A_g − A_st) + f_yd·A_st is the capacity with zero moment, the top anchor of the diagram." },
+      { id: "rcc-balanced", topic: "anchor-points", core: true, prompt: "At the balanced point:", choices: ["The column carries no axial load", "The extreme tension steel yields just as the concrete crushes", "The moment is zero", "The concrete is uncracked"], answer: 1, points: 20, explanation: "The balanced point is the transition where the extreme tension steel reaches yield exactly as the concrete reaches ε_cu — separating compression- and tension-controlled behaviour." },
+      { id: "rcc-controlled", topic: "anchor-points", prompt: "A column loaded above the balanced point (N > N_bal) fails in a:", choices: ["Ductile, tension-controlled way", "Brittle, compression-controlled way (concrete crushes first)", "Way that needs no design check", "Pure shear mode"], answer: 1, points: 20, explanation: "Above the balanced point the concrete crushes before the steel yields — a brittle, compression-controlled failure with little warning." },
+      { id: "rcc-blocks", topic: "codes-and-sections", core: true, prompt: "The EC2 rectangular block and the ACI 318 Whitney block are both:", choices: ["Exact stress distributions", "Simplified equivalent compression blocks that give the same resultant force and lever arm", "Only valid for circular sections", "Identical in depth and stress"], answer: 1, points: 20, explanation: "Both replace the true parabolic concrete stress with an equivalent rectangle (λc at η·f_cd for EC2; β₁c at 0.85f'_c for ACI) chosen to match the compression resultant and its position." },
+      { id: "rcc-phi", topic: "codes-and-sections", prompt: "In ACI 318, the strength-reduction factor φ for a column:", choices: ["Is fixed at 1.0", "Rises from 0.65 (compression-controlled) toward 0.90 (tension-controlled)", "Falls as the section becomes more ductile", "Applies only to the axial load"], answer: 1, points: 20, explanation: "φ rewards ductility — 0.65 for compression-controlled sections rising to 0.90 once the section is tension-controlled." },
+      { id: "rcc-check", topic: "codes-and-sections", prompt: "Checking a demand pair (N_Ed, M_Ed) means:", choices: ["Confirming N_Ed = N₀", "Finding M_Rd at that N_Ed and confirming M_Ed/M_Rd ≤ 1", "Ignoring the axial load", "Testing the column in the lab"], answer: 1, points: 20, explanation: "The check finds the moment capacity M_Rd at the given axial load and reports the utilisation util = M_Ed/M_Rd; the point is inside the envelope when util ≤ 1." },
     ],
     passPct: 70,
     status: "available",
