@@ -1,0 +1,113 @@
+"""Input schema for `struct.rc_column` — the axial-moment (N–M) strength of a
+short reinforced-concrete column section, for **any common section**, **either
+design code**, answering **whichever design question is asked**.
+
+A column carries axial load *and* bending together, so its strength is not a
+single number but an **interaction diagram** — the envelope of (N, M) pairs the
+section can just resist. Every point on it is a different neutral-axis depth,
+found from strain compatibility (plane sections, concrete crushing at ε_cu). The
+engine builds that envelope from first principles and reports every anchor point
+(squash load, balanced point, pure bending) with its worked steps.
+
+Sections
+--------
+* ``rectangular`` — width ``b`` × depth ``h``, with symmetric reinforcement: a
+  layer of steel near each face (``As1`` at ``d``, ``As2`` at ``d2``). The
+  default.
+* ``circular`` — diameter ``D`` with ``n`` bars evenly spaced on a bolt circle of
+  cover-defined radius; the engine integrates the concrete stress block over the
+  segment and sums the discrete bars.
+
+Code
+----
+* ``EC2`` — BS EN 1992-1-1 rectangular stress block (depth λ·x, stress η·f_cd),
+  design strengths ``f_cd = α_cc·f_ck/γ_c`` and ``f_yd = f_yk/γ_s``, steel
+  strain-hardening ignored (elastic–perfectly-plastic).
+* ``ACI`` — ACI 318 Whitney block (``a = β₁·c``, stress ``0.85·f'_c``) with the
+  strength-reduction factor ``φ`` varying with the net tensile strain (0.65
+  compression-controlled → 0.90 tension-controlled). ``fck`` reads as ``f'_c``,
+  ``fyk`` as ``f_y``.
+
+Solve for
+---------
+* ``moment`` — DESIGN CHECK / CAPACITY: given a factored axial load ``N_Ed``
+  (``P_u``), return the corresponding moment capacity ``M_Rd`` (the ordinate of
+  the interaction diagram at that axial level) and where the point sits relative
+  to the balanced point. The default.
+* ``check`` — UTILISATION: given a demand pair ``(N_Ed, M_Ed)``, return whether it
+  lies inside the interaction envelope and the utilisation ratio.
+
+The full interaction diagram (anchor points + the demand/capacity marker) is
+returned as a plot for every mode. Lengths in mm, strengths in MPa, forces in kN,
+moments in kN·m. A geometry that cannot be resolved, or a demand outside the
+envelope, is reported honestly rather than fabricated.
+"""
+from __future__ import annotations
+
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field, model_validator
+
+
+class RcColumnInput(BaseModel):
+    # ── Code & section configuration ──────────────────────────────────────────
+    code: Literal["EC2", "ACI"] = Field(
+        default="EC2",
+        description="Design code: EC2 (BS EN 1992-1-1, λ/η block) or ACI 318 (Whitney block, φ)",
+    )
+    shape: Literal["rectangular", "circular"] = Field(
+        default="rectangular",
+        description="Section shape: rectangular (b × h, steel by face) or circular (D, n bars on a ring)",
+    )
+    solve_for: Literal["moment", "check"] = Field(
+        default="moment",
+        description="moment = capacity at a given axial load N_Ed; check = utilisation of a demand pair (N_Ed, M_Ed)",
+    )
+
+    # ── Geometry ──────────────────────────────────────────────────────────────
+    b: Optional[float] = Field(default=None, description="Section width b (mm) — rectangular", gt=0, le=100000)
+    h: Optional[float] = Field(default=None, description="Section depth h in the bending plane (mm) — rectangular", gt=0, le=100000)
+    D: Optional[float] = Field(default=None, description="Section diameter D (mm) — circular", gt=0, le=100000)
+    cover: float = Field(default=40.0, description="Cover to the bar centroid from the nearest face (mm)", gt=0, le=1000)
+
+    # ── Reinforcement ─────────────────────────────────────────────────────────
+    # Rectangular: two symmetric layers (tension-side As1 at d, compression-side As2 at d2).
+    As1: Optional[float] = Field(default=None, description="Steel area near the tension face A_s1 (mm²) — rectangular", gt=0, le=1000000)
+    As2: Optional[float] = Field(default=None, description="Steel area near the compression face A_s2 (mm²) — rectangular; defaults to As1 (symmetric)", ge=0, le=1000000)
+    # Circular: n bars of total area As_total on a ring.
+    n_bars: Optional[int] = Field(default=None, description="Number of longitudinal bars evenly spaced — circular", ge=4, le=100)
+    As_total: Optional[float] = Field(default=None, description="Total longitudinal steel area A_s,tot (mm²) — circular", gt=0, le=1000000)
+
+    # ── Demand ────────────────────────────────────────────────────────────────
+    N_Ed: float = Field(description="Factored axial load N_Ed / P_u (kN, + compression)", ge=-1000000, le=1000000)
+    M_Ed: Optional[float] = Field(default=None, description="Factored moment M_Ed / M_u (kN·m) — required when solve_for='check'", ge=0, le=1000000)
+
+    # ── Material strengths ─────────────────────────────────────────────────────
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder) or f'_c (ACI) (MPa)", gt=0, le=90)
+    fyk: float = Field(description="Steel yield: f_yk (EC2) or f_y (ACI) (MPa)", gt=0, le=1000)
+
+    # ── EC2 partial / combination factors — defaults are the recommended values ─
+    gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
+    gamma_s: float = Field(default=1.15, description="Partial factor for reinforcing steel γ_s (EC2)", gt=0, le=3)
+    alpha_cc: float = Field(default=0.85, description="Long-term/loading coefficient α_cc (EC2)", gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _well_posed(self) -> "RcColumnInput":
+        # 1) Geometry + reinforcement must be complete for the chosen shape.
+        if self.shape == "rectangular":
+            missing = [nm for nm, v in (("width b", self.b), ("depth h", self.h), ("tension steel As1", self.As1)) if v is None]
+            if missing:
+                raise ValueError("rectangular section requires " + ", ".join(missing))
+            if self.b is not None and self.h is not None and self.cover * 2 >= self.h:
+                raise ValueError("cover is too large for the section depth (2·cover ≥ h leaves no lever arm)")
+        else:  # circular
+            missing = [nm for nm, v in (("diameter D", self.D), ("bar count n_bars", self.n_bars), ("total steel As_total", self.As_total)) if v is None]
+            if missing:
+                raise ValueError("circular section requires " + ", ".join(missing))
+            if self.D is not None and self.cover * 2 >= self.D:
+                raise ValueError("cover is too large for the section diameter (2·cover ≥ D)")
+
+        # 2) The inputs the chosen solve target depends on must be present.
+        if self.solve_for == "check" and self.M_Ed is None:
+            raise ValueError("utilisation (solve_for='check') requires the demand moment M_Ed")
+        return self
