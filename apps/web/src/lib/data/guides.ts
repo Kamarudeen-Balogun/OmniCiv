@@ -31,6 +31,11 @@ import {
 } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE, MANNING_CIRCULAR_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
+import {
+  COLUMN_BUCKLING_EXAMPLE,
+  COLUMN_BUCKLING_EC3_EXAMPLE,
+  COLUMN_BUCKLING_AISC_EXAMPLE,
+} from "@/lib/compute/column-buckling-example";
 
 /**
  * A block of guide content — a small discriminated union so a chapter is
@@ -917,6 +922,138 @@ const CONCRETE_STRENGTH = defineGuide({
   ],
 });
 
+// Ch. Column buckling — struct.column_buckling — Euler / EC3 / AISC
+const COLUMN_BUCKLING = defineGuide({
+  slug: "column-buckling",
+  title: "Column buckling (Euler, Eurocode 3 & AISC 360)",
+  domain: "structural",
+  icon: "cube",
+  status: "grounded",
+  summary:
+    "The buckling of an axially loaded compression member: the ideal elastic (Euler) critical load, then the real design resistance that folds in imperfections and yielding — Eurocode 3's reduction factor χ giving N_b,Rd, and AISC 360's F_cr giving φ_c·P_n. Works for any section (I & A direct, rectangular, solid or hollow circular) and any end restraint, and can be inverted to find the longest column that carries a target load.",
+  standards: ["BS EN 1993-1-1", "AISC 360"],
+  methodKey: "struct.column_buckling",
+  blocks: [
+    { kind: "heading", text: "Why a column buckles" },
+    {
+      kind: "prose",
+      text: "A slender column under axial compression fails long before the material squashes: at a critical load the straight form becomes unstable and the column deflects sideways. Euler found that load for an ideal pin-ended column — initially straight, prismatic, perfectly axial, linear-elastic. It is the theoretical **ceiling**, and every real design method sits below it because real columns have initial crookedness, residual stresses and eccentric load.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "E", name: "Modulus of elasticity", role: "given", unit: "GPa" },
+        { symbol: "I", name: "Second moment of area (buckling axis)", role: "given", unit: "mm⁴" },
+        { symbol: "A", name: "Cross-sectional area", role: "given", unit: "mm²" },
+        { symbol: "L", name: "Unbraced length", role: "given", unit: "mm" },
+        { symbol: "K", name: "Effective-length factor (end restraint)", role: "given", unit: "" },
+        { symbol: "f_y\\,/\\,F_y", name: "Yield strength (EC3 / AISC)", role: "given", unit: "MPa" },
+        { symbol: "L_e", name: "Effective length K·L", role: "derived", unit: "mm" },
+        { symbol: "r", name: "Radius of gyration √(I/A)", role: "derived", unit: "mm" },
+        { symbol: "\\lambda", name: "Slenderness ratio L_e/r", role: "derived", unit: "" },
+        { symbol: "P_{cr}\\,/\\,N_{cr}", name: "Euler critical load", role: "derived", unit: "kN" },
+        { symbol: "\\bar\\lambda", name: "Non-dimensional slenderness (EC3)", role: "derived", unit: "" },
+        { symbol: "\\chi", name: "EC3 reduction factor (≤ 1)", role: "derived", unit: "" },
+        { symbol: "N_{b,Rd}", name: "EC3 design buckling resistance", role: "derived", unit: "kN" },
+        { symbol: "F_{cr}", name: "AISC critical stress", role: "derived", unit: "MPa" },
+        { symbol: "\\phi_c P_n", name: "AISC design compressive strength (LRFD)", role: "derived", unit: "kN" },
+      ],
+    },
+    { kind: "heading", text: "The Euler critical load" },
+    {
+      kind: "prose",
+      text: "The end restraints are captured by the **effective length** L_e = K·L — the distance between points of contraflexure. From it come the radius of gyration, the slenderness, and the Euler load. The critical stress σ_cr = P_cr/A also equals π²E/λ², so a column's buckling stress depends only on its slenderness and its modulus — not its strength.",
+    },
+    {
+      kind: "math",
+      latex: "L_e = K\\,L, \\quad r = \\sqrt{\\dfrac{I}{A}}, \\quad \\lambda = \\dfrac{L_e}{r}, \\quad P_{cr} = \\dfrac{\\pi^2 E I}{L_e^{2}} = \\dfrac{\\pi^2 E A}{\\lambda^{2}}",
+      caption: "Effective length, radius of gyration, slenderness and the Euler critical load.",
+    },
+    {
+      kind: "callout",
+      tone: "define",
+      title: "Effective-length factor K",
+      text: "Pinned–pinned K = 1.0; fixed–fixed K = 0.5; fixed–pinned K = 0.7; fixed–free cantilever K = 2.0. A bigger K means a longer effective length and a lower buckling load.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "The short-column limit",
+      text: "Euler assumes the material stays elastic to buckling. When σ_cr exceeds the yield strength the column squashes before it can buckle elastically, and the Euler load is unattainable. The limiting slenderness λ₁ = π√(E/f_y) marks the boundary: below it, yielding governs and a design curve — not Euler — must be used.",
+    },
+    { kind: "heading", text: "Worked example — Euler critical load" },
+    {
+      kind: "worked",
+      example: COLUMN_BUCKLING_EXAMPLE,
+      note: "Live output of the struct.column_buckling module: a 100×100 solid steel column, 3 m long and pinned–pinned, gives L_e = 3000 mm, r = 28.87 mm, λ = 103.92 and P_cr = 1827.70 kN (σ_cr = 182.77 MPa ≤ f_y = 275 MPa, so elastic buckling governs).",
+    },
+    { kind: "heading", text: "Real design resistance — Eurocode 3 buckling curves" },
+    {
+      kind: "prose",
+      text: "Eurocode 3 (§6.3.1) reduces the squash load A·f_y by a factor χ that depends on the **non-dimensional slenderness** λ̄ = √(A·f_y/N_cr) and on an imperfection factor α read from a buckling curve (a0/a/b/c/d = 0.13/0.21/0.34/0.49/0.76), chosen for the section type and buckling axis. Below λ̄ = 0.2 there is no reduction (χ = 1). The design resistance is then N_b,Rd = χ·A·f_y/γ_M1.",
+    },
+    {
+      kind: "math",
+      latex: "\\bar\\lambda = \\sqrt{\\dfrac{A f_y}{N_{cr}}}, \\;\\; \\Phi = 0.5\\big[1 + \\alpha(\\bar\\lambda - 0.2) + \\bar\\lambda^{2}\\big], \\;\\; \\chi = \\dfrac{1}{\\Phi + \\sqrt{\\Phi^{2} - \\bar\\lambda^{2}}} \\le 1, \\;\\; N_{b,Rd} = \\dfrac{\\chi A f_y}{\\gamma_{M1}}",
+      caption: "EC3 §6.3.1: non-dimensional slenderness, the Φ term, the reduction factor χ and the design buckling resistance.",
+    },
+    {
+      kind: "worked",
+      example: COLUMN_BUCKLING_EC3_EXAMPLE,
+      note: "The same column to EC3, curve c: λ̄ = 1.227, Φ = 1.5038, χ = 0.4213, so N_b,Rd = χ·A·f_y/γ_M1 = 1158.46 kN — just 63 % of the ideal Euler load. The marker drops from the Euler branch (0.665) onto the EC3 curve (0.421).",
+    },
+    { kind: "heading", text: "US practice — AISC 360 §E3" },
+    {
+      kind: "prose",
+      text: "AISC 360 §E3 works in stress. The elastic buckling stress F_e = π²E/(L_e/r)² is compared with a slenderness limit: if L_e/r ≤ 4.71√(E/F_y) the column is **inelastic** and F_cr = 0.658^(F_y/F_e)·F_y; otherwise it is **elastic** and F_cr = 0.877·F_e. The nominal strength is P_n = F_cr·A_g, and LRFD applies the resistance factor φ_c = 0.90. (Report P_n and an ASD check is simply P_n/Ω_c with Ω_c = 1.67.)",
+    },
+    {
+      kind: "math",
+      latex: "F_e = \\dfrac{\\pi^2 E}{(L_e/r)^2}, \\quad F_{cr} = \\begin{cases} 0.658^{\\,F_y/F_e}\\,F_y & L_e/r \\le 4.71\\sqrt{E/F_y} \\\\ 0.877\\,F_e & \\text{otherwise} \\end{cases}, \\quad \\phi_c P_n = 0.90\\,F_{cr} A_g",
+      caption: "AISC 360 §E3: elastic stress, the inelastic/elastic split for F_cr, and the LRFD design strength.",
+    },
+    {
+      kind: "worked",
+      example: COLUMN_BUCKLING_AISC_EXAMPLE,
+      note: "The same column to AISC 360: λ = 103.92 ≤ 4.71√(E/F_y) = 127.02, so the inelastic branch applies — F_cr = 0.658^(275/182.77)·275 = 146.50 MPa, P_n = 1464.98 kN and φ_c·P_n = 1318.48 kN. A useful side-by-side with the EC3 N_b,Rd = 1158.46 kN on the identical column.",
+    },
+    { kind: "heading", text: "Any section" },
+    {
+      kind: "prose",
+      text: "Only A and I enter the calculation, so any section works. Enter I and A directly, or give the dimensions of a real one and the engine derives them about the **weak axis** — the axis that governs buckling. A rectangle uses I = b·h³/12 on its minor axis; a solid circle uses I = πD⁴/64, A = πD²/4; a hollow tube subtracts the bore, I = π(D⁴−d⁴)/64 with d = D−2t.",
+    },
+    {
+      kind: "math",
+      latex: "I_{rect} = \\dfrac{b\\,h^{3}}{12}, \\qquad I_{solid} = \\dfrac{\\pi D^{4}}{64}, \\qquad I_{hollow} = \\dfrac{\\pi\\,(D^{4} - d^{4})}{64}\\;\\;(d = D - 2t)",
+      caption: "Second moment of area for the built-in section shapes (weak axis for the rectangle).",
+    },
+    { kind: "heading", text: "Solving for the maximum length" },
+    {
+      kind: "prose",
+      text: "The commonest design question is the inverse: **how long can this strut be under a given load?** Because capacity falls monotonically with length, this has a unique answer. For Euler it is closed-form, L_max = (1/K)√(π²EI/P_target); for the EC3 and AISC curves the engine solves capacity(L) = P_target numerically and shows the iteration trace, then verifies the capacity at the length it found.",
+    },
+    {
+      kind: "math",
+      latex: "L_{max} = \\dfrac{1}{K}\\sqrt{\\dfrac{\\pi^2 E I}{P_{target}}}",
+      caption: "The closed-form maximum length for the Euler method; the code curves invert capacity(L) = P_target iteratively.",
+    },
+    {
+      kind: "heading", text: "The slenderness curve" },
+    {
+      kind: "prose",
+      text: "The reduction curve below plots χ = N/N_pl against the non-dimensional slenderness λ̄. The ideal **Euler branch** χ = 1/λ̄² is the ceiling; the **yield cap** χ = 1 is the squash limit for stocky columns; and the **code reduction curve** (EC3 or AISC) runs below both, the gap being the penalty for real imperfections. The marker shows where this column sits on its governing curve.",
+    },
+    {
+      kind: "figure",
+      title: "EC3 reduction curve (buckling curve c)",
+      caption:
+        "The EC3 curve-c reduction for the worked column: the marker at (λ̄ = 1.227, χ = 0.421) sits well below the Euler branch and the yield cap — the design penalty for imperfections and yielding.",
+      plot: COLUMN_BUCKLING_EC3_EXAMPLE.plot as PlotSpec,
+    },
+  ],
+});
+
 /* ──────────────────────────────────────────────────────────────────────────
    The catalogue. Order sets prev/next reading flow: foundations first, then
    geotechnical applications, structural, hydraulics, materials.
@@ -931,6 +1068,7 @@ export const GUIDES: Guide[] = [
   DIRECT_SHEAR,
   BEAM_STATICS,
   RC_BEAM_FLEXURE,
+  COLUMN_BUCKLING,
   MANNING,
   CONCRETE_STRENGTH,
 ];

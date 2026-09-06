@@ -30,7 +30,11 @@ import {
 } from "@/lib/compute/rc-beam-flexure-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
-import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
+import {
+  COLUMN_BUCKLING_EXAMPLE,
+  COLUMN_BUCKLING_EC3_EXAMPLE,
+  COLUMN_BUCKLING_AISC_EXAMPLE,
+} from "@/lib/compute/column-buckling-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
@@ -1321,8 +1325,8 @@ const SOON: Course[] = [
     level: "Advanced",
     domain: "Structural",
     icon: "activity",
-    summary: "Predict elastic buckling load, understand slenderness ratio, and check column capacity — verified against the live engine.",
-    outcomes: ["Calculate the Euler critical load", "Define and interpret slenderness ratio", "Check buckling resistance in design"],
+    summary: "Predict the elastic (Euler) buckling load, interpret slenderness, and get the real design resistance to Eurocode 3 and AISC 360 — for any section — verified against the live engine.",
+    outcomes: ["Calculate the Euler critical load", "Define and interpret slenderness ratio", "Compute the EC3 design resistance N_b,Rd and the AISC design strength φ_c·P_n", "Read the slenderness curve and solve for the maximum length"],
     lessons: [
       {
         id: "euler-buckling",
@@ -1367,7 +1371,25 @@ const SOON: Course[] = [
           { kind: "prose", text: "A column design requires two checks: (1) **strength check** — axial load ≤ material capacity, and (2) **buckling check** — axial load ≤ P_cr (or load ≤ reduced capacity for slenderness). Both must pass." },
           { kind: "math", latex: "P_{\\text{applied}} \\leq \\min(P_{\\text{crush}}, P_{\\text{cr}})", caption: "Capacity must satisfy both crushing and buckling." },
           { kind: "callout", tone: "note", title: "Iteration", text: "If buckling governs, increase the section size (larger I), reduce effective length (better end conditions), or switch materials (higher E). Then recalculate." },
-          { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "The live engine result shows the full design check including slenderness assessment and final safe load." },
+          { kind: "prose", text: "The Euler load is the ideal ceiling. The real **design resistance** — the next lesson — reduces it for imperfections and yielding via a code buckling curve. That reduced capacity, not P_cr, is what the applied load is checked against in practice." },
+          { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "The live engine result shows the effective length, slenderness and Euler critical load; the design-resistance reduction is applied in the next lesson." },
+        ],
+      },
+      {
+        id: "code-resistance",
+        title: "Any section, real code resistance (EC3 & AISC)",
+        minutes: 12,
+        summary: "Turn the ideal Euler load into a real design resistance to Eurocode 3 and AISC 360, for any section shape.",
+        objectives: ["Compute the EC3 reduction χ and design resistance N_b,Rd", "Compute the AISC critical stress F_cr and design strength φ_c·P_n", "Read the slenderness curve"],
+        blocks: [
+          { kind: "prose", text: "Real columns never reach the Euler load — initial crookedness, residual stresses and eccentric load make them buckle sooner. Design codes capture this with a **reduction curve** that drops the squash load A·f_y down to a design resistance, using the non-dimensional slenderness λ̄ = √(A·f_y/N_cr)." },
+          { kind: "math", latex: "\\bar\\lambda = \\sqrt{\\dfrac{A f_y}{N_{cr}}}, \\quad \\chi = \\dfrac{1}{\\Phi + \\sqrt{\\Phi^{2} - \\bar\\lambda^{2}}} \\le 1, \\quad N_{b,Rd} = \\dfrac{\\chi\\,A\\,f_y}{\\gamma_{M1}}", caption: "Eurocode 3 §6.3.1: the reduction factor χ from the buckling curve, and the design buckling resistance." },
+          { kind: "callout", tone: "define", title: "Buckling curves a0–d", text: "The imperfection factor α (0.13 / 0.21 / 0.34 / 0.49 / 0.76 for curves a0 / a / b / c / d) is chosen from the section type and buckling axis. A worse curve (higher α) means a lower χ." },
+          { kind: "worked", example: COLUMN_BUCKLING_EC3_EXAMPLE, note: "The same 100×100 steel column to EC3, curve c: λ̄ = 1.227, χ = 0.4213, so N_b,Rd = 1158.46 kN — only 63 % of the ideal Euler load of 1827.70 kN." },
+          { kind: "prose", text: "AISC 360 §E3 does the same thing in stress. The elastic stress F_e = π²E/(L_e/r)² is compared with the limit 4.71√(E/F_y): a stockier column (below the limit) is **inelastic**, F_cr = 0.658^(F_y/F_e)·F_y; a more slender one is **elastic**, F_cr = 0.877·F_e. The LRFD design strength is φ_c·P_n with φ_c = 0.90." },
+          { kind: "math", latex: "F_{cr} = \\begin{cases} 0.658^{\\,F_y/F_e}\\,F_y & L_e/r \\le 4.71\\sqrt{E/F_y} \\\\ 0.877\\,F_e & \\text{otherwise}\\end{cases}, \\quad \\phi_c P_n = 0.90\\,F_{cr} A_g", caption: "AISC 360 §E3: the inelastic/elastic split for the critical stress, and the LRFD design strength." },
+          { kind: "worked", example: COLUMN_BUCKLING_AISC_EXAMPLE, note: "The same column to AISC: λ = 103.92 ≤ 127.02, so the inelastic branch gives F_cr = 146.50 MPa and φ_c·P_n = 1318.48 kN — sitting between the Euler ideal and the EC3 resistance." },
+          { kind: "prose", text: "The slenderness curve ties it together: the Euler branch χ = 1/λ̄² is the ceiling, the flat χ = 1 is the squash cap, and the code curve runs below both. The engine also inverts the whole calculation — give a target load and it returns the longest column that carries it." },
         ],
       },
     ],
@@ -1378,6 +1400,10 @@ const SOON: Course[] = [
       { id: "cb-modes", topic: "slenderness-limits", prompt: "A column with λ = 20 is governed by:", choices: ["Buckling only", "Crushing only", "Both crushing and buckling (interaction)", "Neither"], answer: 1, points: 20, explanation: "Low slenderness means the column is stocky; crushing (strength) limits capacity, buckling is not critical." },
       { id: "cb-check", topic: "buckling-in-design", core: true, prompt: "If a column fails the buckling check (load > P_cr), the best remedy is:", choices: ["Accept the load anyway", "Increase the section size or improve end conditions", "Reduce the material strength", "Test in the field"], answer: 1, points: 20, explanation: "Increasing section size (larger I or radius of gyration) or reducing effective length (K·L) raises the critical load." },
       { id: "cb-both", topic: "buckling-in-design", prompt: "A column design must satisfy:", choices: ["Only the strength check", "Only the buckling check", "Both strength and buckling checks", "Neither"], answer: 2, points: 20, explanation: "Both checks must pass. The applied load must not exceed the material capacity AND must not exceed the buckling resistance." },
+      { id: "cb-chi", topic: "code-resistance", core: true, prompt: "In Eurocode 3, the reduction factor χ:", choices: ["Increases the Euler load above the ideal value", "Reduces the squash load A·f_y to a real design resistance (χ ≤ 1)", "Equals the slenderness ratio", "Is always exactly 1.0"], answer: 1, points: 20, explanation: "χ ≤ 1 folds imperfections and yielding into N_b,Rd = χ·A·f_y/γ_M1, always below the ideal capacity." },
+      { id: "cb-lambdabar", topic: "code-resistance", prompt: "The non-dimensional slenderness λ̄ is defined as:", choices: ["L_e/r", "√(A·f_y/N_cr)", "π√(E/f_y)", "K·L"], answer: 1, points: 20, explanation: "λ̄ = √(A·f_y/N_cr) compares the squash load to the Euler load; it sets where the column sits on the buckling curve." },
+      { id: "cb-aisc", topic: "code-resistance", core: true, prompt: "In AISC 360 §E3, a column with L_e/r ≤ 4.71√(E/F_y) is:", choices: ["Elastic — F_cr = 0.877·F_e", "Inelastic — F_cr = 0.658^(F_y/F_e)·F_y", "Exempt from any buckling check", "Always tension-controlled"], answer: 1, points: 20, explanation: "Below the limit the column is stocky enough to buckle inelastically, so the 0.658^… branch applies; above it, the elastic 0.877·F_e branch governs." },
+      { id: "cb-maxlen", topic: "code-resistance", prompt: "Solving for the maximum length asks:", choices: ["The shortest column that fails", "The longest column that still carries a target load", "The load at a fixed length", "The radius of gyration"], answer: 1, points: 20, explanation: "The max-length inverse finds the longest column whose capacity still meets the target load — closed-form for Euler, iterative for the code curves." },
     ],
     passPct: 70,
     status: "available",
