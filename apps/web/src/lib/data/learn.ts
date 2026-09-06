@@ -28,6 +28,11 @@ import {
   RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_ACI_EXAMPLE,
 } from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_SHEAR_EXAMPLE,
+  RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_ACI_EXAMPLE,
+} from "@/lib/compute/rc-beam-shear-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import {
@@ -1222,7 +1227,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "Shear reinforcement — usually small-diameter vertical bars (stirrups) around the beam perimeter — carries the shear force that concrete alone cannot resist. Stirrup spacing is tighter near supports where shear is highest." },
           { kind: "math", latex: "V_s = \\dfrac{A_{sv}\\,f_y\\,d}{s}", caption: "Shear capacity from stirrups: stirrup area × steel strength × depth ÷ spacing." },
           { kind: "callout", tone: "warn", title: "Spacing limits", text: "Stirrups cannot be spaced too far apart or the concrete between them will crack in shear. Maximum spacing is typically d/2 or 300 mm, whichever is smaller." },
-          { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "The live engine result shown is the flexural section analysis — this module covers bending (the internal couple and lever arm). Shear links are sized by a separate check; the dedicated RC shear module is a planned addition." },
+          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "Shear is a separate limit state from bending. The live RC beam shear result sizes the links on a 300 × 500 C30 section for V_Ed = 400 kN — the dedicated shear module (its own course) sizes links to EC2's variable-strut truss or ACI 318's V_c + V_s, or checks the resistance of given links." },
         ],
       },
       {
@@ -1404,6 +1409,84 @@ const SOON: Course[] = [
       { id: "cb-lambdabar", topic: "code-resistance", prompt: "The non-dimensional slenderness λ̄ is defined as:", choices: ["L_e/r", "√(A·f_y/N_cr)", "π√(E/f_y)", "K·L"], answer: 1, points: 20, explanation: "λ̄ = √(A·f_y/N_cr) compares the squash load to the Euler load; it sets where the column sits on the buckling curve." },
       { id: "cb-aisc", topic: "code-resistance", core: true, prompt: "In AISC 360 §E3, a column with L_e/r ≤ 4.71√(E/F_y) is:", choices: ["Elastic — F_cr = 0.877·F_e", "Inelastic — F_cr = 0.658^(F_y/F_e)·F_y", "Exempt from any buckling check", "Always tension-controlled"], answer: 1, points: 20, explanation: "Below the limit the column is stocky enough to buckle inelastically, so the 0.658^… branch applies; above it, the elastic 0.877·F_e branch governs." },
       { id: "cb-maxlen", topic: "code-resistance", prompt: "Solving for the maximum length asks:", choices: ["The shortest column that fails", "The longest column that still carries a target load", "The load at a fixed length", "The radius of gyration"], answer: 1, points: 20, explanation: "The max-length inverse finds the longest column whose capacity still meets the target load — closed-form for Euler, iterative for the code curves." },
+    ],
+    passPct: 70,
+    status: "available",
+  },
+  {
+    id: "rc-beam-shear",
+    title: "RC beam shear (Eurocode 2 & ACI 318)",
+    level: "Advanced",
+    domain: "Structural",
+    icon: "cube",
+    summary: "Size the shear links of a reinforced-concrete beam, or check the shear resistance of a given section — by Eurocode 2's variable-strut-inclination truss or ACI 318's V_c + V_s, for any section — grounded in the live engine.",
+    outcomes: [
+      "Explain shear as an internal strut-and-tie truss",
+      "Design the links for a given shear, or check the resistance of a section with given links",
+      "Apply the EC2 variable-strut method and recognise the web-crushing limit",
+      "Compare an EC2 link design with the ACI 318 V_c + V_s result on the same section",
+    ],
+    lessons: [
+      {
+        id: "shear-truss",
+        title: "Shear as a strut-and-tie truss",
+        minutes: 10,
+        summary: "See how a cracked beam carries shear as an internal truss of concrete struts and steel ties.",
+        objectives: ["Identify the chords, struts and ties of the shear truss", "Explain why vertical links are needed once the concrete cracks diagonally"],
+        blocks: [
+          { kind: "prose", text: "Once a beam cracks diagonally it no longer carries shear as a solid body. It becomes an internal **truss**: the concrete near the top is the compression chord, the longitudinal tension steel is the bottom chord, the concrete between the diagonal cracks forms inclined **struts**, and the vertical shear links are the **ties** that hang the load between the chords." },
+          { kind: "params", title: "Shear truss geometry", parameters: [
+            { symbol: "b_w", name: "Web width (shear-carrying)", role: "given", unit: "mm" },
+            { symbol: "d", name: "Effective depth to tension steel", role: "given", unit: "mm" },
+            { symbol: "z", name: "Lever arm for shear (≈ 0.9d)", role: "derived", unit: "mm" },
+            { symbol: "\\theta", name: "Strut inclination", role: "derived", unit: "°" },
+            { symbol: "A_{sw}, s", name: "Link area per set & spacing", role: "given", unit: "mm², mm" },
+          ] },
+          { kind: "math", latex: "V_{Rd,s} = \\dfrac{A_{sw}}{s}\\,z\\,f_{ywd}\\,\\cot\\theta", caption: "The links act as the ties: the shear they carry rises with their intensity A_sw/s, the lever arm z and how many cracks each set crosses (cot θ)." },
+          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "The live shear result shows the truss geometry and the link intensity for a 300 × 500 C30 section under V_Ed = 400 kN — the same strut-and-tie model drawn in the figure." },
+        ],
+      },
+      {
+        id: "ec2-variable-strut",
+        title: "The EC2 variable-strut method",
+        minutes: 11,
+        summary: "Choose the strut angle to minimise the links, and stop at the web-crushing limit.",
+        objectives: ["Explain why a flatter strut needs fewer links", "Compute V_Rd,max and recognise when the web crushes"],
+        blocks: [
+          { kind: "prose", text: "Eurocode 2 (§6.2.3) lets you **choose** the strut angle θ between 21.8° and 45° (1.0 ≤ cot θ ≤ 2.5). A flatter strut (larger cot θ) crosses more links, so each set shares less of the shear and less steel is needed — but only up to the point where the concrete struts crush. Design therefore uses the flattest strut θ = 21.8° whenever the web-crushing limit allows, and steepens θ only as the demand approaches that limit." },
+          { kind: "math", latex: "V_{Rd,max} = \\dfrac{\\alpha_{cw}\\,b_w\\,z\\,\\nu_1\\,f_{cd}}{\\cot\\theta + \\tan\\theta}, \\qquad \\dfrac{A_{sw}}{s} = \\dfrac{V_{Ed}}{z\\,f_{ywd}\\,\\cot\\theta}", caption: "The web-crushing (strut) limit, and the required link intensity once θ is fixed; ν₁ = 0.6(1 − f_ck/250)." },
+          { kind: "callout", tone: "warn", title: "The web can crush", text: "If V_Ed exceeds V_Rd,max even at θ = 45°, the concrete struts crush before the links can yield. No amount of shear reinforcement helps — the section must be enlarged or the concrete strengthened. The engine reports this honestly rather than returning an unattainable spacing." },
+          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "V_Rd,max at cot θ = 2.5 is 491.6 kN ≥ V_Ed = 400 kN, so the flattest strut θ = 21.8° is used and A_sw/s = 0.8178 mm²/mm — above the code minimum, and comfortably below the crushing ceiling." },
+        ],
+      },
+      {
+        id: "capacity-and-aci",
+        title: "Checking a section, and the ACI 318 approach",
+        minutes: 12,
+        summary: "Reverse the question to check a given section, then compare the EC2 truss with ACI's V_c + V_s split on the same beam.",
+        objectives: [
+          "Check the shear resistance of a section with given links (the inverse problem)",
+          "Split the ACI resistance into the concrete V_c and stirrup V_s contributions",
+          "Compare an EC2 link design with the ACI 318 result on the identical section",
+        ],
+        blocks: [
+          { kind: "prose", text: "**Analysis** reverses the design question: the links are given and the resistance is the unknown. The links act as ties (resistance V_Rd,s) while the web concrete forms the struts (crushing limit V_Rd,max); the shear resistance is the smaller of the two. If the links govern the section is under-reinforced in shear and can be strengthened; if the web-crushing limit governs the section is at its concrete ceiling." },
+          { kind: "math", latex: "V_{Rd} = \\min\\!\\big(V_{Rd,s},\\; V_{Rd,max}\\big)", caption: "The shear resistance is the lesser of the link-tie resistance and the web-crushing limit." },
+          { kind: "worked", example: RC_BEAM_SHEAR_CAPACITY_EXAMPLE, note: "The inverse of the design example on the same 300 × 500 C30 section: links A_sw = 157 mm² at s = 200 mm give V_Rd,s = 383.99 kN, which governs over V_Rd,max = 491.56 kN, so V_Rd = 383.99 kN." },
+          { kind: "prose", text: "**ACI 318** (§22.5) fixes the strut at 45° and splits the resistance into a concrete contribution V_c and a stirrup contribution V_s, reducing the nominal total by φ = 0.75. The concrete carries V_c = 0.17·λ·√f′_c·b_w·d; the stirrups make up the balance V_s = V_u/φ − V_c, giving A_v/s = V_s/(f_yt·d). V_s is capped at 0.66√f′_c·b_w·d — ACI's equivalent of the web-crushing limit." },
+          { kind: "math", latex: "V_c = 0.17\\,\\lambda\\sqrt{f'_c}\\,b_w\\,d, \\qquad V_s = \\dfrac{V_u}{\\phi} - V_c, \\qquad \\dfrac{A_v}{s} = \\dfrac{V_s}{f_{yt}\\,d}", caption: "ACI 318 §22.5: the concrete contribution, the required stirrup shear and the stirrup intensity." },
+          { kind: "worked", example: RC_BEAM_SHEAR_ACI_EXAMPLE, note: "The same 300 × 500 section under V_u = 400 kN to ACI: V_c = 139.67 kN, V_s = 393.66 kN, A_v/s = 1.5747 mm²/mm — nearly double the EC2 A_sw/s = 0.8178 on the identical section, because ACI's fixed 45° strut crosses fewer links than EC2's flat 21.8° strut." },
+        ],
+      },
+    ],
+    quiz: [
+      { id: "sh-truss", topic: "shear-truss", core: true, prompt: "In the shear truss model of a cracked beam, the vertical links act as the:", choices: ["Compression chord", "Concrete struts", "Ties that hang the load between the chords", "Bottom tension chord"], answer: 2, points: 20, explanation: "The concrete forms the struts and the top/bottom chords; the vertical links are the ties carrying load between them." },
+      { id: "sh-linkforce", topic: "shear-truss", prompt: "In V_Rd,s = (A_sw/s)·z·f_ywd·cot θ, increasing the link spacing s:", choices: ["Increases the shear carried by the links", "Decreases the shear carried by the links", "Has no effect", "Changes the strut angle"], answer: 1, points: 20, explanation: "A larger spacing s lowers the intensity A_sw/s, so the links carry less shear — closer links carry more." },
+      { id: "sh-theta", topic: "ec2-variable-strut", core: true, prompt: "In the EC2 variable-strut method, choosing a flatter strut (θ = 21.8°, cot θ = 2.5) instead of θ = 45°:", choices: ["Requires more links", "Requires fewer links (each set crosses more cracks)", "Crushes the concrete immediately", "Is not permitted"], answer: 1, points: 20, explanation: "A flatter strut crosses more links, so each shares less shear and less steel is needed — provided the web-crushing limit V_Rd,max is not exceeded." },
+      { id: "sh-crush", topic: "ec2-variable-strut", prompt: "If V_Ed exceeds V_Rd,max even at θ = 45°, the correct action is:", choices: ["Add more links", "Reduce the link spacing to zero", "Enlarge the section or strengthen the concrete", "Ignore the limit"], answer: 2, points: 20, explanation: "V_Rd,max is the web-crushing limit — the struts crush before the links can yield. More links do not help; the section or concrete must change." },
+      { id: "sh-govern", topic: "capacity-and-aci", core: true, prompt: "When checking a section, the shear resistance V_Rd is taken as:", choices: ["The larger of V_Rd,s and V_Rd,max", "The smaller of V_Rd,s (links) and V_Rd,max (web crushing)", "Always V_Rd,max", "The sum of the two"], answer: 1, points: 20, explanation: "V_Rd = min(V_Rd,s, V_Rd,max): the section fails at whichever comes first — the links yielding or the web crushing." },
+      { id: "sh-aci-split", topic: "capacity-and-aci", core: true, prompt: "ACI 318 splits the shear resistance into:", choices: ["Only a stirrup term", "A concrete contribution V_c plus a stirrup contribution V_s", "Only a concrete term", "A moment and an axial term"], answer: 1, points: 20, explanation: "ACI uses V_n = V_c + V_s with a fixed 45° strut, then applies φ = 0.75 — unlike EC2, which assigns all shear to the truss and varies θ." },
+      { id: "sh-code-compare", topic: "capacity-and-aci", prompt: "On the identical section and shear, EC2 typically needs fewer links than ACI 318 because:", choices: ["EC2 ignores the concrete", "EC2's flatter strut (down to 21.8°) crosses more links than ACI's fixed 45°", "ACI uses a higher steel strength", "EC2 uses a larger φ factor"], answer: 1, points: 20, explanation: "EC2's variable strut can flatten to 21.8°, so each link set crosses more cracks; ACI fixes the strut at 45°, so its links each carry more and more steel is required." },
     ],
     passPct: 70,
     status: "available",
