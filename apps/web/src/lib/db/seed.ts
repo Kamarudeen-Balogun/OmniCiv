@@ -43,6 +43,7 @@ import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
+import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import { runCompute, type ComputeBody } from "@/lib/compute/run";
 import { persistAnalysis } from "@/lib/db/analyses";
 
@@ -77,7 +78,7 @@ const REPORT_STATUS_DB = { Final: "approved", Draft: "draft" } as const;
 const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
 
 // ── Live-example reference tags (identity → stable string the DB stores) ──────
-function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | null {
+function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | null {
   if (example === TRIAXIAL_EXAMPLE) return "triaxial";
   if (example === BEAM_EXAMPLE) return "beam";
   if (example === ATTERBERG_EXAMPLE) return "atterberg";
@@ -109,9 +110,10 @@ function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "comp
   if (example === CONSOLIDATION_EXAMPLE) return "consolidation";
   if (example === PIPE_FLOW_EXAMPLE) return "pipe-flow";
   if (example === SEDIMENTATION_EXAMPLE) return "sedimentation";
+  if (example === LEVELLING_EXAMPLE) return "levelling";
   return null;
 }
-function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | null {
+function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | null {
   if (plot === TRIAXIAL_EXAMPLE.plot) return "triaxial";
   if (plot === BEAM_EXAMPLE.plot) return "beam";
   if (plot === ATTERBERG_EXAMPLE.plot) return "atterberg";
@@ -143,6 +145,7 @@ function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction
   if (plot === CONSOLIDATION_EXAMPLE.plot) return "consolidation";
   if (plot === PIPE_FLOW_EXAMPLE.plot) return "pipe-flow";
   if (plot === SEDIMENTATION_EXAMPLE.plot) return "sedimentation";
+  if (plot === LEVELLING_EXAMPLE.plot) return "levelling";
   return null;
 }
 

@@ -49,6 +49,7 @@ import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
+import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 
 /**
  * A block of guide content — a small discriminated union so a chapter is
@@ -1197,6 +1198,125 @@ const SEDIMENTATION = defineGuide({
   ],
 });
 
+// Ch. Levelling reduction — svy.levelling — rise-and-fall / height of collimation
+const LEVELLING = defineGuide({
+  slug: "levelling-reduction",
+  title: "Levelling — reducing a level book",
+  domain: "surveying",
+  icon: "activity",
+  status: "grounded",
+  summary:
+    "How a line of levels becomes reduced levels. A levelled telescope sweeps a horizontal line of collimation; every staff reading is a drop from that plane, so differencing successive readings walks the reduced level along the run. Two standard reductions — rise-and-fall and height of collimation — return identical levels but carry different checks, and three arithmetic checks (ΣBS−ΣFS = last−first, ΣRise−ΣFall = last−first, and the collimation Σ-check that alone catches a mis-reduced intermediate sight) prove the book is self-consistent. A run that closes on a benchmark reports its misclosure, tests it against a permissible tolerance, and distributes it — by chainage or per set-up — so the last level closes exactly.",
+  standards: ["Rise-and-fall", "Height of collimation", "Schofield & Breach — Engineering Surveying"],
+  methodKey: "svy.levelling",
+  blocks: [
+    { kind: "heading", text: "The line of collimation and the reduced level" },
+    {
+      kind: "prose",
+      text: "**Levelling** finds the height of points relative to one another. Once the instrument is set up and its telescope levelled, the **line of collimation** (the line of sight) sweeps out a **horizontal plane**. A graduated **staff** held vertically on a point is read where that plane cuts it, and because the plane is horizontal the **difference** between two staff readings is the difference in height between the two points. A larger reading means a lower point. Every reduced level in the book is built from that one fact.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "RL", name: "Reduced level (height above datum)", role: "derived", unit: "m" },
+        { symbol: "RL_0", name: "Datum reduced level (known, at BM)", role: "given", unit: "m" },
+        { symbol: "BS", name: "Backsight — first reading of a set-up, on a point of known RL", role: "given", unit: "m" },
+        { symbol: "IS", name: "Intermediate sight — reading between BS and FS", role: "given", unit: "m" },
+        { symbol: "FS", name: "Foresight — last reading of a set-up", role: "given", unit: "m" },
+        { symbol: "\\text{CP}", name: "Change point — carries FS (closes a set-up) and BS (opens the next)", role: "given", unit: "" },
+        { symbol: "HPC", name: "Height of plane of collimation = RL + BS", role: "derived", unit: "m" },
+        { symbol: "e", name: "Misclosure (computed − known closing RL)", role: "derived", unit: "mm" },
+      ],
+    },
+    {
+      kind: "prose",
+      text: "A run starts on a **bench mark (BM)** of known reduced level — the **datum**. The first reading, taken back onto that known point, is the **backsight (BS)**. Readings taken forward to new points are **intermediate sights (IS)** until the last one before the instrument is moved, the **foresight (FS)**. When the sightline can reach no further the staff stays put on a **change point (CP)** while the instrument leapfrogs ahead: the same point gives an FS from the old set-up and a BS from the new one, tying the two set-ups together.",
+    },
+    { kind: "heading", text: "Rise-and-fall reduction" },
+    {
+      kind: "prose",
+      text: "In the **rise-and-fall** method each reading is compared with the one before it *at the same set-up*. A smaller reading means the ground rose (a **rise**); a larger one means it fell (a **fall**). Add the rise or subtract the fall from the previous reduced level to carry it forward.",
+    },
+    {
+      kind: "math",
+      latex: "\\text{rise/fall} = r_{i-1} - r_i \\;(>0\\ \\text{rise},\\ <0\\ \\text{fall}), \\qquad RL_i = RL_{i-1} + \\text{rise} - \\text{fall}",
+      caption: "Rise-and-fall reduction: difference successive readings, then carry the reduced level forward.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "Why a change point is read twice",
+      text: "The reduced level can only be carried across an instrument move through a point read from both set-ups. The FS closes the old set-up onto the change point; the BS on the same point re-establishes the line of collimation for the new set-up. Miss it and the two set-ups float free of each other.",
+    },
+    { kind: "heading", text: "Height of collimation, and why the methods agree" },
+    {
+      kind: "prose",
+      text: "The **height of collimation (HPC)** method works from the height of the sightline itself. Once per set-up, add the backsight to the known reduced level of the point it was taken on: HPC = RL + BS. Then *every* point in that set-up — intermediate sights and the closing foresight alike — is simply HPC minus its own reading. It is quicker than rise-and-fall when a set-up has many intermediate sights, because you subtract from one number instead of differencing down a column.",
+    },
+    {
+      kind: "math",
+      latex: "HPC = RL + BS \\quad(\\text{once per set-up}), \\qquad RL_i = HPC - (\\text{IS or FS})",
+      caption: "Height-of-collimation reduction: fix the plane height per set-up, then drop every sight from it.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "Same levels, different bookkeeping",
+      text: "Rise-and-fall and height of collimation are two ways of doing the same arithmetic — they return identical reduced levels at every point, differing only in the check they carry and in which is faster for a given book. The module runs both and confirms they agree.",
+    },
+    { kind: "heading", text: "The three arithmetic checks" },
+    {
+      kind: "prose",
+      text: "Three **checks** prove the reduction is internally consistent. The **arithmetic check** works for both methods: the sum of the backsights minus the sum of the foresights must equal the last reduced level minus the first. Intermediate sights never enter it. The **rise-and-fall check** is the same identity in that method's terms. The **collimation check** is the one that guards the intermediate sights the first check ignores.",
+    },
+    {
+      kind: "math",
+      latex: "\\sum BS - \\sum FS = RL_{\\text{last}} - RL_{\\text{first}}, \\quad \\sum\\text{Rise} - \\sum\\text{Fall} = RL_{\\text{last}} - RL_{\\text{first}}, \\quad \\sum RL_{\\text{reduced}} = \\sum HPC\\cdot n_i - \\sum(IS + FS)",
+      caption: "The arithmetic check, the rise/fall check and the collimation Σ-check.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Which check catches what",
+      text: "ΣBS−ΣFS proves the set-up-to-set-up spine but says nothing about a mis-reduced intermediate sight — no BS or FS changed. Reduce an IS wrongly and only the collimation Σ-check fails. A book that passes ΣBS−ΣFS is not yet proven; run the collimation check too.",
+    },
+    { kind: "heading", text: "Worked example — a two-set-up level run" },
+    {
+      kind: "worked",
+      example: LEVELLING_EXAMPLE,
+      note: "Live output of the svy.levelling module: a two-set-up book from a datum RL of 100.000 m at BM. Both methods give 100.500 (A), 101.000 (B), 101.200 (CP1), 101.800 (C) and 100.500 m (D). The set-ups fix HPC₁ = 100.000 + 2.000 = 102.000 m and HPC₂ = 101.200 + 1.800 = 103.000 m; all three checks agree at +0.500 m (ΣBS−ΣFS = 3.800 − 3.300; ΣRise−ΣFall = 1.800 − 1.300; Σ RL reduced = 505.000 = 512.000 − 7.000). Closing on a benchmark of 100.480 m the misclosure is +0.020 m = +20 mm, within the 25 mm allowance, and a distance-weighted adjustment brings the last level exactly onto 100.480 m. Every number is checkable by hand.",
+    },
+    {
+      kind: "figure",
+      title: "Reduced-level profile along the run",
+      caption:
+        "The engine's reduced level at every station plotted against chainage: rising from the datum RL = 100.000 m at BM to 101.800 m at C then falling to 100.500 m at D. The square marks the datum, the diamond the change point CP1, open circles the intermediate sights and the filled circle the closing foresight; the dashed line is the profile after the misclosure is distributed onto the 100.480 m benchmark.",
+      plot: LEVELLING_EXAMPLE.plot as PlotSpec,
+    },
+    { kind: "heading", text: "Misclosure, tolerance and adjustment" },
+    {
+      kind: "prose",
+      text: "A run that starts on one bench mark and closes on another (or returns to the first) is **checked levelling**: the closing point has a *known* reduced level, so the computed value can be compared with it. The difference is the **misclosure** e = RL_computed − RL_known — the accumulated small errors of reading, refraction and collimation, reported in millimetres. Whether it is acceptable is set by a **permissible misclosure**, commonly of the order of ±12√K mm for K kilometres levelled.",
+    },
+    {
+      kind: "math",
+      latex: "e = RL_{\\text{computed}} - RL_{\\text{known}}, \\qquad |e| \\le e_{\\text{allow}}, \\qquad RL_i' = RL_i - e\\cdot w_i,\\ \\ \\textstyle\\sum w_i\\,(\\text{to the close}) = 1",
+      caption: "Misclosure, the tolerance test, and a weighted correction that removes the whole misclosure by the closing point.",
+    },
+    {
+      kind: "prose",
+      text: "If |e| exceeds the allowance the work is rejected and re-levelled; if it is within tolerance the error is **distributed** back through the run by a weight that grows from zero at the start to one at the close. With a **chainage** at every station the error is spread **in proportion to distance** (errors accumulate with the length levelled); with no distances it is spread **equally per instrument set-up**. Either way the corrections sum to −e, so the last adjusted level lands exactly on the benchmark.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Solve for any level, check any book",
+      text: "The module reduces any run of set-ups, change points and intermediate sights by both methods, runs all three checks, and — when a closing benchmark is given — reports the misclosure, tests the tolerance and distributes the error. Give chainages for distance weighting or leave them out for per-set-up weighting; the choice never changes whether the run passes, only how the accepted error is shared out.",
+    },
+  ],
+});
+
 // Ch. Concrete compressive strength — mat.concrete_strength — BS EN 12390-3
 const CONCRETE_STRENGTH = defineGuide({
   slug: "concrete-compressive-strength",
@@ -2159,6 +2279,7 @@ export const GUIDES: Guide[] = [
   CONCRETE_STRENGTH,
   HORIZONTAL_CURVE,
   SEDIMENTATION,
+  LEVELLING,
 ];
 
 export function getGuide(slug: string): Guide | undefined {

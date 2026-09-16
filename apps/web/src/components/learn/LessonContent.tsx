@@ -21,6 +21,7 @@ import {
 } from "@/components/compute/ConsolidationChart";
 import { PipeFlowMoodyChart, PipeFlowSystemChart } from "@/components/compute/PipeFlowChart";
 import { SedimentationChart } from "@/components/compute/SedimentationChart";
+import { LevelProfileChart } from "@/components/compute/LevelProfileChart";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -416,6 +417,26 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             mode={plot.mode}
             lengthUnit={plot.lengthUnit}
             velocityUnit={plot.velocityUnit}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "level_profile") {
+    // Differential levelling — reduced level against chainage (or station order),
+    // datum / change point / intermediate / closing markers, and the adjusted
+    // profile dashed onto the benchmark on a closed run. Same responsive frame.
+    return (
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[460px]">
+          <LevelProfileChart
+            points={plot.points}
+            unit={plot.unit}
+            xLabel={plot.xLabel}
+            xUnit={plot.xUnit}
+            datumRl={plot.datumRl}
+            closingRl={plot.closingRl}
+            adjusted={plot.adjusted}
           />
         </div>
       </div>
