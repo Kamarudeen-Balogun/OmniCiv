@@ -35,6 +35,7 @@ import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
+import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -73,6 +74,7 @@ type MethodKey =
   | "hydraulic-jump"
   | "pipe-flow"
   | "sedimentation"
+  | "levelling"
   | "flexural-strength"
   | "rc-beam-shear"
   | "column-buckling"
@@ -520,6 +522,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "Discrete (Type I) settling with the Stokes / Newton drag law and the ideal-basin overflow-rate removal rule, as set out in Davis & Cornwell — Introduction to Environmental Engineering. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: SEDIMENTATION_EXAMPLE,
   },
+  levelling: {
+    alias: "levelling",
+    moduleKey: "svy.levelling",
+    version: "0.1.0",
+    domainKey: "surveying",
+    domainName: "Surveying & Geomatics",
+    domainIcon: "target",
+    name: "Levelling reduction (rise-and-fall / height of collimation)",
+    summary:
+      "Reduces a full spirit-levelling book to reduced levels by BOTH standard methods — rise-and-fall and height of collimation — for any run of instrument set-ups and change points. Runs every arithmetic check (ΣBS−ΣFS = last−first, the rise/fall check, and the collimation identity that catches a mis-reduced intermediate sight), and when the run closes on a benchmark reports the misclosure against a permissible tolerance and distributes it (by chainage when distances are given, else equally per set-up) so the last adjusted level closes exactly.",
+    outputs: "reduced levels, misclosure, adjusted levels, ΣBS/ΣFS, checks",
+    standardHeader: "Governing reference",
+    standard: LEVELLING_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Schofield & Breach — Engineering Surveying: rise-and-fall and height-of-collimation reduction of a level book, the arithmetic checks that prove the reduction is self-consistent, and misclosure distribution to a closing benchmark. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: LEVELLING_EXAMPLE,
+  },
 };
 
 // Live, runnable methods grouped by department key — the Method step lists these
@@ -593,6 +612,19 @@ type FlexuralSpecimenRow = { failureLoad: number };
 // from north) and horizontal length. The engine derives the latitude/departure,
 // misclosure, Bowditch corrections, adjusted coordinates and enclosed area.
 type TraverseLegRow = { bearing: number; length: number };
+// One row of a level book as booked in the field: a station label and the
+// column(s) it fills — a backsight (BS), an intermediate sight (IS), a foresight
+// (FS) and an optional chainage/distance. Empty cells are null so a blank IS is
+// never mistaken for a real 0.000 reading. The engine reduces the whole book to
+// reduced levels by rise-and-fall AND collimation, checks it, and (on a closing
+// benchmark) reports and distributes the misclosure.
+type LevelStationRow = {
+  station: string;
+  bs: number | null;
+  is: number | null;
+  fs: number | null;
+  distance: number | null;
+};
 
 // Human-readable effective-length labels for the column end restraints, keyed by
 // the engine's end_condition values (struct.column_buckling). Shown on the review
@@ -1054,6 +1086,27 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [ccPiStation, setCcPiStation] = useState<number>(1000);
   const [ccInterval, setCcInterval] = useState<number>(20);
 
+  // Levelling reduction (svy.levelling) — a level book (repeating station rows,
+  // each carrying only the columns it fills: BS / IS / FS + optional chainage)
+  // plus the datum RL, reduction method and closing-benchmark settings. Defaults
+  // reproduce the golden two-set-up run: RLs 100.5 / 101.0 / 101.2 / 101.8 / 100.5,
+  // ΣBS−ΣFS = +0.500 = last−first, misclosure +20 mm onto BM 100.480 (within 25 mm),
+  // and the distance-weighted adjustment closes the last level exactly.
+  const [lvlMethod, setLvlMethod] = useState<"rise_fall" | "collimation" | "both">("both");
+  const [lvlDatum, setLvlDatum] = useState<number>(100);
+  const [lvlRows, setLvlRows] = useState<LevelStationRow[]>([
+    { station: "BM", bs: 2.0, is: null, fs: null, distance: 0 },
+    { station: "A", bs: null, is: 1.5, fs: null, distance: 30 },
+    { station: "B", bs: null, is: 1.0, fs: null, distance: 60 },
+    { station: "CP1", bs: 1.8, is: null, fs: 0.8, distance: 100 },
+    { station: "C", bs: null, is: 1.2, fs: null, distance: 140 },
+    { station: "D", bs: null, is: null, fs: 2.5, distance: 180 },
+  ]);
+  const [lvlClosingRl, setLvlClosingRl] = useState<number>(100.48);
+  const [lvlHasClosing, setLvlHasClosing] = useState<boolean>(true);
+  const [lvlAdjust, setLvlAdjust] = useState<boolean>(true);
+  const [lvlPermissibleMm, setLvlPermissibleMm] = useState<number>(25);
+
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WorkedExample | null>(null);
@@ -1210,6 +1263,31 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   }
   function setTravLeg(i: number, field: keyof TraverseLegRow, val: number) {
     setTravLegs((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
+  // A level-book cell edit: an empty box clears the reading to null (so a blank IS
+  // is never read as a real 0.000), otherwise it holds the finite number entered.
+  function setLvlCell(i: number, field: "bs" | "is" | "fs" | "distance", raw: string) {
+    const trimmed = raw.trim();
+    const parsed = trimmed === "" ? null : Number(trimmed);
+    const val = parsed != null && Number.isFinite(parsed) ? parsed : null;
+    setLvlRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, [field]: val } : r)));
+  }
+  function setLvlStationName(i: number, name: string) {
+    setLvlRows((prev) => prev.map((r, idx) => (idx === i ? { ...r, station: name } : r)));
+  }
+  function addLvlRow() {
+    // New rows land just before the closing foresight so the last row stays FS-only.
+    setLvlRows((prev) => {
+      const next = [...prev];
+      const at = Math.max(1, next.length - 1);
+      next.splice(at, 0, { station: `P${next.length}`, bs: null, is: null, fs: null, distance: null });
+      return next;
+    });
+    resetRun();
+  }
+  function removeLvlRow(i: number) {
+    setLvlRows((prev) => (prev.length > 2 ? prev.filter((_, idx) => idx !== i) : prev));
+    resetRun();
   }
 
   // Spreadsheet import → replace the current method's trial table with the
@@ -1503,8 +1581,42 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       if ((sedSolveFor === "efficiency" || sedSolveFor === "diameter") && !hasArea) return false;
       return true;
     }
+    if (method === "levelling") {
+      // Mirrors the engine schema (_well_posed) and run.ts buildInputs so an
+      // incomplete level book gets the honest "insufficient inputs" state rather
+      // than a round-trip validation_error.
+      if (!Number.isFinite(lvlDatum)) return false;
+      const rows = lvlRows;
+      if (rows.length < 2) return false;
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r.station.trim()) return false;
+        const hasBs = r.bs != null;
+        const hasIs = r.is != null;
+        const hasFs = r.fs != null;
+        if (i === 0) {
+          if (!hasBs || hasIs || hasFs) return false; // first row: backsight only
+        } else if (i === rows.length - 1) {
+          if (!hasFs || hasBs || hasIs) return false; // last row: foresight only
+        } else {
+          const isCp = hasBs && hasFs && !hasIs;
+          const isIs = hasIs && !hasBs && !hasFs;
+          if (!isCp && !isIs) return false; // interior: change point XOR intermediate
+        }
+      }
+      // Distances are all-or-none and, when present, run forward (non-decreasing).
+      const withDist = rows.filter((r) => r.distance != null).length;
+      if (withDist !== 0 && withDist !== rows.length) return false;
+      if (withDist === rows.length) {
+        for (let i = 1; i < rows.length; i++) {
+          if ((rows[i].distance as number) < (rows[i - 1].distance as number)) return false;
+        }
+      }
+      if (lvlAdjust && !(lvlHasClosing && Number.isFinite(lvlClosingRl))) return false; // adjustment needs a benchmark
+      return true;
+    }
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -1995,6 +2107,28 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
             : { sedLength, sedWidth }
           : {}),
         sedDepth: sedDepth > 0 ? sedDepth : null,
+        standard,
+      };
+    if (method === "levelling")
+      return {
+        module: "levelling",
+        lvlMethod,
+        lvlDatumRl: lvlDatum,
+        // Map the UI row (`is`) onto the engine's LevelStationInput (`intermediate`);
+        // empty cells stay null so a blank column is never read as a 0.000 reading.
+        lvlStations: lvlRows.map((r) => ({
+          station: r.station,
+          bs: r.bs,
+          intermediate: r.is,
+          fs: r.fs,
+          distance: r.distance,
+        })),
+        // A closing benchmark enables the misclosure + tolerance + adjustment; without
+        // one the run is reduced and checked but has nothing to close onto.
+        lvlClosingRl: lvlHasClosing ? lvlClosingRl : null,
+        lvlAdjust: lvlHasClosing ? lvlAdjust : false,
+        lvlPermissibleMm: lvlHasClosing && lvlPermissibleMm > 0 ? lvlPermissibleMm : null,
+        lvlLengthUnit: "m",
         standard,
       };
     return {
@@ -7114,6 +7248,239 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "levelling" && (
+          <div className="space-y-5">
+            {/* Reduction method */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Reduction method</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Rise &amp; fall</strong> — difference each reading from the
+                previous one of the same set-up; carries the rise/fall arithmetic check.{" "}
+                <strong className="font-semibold text-text">Height of collimation</strong> — one plane HPC = RL + BS per
+                set-up, RL = HPC − sight; faster for many intermediate sights.{" "}
+                <strong className="font-semibold text-text">Both</strong> — reduce by each and prove they agree (the
+                collimation identity catches a mis-reduced intermediate sight the ΣBS−ΣFS check misses).
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["both", "Both"],
+                    ["rise_fall", "Rise & fall"],
+                    ["collimation", "Height of collimation"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setLvlMethod(m);
+                      resetRun();
+                    }}
+                    className={`h-7 rounded px-2.5 ${lvlMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Datum */}
+            <div>
+              <label className="block sm:max-w-xs">
+                <span className="text-xs font-medium text-faint">Datum reduced level RL₀ (m)</span>
+                <input
+                  type="number"
+                  step="0.001"
+                  value={lvlDatum}
+                  onChange={(e) => setLvlDatum(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <p className="mt-1 text-[0.7rem] leading-relaxed text-faint">
+                The known reduced level of the first station (the benchmark), on which the first backsight is taken.
+              </p>
+            </div>
+
+            {/* Level book */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Level book — in booking order</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Each station carries only the column(s) it fills. The first row is the datum backsight (BS only); the
+                last row is the closing foresight (FS only). An interior row is either a change point (a foresight
+                <em> and</em> the backsight that opens the next set-up) or an intermediate sight (IS). Chainage is
+                optional, but give it for every row or none — with distances the misclosure is spread by chainage, else
+                equally per set-up. Leave a cell blank when it does not apply.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 pr-3 font-medium">Station</th>
+                      <th className="pb-2 pr-3 font-medium">BS (m)</th>
+                      <th className="pb-2 pr-3 font-medium">IS (m)</th>
+                      <th className="pb-2 pr-3 font-medium">FS (m)</th>
+                      <th className="pb-2 pr-3 font-medium">Chainage (m)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lvlRows.map((r, i) => {
+                      const isFirst = i === 0;
+                      const isLast = i === lvlRows.length - 1;
+                      const bsOn = !isLast; // datum + interior can carry a backsight
+                      const isOn = !isFirst && !isLast; // intermediate sights are interior only
+                      const fsOn = !isFirst; // interior change points + the closing row
+                      const cell = (
+                        on: boolean,
+                        field: "bs" | "is" | "fs",
+                        val: number | null,
+                      ) =>
+                        on ? (
+                          <input
+                            type="number"
+                            step="0.001"
+                            value={val ?? ""}
+                            onChange={(e) => setLvlCell(i, field, e.target.value)}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        ) : (
+                          <span className="inline-grid h-9 w-24 place-items-center text-faint">—</span>
+                        );
+                      return (
+                        <tr key={i}>
+                          <td className="py-1.5 pr-3">
+                            <input
+                              type="text"
+                              value={r.station}
+                              onChange={(e) => setLvlStationName(i, e.target.value)}
+                              aria-label={`Station ${i + 1} name`}
+                              className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </td>
+                          <td className="py-1.5 pr-3">{cell(bsOn, "bs", r.bs)}</td>
+                          <td className="py-1.5 pr-3">{cell(isOn, "is", r.is)}</td>
+                          <td className="py-1.5 pr-3">{cell(fsOn, "fs", r.fs)}</td>
+                          <td className="py-1.5 pr-3">
+                            <input
+                              type="number"
+                              step="0.001"
+                              value={r.distance ?? ""}
+                              onChange={(e) => setLvlCell(i, "distance", e.target.value)}
+                              aria-label={`Chainage of station ${i + 1}`}
+                              className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </td>
+                          <td className="py-1.5">
+                            {lvlRows.length > 2 && !isFirst && !isLast ? (
+                              <button
+                                type="button"
+                                onClick={() => removeLvlRow(i)}
+                                aria-label={`Remove station ${i + 1}`}
+                                className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                              >
+                                <Icon name="x" size={15} />
+                              </button>
+                            ) : null}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <button type="button" onClick={addLvlRow} className="btn btn-soft mt-2 h-9">
+                <Icon name="plus" size={15} /> Add station
+              </button>
+            </div>
+
+            {/* Closing benchmark */}
+            <div className="rounded-lg border border-border bg-surface-2/40 p-3">
+              <label className="flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={lvlHasClosing}
+                  onChange={(e) => {
+                    setLvlHasClosing(e.target.checked);
+                    resetRun();
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                />
+                <span>
+                  <span className="text-sm font-medium">Closes on a benchmark of known RL</span>
+                  <span className="mt-0.5 block text-xs text-muted">
+                    Turn on when the last station is a benchmark of known reduced level. The engine reports the
+                    misclosure (computed − known), checks it against the permissible tolerance, and — if you ask —
+                    distributes it so the last adjusted level closes exactly. Leave off to reduce and check an open run.
+                  </span>
+                </span>
+              </label>
+
+              {lvlHasClosing && (
+                <div className="mt-3 space-y-3 border-t border-border pt-3">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Known closing RL (m)</span>
+                      <input
+                        type="number"
+                        step="0.001"
+                        value={lvlClosingRl}
+                        onChange={(e) => setLvlClosingRl(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Permissible misclosure (mm) — 0 to skip</span>
+                      <input
+                        type="number"
+                        step="1"
+                        min={0}
+                        value={lvlPermissibleMm}
+                        onChange={(e) => setLvlPermissibleMm(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                  <label className="flex items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={lvlAdjust}
+                      onChange={(e) => {
+                        setLvlAdjust(e.target.checked);
+                        resetRun();
+                      }}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                    />
+                    <span>
+                      <span className="text-sm font-medium">Distribute the misclosure (adjust)</span>
+                      <span className="mt-0.5 block text-xs text-muted">
+                        Spread the closing error back through the run — proportional to chainage when every row has a
+                        distance, otherwise equally per instrument set-up — so the last adjusted reduced level equals
+                        the benchmark.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a datum RL and a level book of at least two rows: the first a backsight only, the last a foresight
+                only, and every interior row either a change point (BS + FS) or an intermediate sight. Chainages must be
+                all-or-none and run forward; adjustment needs a closing benchmark.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                Every reduced level (by both methods), the arithmetic / rise-fall / collimation checks, the misclosure
+                and its distribution, and the reduced-level profile are computed — and shown step by step — inside the
+                sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "horizontal-curve" && (
           <div className="space-y-5">
             {/* Units */}
@@ -8759,6 +9126,57 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                             : sedSolveFor === "area"
                                             ? "required surface area A and overflow rate v_o (design v_o = v_s) with Re_p and detention time"
                                             : "the smallest fully-removed particle d* with v_o, v_s and Re_p, on the settling curve",
+                                        ],
+                                      ]
+                                    : method === "levelling"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Reduction method",
+                                          lvlMethod === "both"
+                                            ? "Both — rise-and-fall + height of collimation (cross-checked)"
+                                            : lvlMethod === "rise_fall"
+                                            ? "Rise & fall"
+                                            : "Height of collimation",
+                                        ],
+                                        ["Datum RL₀", `${lvlDatum} m`],
+                                        [
+                                          "Level book",
+                                          `${lvlRows.length} stations · ${lvlRows.filter((r) => r.bs != null).length} instrument set-up(s)`,
+                                        ],
+                                        lvlRows.every((r) => r.distance != null)
+                                          ? [
+                                              "Chainage",
+                                              `${lvlRows[0].distance} → ${lvlRows[lvlRows.length - 1].distance} m (misclosure spread by distance)`,
+                                            ]
+                                          : ["Chainage", "not given (misclosure spread equally per set-up)"],
+                                        ...(lvlHasClosing
+                                          ? [
+                                              ["Closing benchmark RL", `${lvlClosingRl} m`],
+                                              ...(lvlPermissibleMm > 0
+                                                ? [["Permissible misclosure", `${lvlPermissibleMm} mm`]]
+                                                : []),
+                                              [
+                                                "Adjust",
+                                                lvlAdjust
+                                                  ? "Yes — distribute the misclosure to close exactly"
+                                                  : "No — report the misclosure only",
+                                              ],
+                                            ]
+                                          : [["Closing", "open run (reduce and check only)"]]),
+                                        [
+                                          "Result",
+                                          `every reduced level${lvlMethod === "both" ? " by both methods" : ""}, the arithmetic${
+                                            lvlMethod !== "rise_fall" ? " / collimation" : ""
+                                          } check${
+                                            lvlHasClosing
+                                              ? lvlAdjust
+                                                ? ", the misclosure and adjusted levels that close on the benchmark"
+                                                : ", the misclosure against the permissible tolerance"
+                                              : ""
+                                          }, on the reduced-level profile`,
                                         ],
                                       ]
                                     : method === "consolidation"

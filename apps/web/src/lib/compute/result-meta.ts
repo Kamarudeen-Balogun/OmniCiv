@@ -235,6 +235,19 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   surface_area: { symbol: "A", label: "Required surface area" },
   d_crit: { symbol: "d*", label: "Smallest fully-removed particle" },
   t_detention: { symbol: "t_d", label: "Detention (retention) time" },
+  // svy.levelling (differential levelling reduction — rise-and-fall / height of
+  // collimation). "misclosure" is shared with svy.traverse_bowditch; the engine
+  // ships a levelling-specific label so both read correctly, and the compact
+  // symbol "e" is right for either. These keys are unique to levelling.
+  last_rl: { symbol: "RL_n", label: "Last reduced level" },
+  adjusted_last_rl: { symbol: "RL_n'", label: "Adjusted last reduced level" },
+  misclosure_mm: { symbol: "e", label: "Misclosure (mm)" },
+  total_rise: { symbol: "Σrise", label: "Total rise" },
+  total_fall: { symbol: "Σfall", label: "Total fall" },
+  sum_bs: { symbol: "ΣBS", label: "Sum of backsights" },
+  sum_fs: { symbol: "ΣFS", label: "Sum of foresights" },
+  n_setups: { symbol: "S", label: "Instrument set-ups" },
+  within_permissible: { symbol: "≤tol", label: "Within permissible misclosure" },
 };
 
 /**
@@ -275,6 +288,8 @@ export const MODULE_NAMES: Record<string, string> = {
   "hyd.hydraulic_jump": "Hydraulic jump (sequent depth, energy loss)",
   "env.sedimentation":
     "Sedimentation / discrete settling (Stokes–Newton drag, overflow rate; efficiency / velocity / area / smallest-removed particle)",
+  "svy.levelling":
+    "Levelling reduction (rise-and-fall & height of collimation, arithmetic checks, misclosure & adjustment)",
 };
 
 /** "deg" is stored canonically in the DB but shown as the degree sign. */

@@ -28,6 +28,7 @@ import {
 } from "./ConsolidationChart";
 import { PipeFlowMoodyChart, PipeFlowSystemChart } from "./PipeFlowChart";
 import { SedimentationChart } from "./SedimentationChart";
+import { LevelProfileChart } from "./LevelProfileChart";
 import { Sci } from "./Sci";
 
 /**
@@ -1093,6 +1094,49 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               mode={plot.mode}
               lengthUnit={plot.lengthUnit}
               velocityUnit={plot.velocityUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "level_profile": {
+      // Differential levelling. One figure: the reduced-level profile along the run,
+      // reduced level against chainage (or station order when no distances are given),
+      // every station marked by the column it fills — datum, change point, intermediate
+      // sight, closing foresight — and, on a closed run, the adjusted profile dashed
+      // onto the known benchmark. Every ordinate is the engine's.
+      const first = plot.points[0];
+      const last = plot.points[plot.points.length - 1];
+      return [
+        {
+          id: "level-profile",
+          title: "Reduced-level profile along the run",
+          caption: (
+            <>
+              The reduced level at every staff station, plotted against{" "}
+              {plot.xUnit ? "chainage" : "station order"} — the engine&apos;s reduced levels, rising and falling
+              from the datum <Sci>RL</Sci> = {first?.rl ?? "—"} {plot.unit} at {first?.label ?? "—"} to{" "}
+              {last?.rl ?? "—"} {plot.unit} at {last?.label ?? "—"}. Squares mark the datum, diamonds the change
+              points, open circles the intermediate sights and the filled circle the closing foresight.
+              {plot.adjusted && plot.closingRl != null ? (
+                <>
+                  {" "}The dashed line is the profile after the misclosure is distributed onto the known closing
+                  benchmark <Sci>RL</Sci> = {plot.closingRl} {plot.unit}.
+                </>
+              ) : null}{" "}
+              Every ordinate is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <LevelProfileChart
+              points={plot.points}
+              unit={plot.unit}
+              xLabel={plot.xLabel}
+              xUnit={plot.xUnit}
+              datumRl={plot.datumRl}
+              closingRl={plot.closingRl}
+              adjusted={plot.adjusted}
             />
           ),
         },

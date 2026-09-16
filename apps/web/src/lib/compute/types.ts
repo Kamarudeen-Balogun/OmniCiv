@@ -648,6 +648,24 @@ export type SedimentationPlot = {
   dCrit?: number | null; // smallest fully-removed particle d* (mm)
 };
 
+export type LevelProfilePlot = {
+  kind: "level_profile";
+  unit: string; // reduced-level unit, e.g. "m"
+  xLabel: string; // "Chainage" when distances given, else "Station"
+  xUnit: string; // distance unit when plotting chainage, else ""
+  // reduced-level profile along the run, one point per staff station
+  points: {
+    x: number; // chainage (or station index when no distances)
+    label: string; // station name
+    rl: number; // computed reduced level
+    adjustedRl?: number | null; // adjusted reduced level (present when adjusted)
+    kind: string; // "datum" | "IS" | "CP" | "FS"
+  }[];
+  datumRl: number; // reduced level of the first (datum) station
+  closingRl?: number | null; // known closing benchmark RL (null when not a closed run)
+  adjusted: boolean; // whether an adjusted profile is available
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -672,7 +690,8 @@ export type PlotSpec =
   | HorizontalCurvePlot
   | ConsolidationPlot
   | PipeFlowPlot
-  | SedimentationPlot;
+  | SedimentationPlot
+  | LevelProfilePlot;
 
 export type Provenance = {
   moduleKey: string;

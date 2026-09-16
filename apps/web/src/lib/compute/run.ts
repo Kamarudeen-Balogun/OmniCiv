@@ -25,6 +25,7 @@ import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
+import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
 import type {
@@ -232,6 +233,16 @@ const FORMULA_LATEX: Record<string, string> = {
   sed_required_area: "v_o = v_s \\;\\Rightarrow\\; A = \\dfrac{Q}{v_s}",
   sed_critical_diameter: "d^{*} = \\sqrt{\\dfrac{18\\,\\mu\\,v_o}{g\\,(\\rho_p - \\rho)}}",
   sed_detention_time: "t_d = \\dfrac{V}{Q} = \\dfrac{A\\,H}{Q}",
+  // differential (spirit) levelling reduction (svy.levelling)
+  lvl_rf: "RL_i = RL_{i-1} + \\text{rise} - \\text{fall},\\quad \\text{diff} = r_{i-1} - r_i",
+  lvl_hpc: "HPC = RL + BS\\quad(\\text{one per instrument set-up})",
+  lvl_col: "RL_i = HPC - (\\text{IS or FS})_i",
+  lvl_arith_check: "\\sum BS - \\sum FS = RL_{\\text{last}} - RL_{\\text{first}}",
+  lvl_rf_check: "\\sum \\text{Rise} - \\sum \\text{Fall} = RL_{\\text{last}} - RL_{\\text{first}}",
+  lvl_col_check: "\\sum RL_{\\text{reduced}} = \\sum HPC\\cdot n_i - \\sum (IS + FS)",
+  lvl_misclosure: "e = RL_{\\text{computed}} - RL_{\\text{known}}",
+  lvl_permissible: "|e| \\le e_{\\text{allow}}",
+  lvl_adjustment: "RL_i' = RL_i - e\\cdot w_i,\\quad \\sum w_i\\ \\text{to the close} = 1",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -846,6 +857,25 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       velocityUnit: (p.velocity_unit as string) ?? "mm/s",
     };
   }
+  if (p.kind === "level_profile") {
+    const pts = (p.points as Record<string, unknown>[] | undefined) ?? [];
+    return {
+      kind: "level_profile",
+      unit: (p.unit as string) ?? "m",
+      xLabel: (p.x_label as string) ?? "Station",
+      xUnit: (p.x_unit as string) ?? "",
+      points: pts.map((q) => ({
+        x: q.x as number,
+        label: (q.label as string) ?? "",
+        rl: q.rl as number,
+        adjustedRl: (q.adjusted_rl as number | null | undefined) ?? null,
+        kind: (q.kind as string) ?? "IS",
+      })),
+      datumRl: (p.datum_rl as number) ?? 0,
+      closingRl: (p.closing_rl as number | null | undefined) ?? null,
+      adjusted: Boolean(p.adjusted),
+    };
+  }
   return null;
 }
 
@@ -954,6 +984,15 @@ export type SieveReading = { size: number; retained: number };
 export type ShearSpecimen = { normalLoad: number; shearRingReading: number };
 /** One traverse leg as surveyed: whole-circle bearing (deg) + horizontal length. */
 export type TraverseLegInput = { bearing: number; length: number };
+/** One row of a level book: a station with its staff readings (BS/IS/FS) and
+ *  optional chainage. Each row carries only the columns it fills. */
+export type LevelStationInput = {
+  station: string;
+  bs?: number | null;
+  intermediate?: number | null;
+  fs?: number | null;
+  distance?: number | null;
+};
 /** One CU triaxial specimen as raw bench readings (σ₃, R, ΔL, u). */
 export type TriaxialSpecimen = {
   cellPressure: number;
@@ -1276,6 +1315,17 @@ export type ComputeBody = {
   sedLength?: number | null; // basin length (m) — with width, an alternative to surface area
   sedWidth?: number | null; // basin width (m) — with length, an alternative to surface area
   sedDepth?: number | null; // basin side water depth H (m) — for the detention time (optional)
+  // differential (spirit) levelling reduction (svy.levelling) — reduce a full level
+  // book to reduced levels by rise-and-fall AND height-of-collimation, with the
+  // arithmetic / rise-fall / collimation checks, misclosure on a closing benchmark
+  // and (on request) its distribution, for any run of set-ups and change points.
+  lvlMethod?: string; // "rise_fall" | "collimation" | "both"
+  lvlDatumRl?: number | null; // datum reduced level RL₀ of the first (BM) station
+  lvlStations?: LevelStationInput[]; // the level book, first row BS-only, last row FS-only
+  lvlClosingRl?: number | null; // known RL of the closing benchmark (enables misclosure)
+  lvlAdjust?: boolean; // distribute the misclosure so the last level closes exactly
+  lvlPermissibleMm?: number | null; // allowable misclosure (mm) for the tolerance check
+  lvlLengthUnit?: string; // length unit for readings / levels / chainage (default "m")
   standard?: string;
 };
 
@@ -3075,6 +3125,105 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "svy.levelling": {
+    engineKey: "svy.levelling",
+    domain: "surveying",
+    fallback: LEVELLING_EXAMPLE,
+    defaultStandard: LEVELLING_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const method =
+        b.lvlMethod === "collimation" || b.lvlMethod === "both" ? b.lvlMethod : "rise_fall";
+      const datum = b.lvlDatumRl != null ? Number(b.lvlDatumRl) : NaN;
+      if (!Number.isFinite(datum)) return null; // the datum reduced level is required
+      const rows = b.lvlStations ?? [];
+      if (rows.length < 2) return null; // need at least a datum backsight and a closing foresight
+
+      const num = (v: number | null | undefined) =>
+        v != null && Number.isFinite(Number(v)) ? Number(v) : null;
+
+      // Build the level book, mirroring the engine's well-posedness so an incomplete
+      // book gets the honest "insufficient inputs" fallback rather than a round-trip
+      // validation_error: first row backsight-only, last row foresight-only, and every
+      // interior row either a change point (BS+FS) or an intermediate sight (IS).
+      const stations: Record<string, unknown>[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const name = (r.station ?? "").trim();
+        if (!name) return null; // every station needs a label
+        const bs = num(r.bs);
+        const is = num(r.intermediate);
+        const fs = num(r.fs);
+        const dist = num(r.distance);
+        const hasBs = bs != null;
+        const hasIs = is != null;
+        const hasFs = fs != null;
+        if (i === 0) {
+          if (!hasBs || hasIs || hasFs) return null; // first row: backsight only
+        } else if (i === rows.length - 1) {
+          if (!hasFs || hasBs || hasIs) return null; // last row: foresight only
+        } else {
+          const isChangePoint = hasBs && hasFs && !hasIs;
+          const isIntermediate = hasIs && !hasBs && !hasFs;
+          if (!isChangePoint && !isIntermediate) return null; // interior: CP xor IS
+        }
+        const st: Record<string, unknown> = { station: name };
+        if (hasBs) st.bs = bs;
+        if (hasIs) st.intermediate = is;
+        if (hasFs) st.fs = fs;
+        if (dist != null) st.distance = dist;
+        stations.push(st);
+      }
+
+      // Distances are all-or-none and, when present, run forward (non-decreasing).
+      const withDist = stations.filter((s) => s.distance != null).length;
+      if (withDist !== 0 && withDist !== stations.length) return null;
+      if (withDist === stations.length) {
+        for (let i = 1; i < stations.length; i++) {
+          if ((stations[i].distance as number) < (stations[i - 1].distance as number)) return null;
+        }
+      }
+
+      const inputs: Record<string, unknown> = {
+        method,
+        datum_rl: datum,
+        stations,
+        length_unit: b.lvlLengthUnit || "m",
+      };
+      const closing = b.lvlClosingRl != null ? Number(b.lvlClosingRl) : NaN;
+      if (Number.isFinite(closing)) inputs.closing_rl = closing;
+      if (b.lvlAdjust) {
+        if (!Number.isFinite(closing)) return null; // adjustment needs a closing benchmark
+        inputs.adjust = true;
+      }
+      const perm = b.lvlPermissibleMm != null ? Number(b.lvlPermissibleMm) : NaN;
+      if (Number.isFinite(perm) && perm > 0) inputs.permissible_mm = perm;
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const method =
+        b.lvlMethod === "collimation" || b.lvlMethod === "both" ? b.lvlMethod : "rise_fall";
+      const methodLabel: Record<string, string> = {
+        rise_fall: "Rise & fall",
+        collimation: "Height of collimation",
+        both: "Both (rise-and-fall + collimation)",
+      };
+      const rows = b.lvlStations ?? [];
+      const u = b.lvlLengthUnit || "m";
+      const out: { label: string; value: string }[] = [
+        { label: "Reduction method", value: methodLabel[method] ?? method },
+        { label: "Datum RL", value: `${b.lvlDatumRl ?? "?"} ${u}` },
+        {
+          label: "Stations",
+          value: `${rows.length} rows (${rows.filter((r) => r.bs != null).length} BS, ${rows.filter((r) => r.fs != null).length} FS)`,
+        },
+      ];
+      if (b.lvlClosingRl != null) out.push({ label: "Closing benchmark RL", value: `${b.lvlClosingRl} ${u}` });
+      if (b.lvlAdjust) out.push({ label: "Adjust", value: "Yes — distribute the misclosure" });
+      if (b.lvlPermissibleMm != null && Number(b.lvlPermissibleMm) > 0)
+        out.push({ label: "Permissible misclosure", value: `${b.lvlPermissibleMm} mm` });
+      return out;
+    },
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -3241,6 +3390,21 @@ const ALIASES: Record<string, string> = {
   stokes: "env.sedimentation",
   "particle-settling": "env.sedimentation",
   "removal-efficiency": "env.sedimentation",
+  levelling: "svy.levelling",
+  leveling: "svy.levelling",
+  "level-reduction": "svy.levelling",
+  "levelling-reduction": "svy.levelling",
+  "leveling-reduction": "svy.levelling",
+  "reduced-levels": "svy.levelling",
+  "reduced-level": "svy.levelling",
+  "level-book": "svy.levelling",
+  "differential-levelling": "svy.levelling",
+  "spirit-levelling": "svy.levelling",
+  "rise-and-fall": "svy.levelling",
+  "rise-fall": "svy.levelling",
+  "height-of-collimation": "svy.levelling",
+  collimation: "svy.levelling",
+  "hpc-method": "svy.levelling",
 };
 
 function resolveModuleKey(module?: string): string {
