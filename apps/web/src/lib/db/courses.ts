@@ -39,9 +39,15 @@ import {
   COLUMN_BUCKLING_AISC_EXAMPLE,
 } from "@/lib/compute/column-buckling-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
+import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
+import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
+import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
+import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
+import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 
 /**
  * Live reads for Learn mode — the course catalog, full lesson content, and the
@@ -87,9 +93,15 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "column-buckling-ec3") return COLUMN_BUCKLING_EC3_EXAMPLE;
   if (ref === "column-buckling-aisc") return COLUMN_BUCKLING_AISC_EXAMPLE;
   if (ref === "rc-column") return RC_COLUMN_EXAMPLE;
+  if (ref === "bearing-capacity") return BEARING_CAPACITY_EXAMPLE;
+  if (ref === "lateral-earth-pressure") return LATERAL_EARTH_PRESSURE_EXAMPLE;
+  if (ref === "slope-stability") return SLOPE_STABILITY_EXAMPLE;
   if (ref === "traverse-bowditch") return TRAVERSE_BOWDITCH_EXAMPLE;
   if (ref === "circular-curve") return CIRCULAR_CURVE_EXAMPLE;
   if (ref === "vertical-curve") return VERTICAL_CURVE_EXAMPLE;
+  if (ref === "horizontal-curve") return HORIZONTAL_CURVE_EXAMPLE;
+  if (ref === "consolidation") return CONSOLIDATION_EXAMPLE;
+  if (ref === "pipe-flow") return PIPE_FLOW_EXAMPLE;
   return undefined;
 }
 function plotByRef(ref: unknown): PlotSpec | undefined {

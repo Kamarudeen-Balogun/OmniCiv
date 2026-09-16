@@ -42,6 +42,12 @@ import {
   COLUMN_BUCKLING_AISC_EXAMPLE,
 } from "@/lib/compute/column-buckling-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
+import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
+import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
+import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
+import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
+import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 
 /**
  * A block of guide content — a small discriminated union so a chapter is
@@ -960,6 +966,114 @@ const MANNING = defineGuide({
   ],
 });
 
+// Ch. Pressurised pipe flow — hyd.pipe_flow — Darcy–Weisbach / Colebrook / Hazen–Williams
+const PIPE_FLOW = defineGuide({
+  slug: "pipe-flow-head-loss",
+  title: "Head loss in a pressurised pipe",
+  domain: "hydraulics",
+  icon: "activity",
+  status: "grounded",
+  summary:
+    "Head loss in a full-bore pipe running under pressure. Continuity gives the velocity, the Reynolds number sorts the regime, the friction factor comes from the Colebrook–White (or Swamee–Jain) law, and Darcy–Weisbach turns it into a head loss. Solve for whichever quantity is unknown: the friction head loss down a known pipe, the discharge a known available head can drive, or the smallest diameter that keeps the loss within a budget. Hazen–Williams gives the empirical water-only alternative, and minor fitting losses add on.",
+  standards: ["Darcy–Weisbach / Colebrook–White", "Hazen–Williams"],
+  methodKey: "hyd.pipe_flow",
+  blocks: [
+    { kind: "heading", text: "Full-bore flow under pressure" },
+    {
+      kind: "prose",
+      text: "A pipe running **full** carries flow under pressure, not under gravity: there is no free surface, so the driving force is the drop in the energy (hydraulic) grade line. Friction against the wall dissipates energy at a rate set by the flow speed, the pipe's bore and length, and the roughness of its wall. **Darcy–Weisbach** is the physically general statement of that loss, valid for any fluid and any flow regime once the dimensionless **friction factor** f is known.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "L", name: "Pipe length", role: "given", unit: "m" },
+        { symbol: "D", name: "Internal diameter", role: "given", unit: "m" },
+        { symbol: "Q", name: "Discharge", role: "given", unit: "m³/s" },
+        { symbol: "V", name: "Mean velocity (Q/A)", role: "derived", unit: "m/s" },
+        { symbol: "\\varepsilon", name: "Absolute wall roughness", role: "given", unit: "mm" },
+        { symbol: "\\nu", name: "Kinematic viscosity of the fluid", role: "given", unit: "m²/s" },
+        { symbol: "Re", name: "Reynolds number (VD/ν)", role: "derived", unit: "" },
+        { symbol: "f", name: "Darcy friction factor", role: "derived", unit: "" },
+        { symbol: "h_f", name: "Friction (major) head loss", role: "derived", unit: "m" },
+        { symbol: "\\Sigma K", name: "Sum of minor-loss coefficients", role: "given", unit: "" },
+        { symbol: "h", name: "Total head loss (friction + minor)", role: "derived", unit: "m" },
+        { symbol: "C", name: "Hazen–Williams roughness coefficient", role: "given", unit: "" },
+      ],
+    },
+    { kind: "heading", text: "Continuity, Reynolds number, Darcy–Weisbach" },
+    {
+      kind: "prose",
+      text: "The bore fixes the flow area; continuity turns the discharge into a mean velocity. The **Reynolds number** — the ratio of inertial to viscous forces — then decides the regime, and Darcy–Weisbach converts the friction factor into a head loss that grows with length, with the inverse of the bore, and with the square of the velocity.",
+    },
+    {
+      kind: "math",
+      latex: "A = \\dfrac{\\pi}{4}D^2, \\quad V = \\dfrac{Q}{A}, \\quad Re = \\dfrac{V\\,D}{\\nu}",
+      caption: "Flow area, mean velocity from continuity, and the Reynolds number.",
+    },
+    {
+      kind: "math",
+      latex: "h_f = f\\,\\dfrac{L}{D}\\,\\dfrac{V^2}{2g}",
+      caption: "The Darcy–Weisbach friction head loss.",
+    },
+    { kind: "heading", text: "The friction factor: laminar to turbulent" },
+    {
+      kind: "prose",
+      text: "In **laminar** flow (Re ≤ 2300) the friction factor is exactly f = 64/Re — independent of roughness. Above the **transitional** band (2300–4000) the flow is **turbulent** and f depends on both Re and the **relative roughness** ε/D through the **Colebrook–White** law. That law is *implicit* — f appears on both sides — so it is solved by iteration; the explicit **Swamee–Jain** formula reproduces it to within about 2 % in one evaluation and makes an excellent starting guess.",
+    },
+    {
+      kind: "math",
+      latex: "f_{\\text{lam}} = \\dfrac{64}{Re}, \\qquad \\dfrac{1}{\\sqrt{f}} = -2\\log_{10}\\!\\left(\\dfrac{\\varepsilon}{3.7D} + \\dfrac{2.51}{Re\\sqrt{f}}\\right)",
+      caption: "Hagen–Poiseuille (laminar) and Colebrook–White (turbulent) friction factors.",
+    },
+    {
+      kind: "math",
+      latex: "f_{\\text{SJ}} = \\dfrac{0.25}{\\left[\\log_{10}\\!\\left(\\dfrac{\\varepsilon}{3.7D} + \\dfrac{5.74}{Re^{0.9}}\\right)\\right]^2}",
+      caption: "The explicit Swamee–Jain approximation to Colebrook–White.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "The Moody chart",
+      text: "Plotting f against Re on log–log axes for a family of ε/D lines is the classic Moody chart. The laminar line falls as a straight 64/Re; the turbulent curves fall and then flatten toward a fully-rough floor set by ε/D. The operating point (Re, f) of any pipe sits on the curve for its own relative roughness.",
+    },
+    { kind: "heading", text: "Worked example — a cast-iron transmission main" },
+    {
+      kind: "worked",
+      example: PIPE_FLOW_EXAMPLE,
+      note: "Live output of the hyd.pipe_flow module: a 1 km, 300 mm cast-iron main (ε = 0.045 mm) carrying Q = 0.1 m³/s of water (ν = 1.004×10⁻⁶ m²/s). Continuity gives V = 0.1/0.070686 = 1.4147 m/s; the Reynolds number Re = 1.4147·0.3/1.004e-6 = 422,724 is turbulent; the relative roughness ε/D = 1.5×10⁻⁴ and Colebrook–White converge on f = 0.015218; and Darcy–Weisbach gives hf = 0.015218·(1000/0.3)·1.4147²/(2·9.81) = 5.175 m. Every number is checkable by hand.",
+    },
+    {
+      kind: "figure",
+      title: "The Moody chart with this pipe's operating point",
+      caption:
+        "The friction factor against Reynolds number on log–log axes: the laminar line f = 64/Re on the left, the turbulent Colebrook–White curve for ε/D = 1.5×10⁻⁴, and the shaded transitional band between Re = 2300 and 4000. The operating point Re = 422,724, f = 0.015218 sits on the turbulent curve — the value Darcy–Weisbach turns into 5.175 m of head loss.",
+      plot: PIPE_FLOW_EXAMPLE.plot as PlotSpec,
+    },
+    { kind: "heading", text: "Hazen–Williams — the water-only shortcut" },
+    {
+      kind: "prose",
+      text: "For clean water near 15–20 °C the empirical **Hazen–Williams** formula skips the friction factor entirely: a single roughness coefficient C (higher = smoother — cast iron ≈ 130, PVC ≈ 150) drives a power law in discharge and diameter. It is quick and widely used for water-distribution mains, but — unlike Darcy–Weisbach — it is dimensional, water-specific and inaccurate outside ordinary distribution velocities.",
+    },
+    {
+      kind: "math",
+      latex: "h_f = \\dfrac{10.67\\,L\\,Q^{1.852}}{C^{1.852}\\,D^{4.87}} \\qquad (\\text{SI, water})",
+      caption: "The Hazen–Williams head loss.",
+    },
+    { kind: "heading", text: "Solving for the unknown" },
+    {
+      kind: "prose",
+      text: "Real problems rarely ask only for the head loss. The module solves for whichever quantity is unknown. **Head loss** is direct once f is known. **Discharge** — the flow a known available head will drive — is implicit (f depends on V, which depends on Q), so it is found by iteration. **Diameter** — the smallest bore that keeps the loss within an available-head budget — is likewise iterated. The same continuity, Reynolds and friction relations serve all three, so one analysis answers whichever question the network poses.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "Minor (local) losses",
+      text: "Bends, valves, entries, exits and other fittings each shed a head K·V²/2g. Their coefficients sum to ΣK, and the total head loss is h = hf + ΣK·V²/2g. For a long transmission main friction dominates and ΣK is often neglected; for a short, fitting-rich run the minor losses can be the larger part.",
+    },
+  ],
+});
+
 // Ch. Concrete compressive strength — mat.concrete_strength — BS EN 12390-3
 const CONCRETE_STRENGTH = defineGuide({
   slug: "concrete-compressive-strength",
@@ -1260,10 +1374,646 @@ const RC_COLUMN = defineGuide({
   ],
 });
 
-/* ──────────────────────────────────────────────────────────────────────────
-   The catalogue. Order sets prev/next reading flow: foundations first, then
-   geotechnical applications, structural, hydraulics, materials.
-   ────────────────────────────────────────────────────────────────────────── */
+const BEARING_CAPACITY = defineGuide({
+  slug: "bearing-capacity",
+  title: "Bearing capacity of a shallow foundation",
+  domain: "geotechnical",
+  icon: "layers",
+  status: "grounded",
+  summary:
+    "How much pressure can the ground under a footing carry before it fails by shear? The answer is the classic three-term equation q_ult = c·N_c + q·N_q + ½γB·N_γ — a cohesion term, a surcharge (embedment) term and a self-weight term, each corrected for the footing's shape, its depth and the load's inclination. This builds that equation from first principles for any footing (strip, square, circular or rectangular), drained or undrained, by Terzaghi, Meyerhof or Eurocode 7 — then either reports the capacity of a footing or sizes the least footing that carries a load.",
+  standards: ["Terzaghi 1943", "Meyerhof 1963", "BS EN 1997-1"],
+  methodKey: "geotech.bearing_capacity",
+  blocks: [
+    { kind: "heading", text: "The bearing-capacity failure" },
+    {
+      kind: "prose",
+      text: "Load a footing until the soil beneath it gives way and it does not squeeze out gently — it fails in **shear**. A rigid wedge of soil directly under the base is driven down, pushing radial shear fans out to each side that lift passive wedges up and away. **Ultimate bearing capacity** q_ult is the contact pressure at which that whole mechanism forms. Terzaghi's insight (1943) was that the pressure needed to trigger it is the sum of three independent resistances: the soil's **cohesion**, the **surcharge** of the ground sitting beside the footing at founding level, and the **self-weight** of the failing soil wedge itself.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "B", name: "Footing width (diameter if circular)", role: "given", unit: "m" },
+        { symbol: "L", name: "Footing length (rectangular)", role: "given", unit: "m" },
+        { symbol: "D_f", name: "Founding depth below ground", role: "given", unit: "m" },
+        { symbol: "\\gamma", name: "Soil unit weight", role: "given", unit: "kN/m³" },
+        { symbol: "c", name: "Cohesion: c' drained, c_u undrained", role: "given", unit: "kPa" },
+        { symbol: "\\varphi'", name: "Angle of shearing resistance", role: "given", unit: "°" },
+        { symbol: "q", name: "Surcharge at founding level = γ·D_f", role: "derived", unit: "kPa" },
+        { symbol: "N_c, N_q, N_\\gamma", name: "Bearing-capacity factors (functions of φ)", role: "derived", unit: "" },
+        { symbol: "s, d, i", name: "Shape, depth and inclination factors", role: "derived", unit: "" },
+        { symbol: "q_{ult}", name: "Ultimate bearing capacity", role: "derived", unit: "kPa" },
+        { symbol: "q_{net}", name: "Net ultimate = q_ult − q", role: "derived", unit: "kPa" },
+        { symbol: "q_{all}", name: "Allowable = q_ult / FS", role: "derived", unit: "kPa" },
+        { symbol: "Q_{all}", name: "Allowable load = q_all · A", role: "derived", unit: "kN" },
+      ],
+    },
+    { kind: "heading", text: "The three-term equation" },
+    {
+      kind: "prose",
+      text: "For an infinitely long **strip** footing the ultimate capacity is the bare superposition below. The first term is the shear strength contributed by **cohesion**; the second is the confinement from the **surcharge** q = γ·D_f of soil beside the footing (deeper footings are stronger); the third is the weight of the failing wedge, which grows with the footing width B. The three factors N_c, N_q and N_γ are pure functions of the friction angle φ and carry all the bearing theory — they climb steeply as φ increases, which is why dense sand and stiff ground carry so much more than loose or soft soil.",
+    },
+    {
+      kind: "math",
+      latex: "q_{ult} = c\\,N_c + q\\,N_q + \\tfrac12\\,\\gamma B\\,N_\\gamma, \\qquad q = \\gamma D_f",
+      caption: "Terzaghi's three-term superposition for a strip footing: cohesion, surcharge and self-weight.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "Real footings need correction factors",
+      text: "That equation is for a vertically loaded strip. A real footing is square, circular or rectangular, is founded at some depth, and may carry an inclined load — so each term is multiplied by a shape factor s, a depth factor d and an inclination factor i. The full equation the engine assembles is q_ult = c·N_c·s_c·d_c·i_c + q·N_q·s_q·d_q·i_q + ½γB·N_γ·s_γ·d_γ·i_γ.",
+    },
+    { kind: "heading", text: "The bearing-capacity factors — three methods" },
+    {
+      kind: "prose",
+      text: "The methods agree on the physics but differ in how they compute N_γ and which corrections they carry. **Terzaghi (1943)** — the original theory — uses closed forms for N_c and N_q and empirical shape constants (0.4γB for a square, 0.3γB for a circle), with no depth or inclination factors. **Meyerhof (1963)** adopts the Prandtl–Reissner N_q = e^{π tanφ}·tan²(45+φ/2) and adds a full set of shape, depth and inclination factors — the general-purpose working-stress method. **Eurocode 7** shares that N_q but sets N_γ = 2(N_q−1)·tanφ and, crucially, applies **partial factors** to the ground strength rather than a single global factor of safety.",
+    },
+    {
+      kind: "math",
+      latex: "N_q = e^{\\pi\\tan\\varphi}\\tan^2\\!\\left(45+\\tfrac{\\varphi}{2}\\right), \\quad N_c = (N_q-1)\\cot\\varphi, \\quad N_\\gamma = \\begin{cases}(N_q-1)\\tan(1.4\\varphi) & \\text{Meyerhof}\\\\ 2(N_q-1)\\tan\\varphi & \\text{EC7}\\end{cases}",
+      caption: "Meyerhof / EC7 bearing-capacity factors. Terzaghi uses N_q = a²/(2cos²(45+φ/2)) with a = e^{(3π/4−φ/2)tanφ}.",
+    },
+    { kind: "heading", text: "Drained vs undrained" },
+    {
+      kind: "prose",
+      text: "The strength you use depends on how fast the load is applied relative to how fast the soil drains. A **drained** analysis uses effective-stress parameters c′ and φ′ — the long-term case, and the natural one for sand. An **undrained** analysis is the total-stress, short-term case for clay: with φ = 0 the factors collapse to N_c = 5.14 (π+2; Terzaghi uses 5.7), N_q = 1 and **N_γ = 0**, so the self-weight term vanishes and q_ult = c_u·N_c·(shape·depth) + q. Choosing the wrong condition can change the answer several-fold, so it is the first decision the engine asks you to make.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Net capacity and the water table",
+      text: "The footing only adds q_net = q_ult − q over what the excavated soil already imposed, so settlement and safety are judged on the net capacity. And a water table inside the failure zone replaces γ with the submerged γ′ ≈ γ − 9.81, roughly halving the self-weight term — always check where the water is.",
+    },
+    { kind: "heading", text: "Eurocode 7 — a design resistance, not an allowable" },
+    {
+      kind: "prose",
+      text: "Terzaghi and Meyerhof give a working-stress **allowable** pressure q_all = q_ult / FS, with a global factor of safety FS ≈ 3 covering every uncertainty at once. Eurocode 7 instead factors the **sources** of uncertainty: the design strengths are φ_d = arctan(tanφ′/γ_φ) and c_d = c′/γ_c (γ_φ = γ_c = 1.25; γ_cu = 1.4 on undrained strength), the factors are recomputed from those weakened strengths, and the result is a **design resistance** q_Rd checked directly against the design action. Same physics, a more transparent treatment of risk.",
+    },
+    {
+      kind: "math",
+      latex: "\\text{TER/MEY:}\\;\\; q_{all} = \\dfrac{q_{ult}}{FS} \\qquad\\qquad \\text{EC7:}\\;\\; \\varphi_d = \\arctan\\!\\dfrac{\\tan\\varphi'}{\\gamma_\\varphi},\\;\\; c_d = \\dfrac{c'}{\\gamma_c} \\;\\Rightarrow\\; q_{Rd}",
+      caption: "Global factor of safety (working stress) versus EC7's partial factors on the ground strength.",
+    },
+    { kind: "heading", text: "Solving for the unknown" },
+    {
+      kind: "prose",
+      text: "Two questions share one engine. **Capacity**: given the footing size, report q_ult, the net and allowable capacities and the allowable load Q_all = q_all·A — and, if a working load is supplied, the mobilised factor of safety. **Footing size**: given a required load Q, find the least width B (diameter, or width at a fixed L/B) whose allowable capacity carries it. Sizing needs iteration because the self-weight term ½γB·N_γ itself grows with B, so the engine solves q_all(B)·A(B) = Q by bisection. An impossible load is reported honestly rather than fabricated.",
+    },
+    {
+      kind: "math",
+      latex: "\\text{capacity: } Q_{all} = \\dfrac{q_{ult}}{FS}\\,A \\qquad \\text{footing size: find } B:\\; q_{all}(B)\\,A(B) = Q",
+      caption: "The two solve directions — the capacity of a given footing, or the least footing for a given load.",
+    },
+    { kind: "heading", text: "Worked example — Meyerhof strip footing (drained)" },
+    {
+      kind: "worked",
+      example: BEARING_CAPACITY_EXAMPLE,
+      note: "Live output of the geotech.bearing_capacity module: a 2 m strip footing founded 1 m deep in a drained sand (γ = 18 kN/m³, c′ = 0, φ′ = 30°) by Meyerhof. The factors are N_c = 30.14, N_q = 18.40, N_γ = 15.67; with the surcharge (q = 18 kPa) and self-weight terms and the depth factors, q_ult = 666.4 kPa, giving q_all = 222.1 kPa and an allowable line load of 444.3 kN/m at FS = 3.",
+    },
+    {
+      kind: "figure",
+      title: "Bearing capacity vs footing width, and the three-term split",
+      caption:
+        "Left: q_ult climbs with the footing width B as the self-weight term grows, with the operating point marked at B = 2 m. Right: q_ult split into its cohesion, surcharge and self-weight contributions — here (c′ = 0) the capacity is all surcharge (360 kPa) and self-weight (306 kPa).",
+      plot: BEARING_CAPACITY_EXAMPLE.plot as PlotSpec,
+    },
+  ],
+});
+
+const LATERAL_EARTH_PRESSURE = defineGuide({
+  slug: "lateral-earth-pressure",
+  title: "Lateral earth pressure & retaining walls",
+  domain: "geotechnical",
+  icon: "layers",
+  status: "grounded",
+  summary:
+    "How hard does retained soil push on a wall, and does the wall stand? The push depends on how the wall moves: yield away from the fill and it drops to its least (active, K_a); shove into the fill and it rises to its greatest (passive, K_p); hold a rigid wall still and it sits between (at-rest, K₀). This builds the earth-pressure coefficient from Rankine and Coulomb for any backfill — cohesion and its tension crack, a sloping surface, a surcharge, wall friction and a battered face, and a water table — integrates the pressure into the resultant thrust at its line of action, then checks a gravity wall against overturning, sliding and base bearing.",
+  standards: ["Rankine 1857", "Coulomb 1776", "BS EN 1997-1", "BS 8002"],
+  methodKey: "geotech.lateral_earth_pressure",
+  blocks: [
+    { kind: "heading", text: "Three states of a retained soil" },
+    {
+      kind: "prose",
+      text: "At rest, the ground pushes sideways with a pressure that is some fraction K₀ of the vertical stress. Let the wall **yield away** from the fill — even a few millimetres — and the soil mobilises its own shear strength to help hold itself up, so the push drops to a minimum: the **active** state, coefficient K_a. Drive the wall **into** the fill instead and the soil resists, so the push climbs to a maximum: the **passive** state, K_p — this is what a footing toe or an anchor block relies on. The whole subject is the value of that coefficient K and the thrust P = ½K γ H² it produces on a wall of height H.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "H", name: "Retained height of the wall", role: "given", unit: "m" },
+        { symbol: "\\gamma", name: "Backfill unit weight (γ_sat below water)", role: "given", unit: "kN/m³" },
+        { symbol: "\\varphi'", name: "Angle of shearing resistance", role: "given", unit: "°" },
+        { symbol: "c'", name: "Cohesion of the backfill", role: "given", unit: "kPa" },
+        { symbol: "\\beta", name: "Backfill surface slope from horizontal", role: "given", unit: "°" },
+        { symbol: "\\delta", name: "Wall friction angle (Coulomb)", role: "given", unit: "°" },
+        { symbol: "q", name: "Uniform surcharge on the surface", role: "given", unit: "kPa" },
+        { symbol: "K_a, K_p, K_0", name: "Active / passive / at-rest coefficient", role: "derived", unit: "" },
+        { symbol: "\\sigma'_h", name: "Lateral effective pressure = K·σ'_v", role: "derived", unit: "kPa" },
+        { symbol: "z_c", name: "Tension-crack depth (cohesive active)", role: "derived", unit: "m" },
+        { symbol: "P", name: "Resultant thrust on the wall", role: "derived", unit: "kN/m" },
+        { symbol: "\\bar{y}", name: "Line of action above the base", role: "derived", unit: "m" },
+      ],
+    },
+    { kind: "heading", text: "Rankine's coefficients" },
+    {
+      kind: "prose",
+      text: "Rankine (1857) treats the soil as a semi-infinite mass at the point of shear failure against a **smooth vertical wall**. For a level, cohesionless backfill the coefficient is a pure function of φ, and the active and passive values are reciprocals — a compact result that shows how much larger the passive resistance is (for φ = 30°, K_a = ⅓ but K_p = 3, a nine-fold ratio). A backfill sloping up at β reduces the active resistance and complicates the closed form.",
+    },
+    {
+      kind: "math",
+      latex: "K_a = \\dfrac{1-\\sin\\varphi}{1+\\sin\\varphi} = \\tan^2\\!\\left(45-\\tfrac{\\varphi}{2}\\right), \\qquad K_p = \\dfrac{1}{K_a} = \\tan^2\\!\\left(45+\\tfrac{\\varphi}{2}\\right)",
+      caption: "Rankine active and passive coefficients for a level, cohesionless backfill against a smooth vertical wall.",
+    },
+    {
+      kind: "math",
+      latex: "K_a = \\cos\\beta\\;\\dfrac{\\cos\\beta-\\sqrt{\\cos^2\\beta-\\cos^2\\varphi}}{\\cos\\beta+\\sqrt{\\cos^2\\beta-\\cos^2\\varphi}} \\qquad (\\text{backfill sloping at }\\beta)",
+      caption: "Sloping-backfill Rankine coefficient; the thrust then acts parallel to the surface, inclined at β.",
+    },
+    { kind: "heading", text: "Coulomb's wedge — wall friction and a battered face" },
+    {
+      kind: "prose",
+      text: "Coulomb (1776) — the older theory — considers the equilibrium of the soil wedge that slides on a trial plane, and finds the plane that makes the thrust a maximum (active) or minimum (passive). Its strength is that it admits **wall friction** δ between soil and wall, a **battered** back face at angle θ from horizontal, and a sloping surface β all at once. Because the wall is rough, the thrust is inclined at δ to the normal, giving both a horizontal component P_h (which overturns and slides the wall) and a vertical component P_v (which helps hold it down). Rankine is the special case δ = 0, θ = 90°.",
+    },
+    {
+      kind: "math",
+      latex: "K_a = \\dfrac{\\sin^2(\\theta+\\varphi)}{\\sin^2\\theta\\,\\sin(\\theta-\\delta)\\left[1+\\sqrt{\\dfrac{\\sin(\\varphi+\\delta)\\,\\sin(\\varphi-\\beta)}{\\sin(\\theta-\\delta)\\,\\sin(\\theta+\\beta)}}\\,\\right]^2}",
+      caption: "Coulomb active coefficient: θ is the back-face angle from horizontal, δ the wall friction, β the surface slope.",
+    },
+    { kind: "heading", text: "The at-rest state — Jaky's K₀" },
+    {
+      kind: "prose",
+      text: "A wall stiff enough not to move (a basement wall braced by its floors, a rigid box culvert) never lets the soil reach the active state, so it must be designed for the larger **at-rest** pressure. For a normally consolidated soil Jaky's formula K₀ = 1 − sinφ′ is the standard estimate; over-consolidation locks in higher horizontal stress, raised by the factor OCR^{sinφ′}. Because K₀ > K_a, ignoring wall stiffness and designing for active pressure on a rigid wall is unconservative.",
+    },
+    {
+      kind: "math",
+      latex: "K_0 = (1-\\sin\\varphi')\\,\\mathrm{OCR}^{\\sin\\varphi'} \\qquad (\\text{Jaky, with Mayne–Kulhawy over-consolidation})",
+      caption: "At-rest coefficient; OCR = 1 (normally consolidated) recovers Jaky's K₀ = 1 − sinφ′.",
+    },
+    { kind: "heading", text: "Cohesion and the tension crack" },
+    {
+      kind: "prose",
+      text: "Cohesion c′ shifts the whole active pressure profile down by the constant 2c′√K_a, so near the surface the computed pressure is **negative** — the soil would have to pull on the wall, which it cannot. In reality it opens a **tension crack** down to the depth z_c where the active pressure first reaches zero; only below that does the wall feel any push. The crack can fill with rainwater and impose its own hydrostatic load, so a cohesive backfill is treated with care. Passive pressure gains the opposite bonus, +2c′√K_p.",
+    },
+    {
+      kind: "math",
+      latex: "\\sigma'_a = K_a\\,\\sigma'_v - 2c'\\sqrt{K_a}, \\qquad z_c = \\dfrac{2c'}{\\gamma\\sqrt{K_a}}",
+      caption: "Active pressure with cohesion, and the depth of the tension crack where σ′_a = 0.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Water pushes far harder than soil",
+      text: "Below the water table the fill is buoyant (γ′ ≈ γ_sat − 9.81), so its effective push nearly halves — but the water fills the gap with a full hydrostatic pressure that acts on the wall with coefficient 1, not K. Undrained backfill behind a wall is the classic cause of failure: the water thrust ½γ_w h² can dwarf the earth thrust. Good drainage behind the wall is a design decision, not a detail.",
+    },
+    { kind: "heading", text: "From pressure to thrust and its line of action" },
+    {
+      kind: "prose",
+      text: "The pressure grows linearly with depth, so for a dry cohesionless backfill it is a triangle and its area — the **resultant thrust** per metre of wall — is P = ½K γ H², acting at the centroid, ⅓ of the height above the base. A surcharge adds a uniform rectangle K·q that acts at mid-height; water adds its own triangle. The engine integrates whatever profile the inputs produce and reports the true line of action ȳ, because the overturning moment about the base is P·ȳ — and that moment is what the wall must resist.",
+    },
+    {
+      kind: "math",
+      latex: "P = \\tfrac12 K\\gamma H^2 + K q H + \\tfrac12\\gamma_w h_w^2, \\qquad \\bar{y} = \\dfrac{\\sum P_i\\,y_i}{\\sum P_i}",
+      caption: "Total thrust as the sum of earth-triangle, surcharge-rectangle and water-triangle, at their combined centroid ȳ.",
+    },
+    { kind: "heading", text: "Does the gravity wall stand?" },
+    {
+      kind: "prose",
+      text: "A gravity wall resists the horizontal thrust by its own weight W. Three checks decide it. **Overturning**: the restoring moment of W about the toe must beat the overturning moment P_h·ȳ, with FS ≥ 2. **Sliding**: base friction W·tanδ_b plus any base adhesion and passive toe resistance must beat P_h, with FS ≥ 1.5. **Bearing**: the resultant of W and P must land within the middle third of the base (eccentricity e ≤ B/6) or the heel lifts off; the base pressure then runs linearly from q_toe to q_heel, and q_toe must stay under the allowable bearing capacity.",
+    },
+    {
+      kind: "math",
+      latex: "FS_{ot} = \\dfrac{W\\,x_W}{P_h\\,\\bar{y}}, \\quad FS_{sl} = \\dfrac{W\\tan\\delta_b + c_b B + P_p}{P_h}, \\quad q_{toe,heel} = \\dfrac{\\sum V}{B}\\left(1 \\pm \\dfrac{6e}{B}\\right)",
+      caption: "Overturning, sliding and base-bearing checks for a gravity wall; e = B/2 − ΣM_net/ΣV.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "One engine, two questions",
+      text: "Choose Earth thrust to get the coefficient, the pressure profile and the resultant on any wall — the demand a structural designer needs. Choose Wall stability to also size up a gravity wall: the same thrust is combined with the wall's weight to return the three factors of safety, the eccentricity and the toe/heel pressures.",
+    },
+    { kind: "heading", text: "Worked example — Rankine active gravity wall" },
+    {
+      kind: "worked",
+      example: LATERAL_EARTH_PRESSURE_EXAMPLE,
+      note: "Live output of the geotech.lateral_earth_pressure module: a 5 m gravity wall retaining a dry cohesionless sand (γ = 18 kN/m³, φ′ = 30°) by Rankine active. K_a = ⅓ gives a base pressure of 30 kPa and a thrust P = 75 kN/m acting ȳ = 1.667 m above the base. With the wall's weight the factors of safety come out at 3.0 against overturning and 2.31 against sliding, the resultant stays inside the middle third, and the base pressure runs from 240 kPa at the toe to 0 at the heel.",
+    },
+    {
+      kind: "figure",
+      title: "Lateral-pressure distribution and the gravity-wall check",
+      caption:
+        "Left: the active pressure grows linearly to 30 kPa at the base, its triangular resultant P = 75 kN/m acting a third of the height up. Right: the same wall as a block — weight W and thrust P, the base-bearing trapezoid from toe to heel, and the resultant sitting inside the middle third.",
+      plot: LATERAL_EARTH_PRESSURE_EXAMPLE.plot as PlotSpec,
+    },
+  ],
+});
+
+
+const SLOPE_STABILITY = defineGuide({
+  slug: "slope-stability",
+  title: "Slope stability & the factor of safety",
+  domain: "geotechnical",
+  icon: "layers",
+  status: "grounded",
+  summary:
+    "Will a slope stand or slide? Every method answers the same question — is the shear the soil must carry along a failure surface less than the strength it can mobilise there — and reports the ratio as the factor of safety. This builds three of them from first principles: the infinite slope (a long uniform slope failing on a plane parallel to its surface), Culmann's planar wedge (a trial plane through the toe, giving the critical height of a steep cut), and the circular method of slices solved both the Fellenius and the iterative Bishop way. It carries cohesion and friction, a pore-pressure ratio or slope-parallel seepage, and a surcharge; then it either reports the factor of safety of a slope as configured, or inverts for the critical slip depth or critical height at limiting equilibrium.",
+  standards: ["Culmann 1866", "Fellenius 1936", "Bishop 1955", "BS 6031"],
+  methodKey: "geotech.slope_stability",
+  blocks: [
+    { kind: "heading", text: "What makes a slope fail" },
+    {
+      kind: "prose",
+      text: "A slope fails when the **shear stress** the soil must carry along some surface exceeds the **shear strength** it can mobilise there. The **factor of safety** is the ratio of the two — available strength over demand — evaluated along the most dangerous surface the soil can find. FS > 1 means the slope stands with margin, FS = 1 is limiting equilibrium (failure impending), FS < 1 means it has already moved. The whole subject is two decisions: what shape is the failure surface, and how do we sum forces or moments around it.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "\\beta", name: "Slope angle from horizontal", role: "given", unit: "°" },
+        { symbol: "\\gamma", name: "Unit weight of the soil", role: "given", unit: "kN/m³" },
+        { symbol: "\\varphi'", name: "Angle of shearing resistance", role: "given", unit: "°" },
+        { symbol: "c'", name: "Effective cohesion", role: "given", unit: "kPa" },
+        { symbol: "z", name: "Slip depth (infinite slope)", role: "given", unit: "m" },
+        { symbol: "H", name: "Slope / cut height (finite)", role: "given", unit: "m" },
+        { symbol: "r_u", name: "Pore-pressure ratio u/(γz)", role: "given", unit: "" },
+        { symbol: "u", name: "Pore water pressure on the slip surface", role: "derived", unit: "kPa" },
+        { symbol: "\\sigma_n", name: "Total normal stress on the slip surface", role: "derived", unit: "kPa" },
+        { symbol: "\\tau", name: "Driving shear stress", role: "derived", unit: "kPa" },
+        { symbol: "\\tau_f", name: "Available shear strength", role: "derived", unit: "kPa" },
+        { symbol: "\\alpha_i", name: "Inclination of slice i's base", role: "derived", unit: "°" },
+        { symbol: "W_i", name: "Weight of slice i", role: "derived", unit: "kN/m" },
+        { symbol: "\\theta_{cr}", name: "Critical plane angle (Culmann)", role: "derived", unit: "°" },
+        { symbol: "H_c", name: "Critical height at FS = 1", role: "derived", unit: "m" },
+        { symbol: "FS", name: "Factor of safety", role: "derived", unit: "" },
+      ],
+    },
+    { kind: "heading", text: "Strength, pore pressure and the factor of safety" },
+    {
+      kind: "prose",
+      text: "The strength along the slip surface is the **Mohr–Coulomb** drained strength: a cohesion intercept c′ plus a frictional part that depends on the **effective** normal stress σ′ = σ_n − u. That is why water is so dangerous — it raises the pore pressure u, cuts σ′, and so removes frictional strength without touching the cohesion or the driving shear. Every method here computes FS the same way, as resisting over driving; only the bookkeeping of the surface and the forces differs.",
+    },
+    {
+      kind: "math",
+      latex: "\\tau_f = c' + \\sigma'\\tan\\varphi' = c' + (\\sigma_n - u)\\tan\\varphi', \\qquad FS = \\dfrac{\\sum \\text{resisting}}{\\sum \\text{driving}}",
+      caption: "Mohr–Coulomb strength on the slip surface, and the factor of safety as the ratio of resistance to demand.",
+    },
+    {
+      kind: "prose",
+      text: "The pore pressure is specified either as a **pore-pressure ratio** r_u = u/(γz) — a convenient dimensionless average used across a whole slope — or, more physically, as steady **seepage parallel to the slope**, where the flow net fixes u on a plane at depth z. Setting r_u = 0 (or no seepage) recovers the dry slope.",
+    },
+    {
+      kind: "math",
+      latex: "u = r_u\\,\\gamma z \\qquad\\text{or}\\qquad u = \\gamma_w\\,z\\cos^2\\beta \\ \\ (\\text{slope-parallel seepage})",
+      caption: "Two ways to put water on the slip surface: an averaged ratio r_u, or the seepage pressure for flow parallel to the slope.",
+    },
+    { kind: "heading", text: "The infinite slope" },
+    {
+      kind: "prose",
+      text: "When a slope is long and uniform and the failure plane runs **parallel to the surface** at a shallow depth z, the two ends of any block cancel, so a single column of unit width captures the whole problem. The weight resolves into a normal component γz cos²β and a shear component γz sinβ cosβ on the plane, and FS is a closed form. For a **dry cohesionless** slope it collapses to the classic result FS = tanφ′ / tanβ — the slope stands as long as its angle is below the friction angle, independent of height. Cohesion adds a height-dependent bonus; pore pressure eats into the frictional term.",
+    },
+    {
+      kind: "math",
+      latex: "FS = \\dfrac{c' + (\\gamma z\\cos^2\\beta - u)\\tan\\varphi'}{\\gamma z\\sin\\beta\\cos\\beta} \\;\\xrightarrow{\\,c'=0,\\ u=0\\,}\\; \\dfrac{\\tan\\varphi'}{\\tan\\beta}",
+      caption: "Infinite-slope factor of safety; the dry cohesionless limit is the familiar tanφ′/tanβ.",
+    },
+    { kind: "heading", text: "Culmann's planar wedge and the critical height" },
+    {
+      kind: "prose",
+      text: "A **steep cut of finite height** in a soil with cohesion fails not on a shallow parallel plane but on a single plane through the **toe**. Culmann (1866) writes the equilibrium of that wedge and finds the plane inclination θ that gives the lowest FS — the critical plane sits at θ_cr = (β + φ′)/2. Setting FS = 1 and solving for the height gives the **critical height** H_c, the tallest a vertical or steep cut will stand unsupported: the basis of trench, cutting and temporary-works design. It is exact only for a planar face and a plane failure, but it is the right tool for a steep, cohesive cut.",
+    },
+    {
+      kind: "math",
+      latex: "\\theta_{cr} = \\tfrac12(\\beta + \\varphi'), \\qquad H_c = \\dfrac{4c'}{\\gamma}\\,\\dfrac{\\sin\\beta\\,\\cos\\varphi'}{1-\\cos(\\beta-\\varphi')}",
+      caption: "Culmann's critical plane angle and the critical height of a steep cut at limiting equilibrium (FS = 1).",
+    },
+    { kind: "heading", text: "Circular slips — the method of slices" },
+    {
+      kind: "prose",
+      text: "Most real slope failures are **rotational**, on a curved surface well modelled by a circular arc. The sliding mass is cut into vertical **slices**; each has a weight W acting at its centroid and a base of length ℓ = b/cosα inclined at α. Taking moments about the circle's centre, each slice's weight drives the failure through W sinα, while the strength mobilised on its base resists it. FS is the total resisting moment over the total driving moment, and the analysis is repeated over many trial circles to find the critical one.",
+    },
+    {
+      kind: "math",
+      latex: "\\ell_i = \\dfrac{b_i}{\\cos\\alpha_i}, \\qquad \\sum\\text{driving} = \\sum W_i\\sin\\alpha_i",
+      caption: "Slice base length and the driving term — the down-slope component of every slice's weight, summed around the arc.",
+    },
+    { kind: "heading", text: "Fellenius and Bishop — two ways to close the sum" },
+    {
+      kind: "prose",
+      text: "The difference between the two classic solutions is how they handle the forces **between** slices. **Fellenius** (the ordinary method, 1936) ignores them entirely — it resolves each slice normal to its own base — which needs no iteration and always errs on the safe side, so it is the quick lower bound. **Bishop's simplified** method (1955) assumes the inter-slice forces are horizontal and enforces vertical equilibrium of each slice; that puts FS on both sides of the equation, so it is solved by **iteration** (start from the Fellenius value, recompute, repeat until it settles). Bishop typically comes out a few percent higher and much closer to rigorous methods, which is why it is the everyday standard.",
+    },
+    {
+      kind: "math",
+      latex: "FS_{Fell} = \\dfrac{\\sum\\left[c'\\ell + (W\\cos\\alpha - u\\ell)\\tan\\varphi'\\right]}{\\sum W\\sin\\alpha}",
+      caption: "Fellenius (ordinary): each slice resolved normal to its base — direct, always conservative, no iteration.",
+    },
+    {
+      kind: "math",
+      latex: "FS_{Bishop} = \\dfrac{\\sum \\dfrac{c'b + (W - ub)\\tan\\varphi'}{m_\\alpha}}{\\sum W\\sin\\alpha}, \\qquad m_\\alpha = \\cos\\alpha\\left(1 + \\dfrac{\\tan\\alpha\\,\\tan\\varphi'}{FS}\\right)",
+      caption: "Bishop simplified: FS appears on both sides through m_α, so it is solved by iteration from the Fellenius seed.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Water is the usual culprit",
+      text: "A slope stable when dry can slide after rain with nothing else changed. Raising the pore-pressure ratio r_u, or the water table, cuts the effective normal stress σ_n − u and with it the frictional strength — the numerator of every FS here shrinks. The flagship example is a cohesionless slope that would stand at tanφ′/tanβ dry, but sits at FS = 1.094 once r_u = 0.3 is applied: marginal, and one wet season from failure.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "One engine, three methods, two questions",
+      text: "Pick Infinite slope for a long uniform slope, Culmann planar for a steep cohesive cut, or Method of slices for a circular slip (which returns both the Fellenius and the Bishop FS). Then choose Factor of safety to grade the slope as configured, or Critical slip depth / height to invert the problem and find the limiting z or H at which FS falls to your target.",
+    },
+    { kind: "heading", text: "Worked example — infinite slope with pore pressure" },
+    {
+      kind: "worked",
+      example: SLOPE_STABILITY_EXAMPLE,
+      note: "Live output of the geotech.slope_stability module: a long cohesionless slope at β = 18° (γ = 20 kN/m³, φ′ = 28°, c′ = 0) with a slip plane at z = 4 m and a pore-pressure ratio r_u = 0.3. The plane carries a normal stress σ_n = 72.36 kPa and, once the pore pressure u = 24 kPa is subtracted, an available strength τ_f = 25.71 kPa against a driving shear τ = 23.51 kPa — a factor of safety of 1.094, marginally stable. Swept over the slope angle the same closed form shows FS crossing 1.0 near 18° and reaching 0 around 57°, the steepest this wet sand can stand.",
+    },
+    {
+      kind: "figure",
+      title: "Factor of safety versus slope angle",
+      caption:
+        "The infinite-slope FS as the slope steepens: high at shallow angles, crossing the green FS = 1 limit-equilibrium line near the operating slope of 18° (FS = 1.094), and falling to zero around 57° where the effective normal stress — and with it all frictional strength — vanishes at this pore pressure.",
+      plot: SLOPE_STABILITY_EXAMPLE.plot as PlotSpec,
+    },
+  ],
+});
+
+
+// Ch. One-dimensional consolidation — geotechnical
+const CONSOLIDATION = defineGuide({
+  slug: "consolidation-settlement",
+  title: "Consolidation settlement & time-rate",
+  domain: "geotechnical",
+  icon: "layers",
+  status: "grounded",
+  summary:
+    "When a load is placed on saturated clay the water cannot escape at once, so the clay gives up volume — and settles — only as slowly as that water can drain away. Two questions follow, and this chapter answers both from first principles. How much: the primary consolidation settlement Sc, taken from the change in void ratio along the e–log σ' compression line (the compression index Cc on the virgin line, the recompression index Cr below the preconsolidation stress σ'p, so the soil may be normally- or over-consolidated and the load may sit below, cross, or stay above σ'p), or from the oedometer's volume-compressibility mv directly. How fast: Terzaghi's one-dimensional theory, where the time factor Tv = cv·t/H_dr² carries the degree of consolidation U — the time to reach a target U, the U (and settlement S(t) = U·Sc) reached at an elapsed time, and the coefficient of consolidation cv back-figured from an oedometer t₅₀ or t₉₀ fitting. Single- or double-sided drainage sets the path H_dr.",
+  standards: ["Terzaghi 1D theory", "BS 1377-5", "ASTM D2435"],
+  methodKey: "geotech.consolidation",
+  blocks: [
+    { kind: "heading", text: "Why clay settles slowly" },
+    {
+      kind: "prose",
+      text: "Put a load on saturated clay and, at the first instant, the water carries all of it: the pore pressure jumps by the full stress increment and the effective stress — the part the soil skeleton actually feels — barely changes. Clay is almost impermeable, so that **excess pore pressure** can only bleed off as water is slowly squeezed toward a draining boundary. As it does, the load transfers grain to grain, the **effective stress** rises, the **void ratio** falls, and the layer settles. This time-dependent squeezing-out of water under a constant total stress is **primary consolidation**, and it governs how much a clay layer settles and — crucially for construction — over what period, often years.",
+    },
+    {
+      kind: "callout",
+      tone: "define",
+      title: "Consolidation vs. compaction",
+      text: "They sound alike but are opposites. Compaction densifies an unsaturated soil quickly by expelling air with mechanical effort. Consolidation is the slow expulsion of water from a saturated soil under a sustained load, its rate set by permeability. This chapter is about the second.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "H_0", name: "Initial thickness of the compressible layer", role: "given", unit: "m" },
+        { symbol: "e_0", name: "Initial void ratio", role: "given", unit: "" },
+        { symbol: "\\sigma'_0", name: "Initial (in-situ) effective stress", role: "given", unit: "kPa" },
+        { symbol: "\\Delta\\sigma'", name: "Applied stress increment", role: "given", unit: "kPa" },
+        { symbol: "\\sigma'_f", name: "Final effective stress, σ'₀ + Δσ'", role: "derived", unit: "kPa" },
+        { symbol: "\\sigma'_p", name: "Preconsolidation stress (max past stress)", role: "given", unit: "kPa" },
+        { symbol: "C_c", name: "Compression index (virgin line slope)", role: "given", unit: "" },
+        { symbol: "C_r", name: "Recompression index (reload slope)", role: "given", unit: "" },
+        { symbol: "m_v", name: "Coefficient of volume compressibility", role: "given", unit: "m²/MN" },
+        { symbol: "\\Delta e", name: "Change in void ratio under the load", role: "derived", unit: "" },
+        { symbol: "S_c", name: "Primary consolidation settlement", role: "derived", unit: "m" },
+        { symbol: "\\varepsilon_v", name: "Vertical strain, Sc/H₀", role: "derived", unit: "%" },
+        { symbol: "OCR", name: "Over-consolidation ratio, σ'p/σ'₀", role: "derived", unit: "" },
+        { symbol: "c_v", name: "Coefficient of consolidation", role: "given", unit: "m²/yr" },
+        { symbol: "T_v", name: "Time factor (dimensionless)", role: "derived", unit: "" },
+        { symbol: "U", name: "Average degree of consolidation", role: "derived", unit: "%" },
+        { symbol: "H_{dr}", name: "Longest drainage path", role: "derived", unit: "m" },
+        { symbol: "t", name: "Elapsed time", role: "given", unit: "yr" },
+      ],
+    },
+    { kind: "heading", text: "How much: the e–log σ′ compression law" },
+    {
+      kind: "prose",
+      text: "The magnitude of settlement is a volume-change bookkeeping exercise. In one-dimensional consolidation the soil cannot spread sideways, so all the volume change is vertical, and the layer's strain equals the change in void ratio spread over the initial solids: **ε_v = Δe/(1+e₀)**, hence **Sc = H₀·Δe/(1+e₀)**. Everything reduces to finding Δe. Plotted against the logarithm of effective stress, a clay's void ratio falls along a straight **virgin compression line** whose slope is the **compression index Cc**, so the void ratio lost as the stress rises from σ'₀ to σ'f is Δe = Cc·log₁₀(σ'f/σ'₀).",
+    },
+    {
+      kind: "math",
+      latex: "\\varepsilon_v = \\dfrac{\\Delta e}{1+e_0}, \\qquad S_c = \\dfrac{H_0}{1+e_0}\\,\\Delta e = \\dfrac{H_0}{1+e_0}\\,C_c\\,\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_0}",
+      caption: "One-dimensional settlement for a normally-consolidated clay: the void-ratio drop on the virgin line, spread over the layer.",
+    },
+    { kind: "heading", text: "Stress history: the preconsolidation stress and Cr" },
+    {
+      kind: "prose",
+      text: "A clay remembers the greatest effective stress it has ever carried — its **preconsolidation stress σ'p** (from past burial, desiccation, or long-vanished ice). Below σ'p the soil is **over-consolidated** and merely *re-*compresses along the much flatter **recompression line** of slope Cr (typically Cc/5 to Cc/10), giving little settlement. Only once the stress climbs past σ'p does it rejoin the steep virgin line. The **over-consolidation ratio OCR = σ'p/σ'₀** classifies the soil: OCR = 1 is normally consolidated, OCR > 1 over-consolidated. Three cases follow, and the engine picks the right one automatically from where σ'₀ and σ'f fall relative to σ'p.",
+    },
+    {
+      kind: "math",
+      latex: "\\text{stays below }\\sigma'_p:\\; S_c = \\dfrac{H_0}{1+e_0}\\,C_r\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_0} \\qquad OCR = \\dfrac{\\sigma'_p}{\\sigma'_0}",
+      caption: "An over-consolidated clay whose load never reaches σ'p recompresses on the flat Cr line — small settlement.",
+    },
+    {
+      kind: "math",
+      latex: "\\text{crosses }\\sigma'_p:\\; S_c = \\dfrac{H_0}{1+e_0}\\left[\\,C_r\\log_{10}\\dfrac{\\sigma'_p}{\\sigma'_0} + C_c\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_p}\\right]",
+      caption: "The general two-part law: recompression from σ'₀ up to σ'p, then virgin compression from σ'p to σ'f. Setting σ'p = σ'₀ recovers the normally-consolidated case.",
+    },
+    { kind: "heading", text: "The mv shortcut" },
+    {
+      kind: "prose",
+      text: "When an oedometer test is reported as a **coefficient of volume compressibility m_v** — the volumetric strain per unit stress increase over a particular stress range — the settlement is a one-liner: **Sc = m_v·Δσ'·H₀**. It needs no void ratio and no indices, but because m_v is not constant (it falls as stress rises) it is only valid for the stress range it was measured over. It is the everyday tool for routine settlement on a well-characterised site; the Cc/Cr method is the more fundamental one and the only way to honour stress history.",
+    },
+    {
+      kind: "math",
+      latex: "S_c = m_v\\,\\Delta\\sigma'\\,H_0",
+      caption: "The volume-compressibility form — mv in m²/MN, Δσ' in kPa, H₀ in m (units reconcile to give Sc in the same length unit as H₀).",
+    },
+    { kind: "heading", text: "How fast: Terzaghi's time factor" },
+    {
+      kind: "prose",
+      text: "The rate follows from watching the **excess pore pressure** dissipate. Terzaghi modelled it as one-dimensional diffusion, whose solution collapses onto a single dimensionless curve linking the **average degree of consolidation U** (the fraction of the ultimate settlement realised so far, so S(t) = U·Sc) to the **time factor T_v = c_v·t/H_dr²**. Here c_v is the coefficient of consolidation — a soil constant bundling permeability and compressibility — and H_dr is the **longest path a water particle must travel to reach a drained boundary**. That path is the crux: a layer draining to sand both above and below has H_dr = H₀/2, but one drained on a single face has H_dr = H₀ — and because time scales with H_dr², double drainage consolidates four times faster.",
+    },
+    {
+      kind: "math",
+      latex: "T_v = \\dfrac{c_v\\,t}{H_{dr}^{2}}, \\qquad U \\le 60\\%:\\; T_v = \\dfrac{\\pi}{4}\\left(\\dfrac{U}{100}\\right)^2, \\qquad U > 60\\%:\\; T_v = 1.781 - 0.933\\log_{10}(100 - U)",
+      caption: "Terzaghi's time factor and the two-branch U–T_v relation. Invert the pair to go either way — time for a target U, or U reached at a given time.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Get the drainage path right",
+      text: "The single biggest error in rate calculations is H_dr. Sketch the layer: is there a permeable stratum (sand, gravel, a drainage blanket) against both faces, or only one? Double drainage uses H₀/2; single drainage uses the full H₀ and takes four times as long to reach the same degree. The magnitude Sc does not care about drainage — only the timetable does.",
+    },
+    { kind: "heading", text: "Measuring cv — the oedometer fitting methods" },
+    {
+      kind: "prose",
+      text: "c_v is read from the same oedometer test by watching one load stage settle over time and matching its shape to the theoretical U–T_v curve. **Casagrande's log-time** method locates the time for 50 % consolidation, t₅₀, where the theoretical time factor is T = 0.197. **Taylor's √-time** method locates t₉₀, where T = 0.848. Either way, c_v = T·H_dr²/t with the specimen's own drainage path (a specimen drained top and bottom uses half its height). The two methods usually agree within the scatter of the test.",
+    },
+    {
+      kind: "math",
+      latex: "c_v = \\dfrac{T\\,H_{dr}^{2}}{t}, \\qquad t_{50}:\\,T = 0.197 \\;\\;(\\text{log-time}), \\qquad t_{90}:\\,T = 0.848 \\;\\;(\\sqrt{\\text{-time}})",
+      caption: "Back-figuring the coefficient of consolidation from a laboratory compression stage.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "One module, four questions",
+      text: "Choose Settlement to size the final consolidation Sc (by Cc/Cr or by mv); Time to a degree for how long to reach, say, 90 % consolidation; Degree at a time for the U — and the settlement S(t) so far — after a set period; or cv from oedometer to back-figure the coefficient from a lab t₅₀/t₉₀. The same soil model and drainage path feed all four, so a single analysis answers whichever question the site poses.",
+    },
+    { kind: "heading", text: "Worked example — normally-consolidated settlement" },
+    {
+      kind: "worked",
+      example: CONSOLIDATION_EXAMPLE,
+      note: "Live output of the geotech.consolidation module: a 6 m normally-consolidated clay (e₀ = 0.90, Cc = 0.30) under an added Δσ' = 120 kPa that lifts the effective stress from 100 to 220 kPa. The void ratio falls Δe = Cc·log₁₀(220/100) = 0.1027 along the virgin line, so the layer settles Sc = 6·0.1027/1.90 = 0.324 m — a vertical strain of 5.4 %. The e–log σ' curve is swept from σ'/3 to 3σ' with σ'₀ and σ'f marked; every intermediate number is checkable by hand.",
+    },
+    {
+      kind: "figure",
+      title: "The e–log σ′ compression curve",
+      caption:
+        "The virgin compression line for this clay on a logarithmic stress axis: the void ratio drops from e = 0.90 at σ'₀ = 100 kPa to e = 0.797 at σ'f = 220 kPa — a fall of Δe = 0.1027 whose slope is the compression index Cc = 0.30. That void-ratio change, spread over the 6 m layer, is the 0.324 m of settlement.",
+      plot: CONSOLIDATION_EXAMPLE.plot as PlotSpec,
+    },
+  ],
+});
+
+
+// Ch. Horizontal curve & super-elevation — transportation
+const HORIZONTAL_CURVE = defineGuide({
+  slug: "horizontal-curve-superelevation",
+  title: "Horizontal curves & super-elevation",
+  domain: "transportation",
+  icon: "grid",
+  status: "grounded",
+  summary:
+    "Why do highway curves bank, how sharp may a curve be for a given speed, and how fast may a car take a curve already built? All of it comes from one equation — the point-mass balance e + f = V²/(gR), which pits the centrifugal effect of the turn against the banking (super-elevation e) and the side friction f the tyres supply. Fix any three of speed, radius, banking and friction and the fourth follows in closed form, so a single relationship answers four different design questions: the minimum radius for a speed, the super-elevation a chosen radius needs, the greatest safe speed of a built curve, and the side-friction demand check on an existing one. This chapter derives each, adds the no-super-elevation radius, the sight-line clearance and the super-elevation runoff, and works entirely in metric or US customary units.",
+  standards: ["AASHTO Green Book"],
+  methodKey: "trn.horizontal_curve",
+  blocks: [
+    { kind: "heading", text: "The forces on a vehicle in a curve" },
+    {
+      kind: "prose",
+      text: "A vehicle of mass m travelling at speed V around a curve of radius R needs a **centripetal force** mV²/R pulling it toward the centre. Two things supply it: the road can be tilted inward — **super-elevation** e, the tangent of the bank angle — so a component of the vehicle's weight points into the turn, and the tyres can develop a **side-friction** force across the tread, measured as the side-friction factor f. Setting the available inward force equal to the demand and dividing through by the weight gives the master equation of curve design, in which the mass cancels — a heavy truck and a light car obey the same balance.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "V", name: "Design / operating speed", role: "given", unit: "km/h or mph" },
+        { symbol: "R", name: "Curve radius", role: "given", unit: "m or ft" },
+        { symbol: "e", name: "Super-elevation (tan of bank angle)", role: "given", unit: "" },
+        { symbol: "e_{max}", name: "Maximum super-elevation allowed", role: "given", unit: "" },
+        { symbol: "f", name: "Side-friction factor demanded", role: "derived", unit: "" },
+        { symbol: "f_{max}", name: "Allowable side friction (given or from the speed table)", role: "given", unit: "" },
+        { symbol: "K", name: "Unit constant — 127 metric, 15 US customary", role: "given", unit: "" },
+        { symbol: "R_{min}", name: "Minimum radius at the design speed", role: "derived", unit: "m or ft" },
+        { symbol: "R_{nc}", name: "Radius beyond which no super-elevation is needed", role: "derived", unit: "m or ft" },
+        { symbol: "V_{safe}", name: "Greatest safe speed of a built curve", role: "derived", unit: "km/h or mph" },
+        { symbol: "S", name: "Sight distance (optional)", role: "given", unit: "m or ft" },
+        { symbol: "M", name: "Middle-ordinate sight-line clearance", role: "derived", unit: "m or ft" },
+        { symbol: "\\Delta", name: "Maximum relative gradient for runoff (optional)", role: "given", unit: "" },
+        { symbol: "L_r", name: "Super-elevation runoff length", role: "derived", unit: "m or ft" },
+      ],
+    },
+    { kind: "heading", text: "One equation, both unit systems" },
+    {
+      kind: "prose",
+      text: "Written with g and consistent units, the balance is e + f = V²/(gR). In practice speed comes in km/h (or mph) and radius in metres (or feet), so the gravitational constant and the unit conversions are folded into a single number **K**: K = 3.6²·g = 127 in metric (V in km/h, R in m), and K = g·1.4667² = 15 in US customary (V in mph, R in ft). One equation, one constant to swap — the algebra below is identical in either system.",
+    },
+    {
+      kind: "math",
+      latex: "e + f = \\dfrac{V^2}{gR} = \\dfrac{V^2}{K\\,R}, \\qquad K = 127\\ (\\text{metric}),\\quad 15\\ (\\text{US customary})",
+      caption: "The point-mass balance. Two small quantities, e and f, together carry the whole centrifugal demand V²/(KR).",
+    },
+    {
+      kind: "callout",
+      tone: "define",
+      title: "Why side friction is capped",
+      text: "f_max is not the tyre-road skid limit (which is far higher) — it is a comfort-and-safety ceiling below which an unwary driver feels no discomfort and keeps a wide margin against skidding or rolling. It falls as speed rises (0.17 at 30 km/h down to ~0.09 at 120 km/h in AASHTO's table). Supply your own f_max to override, or leave it and the engine reads the table for your speed and interpolates.",
+    },
+    { kind: "heading", text: "Question 1 — the minimum radius for a speed" },
+    {
+      kind: "prose",
+      text: "The sharpest curve a given speed allows is the one that uses **both** resources fully: bank it to the maximum e_max and let the tyres supply the maximum comfortable f_max. Putting e + f = e_max + f_max in the balance and solving for R gives the **minimum radius** R_min — sharper than this and the curve cannot be held at the design speed within the allowable banking and friction. At R_min the curve is fully super-elevated, so the super-elevation to build there is simply e = e_max.",
+    },
+    {
+      kind: "math",
+      latex: "R_{min} = \\dfrac{V^2}{K\\,(e_{max}+f_{max})}",
+      caption: "Minimum radius: both banking and side friction at their allowable maxima.",
+    },
+    { kind: "heading", text: "The no-super-elevation radius" },
+    {
+      kind: "prose",
+      text: "At the other extreme, a very flat curve needs no banking at all — side friction alone holds the vehicle, and the road can keep its ordinary **normal crown** (drained to the sides). Setting e = 0 and letting friction carry the whole demand gives the **no-super-elevation radius** R_nc. For R ≥ R_nc the curve needs no super-elevation; between R_min and R_nc the required banking tapers from e_max down to zero, which is exactly the design chart this module draws.",
+    },
+    {
+      kind: "math",
+      latex: "R_{nc} = \\dfrac{V^2}{K\\,f_{max}}",
+      caption: "No-super-elevation radius: side friction alone suffices, so a normal crown is adequate.",
+    },
+    { kind: "heading", text: "Question 2 — the super-elevation a chosen radius needs" },
+    {
+      kind: "prose",
+      text: "If the radius is already fixed (by the alignment, a bridge, right-of-way), the question flips: how much must we bank it? The demand e + f = V²/(KR) is known; charging side friction up to f_max first and letting super-elevation take the rest gives the **required super-elevation** e = V²/(KR) − f_max. If that comes out negative, R already exceeds R_nc and a normal crown suffices; if it exceeds e_max, the radius is too sharp for the speed and must be increased (or e_max raised, or the speed lowered). The engine reports the required value, then the design value it would adopt, e_design = min(e_required, e_max), clamped at zero.",
+    },
+    {
+      kind: "math",
+      latex: "e = \\dfrac{V^2}{K\\,R} - f_{max}, \\qquad e_{design} = \\min\\!\\big(\\max(e,\\,0),\\ e_{max}\\big)",
+      caption: "Required super-elevation (friction charged first), and the design value adopted within the crown-to-e_max band.",
+    },
+    { kind: "heading", text: "Question 3 — the greatest safe speed of a built curve" },
+    {
+      kind: "prose",
+      text: "For a curve already in the ground — a known radius R and built super-elevation e — the safe speed is found by charging side friction to f_max and solving the balance for V. Because f_max itself depends on the (still unknown) speed, when it is taken from the table the engine iterates: guess a speed, read f_max, recompute, and repeat until it settles (a handful of passes). If an intended design speed was also given, the result is reported as a margin — how many km/h of headroom the curve has, or how far short it falls.",
+    },
+    {
+      kind: "math",
+      latex: "V_{safe} = \\sqrt{K\\,R\\,(e + f_{max})}",
+      caption: "Greatest safe speed: the built banking plus the maximum comfortable side friction, converted back to a speed.",
+    },
+    { kind: "heading", text: "Question 4 — the side-friction demand check" },
+    {
+      kind: "prose",
+      text: "The direct check on an existing curve: at a stated operating speed, how much side friction does the curve actually demand, and is it within the allowable? The banking covers part of the demand and friction covers the rest, f = V²/(KR) − e. The verdict is the **utilisation** f/f_max — at or below 1.0 the curve is safe and comfortable; above 1.0 the demand exceeds the allowable side friction and the curve is unsafe at that speed. A negative f means the curve is over-banked for the speed (safe — a slow vehicle tends to slide inward, not outward).",
+    },
+    {
+      kind: "math",
+      latex: "f = \\dfrac{V^2}{K\\,R} - e, \\qquad \\text{utilisation} = \\dfrac{f}{f_{max}} \\le 1 \\ \\Rightarrow\\ \\text{safe}",
+      caption: "Side-friction demand and its utilisation against the allowable f_max.",
+    },
+    { kind: "heading", text: "Two extras: sight-line clearance and super-elevation runoff" },
+    {
+      kind: "prose",
+      text: "Two optional outputs round out the design. On the **inside** of a curve, a barrier, wall or cut slope blocks the driver's line of sight; the lateral offset that must be kept clear to preserve a required sight distance S is the **middle ordinate** M of the arc the sight-line subtends. Separately, the pavement cannot jump from a normal crown to full super-elevation instantly — it is rotated gradually over the **super-elevation runoff** length L_r, set by the rotated width w, the number of lanes rotated n, the super-elevation e and the maximum relative gradient Δ between the pavement edge and the axis of rotation.",
+    },
+    {
+      kind: "math",
+      latex: "M = R\\left[1 - \\cos\\dfrac{28.65\\,S}{R}\\right], \\qquad L_r = \\dfrac{w\\,n\\,e}{\\Delta}",
+      caption: "Middle-ordinate sight-line clearance for a sight distance S, and the super-elevation runoff length.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "One engine, four questions, two unit systems",
+      text: "Choose Minimum radius to size a curve for a speed, Required super-elevation to bank a fixed radius, Safe speed to rate a built curve, or Side-friction check to audit an existing one — each is the same equation solved for a different unknown. Pick metric (km/h, m, K = 127) or US customary (mph, ft, K = 15). Add a sight distance for the clearance, or a rotated width and relative gradient for the runoff length; leave them out and those steps are simply skipped.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "This designs the curve; it does not set it out",
+      text: "The point-mass model gives the geometry of the curve — radius, banking, speed. It is not a skid or rollover analysis against the true tyre-road limit, and it does not produce setting-out data (tangent length, chainages, deflection angles) or model the transition (spiral). For pegging a curve of known R and Δ in the field, use the circular-curve setting-out method instead.",
+    },
+    { kind: "heading", text: "Worked example — minimum radius at 80 km/h" },
+    {
+      kind: "worked",
+      example: HORIZONTAL_CURVE_EXAMPLE,
+      note: "Live output of the trn.horizontal_curve module: a metric curve designed for V = 80 km/h with e_max = 0.07 and f_max = 0.150. The balance gives R_min = 80²/(127·(0.07+0.150)) = 6400/27.940 = 229.062 m — the sharpest curve holdable at 80 km/h — fully super-elevated at e = e_max = 0.07. Beyond R_nc = 6400/(127·0.150) = 335.958 m a normal crown needs no banking at all. Every figure is reproduced by hand in the steps.",
+    },
+    {
+      kind: "figure",
+      title: "Required super-elevation versus radius at 80 km/h",
+      caption:
+        "The design chart: required super-elevation e = V²/(K·R) − f_max falling as the curve flattens. It meets the e_max = 0.07 ceiling at the minimum radius R_min = 229.062 m (the shaded band left of it is infeasible — too sharp), and crosses zero at R_nc = 335.958 m, beyond which a normal crown suffices. The faint upper curve is the total demand e + f. The operating marker sits on R_min where the curve is fully super-elevated.",
+      plot: HORIZONTAL_CURVE_EXAMPLE.plot as PlotSpec,
+    },
+  ],
+});
+
+
 export const GUIDES: Guide[] = [
   EFFECTIVE_STRESS,
   MOHR_COULOMB_STRENGTH,
@@ -1272,13 +2022,19 @@ export const GUIDES: Guide[] = [
   COMPACTION,
   PARTICLE_SIZE,
   DIRECT_SHEAR,
+  BEARING_CAPACITY,
+  LATERAL_EARTH_PRESSURE,
+  SLOPE_STABILITY,
+  CONSOLIDATION,
   BEAM_STATICS,
   RC_BEAM_FLEXURE,
   RC_BEAM_SHEAR,
   COLUMN_BUCKLING,
   RC_COLUMN,
   MANNING,
+  PIPE_FLOW,
   CONCRETE_STRENGTH,
+  HORIZONTAL_CURVE,
 ];
 
 export function getGuide(slug: string): Guide | undefined {

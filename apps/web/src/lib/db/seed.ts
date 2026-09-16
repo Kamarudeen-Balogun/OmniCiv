@@ -33,9 +33,15 @@ import {
   COLUMN_BUCKLING_AISC_EXAMPLE,
 } from "@/lib/compute/column-buckling-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
+import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
+import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
+import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
+import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
+import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { runCompute, type ComputeBody } from "@/lib/compute/run";
 import { persistAnalysis } from "@/lib/db/analyses";
 
@@ -70,7 +76,7 @@ const REPORT_STATUS_DB = { Final: "approved", Draft: "draft" } as const;
 const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
 
 // ── Live-example reference tags (identity → stable string the DB stores) ──────
-function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
+function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | null {
   if (example === TRIAXIAL_EXAMPLE) return "triaxial";
   if (example === BEAM_EXAMPLE) return "beam";
   if (example === ATTERBERG_EXAMPLE) return "atterberg";
@@ -92,12 +98,18 @@ function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "comp
   if (example === COLUMN_BUCKLING_EC3_EXAMPLE) return "column-buckling-ec3";
   if (example === COLUMN_BUCKLING_AISC_EXAMPLE) return "column-buckling-aisc";
   if (example === RC_COLUMN_EXAMPLE) return "rc-column";
+  if (example === BEARING_CAPACITY_EXAMPLE) return "bearing-capacity";
+  if (example === LATERAL_EARTH_PRESSURE_EXAMPLE) return "lateral-earth-pressure";
+  if (example === SLOPE_STABILITY_EXAMPLE) return "slope-stability";
   if (example === TRAVERSE_BOWDITCH_EXAMPLE) return "traverse-bowditch";
   if (example === CIRCULAR_CURVE_EXAMPLE) return "circular-curve";
   if (example === VERTICAL_CURVE_EXAMPLE) return "vertical-curve";
+  if (example === HORIZONTAL_CURVE_EXAMPLE) return "horizontal-curve";
+  if (example === CONSOLIDATION_EXAMPLE) return "consolidation";
+  if (example === PIPE_FLOW_EXAMPLE) return "pipe-flow";
   return null;
 }
-function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | null {
+function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | null {
   if (plot === TRIAXIAL_EXAMPLE.plot) return "triaxial";
   if (plot === BEAM_EXAMPLE.plot) return "beam";
   if (plot === ATTERBERG_EXAMPLE.plot) return "atterberg";
@@ -119,9 +131,15 @@ function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction
   if (plot === COLUMN_BUCKLING_EC3_EXAMPLE.plot) return "column-buckling-ec3";
   if (plot === COLUMN_BUCKLING_AISC_EXAMPLE.plot) return "column-buckling-aisc";
   if (plot === RC_COLUMN_EXAMPLE.plot) return "rc-column";
+  if (plot === BEARING_CAPACITY_EXAMPLE.plot) return "bearing-capacity";
+  if (plot === LATERAL_EARTH_PRESSURE_EXAMPLE.plot) return "lateral-earth-pressure";
+  if (plot === SLOPE_STABILITY_EXAMPLE.plot) return "slope-stability";
   if (plot === TRAVERSE_BOWDITCH_EXAMPLE.plot) return "traverse-bowditch";
   if (plot === CIRCULAR_CURVE_EXAMPLE.plot) return "circular-curve";
   if (plot === VERTICAL_CURVE_EXAMPLE.plot) return "vertical-curve";
+  if (plot === HORIZONTAL_CURVE_EXAMPLE.plot) return "horizontal-curve";
+  if (plot === CONSOLIDATION_EXAMPLE.plot) return "consolidation";
+  if (plot === PIPE_FLOW_EXAMPLE.plot) return "pipe-flow";
   return null;
 }
 
