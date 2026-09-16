@@ -27,6 +27,7 @@ import {
   ConsolidationLayerSchematic,
 } from "./ConsolidationChart";
 import { PipeFlowMoodyChart, PipeFlowSystemChart } from "./PipeFlowChart";
+import { SedimentationChart } from "./SedimentationChart";
 import { Sci } from "./Sci";
 
 /**
@@ -1045,6 +1046,53 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               operating={plot.operating}
               regime={plot.regime}
               lengthUnit={plot.lengthUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "sedimentation": {
+      // Discrete (Type I) settling. One log–log figure: terminal settling velocity
+      // vs particle diameter, the Stokes d² slope bending toward the Newton √d slope,
+      // with the operating particle marked. In a basin solve it also carries the
+      // overflow-rate cut-off v_o and the smallest fully-removed diameter d*. Every
+      // ordinate, marker and cut-off is the engine's.
+      const op = plot.operating;
+      const basin = plot.mode === "basin";
+      return [
+        {
+          id: "sedimentation-curve",
+          title: "Settling velocity vs particle diameter (v_s–d, log–log)",
+          caption: (
+            <>
+              The terminal settling velocity against particle diameter on log–log axes — the engine&apos;s
+              settling curve, following the Stokes <Sci>d²</Sci> law at small sizes and bending through the
+              transitional band toward the Newton <Sci>√d</Sci> slope. The operating particle sits at{" "}
+              <Sci>d</Sci> = {op?.d ?? "—"} {plot.lengthUnit} and <Sci>v_s</Sci> = {op?.vs ?? "—"}{" "}
+              {plot.velocityUnit} ({op?.regime ?? "—"}).
+              {basin && plot.vo != null ? (
+                <>
+                  {" "}The dashed cut-off is the surface overflow rate <Sci>v_o</Sci> = {plot.vo} m/d; particles at
+                  or right of the critical diameter <Sci>d*</Sci> = {plot.dCrit ?? "—"} {plot.lengthUnit} (with{" "}
+                  <Sci>v_s ≥ v_o</Sci>) are completely removed.
+                </>
+              ) : null}{" "}
+              Every ordinate is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <SedimentationChart
+              curve={plot.curve}
+              operating={plot.operating}
+              reStokesD={plot.reStokesD}
+              reNewtonD={plot.reNewtonD}
+              vo={plot.vo}
+              voMmS={plot.voMmS}
+              dCrit={plot.dCrit}
+              mode={plot.mode}
+              lengthUnit={plot.lengthUnit}
+              velocityUnit={plot.velocityUnit}
             />
           ),
         },

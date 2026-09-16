@@ -34,6 +34,7 @@ import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pres
 import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
+import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -71,6 +72,7 @@ type MethodKey =
   | "do-sag"
   | "hydraulic-jump"
   | "pipe-flow"
+  | "sedimentation"
   | "flexural-strength"
   | "rc-beam-shear"
   | "column-buckling"
@@ -500,6 +502,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "Darcy–Weisbach with the Colebrook–White friction law, and the Hazen–Williams formula, as set out in Chadwick & Morfett — Hydraulics in Civil and Environmental Engineering. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: PIPE_FLOW_EXAMPLE,
+  },
+  sedimentation: {
+    alias: "sedimentation",
+    moduleKey: "env.sedimentation",
+    version: "0.1.0",
+    domainKey: "environmental",
+    domainName: "Environmental",
+    domainIcon: "sparkle",
+    name: "Sedimentation / discrete (Type I) settling",
+    summary:
+      "Discrete (Type I) particle settling in a grit chamber, plain settling tank or primary clarifier, for whichever quantity is unknown: the removal efficiency of a given particle in a given basin, its terminal settling velocity, the surface area to fully remove a design particle, or the smallest fully-removed particle. The settling velocity comes from Stokes' law in the laminar range (Re_p ≤ 1) and the iterated general drag law C_D = 24/Re_p + 3/√Re_p + 0.34 through the transitional and Newton regimes; water density and viscosity follow the temperature unless the fluid is overridden. The overflow rate vo = Q/A sets the removal (E = min(vs/vo, 1)), and the detention time, regime and a log–log settling curve come with it.",
+    outputs: "removal, vs, vo, Re_p, surface_area, d_crit, t_detention",
+    standardHeader: "Governing reference",
+    standard: SEDIMENTATION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Discrete (Type I) settling with the Stokes / Newton drag law and the ideal-basin overflow-rate removal rule, as set out in Davis & Cornwell — Introduction to Environmental Engineering. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SEDIMENTATION_EXAMPLE,
   },
 };
 
@@ -962,6 +981,28 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [pfHwC, setPfHwC] = useState<number>(130); // Hazen–Williams coefficient C
   const [pfMinorK, setPfMinorK] = useState<number>(0); // Σ minor-loss coefficients K (fittings)
   const [pfHfAvailable, setPfHfAvailable] = useState<number>(5.175); // available head (m; flow / diameter)
+
+  // Sedimentation (env.sedimentation) — discrete (Type I) particle settling.
+  // Defaults reproduce the flagship golden case: fine sand (ρp = 2650 kg/m³,
+  // d = 0.02 mm) in water at 20 °C settling at vs = 0.3594 mm/s (Re_p = 7.2e-3,
+  // Stokes) in a basin passing Q = 8000 m³/d over A = 200 m², H = 3 m → vo = 40 m/d,
+  // E = 77.6 %, td = 1.8 h. The other modes (settling velocity of a particle, the
+  // area to fully remove a design particle, the smallest fully-removed particle)
+  // reuse the same particle/fluid fields; fluid overrides (0 = take from T) model a
+  // non-water fluid, and the basin plan may be given as an area or as length × width.
+  const [sedSolveFor, setSedSolveFor] = useState<"efficiency" | "velocity" | "area" | "diameter">("efficiency");
+  const [sedDragLaw, setSedDragLaw] = useState<"auto" | "stokes">("auto");
+  const [sedDiameter, setSedDiameter] = useState<number>(0.02); // particle diameter d (mm)
+  const [sedParticleDensity, setSedParticleDensity] = useState<number>(2650); // ρp (kg/m³)
+  const [sedTemperature, setSedTemperature] = useState<number>(20); // water temperature T (°C)
+  const [sedFluidDensity, setSedFluidDensity] = useState<number>(0); // ρ override (kg/m³; 0 = from T)
+  const [sedFluidViscosity, setSedFluidViscosity] = useState<number>(0); // μ override (Pa·s; 0 = from T)
+  const [sedFlow, setSedFlow] = useState<number>(8000); // design flow Q (m³/d)
+  const [sedAreaInput, setSedAreaInput] = useState<"area" | "lw">("area"); // basin plan: area or L×W
+  const [sedSurfaceArea, setSedSurfaceArea] = useState<number>(200); // plan area A (m²)
+  const [sedLength, setSedLength] = useState<number>(20); // basin length (m)
+  const [sedWidth, setSedWidth] = useState<number>(10); // basin width (m)
+  const [sedDepth, setSedDepth] = useState<number>(3); // side water depth H (m; 0 skips detention time)
 
   // Concrete compressive-strength inputs — specimen geometry + RAW failure loads.
   // Defaults reproduce the golden example: three 150 mm cubes at 675/742.5/810 kN
@@ -1450,8 +1491,20 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       if (pfSolveFor === "flow") return pfDiameter > 0 && pfHfAvailable > 0;
       return pfDischarge > 0 && pfHfAvailable > 0; // diameter
     }
+    if (method === "sedimentation") {
+      // Mirrors the engine schema (_well_posed) and buildInputs: particle density is
+      // always required; the given fluid must be lighter than the particle; and which
+      // of diameter / flow / basin-area is needed depends on the unknown.
+      if (!(sedParticleDensity > 0)) return false;
+      if (sedFluidDensity > 0 && sedParticleDensity <= sedFluidDensity) return false; // would float
+      const hasArea = sedAreaInput === "area" ? sedSurfaceArea > 0 : sedLength > 0 && sedWidth > 0;
+      if (sedSolveFor !== "diameter" && !(sedDiameter > 0)) return false;
+      if (sedSolveFor !== "velocity" && !(sedFlow > 0)) return false;
+      if ((sedSolveFor === "efficiency" || sedSolveFor === "diameter") && !hasArea) return false;
+      return true;
+    }
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -1916,6 +1969,32 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         pfVelocity: pfSolveFor === "head_loss" && pfFlowInput === "V" ? pfVelocity : null,
         pfHfAvailable: pfSolveFor === "head_loss" ? null : pfHfAvailable,
         pfMinorK: pfMinorK > 0 ? pfMinorK : null,
+        standard,
+      };
+    if (method === "sedimentation")
+      return {
+        module: "sedimentation",
+        sedSolveFor,
+        sedDragLaw,
+        // Particle: diameter is the unknown when solving for the smallest fully
+        // removed size, so omit it then; particle density is always required.
+        sedDiameter: sedSolveFor === "diameter" ? null : sedDiameter,
+        sedParticleDensity,
+        // Fluid: default to water at the given temperature; a positive override
+        // (density / dynamic viscosity) replaces the temperature correlation.
+        sedTemperature,
+        sedFluidDensity: sedFluidDensity > 0 ? sedFluidDensity : null,
+        sedFluidViscosity: sedFluidViscosity > 0 ? sedFluidViscosity : null,
+        // Basin: flow is the unknown when solving for settling velocity, so omit
+        // it then; the plan area (surface area OR L×W per the toggle) is sent only
+        // when a basin solve needs it; depth (for detention time) when given.
+        sedFlow: sedSolveFor === "velocity" ? null : sedFlow,
+        ...(sedSolveFor === "efficiency" || sedSolveFor === "diameter"
+          ? sedAreaInput === "area"
+            ? { sedSurfaceArea }
+            : { sedLength, sedWidth }
+          : {}),
+        sedDepth: sedDepth > 0 ? sedDepth : null,
         standard,
       };
     return {
@@ -6766,6 +6845,275 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "sedimentation" && (
+          <div className="space-y-5">
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Removal efficiency</strong> — the fraction of a given
+                particle a given basin removes (needs the particle, the flow and the plan area).{" "}
+                <strong className="font-semibold text-text">Settling velocity v_s</strong> — a particle&apos;s terminal
+                fall velocity in still water (no basin needed).{" "}
+                <strong className="font-semibold text-text">Required area</strong> — the surface area (overflow rate)
+                a basin needs to <em>completely</em> remove a design particle.{" "}
+                <strong className="font-semibold text-text">Smallest particle d*</strong> — the finest particle a
+                given basin fully removes.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["efficiency", "Removal efficiency"],
+                    ["velocity", "Settling velocity v_s"],
+                    ["area", "Required area"],
+                    ["diameter", "Smallest particle d*"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSedSolveFor(m)}
+                    className={`h-7 rounded px-2.5 ${sedSolveFor === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Drag law */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Drag law</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Auto</strong> — classify the regime from the particle
+                Reynolds number Re_p and use Stokes (Re_p ≤ 1, closed form), the transitional law C_D = 24/Re +
+                3/√Re + 0.34 (iterated), or Newton (Re_p ≥ 1000). This is the general, physically correct choice.{" "}
+                <strong className="font-semibold text-text">Force Stokes</strong> — hold to Stokes&apos; law
+                v_s = g(ρp−ρ)d²/18μ regardless of Re_p; the result is flagged when Re_p &gt; 1 (outside its validity).
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["auto", "Auto (Stokes → Newton)"],
+                    ["stokes", "Force Stokes' law"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSedDragLaw(m)}
+                    className={`h-7 rounded px-2.5 ${sedDragLaw === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Particle */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Particle</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                {sedSolveFor === "diameter"
+                  ? "The grain density fixes the settling law; the diameter is what the solver returns (the smallest particle the basin fully removes)."
+                  : "The grain diameter and density. Typical d: silt 0.004–0.06 mm, fine sand 0.06–0.2, grit ≈ 0.2, coarse sand 0.2–2. Grain density: sand / grit ≈ 2650, organic floc ≈ 1010–1400 kg/m³."}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {sedSolveFor !== "diameter" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Particle diameter d (mm)</span>
+                    <input
+                      type="number"
+                      step="0.005"
+                      min={0}
+                      value={sedDiameter}
+                      onChange={(e) => setSedDiameter(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Particle density ρp (kg/m³)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    min={0}
+                    value={sedParticleDensity}
+                    onChange={(e) => setSedParticleDensity(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Fluid */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Fluid</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                By default the water density and viscosity come from the temperature (μ ≈ 1.002×10⁻³ Pa·s at 20 °C,
+                1.307×10⁻³ at 10 °C). For a non-water fluid, override either — leave a box at 0 to keep the
+                temperature value.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Temperature T (°C)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    max={100}
+                    value={sedTemperature}
+                    onChange={(e) => setSedTemperature(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Fluid density ρ (kg/m³) — 0 = from T</span>
+                  <input
+                    type="number"
+                    step="1"
+                    min={0}
+                    value={sedFluidDensity}
+                    onChange={(e) => setSedFluidDensity(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Viscosity μ (Pa·s) — 0 = from T</span>
+                  <input
+                    type="number"
+                    step="any"
+                    min={0}
+                    value={sedFluidViscosity}
+                    onChange={(e) => setSedFluidViscosity(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Basin & flow — everything except the pure settling-velocity solve */}
+            {sedSolveFor !== "velocity" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Basin &amp; flow</p>
+                <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                  {sedSolveFor === "area"
+                    ? "The design flow through the basin; the solver returns the surface area (and overflow rate v_o = Q/A) needed to completely remove the design particle. A depth adds the detention time."
+                    : "The design flow and the plan area fix the surface overflow rate v_o = Q/A — the settling velocity of the slowest fully-removed particle. Give the area directly or as length × width; a depth adds the detention time."}
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Design flow Q (m³/d)</span>
+                    <input
+                      type="number"
+                      step="100"
+                      min={0}
+                      value={sedFlow}
+                      onChange={(e) => setSedFlow(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Side water depth H (m) — 0 skips detention time</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min={0}
+                      value={sedDepth}
+                      onChange={(e) => setSedDepth(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+
+                {/* Plan area — only when a basin surface is needed (efficiency / diameter) */}
+                {(sedSolveFor === "efficiency" || sedSolveFor === "diameter") && (
+                  <div className="mt-4">
+                    <p className="mb-1 text-xs font-medium text-faint">Basin plan area given as</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["area", "Surface area A"],
+                          ["lw", "Length × width"],
+                        ] as const
+                      ).map(([m, label]) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setSedAreaInput(m)}
+                          className={`h-7 rounded px-2.5 ${sedAreaInput === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                      {sedAreaInput === "area" ? (
+                        <label className="block">
+                          <span className="text-xs font-medium text-faint">Plan (surface) area A (m²)</span>
+                          <input
+                            type="number"
+                            step="5"
+                            min={0}
+                            value={sedSurfaceArea}
+                            onChange={(e) => setSedSurfaceArea(Number(e.target.value))}
+                            className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </label>
+                      ) : (
+                        <>
+                          <label className="block">
+                            <span className="text-xs font-medium text-faint">Basin length (m)</span>
+                            <input
+                              type="number"
+                              step="1"
+                              min={0}
+                              value={sedLength}
+                              onChange={(e) => setSedLength(Number(e.target.value))}
+                              className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </label>
+                          <label className="block">
+                            <span className="text-xs font-medium text-faint">Basin width (m)</span>
+                            <input
+                              type="number"
+                              step="1"
+                              min={0}
+                              value={sedWidth}
+                              onChange={(e) => setSedWidth(Number(e.target.value))}
+                              className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                            />
+                          </label>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                {sedSolveFor === "velocity"
+                  ? "Give a positive particle diameter and grain density (denser than the fluid)."
+                  : sedSolveFor === "area"
+                    ? "Give a positive particle diameter, grain density and design flow. Any fluid override must be lighter than the particle."
+                    : sedSolveFor === "diameter"
+                      ? "Give a positive grain density, design flow and basin area (or length × width). Any fluid override must be lighter than the particle."
+                      : "Give a positive particle diameter, grain density, design flow and basin area (or length × width). Any fluid override must be lighter than the particle."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The settling velocity, particle Reynolds number, drag regime, overflow rate, removal (or required
+                area / smallest particle) and the v_s–d settling curve are computed inside the sandboxed engine — not
+                here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "horizontal-curve" && (
           <div className="space-y-5">
             {/* Units */}
@@ -8353,6 +8701,64 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                             : pfSolveFor === "flow"
                                             ? "the discharge Q the head drives, with V, Re and f, on the system head–discharge curve"
                                             : "the smallest bore D that holds the loss within the available head, with V, Re and f",
+                                        ],
+                                      ]
+                                    : method === "sedimentation"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Solve for",
+                                          sedSolveFor === "efficiency"
+                                            ? "Removal efficiency of a given particle in a given basin"
+                                            : sedSolveFor === "velocity"
+                                            ? "Terminal settling velocity v_s of a particle"
+                                            : sedSolveFor === "area"
+                                            ? "Surface area / overflow rate to fully remove a design particle"
+                                            : "Smallest particle d* the basin fully removes",
+                                        ],
+                                        [
+                                          "Drag law",
+                                          sedDragLaw === "stokes"
+                                            ? "Force Stokes' law (flagged if Re_p > 1)"
+                                            : "Auto — Stokes / transitional / Newton by Re_p",
+                                        ],
+                                        ...(sedSolveFor !== "diameter"
+                                          ? [["Particle diameter d", `${sedDiameter} mm`]]
+                                          : []),
+                                        ["Particle density ρp", `${sedParticleDensity} kg/m³`],
+                                        [
+                                          "Fluid",
+                                          sedFluidDensity > 0 || sedFluidViscosity > 0
+                                            ? `${sedFluidDensity > 0 ? `ρ = ${sedFluidDensity} kg/m³` : `ρ from ${sedTemperature} °C`} · ${sedFluidViscosity > 0 ? `μ = ${sedFluidViscosity} Pa·s` : `μ from ${sedTemperature} °C`}`
+                                            : `water at ${sedTemperature} °C`,
+                                        ],
+                                        ...(sedSolveFor !== "velocity"
+                                          ? [["Design flow Q", `${sedFlow} m³/d`]]
+                                          : []),
+                                        ...(sedSolveFor === "efficiency" || sedSolveFor === "diameter"
+                                          ? [
+                                              [
+                                                "Basin plan area",
+                                                sedAreaInput === "area"
+                                                  ? `A = ${sedSurfaceArea} m²`
+                                                  : `${sedLength} × ${sedWidth} m (A = ${sedLength * sedWidth} m²)`,
+                                              ],
+                                            ]
+                                          : []),
+                                        ...(sedSolveFor !== "velocity" && sedDepth > 0
+                                          ? [["Side water depth H", `${sedDepth} m`]]
+                                          : []),
+                                        [
+                                          "Result",
+                                          sedSolveFor === "efficiency"
+                                            ? "removal % with v_s, overflow rate v_o, Re_p and (with a depth) detention time, on the v_s–d settling curve"
+                                            : sedSolveFor === "velocity"
+                                            ? "terminal settling velocity v_s with Re_p, the drag regime and C_D, on the v_s–d settling curve"
+                                            : sedSolveFor === "area"
+                                            ? "required surface area A and overflow rate v_o (design v_o = v_s) with Re_p and detention time"
+                                            : "the smallest fully-removed particle d* with v_o, v_s and Re_p, on the settling curve",
                                         ],
                                       ]
                                     : method === "consolidation"

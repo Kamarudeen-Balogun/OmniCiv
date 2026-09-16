@@ -222,6 +222,19 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   Re: { symbol: "Re", label: "Reynolds number" },
   f: { symbol: "f", label: "Darcy friction factor" },
   D: { symbol: "D", label: "Pipe diameter" },
+  // env.sedimentation (discrete / Type I settling — Stokes / Newton drag, overflow
+  // rate). The engine ships its own symbol on each result; these are the fallback
+  // label + compact-summary symbol. "A" as a symbol is shared with hyd.manning /
+  // bearing_capacity, but the key "surface_area" is unique to this module.
+  removal: { symbol: "E", label: "Removal efficiency" },
+  vs: { symbol: "v_s", label: "Settling velocity" },
+  vs_m_d: { symbol: "v_s", label: "Settling velocity (m/d)" },
+  vo: { symbol: "v_o", label: "Surface overflow rate" },
+  Re_p: { symbol: "Re_p", label: "Particle Reynolds number" },
+  Cd: { symbol: "C_D", label: "Drag coefficient" },
+  surface_area: { symbol: "A", label: "Required surface area" },
+  d_crit: { symbol: "d*", label: "Smallest fully-removed particle" },
+  t_detention: { symbol: "t_d", label: "Detention (retention) time" },
 };
 
 /**
@@ -260,6 +273,8 @@ export const MODULE_NAMES: Record<string, string> = {
     "Horizontal curve & superelevation (min radius, superelevation, safe speed, or side-friction check; metric / US)",
   "env.do_sag": "River DO sag (Streeter–Phelps)",
   "hyd.hydraulic_jump": "Hydraulic jump (sequent depth, energy loss)",
+  "env.sedimentation":
+    "Sedimentation / discrete settling (Stokes–Newton drag, overflow rate; efficiency / velocity / area / smallest-removed particle)",
 };
 
 /** "deg" is stored canonically in the DB but shown as the degree sign. */

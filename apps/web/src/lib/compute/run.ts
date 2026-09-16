@@ -24,6 +24,7 @@ import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
+import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
 import type {
@@ -220,6 +221,17 @@ const FORMULA_LATEX: Record<string, string> = {
   cons_degree_terzaghi:
     "T_v = \\tfrac{\\pi}{4}U^{2}\\;(U\\le 60\\%),\\quad U\\% = 100 - 10^{(1.781 - T_v)/0.933}\\;(U>60\\%)",
   cons_cv_oedometer: "c_v = \\dfrac{T_v\\,H_{dr}^{2}}{t}",
+  // discrete (Type I) particle settling (env.sedimentation) — Stokes / Newton drag
+  sed_fluid_props: "\\rho,\\ \\mu = f(T);\\qquad \\nu = \\dfrac{\\mu}{\\rho}",
+  sed_stokes: "v_s = \\dfrac{g\\,(\\rho_p - \\rho)\\,d^{2}}{18\\,\\mu}",
+  sed_reynolds: "Re_p = \\dfrac{v_s\\,d}{\\nu} = \\dfrac{\\rho\\,v_s\\,d}{\\mu}",
+  sed_drag_cd: "C_D = \\dfrac{24}{Re_p} + \\dfrac{3}{\\sqrt{Re_p}} + 0.34",
+  sed_settling_velocity: "v_s = \\sqrt{\\dfrac{4\\,g\\,(\\rho_p - \\rho)\\,d}{3\\,C_D\\,\\rho}}",
+  sed_overflow_rate: "v_o = \\dfrac{Q}{A}",
+  sed_removal_efficiency: "E = \\min\\!\\left(\\dfrac{v_s}{v_o},\\,1\\right)\\times 100\\%",
+  sed_required_area: "v_o = v_s \\;\\Rightarrow\\; A = \\dfrac{Q}{v_s}",
+  sed_critical_diameter: "d^{*} = \\sqrt{\\dfrac{18\\,\\mu\\,v_o}{g\\,(\\rho_p - \\rho)}}",
+  sed_detention_time: "t_d = \\dfrac{V}{Q} = \\dfrac{A\\,H}{Q}",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -817,9 +829,29 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       operating: op ?? {},
     };
   }
+  if (p.kind === "sedimentation") {
+    const op = p.operating as { d?: number; vs?: number; regime?: string } | undefined;
+    return {
+      kind: "sedimentation",
+      mode: (p.mode as string) ?? "basin",
+      solveFor: (p.solve_for as string) ?? "efficiency",
+      curve: (p.curve as { d: number; vs: number }[] | undefined) ?? [],
+      operating: op ? { d: op.d, vs: op.vs, regime: op.regime } : {},
+      reStokesD: (p.re_stokes_d as number | null | undefined) ?? null,
+      reNewtonD: (p.re_newton_d as number | null | undefined) ?? null,
+      vo: (p.vo as number | null | undefined) ?? null,
+      voMmS: (p.vo_mm_s as number | null | undefined) ?? null,
+      dCrit: (p.d_crit as number | null | undefined) ?? null,
+      lengthUnit: (p.length_unit as string) ?? "mm",
+      velocityUnit: (p.velocity_unit as string) ?? "mm/s",
+    };
+  }
   return null;
 }
 
+/** Map a raw EngineResponse into the UI's WorkedExample — results, steps,
+ *  checks, parameters and plot — stamped with the fallback title/summary and
+ *  the input rows shown alongside the computed answer. */
 function mapEngine(
   e: EngineResponse,
   title: string,
@@ -1228,6 +1260,22 @@ export type ComputeBody = {
   pfHwC?: number | null; // Hazen–Williams roughness coefficient C
   pfMinorK?: number | null; // sum of minor-loss coefficients ΣK
   pfHfAvailable?: number | null; // available head hf (m) — flow / diameter solves
+  // discrete (Type I) particle settling (env.sedimentation) — the terminal settling
+  // velocity of a particle by Stokes' law or the iterated general drag law, and the
+  // basin overflow rate / removal efficiency / required area / smallest fully-removed
+  // particle that follow, for any particle / fluid / basin and whichever is unknown.
+  sedSolveFor?: string; // "efficiency" | "velocity" | "area" | "diameter"
+  sedDragLaw?: string; // "auto" (regime-classified) | "stokes" (forced laminar)
+  sedDiameter?: number | null; // particle diameter d (mm) — the unknown when solving for diameter
+  sedParticleDensity?: number | null; // particle density ρp (kg/m³) — always required
+  sedTemperature?: number | null; // water temperature T (°C) — sets ρ, μ unless overridden
+  sedFluidDensity?: number | null; // fluid density ρ (kg/m³) — override for a non-water fluid
+  sedFluidViscosity?: number | null; // dynamic viscosity μ (Pa·s) — override for a non-water fluid
+  sedFlow?: number | null; // design flow Q (m³/d) — efficiency / area / diameter
+  sedSurfaceArea?: number | null; // basin plan area A (m²); the unknown when solving for area
+  sedLength?: number | null; // basin length (m) — with width, an alternative to surface area
+  sedWidth?: number | null; // basin width (m) — with length, an alternative to surface area
+  sedDepth?: number | null; // basin side water depth H (m) — for the detention time (optional)
   standard?: string;
 };
 
@@ -2926,6 +2974,107 @@ const MODULES: Record<string, ModuleSpec> = {
       { label: "Gravity g", value: `${b.g ?? 9.81} m/s²` },
     ],
   },
+  "env.sedimentation": {
+    engineKey: "env.sedimentation",
+    domain: "environmental",
+    fallback: SEDIMENTATION_EXAMPLE,
+    defaultStandard: SEDIMENTATION_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const solveFor =
+        b.sedSolveFor === "velocity" || b.sedSolveFor === "area" || b.sedSolveFor === "diameter"
+          ? b.sedSolveFor
+          : "efficiency";
+      const rhoP = Number(b.sedParticleDensity);
+      if (!(rhoP > 0)) return null; // the particle density is always required
+
+      const dia = b.sedDiameter != null ? Number(b.sedDiameter) : NaN;
+      const flow = b.sedFlow != null ? Number(b.sedFlow) : NaN;
+      const area = b.sedSurfaceArea != null ? Number(b.sedSurfaceArea) : NaN;
+      const length = b.sedLength != null ? Number(b.sedLength) : NaN;
+      const width = b.sedWidth != null ? Number(b.sedWidth) : NaN;
+      const hasArea = area > 0 || (length > 0 && width > 0);
+
+      // A given fluid must be lighter than the particle, else it rises (flotation,
+      // not settling) — screen it here as the schema does.
+      const fluidRho = b.sedFluidDensity != null ? Number(b.sedFluidDensity) : NaN;
+      if (fluidRho > 0 && rhoP <= fluidRho) return null;
+
+      const inputs: Record<string, unknown> = {
+        solve_for: solveFor,
+        drag_law: b.sedDragLaw === "stokes" ? "stokes" : "auto",
+        particle_density: rhoP,
+      };
+      // Fluid: the temperature sets the water properties unless they are overridden.
+      if (b.sedTemperature != null && Number(b.sedTemperature) >= 0) inputs.temperature = Number(b.sedTemperature);
+      if (fluidRho > 0) inputs.fluid_density = fluidRho;
+      if (b.sedFluidViscosity != null && Number(b.sedFluidViscosity) > 0) inputs.fluid_viscosity = Number(b.sedFluidViscosity);
+
+      // The particle is the unknown only in the diameter solve; the basin surface is
+      // the unknown only in the area solve. Everything the chosen question needs must
+      // be supplied — mirror the schema's _well_posed guards so an incomplete form
+      // gets the honest "insufficient inputs" fallback, not a 422.
+      if (solveFor !== "diameter") {
+        if (!(dia > 0)) return null;
+        inputs.diameter = dia;
+      }
+      if (solveFor !== "velocity") {
+        if (!(flow > 0)) return null;
+        inputs.flow = flow;
+        // Depth is optional (drives the detention time) across every basin solve.
+        if (b.sedDepth != null && Number(b.sedDepth) > 0) inputs.depth = Number(b.sedDepth);
+      }
+      if (solveFor === "efficiency" || solveFor === "diameter") {
+        if (!hasArea) return null;
+        if (area > 0) inputs.surface_area = area;
+        else {
+          inputs.length = length;
+          inputs.width = width;
+        }
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const solveFor =
+        b.sedSolveFor === "velocity" || b.sedSolveFor === "area" || b.sedSolveFor === "diameter"
+          ? b.sedSolveFor
+          : "efficiency";
+      const solveLabel: Record<string, string> = {
+        efficiency: "Removal efficiency of a particle",
+        velocity: "Terminal settling velocity",
+        area: "Surface area for a design particle",
+        diameter: "Smallest fully-removed particle",
+      };
+      const rows: { label: string; value: string }[] = [
+        { label: "Solve for", value: solveLabel[solveFor] ?? solveFor },
+      ];
+      if (solveFor !== "diameter") rows.push({ label: "Particle diameter d", value: `${b.sedDiameter ?? "?"} mm` });
+      rows.push({ label: "Particle density ρp", value: `${b.sedParticleDensity ?? "?"} kg/m³` });
+      if (b.sedFluidViscosity != null && Number(b.sedFluidViscosity) > 0) {
+        rows.push({ label: "Fluid viscosity μ", value: `${b.sedFluidViscosity} Pa·s` });
+        if (b.sedFluidDensity != null) rows.push({ label: "Fluid density ρ", value: `${b.sedFluidDensity} kg/m³` });
+      } else {
+        rows.push({ label: "Water temperature T", value: `${b.sedTemperature ?? 20} °C` });
+        if (b.sedFluidDensity != null && Number(b.sedFluidDensity) > 0) {
+          rows.push({ label: "Fluid density ρ", value: `${b.sedFluidDensity} kg/m³` });
+        }
+      }
+      if (b.sedDragLaw === "stokes") rows.push({ label: "Drag law", value: "Stokes (forced laminar)" });
+      if (solveFor !== "velocity") {
+        rows.push({ label: "Design flow Q", value: `${b.sedFlow ?? "?"} m³/d` });
+        if (solveFor !== "area") {
+          const areaVal =
+            b.sedSurfaceArea != null
+              ? `${b.sedSurfaceArea} m²`
+              : b.sedLength != null && b.sedWidth != null
+                ? `${b.sedLength} × ${b.sedWidth} m`
+                : "?";
+          rows.push({ label: "Surface area A", value: areaVal });
+        }
+        if (b.sedDepth != null && Number(b.sedDepth) > 0) rows.push({ label: "Basin depth H", value: `${b.sedDepth} m` });
+      }
+      return rows;
+    },
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -3073,6 +3222,25 @@ const ALIASES: Record<string, string> = {
   "hazen-williams": "hyd.pipe_flow",
   "pipe-sizing": "hyd.pipe_flow",
   "pipe-diameter": "hyd.pipe_flow",
+  sedimentation: "env.sedimentation",
+  settling: "env.sedimentation",
+  "settling-velocity": "env.sedimentation",
+  "type-i-settling": "env.sedimentation",
+  "type-1-settling": "env.sedimentation",
+  "discrete-settling": "env.sedimentation",
+  "sedimentation-basin": "env.sedimentation",
+  "sedimentation-tank": "env.sedimentation",
+  "settling-tank": "env.sedimentation",
+  clarifier: "env.sedimentation",
+  "primary-clarifier": "env.sedimentation",
+  "grit-chamber": "env.sedimentation",
+  "overflow-rate": "env.sedimentation",
+  "surface-loading": "env.sedimentation",
+  "surface-overflow-rate": "env.sedimentation",
+  "stokes-law": "env.sedimentation",
+  stokes: "env.sedimentation",
+  "particle-settling": "env.sedimentation",
+  "removal-efficiency": "env.sedimentation",
 };
 
 function resolveModuleKey(module?: string): string {

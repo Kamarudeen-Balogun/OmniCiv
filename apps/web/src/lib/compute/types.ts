@@ -629,6 +629,25 @@ export type PipeFlowPlot = {
   operating: { Re?: number; f?: number; Q?: number; hf?: number };
 };
 
+export type SedimentationPlot = {
+  kind: "sedimentation";
+  mode: string; // "basin" (efficiency / area / diameter) | "particle" (velocity only)
+  solveFor: string; // "efficiency" | "velocity" | "area" | "diameter"
+  lengthUnit: string; // "mm"
+  velocityUnit: string; // "mm/s"
+  // settling velocity vs particle diameter, log–log (d in mm, vs in mm/s)
+  curve: { d: number; vs: number }[];
+  // operating particle: diameter, settling velocity and drag regime
+  operating: { d?: number; vs?: number; regime?: string };
+  // regime boundaries — diameters where Re_p = 1 (Stokes↑) and Re_p = 1000 (Newton↓)
+  reStokesD?: number | null;
+  reNewtonD?: number | null;
+  // basin cut-offs (null in a pure velocity/particle plot)
+  vo?: number | null; // surface overflow rate (m/d) — label value
+  voMmS?: number | null; // the same cut-off in mm/s — where the line is drawn
+  dCrit?: number | null; // smallest fully-removed particle d* (mm)
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -652,7 +671,8 @@ export type PlotSpec =
   | SlopeStabilityPlot
   | HorizontalCurvePlot
   | ConsolidationPlot
-  | PipeFlowPlot;
+  | PipeFlowPlot
+  | SedimentationPlot;
 
 export type Provenance = {
   moduleKey: string;
