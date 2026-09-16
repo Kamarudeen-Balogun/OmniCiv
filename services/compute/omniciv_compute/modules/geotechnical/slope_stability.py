@@ -1,0 +1,512 @@
+"""geotech.slope_stability — the factor of safety of a soil slope, for **any
+slope configuration**, by the **infinite-slope**, **planar (Culmann) wedge** or
+**circular method of slices (Fellenius & Bishop)** analysis, answering
+**whichever design question is asked**.
+
+A slope fails when the shear stress on a slip surface reaches the drained shear
+strength
+
+    τ_f = c' + σ'·tanφ'          FS = Σ(resisting) / Σ(driving)
+
+so the factor of safety is the ratio of the available strength to the mobilised
+shear on the slip surface each method assumes. This engine forms that ratio from
+first principles and reports every term as a checkable hand calculation.
+
+Method
+------
+* ``infinite`` — a long slope with a slip plane parallel to the surface at depth
+  ``z``. Dry, with a pore-pressure ratio ``r_u`` or with steady seepage parallel
+  to the slope. Dry cohesionless: ``FS = tanφ'/tanβ``.
+* ``planar`` — Culmann's single-plane wedge for a finite slope of height ``H`` and
+  face angle ``β``; the trial plane through the toe that minimises FS is found by
+  search, giving the critical plane angle (≈ (β+φ')/2).
+* ``slices`` — a circular slip analysed by vertical slices, reporting both the
+  **Fellenius (ordinary)** and the **Bishop simplified** factor of safety on a
+  trial circle, with a pore-pressure ratio ``r_u``.
+
+Solve for
+---------
+* ``fos`` — the factor of safety of the slope as configured. Default.
+* ``critical_height`` — the limiting height ``H`` (or slip depth ``z``) at which FS
+  falls to ``target_fs`` (default 1.0), by bisection; infinite/planar only.
+
+Lengths m, unit weights kN/m³, cohesion kPa, thrust/force kN/m. Deterministic,
+self-checking and fully transparent (docs/GUARDRAILS.md §4); the LLM must never
+reproduce this math.
+"""
+from __future__ import annotations
+
+import math
+
+from ...core import provenance, registry
+from ...core.validation import Checks
+from ...schemas.geotechnical.slope_stability import SlopeStabilityInput
+
+VERSION = "0.1.0"
+_M = "m"
+_KPA = "kPa"
+_KNM = "kN/m"
+_DEG = "°"
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
+
+
+# --------------------------------------------------------------------------- #
+# Pure factor-of-safety kernels (reused by the critical-height bisection).
+# --------------------------------------------------------------------------- #
+def _fs_infinite(model: SlopeStabilityInput, phi: float, beta: float, z: float):
+    """FS of an infinite slope with a slip plane at vertical depth z."""
+    cb, sb = math.cos(beta), math.sin(beta)
+    tanphi = math.tan(phi)
+    if model.seepage_parallel:
+        g = model.gamma_sat if model.gamma_sat is not None else model.gamma
+        sig_n = g * z * cb * cb
+        u = model.gamma_w * z * cb * cb
+        tau = g * z * sb * cb
+    else:
+        g = model.gamma
+        sig_n = g * z * cb * cb
+        u = model.r_u * g * z
+        tau = g * z * sb * cb
+    sig_eff = sig_n - u
+    tau_f = model.c + max(0.0, sig_eff) * tanphi
+    fs = (tau_f / tau) if tau > 1e-12 else math.inf
+    return fs, {"gamma": g, "sigma_n": sig_n, "u": u, "sig_eff": sig_eff, "tau": tau, "tau_f": tau_f}
+
+
+def _fs_planar(model: SlopeStabilityInput, phi: float, beta: float, H: float, n: int = 1200):
+    """Culmann single-plane wedge: minimise FS over the trial plane angle θ∈(0,β).
+    Returns (FS_min, θ_crit, curve, detail)."""
+    g = model.gamma
+    c = model.c
+    q = model.surcharge
+    tanphi = math.tan(phi)
+    si = math.sin(beta)
+    cot_i = math.cos(beta) / si
+    best = None
+    curve: list[dict] = []
+    for k in range(1, n):
+        th = beta * k / n
+        sth, cth = math.sin(th), math.cos(th)
+        if sth <= 1e-9:
+            continue
+        area = 0.5 * H * H * math.sin(beta - th) / (sth * si)   # wedge triangle area
+        if area <= 0.0:
+            continue
+        w = g * area
+        b_top = H * (cth / sth - cot_i)                          # crest width = H(cotθ − cotβ)
+        vload = w + q * max(0.0, b_top)
+        length = H / sth                                         # failure-plane length
+        n_normal = vload * cth
+        t_drive = vload * sth
+        resist = c * length + n_normal * tanphi
+        fs = (resist / t_drive) if t_drive > 1e-12 else math.inf
+        if math.isfinite(fs):
+            curve.append({"theta_deg": round(math.degrees(th), 2), "FS": round(fs, 4)})
+        if best is None or fs < best[0]:
+            best = (fs, th, {"W": w, "L": length, "N": n_normal, "T": t_drive, "area": area, "b_top": max(0.0, b_top), "V": vload})
+    fs_min, th_crit, detail = best
+    return fs_min, th_crit, curve, detail
+
+
+def _ground(x: float, H: float, beta: float) -> float:
+    """Ground-surface height at x for a simple slope: horizontal at the toe
+    (y=0, x≤0), a plane face rising at β, then a horizontal crest (y=H)."""
+    run = H / math.tan(beta)
+    if x <= 0.0:
+        return 0.0
+    if x >= run:
+        return H
+    return x * math.tan(beta)
+
+
+def _fs_slices(model: SlopeStabilityInput, phi: float, beta: float, H: float):
+    """Circular slip by vertical slices → (FS_fellenius, FS_bishop, slices, geom, sums)
+    or None if the trial circle encloses no sliding mass."""
+    cx, cy, R = float(model.circle_x), float(model.circle_y), float(model.circle_R)
+    n = model.n_slices
+    g, c, ru = model.gamma, model.c, model.r_u
+    tanphi = math.tan(phi)
+
+    def arc(x: float):
+        d = R * R - (x - cx) ** 2
+        return (cy - math.sqrt(d)) if d > 0.0 else None
+
+    def depth(x: float):
+        ya = arc(x)
+        return None if ya is None else _ground(x, H, beta) - ya
+
+    # Locate the sliding mass: the x-interval where the lower arc is below ground.
+    lo, hi = cx - R, cx + R
+    scan = 4000
+    xa = xb = None
+    for i in range(scan + 1):
+        xi = lo + (hi - lo) * i / scan
+        d = depth(xi)
+        if d is not None and d > 1e-6:
+            if xa is None:
+                xa = xi
+            xb = xi
+    if xa is None or xb is None or xb <= xa:
+        return None
+
+    # Refine the daylight points (h → 0) by bisection for a clean span.
+    def _edge(x_out: float, x_in: float) -> float:
+        for _ in range(40):
+            m = 0.5 * (x_out + x_in)
+            d = depth(m)
+            if d is not None and d > 0.0:
+                x_in = m
+            else:
+                x_out = m
+        return x_in
+    xa = _edge(xa - (hi - lo) / scan, xa)
+    xb = _edge(xb + (hi - lo) / scan, xb)
+
+    b = (xb - xa) / n
+    sum_driving = 0.0
+    num_fell = 0.0
+    slices: list[dict] = []
+    for i in range(n):
+        xm = xa + (i + 0.5) * b
+        d = depth(xm)
+        if d is None or d <= 0.0:
+            continue
+        alpha = math.asin(max(-1.0, min(1.0, (xm - cx) / R)))
+        w = g * b * d
+        length = b / math.cos(alpha)
+        u = ru * g * d
+        num_fell += c * length + max(0.0, w * math.cos(alpha) - u * length) * tanphi
+        sum_driving += w * math.sin(alpha)
+        slices.append({"x": round(xm, 3), "alpha_deg": round(math.degrees(alpha), 2),
+                       "h": round(d, 3), "W": round(w, 2), "u": round(u, 2),
+                       "alpha": alpha, "b": b, "u_raw": u, "W_raw": w})
+    if sum_driving <= 1e-9 or not slices:
+        return None
+
+    fs_fell = num_fell / sum_driving
+
+    # Bishop simplified: FS on both sides → fixed-point iteration.
+    fs = fs_fell if fs_fell > 0.05 else 1.0
+    small_m = False
+    for _ in range(80):
+        num = 0.0
+        for s in slices:
+            m_alpha = math.cos(s["alpha"]) + math.sin(s["alpha"]) * tanphi / fs
+            if m_alpha < 1e-3:
+                m_alpha = 1e-3
+                small_m = True
+            num += (c * s["b"] + (s["W_raw"] - s["u_raw"] * s["b"]) * tanphi) / m_alpha
+        fs_new = num / sum_driving
+        if abs(fs_new - fs) < 1e-7:
+            fs = fs_new
+            break
+        fs = fs_new
+    fs_bishop = fs
+
+    for s in slices:  # drop internal raw fields from the public slice list
+        s.pop("alpha", None)
+        s.pop("u_raw", None)
+        s.pop("W_raw", None)
+        s.pop("b", None)
+    geom = {"cx": round(cx, 3), "cy": round(cy, 3), "R": round(R, 3),
+            "x_entry": round(xa, 3), "x_exit": round(xb, 3), "H": round(H, 3),
+            "run": round(H / math.tan(beta), 3)}
+    sums = {"driving": sum_driving, "small_m": small_m}
+    return fs_fell, fs_bishop, slices, geom, sums
+
+
+def _bisect_height(fn, target: float, lo: float, hi: float):
+    """Find the height/depth at which fn(x) == target (fn decreasing in x)."""
+    if fn(lo) < target:            # already unsafe at the smallest size
+        return None
+    if fn(hi) > target:            # still safe at the largest size
+        return None
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if fn(mid) > target:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _fail(model, steps, checks, limitations, cite, fid):
+    return {
+        "status": "anomaly",
+        "results": [],
+        "parameters": [],
+        "assumptions": [
+            "limit-equilibrium slope stability; drained (effective-stress) strength τ_f = c' + σ'·tanφ'",
+            "homogeneous soil; rigid slip surface",
+        ],
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(), module_key="geotech.slope_stability",
+            module_version=VERSION, formula_id=fid, standard_citation=cite,
+        ),
+    }
+
+
+def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dict:
+    checks = Checks()
+    steps: list[dict] = []
+    limitations: list[str] = []
+    cite = standard_citation
+
+    phi = math.radians(model.phi)
+    beta = math.radians(model.slope_angle_deg)
+    method = model.method
+    method_name = {"infinite": "Infinite slope", "planar": "Culmann wedge",
+                   "slices": "Method of slices (Fellenius & Bishop)"}[method]
+
+    results: list[dict] = []
+    plot: dict = {"kind": "slope_stability", "format": "svg", "storage_path": None,
+                  "method": method, "mode": model.solve_for,
+                  "slope_angle_deg": model.slope_angle_deg}
+
+    # Shared Mohr–Coulomb strength note (once).
+    steps.append(_step(
+        "Drained shear strength (Mohr–Coulomb)",
+        r"\tau_f=c'+\sigma'\tan\varphi',\qquad FS=\dfrac{\sum \text{resisting}}{\sum \text{driving}}",
+        f"c' = {model.c:g} kPa, φ' = {model.phi:g}°"
+        + (f", r_u = {model.r_u:g}" if model.r_u > 0 else "")
+        + (", parallel seepage" if model.seepage_parallel and method == "infinite" else ""),
+        None, "", "ss_strength", cite,
+    ))
+
+    # ── INFINITE SLOPE ───────────────────────────────────────────────────────
+    if method == "infinite":
+        z = float(model.z)
+        fs, d = _fs_infinite(model, phi, beta, z)
+        if model.r_u > 0 or model.seepage_parallel:
+            steps.append(_step(
+                "Pore pressure on the slip plane",
+                (r"u=\gamma_w z\cos^2\beta" if model.seepage_parallel else r"u=r_u\,\gamma z"),
+                (f"u = {model.gamma_w:g}·{z:g}·cos²{model.slope_angle_deg:g}° = {d['u']:.2f} kPa"
+                 if model.seepage_parallel else f"u = {model.r_u:g}·{model.gamma:g}·{z:g} = {d['u']:.2f} kPa"),
+                round(d["u"], 2), _KPA, "ss_porepressure", cite,
+            ))
+        steps.append(_step(
+            "Infinite-slope factor of safety",
+            r"FS=\dfrac{c'+(\gamma z\cos^2\beta-u)\tan\varphi'}{\gamma z\sin\beta\cos\beta}",
+            f"σ_n = {d['sigma_n']:.2f} kPa, τ = {d['tau']:.2f} kPa, τ_f = {d['tau_f']:.2f} kPa → FS = {fs:.3f}"
+            if math.isfinite(fs) else "τ = 0 (level slope) → FS → ∞",
+            round(fs, 3) if math.isfinite(fs) else None, "", "ss_infinite", cite,
+            note=("dry cohesionless slope: FS = tanφ'/tanβ" if model.c == 0 and model.r_u == 0 and not model.seepage_parallel else None),
+        ))
+        checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
+        results = [
+            {"key": "FS", "symbol": "FS", "label": "Factor of safety",
+             "value": round(fs, 3) if math.isfinite(fs) else None, "unit": "", "classification": "result"},
+            {"key": "sigma_n", "symbol": r"\sigma_n", "value": round(d["sigma_n"], 2), "unit": _KPA, "classification": "intermediate"},
+            {"key": "u", "symbol": "u", "value": round(d["u"], 2), "unit": _KPA, "classification": "intermediate"},
+            {"key": "tau", "symbol": r"\tau", "value": round(d["tau"], 2), "unit": _KPA, "classification": "intermediate"},
+            {"key": "tau_f", "symbol": r"\tau_f", "value": round(d["tau_f"], 2), "unit": _KPA, "classification": "intermediate"},
+        ]
+        # FS vs slope angle (operating point marked) for the plot.
+        curve = []
+        for a_deg in range(2, 89, 2):
+            fa, _ = _fs_infinite(model, phi, math.radians(a_deg), z)
+            if math.isfinite(fa) and fa < 20:
+                curve.append({"angle_deg": a_deg, "FS": round(fa, 3)})
+        plot.update({"fs_vs_angle": curve, "z": round(z, 3),
+                     "operating": {"angle_deg": model.slope_angle_deg, "FS": round(fs, 3) if math.isfinite(fs) else None}})
+
+    # ── PLANAR (CULMANN) ─────────────────────────────────────────────────────
+    elif method == "planar":
+        H = float(model.H)
+        fs, th, curve, detail = _fs_planar(model, phi, beta, H)
+        steps.append(_step(
+            "Culmann wedge weight and forces on the trial plane",
+            r"W=\tfrac12\gamma H^2\dfrac{\sin(\beta-\theta)}{\sin\theta\sin\beta},\quad N=V\cos\theta,\ T=V\sin\theta",
+            f"critical θ = {math.degrees(th):.1f}°: W = {detail['W']:.2f} kN/m, L = {detail['L']:.2f} m, N = {detail['N']:.2f}, T = {detail['T']:.2f} kN/m",
+            round(detail["W"], 2), _KNM, "ss_culmann", cite,
+        ))
+        steps.append(_step(
+            "Factor of safety on the critical plane (minimised over θ)",
+            r"FS(\theta)=\dfrac{c'L+N\tan\varphi'}{T},\qquad \theta_{cr}\approx\tfrac{\beta+\varphi'}{2}",
+            f"FS = ({model.c:g}·{detail['L']:.2f} + {detail['N']:.2f}·tan{model.phi:g}°)/{detail['T']:.2f} = {fs:.3f}",
+            round(fs, 3) if math.isfinite(fs) else None, "", "ss_culmann", cite,
+            note="the reported plane is the one giving the lowest FS",
+        ))
+        checks.assert_true("fs_positive", (not math.isfinite(fs)) or fs > 0, "the factor of safety must be positive")
+        results = [
+            {"key": "FS", "symbol": "FS", "label": "Factor of safety",
+             "value": round(fs, 3) if math.isfinite(fs) else None, "unit": "", "classification": "result"},
+            {"key": "theta_crit", "symbol": r"\theta_{cr}", "label": "Critical plane angle",
+             "value": round(math.degrees(th), 1), "unit": _DEG, "classification": "result"},
+            {"key": "sum_driving", "symbol": "T", "label": "Driving force on the plane",
+             "value": round(detail["T"], 2), "unit": _KNM, "classification": "intermediate"},
+            {"key": "sum_resisting", "symbol": "R", "label": "Resisting force on the plane",
+             "value": round(detail["T"] * fs, 2) if math.isfinite(fs) else None, "unit": _KNM, "classification": "intermediate"},
+        ]
+        plot.update({"fs_vs_theta": curve, "theta_crit_deg": round(math.degrees(th), 2),
+                     "H": round(H, 3), "run": round(H / math.tan(beta), 3),
+                     "operating": {"FS": round(fs, 3) if math.isfinite(fs) else None}})
+
+    # ── METHOD OF SLICES (CIRCULAR) ──────────────────────────────────────────
+    else:
+        H = float(model.H)
+        out = _fs_slices(model, phi, beta, H)
+        if out is None:
+            limitations.append("the trial circle encloses no sliding mass above the slope (or has no net driving moment) — check the centre and radius so the arc daylights on the slope face and toe")
+            checks.assert_true("valid_circle", False, "the trial circle must define a sliding mass with a net driving moment")
+            return _fail(model, steps, checks, limitations, cite, "ss_bishop")
+        fs_fell, fs_bishop, slices, geom, sums = out
+        steps.append(_step(
+            "Slice forces (weight, base angle and pore pressure)",
+            r"W_i=\gamma b\,h_i,\quad \alpha_i=\arcsin\!\dfrac{x_i-x_c}{R},\quad u_i=r_u\gamma h_i",
+            f"{len(slices)} slices over x∈[{geom['x_entry']:.2f}, {geom['x_exit']:.2f}] m; ΣW·sinα = {sums['driving']:.2f} kN/m",
+            len(slices), "", "ss_slice_forces", cite,
+        ))
+        steps.append(_step(
+            "Fellenius (ordinary) factor of safety",
+            r"FS=\dfrac{\sum\left[c'\ell_i+(W_i\cos\alpha_i-u_i\ell_i)\tan\varphi'\right]}{\sum W_i\sin\alpha_i}",
+            f"FS_Fellenius = {fs_fell:.3f}",
+            round(fs_fell, 3), "", "ss_fellenius", cite,
+            note="normal to the base ignores inter-slice forces — conservative",
+        ))
+        steps.append(_step(
+            "Bishop simplified factor of safety (iterated)",
+            r"FS=\dfrac{1}{\sum W_i\sin\alpha_i}\sum\dfrac{c'b_i+(W_i-u_ib_i)\tan\varphi'}{m_{\alpha,i}},\ \ m_{\alpha,i}=\cos\alpha_i+\dfrac{\sin\alpha_i\tan\varphi'}{FS}",
+            f"FS_Bishop = {fs_bishop:.3f} (converged from FS_Fellenius = {fs_fell:.3f})",
+            round(fs_bishop, 3), "", "ss_bishop", cite,
+            note="Bishop satisfies vertical equilibrium of each slice — the standard design value",
+        ))
+        if sums["small_m"]:
+            limitations.append("some slices reached a small m_α (steep base near the toe at low FS); the Bishop value there is sensitive — verify with a flatter trial circle or a rigorous method")
+        checks.assert_true("fs_positive", fs_bishop > 0 and fs_fell > 0, "the factor of safety must be positive")
+        checks.assert_true("bishop_ge_fellenius", fs_bishop >= fs_fell - 0.15, "Bishop's FS is normally at or above the Fellenius value")
+        results = [
+            {"key": "FS_bishop", "symbol": "FS_{Bishop}", "label": "Bishop factor of safety",
+             "value": round(fs_bishop, 3), "unit": "", "classification": "result"},
+            {"key": "FS_fellenius", "symbol": "FS_{Fell}", "label": "Fellenius factor of safety",
+             "value": round(fs_fell, 3), "unit": "", "classification": "result"},
+            {"key": "sum_driving", "symbol": r"\sum W\sin\alpha", "label": "Driving moment / R",
+             "value": round(sums["driving"], 2), "unit": _KNM, "classification": "intermediate"},
+        ]
+        plot.update({"ground": [{"x": round(x, 2), "y": round(_ground(x, H, beta), 3)}
+                                 for x in [geom["x_entry"] - 1, 0.0, geom["run"], geom["x_exit"] + 1]],
+                     "circle": {"cx": geom["cx"], "cy": geom["cy"], "R": geom["R"]},
+                     "slices": slices, "geom": geom,
+                     "fs_fellenius": round(fs_fell, 3), "fs_bishop": round(fs_bishop, 3),
+                     "H": round(H, 3)})
+
+    # ── CRITICAL HEIGHT (infinite / planar) ──────────────────────────────────
+    if model.solve_for == "critical_height":
+        target = model.target_fs
+        if model.c <= 0:
+            limitations.append("for a cohesionless slope the factor of safety is independent of height — there is no finite critical height (only the slope angle matters)")
+            hc = None
+        elif method == "infinite":
+            hc = _bisect_height(lambda x: _fs_infinite(model, phi, beta, x)[0], target, 0.05, 500.0)
+        else:  # planar
+            hc = _bisect_height(lambda x: _fs_planar(model, phi, beta, x)[0], target, 0.05, 500.0)
+        dim_name = "critical slip depth" if method == "infinite" else "critical height"
+        steps.append(_step(
+            f"{dim_name.capitalize()} for FS = {target:g}",
+            r"\text{find }H:\ FS(H)=FS_{target}",
+            (f"{dim_name} H = {hc:.2f} m at FS = {target:g}" if hc is not None
+             else "FS is independent of height for this slope (see note)"),
+            round(hc, 2) if hc is not None else None, _M if hc is not None else "", "ss_critical_height", cite,
+            note=("the slope is unconditionally stable/unstable at this angle" if hc is None else None),
+        ))
+        given = float(model.z) if method == "infinite" else float(model.H)
+        results.insert(0, {"key": "H_c", "symbol": ("z_c" if method == "infinite" else "H_c"),
+                           "label": dim_name.capitalize(),
+                           "value": round(hc, 2) if hc is not None else None, "unit": _M, "classification": "result"})
+        plot.update({"target_fs": target, "H_c": round(hc, 2) if hc is not None else None, "given": round(given, 2)})
+
+    # ── Parameters (nomenclature) ────────────────────────────────────────────
+    parameters: list[dict] = [
+        {"symbol": "method", "name": "Method", "value": method_name, "unit": "", "role": "given"},
+        {"symbol": r"\beta", "name": "Slope angle", "value": f"{model.slope_angle_deg:g}", "unit": _DEG, "role": "given"},
+        {"symbol": r"\gamma", "name": "Unit weight", "value": f"{model.gamma:g}", "unit": "kN/m³", "role": "given"},
+        {"symbol": r"\varphi'", "name": "Friction angle", "value": f"{model.phi:g}", "unit": _DEG, "role": "given"},
+    ]
+    if model.c > 0:
+        parameters.append({"symbol": "c'", "name": "Cohesion", "value": f"{model.c:g}", "unit": _KPA, "role": "given"})
+    if method == "infinite":
+        parameters.append({"symbol": "z", "name": "Slip depth", "value": f"{model.z:g}", "unit": _M, "role": "given"})
+    else:
+        parameters.append({"symbol": "H", "name": "Slope height", "value": f"{model.H:g}", "unit": _M, "role": "given"})
+    if model.r_u > 0:
+        parameters.append({"symbol": "r_u", "name": "Pore-pressure ratio", "value": f"{model.r_u:g}", "unit": "", "role": "given"})
+    if method == "slices":
+        parameters.append({"symbol": "R", "name": "Circle radius", "value": f"{model.circle_R:g}", "unit": _M, "role": "given"})
+
+    # Headline derived value for the nomenclature block.
+    head = next((r for r in results if r["key"] in ("FS", "FS_bishop")), None)
+    if head is not None and head["value"] is not None:
+        parameters.append({"symbol": "FS", "name": "Factor of safety", "value": f"{head['value']:.3f}", "unit": "", "role": "derived"})
+
+    assumptions = [
+        f"{method_name}: limit-equilibrium analysis with drained strength τ_f = c' + σ'·tanφ'",
+        "homogeneous, isotropic soil; rigid slip surface; two-dimensional (per metre run)",
+        ("slip plane parallel to the surface; semi-infinite slope" if method == "infinite"
+         else "single planar failure surface through the toe (Culmann)" if method == "planar"
+         else "circular slip surface; vertical slices; the reported Bishop value satisfies slice vertical equilibrium"),
+    ]
+    limitations = limitations + [
+        "single homogeneous soil; layering, tension cracks and progressive failure are not modelled",
+        "static analysis — seismic inertia and rapid-drawdown pore pressures are excluded",
+        ("the Fellenius value is conservative; use the Bishop value for design" if method == "slices"
+         else "a specific slip geometry is assumed; the true critical surface may differ"),
+    ]
+
+    status = "ok" if checks.all_passed else "anomaly"
+    fid = {"infinite": "ss_infinite", "planar": "ss_culmann", "slices": "ss_bishop"}[method]
+    return {
+        "status": status,
+        "results": results,
+        "parameters": parameters,
+        "assumptions": assumptions,
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [plot],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(), module_key="geotech.slope_stability",
+            module_version=VERSION, formula_id=fid, standard_citation=standard_citation,
+        ),
+    }
+
+
+registry.register(
+    registry.Module(
+        key="geotech.slope_stability",
+        version=VERSION,
+        domain="geotechnical",
+        schema=SlopeStabilityInput,
+        fn=run,
+        output_keys=["FS", "FS_fellenius", "FS_bishop", "H_c", "theta_crit",
+                     "sigma_n", "tau", "tau_f", "u", "sum_driving", "sum_resisting"],
+        formula_ids=[
+            "ss_strength",
+            "ss_porepressure",
+            "ss_infinite",
+            "ss_culmann",
+            "ss_slice_forces",
+            "ss_fellenius",
+            "ss_bishop",
+            "ss_critical_height",
+        ],
+    )
+)
