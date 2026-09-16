@@ -140,6 +140,88 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   V1: { symbol: "V_1", label: "Upstream velocity" },
   Fr2: { symbol: "Fr_2", label: "Downstream Froude number" },
   critical_depth: { symbol: "y_c", label: "Critical depth" },
+  // geotech.bearing_capacity (shallow foundation — Terzaghi / Meyerhof / EC7)
+  q_ult: { symbol: "q_ult", label: "Ultimate bearing capacity" },
+  q_net_ult: { symbol: "q_net,ult", label: "Net ultimate bearing capacity" },
+  q_allow: { symbol: "q_allow", label: "Allowable bearing pressure" },
+  Q_allow: { symbol: "Q_allow", label: "Allowable load" },
+  q_Rd: { symbol: "q_Rd", label: "Design bearing resistance (EC7)" },
+  R_d: { symbol: "R_d", label: "Design resistance (EC7)" },
+  FS_mob: { symbol: "FS_mob", label: "Mobilised factor of safety" },
+  Nc: { symbol: "N_c", label: "Bearing factor (cohesion)" },
+  Nq: { symbol: "N_q", label: "Bearing factor (surcharge)" },
+  Ngamma: { symbol: "N_γ", label: "Bearing factor (self-weight)" },
+  B: { symbol: "B", label: "Footing width / diameter" },
+  L: { symbol: "L", label: "Footing length" },
+  // geotech.lateral_earth_pressure (retaining wall — Rankine / Coulomb; active /
+  // passive / at-rest; thrust or gravity-wall stability). Keys "K" and "e"
+  // collide with other modules, so the engine ships its own label for those two.
+  P: { symbol: "P", label: "Resultant earth thrust" },
+  P_h: { symbol: "P_h", label: "Horizontal thrust component" },
+  P_v: { symbol: "P_v", label: "Vertical thrust component" },
+  y_bar: { symbol: "ȳ", label: "Line of action above base" },
+  M_overturn: { symbol: "M_o", label: "Overturning moment about base" },
+  sigma_base: { symbol: "σ_h,base", label: "Lateral pressure at base" },
+  z_crack: { symbol: "z_c", label: "Active tension-crack depth" },
+  P_water: { symbol: "P_w", label: "Hydrostatic thrust (water)" },
+  W: { symbol: "W", label: "Gravity-wall weight" },
+  FS_overturning: { symbol: "FS_ot", label: "FoS against overturning" },
+  FS_sliding: { symbol: "FS_sl", label: "FoS against sliding" },
+  q_toe: { symbol: "q_toe", label: "Toe bearing pressure" },
+  q_heel: { symbol: "q_heel", label: "Heel bearing pressure" },
+  // geotech.slope_stability (infinite slope / Culmann planar wedge / Bishop &
+  // Fellenius method of slices; factor of safety or critical height). The engine
+  // ships its own per-method label + symbol on FS/theta_crit/sum_* — a slope's
+  // "driving" term is a force T for the planar wedge but a moment ΣW·sinα for the
+  // slices method — so these entries are the fallback label + the compact-summary
+  // symbol (resultSummary reads RESULT_META, not the engine symbol).
+  FS: { symbol: "FS", label: "Factor of safety" },
+  FS_bishop: { symbol: "FS_Bishop", label: "Bishop factor of safety" },
+  FS_fellenius: { symbol: "FS_Fell", label: "Fellenius factor of safety" },
+  H_c: { symbol: "H_c", label: "Critical height / slip depth" },
+  theta_crit: { symbol: "θ_cr", label: "Critical plane angle" },
+  sigma_n: { symbol: "σ_n", label: "Normal stress on the slip plane" },
+  tau: { symbol: "τ", label: "Shear stress on the slip plane" },
+  tau_f: { symbol: "τ_f", label: "Available shear strength" },
+  u: { symbol: "u", label: "Pore pressure on the slip plane" },
+  sum_driving: { symbol: "ΣW·sinα", label: "Driving force / moment" },
+  sum_resisting: { symbol: "R", label: "Resisting force / moment" },
+  // trn.horizontal_curve (highway curve & superelevation — point-mass closure;
+  // minimum radius, required superelevation, safe speed, or side-friction check).
+  // "utilization" is shared with struct.rc_column (both mean demand ÷ capacity).
+  R_min: { symbol: "R_min", label: "Minimum radius" },
+  R_nc: { symbol: "R_nc", label: "No-superelevation radius" },
+  e_required: { symbol: "e_req", label: "Required superelevation" },
+  e_design: { symbol: "e", label: "Design superelevation" },
+  f_required: { symbol: "f_req", label: "Required side friction (at e_max)" },
+  ef_demand: { symbol: "e+f", label: "Superelevation + friction demand" },
+  V_safe: { symbol: "V_safe", label: "Greatest safe speed" },
+  f_demand: { symbol: "f", label: "Side-friction demand" },
+  M_clearance: { symbol: "M", label: "Sight-line clearance (middle ordinate)" },
+  L_runoff: { symbol: "L_r", label: "Superelevation runoff length" },
+  // geotech.consolidation (1-D primary consolidation, Terzaghi — settlement
+  // magnitude, time to a degree, degree at a time, or cv from an oedometer test)
+  Sc: { symbol: "S_c", label: "Primary consolidation settlement" },
+  strain: { symbol: "ε_v", label: "Vertical strain" },
+  delta_e: { symbol: "Δe", label: "Void-ratio change" },
+  sigma_f: { symbol: "σ'_f", label: "Final effective stress" },
+  OCR: { symbol: "OCR", label: "Over-consolidation ratio" },
+  t_years: { symbol: "t", label: "Time to reach U" },
+  Tv: { symbol: "T_v", label: "Time factor" },
+  H_dr: { symbol: "H_dr", label: "Drainage path" },
+  U: { symbol: "U", label: "Degree of consolidation" },
+  S_t: { symbol: "S(t)", label: "Settlement at time t" },
+  cv: { symbol: "c_v", label: "Coefficient of consolidation" },
+  cv_lab: { symbol: "c_v,lab", label: "cv (laboratory units)" },
+  // hyd.pipe_flow (pressurised full-bore pipe — Darcy–Weisbach with Colebrook /
+  // Swamee–Jain, or Hazen–Williams; head loss, discharge, or diameter). "Q" and
+  // "V" are shared with hyd.manning (same meaning); "D" is the pipe diameter.
+  hf: { symbol: "h_f", label: "Friction head loss" },
+  h: { symbol: "h", label: "Total head loss" },
+  h_minor: { symbol: "h_minor", label: "Minor (local) losses" },
+  Re: { symbol: "Re", label: "Reynolds number" },
+  f: { symbol: "f", label: "Darcy friction factor" },
+  D: { symbol: "D", label: "Pipe diameter" },
 };
 
 /**
@@ -154,16 +236,28 @@ export const MODULE_NAMES: Record<string, string> = {
   "geotech.compaction": "Proctor compaction (OMC, MDD)",
   "geotech.particle_size": "Particle-size distribution (sieve analysis)",
   "geotech.direct_shear": "Direct shear box (φ, c envelope)",
+  "geotech.bearing_capacity":
+    "Bearing capacity (shallow foundation, Terzaghi / Meyerhof / EC7, capacity or footing size)",
+  "geotech.lateral_earth_pressure":
+    "Lateral earth pressure (retaining wall, Rankine / Coulomb, active / passive / at-rest, thrust or wall stability)",
+  "geotech.slope_stability":
+    "Slope stability (infinite / Culmann planar / Bishop & Fellenius slices, FoS or critical height)",
+  "geotech.consolidation":
+    "Consolidation settlement (1-D Terzaghi, Cc/Cr or mv, settlement / time / degree / cv)",
   "struct.rc_beam_flexure": "RC beam flexure (any section, EC2 / ACI, analysis or design)",
   "struct.rc_beam_shear": "RC beam shear (any section, EC2 / ACI, capacity or required links)",
   "struct.rc_column": "RC column N–M interaction (any section, EC2 / ACI, capacity or check)",
   "hyd.manning": "Manning open-channel flow (any section, any unknown)",
+  "hyd.pipe_flow":
+    "Pipe flow head loss (pressurised, Darcy–Weisbach / Colebrook / Hazen–Williams, head loss / flow / diameter)",
   "mat.concrete_strength": "Concrete compressive strength",
   "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",
   "struct.column_buckling": "Column buckling (any section, Euler / EC3 / AISC, capacity or max length)",
   "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
   "svy.circular_curve": "Circular curve setting-out (deflection angles)",
   "trn.vertical_curve": "Vertical curve (crest / sag)",
+  "trn.horizontal_curve":
+    "Horizontal curve & superelevation (min radius, superelevation, safe speed, or side-friction check; metric / US)",
   "env.do_sag": "River DO sag (Streeter–Phelps)",
   "hyd.hydraulic_jump": "Hydraulic jump (sequent depth, energy loss)",
 };

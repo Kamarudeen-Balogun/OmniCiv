@@ -17,6 +17,16 @@ import { HydraulicJumpPlot } from "./HydraulicJumpPlot";
 import { CircularCurvePlot, CircularCurveSchedule } from "./CircularCurvePlot";
 import { ColumnCurve } from "./ColumnCurve";
 import { RcInteraction } from "./RcInteraction";
+import { BearingCapacityChart } from "./BearingCapacityChart";
+import { EarthPressureDiagram, GravityWallSchematic } from "./EarthPressureChart";
+import { SlopeFsCurve, SlopeSlicesSchematic } from "./SlopeStabilityChart";
+import { HorizontalCurveChart } from "./HorizontalCurveChart";
+import {
+  ConsolidationCompressionCurve,
+  ConsolidationRateCurve,
+  ConsolidationLayerSchematic,
+} from "./ConsolidationChart";
+import { PipeFlowMoodyChart, PipeFlowSystemChart } from "./PipeFlowChart";
 import { Sci } from "./Sci";
 
 /**
@@ -606,5 +616,439 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           ),
         },
       ];
+
+    case "bearing_capacity":
+      return [
+        {
+          id: "bearing-capacity",
+          title:
+            plot.mode === "footing_size"
+              ? "Bearing capacity vs footing width — sizing the footing"
+              : "Bearing capacity vs footing width & the three-term split",
+          caption: (
+            <>
+              The curve is the {plot.method === "terzaghi" ? "Terzaghi" : plot.method === "ec7" ? "EC7 design" : "Meyerhof"}{" "}
+              {plot.method === "ec7" ? <><Sci>q_Rd</Sci></> : <><Sci>q_ult</Sci></>} of this {plot.shape} footing swept
+              against its width B — capacity grows with size because the surcharge and self-weight terms both scale up. The
+              marked point is {plot.mode === "footing_size" ? <>the smallest width that carries the load — the <b>required B</b></> : <>the width you gave</>},
+              with guides dropped to both axes. The stacked bar at right splits that {plot.method === "ec7" ? "resistance" : "capacity"} into the
+              three physical contributions of q = c·<Sci>N_c</Sci> + q·<Sci>N_q</Sci> + ½γB·<Sci>N_γ</Sci> — cohesion,
+              surcharge (embedment) and self-weight — to the same scale, so you can read which term governs. Every point is
+              the engine&apos;s.
+            </>
+          ),
+          node: (
+            <BearingCapacityChart
+              method={plot.method}
+              shape={plot.shape}
+              mode={plot.mode}
+              curve={plot.curve}
+              marker={plot.marker}
+              terms={plot.terms}
+              qUnit={plot.qUnit}
+              bUnit={plot.bUnit}
+            />
+          ),
+        },
+      ];
+
+    case "earth_pressure": {
+      const hasWater = plot.components.water > 1e-6 || plot.profile.some((p) => p.water > 1e-6);
+      const hasCrack = plot.zCrack != null && plot.zCrack > 1e-6;
+      const coeff = plot.condition === "at_rest" ? <Sci>K_0</Sci> : plot.condition === "passive" ? <Sci>K_p</Sci> : <Sci>K_a</Sci>;
+      const figures: PlotFigure[] = [
+        {
+          id: "earth-pressure",
+          title: `Lateral earth pressure on the wall — ${plot.method === "coulomb" ? "Coulomb" : "Rankine"}, ${plot.condition === "at_rest" ? "at-rest" : plot.condition}`,
+          caption: (
+            <>
+              The pressure the backfill exerts on the wall, read down its back: depth <Sci>z</Sci> increases downward,
+              lateral pressure <Sci>σ_h</Sci> grows to the right from the wall face. The filled wedge is the effective earth
+              pressure <Sci>σ&apos;_h</Sci> = {coeff}·<Sci>σ&apos;_v</Sci>
+              {hasCrack ? <> (less the cohesion term 2c{"√"}{coeff}, which opens a tension crack <Sci>z_c</Sci> over the top)</> : null}
+              {hasWater ? <>; a water table adds the hydrostatic part <Sci>u</Sci> stacked on top, so earth + water = total</> : null}.
+              Its exact integral down the wall is the resultant thrust <Sci>P</Sci> = {plot.resultant.P} {plot.thrustUnit},
+              drawn as the arrow at its line of action <Sci>ȳ</Sci> = {plot.resultant.yBar} {plot.depthUnit} above the base.
+              Every ordinate is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <EarthPressureDiagram
+              method={plot.method}
+              condition={plot.condition}
+              H={plot.H}
+              profile={plot.profile}
+              resultant={plot.resultant}
+              zCrack={plot.zCrack}
+              components={plot.components}
+              pressureUnit={plot.pressureUnit}
+              depthUnit={plot.depthUnit}
+              thrustUnit={plot.thrustUnit}
+            />
+          ),
+        },
+      ];
+      if (plot.wall) {
+        const w = plot.wall;
+        figures.push({
+          id: "wall-stability",
+          title: "Gravity-wall stability — overturning, sliding & base bearing",
+          caption: (
+            <>
+              The same wall checked as a rigid gravity block. Its self-weight <Sci>W</Sci> = {w.W} {plot.thrustUnit} acts
+              down through the centroid while the thrust <Sci>P</Sci> pushes on the back at <Sci>ȳ</Sci>. Moments about the
+              toe give the factor of safety against overturning <Sci>FS_ot</Sci> = {w.fsOverturning ?? "∞"} (resisting ÷
+              overturning); base friction gives sliding <Sci>FS_sl</Sci> = {w.fsSliding ?? "∞"}. The resultant meets the
+              base at eccentricity <Sci>e</Sci> = {w.e} {plot.depthUnit} — within the middle third (<Sci>e</Sci> ≤ B/6 ={" "}
+              {(w.B / 6).toFixed(3)}) means no base uplift — and the bearing pressure runs from <Sci>q_toe</Sci> = {w.qToe} to{" "}
+              <Sci>q_heel</Sci> = {w.qHeel} {plot.pressureUnit}, drawn as the trapezoid below the footing.
+            </>
+          ),
+          node: (
+            <GravityWallSchematic
+              wall={w}
+              resultant={plot.resultant}
+              pressureUnit={plot.pressureUnit}
+              depthUnit={plot.depthUnit}
+              thrustUnit={plot.thrustUnit}
+            />
+          ),
+        });
+      }
+      return figures;
+    }
+
+    case "slope_stability": {
+      const critical = plot.mode === "critical_height";
+
+      if (plot.method === "slices") {
+        const fs = plot.fsBishop ?? plot.fsFellenius ?? null;
+        return [
+          {
+            id: "slope-slices",
+            title: "Circular slip by the method of slices — Bishop & Fellenius",
+            caption: (
+              <>
+                The trial slip circle drawn to scale (equal axes, so it is a true circle): the ground surface, the
+                circle through centre <Sci>O</Sci>, and the sliding mass split into vertical slices. Each slice&apos;s
+                weight <Sci>W</Sci> drives failure through its down-slope component <Sci>W·sinα</Sci>, while the drained
+                strength on its base — cohesion plus friction, less the pore water — resists, all summed around the
+                centre. Fellenius sums those directly (<Sci>FS_Fell</Sci> = {plot.fsFellenius ?? "—"}); Bishop&apos;s
+                simplified method iterates the slice normal forces (<Sci>FS_Bishop</Sci> = {plot.fsBishop ?? "—"}) and is
+                the more accurate — it is always the slightly higher of the two.{" "}
+                {fs != null && fs < 1 ? "Here FS < 1: the trial surface is unstable." : "Here FS ≥ 1 on this surface."}{" "}
+                Every slice, ordinate and factor of safety is the engine&apos;s.
+              </>
+            ),
+            node: (
+              <SlopeSlicesSchematic
+                ground={plot.ground}
+                circle={plot.circle}
+                slices={plot.slices}
+                geom={plot.geom}
+                fsFellenius={plot.fsFellenius}
+                fsBishop={plot.fsBishop}
+                lengthUnit={plot.lengthUnit}
+              />
+            ),
+          },
+        ];
+      }
+
+      const planar = plot.method === "planar";
+      const fs = plot.operating?.FS ?? null;
+      return [
+        {
+          id: "slope-fs-curve",
+          title: planar
+            ? "Factor of safety vs trial plane angle — Culmann wedge"
+            : "Factor of safety vs slope angle — infinite slope",
+          caption: (
+            <>
+              {planar ? (
+                <>
+                  The factor of safety of a single planar wedge through the toe, swept over the trial plane angle{" "}
+                  <Sci>θ</Sci>. The wedge weight drives sliding down the plane while cohesion and friction on it resist;
+                  the <em>lowest</em> FS over all planes is the governing value, at the critical plane{" "}
+                  <Sci>θ_cr</Sci> = {plot.thetaCritDeg ?? "—"}° with <Sci>FS</Sci> = {fs ?? "—"}.
+                </>
+              ) : (
+                <>
+                  The factor of safety of a long slope with a slip plane parallel to the surface, swept over the slope
+                  angle <Sci>β</Sci>: <Sci>FS</Sci> = [<Sci>c&apos;</Sci> + (<Sci>γz·cos²β</Sci> − <Sci>u</Sci>)·tanφ&apos;] ÷{" "}
+                  <Sci>γz·sinβ·cosβ</Sci>. It falls as the slope steepens, crossing the green{" "}
+                  <Sci>FS</Sci> = 1 limit-equilibrium line at the angle the soil can just stand at. The slope as
+                  configured sits at <Sci>β</Sci> = {plot.slopeAngleDeg}° with <Sci>FS</Sci> = {fs ?? "—"}.
+                </>
+              )}
+              {critical ? (
+                <>
+                  {" "}Solving for the critical height gives <Sci>{planar ? "H_c" : "z_c"}</Sci> = {plot.Hc ?? "—"} {plot.lengthUnit ?? "m"} at the
+                  target <Sci>FS</Sci> = {plot.targetFs ?? "—"}.
+                </>
+              ) : null}{" "}
+              The curve is the engine&apos;s, sampled degree by degree.
+            </>
+          ),
+          node: (
+            <SlopeFsCurve
+              method={plot.method}
+              slopeAngleDeg={plot.slopeAngleDeg}
+              fsVsAngle={plot.fsVsAngle}
+              fsVsTheta={plot.fsVsTheta}
+              thetaCritDeg={plot.thetaCritDeg}
+              operating={plot.operating}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "horizontal_curve": {
+      const modeTitle =
+        plot.mode === "superelevation"
+          ? "required super-elevation"
+          : plot.mode === "safe_speed"
+            ? "greatest safe speed"
+            : plot.mode === "side_friction"
+              ? "side-friction check"
+              : "minimum radius";
+      const hasRMin = plot.rMin != null && plot.rMin > 0;
+      const hasRNc = plot.rNc != null && plot.rNc > 0;
+      const built = plot.mode === "safe_speed" || plot.mode === "side_friction";
+      return [
+        {
+          id: "horizontal-curve-design",
+          title: `Horizontal curve — super-elevation vs radius (${modeTitle})`,
+          caption: (
+            <>
+              The required super-elevation <Sci>e</Sci> = <Sci>V²/(K·R)</Sci> − <Sci>f_max</Sci> swept against curve
+              radius <Sci>R</Sci> at {plot.speed} {plot.speedUnit} — the whole design picture in one curve. The banking
+              demand falls as the curve opens out (a flatter curve needs less banking).
+              {hasRMin ? (
+                <>
+                  {" "}Where it meets the <Sci>e_max</Sci> ceiling (dashed) sits the minimum radius{" "}
+                  <Sci>R_min</Sci> = {plot.rMin} {plot.lengthUnit}; sharper curves — the shaded band — are infeasible,
+                  needing more banking than you may build.
+                </>
+              ) : (
+                <>
+                  {" "}The <Sci>e_max</Sci> ceiling (dashed) is the most banking you may build.
+                </>
+              )}
+              {hasRNc ? (
+                <>
+                  {" "}Where it crosses zero sits <Sci>R_nc</Sci> = {plot.rNc} {plot.lengthUnit}, beyond which a normal
+                  crown suffices — side friction alone holds the vehicle.
+                </>
+              ) : null}{" "}
+              The faint dashed line above is the constant <Sci>f_max</Sci> the tyres supply, so the gap up to it is the
+              total demand <Sci>e + f</Sci>. The marked point is {built ? "the curve as built" : "the curve as designed"}{" "}
+              at <Sci>R</Sci> = {plot.operating.R} {plot.lengthUnit}, <Sci>e</Sci> = {plot.operating.e}. Every ordinate is
+              the engine&apos;s — the constant K is 127 (metric) or 15 (US).
+            </>
+          ),
+          node: (
+            <HorizontalCurveChart
+              mode={plot.mode}
+              speed={plot.speed}
+              speedUnit={plot.speedUnit}
+              lengthUnit={plot.lengthUnit}
+              eMax={plot.eMax}
+              fMax={plot.fMax}
+              rMin={plot.rMin}
+              rNc={plot.rNc}
+              curve={plot.curve}
+              operating={plot.operating}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "consolidation": {
+      // One-dimensional primary consolidation, Terzaghi. Three shapes, one per
+      // question asked: the e–log σ' compression curve (settlement magnitude by
+      // the index method), the before/after layer (settlement by mv), and the
+      // Terzaghi U–Tv rate curve (time to a degree, degree at a time, or cv).
+      if (plot.mode === "settlement") {
+        return [
+          {
+            id: "consolidation-compression",
+            title: "Compression curve — void ratio vs effective stress (e–log σ′)",
+            caption: (
+              <>
+                The soil&apos;s compression path on a logarithmic effective-stress axis — the engine&apos;s sampled e–log σ′
+                line. Loading drives the effective stress from <Sci>σ′₀</Sci> to <Sci>σ′f</Sci>, and the void ratio falls
+                the whole distance between the two marked points; that drop <Sci>Δe</Sci> is the settlement&apos;s entire
+                story, since <Sci>S_c = H₀·Δe/(1+e₀)</Sci>.{" "}
+                {plot.case && plot.case.startsWith("over") ? (
+                  <>
+                    The soil is over-consolidated: it follows the flat recompression slope <Sci>C_r</Sci> = {plot.Cr ?? "—"}{" "}
+                    up to the preconsolidation pressure <Sci>σ′p</Sci>, then the steeper virgin slope{" "}
+                    <Sci>C_c</Sci> = {plot.Cc ?? "—"} beyond it.
+                  </>
+                ) : (
+                  <>
+                    The soil is normally consolidated, so it compresses along the single virgin slope{" "}
+                    <Sci>C_c</Sci> = {plot.Cc ?? "—"} throughout.
+                  </>
+                )}{" "}
+                The resulting settlement is <Sci>S_c</Sci> = {plot.Sc ?? "—"} {plot.lengthUnit ?? "m"}. Every ordinate and
+                marker is the engine&apos;s.
+              </>
+            ),
+            node: (
+              <ConsolidationCompressionCurve
+                compression={plot.compression}
+                markers={plot.markers}
+                Sc={plot.Sc}
+                Cc={plot.Cc}
+                Cr={plot.Cr}
+                caseLabel={plot.case}
+                stressUnit={plot.stressUnit}
+                lengthUnit={plot.lengthUnit}
+              />
+            ),
+          },
+        ];
+      }
+
+      if (plot.mode === "layer") {
+        return [
+          {
+            id: "consolidation-layer",
+            title: "Layer settlement — before and after primary consolidation",
+            caption: (
+              <>
+                The clay layer drawn to one scale before and after the load is applied. By the volume-compressibility
+                method <Sci>S_c = m_v·Δσ′·H₀</Sci>, the layer thins from <Sci>H₀</Sci> = {plot.H0 ?? "—"}{" "}
+                {plot.lengthUnit ?? "m"} by exactly the vertical strain <Sci>ε_v</Sci> = {plot.strain ?? "—"}%, a
+                settlement <Sci>S_c</Sci> = {plot.Sc ?? "—"} {plot.lengthUnit ?? "m"}, while the effective stress climbs{" "}
+                <Sci>σ′₀</Sci> = {plot.sigma0 ?? "—"} → <Sci>σ′f</Sci> = {plot.sigmaF ?? "—"} {plot.stressUnit ?? "kPa"}{" "}
+                under the increment <Sci>Δσ′</Sci> = {plot.deltaSigma ?? "—"} {plot.stressUnit ?? "kPa"}. The settlement
+                and strain are the engine&apos;s.
+              </>
+            ),
+            node: (
+              <ConsolidationLayerSchematic
+                H0={plot.H0}
+                Sc={plot.Sc}
+                strain={plot.strain}
+                sigma0={plot.sigma0}
+                sigmaF={plot.sigmaF}
+                deltaSigma={plot.deltaSigma}
+                stressUnit={plot.stressUnit}
+                lengthUnit={plot.lengthUnit}
+              />
+            ),
+          },
+        ];
+      }
+
+      // time / degree / cv → the U–T_v rate curve
+      const op = plot.operating;
+      const rateTitle =
+        plot.mode === "time"
+          ? "Consolidation rate — time to the target degree (U–T_v)"
+          : plot.mode === "degree"
+            ? "Consolidation rate — degree reached at the elapsed time (U–T_v)"
+            : "Oedometer curve fitting — c_v from the fitting point (U–T_v)";
+      return [
+        {
+          id: "consolidation-rate",
+          title: rateTitle,
+          caption: (
+            <>
+              Terzaghi&apos;s dimensionless settlement-rate curve: the average degree of consolidation <Sci>U</Sci> rises
+              with the time factor <Sci>T_v = c_v·t/H_dr²</Sci> and flattens toward the <Sci>U = 100%</Sci> ceiling
+              (primary consolidation complete). The whole curve is the engine&apos;s two-part relation
+              (<Sci>T_v = (π/4)U²</Sci> to U = 60%, logarithmic above).
+              {plot.mode === "cv" ? (
+                <>
+                  {" "}The marked fitting point is <Sci>U</Sci> = {op?.U ?? "—"}% at{" "}
+                  <Sci>T_v</Sci> = {op?.Tv ?? "—"}, the standard nodal value that turns the oedometer time{" "}
+                  <Sci>t</Sci> = {op?.t ?? "—"} min into <Sci>c_v</Sci> = {plot.cv ?? "—"} m²/yr.
+                </>
+              ) : (
+                <>
+                  {" "}The operating point sits at <Sci>U</Sci> = {op?.U ?? "—"}% and{" "}
+                  <Sci>T_v</Sci> = {op?.Tv ?? "—"}, reached at <Sci>t</Sci> = {op?.t ?? "—"} yr with a drainage path{" "}
+                  <Sci>H_dr</Sci> = {plot.Hdr ?? "—"} {plot.lengthUnit ?? "m"} (<Sci>c_v</Sci> = {plot.cv ?? "—"} m²/yr).
+                </>
+              )}
+            </>
+          ),
+          node: (
+            <ConsolidationRateCurve
+              mode={plot.mode}
+              rate={plot.rate}
+              operating={plot.operating}
+              Hdr={plot.Hdr}
+              cv={plot.cv}
+              fitU={plot.fitU}
+              lengthUnit={plot.lengthUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "pipe_flow": {
+      // Pressurised full-bore pipe. Darcy–Weisbach → the Moody chart (Darcy
+      // friction factor vs Reynolds number, log–log); Hazen–Williams → the
+      // system curve (head loss vs discharge). The operating point is the engine's.
+      const op = plot.operating;
+      if (plot.mode === "moody") {
+        return [
+          {
+            id: "pipe-flow-moody",
+            title: "Moody chart — Darcy friction factor vs Reynolds number (f–Re)",
+            caption: (
+              <>
+                The Darcy friction factor on log–log axes for this one pipe — the engine&apos;s laminar line{" "}
+                <Sci>f = 64/Re</Sci> and the turbulent Colebrook–White curve for a relative roughness{" "}
+                <Sci>ε/D</Sci> = {plot.relRough ?? "—"}. The operating point sits at <Sci>Re</Sci> ={" "}
+                {op?.Re ?? "—"} and <Sci>f</Sci> = {op?.f ?? "—"} ({plot.regime}); the shaded band{" "}
+                <Sci>Re = 2300–4000</Sci> between the two curves is the transitional range, where the factor
+                is uncertain. Every ordinate is the engine&apos;s.
+              </>
+            ),
+            node: (
+              <PipeFlowMoodyChart
+                laminar={plot.laminar}
+                turbulent={plot.turbulent}
+                operating={plot.operating}
+                relRough={plot.relRough}
+                regime={plot.regime}
+              />
+            ),
+          },
+        ];
+      }
+      // system (Hazen–Williams) → head loss vs discharge
+      return [
+        {
+          id: "pipe-flow-system",
+          title: "Pipe system curve — head loss vs discharge (h–Q)",
+          caption: (
+            <>
+              The head this pipe loses as the discharge varies — the engine&apos;s Hazen–Williams system curve{" "}
+              <Sci>h ∝ Q^1.852</Sci>. Head loss climbs steeply with flow; the operating point is marked at{" "}
+              <Sci>Q</Sci> = {op?.Q ?? "—"} m³/s and <Sci>h</Sci> = {op?.hf ?? "—"} {plot.lengthUnit ?? "m"}{" "}
+              ({plot.regime}). Every ordinate is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <PipeFlowSystemChart
+              curve={plot.curve}
+              operating={plot.operating}
+              regime={plot.regime}
+              lengthUnit={plot.lengthUnit}
+            />
+          ),
+        },
+      ];
+    }
   }
 }

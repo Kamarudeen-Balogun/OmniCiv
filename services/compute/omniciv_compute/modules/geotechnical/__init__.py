@@ -5,3 +5,7 @@ from . import atterberg  # noqa: F401  self-registers geotech.atterberg
 from . import compaction  # noqa: F401  self-registers geotech.compaction
 from . import particle_size  # noqa: F401  self-registers geotech.particle_size
 from . import direct_shear  # noqa: F401  self-registers geotech.direct_shear
+from . import bearing_capacity  # noqa: F401  self-registers geotech.bearing_capacity
+from . import lateral_earth_pressure  # noqa: F401  self-registers geotech.lateral_earth_pressure
+from . import slope_stability  # noqa: F401  self-registers geotech.slope_stability
+from . import consolidation  # noqa: F401  self-registers geotech.consolidation

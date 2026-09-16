@@ -437,6 +437,198 @@ export type RcInteractionPlot = {
   axialUnit: string;
 };
 
+/**
+ * Bearing-capacity design chart for geotech.bearing_capacity. Carries the
+ * ultimate bearing pressure q_ult swept against the footing width B (so the
+ * renderer draws how capacity grows with size), a marker at the analysed /
+ * required width, and the three-term split of q_ult at that point (cohesion +
+ * surcharge + self-weight) for a stacked-bar breakdown — enough to draw the
+ * whole picture without the UI deriving anything. `method`/`shape`/`mode` label
+ * the run (Terzaghi/Meyerhof/EC7; strip/square/circular/rectangular;
+ * capacity/footing_size).
+ */
+export type BearingCapacityPlot = {
+  kind: "bearing_capacity";
+  method: string; // "terzaghi" | "meyerhof" | "ec7"
+  shape: string; // "strip" | "square" | "circular" | "rectangular"
+  mode: string; // solve_for: "capacity" | "footing_size"
+  B: number; // analysed / required footing width (diameter for circular)
+  curve: { b: number; qUlt: number }[]; // q_ult(B) sweep, ascending in b
+  marker: { b: number; qUlt: number; label: string }; // operating point
+  terms: { cohesion: number; surcharge: number; selfWeight: number }; // q_ult split at B
+  qUnit: string; // "kPa"
+  bUnit: string; // "m"
+};
+
+/**
+ * Lateral earth-pressure distribution for geotech.lateral_earth_pressure.
+ * Carries the pressure-vs-depth profile (split into the effective earth pressure
+ * and the hydrostatic water pressure, plus their sum) so the renderer draws the
+ * classic triangular/trapezoidal pressure diagram down the back of the wall, the
+ * resultant thrust with its line of action and inclination, the active
+ * tension-crack depth (when cohesion opens one), and — for a wall-stability run —
+ * the gravity wall's factors of safety and base bearing pressures, without the UI
+ * deriving anything itself. `method`/`condition`/`mode` label the run
+ * (Rankine/Coulomb; active/passive/at-rest; thrust/wall_stability).
+ */
+export type EarthPressurePlot = {
+  kind: "earth_pressure";
+  method: string; // "rankine" | "coulomb"
+  condition: string; // "active" | "passive" | "at_rest"
+  mode: string; // solve_for: "thrust" | "wall_stability"
+  H: number; // retained height
+  profile: { z: number; earth: number; water: number; total: number }[]; // top → base
+  resultant: { P: number; Ph: number; Pv: number; yBar: number; inclDeg: number };
+  zCrack: number | null; // active tension-crack depth (null when none)
+  components: { soil: number; water: number }; // thrust split
+  wall?: {
+    B: number;
+    H: number;
+    W: number;
+    fsOverturning: number | null;
+    fsSliding: number | null;
+    e: number; // resultant eccentricity
+    qToe: number;
+    qHeel: number;
+  } | null;
+  pressureUnit: string; // "kPa"
+  depthUnit: string; // "m"
+  thrustUnit: string; // "kN/m"
+};
+
+/**
+ * Slope-stability analysis for geotech.slope_stability. One shape covers the
+ * three methods (a `method` discriminant selects which fields are populated), so
+ * the renderer draws the right picture without the UI deriving anything:
+ *   • infinite — the FS-vs-slope-angle curve with the operating slope marked;
+ *   • planar   — the FS-vs-trial-plane-angle curve with the critical plane, plus
+ *                the wedge geometry (height and horizontal run);
+ *   • slices   — the slope polyline, the trial slip circle and its daylighting
+ *                arc, and the vertical slices, with both the Fellenius and Bishop
+ *                factors of safety.
+ * For a critical-height run the limiting height/depth `Hc` and the target FS are
+ * also carried so the renderer can annotate the solved dimension.
+ */
+export type SlopeStabilityPlot = {
+  kind: "slope_stability";
+  method: "infinite" | "planar" | "slices";
+  mode: string; // solve_for: "fos" | "critical_height"
+  slopeAngleDeg: number;
+  // infinite
+  fsVsAngle?: { angleDeg: number; FS: number }[];
+  z?: number | null; // slip depth
+  operating?: { angleDeg?: number | null; FS: number | null };
+  // planar
+  fsVsTheta?: { thetaDeg: number; FS: number }[];
+  thetaCritDeg?: number | null;
+  // slices
+  ground?: { x: number; y: number }[];
+  circle?: { cx: number; cy: number; R: number };
+  slices?: { x: number; alphaDeg: number; h: number; W: number; u: number }[];
+  geom?: { cx: number; cy: number; R: number; xEntry: number; xExit: number; H: number; run: number };
+  fsFellenius?: number | null;
+  fsBishop?: number | null;
+  // planar / slices share these
+  H?: number | null; // slope height
+  run?: number | null; // horizontal run of the face
+  // critical-height run
+  targetFs?: number | null;
+  Hc?: number | null; // solved critical height / depth
+  given?: number | null; // the height/depth as configured
+  lengthUnit?: string; // "m"
+};
+
+/**
+ * Horizontal-curve design chart for trn.horizontal_curve. Carries the required
+ * super-elevation swept against radius at the reference speed (so the renderer
+ * draws how the banking demand e = V²/(KR) − f_max falls as the curve opens out),
+ * the e_max ceiling and the two key radii (R_min where e = e_max, R_nc beyond
+ * which side friction alone suffices), plus a marker at the operating point — the
+ * whole design picture without the UI deriving anything. `mode` labels the run
+ * (min_radius / superelevation / safe_speed / side_friction) and `unitSystem`
+ * selects km/h·m (127) vs mph·ft (15).
+ */
+export type HorizontalCurvePlot = {
+  kind: "horizontal_curve";
+  unitSystem: string; // "metric" | "us_customary"
+  mode: string; // solve_for
+  speed: number; // reference speed V (the design/solved speed the chart is drawn for)
+  speedUnit: string; // "km/h" | "mph"
+  lengthUnit: string; // "m" | "ft"
+  eMax: number; // maximum super-elevation ceiling
+  fMax: number; // allowable side friction at the reference speed
+  rMin: number | null; // minimum radius (e = e_max, f = f_max)
+  rNc: number | null; // radius beyond which no super-elevation is needed
+  curve: { R: number; eReq: number; ef: number }[]; // required e vs radius, ascending in R
+  operating: { R: number; e: number; label: string }; // the analysed curve
+};
+
+/**
+ * One-dimensional primary consolidation chart for geotech.consolidation. One
+ * shape covers every question (`mode` = solve_for), so the renderer draws the
+ * right picture without deriving anything:
+ *   • settlement — the e–log σ' compression path (recompression slope Cr up to
+ *     σ'p, then virgin slope Cc) with σ'₀ / σ'p / σ'f marked (index method);
+ *   • layer      — a settlement schematic H₀ → H₀−Sc (mv method);
+ *   • time / degree / cv — Terzaghi's average degree of consolidation U against
+ *     the time factor Tv, with the operating point (Tv, U, t) marked.
+ * Stresses in kPa (log axis), settlement in m.
+ */
+export type ConsolidationPlot = {
+  kind: "consolidation";
+  mode: string; // "settlement" | "layer" | "time" | "degree" | "cv"
+  // settlement (index): e–log σ' compression path + stress markers
+  compression?: { sigma: number; e: number }[];
+  markers?: { label: string; sigma: number; e: number }[];
+  Cc?: number | null;
+  Cr?: number | null;
+  e0?: number | null;
+  case?: string | null; // "normally consolidated" | "over-consolidated …"
+  // layer (mv): settlement schematic
+  H0?: number | null;
+  strain?: number | null; // vertical strain (%)
+  sigma0?: number | null;
+  sigmaF?: number | null;
+  deltaSigma?: number | null;
+  // time / degree / cv: Terzaghi U–Tv rate curve with the operating point
+  rate?: { Tv: number; U: number }[];
+  operating?: { Tv: number; U: number; t: number };
+  Hdr?: number | null; // drainage path
+  cv?: number | null;
+  fitU?: number | null; // 50 or 90 (cv back-calc fitting degree)
+  // shared
+  Sc?: number | null; // ultimate primary settlement (m)
+  stressUnit?: string; // "kPa"
+  lengthUnit?: string; // "m"
+};
+
+/**
+ * Pressurised (full-bore) pipe-flow chart for hyd.pipe_flow. One shape covers
+ * both head-loss laws (`mode` = the plot the run needs), so the renderer draws
+ * the right picture without deriving anything:
+ *   • moody  (Darcy–Weisbach) — the friction factor f against Reynolds number Re
+ *     on log–log axes: the laminar line f = 64/Re, the turbulent Colebrook curve
+ *     for this pipe's relative roughness, and the operating point (Re, f);
+ *   • system (Hazen–Williams) — the pipe system curve, head loss h against
+ *     discharge Q, with the operating point (Q, h) marked.
+ * Reynolds number and f are dimensionless; Q in m³/s, head loss in m.
+ */
+export type PipeFlowPlot = {
+  kind: "pipe_flow";
+  mode: string; // "moody" | "system"
+  method: string; // "darcy" | "hazen_williams"
+  regime: string; // "laminar" | "transitional" | "turbulent"
+  lengthUnit: string; // "m"
+  // moody (Darcy): friction factor vs Reynolds number, log–log
+  laminar?: { Re: number; f: number }[];
+  turbulent?: { Re: number; f: number }[];
+  relRough?: number | null; // relative roughness ε/D of the turbulent curve
+  // system (Hazen–Williams): head loss vs discharge
+  curve?: { Q: number; hf: number }[];
+  // operating point — (Re, f) in moody mode, (Q, hf) in system mode
+  operating: { Re?: number; f?: number; Q?: number; hf?: number };
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
@@ -454,7 +646,13 @@ export type PlotSpec =
   | HydraulicJumpPlot
   | CircularCurvePlot
   | ColumnCurvePlot
-  | RcInteractionPlot;
+  | RcInteractionPlot
+  | BearingCapacityPlot
+  | EarthPressurePlot
+  | SlopeStabilityPlot
+  | HorizontalCurvePlot
+  | ConsolidationPlot
+  | PipeFlowPlot;
 
 export type Provenance = {
   moduleKey: string;

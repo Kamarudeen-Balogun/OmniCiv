@@ -13,11 +13,17 @@ import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-examp
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
+import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
+import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
+import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
+import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
+import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
 import type {
@@ -184,11 +190,41 @@ const FORMULA_LATEX: Record<string, string> = {
   rc_col_capacity: "M_{Rd} = M(c)\\big|_{N(c) = N_{Ed}}",
   rc_col_utilization: "U = \\dfrac{M_{Ed}}{M_{Rd}\\;\\text{at}\\;N_{Ed}}",
   rc_col_interaction: "\\text{envelope } (N, M) \\text{ over neutral-axis depth } c",
+  // bearing capacity (geotech.bearing_capacity) — three-term superposition
+  bc_factors:
+    "N_q = e^{\\pi\\tan\\varphi}\\tan^2\\!\\left(45+\\tfrac{\\varphi}{2}\\right),\\; N_c = (N_q-1)\\cot\\varphi,\\; N_\\gamma",
+  bc_meyerhof_general:
+    "q_{ult} = c\\,N_c s_c d_c i_c + q\\,N_q s_q d_q i_q + \\tfrac12\\,\\gamma B\\,N_\\gamma s_\\gamma d_\\gamma i_\\gamma",
+  bc_terzaghi_general:
+    "q_{ult} = c\\,N_c s_c + q\\,N_q s_q + \\tfrac12\\,\\gamma B\\,N_\\gamma s_\\gamma",
+  bc_ec7_general:
+    "q_{Rd} = c_d\\,N_c s_c i_c + q\\,N_q s_q i_q + \\tfrac12\\,\\gamma B\\,N_\\gamma s_\\gamma i_\\gamma",
+  // highway horizontal curve & superelevation (trn.horizontal_curve) — point-mass closure
+  hc_superelevation_eq:
+    "e + f = \\dfrac{V^{2}}{K\\,R},\\quad K = 127\\;(\\text{metric}),\\;15\\;(\\text{US})",
+  hc_min_radius: "R_{\\min} = \\dfrac{V^{2}}{K\\,(e_{\\max} + f_{\\max})}",
+  hc_no_superelevation_radius: "R_{nc} = \\dfrac{V^{2}}{K\\,f_{\\max}}",
+  hc_superelevation: "e = \\dfrac{V^{2}}{K\\,R} - f",
+  hc_safe_speed: "V = \\sqrt{K\\,R\\,(e + f_{\\max})}",
+  hc_side_friction: "f = \\dfrac{V^{2}}{K\\,R} - e",
+  hc_sight_clearance: "M = R\\left[1 - \\cos\\dfrac{S}{2R}\\right]",
+  hc_runoff_length: "L_r = \\dfrac{w\\,n\\,e}{\\Delta}",
+  // one-dimensional primary consolidation (geotech.consolidation) — Terzaghi
+  cons_settlement_nc: "S_c = \\dfrac{H_0}{1+e_0}\\,C_c\\,\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_0}",
+  cons_settlement_oc: "S_c = \\dfrac{H_0}{1+e_0}\\,C_r\\,\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_0}\\quad(\\sigma'_f \\le \\sigma'_p)",
+  cons_settlement_oc_crossing:
+    "S_c = \\dfrac{H_0}{1+e_0}\\left[C_r\\,\\log_{10}\\dfrac{\\sigma'_p}{\\sigma'_0} + C_c\\,\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_p}\\right]",
+  cons_settlement_mv: "S_c = m_v\\,\\Delta\\sigma'\\,H_0",
+  cons_ocr: "OCR = \\dfrac{\\sigma'_p}{\\sigma'_0}",
+  cons_time_factor: "T_v = \\dfrac{c_v\\,t}{H_{dr}^{2}},\\quad H_{dr} = H_0/2\\;(\\text{double}),\\;H_0\\;(\\text{single})",
+  cons_degree_terzaghi:
+    "T_v = \\tfrac{\\pi}{4}U^{2}\\;(U\\le 60\\%),\\quad U\\% = 100 - 10^{(1.781 - T_v)/0.933}\\;(U>60\\%)",
+  cons_cv_oedometer: "c_v = \\dfrac{T_v\\,H_{dr}^{2}}{t}",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
 
-type EngineResult = { key: string; symbol?: string; value: number; unit: string; classification?: string };
+type EngineResult = { key: string; symbol?: string; label?: string; value: number; unit: string; classification?: string };
 type EngineParam = { symbol: string; name: string; value?: string | number | null; unit?: string | null; role?: string; note?: string | null };
 type EnginePlot = Record<string, unknown> & { kind?: string };
 
@@ -564,6 +600,223 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       axialUnit: (p.axial_unit as string) ?? "kN",
     };
   }
+  if (p.kind === "bearing_capacity") {
+    const rawCurve = (p.curve as { B: number; q_ult: number }[]) ?? [];
+    const m = (p.marker as { B: number; q_ult: number; label: string }) ?? {
+      B: 0,
+      q_ult: 0,
+      label: "",
+    };
+    const t = (p.terms as { cohesion: number; surcharge: number; self_weight: number }) ?? {
+      cohesion: 0,
+      surcharge: 0,
+      self_weight: 0,
+    };
+    return {
+      kind: "bearing_capacity",
+      method: (p.method as string) ?? "meyerhof",
+      shape: (p.shape as string) ?? "strip",
+      mode: (p.mode as string) ?? "capacity",
+      B: (p.B as number) ?? m.B,
+      curve: rawCurve.map((pt) => ({ b: pt.B, qUlt: pt.q_ult })),
+      marker: { b: m.B, qUlt: m.q_ult, label: m.label },
+      terms: {
+        cohesion: t.cohesion,
+        surcharge: t.surcharge,
+        selfWeight: t.self_weight,
+      },
+      qUnit: (p.q_unit as string) ?? "kPa",
+      bUnit: (p.B_unit as string) ?? "m",
+    };
+  }
+  if (p.kind === "earth_pressure") {
+    const profile =
+      (p.profile as { z: number; earth: number; water: number; total: number }[]) ?? [];
+    const r = (p.resultant as {
+      P: number;
+      P_h: number;
+      P_v: number;
+      y_bar: number;
+      incl_deg: number;
+    }) ?? { P: 0, P_h: 0, P_v: 0, y_bar: 0, incl_deg: 0 };
+    const comp = (p.components as { soil: number; water: number }) ?? { soil: 0, water: 0 };
+    const w = p.wall as
+      | {
+          B: number;
+          H: number;
+          W: number;
+          FS_overturning: number | null;
+          FS_sliding: number | null;
+          e: number;
+          q_toe: number;
+          q_heel: number;
+        }
+      | undefined;
+    return {
+      kind: "earth_pressure",
+      method: (p.method as string) ?? "rankine",
+      condition: (p.condition as string) ?? "active",
+      mode: (p.mode as string) ?? "thrust",
+      H: (p.H as number) ?? 0,
+      profile,
+      resultant: {
+        P: r.P,
+        Ph: r.P_h,
+        Pv: r.P_v,
+        yBar: r.y_bar,
+        inclDeg: r.incl_deg,
+      },
+      zCrack: (p.z_crack as number | null) ?? null,
+      components: { soil: comp.soil, water: comp.water },
+      wall: w
+        ? {
+            B: w.B,
+            H: w.H,
+            W: w.W,
+            fsOverturning: w.FS_overturning,
+            fsSliding: w.FS_sliding,
+            e: w.e,
+            qToe: w.q_toe,
+            qHeel: w.q_heel,
+          }
+        : null,
+      pressureUnit: (p.pressure_unit as string) ?? "kPa",
+      depthUnit: (p.depth_unit as string) ?? "m",
+      thrustUnit: (p.thrust_unit as string) ?? "kN/m",
+    };
+  }
+  if (p.kind === "slope_stability") {
+    const op = p.operating as { angle_deg?: number | null; FS: number | null } | undefined;
+    const geom = p.geom as
+      | { cx: number; cy: number; R: number; x_entry: number; x_exit: number; H: number; run: number }
+      | undefined;
+    return {
+      kind: "slope_stability",
+      method: (p.method as "infinite" | "planar" | "slices") ?? "infinite",
+      mode: (p.mode as string) ?? "fos",
+      slopeAngleDeg: (p.slope_angle_deg as number) ?? 0,
+      // infinite: FS vs slope angle with the operating point marked
+      fsVsAngle:
+        (p.fs_vs_angle as { angle_deg: number; FS: number }[] | undefined)?.map((d) => ({
+          angleDeg: d.angle_deg,
+          FS: d.FS,
+        })) ?? undefined,
+      z: (p.z as number | null | undefined) ?? null,
+      operating: op ? { angleDeg: op.angle_deg ?? null, FS: op.FS } : undefined,
+      // planar: FS vs trial-plane angle θ with the critical plane
+      fsVsTheta:
+        (p.fs_vs_theta as { theta_deg: number; FS: number }[] | undefined)?.map((d) => ({
+          thetaDeg: d.theta_deg,
+          FS: d.FS,
+        })) ?? undefined,
+      thetaCritDeg: (p.theta_crit_deg as number | null | undefined) ?? null,
+      // slices: slope polyline, trial circle, and per-slice bars
+      ground: (p.ground as { x: number; y: number }[] | undefined) ?? undefined,
+      circle: (p.circle as { cx: number; cy: number; R: number } | undefined) ?? undefined,
+      slices:
+        (
+          p.slices as
+            | { x: number; alpha_deg: number; h: number; W: number; u: number }[]
+            | undefined
+        )?.map((s) => ({ x: s.x, alphaDeg: s.alpha_deg, h: s.h, W: s.W, u: s.u })) ?? undefined,
+      geom: geom
+        ? {
+            cx: geom.cx,
+            cy: geom.cy,
+            R: geom.R,
+            xEntry: geom.x_entry,
+            xExit: geom.x_exit,
+            H: geom.H,
+            run: geom.run,
+          }
+        : undefined,
+      fsFellenius: (p.fs_fellenius as number | null | undefined) ?? null,
+      fsBishop: (p.fs_bishop as number | null | undefined) ?? null,
+      H: (p.H as number | null | undefined) ?? null,
+      run: (p.run as number | null | undefined) ?? null,
+      // critical-height run
+      targetFs: (p.target_fs as number | null | undefined) ?? null,
+      Hc: (p.H_c as number | null | undefined) ?? null,
+      given: (p.given as number | null | undefined) ?? null,
+      lengthUnit: "m",
+    };
+  }
+  if (p.kind === "horizontal_curve") {
+    const op = p.operating as { R: number; e: number; label: string } | undefined;
+    return {
+      kind: "horizontal_curve",
+      unitSystem: (p.unit_system as string) ?? "metric",
+      mode: (p.mode as string) ?? "min_radius",
+      speed: (p.speed as number) ?? 0,
+      speedUnit: (p.speed_unit as string) ?? "km/h",
+      lengthUnit: (p.length_unit as string) ?? "m",
+      eMax: (p.e_max as number) ?? 0,
+      fMax: (p.f_max as number) ?? 0,
+      rMin: (p.r_min as number | null | undefined) ?? null,
+      rNc: (p.r_nc as number | null | undefined) ?? null,
+      curve:
+        (p.curve as { R: number; e_req: number; ef: number }[] | undefined)?.map((d) => ({
+          R: d.R,
+          eReq: d.e_req,
+          ef: d.ef,
+        })) ?? [],
+      operating: op ? { R: op.R, e: op.e, label: op.label } : { R: 0, e: 0, label: "" },
+    };
+  }
+  if (p.kind === "consolidation") {
+    const mode = (p.mode as string) ?? "settlement";
+    const isRate = mode === "time" || mode === "degree" || mode === "cv";
+    const op = p.operating as { Tv: number; U: number; t: number } | undefined;
+    return {
+      kind: "consolidation",
+      mode,
+      // settlement (index): the e–log σ' compression path with σ'₀ / σ'p / σ'f marked
+      compression:
+        mode === "settlement"
+          ? ((p.curve as { sigma: number; e: number }[] | undefined) ?? [])
+          : undefined,
+      markers:
+        (p.markers as { label: string; sigma: number; e: number }[] | undefined) ?? undefined,
+      Cc: (p.Cc as number | null | undefined) ?? null,
+      Cr: (p.Cr as number | null | undefined) ?? null,
+      e0: (p.e0 as number | null | undefined) ?? null,
+      case: (p.case as string | null | undefined) ?? null,
+      // layer (mv): the settlement schematic
+      H0: (p.H0 as number | null | undefined) ?? null,
+      strain: (p.strain as number | null | undefined) ?? null,
+      sigma0: (p.sigma0 as number | null | undefined) ?? null,
+      sigmaF: (p.sigma_f as number | null | undefined) ?? null,
+      deltaSigma: (p.delta_sigma as number | null | undefined) ?? null,
+      // time / degree / cv: Terzaghi U–Tv curve with the operating point
+      rate: isRate ? ((p.curve as { Tv: number; U: number }[] | undefined) ?? []) : undefined,
+      operating: op ? { Tv: op.Tv, U: op.U, t: op.t } : undefined,
+      Hdr: (p.H_dr as number | null | undefined) ?? null,
+      cv: (p.cv as number | null | undefined) ?? null,
+      fitU: (p.fit_U as number | null | undefined) ?? null,
+      // shared
+      Sc: (p.Sc as number | null | undefined) ?? null,
+      stressUnit: "kPa",
+      lengthUnit: "m",
+    };
+  }
+  if (p.kind === "pipe_flow") {
+    const mode = (p.mode as string) ?? "moody";
+    const op = p.operating as { Re?: number; f?: number; Q?: number; hf?: number } | undefined;
+    return {
+      kind: "pipe_flow",
+      mode,
+      method: (p.method as string) ?? "darcy",
+      regime: (p.regime as string) ?? "turbulent",
+      lengthUnit: (p.length_unit as string) ?? "m",
+      // moody (Darcy): the friction-factor / Reynolds-number curves
+      laminar: (p.laminar as { Re: number; f: number }[] | undefined) ?? undefined,
+      turbulent: (p.turbulent as { Re: number; f: number }[] | undefined) ?? undefined,
+      relRough: (p.rel_rough as number | null | undefined) ?? null,
+      // system (Hazen–Williams): head loss vs discharge
+      curve: (p.curve as { Q: number; hf: number }[] | undefined) ?? undefined,
+      operating: op ?? {},
+    };
+  }
   return null;
 }
 
@@ -576,7 +829,10 @@ function mapEngine(
   const results: ResultValue[] = e.results.map((r) => ({
     key: r.key,
     symbol: r.symbol ?? RESULT_META[r.key]?.symbol ?? r.key,
-    label: RESULT_META[r.key]?.label ?? r.symbol ?? r.key,
+    // RESULT_META is the label table for every module; an engine-supplied label
+    // is a targeted override, used where a bare key collides across modules
+    // (e.g. "K" and "e" mean different things in different domains).
+    label: r.label ?? RESULT_META[r.key]?.label ?? r.symbol ?? r.key,
     value: r.value,
     unit: r.unit === "deg" ? "°" : r.unit,
     classification: (r.classification as ResultValue["classification"]) ?? "result",
@@ -852,6 +1108,126 @@ export type ComputeBody = {
   radius?: number;
   piStation?: number;
   pegInterval?: number;
+  // shallow-foundation bearing capacity (geotech.bearing_capacity) — any footing
+  // shape under Terzaghi / Meyerhof / EC7, drained or undrained, solving for the
+  // bearing capacity of a given footing or the least width that carries a load.
+  bcMethod?: string; // "terzaghi" | "meyerhof" | "ec7"
+  bcShape?: string; // "strip" | "square" | "circular" | "rectangular"
+  bcDrainage?: string; // "drained" | "undrained"
+  bcSolveFor?: string; // "capacity" | "footing_size"
+  bcB?: number | null; // footing width / diameter B (m) — capacity mode
+  bcL?: number | null; // footing length L (m) — rectangular
+  bcDf?: number | null; // founding depth D_f (m)
+  bcQ?: number | null; // required / applied vertical load Q (kN, or kN/m for strip)
+  bcLBRatio?: number | null; // L/B held constant while sizing a rectangular footing
+  bcGamma?: number; // bulk unit weight γ (kN/m³)
+  bcC?: number | null; // cohesion c′ or undrained strength c_u (kPa)
+  bcPhi?: number | null; // friction angle φ′ (deg) — drained
+  bcWaterTableDepth?: number | null; // water-table depth d_w below ground (m)
+  bcGammaSat?: number | null; // saturated unit weight γ_sat below the water table (kN/m³)
+  bcFS?: number | null; // global factor of safety (Terzaghi / Meyerhof)
+  bcGammaPhi?: number | null; // EC7 partial factor on tanφ′
+  bcGammaC?: number | null; // EC7 partial factor on c′
+  bcGammaCu?: number | null; // EC7 partial factor on c_u
+  bcGammaRv?: number | null; // EC7 partial resistance factor γ_R;v
+  bcAlpha?: number | null; // load inclination from vertical α (deg)
+  // lateral earth pressure on a retaining wall (geotech.lateral_earth_pressure) —
+  // Rankine / Coulomb, active / passive / at-rest, solving for the resultant
+  // thrust & line of action or a gravity wall's factors of safety.
+  lepMethod?: string; // "rankine" | "coulomb"
+  lepCondition?: string; // "active" | "passive" | "at_rest"
+  lepSolveFor?: string; // "thrust" | "wall_stability"
+  lepH?: number; // retained height H (m)
+  lepGamma?: number; // backfill unit weight γ (kN/m³)
+  lepPhi?: number | null; // friction angle φ (deg)
+  lepC?: number | null; // cohesion c (kPa)
+  lepBeta?: number | null; // backfill slope β (deg)
+  lepDelta?: number | null; // wall friction δ (deg) — Coulomb
+  lepWallBatter?: number | null; // wall back-face batter θ from vertical (deg) — Coulomb
+  lepSurcharge?: number | null; // uniform surface surcharge q (kPa)
+  lepWaterTableDepth?: number | null; // water-table depth d_w below the crest (m)
+  lepGammaSat?: number | null; // saturated unit weight γ_sat below the water table (kN/m³)
+  lepOCR?: number | null; // over-consolidation ratio (at-rest K_0)
+  lepK0?: number | null; // explicit at-rest coefficient K_0 (override)
+  lepBaseWidth?: number | null; // gravity-wall base width B (m) — wall_stability
+  lepWallUnitWeight?: number | null; // wall material unit weight γ_wall (kN/m³)
+  lepBaseFriction?: number | null; // base friction angle δ_b (deg) for sliding
+  lepBaseAdhesion?: number | null; // base adhesion c_b (kPa) for sliding
+  lepPassiveToeDepth?: number | null; // toe embedment D_p (m) giving passive resistance
+  // slope stability (geotech.slope_stability) — infinite slope / Culmann planar
+  // wedge / circular method of slices (Fellenius & Bishop), solving for the
+  // factor of safety of any slope or its critical height / slip depth.
+  ssMethod?: string; // "infinite" | "planar" | "slices"
+  ssSolveFor?: string; // "fos" | "critical_height"
+  ssGamma?: number; // bulk (or moist) unit weight γ (kN/m³)
+  ssC?: number | null; // effective cohesion c′ (kPa)
+  ssPhi?: number | null; // effective friction angle φ′ (deg)
+  ssGammaSat?: number | null; // saturated unit weight γ_sat (kN/m³) — parallel seepage
+  ssSlopeAngleDeg?: number; // slope face angle β (deg)
+  ssH?: number | null; // slope height H (m) — planar / slices
+  ssZ?: number | null; // slip-plane depth z (m) — infinite
+  ssRu?: number | null; // pore-pressure ratio r_u = u / (γ z)
+  ssSeepageParallel?: boolean; // steady seepage parallel to the slope surface
+  ssSurcharge?: number | null; // uniform crest surcharge q (kPa)
+  ssCircleX?: number | null; // trial-circle centre x (m) — slices
+  ssCircleY?: number | null; // trial-circle centre y (m) — slices
+  ssCircleR?: number | null; // trial-circle radius R (m) — slices
+  ssNSlices?: number | null; // number of vertical slices — slices
+  ssTargetFs?: number | null; // target FS at the critical height (critical_height)
+  // highway horizontal curve & superelevation (trn.horizontal_curve) — point-mass
+  // closure e + f = V²/(K·R), solving for the minimum radius, the required
+  // superelevation, the safe speed of a built curve, or its side-friction demand.
+  hcUnitSystem?: string; // "metric" (km/h, m) | "us_customary" (mph, ft)
+  hcSolveFor?: string; // "min_radius" | "superelevation" | "safe_speed" | "side_friction"
+  hcDesignSpeed?: number | null; // design speed V (km/h or mph)
+  hcRadius?: number | null; // curve radius R (m or ft) — built/target curve
+  hcSuperelevation?: number | null; // built superelevation rate e (fraction, e.g. 0.07)
+  hcEMax?: number | null; // maximum superelevation e_max (fraction, default 0.07)
+  hcSideFrictionMax?: number | null; // side-friction factor f_max (omit ⇒ AASHTO table)
+  hcSightDistance?: number | null; // sight distance S (m or ft) → middle-ordinate clearance
+  hcLaneWidth?: number | null; // rotated pavement width w (m or ft) → runoff length
+  hcNumLanesRotated?: number | null; // lanes rotated about the axis n (default 1)
+  hcRelativeGradient?: number | null; // max relative gradient Δ for the runoff length
+  // one-dimensional primary consolidation (geotech.consolidation) — Terzaghi;
+  // solves for the settlement magnitude, the time to reach a degree, the degree
+  // reached at a time, or cv back-calculated from an oedometer fitting point.
+  consSolveFor?: string; // "settlement" | "time" | "degree" | "cv"
+  consMethod?: string; // "index" (Cc/Cr) | "mv"
+  consH0?: number | null; // compressible layer thickness H₀ (m)
+  consE0?: number | null; // initial void ratio e₀ (index method)
+  consSigma0?: number | null; // initial effective stress σ'₀ (kPa)
+  consDeltaSigma?: number | null; // stress increment Δσ' (kPa) — give this or σ'f
+  consSigmaF?: number | null; // final effective stress σ'f (kPa) — alt to Δσ'
+  consSigmaP?: number | null; // preconsolidation pressure σ'p (kPa) — over-consolidated
+  consCc?: number | null; // compression index Cc (virgin e–log σ' slope)
+  consCr?: number | null; // recompression index Cr (below σ'p; default Cc/10)
+  consMv?: number | null; // coefficient of volume compressibility mv (m²/MN)
+  consCv?: number | null; // coefficient of consolidation cv (m²/yr) — time / degree
+  consDrainage?: string; // "double" (H_dr = H₀/2) | "single" (H_dr = H₀)
+  consTimeT?: number | null; // elapsed time t (yr) — solve_for = degree
+  consTargetU?: number | null; // target degree of consolidation U (%) — solve_for = time
+  consSpecHeight?: number | null; // oedometer specimen height (mm) — solve_for = cv
+  consSpecDrainage?: string; // specimen drainage "double" | "single"
+  consFitU?: number | null; // fitting degree 50 (log-t₅₀) or 90 (root-t₉₀)
+  consFitTime?: number | null; // time to reach fit_U in the oedometer test (min)
+  // pressurised full-bore pipe flow (hyd.pipe_flow) — Darcy–Weisbach (Colebrook /
+  // Swamee–Jain) or Hazen–Williams, solving for the friction/total head loss, the
+  // flow a known available head will drive, or the diameter that holds a loss
+  // budget. Minor (local) fitting losses ΣK·V²/2g add on; the Reynolds number
+  // sorts the regime (laminar / transitional / turbulent).
+  pfMethod?: string; // "darcy" | "hazen_williams"
+  pfSolveFor?: string; // "head_loss" | "flow" | "diameter"
+  pfFrictionModel?: string; // "colebrook" | "swamee_jain" (Darcy turbulent factor)
+  pfFlowInput?: string; // "Q" | "V" — which known drives a head_loss solve (wizard)
+  pfLength?: number | null; // pipe length L (m)
+  pfDiameter?: number | null; // internal diameter D (m) — the unknown when sizing
+  pfDischarge?: number | null; // discharge Q (m³/s)
+  pfVelocity?: number | null; // mean velocity V (m/s) — alternative to Q for head_loss
+  pfRoughness?: number | null; // absolute wall roughness ε (mm; 0 = hydraulically smooth)
+  pfNu?: number | null; // kinematic viscosity ν (m²/s) — Darcy
+  pfHwC?: number | null; // Hazen–Williams roughness coefficient C
+  pfMinorK?: number | null; // sum of minor-loss coefficients ΣK
+  pfHfAvailable?: number | null; // available head hf (m) — flow / diameter solves
   standard?: string;
 };
 
@@ -1426,6 +1802,489 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "geotech.bearing_capacity": {
+    engineKey: "geotech.bearing_capacity",
+    domain: "geotechnical",
+    fallback: BEARING_CAPACITY_EXAMPLE,
+    defaultStandard: BEARING_CAPACITY_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const gamma = Number(b.bcGamma);
+      if (!(gamma > 0)) return null;
+      const method =
+        b.bcMethod === "terzaghi" || b.bcMethod === "ec7" ? b.bcMethod : "meyerhof";
+      const shape =
+        b.bcShape === "square" || b.bcShape === "circular" || b.bcShape === "rectangular"
+          ? b.bcShape
+          : "strip";
+      const drainage = b.bcDrainage === "undrained" ? "undrained" : "drained";
+      const solveFor = b.bcSolveFor === "footing_size" ? "footing_size" : "capacity";
+
+      const c = b.bcC != null && Number(b.bcC) >= 0 ? Number(b.bcC) : 0;
+      const phi = b.bcPhi != null && Number(b.bcPhi) >= 0 ? Number(b.bcPhi) : 0;
+
+      // Strength must be meaningful for the drainage condition (mirrors the schema).
+      if (drainage === "undrained") {
+        if (!(c > 0)) return null;
+      } else if (!(phi > 0 || c > 0)) {
+        return null;
+      }
+
+      const inputs: Record<string, unknown> = {
+        method,
+        shape,
+        drainage,
+        solve_for: solveFor,
+        gamma,
+        c,
+        phi: drainage === "undrained" ? 0 : phi,
+      };
+      if (b.bcDf != null && Number(b.bcDf) >= 0) inputs.Df = Number(b.bcDf);
+
+      // The chosen question's geometry / load.
+      if (solveFor === "capacity") {
+        const width = Number(b.bcB);
+        if (!(width > 0)) return null;
+        inputs.B = width;
+        if (shape === "rectangular") {
+          const length = Number(b.bcL);
+          if (!(length > 0)) return null;
+          inputs.L = length;
+        }
+      } else if (shape === "rectangular") {
+        const ratio = b.bcLBRatio != null ? Number(b.bcLBRatio) : NaN;
+        const length = b.bcL != null ? Number(b.bcL) : NaN;
+        if (ratio >= 1) inputs.LB_ratio = ratio;
+        else if (length > 0) inputs.L = length;
+        else return null;
+      }
+
+      // Load: required for footing_size, optional in capacity mode (utilisation).
+      const load = b.bcQ != null ? Number(b.bcQ) : NaN;
+      if (solveFor === "footing_size" && !(load > 0)) return null;
+      if (load > 0) inputs.Q = load;
+
+      // Water table.
+      if (b.bcWaterTableDepth != null && Number(b.bcWaterTableDepth) >= 0) {
+        inputs.water_table_depth = Number(b.bcWaterTableDepth);
+        if (b.bcGammaSat != null && Number(b.bcGammaSat) > 0) inputs.gamma_sat = Number(b.bcGammaSat);
+      }
+
+      // Safety / partial factors — only override defaults when supplied.
+      if (method === "ec7") {
+        if (b.bcGammaPhi != null && Number(b.bcGammaPhi) >= 1) inputs.gamma_phi = Number(b.bcGammaPhi);
+        if (b.bcGammaC != null && Number(b.bcGammaC) >= 1) inputs.gamma_c = Number(b.bcGammaC);
+        if (b.bcGammaCu != null && Number(b.bcGammaCu) >= 1) inputs.gamma_cu = Number(b.bcGammaCu);
+        if (b.bcGammaRv != null && Number(b.bcGammaRv) >= 1) inputs.gamma_Rv = Number(b.bcGammaRv);
+      } else if (b.bcFS != null && Number(b.bcFS) > 1) {
+        inputs.FS = Number(b.bcFS);
+      }
+      if (b.bcAlpha != null && Number(b.bcAlpha) > 0) inputs.load_inclination_deg = Number(b.bcAlpha);
+
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const methodLabel =
+        b.bcMethod === "terzaghi"
+          ? "Terzaghi (1943)"
+          : b.bcMethod === "ec7"
+            ? "Eurocode 7 (BS EN 1997-1)"
+            : "Meyerhof (1963)";
+      const shape =
+        b.bcShape === "square" || b.bcShape === "circular" || b.bcShape === "rectangular"
+          ? b.bcShape
+          : "strip";
+      const drainage = b.bcDrainage === "undrained" ? "undrained (φ = 0)" : "drained (c′, φ′)";
+      const solveFor =
+        b.bcSolveFor === "footing_size" ? "least footing size for a load" : "bearing capacity of a footing";
+      const loadUnit = shape === "strip" ? "kN/m" : "kN";
+      const rows: { label: string; value: string }[] = [
+        { label: "Method", value: methodLabel },
+        { label: "Footing / analysis", value: `${shape} · ${drainage} · ${solveFor}` },
+      ];
+      if (b.bcSolveFor === "footing_size") {
+        rows.push({ label: "Required load Q", value: `${b.bcQ ?? "?"} ${loadUnit}` });
+        if (shape === "rectangular") {
+          rows.push({
+            label: "Aspect ratio",
+            value: b.bcLBRatio != null ? `L/B = ${b.bcLBRatio}` : b.bcL != null ? `L = ${b.bcL} m` : "?",
+          });
+        }
+      } else {
+        rows.push({ label: shape === "circular" ? "Diameter B" : "Width B", value: `${b.bcB ?? "?"} m` });
+        if (shape === "rectangular") rows.push({ label: "Length L", value: `${b.bcL ?? "?"} m` });
+        if (b.bcQ != null) rows.push({ label: "Applied load Q", value: `${b.bcQ} ${loadUnit}` });
+      }
+      rows.push({ label: "Founding depth D_f", value: `${b.bcDf ?? 0} m` });
+      rows.push({ label: "Unit weight γ", value: `${b.bcGamma ?? "?"} kN/m³` });
+      rows.push({
+        label: b.bcDrainage === "undrained" ? "Undrained strength c_u" : "Cohesion c′",
+        value: `${b.bcC ?? 0} kPa`,
+      });
+      if (b.bcDrainage !== "undrained") rows.push({ label: "Friction angle φ′", value: `${b.bcPhi ?? 0}°` });
+      if (b.bcWaterTableDepth != null) rows.push({ label: "Water-table depth", value: `${b.bcWaterTableDepth} m` });
+      if (b.bcMethod === "ec7") {
+        rows.push({
+          label: "EC7 partial factors",
+          value: `γφ=${b.bcGammaPhi ?? 1.25}, γc=${b.bcGammaC ?? 1.25}, γcu=${b.bcGammaCu ?? 1.4}`,
+        });
+      } else {
+        rows.push({ label: "Factor of safety", value: `${b.bcFS ?? 3}` });
+      }
+      if (b.bcAlpha != null && Number(b.bcAlpha) > 0) rows.push({ label: "Load inclination α", value: `${b.bcAlpha}°` });
+      return rows;
+    },
+  },
+  "geotech.lateral_earth_pressure": {
+    engineKey: "geotech.lateral_earth_pressure",
+    domain: "geotechnical",
+    fallback: LATERAL_EARTH_PRESSURE_EXAMPLE,
+    defaultStandard: LATERAL_EARTH_PRESSURE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const H = Number(b.lepH);
+      const gamma = Number(b.lepGamma);
+      if (!(H > 0) || !(gamma > 0)) return null;
+      const method = b.lepMethod === "coulomb" ? "coulomb" : "rankine";
+      const condition =
+        b.lepCondition === "passive" || b.lepCondition === "at_rest" ? b.lepCondition : "active";
+      const solveFor = b.lepSolveFor === "wall_stability" ? "wall_stability" : "thrust";
+
+      const c = b.lepC != null && Number(b.lepC) >= 0 ? Number(b.lepC) : 0;
+      const phi = b.lepPhi != null && Number(b.lepPhi) >= 0 ? Number(b.lepPhi) : 0;
+      const k0 = b.lepK0 != null && Number(b.lepK0) > 0 ? Number(b.lepK0) : null;
+
+      // Strength must be meaningful for the state (mirrors the schema).
+      if (condition === "at_rest") {
+        if (k0 == null && !(phi > 0)) return null;
+      } else if (!(phi > 0 || c > 0)) {
+        return null;
+      }
+
+      const inputs: Record<string, unknown> = {
+        method,
+        condition,
+        solve_for: solveFor,
+        H,
+        gamma,
+        phi,
+        c,
+      };
+      const beta = b.lepBeta != null ? Number(b.lepBeta) : 0;
+      if (beta > 0) inputs.beta_deg = beta;
+      if (method === "coulomb") {
+        if (b.lepDelta != null && Number(b.lepDelta) >= 0) inputs.delta_deg = Number(b.lepDelta);
+        if (b.lepWallBatter != null && Number(b.lepWallBatter) !== 0) inputs.wall_batter_deg = Number(b.lepWallBatter);
+      }
+      if (b.lepSurcharge != null && Number(b.lepSurcharge) > 0) inputs.surcharge = Number(b.lepSurcharge);
+      if (b.lepWaterTableDepth != null && Number(b.lepWaterTableDepth) >= 0) {
+        inputs.water_table_depth = Number(b.lepWaterTableDepth);
+        if (b.lepGammaSat != null && Number(b.lepGammaSat) > 0) inputs.gamma_sat = Number(b.lepGammaSat);
+      }
+      if (condition === "at_rest") {
+        if (b.lepOCR != null && Number(b.lepOCR) >= 1) inputs.OCR = Number(b.lepOCR);
+        if (k0 != null) inputs.K0_override = k0;
+      }
+      if (solveFor === "wall_stability") {
+        const base = Number(b.lepBaseWidth);
+        if (!(base > 0)) return null;
+        inputs.base_width = base;
+        if (b.lepWallUnitWeight != null && Number(b.lepWallUnitWeight) > 0) inputs.wall_unit_weight = Number(b.lepWallUnitWeight);
+        if (b.lepBaseFriction != null && Number(b.lepBaseFriction) >= 0) inputs.base_friction_deg = Number(b.lepBaseFriction);
+        if (b.lepBaseAdhesion != null && Number(b.lepBaseAdhesion) > 0) inputs.base_adhesion = Number(b.lepBaseAdhesion);
+        if (b.lepPassiveToeDepth != null && Number(b.lepPassiveToeDepth) > 0) inputs.passive_toe_depth = Number(b.lepPassiveToeDepth);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const methodLabel = b.lepMethod === "coulomb" ? "Coulomb (1776)" : "Rankine (1857)";
+      const condition =
+        b.lepCondition === "passive"
+          ? "passive"
+          : b.lepCondition === "at_rest"
+            ? "at-rest"
+            : "active";
+      const solveFor =
+        b.lepSolveFor === "wall_stability" ? "gravity-wall stability" : "resultant earth thrust";
+      const rows: { label: string; value: string }[] = [
+        { label: "Method", value: methodLabel },
+        { label: "State / analysis", value: `${condition} · ${solveFor}` },
+        { label: "Retained height H", value: `${b.lepH ?? "?"} m` },
+        { label: "Unit weight γ", value: `${b.lepGamma ?? "?"} kN/m³` },
+      ];
+      if (b.lepCondition !== "at_rest" || b.lepK0 == null) {
+        rows.push({ label: "Friction angle φ", value: `${b.lepPhi ?? 0}°` });
+      }
+      if (b.lepC != null && Number(b.lepC) > 0) rows.push({ label: "Cohesion c", value: `${b.lepC} kPa` });
+      if (b.lepBeta != null && Number(b.lepBeta) > 0) rows.push({ label: "Backfill slope β", value: `${b.lepBeta}°` });
+      if (b.lepMethod === "coulomb") {
+        rows.push({ label: "Wall friction δ", value: `${b.lepDelta ?? 0}°` });
+        if (b.lepWallBatter != null && Number(b.lepWallBatter) !== 0) rows.push({ label: "Wall batter θ", value: `${b.lepWallBatter}°` });
+      }
+      if (b.lepSurcharge != null && Number(b.lepSurcharge) > 0) rows.push({ label: "Surcharge q", value: `${b.lepSurcharge} kPa` });
+      if (b.lepWaterTableDepth != null) rows.push({ label: "Water-table depth", value: `${b.lepWaterTableDepth} m` });
+      if (b.lepCondition === "at_rest") {
+        rows.push({ label: "At-rest K₀", value: b.lepK0 != null ? `${b.lepK0} (given)` : `Jaky, OCR = ${b.lepOCR ?? 1}` });
+      }
+      if (b.lepSolveFor === "wall_stability") {
+        rows.push({ label: "Wall base width B", value: `${b.lepBaseWidth ?? "?"} m` });
+        rows.push({ label: "Wall unit weight", value: `${b.lepWallUnitWeight ?? 24} kN/m³` });
+      }
+      return rows;
+    },
+  },
+  "geotech.slope_stability": {
+    engineKey: "geotech.slope_stability",
+    domain: "geotechnical",
+    fallback: SLOPE_STABILITY_EXAMPLE,
+    defaultStandard: SLOPE_STABILITY_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const gamma = Number(b.ssGamma);
+      const beta = Number(b.ssSlopeAngleDeg);
+      if (!(gamma > 0) || !(beta > 0 && beta < 90)) return null;
+      const method =
+        b.ssMethod === "planar" || b.ssMethod === "slices" ? b.ssMethod : "infinite";
+      const solveFor = b.ssSolveFor === "critical_height" ? "critical_height" : "fos";
+      // The critical-height search is undefined for a circular slip (mirrors the schema).
+      if (solveFor === "critical_height" && method === "slices") return null;
+
+      const c = b.ssC != null && Number(b.ssC) >= 0 ? Number(b.ssC) : 0;
+      const phi = b.ssPhi != null && Number(b.ssPhi) >= 0 ? Number(b.ssPhi) : 0;
+      if (!(phi > 0 || c > 0)) return null; // a slope needs some shear strength
+
+      const inputs: Record<string, unknown> = {
+        method,
+        solve_for: solveFor,
+        gamma,
+        slope_angle_deg: beta,
+        c,
+        phi,
+      };
+
+      // Slip geometry by method: an infinite slope needs the slip depth z; a finite
+      // slope (planar wedge or circular slices) needs the height H; slices also need
+      // the trial circle.
+      if (method === "infinite") {
+        const z = Number(b.ssZ);
+        if (!(z > 0)) return null;
+        inputs.z = z;
+      } else {
+        const H = Number(b.ssH);
+        if (!(H > 0)) return null;
+        inputs.H = H;
+        if (method === "slices") {
+          if (b.ssCircleX == null || b.ssCircleY == null || !(Number(b.ssCircleR) > 0)) return null;
+          const cx = Number(b.ssCircleX);
+          const cy = Number(b.ssCircleY);
+          if (!Number.isFinite(cx) || !Number.isFinite(cy)) return null;
+          inputs.circle_x = cx;
+          inputs.circle_y = cy;
+          inputs.circle_R = Number(b.ssCircleR);
+          if (b.ssNSlices != null && Number(b.ssNSlices) >= 4) {
+            inputs.n_slices = Math.round(Number(b.ssNSlices));
+          }
+        }
+      }
+
+      // Water and loading (all optional).
+      if (b.ssRu != null && Number(b.ssRu) > 0) inputs.r_u = Number(b.ssRu);
+      if (b.ssSeepageParallel) {
+        inputs.seepage_parallel = true;
+        if (b.ssGammaSat != null && Number(b.ssGammaSat) > 0) inputs.gamma_sat = Number(b.ssGammaSat);
+      }
+      if (b.ssSurcharge != null && Number(b.ssSurcharge) > 0) inputs.surcharge = Number(b.ssSurcharge);
+      if (solveFor === "critical_height" && b.ssTargetFs != null && Number(b.ssTargetFs) > 0) {
+        inputs.target_fs = Number(b.ssTargetFs);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const method =
+        b.ssMethod === "planar" || b.ssMethod === "slices" ? b.ssMethod : "infinite";
+      const methodLabel =
+        method === "planar"
+          ? "Culmann planar wedge"
+          : method === "slices"
+            ? "Method of slices (Bishop & Fellenius)"
+            : "Infinite slope";
+      const analysis =
+        b.ssSolveFor === "critical_height"
+          ? method === "infinite"
+            ? "critical slip depth"
+            : "critical height"
+          : "factor of safety";
+      const rows: { label: string; value: string }[] = [
+        { label: "Method", value: methodLabel },
+        { label: "Analysis", value: analysis },
+        { label: "Slope angle β", value: `${b.ssSlopeAngleDeg ?? "?"}°` },
+        { label: "Unit weight γ", value: `${b.ssGamma ?? "?"} kN/m³` },
+        { label: "Friction angle φ′", value: `${b.ssPhi ?? 0}°` },
+      ];
+      if (b.ssC != null && Number(b.ssC) > 0) rows.push({ label: "Cohesion c′", value: `${b.ssC} kPa` });
+      if (method === "infinite") {
+        rows.push({ label: "Slip depth z", value: `${b.ssZ ?? "?"} m` });
+      } else {
+        rows.push({ label: "Slope height H", value: `${b.ssH ?? "?"} m` });
+      }
+      if (b.ssRu != null && Number(b.ssRu) > 0) rows.push({ label: "Pore-pressure ratio rᵤ", value: `${b.ssRu}` });
+      if (b.ssSeepageParallel) rows.push({ label: "Seepage", value: "parallel to slope" });
+      if (b.ssSurcharge != null && Number(b.ssSurcharge) > 0) rows.push({ label: "Surcharge q", value: `${b.ssSurcharge} kPa` });
+      if (method === "slices") {
+        rows.push({
+          label: "Trial circle",
+          value: `centre (${b.ssCircleX ?? "?"}, ${b.ssCircleY ?? "?"}), R = ${b.ssCircleR ?? "?"} m`,
+        });
+      }
+      if (b.ssSolveFor === "critical_height") rows.push({ label: "Target FS", value: `${b.ssTargetFs ?? 1.0}` });
+      return rows;
+    },
+  },
+  "geotech.consolidation": {
+    engineKey: "geotech.consolidation",
+    domain: "geotechnical",
+    fallback: CONSOLIDATION_EXAMPLE,
+    defaultStandard: CONSOLIDATION_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const solveFor =
+        b.consSolveFor === "time" || b.consSolveFor === "degree" || b.consSolveFor === "cv"
+          ? b.consSolveFor
+          : "settlement";
+      const method = b.consMethod === "mv" ? "mv" : "index";
+      const num = (v: number | null | undefined) =>
+        v != null && Number.isFinite(Number(v)) ? Number(v) : null;
+      const H0 = num(b.consH0);
+      const sigma0 = num(b.consSigma0);
+      const dSig = num(b.consDeltaSigma);
+      const sigF = num(b.consSigmaF);
+      const drainage = b.consDrainage === "single" ? "single" : "double";
+      const inputs: Record<string, unknown> = { solve_for: solveFor, method, drainage };
+
+      // Optional soil so the time / degree modes can also report S(t) = U·Sc.
+      // Mirrors the engine's _maybe_settlement (respects the chosen method).
+      const attachSoil = () => {
+        if (method === "mv") {
+          const mv = num(b.consMv);
+          if (mv != null && mv > 0) {
+            inputs.mv = mv;
+            if (sigma0 != null && sigma0 > 0) inputs.sigma0 = sigma0;
+            if (dSig != null && dSig > 0) inputs.delta_sigma = dSig;
+            if (sigF != null && sigF > 0) inputs.sigma_f = sigF;
+          }
+          return;
+        }
+        const e0 = num(b.consE0);
+        const Cc = num(b.consCc);
+        const loaded = (dSig != null && dSig > 0) || (sigF != null && sigF > 0);
+        if (e0 != null && e0 > 0 && sigma0 != null && sigma0 > 0 && Cc != null && Cc > 0 && loaded) {
+          inputs.e0 = e0;
+          inputs.sigma0 = sigma0;
+          inputs.Cc = Cc;
+          const Cr = num(b.consCr);
+          if (Cr != null && Cr >= 0) inputs.Cr = Cr;
+          const sigP = num(b.consSigmaP);
+          if (sigP != null && sigP > 0) inputs.sigma_p = sigP;
+          if (dSig != null && dSig > 0) inputs.delta_sigma = dSig;
+          if (sigF != null && sigF > 0) inputs.sigma_f = sigF;
+        }
+      };
+
+      // settlement / time / degree all form a drainage path from the layer thickness
+      if (solveFor !== "cv") {
+        if (!(H0 != null && H0 > 0)) return null;
+        inputs.H0 = H0;
+      }
+
+      if (solveFor === "settlement") {
+        if (!((dSig != null && dSig > 0) || (sigF != null && sigF > 0))) return null; // loading
+        if (method === "index") {
+          const e0 = num(b.consE0);
+          const Cc = num(b.consCc);
+          if (!(e0 != null && e0 > 0) || !(sigma0 != null && sigma0 > 0) || !(Cc != null && Cc > 0))
+            return null;
+          inputs.e0 = e0;
+          inputs.sigma0 = sigma0;
+          inputs.Cc = Cc;
+          const Cr = num(b.consCr);
+          if (Cr != null && Cr >= 0) inputs.Cr = Cr;
+          const sigP = num(b.consSigmaP);
+          if (sigP != null && sigP > 0) inputs.sigma_p = sigP;
+        } else {
+          const mv = num(b.consMv);
+          if (!(mv != null && mv > 0)) return null;
+          inputs.mv = mv;
+          if (sigma0 != null && sigma0 > 0) inputs.sigma0 = sigma0;
+        }
+        if (dSig != null && dSig > 0) inputs.delta_sigma = dSig;
+        if (sigF != null && sigF > 0) inputs.sigma_f = sigF;
+      } else if (solveFor === "time") {
+        const cv = num(b.consCv);
+        const U = num(b.consTargetU);
+        if (!(cv != null && cv > 0) || !(U != null && U > 0 && U < 100)) return null;
+        inputs.cv = cv;
+        inputs.target_U = U;
+        attachSoil();
+      } else if (solveFor === "degree") {
+        const cv = num(b.consCv);
+        const t = num(b.consTimeT);
+        if (!(cv != null && cv > 0) || !(t != null && t > 0)) return null;
+        inputs.cv = cv;
+        inputs.time_t = t;
+        attachSoil();
+      } else {
+        // cv back-calculated from an oedometer fitting point
+        const h = num(b.consSpecHeight);
+        const tf = num(b.consFitTime);
+        if (!(h != null && h > 0) || !(tf != null && tf > 0)) return null;
+        inputs.spec_height = h;
+        inputs.fit_time = tf;
+        inputs.spec_drainage = b.consSpecDrainage === "single" ? "single" : "double";
+        inputs.fit_U = Number(b.consFitU) === 50 ? 50 : 90;
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const solveFor =
+        b.consSolveFor === "time" || b.consSolveFor === "degree" || b.consSolveFor === "cv"
+          ? b.consSolveFor
+          : "settlement";
+      const analysisLabel =
+        (
+          {
+            settlement: "Primary settlement magnitude",
+            time: "Time to reach a degree of consolidation",
+            degree: "Degree of consolidation at a given time",
+            cv: "cv from an oedometer test",
+          } as Record<string, string>
+        )[solveFor] ?? solveFor;
+      const rows: { label: string; value: string }[] = [{ label: "Solve for", value: analysisLabel }];
+      if (solveFor === "settlement") {
+        const method = b.consMethod === "mv" ? "mv" : "index";
+        rows.push({ label: "Method", value: method === "mv" ? "Volume compressibility mv" : "Indices Cc / Cr" });
+        rows.push({ label: "Layer thickness H₀", value: `${b.consH0 ?? "?"} m` });
+        if (method === "index") {
+          rows.push({ label: "Initial void ratio e₀", value: `${b.consE0 ?? "?"}` });
+          rows.push({ label: "Compression index Cc", value: `${b.consCc ?? "?"}` });
+          if (b.consCr != null) rows.push({ label: "Recompression index Cr", value: `${b.consCr}` });
+        } else if (b.consMv != null) {
+          rows.push({ label: "Volume compressibility mv", value: `${b.consMv} m²/MN` });
+        }
+        if (b.consSigma0 != null) rows.push({ label: "Initial stress σ'₀", value: `${b.consSigma0} kPa` });
+        if (b.consDeltaSigma != null) rows.push({ label: "Stress increment Δσ'", value: `${b.consDeltaSigma} kPa` });
+        if (b.consSigmaF != null) rows.push({ label: "Final stress σ'f", value: `${b.consSigmaF} kPa` });
+        if (b.consSigmaP != null) rows.push({ label: "Preconsolidation σ'p", value: `${b.consSigmaP} kPa` });
+      } else if (solveFor === "cv") {
+        rows.push({ label: "Specimen height", value: `${b.consSpecHeight ?? "?"} mm` });
+        rows.push({ label: "Fitting point", value: b.consFitU != null && Number(b.consFitU) === 50 ? "t₅₀ (log-time)" : "t₉₀ (root-time)" });
+        rows.push({ label: "Fitting time", value: `${b.consFitTime ?? "?"} min` });
+        rows.push({ label: "Specimen drainage", value: b.consSpecDrainage === "single" ? "single" : "double" });
+      } else {
+        rows.push({ label: "Layer thickness H₀", value: `${b.consH0 ?? "?"} m` });
+        rows.push({ label: "Coefficient cv", value: `${b.consCv ?? "?"} m²/yr` });
+        rows.push({ label: "Drainage", value: b.consDrainage === "single" ? "single (H_dr = H₀)" : "double (H_dr = H₀/2)" });
+        if (solveFor === "time") rows.push({ label: "Target degree U", value: `${b.consTargetU ?? "?"} %` });
+        if (solveFor === "degree") rows.push({ label: "Elapsed time t", value: `${b.consTimeT ?? "?"} yr` });
+      }
+      return rows;
+    },
+  },
   "struct.column_buckling": {
     engineKey: "struct.column_buckling",
     domain: "structural",
@@ -1641,6 +2500,102 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "hyd.pipe_flow": {
+    engineKey: "hyd.pipe_flow",
+    domain: "hydraulics",
+    fallback: PIPE_FLOW_EXAMPLE,
+    defaultStandard: PIPE_FLOW_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const method = (b.pfMethod as string) ?? "darcy";
+      const solveFor = (b.pfSolveFor as string) ?? "head_loss";
+      const frictionModel = (b.pfFrictionModel as string) ?? "colebrook";
+      const L = Number(b.pfLength);
+      const D = Number(b.pfDiameter);
+      const Q = Number(b.pfDischarge);
+      const V = Number(b.pfVelocity);
+      const roughness = b.pfRoughness != null ? Number(b.pfRoughness) : 0;
+      const nu = Number(b.pfNu);
+      const hwC = Number(b.pfHwC);
+      const minorK = b.pfMinorK != null ? Number(b.pfMinorK) : 0;
+      const hfAvail = Number(b.pfHfAvailable);
+      const hw = method === "hazen_williams";
+
+      if (!(L > 0)) return null;
+
+      const input: Record<string, unknown> = { method, solve_for: solveFor, L };
+
+      // Head-loss law: Hazen–Williams needs its C coefficient; Darcy needs the
+      // wall roughness (0 = smooth is valid), the fluid viscosity, and a choice
+      // of turbulent-friction model. Mirror the engine's guards so we never post
+      // a case it would only reject.
+      if (hw) {
+        if (!(hwC > 0)) return null;
+        input.hw_C = hwC;
+      } else {
+        input.friction_model = frictionModel;
+        input.roughness = roughness >= 0 ? roughness : 0;
+        if (nu > 0) input.nu = nu; // else the engine's default (water at 20 °C)
+      }
+      if (minorK > 0) input.minor_K = minorK;
+
+      // The quantity being solved for is the omitted unknown; the rest are required.
+      if (solveFor === "head_loss") {
+        if (!(D > 0)) return null;
+        input.D = D;
+        if (Q > 0) input.Q = Q;
+        else if (V > 0) input.V = V;
+        else return null;
+      } else if (solveFor === "flow") {
+        if (!(D > 0) || !(hfAvail > 0)) return null;
+        input.D = D;
+        input.hf_available = hfAvail;
+      } else if (solveFor === "diameter") {
+        if (!(Q > 0) || !(hfAvail > 0)) return null;
+        input.Q = Q;
+        input.hf_available = hfAvail;
+      } else {
+        return null;
+      }
+      return input;
+    },
+    inputsSummary: (b) => {
+      const method = (b.pfMethod as string) ?? "darcy";
+      const solveFor = (b.pfSolveFor as string) ?? "head_loss";
+      const hw = method === "hazen_williams";
+      const solveLabel: Record<string, string> = {
+        head_loss: "Friction head loss hf",
+        flow: "Discharge Q",
+        diameter: "Diameter D",
+      };
+      const rows: { label: string; value: string }[] = [
+        { label: "Method", value: hw ? "Hazen–Williams" : "Darcy–Weisbach" },
+        { label: "Solve for", value: solveLabel[solveFor] ?? solveFor },
+        { label: "Length L", value: `${b.pfLength ?? "?"} m` },
+      ];
+      if (solveFor !== "diameter") rows.push({ label: "Diameter D", value: `${b.pfDiameter ?? "?"} m` });
+      if (solveFor === "head_loss") {
+        rows.push({
+          label: "Flow",
+          value:
+            b.pfDischarge != null
+              ? `Q = ${b.pfDischarge} m³/s`
+              : `V = ${b.pfVelocity ?? "?"} m/s`,
+        });
+      }
+      if (solveFor === "diameter") rows.push({ label: "Discharge Q", value: `${b.pfDischarge ?? "?"} m³/s` });
+      if (solveFor !== "head_loss") rows.push({ label: "Available head", value: `${b.pfHfAvailable ?? "?"} m` });
+      if (hw) {
+        rows.push({ label: "H–W coefficient C", value: `${b.pfHwC ?? "?"}` });
+      } else {
+        rows.push({ label: "Roughness ε", value: `${b.pfRoughness ?? 0} mm` });
+        if (b.pfFrictionModel === "swamee_jain") rows.push({ label: "Friction model", value: "Swamee–Jain" });
+      }
+      if (b.pfMinorK != null && Number(b.pfMinorK) > 0) {
+        rows.push({ label: "Minor losses ΣK", value: `${b.pfMinorK}` });
+      }
+      return rows;
+    },
+  },
   "mat.concrete_strength": {
     engineKey: "mat.concrete_strength",
     domain: "materials",
@@ -1799,6 +2754,87 @@ const MODULES: Record<string, ModuleSpec> = {
       ];
     },
   },
+  "trn.horizontal_curve": {
+    engineKey: "trn.horizontal_curve",
+    domain: "transportation",
+    fallback: HORIZONTAL_CURVE_EXAMPLE,
+    defaultStandard: HORIZONTAL_CURVE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const mode = b.hcSolveFor ?? "min_radius";
+      const V = b.hcDesignSpeed != null ? Number(b.hcDesignSpeed) : null;
+      const R = b.hcRadius != null ? Number(b.hcRadius) : null;
+      const e = b.hcSuperelevation != null ? Number(b.hcSuperelevation) : null;
+      // Well-posedness mirrors the engine schema (_well_posed) so an incomplete
+      // form returns the honest "insufficient inputs" state, not a 422.
+      const needSpeed =
+        mode === "min_radius" || mode === "superelevation" || mode === "side_friction";
+      const needRadius =
+        mode === "superelevation" || mode === "safe_speed" || mode === "side_friction";
+      const needE = mode === "safe_speed" || mode === "side_friction";
+      if (needSpeed && !(V != null && Number.isFinite(V) && V > 0)) return null;
+      if (needRadius && !(R != null && Number.isFinite(R) && R > 0)) return null;
+      if (needE && !(e != null && Number.isFinite(e))) return null;
+      const inputs: Record<string, unknown> = {
+        unit_system: b.hcUnitSystem === "us_customary" ? "us_customary" : "metric",
+        solve_for: mode,
+      };
+      if (V != null && Number.isFinite(V) && V > 0) inputs.design_speed = V;
+      if (R != null && Number.isFinite(R) && R > 0) inputs.radius = R;
+      if (e != null && Number.isFinite(e)) inputs.superelevation = e;
+      if (b.hcEMax != null && Number(b.hcEMax) > 0) inputs.e_max = Number(b.hcEMax);
+      if (b.hcSideFrictionMax != null && Number(b.hcSideFrictionMax) > 0)
+        inputs.side_friction_max = Number(b.hcSideFrictionMax);
+      if (b.hcSightDistance != null && Number(b.hcSightDistance) > 0)
+        inputs.sight_distance = Number(b.hcSightDistance);
+      // Runoff length needs BOTH the rotated width and the relative gradient; the
+      // schema rejects a lone lane_width, so send the pair only when complete.
+      const w = b.hcLaneWidth != null ? Number(b.hcLaneWidth) : null;
+      const grad = b.hcRelativeGradient != null ? Number(b.hcRelativeGradient) : null;
+      if (w != null && w > 0 && grad != null && grad > 0) {
+        inputs.lane_width = w;
+        inputs.relative_gradient = grad;
+        if (b.hcNumLanesRotated != null && Number(b.hcNumLanesRotated) > 0)
+          inputs.num_lanes_rotated = Number(b.hcNumLanesRotated);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const metric = b.hcUnitSystem !== "us_customary";
+      const su = metric ? "km/h" : "mph";
+      const lu = metric ? "m" : "ft";
+      const mode = b.hcSolveFor ?? "min_radius";
+      const modeLabel =
+        (
+          {
+            min_radius: "Minimum radius",
+            superelevation: "Required superelevation",
+            safe_speed: "Safe speed of a built curve",
+            side_friction: "Side-friction check",
+          } as Record<string, string>
+        )[mode] ?? mode;
+      const rows: { label: string; value: string }[] = [
+        { label: "Solve for", value: modeLabel },
+      ];
+      if (b.hcDesignSpeed != null)
+        rows.push({ label: "Design speed V", value: `${b.hcDesignSpeed} ${su}` });
+      if (b.hcRadius != null) rows.push({ label: "Curve radius R", value: `${b.hcRadius} ${lu}` });
+      if (b.hcSuperelevation != null)
+        rows.push({ label: "Superelevation e", value: `${b.hcSuperelevation}` });
+      rows.push({ label: "Max superelevation e_max", value: `${b.hcEMax ?? 0.07}` });
+      rows.push({
+        label: "Side-friction f_max",
+        value: b.hcSideFrictionMax != null ? `${b.hcSideFrictionMax}` : "AASHTO table",
+      });
+      if (b.hcSightDistance != null)
+        rows.push({ label: "Sight distance S", value: `${b.hcSightDistance} ${lu}` });
+      if (b.hcLaneWidth != null && b.hcRelativeGradient != null) {
+        rows.push({ label: "Rotated width w", value: `${b.hcLaneWidth} ${lu}` });
+        rows.push({ label: "Lanes rotated n", value: `${b.hcNumLanesRotated ?? 1}` });
+        rows.push({ label: "Relative gradient Δ", value: `${b.hcRelativeGradient}` });
+      }
+      return rows;
+    },
+  },
   "svy.circular_curve": {
     engineKey: "svy.circular_curve",
     domain: "surveying",
@@ -1951,6 +2987,45 @@ const ALIASES: Record<string, string> = {
   "column-interaction": "struct.rc_column",
   "n-m-interaction": "struct.rc_column",
   "concrete-column": "struct.rc_column",
+  "bearing-capacity": "geotech.bearing_capacity",
+  bearing: "geotech.bearing_capacity",
+  "shallow-foundation": "geotech.bearing_capacity",
+  footing: "geotech.bearing_capacity",
+  "footing-design": "geotech.bearing_capacity",
+  "terzaghi": "geotech.bearing_capacity",
+  "meyerhof": "geotech.bearing_capacity",
+  "lateral-earth-pressure": "geotech.lateral_earth_pressure",
+  "earth-pressure": "geotech.lateral_earth_pressure",
+  "retaining-wall": "geotech.lateral_earth_pressure",
+  "retaining-wall-design": "geotech.lateral_earth_pressure",
+  "rankine": "geotech.lateral_earth_pressure",
+  "coulomb": "geotech.lateral_earth_pressure",
+  "active-pressure": "geotech.lateral_earth_pressure",
+  "at-rest-pressure": "geotech.lateral_earth_pressure",
+  "slope-stability": "geotech.slope_stability",
+  "slope-stability-analysis": "geotech.slope_stability",
+  slope: "geotech.slope_stability",
+  "slope-fos": "geotech.slope_stability",
+  "factor-of-safety": "geotech.slope_stability",
+  "infinite-slope": "geotech.slope_stability",
+  culmann: "geotech.slope_stability",
+  bishop: "geotech.slope_stability",
+  fellenius: "geotech.slope_stability",
+  "method-of-slices": "geotech.slope_stability",
+  "slip-circle": "geotech.slope_stability",
+  consolidation: "geotech.consolidation",
+  "consolidation-settlement": "geotech.consolidation",
+  settlement: "geotech.consolidation",
+  "primary-consolidation": "geotech.consolidation",
+  "one-dimensional-consolidation": "geotech.consolidation",
+  "terzaghi-consolidation": "geotech.consolidation",
+  "time-rate": "geotech.consolidation",
+  "time-rate-of-consolidation": "geotech.consolidation",
+  "degree-of-consolidation": "geotech.consolidation",
+  "coefficient-of-consolidation": "geotech.consolidation",
+  cv: "geotech.consolidation",
+  oedometer: "geotech.consolidation",
+  "clay-settlement": "geotech.consolidation",
   "traverse-bowditch": "svy.traverse_bowditch",
   traverse: "svy.traverse_bowditch",
   bowditch: "svy.traverse_bowditch",
@@ -1964,6 +3039,18 @@ const ALIASES: Record<string, string> = {
   "vertical-curve-parabolic": "trn.vertical_curve",
   "crest-curve": "trn.vertical_curve",
   "sag-curve": "trn.vertical_curve",
+  "horizontal-curve": "trn.horizontal_curve",
+  "horizontal-curve-design": "trn.horizontal_curve",
+  superelevation: "trn.horizontal_curve",
+  "curve-superelevation": "trn.horizontal_curve",
+  "superelevation-design": "trn.horizontal_curve",
+  "min-radius": "trn.horizontal_curve",
+  "minimum-radius": "trn.horizontal_curve",
+  "curve-radius": "trn.horizontal_curve",
+  "side-friction": "trn.horizontal_curve",
+  "safe-speed": "trn.horizontal_curve",
+  "curve-safe-speed": "trn.horizontal_curve",
+  "banking": "trn.horizontal_curve",
   "do-sag": "env.do_sag",
   "oxygen-sag": "env.do_sag",
   "streeter-phelps": "env.do_sag",
@@ -1972,6 +3059,20 @@ const ALIASES: Record<string, string> = {
   jump: "hyd.hydraulic_jump",
   "sequent-depth": "hyd.hydraulic_jump",
   belanger: "hyd.hydraulic_jump",
+  "pipe-flow": "hyd.pipe_flow",
+  "pipe": "hyd.pipe_flow",
+  "pipe-friction": "hyd.pipe_flow",
+  "pipe-head-loss": "hyd.pipe_flow",
+  "head-loss": "hyd.pipe_flow",
+  "pressure-pipe": "hyd.pipe_flow",
+  "darcy": "hyd.pipe_flow",
+  "darcy-weisbach": "hyd.pipe_flow",
+  "colebrook": "hyd.pipe_flow",
+  "colebrook-white": "hyd.pipe_flow",
+  "moody": "hyd.pipe_flow",
+  "hazen-williams": "hyd.pipe_flow",
+  "pipe-sizing": "hyd.pipe_flow",
+  "pipe-diameter": "hyd.pipe_flow",
 };
 
 function resolveModuleKey(module?: string): string {

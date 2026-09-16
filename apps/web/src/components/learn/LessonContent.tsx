@@ -10,6 +10,16 @@ import { RcSection } from "@/components/compute/RcSection";
 import { ShearTruss } from "@/components/compute/ShearTruss";
 import { ColumnCurve } from "@/components/compute/ColumnCurve";
 import { RcInteraction } from "@/components/compute/RcInteraction";
+import { BearingCapacityChart } from "@/components/compute/BearingCapacityChart";
+import { EarthPressureDiagram, GravityWallSchematic } from "@/components/compute/EarthPressureChart";
+import { SlopeFsCurve, SlopeSlicesSchematic } from "@/components/compute/SlopeStabilityChart";
+import { HorizontalCurveChart } from "@/components/compute/HorizontalCurveChart";
+import {
+  ConsolidationCompressionCurve,
+  ConsolidationRateCurve,
+  ConsolidationLayerSchematic,
+} from "@/components/compute/ConsolidationChart";
+import { PipeFlowMoodyChart, PipeFlowSystemChart } from "@/components/compute/PipeFlowChart";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -202,6 +212,187 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             momentUnit={plot.momentUnit}
             axialUnit={plot.axialUnit}
           />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "bearing_capacity") {
+    return (
+      // Same responsive treatment: full column width on a phone, intrinsic width
+      // from sm up (the q_ult–B curve + three-term split is ~460px wide).
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[460px]">
+          <BearingCapacityChart
+            method={plot.method}
+            shape={plot.shape}
+            mode={plot.mode}
+            curve={plot.curve}
+            marker={plot.marker}
+            terms={plot.terms}
+            qUnit={plot.qUnit}
+            bUnit={plot.bUnit}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "earth_pressure") {
+    // Pressure-vs-depth distribution always; the gravity-wall schematic too when
+    // the run solved for wall stability. Each keeps the responsive frame (full
+    // width on a phone, intrinsic ~480px width from sm up).
+    return (
+      <div className="space-y-3">
+        <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+          <div className="min-w-0 sm:min-w-[480px]">
+            <EarthPressureDiagram
+              method={plot.method}
+              condition={plot.condition}
+              H={plot.H}
+              profile={plot.profile}
+              resultant={plot.resultant}
+              zCrack={plot.zCrack}
+              components={plot.components}
+              pressureUnit={plot.pressureUnit}
+              depthUnit={plot.depthUnit}
+              thrustUnit={plot.thrustUnit}
+            />
+          </div>
+        </div>
+        {plot.wall ? (
+          <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+            <div className="min-w-0 sm:min-w-[480px]">
+              <GravityWallSchematic
+                wall={plot.wall}
+                resultant={plot.resultant}
+                pressureUnit={plot.pressureUnit}
+                depthUnit={plot.depthUnit}
+                thrustUnit={plot.thrustUnit}
+              />
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+  if (plot.kind === "slope_stability") {
+    // Method of slices → the circle-and-slices schematic (equal-aspect, ~460px);
+    // infinite / planar → the FS-vs-angle curve. Same responsive frame.
+    return (
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[460px]">
+          {plot.method === "slices" ? (
+            <SlopeSlicesSchematic
+              ground={plot.ground}
+              circle={plot.circle}
+              slices={plot.slices}
+              geom={plot.geom}
+              fsFellenius={plot.fsFellenius}
+              fsBishop={plot.fsBishop}
+              lengthUnit={plot.lengthUnit}
+            />
+          ) : (
+            <SlopeFsCurve
+              method={plot.method}
+              slopeAngleDeg={plot.slopeAngleDeg}
+              fsVsAngle={plot.fsVsAngle}
+              fsVsTheta={plot.fsVsTheta}
+              thetaCritDeg={plot.thetaCritDeg}
+              operating={plot.operating}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "horizontal_curve") {
+    // Super-elevation-vs-radius design chart (~460px). Same responsive frame:
+    // full column width on a phone, intrinsic width from sm up.
+    return (
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[460px]">
+          <HorizontalCurveChart
+            mode={plot.mode}
+            speed={plot.speed}
+            speedUnit={plot.speedUnit}
+            lengthUnit={plot.lengthUnit}
+            eMax={plot.eMax}
+            fMax={plot.fMax}
+            rMin={plot.rMin}
+            rNc={plot.rNc}
+            curve={plot.curve}
+            operating={plot.operating}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "consolidation") {
+    // One-dimensional consolidation. settlement → e–log σ' compression curve;
+    // layer (mv) → before/after settlement schematic; time / degree / cv →
+    // Terzaghi U–T_v rate curve. Same responsive frame as the other geotech plots.
+    return (
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[460px]">
+          {plot.mode === "settlement" ? (
+            <ConsolidationCompressionCurve
+              compression={plot.compression}
+              markers={plot.markers}
+              Sc={plot.Sc}
+              Cc={plot.Cc}
+              Cr={plot.Cr}
+              caseLabel={plot.case}
+              stressUnit={plot.stressUnit}
+              lengthUnit={plot.lengthUnit}
+            />
+          ) : plot.mode === "layer" ? (
+            <ConsolidationLayerSchematic
+              H0={plot.H0}
+              Sc={plot.Sc}
+              strain={plot.strain}
+              sigma0={plot.sigma0}
+              sigmaF={plot.sigmaF}
+              deltaSigma={plot.deltaSigma}
+              stressUnit={plot.stressUnit}
+              lengthUnit={plot.lengthUnit}
+            />
+          ) : (
+            <ConsolidationRateCurve
+              mode={plot.mode}
+              rate={plot.rate}
+              operating={plot.operating}
+              Hdr={plot.Hdr}
+              cv={plot.cv}
+              fitU={plot.fitU}
+              lengthUnit={plot.lengthUnit}
+            />
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "pipe_flow") {
+    // Pressurised full-bore pipe. moody (Darcy–Weisbach) → the f–Re Moody chart;
+    // system (Hazen–Williams) → the head-loss-vs-discharge curve. Same responsive
+    // frame as the other hydraulics plots.
+    return (
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[460px]">
+          {plot.mode === "moody" ? (
+            <PipeFlowMoodyChart
+              laminar={plot.laminar}
+              turbulent={plot.turbulent}
+              operating={plot.operating}
+              relRough={plot.relRough}
+              regime={plot.regime}
+            />
+          ) : (
+            <PipeFlowSystemChart
+              curve={plot.curve}
+              operating={plot.operating}
+              regime={plot.regime}
+              lengthUnit={plot.lengthUnit}
+            />
+          )}
         </div>
       </div>
     );

@@ -22,12 +22,18 @@ import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-examp
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
+import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
+import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
+import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
+import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
+import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
@@ -51,14 +57,20 @@ type MethodKey =
   | "compaction"
   | "particle-size"
   | "direct-shear"
+  | "bearing-capacity"
+  | "lateral-earth-pressure"
+  | "slope-stability"
+  | "consolidation"
   | "rc-beam-flexure"
   | "manning"
   | "concrete-strength"
   | "traverse-bowditch"
   | "circular-curve"
   | "vertical-curve"
+  | "horizontal-curve"
   | "do-sag"
   | "hydraulic-jump"
+  | "pipe-flow"
   | "flexural-strength"
   | "rc-beam-shear"
   | "column-buckling"
@@ -182,6 +194,57 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS 1377-7 — Shear strength tests (total stress), small shear box. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: DIRECT_SHEAR_EXAMPLE,
+  },
+  "bearing-capacity": {
+    alias: "bearing-capacity",
+    moduleKey: "geotech.bearing_capacity",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Bearing capacity (shallow foundation, Terzaghi / Meyerhof / EC7)",
+    summary:
+      "Builds the ultimate bearing capacity of a shallow footing from the classic three-term equation q_ult = c·N_c + q·N_q + ½γB·N_γ, with the shape, depth and inclination factors worked through, for ANY footing (strip, square, circular, rectangular) in drained or undrained ground by Terzaghi (1943), Meyerhof (1963) or Eurocode 7. Solve for the bearing capacity of a given footing, or the least footing size that carries a required load.",
+    outputs: "q_ult, q_net,ult, q_allow, Q_allow / q_Rd, N_c, N_q, N_γ, B",
+    standardHeader: "Governing standard",
+    standard: BEARING_CAPACITY_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Terzaghi (1943) / Meyerhof (1963) bearing-capacity theory for the working-stress methods; BS EN 1997-1 (Eurocode 7) Annex D for the partial-factor design resistance. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: BEARING_CAPACITY_EXAMPLE,
+  },
+  "lateral-earth-pressure": {
+    alias: "lateral-earth-pressure",
+    moduleKey: "geotech.lateral_earth_pressure",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Lateral earth pressure (retaining wall, Rankine / Coulomb)",
+    summary:
+      "Builds the lateral earth pressure a backfill exerts on a retaining wall from first principles — the earth-pressure coefficient K, the pressure profile σ_h = K·σ'_v (∓ 2c√K for cohesion, + u below the water table), and its exact integral for the resultant thrust and line of action — for ANY wall by Rankine (1857) or Coulomb (1776), in the active, passive or at-rest state, with surcharge, cohesion (active tension crack), sloping or battered backfill and a water table. Solve for the thrust, or check a gravity wall against overturning, sliding and base bearing.",
+    outputs: "K, P, P_h, P_v, ȳ, M_overturn, σ_h,base, z_crack, P_water / W, FS_overturning, FS_sliding, e, q_toe, q_heel",
+    standardHeader: "Governing standard",
+    standard: LATERAL_EARTH_PRESSURE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Rankine (1857) and Coulomb (1776) earth-pressure theory, as set out in Das — Principles of Geotechnical Engineering; gravity-wall stability follows BS EN 1997-1 (Eurocode 7) / BS 8002. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: LATERAL_EARTH_PRESSURE_EXAMPLE,
+  },
+  "slope-stability": {
+    alias: "slope-stability",
+    moduleKey: "geotech.slope_stability",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Slope stability (infinite / Culmann planar / Bishop & Fellenius slices)",
+    summary:
+      "Forms the factor of safety of a soil slope from limit equilibrium — the drained shear strength τ_f = c′ + σ′·tanφ′ available on the assumed slip surface over the shear it must carry, FS = Σresisting / Σdriving — for ANY slope by three methods: the infinite slope (slip plane parallel to the surface), the Culmann planar wedge (a single plane through the toe), or the circular method of slices solved by both Fellenius and Bishop's simplified routine. Handles cohesive or cohesionless soil, a pore-pressure ratio r_u, steady seepage parallel to the slope, and a crest surcharge. Solve for the factor of safety as configured, or invert for the critical height / slip depth at a target FS.",
+    outputs: "FS, FS_Bishop, FS_Fellenius, θ_cr, σ_n, u, τ, τ_f, ΣW·sinα, H_c / z_c",
+    standardHeader: "Governing basis",
+    standard: SLOPE_STABILITY_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Limit-equilibrium slope-stability theory — infinite slope, Culmann (1866) planar wedge, Fellenius (1936) ordinary method of slices and Bishop's (1955) simplified method — as set out in Das — Principles of Geotechnical Engineering. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SLOPE_STABILITY_EXAMPLE,
   },
   "rc-beam-flexure": {
     alias: "rc-beam-flexure",
@@ -353,6 +416,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "AASHTO — A Policy on Geometric Design of Highways and Streets (the Green Book): equal-tangent parabolic vertical curves and the rate of vertical curvature K. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: VERTICAL_CURVE_EXAMPLE,
   },
+  "horizontal-curve": {
+    alias: "horizontal-curve",
+    moduleKey: "trn.horizontal_curve",
+    version: "0.1.0",
+    domainKey: "transportation",
+    domainName: "Transportation",
+    domainIcon: "grid",
+    name: "Horizontal curve & super-elevation (min radius, banking, safe speed)",
+    summary:
+      "Designs a highway horizontal curve from the point-mass balance e + f = V²/(K·R): the sharpest (minimum) radius the maximum super-elevation and side friction can hold at the design speed, the radius beyond which a normal crown needs no banking, and the super-elevation to build. The same one equation, rearranged, also gives the banking a chosen radius needs, the greatest safe speed of a built curve, or the side friction an existing curve demands — with an optional sight-line clearance and super-elevation runoff length, in metric (km/h·m) or US (mph·ft) units.",
+    outputs: "R_min, e_design, R_nc / e_required, f_required / V_safe / f_demand, utilization, M_clearance, L_runoff",
+    standardHeader: "Governing standard",
+    standard: HORIZONTAL_CURVE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "AASHTO — A Policy on Geometric Design of Highways and Streets (the Green Book), Ch. 3: the point-mass super-elevation equation e + f = V²/(gR) and the side-friction factors for horizontal-curve design. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: HORIZONTAL_CURVE_EXAMPLE,
+  },
   "do-sag": {
     alias: "do-sag",
     moduleKey: "env.do_sag",
@@ -386,6 +466,40 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "Chow — Open-Channel Hydraulics: the momentum (Bélanger) equation for the sequent depths of a jump and the specific-energy relations for the head it dissipates. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: HYDRAULIC_JUMP_EXAMPLE,
+  },
+  consolidation: {
+    alias: "consolidation",
+    moduleKey: "geotech.consolidation",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Consolidation settlement & time-rate (1-D, Terzaghi)",
+    summary:
+      "One-dimensional primary consolidation of a clay layer, for whichever question is asked: the settlement magnitude Sc from the compression indices Cc/Cr on the e–log σ' line (normally- or over-consolidated, the load free to cross the preconsolidation stress σ'p) or from the volume-compressibility mv; the time to reach a target degree of consolidation U; the degree — and the settlement S(t) so far — at a given elapsed time; or the coefficient of consolidation cv back-figured from an oedometer t₅₀/t₉₀. Terzaghi's time factor Tv = cv·t/H_dr² carries the rate, with single- or double-sided drainage.",
+    outputs: "Sc, strain, delta_e, sigma_f, OCR, t_years, Tv, H_dr, U, S_t, cv",
+    standardHeader: "Governing reference",
+    standard: CONSOLIDATION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Terzaghi's one-dimensional consolidation theory as set out in Das — Principles of Geotechnical Engineering: the e–log σ' compression law for the settlement magnitude and the time factor Tv = cv·t/H_dr² for its rate. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: CONSOLIDATION_EXAMPLE,
+  },
+  "pipe-flow": {
+    alias: "pipe-flow",
+    moduleKey: "hyd.pipe_flow",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Hydraulics",
+    domainIcon: "activity",
+    name: "Pipe flow head loss (pressurised — Darcy / Colebrook / Hazen–Williams)",
+    summary:
+      "Head loss in a pressurised, full-bore pipe, for whichever quantity is unknown: the friction head loss down a known pipe, the discharge a known available head can drive, or the smallest diameter that keeps the loss within a budget. Darcy–Weisbach hf = f·(L/D)·V²/2g carries any fluid — the friction factor is 64/Re in laminar flow and the Colebrook–White (iterated) or explicit Swamee–Jain law in turbulent flow — while Hazen–Williams gives the empirical water-only power law. The Reynolds number sorts the regime (laminar / transitional / turbulent), minor fitting losses ΣK·V²/2g add on, and a Moody or system chart frames the operating point.",
+    outputs: "hf, h, h_minor, V, Re, f, D, Q",
+    standardHeader: "Governing reference",
+    standard: PIPE_FLOW_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Darcy–Weisbach with the Colebrook–White friction law, and the Hazen–Williams formula, as set out in Chadwick & Morfett — Hydraulics in Civil and Environmental Engineering. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: PIPE_FLOW_EXAMPLE,
   },
 };
 
@@ -674,6 +788,100 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [rcolFck, setRcolFck] = useState<number>(30); // concrete strength f_ck / f'_c (MPa)
   const [rcolFyk, setRcolFyk] = useState<number>(500); // steel yield f_yk / f_y (MPa)
 
+  // Bearing capacity (geotech.bearing_capacity) inputs — a shallow footing.
+  // Defaults reproduce the flagship example (Meyerhof strip, q_ult = 666.4 kPa).
+  const [bcMethod, setBcMethod] = useState<"terzaghi" | "meyerhof" | "ec7">("meyerhof");
+  const [bcShape, setBcShape] = useState<"strip" | "square" | "circular" | "rectangular">("strip");
+  const [bcDrainage, setBcDrainage] = useState<"drained" | "undrained">("drained");
+  const [bcSolveFor, setBcSolveFor] = useState<"capacity" | "footing_size">("capacity");
+  const [bcB, setBcB] = useState<number>(2); // footing width / diameter B (m)
+  const [bcL, setBcL] = useState<number>(3); // footing length L (m, rectangular)
+  const [bcLBRatio, setBcLBRatio] = useState<number>(1.5); // L/B held while sizing (rectangular)
+  const [bcDf, setBcDf] = useState<number>(1); // founding depth D_f (m)
+  const [bcQ, setBcQ] = useState<number>(0); // applied / required load Q (kN or kN/m; 0 = none)
+  const [bcGamma, setBcGamma] = useState<number>(18); // bulk unit weight γ (kN/m³)
+  const [bcC, setBcC] = useState<number>(0); // cohesion c′ / undrained strength c_u (kPa)
+  const [bcPhi, setBcPhi] = useState<number>(30); // friction angle φ′ (°)
+  const [bcWaterTableDepth, setBcWaterTableDepth] = useState<number>(-1); // d_w (m); <0 = deep / none
+  const [bcGammaSat, setBcGammaSat] = useState<number>(20); // γ_sat below the water table (kN/m³)
+  const [bcFS, setBcFS] = useState<number>(3); // global factor of safety (Terzaghi / Meyerhof)
+  const [bcGammaPhi, setBcGammaPhi] = useState<number>(1.25); // EC7 partial factor on tanφ′
+  const [bcGammaC, setBcGammaC] = useState<number>(1.25); // EC7 partial factor on c′
+  const [bcGammaCu, setBcGammaCu] = useState<number>(1.4); // EC7 partial factor on c_u
+  const [bcAlpha, setBcAlpha] = useState<number>(0); // load inclination from vertical α (°)
+
+  // Lateral earth pressure (geotech.lateral_earth_pressure) — a retaining wall.
+  // Defaults reproduce the flagship gravity-wall golden case (K_a = 0.333,
+  // P = 75 kN/m at ȳ = 1.667 m, FS_ot = 3.0, FS_sl = 2.31).
+  const [lepMethod, setLepMethod] = useState<"rankine" | "coulomb">("rankine");
+  const [lepCondition, setLepCondition] = useState<"active" | "passive" | "at_rest">("active");
+  const [lepSolveFor, setLepSolveFor] = useState<"thrust" | "wall_stability">("wall_stability");
+  const [lepH, setLepH] = useState<number>(5); // retained height H (m)
+  const [lepGamma, setLepGamma] = useState<number>(18); // backfill unit weight γ (kN/m³)
+  const [lepPhi, setLepPhi] = useState<number>(30); // friction angle φ′ (°)
+  const [lepC, setLepC] = useState<number>(0); // cohesion c′ (kPa)
+  const [lepBeta, setLepBeta] = useState<number>(0); // backfill slope β (°)
+  const [lepDelta, setLepDelta] = useState<number>(20); // wall friction δ (°) — Coulomb
+  const [lepWallBatter, setLepWallBatter] = useState<number>(0); // back-face batter θ (°) — Coulomb
+  const [lepSurcharge, setLepSurcharge] = useState<number>(0); // surface surcharge q (kPa)
+  const [lepWaterTableDepth, setLepWaterTableDepth] = useState<number>(-1); // d_w (m); < 0 = deep / none
+  const [lepGammaSat, setLepGammaSat] = useState<number>(20); // γ_sat below the water table (kN/m³)
+  const [lepOCR, setLepOCR] = useState<number>(1); // over-consolidation ratio (at-rest Jaky)
+  const [lepK0, setLepK0] = useState<number>(0); // explicit at-rest K₀ override (0 = none)
+  const [lepBaseWidth, setLepBaseWidth] = useState<number>(2.5); // gravity-wall base width B (m)
+  const [lepWallUnitWeight, setLepWallUnitWeight] = useState<number>(24); // wall unit weight γ_wall (kN/m³)
+  const [lepBaseFriction, setLepBaseFriction] = useState<number>(-1); // base friction δ_b (°); < 0 = use φ′
+  const [lepBaseAdhesion, setLepBaseAdhesion] = useState<number>(0); // base adhesion c_b (kPa)
+  const [lepPassiveToeDepth, setLepPassiveToeDepth] = useState<number>(0); // toe embedment D_p (m)
+
+  // Slope stability (geotech.slope_stability) — a soil slope by three methods.
+  // Defaults reproduce the flagship infinite-slope golden case with a pore-
+  // pressure ratio (β = 18°, γ = 20, φ′ = 28°, z = 4 m, r_u = 0.3 ⇒ FS = 1.094);
+  // the slices defaults reproduce the circular golden case (centre (5,12), R 13).
+  const [ssMethod, setSsMethod] = useState<"infinite" | "planar" | "slices">("infinite");
+  const [ssSolveFor, setSsSolveFor] = useState<"fos" | "critical_height">("fos");
+  const [ssGamma, setSsGamma] = useState<number>(20); // bulk unit weight γ (kN/m³)
+  const [ssPhi, setSsPhi] = useState<number>(28); // effective friction angle φ′ (°)
+  const [ssC, setSsC] = useState<number>(0); // effective cohesion c′ (kPa)
+  const [ssSlopeAngleDeg, setSsSlopeAngleDeg] = useState<number>(18); // slope face angle β (°)
+  const [ssZ, setSsZ] = useState<number>(4); // slip-plane depth z (m) — infinite
+  const [ssH, setSsH] = useState<number>(10); // slope height H (m) — planar / slices
+  const [ssRu, setSsRu] = useState<number>(0.3); // pore-pressure ratio r_u = u/(γz)
+  const [ssSeepageParallel, setSsSeepageParallel] = useState<boolean>(false); // seepage ∥ slope
+  const [ssGammaSat, setSsGammaSat] = useState<number>(20); // γ_sat below the seepage line (kN/m³)
+  const [ssSurcharge, setSsSurcharge] = useState<number>(0); // crest surcharge q (kPa)
+  const [ssCircleX, setSsCircleX] = useState<number>(5); // trial-circle centre x (m) — slices
+  const [ssCircleY, setSsCircleY] = useState<number>(12); // trial-circle centre y (m) — slices
+  const [ssCircleR, setSsCircleR] = useState<number>(13); // trial-circle radius R (m) — slices
+  const [ssNSlices, setSsNSlices] = useState<number>(30); // number of vertical slices — slices
+  const [ssTargetFs, setSsTargetFs] = useState<number>(1.0); // target FS at critical height
+
+  // Consolidation (geotech.consolidation) — 1-D primary consolidation, Terzaghi.
+  // Defaults reproduce the flagship golden case: solve for the settlement
+  // magnitude by the index method, a 6 m normally-consolidated clay (e₀ = 0.90,
+  // Cc = 0.30) under σ'₀ = 100 kPa raised by Δσ' = 120 kPa → Sc = 0.3244 m,
+  // ε_v = 5.41 %. The other three "Solve for" modes (time to a degree, degree at
+  // a time, cv from an oedometer test) reuse the layer + their own rate fields.
+  const [consSolveFor, setConsSolveFor] = useState<"settlement" | "time" | "degree" | "cv">("settlement");
+  const [consMethod, setConsMethod] = useState<"index" | "mv">("index");
+  const [consH0, setConsH0] = useState<number>(6); // compressible layer thickness H₀ (m)
+  const [consE0, setConsE0] = useState<number>(0.9); // initial void ratio e₀ (index)
+  const [consCc, setConsCc] = useState<number>(0.3); // compression index Cc (index)
+  const [consCr, setConsCr] = useState<number>(0.03); // recompression index Cr (OC; index)
+  const [consMv, setConsMv] = useState<number>(0.2); // volume compressibility mv (m²/MN)
+  const [consSigma0, setConsSigma0] = useState<number>(100); // initial effective stress σ'₀ (kPa)
+  const [consDeltaSigma, setConsDeltaSigma] = useState<number>(120); // stress increment Δσ' (kPa)
+  const [consSigmaF, setConsSigmaF] = useState<number>(0); // final stress σ'f (kPa; 0 ⇒ use Δσ')
+  const [consSigmaP, setConsSigmaP] = useState<number>(0); // preconsolidation σ'p (kPa; 0 ⇒ NC)
+  const [consCv, setConsCv] = useState<number>(2); // coefficient of consolidation cv (m²/yr; time/degree)
+  const [consDrainage, setConsDrainage] = useState<"double" | "single">("double"); // layer drainage
+  const [consTargetU, setConsTargetU] = useState<number>(90); // target degree U (%; time)
+  const [consTimeT, setConsTimeT] = useState<number>(3); // elapsed time t (yr; degree)
+  const [consSpecHeight, setConsSpecHeight] = useState<number>(20); // oedometer specimen height (mm; cv)
+  const [consFitTime, setConsFitTime] = useState<number>(10); // fitting time t₅₀/t₉₀ (min; cv)
+  const [consFitU, setConsFitU] = useState<50 | 90>(90); // fitting point 50 or 90 (cv)
+  const [consSpecDrainage, setConsSpecDrainage] = useState<"double" | "single">("double"); // specimen drainage
+
   // Manning open-channel inputs — a single trapezoidal section (scalars).
   // Defaults reproduce the golden example (Q = 30.72 m³/s, Fr = 0.41).
   const [mnShape, setMnShape] = useState<"trapezoidal" | "rectangular" | "triangular" | "circular">("trapezoidal");
@@ -695,6 +903,27 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [vcPviSta, setVcPviSta] = useState<number>(1000);
   const [vcPviElev, setVcPviElev] = useState<number>(100);
 
+  // Horizontal-curve (trn.horizontal_curve) super-elevation design — scalar.
+  // Defaults reproduce the flagship golden case: metric, solve for the minimum
+  // radius, V = 80 km/h, e_max = 0.07, f_max = 0.15 (given) → R_min = 229.062 m,
+  // R_nc = 335.958 m. The radius / super-elevation fields drive the other three
+  // modes (banking a chosen radius needs, the safe speed of a built curve, its
+  // side-friction demand). f_max = 0 means "use the AASHTO speed table"; the
+  // sight distance and runoff width/gradient are optional extras (0 skips them).
+  const [hcUnitSystem, setHcUnitSystem] = useState<"metric" | "us_customary">("metric");
+  const [hcSolveFor, setHcSolveFor] = useState<
+    "min_radius" | "superelevation" | "safe_speed" | "side_friction"
+  >("min_radius");
+  const [hcDesignSpeed, setHcDesignSpeed] = useState<number>(80); // V (km/h or mph)
+  const [hcRadius, setHcRadius] = useState<number>(300); // built/target radius R
+  const [hcSuperelevation, setHcSuperelevation] = useState<number>(0.07); // built e
+  const [hcEMax, setHcEMax] = useState<number>(0.07); // maximum super-elevation
+  const [hcSideFrictionMax, setHcSideFrictionMax] = useState<number>(0.15); // f_max (0 ⇒ table)
+  const [hcSightDistance, setHcSightDistance] = useState<number>(0); // S (0 skips clearance)
+  const [hcLaneWidth, setHcLaneWidth] = useState<number>(0); // rotated width w (0 skips runoff)
+  const [hcNumLanesRotated, setHcNumLanesRotated] = useState<number>(1); // lanes rotated n
+  const [hcRelativeGradient, setHcRelativeGradient] = useState<number>(0); // Δ (0 skips runoff)
+
   // DO-sag (env.do_sag) inputs — scalar. Defaults reproduce the golden example:
   // L₀=20, D₀=2, k_d=0.30, k_r=0.60, DO_sat=9, u=0.4 m/s → t_c=1.96 d,
   // DO_min=3.44 mg/L, D_c=5.56 mg/L, x_c=67.7 km. Velocity is optional (0 skips
@@ -712,6 +941,27 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [hjY1, setHjY1] = useState<number>(0.5);
   const [hjQ, setHjQ] = useState<number>(3);
   const [hjG, setHjG] = useState<number>(9.81);
+
+  // Pipe flow (hyd.pipe_flow) — head loss in a pressurised, full-bore pipe.
+  // Defaults reproduce the flagship golden case: Darcy–Weisbach with a Colebrook
+  // friction factor, solving for the head loss of a 1 km × 300 mm cast-iron main
+  // (ε = 0.045 mm) carrying Q = 0.1 m³/s of water (ν = 1.004e-6) → V = 1.4147 m/s,
+  // Re = 422,724 (turbulent), f = 0.015218, hf = 5.175 m. The other two modes
+  // (the flow an available head can drive, the diameter for a head budget) and the
+  // Hazen–Williams law reuse the same pipe fields plus their own.
+  const [pfMethod, setPfMethod] = useState<"darcy" | "hazen_williams">("darcy");
+  const [pfSolveFor, setPfSolveFor] = useState<"head_loss" | "flow" | "diameter">("head_loss");
+  const [pfFrictionModel, setPfFrictionModel] = useState<"colebrook" | "swamee_jain">("colebrook");
+  const [pfFlowInput, setPfFlowInput] = useState<"Q" | "V">("Q"); // head_loss: give discharge or velocity
+  const [pfLength, setPfLength] = useState<number>(1000); // pipe length L (m)
+  const [pfDiameter, setPfDiameter] = useState<number>(0.3); // internal diameter D (m)
+  const [pfDischarge, setPfDischarge] = useState<number>(0.1); // discharge Q (m³/s)
+  const [pfVelocity, setPfVelocity] = useState<number>(1.4147); // mean velocity V (m/s; alt to Q)
+  const [pfRoughness, setPfRoughness] = useState<number>(0.045); // absolute roughness ε (mm; Darcy)
+  const [pfNu, setPfNu] = useState<number>(1.004e-6); // kinematic viscosity ν (m²/s; Darcy)
+  const [pfHwC, setPfHwC] = useState<number>(130); // Hazen–Williams coefficient C
+  const [pfMinorK, setPfMinorK] = useState<number>(0); // Σ minor-loss coefficients K (fittings)
+  const [pfHfAvailable, setPfHfAvailable] = useState<number>(5.175); // available head (m; flow / diameter)
 
   // Concrete compressive-strength inputs — specimen geometry + RAW failure loads.
   // Defaults reproduce the golden example: three 150 mm cubes at 675/742.5/810 kN
@@ -1092,6 +1342,65 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       const demandOk = rcolSolveFor === "check" ? rcolNEd !== 0 && rcolMEd >= 0 : Number.isFinite(rcolNEd);
       return demandOk;
     }
+    if (method === "bearing-capacity") {
+      if (!(bcGamma > 0)) return false;
+      // Strength must be meaningful for the drainage condition (mirrors the schema).
+      const strengthOk = bcDrainage === "undrained" ? bcC > 0 : bcPhi > 0 || bcC > 0;
+      if (!strengthOk) return false;
+      // The chosen question's geometry / load.
+      if (bcSolveFor === "capacity") {
+        if (!(bcB > 0)) return false;
+        if (bcShape === "rectangular" && !(bcL >= bcB)) return false;
+      } else {
+        if (!(bcQ > 0)) return false; // footing_size needs the required load
+        if (bcShape === "rectangular" && !(bcLBRatio >= 1) && !(bcL > 0)) return false;
+      }
+      return true;
+    }
+    if (method === "lateral-earth-pressure") {
+      if (!(lepH > 0) || !(lepGamma > 0)) return false;
+      // Need a meaningful strength unless at-rest is driven by an explicit K₀.
+      const haveK0 = lepCondition === "at_rest" && lepK0 > 0;
+      if (!haveK0 && !(lepPhi > 0 || lepC > 0)) return false;
+      // Gravity-wall stability needs a base to take moments about.
+      if (lepSolveFor === "wall_stability" && !(lepBaseWidth > 0)) return false;
+      return true;
+    }
+    if (method === "slope-stability") {
+      if (!(ssGamma > 0) || !(ssSlopeAngleDeg > 0 && ssSlopeAngleDeg < 90)) return false;
+      // The critical-height search is undefined for a circular slip.
+      if (ssSolveFor === "critical_height" && ssMethod === "slices") return false;
+      // A slope needs some shear strength.
+      if (!(ssPhi > 0 || ssC > 0)) return false;
+      // Slip geometry by method.
+      if (ssMethod === "infinite") {
+        if (!(ssZ > 0)) return false;
+      } else {
+        if (!(ssH > 0)) return false;
+        if (ssMethod === "slices") {
+          if (!Number.isFinite(ssCircleX) || !Number.isFinite(ssCircleY) || !(ssCircleR > 0)) return false;
+        }
+      }
+      return true;
+    }
+    if (method === "consolidation") {
+      // Mirrors the engine schema (_well_posed) and buildInputs, which return
+      // null (→ honest "unavailable") when a mode's inputs can't pose it.
+      const loaded = consDeltaSigma > 0 || consSigmaF > 0;
+      if (consSolveFor === "cv") {
+        // oedometer back-calculation needs a specimen height + a fitting time
+        return consSpecHeight > 0 && consFitTime > 0;
+      }
+      // settlement / time / degree all form a drainage path from the layer H₀
+      if (!(consH0 > 0)) return false;
+      if (consSolveFor === "settlement") {
+        if (!loaded) return false; // the layer must actually be loaded
+        if (consMethod === "index") return consE0 > 0 && consSigma0 > 0 && consCc > 0;
+        return consMv > 0; // mv method
+      }
+      if (consSolveFor === "time") return consCv > 0 && consTargetU > 0 && consTargetU < 100;
+      return consCv > 0 && consTimeT > 0; // degree
+    }
     if (method === "traverse-bowditch")
       return travLegs.filter((l) => l.length > 0).length >= 3;
     if (method === "circular-curve")
@@ -1109,11 +1418,40 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         vcLength > 0 &&
         Math.abs(vcG2 - vcG1) > 1e-9
       );
+    if (method === "horizontal-curve") {
+      // Well-posedness mirrors the engine schema (_well_posed) and buildInputs:
+      // which of speed / radius / built-e is required depends on the unknown.
+      const needSpeed =
+        hcSolveFor === "min_radius" || hcSolveFor === "superelevation" || hcSolveFor === "side_friction";
+      const needRadius =
+        hcSolveFor === "superelevation" || hcSolveFor === "safe_speed" || hcSolveFor === "side_friction";
+      const needE = hcSolveFor === "safe_speed" || hcSolveFor === "side_friction";
+      if (needSpeed && !(hcDesignSpeed > 0)) return false;
+      if (needRadius && !(hcRadius > 0)) return false;
+      if (needE && !Number.isFinite(hcSuperelevation)) return false;
+      return true;
+    }
     if (method === "do-sag")
       return dsL0 > 0 && dsKd > 0 && dsKr > 0 && dsDoSat > 0;
     if (method === "hydraulic-jump") return hjY1 > 0 && hjQ > 0;
+    if (method === "pipe-flow") {
+      // Mirrors the engine schema (_well_posed) and buildInputs, which return null
+      // (→ honest "unavailable") when a mode's inputs can't pose it.
+      if (!(pfLength > 0)) return false;
+      if (pfMethod === "hazen_williams") {
+        if (!(pfHwC > 0)) return false;
+      } else if (!(pfNu > 0)) {
+        return false; // Darcy needs a fluid viscosity (roughness 0 = smooth is valid)
+      }
+      if (pfSolveFor === "head_loss") {
+        if (!(pfDiameter > 0)) return false;
+        return pfFlowInput === "V" ? pfVelocity > 0 : pfDischarge > 0;
+      }
+      if (pfSolveFor === "flow") return pfDiameter > 0 && pfHfAvailable > 0;
+      return pfDischarge > 0 && pfHfAvailable > 0; // diameter
+    }
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ]);
+  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -1282,6 +1620,176 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       if (rcolSolveFor === "check") body.rcolMEd = rcolMEd;
       return body;
     }
+    if (method === "bearing-capacity") {
+      const body: ComputeBody = {
+        module: "bearing-capacity",
+        bcMethod,
+        bcShape,
+        bcDrainage,
+        bcSolveFor,
+        bcDf,
+        bcGamma,
+        bcC,
+        standard,
+      };
+      // Drained needs φ′; undrained sets φ = 0 (engine ignores it).
+      if (bcDrainage !== "undrained") body.bcPhi = bcPhi;
+      // The chosen question's geometry / load.
+      if (bcSolveFor === "capacity") {
+        body.bcB = bcB;
+        if (bcShape === "rectangular") body.bcL = bcL;
+        if (bcQ > 0) body.bcQ = bcQ; // optional: report utilisation of the given footing
+      } else {
+        body.bcQ = bcQ; // required load to size the footing for
+        if (bcShape === "rectangular") {
+          if (bcLBRatio >= 1) body.bcLBRatio = bcLBRatio;
+          else if (bcL > 0) body.bcL = bcL;
+        }
+      }
+      // Water table (only when set to a real depth; <0 means deep / no effect).
+      if (bcWaterTableDepth >= 0) {
+        body.bcWaterTableDepth = bcWaterTableDepth;
+        if (bcGammaSat > 0) body.bcGammaSat = bcGammaSat;
+      }
+      // Safety: EC7 uses partial factors on the ground strength; the others an FS.
+      if (bcMethod === "ec7") {
+        body.bcGammaPhi = bcGammaPhi;
+        body.bcGammaC = bcGammaC;
+        body.bcGammaCu = bcGammaCu;
+      } else {
+        body.bcFS = bcFS;
+      }
+      if (bcAlpha > 0) body.bcAlpha = bcAlpha; // optional inclined load
+      return body;
+    }
+    if (method === "lateral-earth-pressure") {
+      const body: ComputeBody = {
+        module: "lateral-earth-pressure",
+        lepMethod,
+        lepCondition,
+        lepSolveFor,
+        lepH,
+        lepGamma,
+        lepPhi,
+        standard,
+      };
+      // At-rest may be driven by an explicit K₀, else Jaky from φ′ and the OCR.
+      if (lepCondition === "at_rest") {
+        if (lepK0 > 0) body.lepK0 = lepK0;
+        else body.lepOCR = lepOCR;
+      }
+      if (lepC > 0) body.lepC = lepC; // cohesive backfill (active tension crack)
+      if (lepBeta > 0) body.lepBeta = lepBeta; // sloping backfill
+      // Coulomb adds wall friction and an optional back-face batter.
+      if (lepMethod === "coulomb") {
+        body.lepDelta = lepDelta;
+        if (lepWallBatter !== 0) body.lepWallBatter = lepWallBatter;
+      }
+      if (lepSurcharge > 0) body.lepSurcharge = lepSurcharge;
+      // Water table (only when set to a real depth; < 0 means deep / no effect).
+      if (lepWaterTableDepth >= 0) {
+        body.lepWaterTableDepth = lepWaterTableDepth;
+        if (lepGammaSat > 0) body.lepGammaSat = lepGammaSat;
+      }
+      // Gravity-wall stability: the block geometry, base friction and any toe passive.
+      if (lepSolveFor === "wall_stability") {
+        body.lepBaseWidth = lepBaseWidth;
+        if (lepWallUnitWeight > 0) body.lepWallUnitWeight = lepWallUnitWeight;
+        if (lepBaseFriction >= 0) body.lepBaseFriction = lepBaseFriction; // else engine uses φ′
+        if (lepBaseAdhesion > 0) body.lepBaseAdhesion = lepBaseAdhesion;
+        if (lepPassiveToeDepth > 0) body.lepPassiveToeDepth = lepPassiveToeDepth;
+      }
+      return body;
+    }
+    if (method === "slope-stability") {
+      const body: ComputeBody = {
+        module: "slope-stability",
+        ssMethod,
+        ssSolveFor,
+        ssGamma,
+        ssSlopeAngleDeg,
+        ssPhi,
+        standard,
+      };
+      if (ssC > 0) body.ssC = ssC; // cohesive soil (else purely frictional)
+      // Slip geometry by method: infinite → slip depth z; finite → height H (+ circle for slices).
+      if (ssMethod === "infinite") {
+        body.ssZ = ssZ;
+      } else {
+        body.ssH = ssH;
+        if (ssMethod === "slices") {
+          body.ssCircleX = ssCircleX;
+          body.ssCircleY = ssCircleY;
+          body.ssCircleR = ssCircleR;
+          if (ssNSlices >= 4) body.ssNSlices = ssNSlices;
+        }
+      }
+      // Water and loading (all optional).
+      if (ssRu > 0) body.ssRu = ssRu;
+      if (ssSeepageParallel) {
+        body.ssSeepageParallel = true;
+        if (ssGammaSat > 0) body.ssGammaSat = ssGammaSat;
+      }
+      if (ssSurcharge > 0) body.ssSurcharge = ssSurcharge;
+      if (ssSolveFor === "critical_height" && ssTargetFs > 0) body.ssTargetFs = ssTargetFs;
+      return body;
+    }
+    if (method === "consolidation") {
+      const body: ComputeBody = {
+        module: "consolidation",
+        consSolveFor,
+        standard,
+      };
+      // Loading: send whichever the user gave (σ'f wins when set), never a 0
+      // sentinel, so the review + engine stay honest. Used by every settlement
+      // path and by the optional soil that lets time/degree also report S(t).
+      if (consSigmaF > 0) body.consSigmaF = consSigmaF;
+      else if (consDeltaSigma > 0) body.consDeltaSigma = consDeltaSigma;
+
+      if (consSolveFor === "cv") {
+        // cv back-figured from an oedometer test — specimen + fitting point only.
+        body.consSpecHeight = consSpecHeight;
+        body.consFitTime = consFitTime;
+        body.consFitU = consFitU;
+        body.consSpecDrainage = consSpecDrainage;
+        return body;
+      }
+
+      body.consH0 = consH0; // the drainage path for every non-cv mode
+
+      if (consSolveFor === "settlement") {
+        body.consMethod = consMethod;
+        if (consMethod === "index") {
+          body.consE0 = consE0;
+          body.consSigma0 = consSigma0;
+          body.consCc = consCc;
+          if (consCr >= 0) body.consCr = consCr;
+          if (consSigmaP > 0) body.consSigmaP = consSigmaP; // over-consolidated
+        } else {
+          body.consMv = consMv;
+          if (consSigma0 > 0) body.consSigma0 = consSigma0;
+        }
+        return body;
+      }
+
+      // time / degree — Terzaghi's rate, plus the optional index soil (the exact
+      // fields this mode's form exposes) so the engine can also report S(t)=U·Sc.
+      // Pinned to the index method to match those fields; the soil is sent only
+      // when fully given, else the engine just returns U, T_v and H_dr.
+      body.consMethod = "index";
+      body.consCv = consCv;
+      body.consDrainage = consDrainage;
+      if (consSolveFor === "time") body.consTargetU = consTargetU;
+      else body.consTimeT = consTimeT;
+      if (consE0 > 0 && consSigma0 > 0 && consCc > 0 && (consDeltaSigma > 0 || consSigmaF > 0)) {
+        body.consE0 = consE0;
+        body.consSigma0 = consSigma0;
+        body.consCc = consCc;
+        if (consCr >= 0) body.consCr = consCr;
+        if (consSigmaP > 0) body.consSigmaP = consSigmaP;
+      }
+      return body;
+    }
     if (method === "manning")
       return {
         module: "manning",
@@ -1347,6 +1855,25 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         lengthUnit: "m",
         standard,
       };
+    if (method === "horizontal-curve")
+      return {
+        module: "horizontal-curve",
+        hcUnitSystem,
+        hcSolveFor,
+        // Send only the fields the chosen mode uses so the summary + engine stay
+        // honest; buildInputs re-checks well-posedness and drops the rest.
+        hcDesignSpeed: hcSolveFor === "safe_speed" ? null : hcDesignSpeed,
+        hcRadius: hcSolveFor === "min_radius" ? null : hcRadius,
+        hcSuperelevation:
+          hcSolveFor === "safe_speed" || hcSolveFor === "side_friction" ? hcSuperelevation : null,
+        hcEMax: hcEMax > 0 ? hcEMax : null,
+        hcSideFrictionMax: hcSideFrictionMax > 0 ? hcSideFrictionMax : null,
+        hcSightDistance: hcSightDistance > 0 ? hcSightDistance : null,
+        hcLaneWidth: hcLaneWidth > 0 ? hcLaneWidth : null,
+        hcNumLanesRotated: hcNumLanesRotated > 0 ? hcNumLanesRotated : null,
+        hcRelativeGradient: hcRelativeGradient > 0 ? hcRelativeGradient : null,
+        standard,
+      };
     if (method === "do-sag")
       return {
         module: "do-sag",
@@ -1364,6 +1891,31 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         y1: hjY1,
         q: hjQ,
         g: hjG > 0 ? hjG : 9.81,
+        standard,
+      };
+    if (method === "pipe-flow")
+      return {
+        module: "pipe-flow",
+        pfMethod,
+        pfSolveFor,
+        pfLength,
+        // Head-loss law: Darcy needs the wall roughness, the fluid viscosity and a
+        // turbulent-friction model; Hazen–Williams needs only its C coefficient.
+        // Send just the branch in use so the summary and engine stay honest.
+        ...(pfMethod === "darcy"
+          ? { pfFrictionModel, pfRoughness, pfNu }
+          : { pfHwC }),
+        // The quantity being solved for is the omitted unknown; the rest are sent.
+        // head_loss → D + (Q or V); flow → D + available head; diameter → Q +
+        // available head. buildInputs re-checks well-posedness and drops the rest.
+        pfDiameter: pfSolveFor === "diameter" ? null : pfDiameter,
+        pfDischarge:
+          pfSolveFor === "diameter" || (pfSolveFor === "head_loss" && pfFlowInput === "Q")
+            ? pfDischarge
+            : null,
+        pfVelocity: pfSolveFor === "head_loss" && pfFlowInput === "V" ? pfVelocity : null,
+        pfHfAvailable: pfSolveFor === "head_loss" ? null : pfHfAvailable,
+        pfMinorK: pfMinorK > 0 ? pfMinorK : null,
         standard,
       };
     return {
@@ -4139,6 +4691,1094 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "bearing-capacity" && (
+          <div className="space-y-5">
+            {/* Method */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Method</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Terzaghi</strong> (1943) — the original theory, with
+                empirical shape constants and no depth or inclination factors.{" "}
+                <strong className="font-semibold text-text">Meyerhof</strong> (1963) — the general-purpose
+                working-stress method with shape, depth and inclination factors.{" "}
+                <strong className="font-semibold text-text">Eurocode 7</strong> (BS EN 1997-1 Annex D) applies partial
+                factors to the ground strength (γ_φ on tanφ′, γ_c on c′, γ_cu on c_u) and returns a design resistance
+                q_Rd.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["terzaghi", "Terzaghi (1943)"],
+                    ["meyerhof", "Meyerhof (1963)"],
+                    ["ec7", "Eurocode 7"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setBcMethod(m)}
+                    className={`h-7 rounded px-2.5 ${bcMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Footing shape */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Footing shape</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                A <strong className="font-semibold text-text">strip</strong> footing is a long wall footing (results per
+                metre run); a <strong className="font-semibold text-text">square</strong> is B×B; a{" "}
+                <strong className="font-semibold text-text">circular</strong> footing is set by its diameter B; a{" "}
+                <strong className="font-semibold text-text">rectangular</strong> footing is B×L (B the lesser side). The
+                shape factors adjust each term of the bearing-capacity equation.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["strip", "Strip"],
+                    ["square", "Square"],
+                    ["circular", "Circular"],
+                    ["rectangular", "Rectangular"],
+                  ] as const
+                ).map(([sh, label]) => (
+                  <button
+                    key={sh}
+                    type="button"
+                    onClick={() => setBcShape(sh)}
+                    className={`h-7 rounded px-2.5 ${bcShape === sh ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Drainage */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Drainage condition</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Drained</strong> uses effective-stress parameters (c′, φ′) —
+                the full three-term sum, for the long-term capacity in sands or drained clays.{" "}
+                <strong className="font-semibold text-text">Undrained</strong> is total-stress with φ = 0 (so N_c = 5.14,
+                N_q = 1, N_γ = 0) — the short-term capacity of a saturated clay from its undrained strength c_u.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["drained", "Drained (c′, φ′)"],
+                    ["undrained", "Undrained (φ = 0)"],
+                  ] as const
+                ).map(([d, label]) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setBcDrainage(d)}
+                    className={`h-7 rounded px-2.5 ${bcDrainage === d ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Solve for + the geometry / load that depends on it */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Bearing capacity</strong>: give the footing size and read
+                back the ultimate, net-ultimate and allowable bearing capacities and the allowable load.{" "}
+                <strong className="font-semibold text-text">Footing size</strong>: give a required load Q and find the
+                least width B (or diameter) that carries it at the chosen safety — the engine iterates because the
+                self-weight term grows with B.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["capacity", "Bearing capacity"],
+                    ["footing_size", "Footing size"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setBcSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${bcSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {bcSolveFor === "capacity" ? (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">
+                        {bcShape === "circular" ? "Diameter B (m)" : "Width B (m)"}
+                      </span>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={bcB}
+                        min={0}
+                        onChange={(e) => setBcB(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    {bcShape === "rectangular" && (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Length L (m)</span>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={bcL}
+                          min={0}
+                          onChange={(e) => setBcL(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                          Must be ≥ B (B is the least dimension).
+                        </span>
+                      </label>
+                    )}
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">
+                        Applied load Q ({bcShape === "strip" ? "kN/m" : "kN"}), optional
+                      </span>
+                      <input
+                        type="number"
+                        step="10"
+                        value={bcQ}
+                        min={0}
+                        onChange={(e) => setBcQ(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                        Give a service load to also report the factor of safety it mobilises; leave 0 to skip.
+                      </span>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">
+                        Required load Q ({bcShape === "strip" ? "kN/m" : "kN"})
+                      </span>
+                      <input
+                        type="number"
+                        step="10"
+                        value={bcQ}
+                        min={0}
+                        onChange={(e) => setBcQ(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    {bcShape === "rectangular" && (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Aspect ratio L/B</span>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={bcLBRatio}
+                          min={1}
+                          onChange={(e) => setBcLBRatio(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                          Held constant while sizing; the engine returns both B and L.
+                        </span>
+                      </label>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Soil & founding depth */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Soil &amp; founding depth</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Founding depth D_f (m)</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={bcDf}
+                    min={0}
+                    onChange={(e) => setBcDf(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    Base below ground level; sets the surcharge q = γ·D_f.
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Unit weight γ (kN/m³)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={bcGamma}
+                    min={0}
+                    onChange={(e) => setBcGamma(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    {bcDrainage === "undrained" ? "Undrained strength c_u (kPa)" : "Cohesion c′ (kPa)"}
+                  </span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={bcC}
+                    min={0}
+                    onChange={(e) => setBcC(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {bcDrainage !== "undrained" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Friction angle φ′ (°)</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={bcPhi}
+                      min={0}
+                      max={50}
+                      onChange={(e) => setBcPhi(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Water table (optional) */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Water table (optional)</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Depth of the water table below ground level. Leave it negative if the table is deep (no effect). Below
+                it the soil is buoyant (γ′ = γ_sat − γ_w), which lowers the self-weight and surcharge terms.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Water-table depth d_w (m); &lt; 0 = deep</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={bcWaterTableDepth}
+                    onChange={(e) => setBcWaterTableDepth(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {bcWaterTableDepth >= 0 && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Saturated unit weight γ_sat (kN/m³)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={bcGammaSat}
+                      min={0}
+                      onChange={(e) => setBcGammaSat(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Safety / partial factors + load inclination */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">
+                {bcMethod === "ec7" ? "Partial factors (Eurocode 7)" : "Factor of safety"}
+              </p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                {bcMethod === "ec7"
+                  ? "EC7 divides the ground strength by these partial factors to obtain the design resistance q_Rd (recommended γ_φ = γ_c = 1.25, γ_cu = 1.4)."
+                  : "The allowable bearing capacity is the ultimate divided by this global factor of safety (typically 2.5–3 for shallow foundations)."}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {bcMethod === "ec7" ? (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">γ_φ (on tanφ′)</span>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={bcGammaPhi}
+                        min={1}
+                        onChange={(e) => setBcGammaPhi(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">γ_c (on c′)</span>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={bcGammaC}
+                        min={1}
+                        onChange={(e) => setBcGammaC(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">γ_cu (on c_u)</span>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={bcGammaCu}
+                        min={1}
+                        onChange={(e) => setBcGammaCu(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Factor of safety</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={bcFS}
+                      min={1}
+                      onChange={(e) => setBcFS(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Load inclination α (°), optional</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={bcAlpha}
+                    min={0}
+                    max={89}
+                    onChange={(e) => setBcAlpha(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    From vertical; 0 = vertical load. Reduces capacity via the inclination factors.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive unit weight γ and a strength meaningful for the drainage (c_u &gt; 0 for undrained; c′
+                and/or φ′ &gt; 0 for drained), plus{" "}
+                {bcSolveFor === "capacity"
+                  ? `the footing ${bcShape === "circular" ? "diameter" : "width"} B${bcShape === "rectangular" ? " and length L (≥ B)" : ""}.`
+                  : `the required load Q${bcShape === "rectangular" ? " and an aspect ratio L/B (≥ 1)" : ""}.`}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {bcSolveFor === "capacity"
+                  ? `The bearing-capacity factors N_c, N_q, N_γ, ${bcMethod === "ec7" ? "the design bearing resistance q_Rd (and the allowable load)" : "the ultimate, net-ultimate and allowable bearing capacities and the allowable load"}`
+                  : `The least footing ${bcShape === "circular" ? "diameter" : "width"} B that carries the load, with the bearing-capacity factors and ${bcMethod === "ec7" ? "the design resistance q_Rd" : "the mobilised capacity"} at that size`}
+                , plus q_ult swept against footing width with the three-term (cohesion / surcharge / self-weight) split —
+                all computed inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "lateral-earth-pressure" && (
+          <div className="space-y-5">
+            {/* Method */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Method</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Rankine</strong> (1857) — a smooth vertical wall and a plane
+                failure surface; the thrust acts parallel to the backfill surface.{" "}
+                <strong className="font-semibold text-text">Coulomb</strong> (1776) — admits wall friction δ and a
+                battered back face, giving a thrust inclined at δ with horizontal and vertical components.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["rankine", "Rankine (1857)"],
+                    ["coulomb", "Coulomb (1776)"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setLepMethod(m)}
+                    className={`h-7 rounded px-2.5 ${lepMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Wall state */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Wall state</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Active</strong> — the wall yields away from the fill and the
+                soil mobilises its least push (K_a).{" "}
+                <strong className="font-semibold text-text">Passive</strong> — the wall is driven into the soil, which
+                resists at its greatest (K_p), the state of the toe.{" "}
+                <strong className="font-semibold text-text">At-rest</strong> — a rigid, unyielding wall (K₀, from Jaky or
+                given directly).
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["active", "Active"],
+                    ["passive", "Passive"],
+                    ["at_rest", "At-rest (K₀)"],
+                  ] as const
+                ).map(([cnd, label]) => (
+                  <button
+                    key={cnd}
+                    type="button"
+                    onClick={() => setLepCondition(cnd)}
+                    className={`h-7 rounded px-2.5 ${lepCondition === cnd ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Earth thrust</strong>: the resultant thrust on the wall and
+                its line of action, with the pressure profile (and any active tension crack).{" "}
+                <strong className="font-semibold text-text">Wall stability</strong>: also check a gravity wall against
+                overturning, sliding and base bearing — give the wall block below.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["thrust", "Earth thrust"],
+                    ["wall_stability", "Wall stability"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setLepSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${lepSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Wall & backfill */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Wall &amp; backfill</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Retained height H (m)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={lepH}
+                    min={0}
+                    onChange={(e) => setLepH(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Backfill unit weight γ (kN/m³)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={lepGamma}
+                    min={0}
+                    onChange={(e) => setLepGamma(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {(lepCondition !== "at_rest" || lepK0 <= 0) && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Friction angle φ′ (°)</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={lepPhi}
+                      min={0}
+                      max={50}
+                      onChange={(e) => setLepPhi(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Cohesion c′ (kPa)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={lepC}
+                    min={0}
+                    onChange={(e) => setLepC(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    A cohesive active backfill opens a tension crack over the top z_c = 2c/(γ√K_a).
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Backfill slope β (°)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={lepBeta}
+                    min={0}
+                    max={lepPhi > 0 ? lepPhi : 45}
+                    onChange={(e) => setLepBeta(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    Ground sloping up from the crest; 0 = level. Must stay below φ′.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {/* At-rest K₀ source */}
+            {lepCondition === "at_rest" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">At-rest coefficient K₀</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Leave K₀ = 0 to use Jaky&apos;s K₀ = (1 − sinφ′)·OCR^{"sinφ′"} from the friction angle and the
+                  over-consolidation ratio, or enter a measured K₀ directly to override it.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Explicit K₀ (0 = use Jaky)</span>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={lepK0}
+                      min={0}
+                      onChange={(e) => setLepK0(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Over-consolidation ratio OCR</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={lepOCR}
+                      min={1}
+                      onChange={(e) => setLepOCR(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Coulomb wall interface */}
+            {lepMethod === "coulomb" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Wall interface (Coulomb)</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Wall friction δ inclines the thrust (commonly δ ≈ ⅔φ′); a positive back-face batter θ leans the wall
+                  back from vertical. Both feed Coulomb&apos;s coefficient directly.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Wall friction δ (°)</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={lepDelta}
+                      min={0}
+                      max={lepPhi > 0 ? lepPhi : 45}
+                      onChange={(e) => setLepDelta(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Back-face batter θ (°)</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={lepWallBatter}
+                      onChange={(e) => setLepWallBatter(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Surcharge & water table (optional) */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Surcharge &amp; water table (optional)</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                A uniform surcharge q adds K·q to the pressure at every depth. Below the water table the fill is buoyant
+                (γ′ = γ_sat − γ_w) and the full hydrostatic pressure u acts on the wall as a separate thrust.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Surface surcharge q (kPa)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={lepSurcharge}
+                    min={0}
+                    onChange={(e) => setLepSurcharge(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Water-table depth d_w (m); &lt; 0 = deep</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={lepWaterTableDepth}
+                    onChange={(e) => setLepWaterTableDepth(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {lepWaterTableDepth >= 0 && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Saturated unit weight γ_sat (kN/m³)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={lepGammaSat}
+                      min={0}
+                      onChange={(e) => setLepGammaSat(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Gravity wall (wall stability) */}
+            {lepSolveFor === "wall_stability" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Gravity wall</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  The wall is taken as a rectangular block B wide by H tall. Base friction defaults to the backfill φ′
+                  unless you set δ_b; base adhesion and a toe embedment D_p add passive resistance against sliding.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Base width B (m)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={lepBaseWidth}
+                      min={0}
+                      onChange={(e) => setLepBaseWidth(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Wall unit weight γ_wall (kN/m³)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={lepWallUnitWeight}
+                      min={0}
+                      onChange={(e) => setLepWallUnitWeight(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Base friction δ_b (°); &lt; 0 = use φ′</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={lepBaseFriction}
+                      onChange={(e) => setLepBaseFriction(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Base adhesion c_b (kPa)</span>
+                    <input
+                      type="number"
+                      step="5"
+                      value={lepBaseAdhesion}
+                      min={0}
+                      onChange={(e) => setLepBaseAdhesion(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Toe embedment D_p (m)</span>
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={lepPassiveToeDepth}
+                      min={0}
+                      onChange={(e) => setLepPassiveToeDepth(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                      Depth of soil in front of the toe giving passive resistance; 0 = ignore.
+                    </span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive retained height H and unit weight γ, a strength meaningful for the state (φ′ &gt; 0 and/or
+                c′ &gt; 0, unless at-rest with an explicit K₀)
+                {lepSolveFor === "wall_stability" ? ", and a gravity-wall base width B." : "."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The earth-pressure coefficient {lepCondition === "at_rest" ? "K₀" : lepCondition === "passive" ? "K_p" : "K_a"}, the
+                pressure profile σ_h down the wall, and the resultant thrust P with its line of action ȳ
+                {lepSolveFor === "wall_stability"
+                  ? ", then the gravity-wall factors of safety against overturning and sliding, the resultant eccentricity and the toe/heel bearing pressures"
+                  : ""}{" "}
+                — all computed inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "slope-stability" && (
+          <div className="space-y-5">
+            {/* Method */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Method</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Infinite slope</strong> — a long slope with a slip plane
+                parallel to the surface; FS is a closed form in the slope angle.{" "}
+                <strong className="font-semibold text-text">Culmann planar</strong> (1866) — a single plane wedge through
+                the toe; the critical plane gives the lowest FS.{" "}
+                <strong className="font-semibold text-text">Method of slices</strong> — a circular slip cut into vertical
+                slices, solved by both Fellenius (1936) and Bishop&apos;s (1955) simplified method.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["infinite", "Infinite slope"],
+                    ["planar", "Culmann planar"],
+                    ["slices", "Method of slices"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setSsMethod(m);
+                      if (m === "slices") setSsSolveFor("fos"); // critical height is undefined for a circle
+                    }}
+                    className={`h-7 rounded px-2.5 ${ssMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Factor of safety</strong>: the FS of the slope as configured.{" "}
+                <strong className="font-semibold text-text">
+                  Critical {ssMethod === "infinite" ? "slip depth" : "height"}
+                </strong>
+                : invert for the {ssMethod === "infinite" ? "slip depth z" : "slope height H"} at which FS falls to the
+                target {ssMethod === "slices" ? "(not available for a circular slip)" : ""}.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["fos", "Factor of safety"],
+                    ["critical_height", ssMethod === "infinite" ? "Critical slip depth" : "Critical height"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={mode === "critical_height" && ssMethod === "slices"}
+                    onClick={() => setSsSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${ssSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"} ${mode === "critical_height" && ssMethod === "slices" ? "cursor-not-allowed opacity-40" : ""}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Soil & slope */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Soil &amp; slope</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Slope angle β (°)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={ssSlopeAngleDeg}
+                    min={0}
+                    max={89}
+                    onChange={(e) => setSsSlopeAngleDeg(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Unit weight γ (kN/m³)</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={ssGamma}
+                    min={0}
+                    onChange={(e) => setSsGamma(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Friction angle φ′ (°)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={ssPhi}
+                    min={0}
+                    max={50}
+                    onChange={(e) => setSsPhi(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Cohesion c′ (kPa)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={ssC}
+                    min={0}
+                    onChange={(e) => setSsC(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    0 for a cohesionless sand; a slope needs φ′ &gt; 0 and/or c′ &gt; 0.
+                  </span>
+                </label>
+                {ssMethod === "infinite" ? (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Slip depth z (m)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={ssZ}
+                      min={0}
+                      onChange={(e) => setSsZ(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                      Depth to the slip plane below the surface (often a soil/rock interface).
+                    </span>
+                  </label>
+                ) : (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Slope height H (m)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={ssH}
+                      min={0}
+                      onChange={(e) => setSsH(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                      Vertical height of the slope face, toe to crest.
+                    </span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Trial circle (method of slices) */}
+            {ssMethod === "slices" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Trial slip circle</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  The circle to test, with the toe at the origin and the crest up-slope. Centre (x, y) is measured from
+                  the toe; the radius R must reach below the ground to enclose a sliding mass. More slices give a finer
+                  answer (minimum 4).
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Centre x (m)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={ssCircleX}
+                      onChange={(e) => setSsCircleX(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Centre y (m)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={ssCircleY}
+                      onChange={(e) => setSsCircleY(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Radius R (m)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={ssCircleR}
+                      min={0}
+                      onChange={(e) => setSsCircleR(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Number of slices</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={ssNSlices}
+                      min={4}
+                      onChange={(e) => setSsNSlices(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Water & loading (optional) */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Water &amp; loading (optional)</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Pore water cuts the effective stress that mobilises friction. Give a pore-pressure ratio r_u = u/(γz), or
+                switch on steady seepage parallel to the slope (which sets u from the saturated weight). A crest surcharge
+                q adds to the driving weight.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Pore-pressure ratio rᵤ (0 = dry)</span>
+                  <input
+                    type="number"
+                    step="0.05"
+                    value={ssRu}
+                    min={0}
+                    max={1}
+                    onChange={(e) => setSsRu(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Surcharge q (kPa)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={ssSurcharge}
+                    min={0}
+                    onChange={(e) => setSsSurcharge(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <div className="mt-3">
+                <p className="mb-1 text-[0.7rem] font-medium text-faint">Seepage</p>
+                <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                  {(
+                    [
+                      [false, "None"],
+                      [true, "Parallel to slope"],
+                    ] as const
+                  ).map(([on, label]) => (
+                    <button
+                      key={String(on)}
+                      type="button"
+                      onClick={() => setSsSeepageParallel(on)}
+                      className={`h-7 rounded px-2.5 ${ssSeepageParallel === on ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {ssSeepageParallel && (
+                  <label className="mt-3 block max-w-xs">
+                    <span className="text-xs font-medium text-faint">Saturated unit weight γ_sat (kN/m³)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      value={ssGammaSat}
+                      min={0}
+                      onChange={(e) => setSsGammaSat(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Critical-height target */}
+            {ssSolveFor === "critical_height" && ssMethod !== "slices" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Critical-height target</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  The engine finds the {ssMethod === "infinite" ? "slip depth z" : "slope height H"} at which the factor of
+                  safety equals this target — FS = 1.0 gives the limiting geometry; a higher target gives the design
+                  geometry with that margin.
+                </p>
+                <label className="block max-w-xs">
+                  <span className="text-xs font-medium text-faint">Target FS</span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={ssTargetFs}
+                    min={0}
+                    onChange={(e) => setSsTargetFs(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            )}
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive unit weight γ and a slope angle β between 0 and 90°, some strength (φ′ &gt; 0 and/or c′ &gt;
+                0), and the slip geometry —{" "}
+                {ssMethod === "infinite" ? "a slip depth z" : ssMethod === "slices" ? "a slope height H and a trial circle" : "a slope height H"}.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The drained shear strength τ_f = c′ + σ′·tanφ′ on the slip surface and the shear it must carry, giving{" "}
+                {ssMethod === "slices"
+                  ? "the Fellenius and Bishop factors of safety around the trial circle"
+                  : ssSolveFor === "critical_height"
+                    ? `the critical ${ssMethod === "infinite" ? "slip depth" : "height"} at the target FS`
+                    : "the factor of safety, swept over the slope angle"}
+                {" "}— all computed inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "manning" && (
           <div className="space-y-5">
             <div>
@@ -4407,6 +6047,956 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                 The grade difference A, rate of curvature K, the BVC/EVC stations and elevations, the elevation
                 profile and the high/low turning point are computed inside the sandboxed engine — not here in the
                 browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "consolidation" && (
+          <div className="space-y-5">
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Settlement Sc</strong> — the primary consolidation the
+                added load finally causes.{" "}
+                <strong className="font-semibold text-text">Time to a degree</strong> — how long to reach a target
+                degree of consolidation U.{" "}
+                <strong className="font-semibold text-text">Degree at a time</strong> — the degree U reached at a
+                given elapsed time (with the settlement S(t) = U·Sc developed so far).{" "}
+                <strong className="font-semibold text-text">cv from oedometer</strong> — the coefficient of
+                consolidation back-figured from a lab t₅₀/t₉₀ fitting.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["settlement", "Settlement Sc"],
+                    ["time", "Time to a degree"],
+                    ["degree", "Degree at a time"],
+                    ["cv", "cv from oedometer"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setConsSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${consSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* ── SETTLEMENT ─────────────────────────────────────────── */}
+            {consSolveFor === "settlement" && (
+              <>
+                {/* Method */}
+                <div>
+                  <p className="mb-1 text-xs font-medium text-faint">Method</p>
+                  <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                    <strong className="font-semibold text-text">Indices Cc / Cr</strong> — the change in void ratio
+                    on the e–log σ' compression line; handles normally- and over-consolidated clay, the load free to
+                    cross the preconsolidation stress σ'p.{" "}
+                    <strong className="font-semibold text-text">Volume compressibility mv</strong> — the oedometer
+                    coefficient directly, Sc = mv·Δσ'·H₀.
+                  </p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(
+                      [
+                        ["index", "Indices Cc / Cr"],
+                        ["mv", "Volume compressibility mv"],
+                      ] as const
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setConsMethod(m)}
+                        className={`h-7 rounded px-2.5 ${consMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Compressible layer & stress */}
+                <div>
+                  <p className="mb-2 text-xs font-medium text-faint">Compressible layer &amp; stress state</p>
+                  <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                    Give the layer thickness and the effective stress before loading, then the load — as a stress
+                    increment Δσ' or as the final stress σ'f directly (set σ'f and Δσ' is ignored).
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Layer thickness H₀ (m)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        value={consH0}
+                        onChange={(e) => setConsH0(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ (kPa)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        min={0}
+                        value={consSigma0}
+                        onChange={(e) => setConsSigma0(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Stress increment Δσ' (kPa)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        min={0}
+                        value={consDeltaSigma}
+                        onChange={(e) => setConsDeltaSigma(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Final stress σ'f (kPa; 0 ⇒ use Δσ')</span>
+                      <input
+                        type="number"
+                        step="10"
+                        min={0}
+                        value={consSigmaF}
+                        onChange={(e) => setConsSigmaF(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Compressibility — indices or mv */}
+                {consMethod === "index" ? (
+                  <div>
+                    <p className="mb-2 text-xs font-medium text-faint">Compression indices</p>
+                    <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                      Cc is the slope of the virgin e–log σ' line; Cr the flatter recompression slope used below σ'p
+                      (leave Cr at 0 to default it to Cc/10). Set the preconsolidation stress σ'p for an
+                      over-consolidated clay, or leave it 0 for a normally-consolidated one.
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Initial void ratio e₀</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min={0}
+                          value={consE0}
+                          onChange={(e) => setConsE0(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Compression index Cc</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={consCc}
+                          onChange={(e) => setConsCc(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Recompression index Cr (0 ⇒ Cc/10)</span>
+                        <input
+                          type="number"
+                          step="0.005"
+                          min={0}
+                          value={consCr}
+                          onChange={(e) => setConsCr(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Preconsolidation σ'p (kPa; 0 ⇒ NC)</span>
+                        <input
+                          type="number"
+                          step="10"
+                          min={0}
+                          value={consSigmaP}
+                          onChange={(e) => setConsSigmaP(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="mb-2 text-xs font-medium text-faint">Volume compressibility</p>
+                    <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                      mv is the oedometer coefficient of volume compressibility (soft clay ≈ 0.3–1.5, stiff ≈
+                      0.05–0.1). The settlement is Sc = mv·Δσ'·H₀ — no void ratio or indices needed.
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Coefficient mv (m²/MN)</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min={0}
+                          value={consMv}
+                          onChange={(e) => setConsMv(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* ── TIME / DEGREE ──────────────────────────────────────── */}
+            {(consSolveFor === "time" || consSolveFor === "degree") && (
+              <>
+                <div>
+                  <p className="mb-2 text-xs font-medium text-faint">Layer &amp; consolidation rate</p>
+                  <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                    Terzaghi&apos;s time factor T_v = cv·t/H_dr² sets the pace. The drainage path H_dr is H₀/2 when
+                    the layer drains from both faces (a permeable stratum above and below) or H₀ when only one face
+                    drains.
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Layer thickness H₀ (m)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        value={consH0}
+                        onChange={(e) => setConsH0(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Coefficient cv (m²/yr)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        value={consCv}
+                        onChange={(e) => setConsCv(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    {consSolveFor === "time" ? (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Target degree U (%)</span>
+                        <input
+                          type="number"
+                          step="5"
+                          min={0}
+                          max={100}
+                          value={consTargetU}
+                          onChange={(e) => setConsTargetU(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    ) : (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Elapsed time t (yr)</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min={0}
+                          value={consTimeT}
+                          onChange={(e) => setConsTimeT(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <div className="mt-4">
+                    <p className="mb-1 text-xs font-medium text-faint">Drainage</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["double", "Double (H_dr = H₀/2)"],
+                          ["single", "Single (H_dr = H₀)"],
+                        ] as const
+                      ).map(([d, label]) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setConsDrainage(d)}
+                          className={`h-7 rounded px-2.5 ${consDrainage === d ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Optional soil → S(t) = U·Sc */}
+                <div className="rounded-md border border-dashed border-border bg-surface-2/30 p-3">
+                  <p className="mb-1 text-xs font-medium text-faint">
+                    Settlement so far — S(t) = U·Sc <span className="text-faint/70">(optional)</span>
+                  </p>
+                  <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                    Add the layer&apos;s compressibility and loading and the engine also reports the settlement
+                    realised at this stage. Leave these as-is to skip — the degree U, time factor T_v and drainage
+                    path H_dr stand on their own.
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Initial void ratio e₀</span>
+                      <input
+                        type="number"
+                        step="0.05"
+                        min={0}
+                        value={consE0}
+                        onChange={(e) => setConsE0(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Compression index Cc</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        value={consCc}
+                        onChange={(e) => setConsCc(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Initial effective stress σ'₀ (kPa)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        min={0}
+                        value={consSigma0}
+                        onChange={(e) => setConsSigma0(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Stress increment Δσ' (kPa)</span>
+                      <input
+                        type="number"
+                        step="10"
+                        min={0}
+                        value={consDeltaSigma}
+                        onChange={(e) => setConsDeltaSigma(Number(e.target.value))}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* ── cv FROM OEDOMETER ──────────────────────────────────── */}
+            {consSolveFor === "cv" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Oedometer fitting</p>
+                <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                  Back-figure cv from a lab compression stage: the specimen&apos;s (half-)drainage height and the
+                  time it took to reach 50 % (Casagrande log-time, T = 0.197) or 90 % (Taylor √-time, T = 0.848)
+                  consolidation. cv = T·H_dr²/t. Enter the specimen&apos;s full height — the drainage toggle sets
+                  whether it drains one or both faces.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Specimen height (mm)</span>
+                    <input
+                      type="number"
+                      step="1"
+                      min={0}
+                      value={consSpecHeight}
+                      onChange={(e) => setConsSpecHeight(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Fitting time (min)</span>
+                    <input
+                      type="number"
+                      step="1"
+                      min={0}
+                      value={consFitTime}
+                      onChange={(e) => setConsFitTime(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-6">
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-faint">Fitting point</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          [90, "t₉₀ (√-time)"],
+                          [50, "t₅₀ (log-time)"],
+                        ] as const
+                      ).map(([u, label]) => (
+                        <button
+                          key={u}
+                          type="button"
+                          onClick={() => setConsFitU(u)}
+                          className={`h-7 rounded px-2.5 ${consFitU === u ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-faint">Specimen drainage</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["double", "Double (H/2)"],
+                          ["single", "Single (H)"],
+                        ] as const
+                      ).map(([d, label]) => (
+                        <button
+                          key={d}
+                          type="button"
+                          onClick={() => setConsSpecDrainage(d)}
+                          className={`h-7 rounded px-2.5 ${consSpecDrainage === d ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "pipe-flow" && (
+          <div className="space-y-5">
+            {/* Head-loss law */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Head-loss law</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Darcy–Weisbach</strong> — the physically general law
+                hf = f·(L/D)·V²/2g, valid for any fluid and any regime; the friction factor f comes from the
+                Colebrook–White (or Swamee–Jain) chart via the Reynolds number and relative roughness.{" "}
+                <strong className="font-semibold text-text">Hazen–Williams</strong> — the empirical water-only power
+                law hf = 10.67·L·Q¹·⁸⁵² / (C¹·⁸⁵²·D⁴·⁸⁷), quick for clean-water mains near 15–20 °C.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["darcy", "Darcy–Weisbach"],
+                    ["hazen_williams", "Hazen–Williams"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPfMethod(m)}
+                    className={`h-7 rounded px-2.5 ${pfMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Head loss hf</strong> — the friction (and total) head a
+                known flow loses along the pipe.{" "}
+                <strong className="font-semibold text-text">Discharge Q</strong> — the flow a known available head
+                will drive through a given pipe.{" "}
+                <strong className="font-semibold text-text">Diameter D</strong> — the smallest bore that keeps the
+                loss within an available-head budget for a required flow.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["head_loss", "Head loss hf"],
+                    ["flow", "Discharge Q"],
+                    ["diameter", "Diameter D"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPfSolveFor(m)}
+                    className={`h-7 rounded px-2.5 ${pfSolveFor === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Pipe geometry & flow */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Pipe &amp; flow</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                {pfSolveFor === "head_loss"
+                  ? "Give the pipe length and bore, then the flow — as a discharge Q or a mean velocity V (either fixes the other through continuity Q = V·πD²/4)."
+                  : pfSolveFor === "flow"
+                    ? "Give the pipe length and bore and the head available to drive the flow; the solver returns the discharge the pipe carries."
+                    : "Give the pipe length, the required discharge and the head available; the solver returns the smallest bore that holds the loss within that head."}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Length L (m)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    min={0}
+                    value={pfLength}
+                    onChange={(e) => setPfLength(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {pfSolveFor !== "diameter" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Diameter D (m)</span>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min={0}
+                      value={pfDiameter}
+                      onChange={(e) => setPfDiameter(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {pfSolveFor === "diameter" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Required discharge Q (m³/s)</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      value={pfDischarge}
+                      onChange={(e) => setPfDischarge(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {pfSolveFor !== "head_loss" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Available head hf (m)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      value={pfHfAvailable}
+                      onChange={(e) => setPfHfAvailable(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+
+              {/* head_loss: the flow may be given as a discharge or a velocity */}
+              {pfSolveFor === "head_loss" && (
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Flow given as</p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(
+                      [
+                        ["Q", "Discharge Q"],
+                        ["V", "Velocity V"],
+                      ] as const
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setPfFlowInput(m)}
+                        className={`h-7 rounded px-2.5 ${pfFlowInput === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                    {pfFlowInput === "Q" ? (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Discharge Q (m³/s)</span>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min={0}
+                          value={pfDischarge}
+                          onChange={(e) => setPfDischarge(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    ) : (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Mean velocity V (m/s)</span>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min={0}
+                          value={pfVelocity}
+                          onChange={(e) => setPfVelocity(Number(e.target.value))}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Head-loss law inputs — Darcy roughness+fluid+model, or Hazen–Williams C */}
+            {pfMethod === "darcy" ? (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Wall roughness &amp; fluid</p>
+                <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                  The absolute roughness ε of the pipe wall (0 ⇒ hydraulically smooth) and the fluid&apos;s kinematic
+                  viscosity ν fix the friction factor through Re = V·D/ν and the relative roughness ε/D. Water at
+                  20 °C is ν ≈ 1.004×10⁻⁶ m²/s. Typical ε: cast iron ≈ 0.045 mm, commercial steel ≈ 0.045, concrete
+                  ≈ 0.3–3, drawn PVC ≈ 0.0015.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Roughness ε (mm)</span>
+                    <input
+                      type="number"
+                      step="0.001"
+                      min={0}
+                      value={pfRoughness}
+                      onChange={(e) => setPfRoughness(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Kinematic viscosity ν (m²/s)</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min={0}
+                      value={pfNu}
+                      onChange={(e) => setPfNu(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Turbulent friction factor</p>
+                  <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                    <strong className="font-semibold text-text">Colebrook–White</strong> — the implicit reference law,
+                    iterated to convergence.{" "}
+                    <strong className="font-semibold text-text">Swamee–Jain</strong> — the explicit approximation
+                    (within ≈2 %), a single closed-form evaluation. In the laminar range (Re ≤ 2300) both defer to
+                    f = 64/Re automatically.
+                  </p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(
+                      [
+                        ["colebrook", "Colebrook–White"],
+                        ["swamee_jain", "Swamee–Jain"],
+                      ] as const
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setPfFrictionModel(m)}
+                        className={`h-7 rounded px-2.5 ${pfFrictionModel === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Hazen–Williams coefficient</p>
+                <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                  The roughness coefficient C characterises the pipe surface (higher = smoother). Typical values:
+                  new cast iron ≈ 130, ductile iron / cement-lined ≈ 140, PVC / plastic ≈ 150, older tuberculated
+                  iron ≈ 80–100. Valid for water only, so no viscosity is needed.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Coefficient C</span>
+                    <input
+                      type="number"
+                      step="5"
+                      min={0}
+                      value={pfHwC}
+                      onChange={(e) => setPfHwC(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Minor (local) losses — optional */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Minor (local) losses — optional</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Fittings, bends, valves and entries/exits each add K·V²/2g. Enter the sum ΣK of their loss
+                coefficients to include them in the total head; leave 0 for friction (major) loss only.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Sum of minor-loss coefficients ΣK</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    value={pfMinorK}
+                    onChange={(e) => setPfMinorK(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {step === 3 && method === "horizontal-curve" && (
+          <div className="space-y-5">
+            {/* Units */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Units</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Metric works in km/h and metres (K = 127); US customary in mph and feet (K = 15). The constant K
+                folds in gravity and the speed-unit conversion, so the same equation e + f = V²/(K·R) holds in both.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["metric", "Metric (km/h, m)"],
+                    ["us_customary", "US (mph, ft)"],
+                  ] as const
+                ).map(([u, label]) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => setHcUnitSystem(u)}
+                    className={`h-7 rounded px-2.5 ${hcUnitSystem === u ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Minimum radius</strong> — the sharpest curve e_max and f_max
+                can hold at the design speed (and the super-elevation to build).{" "}
+                <strong className="font-semibold text-text">Required super-elevation</strong> — the banking a chosen
+                radius needs.{" "}
+                <strong className="font-semibold text-text">Safe speed</strong> — the greatest speed a built curve (its
+                radius and banking) can carry.{" "}
+                <strong className="font-semibold text-text">Side-friction check</strong> — the side friction an existing
+                curve demands at speed (is it within f_max?).
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["min_radius", "Minimum radius"],
+                    ["superelevation", "Required super-elevation"],
+                    ["safe_speed", "Safe speed"],
+                    ["side_friction", "Side-friction check"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setHcSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${hcSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Curve & speed */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Curve &amp; speed</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                {hcSolveFor === "min_radius"
+                  ? "Give the design speed; the engine returns the minimum radius and the super-elevation to build there."
+                  : hcSolveFor === "superelevation"
+                    ? "Give the design speed and the curve radius; the engine returns the super-elevation the curve needs."
+                    : hcSolveFor === "safe_speed"
+                      ? "Give the built curve — its radius and super-elevation; the engine returns the greatest safe speed."
+                      : "Give the built curve and the operating speed; the engine returns the side-friction the curve demands."}
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {hcSolveFor !== "safe_speed" ? (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">
+                      Design speed V ({hcUnitSystem === "metric" ? "km/h" : "mph"})
+                    </span>
+                    <input
+                      type="number"
+                      step="5"
+                      min={0}
+                      value={hcDesignSpeed}
+                      onChange={(e) => setHcDesignSpeed(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                ) : null}
+                {hcSolveFor !== "min_radius" ? (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">
+                      Curve radius R ({hcUnitSystem === "metric" ? "m" : "ft"})
+                    </span>
+                    <input
+                      type="number"
+                      step="10"
+                      min={0}
+                      value={hcRadius}
+                      onChange={(e) => setHcRadius(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                ) : null}
+                {hcSolveFor === "safe_speed" || hcSolveFor === "side_friction" ? (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Built super-elevation e</span>
+                    <input
+                      type="number"
+                      step="0.005"
+                      value={hcSuperelevation}
+                      onChange={(e) => setHcSuperelevation(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                ) : null}
+              </div>
+            </div>
+
+            {/* Design limits */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Design limits</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                e_max is the most super-elevation you may build (0.04–0.12 by climate/context; 0.07 is a common
+                maximum). Leave f_max at 0 to read the allowable side friction from the AASHTO speed table, or set it
+                to override with your own value.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Max super-elevation e_max</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={hcEMax}
+                    onChange={(e) => setHcEMax(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Side-friction f_max (0 ⇒ AASHTO table)</span>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    value={hcSideFrictionMax}
+                    onChange={(e) => setHcSideFrictionMax(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Optional checks */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Optional checks</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A sight distance S adds the middle-ordinate clearance M = R[1 − cos(S/2R)] — the lateral offset a
+                barrier or sightline needs on the inside of the curve. A rotated pavement width and maximum relative
+                gradient add the super-elevation runoff length L_r. Leave any at 0 to skip it.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-4">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Sight distance S ({hcUnitSystem === "metric" ? "m" : "ft"})
+                  </span>
+                  <input
+                    type="number"
+                    step="10"
+                    min={0}
+                    value={hcSightDistance}
+                    onChange={(e) => setHcSightDistance(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Rotated width w ({hcUnitSystem === "metric" ? "m" : "ft"})
+                  </span>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min={0}
+                    value={hcLaneWidth}
+                    onChange={(e) => setHcLaneWidth(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Lanes rotated n</span>
+                  <input
+                    type="number"
+                    step="1"
+                    min={1}
+                    value={hcNumLanesRotated}
+                    onChange={(e) => setHcNumLanesRotated(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Relative gradient Δ</span>
+                  <input
+                    type="number"
+                    step="0.001"
+                    min={0}
+                    value={hcRelativeGradient}
+                    onChange={(e) => setHcRelativeGradient(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                {hcSolveFor === "min_radius"
+                  ? "Enter a positive design speed."
+                  : hcSolveFor === "superelevation"
+                    ? "Enter a positive design speed and curve radius."
+                    : hcSolveFor === "safe_speed"
+                      ? "Enter a positive curve radius and its built super-elevation."
+                      : "Enter a positive design speed, curve radius and built super-elevation."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The minimum radius, required super-elevation, safe speed or side-friction demand — with the
+                no-super-elevation radius, any sight-line clearance and runoff length — are computed inside the
+                sandboxed engine, not here in the browser.
               </p>
             )}
           </div>
@@ -5448,6 +8038,192 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                             : "moment capacity M_Rd at N_Ed + interaction anchors (N₀, balanced, M₀, N_t)",
                                         ],
                                       ]
+                                    : method === "bearing-capacity"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        [
+                                          "Standard",
+                                          bcMethod === "ec7"
+                                            ? "BS EN 1997-1 (Eurocode 7) Annex D"
+                                            : standard,
+                                        ],
+                                        [
+                                          "Method · solve for",
+                                          `${
+                                            bcMethod === "terzaghi"
+                                              ? "Terzaghi (1943)"
+                                              : bcMethod === "ec7"
+                                              ? "Eurocode 7"
+                                              : "Meyerhof (1963)"
+                                          } · ${bcShape} · ${
+                                            bcDrainage === "undrained" ? "undrained (φ=0)" : "drained"
+                                          } · ${bcSolveFor === "footing_size" ? "size the footing" : "bearing capacity"}`,
+                                        ],
+                                        bcSolveFor === "footing_size"
+                                          ? [
+                                              "Required load",
+                                              bcShape === "rectangular"
+                                                ? `Q ${bcQ} kN · L/B ${bcLBRatio}`
+                                                : `Q ${bcQ} kN${bcShape === "strip" ? "/m run" : ""}`,
+                                            ]
+                                          : [
+                                              "Footing size",
+                                              bcShape === "rectangular"
+                                                ? `B ${bcB} × L ${bcL} m`
+                                                : bcShape === "circular"
+                                                ? `⌀ ${bcB} m`
+                                                : `B ${bcB} m${bcShape === "strip" ? " (per m run)" : ""}`,
+                                            ],
+                                        ["Founding depth & soil", `D_f ${bcDf} m · γ ${bcGamma} kN/m³`],
+                                        [
+                                          "Strength",
+                                          bcDrainage === "undrained"
+                                            ? `c_u ${bcC} kPa`
+                                            : `c′ ${bcC} kPa · φ′ ${bcPhi}°`,
+                                        ],
+                                        ...(bcWaterTableDepth >= 0
+                                          ? [["Water table", `d_w ${bcWaterTableDepth} m · γ_sat ${bcGammaSat} kN/m³`]]
+                                          : []),
+                                        ...(bcAlpha > 0 ? [["Load inclination", `α ${bcAlpha}° from vertical`]] : []),
+                                        [
+                                          "Safety",
+                                          bcMethod === "ec7"
+                                            ? `EC7 · γ_φ ${bcGammaPhi} · γ_c ${bcGammaC} · γ_cu ${bcGammaCu}`
+                                            : `FS ${bcFS}`,
+                                        ],
+                                        [
+                                          "Result",
+                                          bcSolveFor === "footing_size"
+                                            ? "least footing width B, factors N_c/N_q/N_γ, capacities"
+                                            : bcMethod === "ec7"
+                                            ? "design resistance q_Rd, factors N_c/N_q/N_γ, utilisation"
+                                            : "ultimate q_ult, net q_net, allowable q_allow & load Q_allow, factors N_c/N_q/N_γ",
+                                        ],
+                                      ]
+                                    : method === "lateral-earth-pressure"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        [
+                                          "Standard",
+                                          lepMethod === "coulomb"
+                                            ? "Coulomb (1776) · Das, Ch. 13"
+                                            : "Rankine (1857) · Das, Ch. 13",
+                                        ],
+                                        [
+                                          "Method · state · solve for",
+                                          `${lepMethod === "coulomb" ? "Coulomb" : "Rankine"} · ${
+                                            lepCondition === "at_rest" ? "at-rest (K₀)" : lepCondition
+                                          } · ${lepSolveFor === "wall_stability" ? "wall stability" : "earth thrust"}`,
+                                        ],
+                                        ["Wall & backfill", `H ${lepH} m · γ ${lepGamma} kN/m³`],
+                                        [
+                                          "Strength",
+                                          lepCondition === "at_rest" && lepK0 > 0
+                                            ? `K₀ ${lepK0} (given)${lepC > 0 ? ` · c′ ${lepC} kPa` : ""}`
+                                            : `φ′ ${lepPhi}°${lepC > 0 ? ` · c′ ${lepC} kPa` : ""}${
+                                                lepCondition === "at_rest" ? ` · OCR ${lepOCR}` : ""
+                                              }`,
+                                        ],
+                                        ...(lepBeta > 0 ? [["Backfill slope", `β ${lepBeta}°`]] : []),
+                                        ...(lepMethod === "coulomb"
+                                          ? [
+                                              [
+                                                "Wall interface",
+                                                `δ ${lepDelta}°${lepWallBatter !== 0 ? ` · batter θ ${lepWallBatter}°` : ""}`,
+                                              ],
+                                            ]
+                                          : []),
+                                        ...(lepSurcharge > 0 ? [["Surcharge", `q ${lepSurcharge} kPa`]] : []),
+                                        ...(lepWaterTableDepth >= 0
+                                          ? [["Water table", `d_w ${lepWaterTableDepth} m · γ_sat ${lepGammaSat} kN/m³`]]
+                                          : []),
+                                        ...(lepSolveFor === "wall_stability"
+                                          ? [
+                                              [
+                                                "Gravity wall",
+                                                `B ${lepBaseWidth} m · γ_wall ${lepWallUnitWeight} kN/m³${
+                                                  lepBaseFriction >= 0 ? ` · δ_b ${lepBaseFriction}°` : " · δ_b = φ′"
+                                                }${lepBaseAdhesion > 0 ? ` · c_b ${lepBaseAdhesion} kPa` : ""}${
+                                                  lepPassiveToeDepth > 0 ? ` · D_p ${lepPassiveToeDepth} m` : ""
+                                                }`,
+                                              ],
+                                            ]
+                                          : []),
+                                        [
+                                          "Result",
+                                          lepSolveFor === "wall_stability"
+                                            ? "coefficient K, thrust P & line of action ȳ, then FoS overturning/sliding, eccentricity e, toe/heel bearing pressures"
+                                            : `coefficient ${
+                                                lepCondition === "at_rest"
+                                                  ? "K₀"
+                                                  : lepCondition === "passive"
+                                                  ? "K_p"
+                                                  : "K_a"
+                                              }, pressure profile σ_h down the wall, resultant thrust P & line of action ȳ${
+                                                lepCondition === "active" && lepC > 0 ? ", tension-crack depth z_c" : ""
+                                              }`,
+                                        ],
+                                      ]
+                                    : method === "slope-stability"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Method · solve for",
+                                          `${
+                                            ssMethod === "planar"
+                                              ? "Culmann planar wedge"
+                                              : ssMethod === "slices"
+                                              ? "Method of slices (Bishop & Fellenius)"
+                                              : "Infinite slope"
+                                          } · ${
+                                            ssSolveFor === "critical_height"
+                                              ? ssMethod === "infinite"
+                                                ? "critical slip depth"
+                                                : "critical height"
+                                              : "factor of safety"
+                                          }`,
+                                        ],
+                                        ["Slope", `β ${ssSlopeAngleDeg}° · γ ${ssGamma} kN/m³`],
+                                        [
+                                          "Strength",
+                                          `φ′ ${ssPhi}°${ssC > 0 ? ` · c′ ${ssC} kPa` : " (cohesionless)"}`,
+                                        ],
+                                        ssMethod === "infinite"
+                                          ? ["Slip depth", `z ${ssZ} m`]
+                                          : ["Slope height", `H ${ssH} m`],
+                                        ...(ssMethod === "slices"
+                                          ? [
+                                              [
+                                                "Trial circle",
+                                                `centre (${ssCircleX}, ${ssCircleY}) · R ${ssCircleR} m · ${ssNSlices} slices`,
+                                              ],
+                                            ]
+                                          : []),
+                                        ...(ssRu > 0 ? [["Pore pressure", `rᵤ ${ssRu}`]] : []),
+                                        ...(ssSeepageParallel
+                                          ? [["Seepage", `parallel · γ_sat ${ssGammaSat} kN/m³`]]
+                                          : []),
+                                        ...(ssSurcharge > 0 ? [["Surcharge", `q ${ssSurcharge} kPa`]] : []),
+                                        ...(ssSolveFor === "critical_height" && ssMethod !== "slices"
+                                          ? [["Target FS", `${ssTargetFs}`]]
+                                          : []),
+                                        [
+                                          "Result",
+                                          ssMethod === "slices"
+                                            ? "Fellenius & Bishop factors of safety, driving moment ΣW·sinα, the trial circle & slice table"
+                                            : ssSolveFor === "critical_height"
+                                            ? `the critical ${ssMethod === "infinite" ? "slip depth z_c" : "height H_c"} at FS = ${ssTargetFs}, with the FS-vs-angle curve`
+                                            : `factor of safety FS${
+                                                ssMethod === "infinite"
+                                                  ? ", σ_n, u, τ, τ_f"
+                                                  : ", critical plane θ_cr, driving/resisting forces"
+                                              }, swept over the angle`,
+                                        ],
+                                      ]
                                     : method === "circular-curve"
                                     ? [
                                         ["Domain", cfg.domainName],
@@ -5457,6 +8233,227 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                         ["Radius R", `${ccRadius} m`],
                                         ["PI chainage", `${ccPiStation} m`],
                                         ["Peg interval", `${ccInterval} m`],
+                                      ]
+                                    : method === "horizontal-curve"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Units",
+                                          hcUnitSystem === "metric"
+                                            ? "Metric — km/h, m (K = 127)"
+                                            : "US customary — mph, ft (K = 15)",
+                                        ],
+                                        [
+                                          "Solve for",
+                                          hcSolveFor === "min_radius"
+                                            ? "Minimum radius R_min (+ super-elevation to build)"
+                                            : hcSolveFor === "superelevation"
+                                            ? "Required super-elevation e"
+                                            : hcSolveFor === "safe_speed"
+                                            ? "Greatest safe speed V_safe"
+                                            : "Side-friction check (demand f vs f_max)",
+                                        ],
+                                        ...(hcSolveFor !== "safe_speed"
+                                          ? [["Design speed V", `${hcDesignSpeed} ${hcUnitSystem === "metric" ? "km/h" : "mph"}`]]
+                                          : []),
+                                        ...(hcSolveFor !== "min_radius"
+                                          ? [["Curve radius R", `${hcRadius} ${hcUnitSystem === "metric" ? "m" : "ft"}`]]
+                                          : []),
+                                        ...(hcSolveFor === "safe_speed" || hcSolveFor === "side_friction"
+                                          ? [["Built super-elevation e", `${hcSuperelevation}`]]
+                                          : []),
+                                        [
+                                          "Design limits",
+                                          `e_max ${hcEMax}${
+                                            hcSideFrictionMax > 0
+                                              ? ` · f_max ${hcSideFrictionMax}`
+                                              : " · f_max from AASHTO speed table"
+                                          }`,
+                                        ],
+                                        ...(hcSightDistance > 0
+                                          ? [["Sight distance S", `${hcSightDistance} ${hcUnitSystem === "metric" ? "m" : "ft"}`]]
+                                          : []),
+                                        ...(hcLaneWidth > 0 && hcRelativeGradient > 0
+                                          ? [
+                                              [
+                                                "Runoff",
+                                                `w ${hcLaneWidth} ${hcUnitSystem === "metric" ? "m" : "ft"} · ${hcNumLanesRotated} lane(s) · Δ ${hcRelativeGradient}`,
+                                              ],
+                                            ]
+                                          : []),
+                                        [
+                                          "Result",
+                                          `${
+                                            hcSolveFor === "min_radius"
+                                              ? "minimum radius R_min, the super-elevation e to build there and the no-super-elevation radius R_nc"
+                                              : hcSolveFor === "superelevation"
+                                              ? "required super-elevation e (with the side friction f mobilised) and R_nc"
+                                              : hcSolveFor === "safe_speed"
+                                              ? "greatest safe speed V_safe the built curve can carry"
+                                              : "side-friction demand f and its utilisation against f_max — is the curve safe at speed?"
+                                          }, with the e-vs-R design chart${
+                                            hcSightDistance > 0 ? "; sight-line clearance M" : ""
+                                          }${
+                                            hcLaneWidth > 0 && hcRelativeGradient > 0 ? "; super-elevation runoff length L_r" : ""
+                                          }`,
+                                        ],
+                                      ]
+                                    : method === "pipe-flow"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Head-loss law",
+                                          pfMethod === "darcy"
+                                            ? `Darcy–Weisbach (${pfFrictionModel === "swamee_jain" ? "Swamee–Jain" : "Colebrook–White"})`
+                                            : "Hazen–Williams",
+                                        ],
+                                        [
+                                          "Solve for",
+                                          pfSolveFor === "head_loss"
+                                            ? "Friction (+ minor) head loss hf"
+                                            : pfSolveFor === "flow"
+                                            ? "Discharge Q the available head drives"
+                                            : "Smallest diameter D within the head budget",
+                                        ],
+                                        ["Length L", `${pfLength} m`],
+                                        ...(pfSolveFor !== "diameter"
+                                          ? [["Diameter D", `${pfDiameter} m`]]
+                                          : []),
+                                        ...(pfSolveFor === "head_loss"
+                                          ? [
+                                              [
+                                                "Flow",
+                                                pfFlowInput === "Q"
+                                                  ? `Q = ${pfDischarge} m³/s`
+                                                  : `V = ${pfVelocity} m/s`,
+                                              ],
+                                            ]
+                                          : []),
+                                        ...(pfSolveFor === "diameter"
+                                          ? [["Required discharge Q", `${pfDischarge} m³/s`]]
+                                          : []),
+                                        ...(pfSolveFor !== "head_loss"
+                                          ? [["Available head hf", `${pfHfAvailable} m`]]
+                                          : []),
+                                        ...(pfMethod === "darcy"
+                                          ? [
+                                              ["Roughness ε", `${pfRoughness} mm`],
+                                              ["Viscosity ν", `${pfNu} m²/s`],
+                                            ]
+                                          : [["Coefficient C", `${pfHwC}`]]),
+                                        ...(pfMinorK > 0 ? [["Minor losses ΣK", `${pfMinorK}`]] : []),
+                                        [
+                                          "Result",
+                                          pfSolveFor === "head_loss"
+                                            ? "friction head loss hf (total head with minor losses), velocity V, Reynolds number Re and friction factor f, on the Moody chart"
+                                            : pfSolveFor === "flow"
+                                            ? "the discharge Q the head drives, with V, Re and f, on the system head–discharge curve"
+                                            : "the smallest bore D that holds the loss within the available head, with V, Re and f",
+                                        ],
+                                      ]
+                                    : method === "consolidation"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Solve for",
+                                          consSolveFor === "settlement"
+                                            ? "Primary consolidation settlement Sc"
+                                            : consSolveFor === "time"
+                                            ? "Time to reach a target degree U"
+                                            : consSolveFor === "degree"
+                                            ? "Degree U at an elapsed time (with S(t) = U·Sc)"
+                                            : "cv back-figured from an oedometer test",
+                                        ],
+                                        ...(consSolveFor === "settlement"
+                                          ? [
+                                              [
+                                                "Compressibility model",
+                                                consMethod === "index"
+                                                  ? "indices Cc / Cr on the e–log σ' line"
+                                                  : "volume compressibility mv",
+                                              ],
+                                              ["Layer thickness H₀", `${consH0} m`],
+                                              [
+                                                "Loading",
+                                                consSigmaF > 0
+                                                  ? `σ'₀ ${consSigma0} kPa → σ'f ${consSigmaF} kPa`
+                                                  : `σ'₀ ${consSigma0} kPa + Δσ' ${consDeltaSigma} kPa`,
+                                              ],
+                                              ...(consMethod === "index"
+                                                ? [
+                                                    [
+                                                      "Soil compressibility",
+                                                      `e₀ ${consE0} · Cc ${consCc}${consCr > 0 ? ` · Cr ${consCr}` : " · Cr = Cc/10"}`,
+                                                    ],
+                                                    consSigmaP > 0
+                                                      ? ["Preconsolidation σ'p", `${consSigmaP} kPa (over-consolidated)`]
+                                                      : ["Stress history", "normally consolidated (σ'p not set)"],
+                                                  ]
+                                                : [["Soil compressibility", `mv ${consMv} m²/MN`]]),
+                                            ]
+                                          : []),
+                                        ...(consSolveFor === "time" || consSolveFor === "degree"
+                                          ? [
+                                              ["Layer thickness H₀", `${consH0} m`],
+                                              ["Coefficient cv", `${consCv} m²/yr`],
+                                              [
+                                                "Drainage",
+                                                consDrainage === "double"
+                                                  ? "double (H_dr = H₀/2)"
+                                                  : "single (H_dr = H₀)",
+                                              ],
+                                              consSolveFor === "time"
+                                                ? ["Target degree U", `${consTargetU} %`]
+                                                : ["Elapsed time t", `${consTimeT} yr`],
+                                              ...(consE0 > 0 &&
+                                              consSigma0 > 0 &&
+                                              consCc > 0 &&
+                                              (consDeltaSigma > 0 || consSigmaF > 0)
+                                                ? [
+                                                    [
+                                                      "S(t) soil",
+                                                      `e₀ ${consE0} · Cc ${consCc} · ${
+                                                        consSigmaF > 0
+                                                          ? `σ'₀ ${consSigma0}→σ'f ${consSigmaF} kPa`
+                                                          : `σ'₀ ${consSigma0} + Δσ' ${consDeltaSigma} kPa`
+                                                      }`,
+                                                    ],
+                                                  ]
+                                                : []),
+                                            ]
+                                          : []),
+                                        ...(consSolveFor === "cv"
+                                          ? [
+                                              ["Specimen height", `${consSpecHeight} mm`],
+                                              [
+                                                "Fitting point",
+                                                consFitU === 90
+                                                  ? "t₉₀ (Taylor √-time, T = 0.848)"
+                                                  : "t₅₀ (Casagrande log-time, T = 0.197)",
+                                              ],
+                                              ["Fitting time", `${consFitTime} min`],
+                                              [
+                                                "Specimen drainage",
+                                                consSpecDrainage === "double" ? "double (H/2)" : "single (H)",
+                                              ],
+                                            ]
+                                          : []),
+                                        [
+                                          "Result",
+                                          consSolveFor === "settlement"
+                                            ? "primary settlement Sc, vertical strain ε_v, void-ratio change Δe, final stress σ'f and OCR, with the e–log σ' compression curve"
+                                            : consSolveFor === "time"
+                                            ? "the time t to reach U, its time factor T_v and drainage path H_dr, on the U–T_v curve"
+                                            : consSolveFor === "degree"
+                                            ? "the degree U at t (with S(t) = U·Sc when soil is given), its T_v and H_dr, on the U–T_v curve"
+                                            : "the coefficient of consolidation cv from the oedometer fitting, on the U–T_v curve",
+                                        ],
                                       ]
                                     : [
                                         ["Domain", cfg.domainName],
