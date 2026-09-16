@@ -20,6 +20,7 @@ import {
   ConsolidationLayerSchematic,
 } from "@/components/compute/ConsolidationChart";
 import { PipeFlowMoodyChart, PipeFlowSystemChart } from "@/components/compute/PipeFlowChart";
+import { SedimentationChart } from "@/components/compute/SedimentationChart";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -393,6 +394,29 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
               lengthUnit={plot.lengthUnit}
             />
           )}
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "sedimentation") {
+    // Discrete (Type I) settling — settling velocity vs particle diameter on log–log
+    // axes, with the operating particle and (in a basin solve) the overflow-rate
+    // cut-off and critical diameter. Same responsive frame as the other charts.
+    return (
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[460px]">
+          <SedimentationChart
+            curve={plot.curve}
+            operating={plot.operating}
+            reStokesD={plot.reStokesD}
+            reNewtonD={plot.reNewtonD}
+            vo={plot.vo}
+            voMmS={plot.voMmS}
+            dCrit={plot.dCrit}
+            mode={plot.mode}
+            lengthUnit={plot.lengthUnit}
+            velocityUnit={plot.velocityUnit}
+          />
         </div>
       </div>
     );

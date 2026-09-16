@@ -48,6 +48,7 @@ import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
+import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 
 /**
  * Live reads for Learn mode — the course catalog, full lesson content, and the
@@ -102,6 +103,7 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "horizontal-curve") return HORIZONTAL_CURVE_EXAMPLE;
   if (ref === "consolidation") return CONSOLIDATION_EXAMPLE;
   if (ref === "pipe-flow") return PIPE_FLOW_EXAMPLE;
+  if (ref === "sedimentation") return SEDIMENTATION_EXAMPLE;
   return undefined;
 }
 function plotByRef(ref: unknown): PlotSpec | undefined {

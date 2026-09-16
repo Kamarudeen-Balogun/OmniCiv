@@ -48,6 +48,7 @@ import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
+import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 
 /**
  * A block of guide content — a small discriminated union so a chapter is
@@ -1074,6 +1075,128 @@ const PIPE_FLOW = defineGuide({
   ],
 });
 
+// Ch. Discrete (Type I) settling — env.sedimentation — Stokes / Newton drag
+const SEDIMENTATION = defineGuide({
+  slug: "discrete-particle-settling",
+  title: "Discrete particle settling & the ideal basin",
+  domain: "environmental",
+  icon: "sparkle",
+  status: "grounded",
+  summary:
+    "How a grit chamber, plain settling tank or primary clarifier removes discrete (Type I) particles. A force balance between submerged weight and drag fixes the terminal settling velocity — Stokes' law in the laminar range, the general drag law through the transitional and Newton regimes — and the particle Reynolds number sorts which applies. The ideal-basin surface overflow rate vo = Q/A then turns that velocity into a removal efficiency, and one relationship answers whichever quantity is unknown: the removal of a given particle, its settling velocity, the plan area a target removal needs, or the smallest particle a basin fully captures.",
+  standards: ["Stokes / Newton drag (Type I settling)"],
+  methodKey: "env.sedimentation",
+  blocks: [
+    { kind: "heading", text: "Discrete settling and the terminal velocity" },
+    {
+      kind: "prose",
+      text: "A **discrete** (Type I) particle settles on its own — keeping its size and shape, neither flocculating with neighbours nor hindered by them. Released into still water it **accelerates** until the upward **drag** grows to balance its net downward **submerged weight**; from then on it falls at a constant **terminal settling velocity** v_s. Sizing a grit chamber or a plain sedimentation tank comes down to this one velocity and to how much of the flow's plan area the basin offers it.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "d", name: "Particle diameter", role: "given", unit: "mm" },
+        { symbol: "\\rho_p", name: "Particle (grain) density", role: "given", unit: "kg/m³" },
+        { symbol: "\\rho", name: "Fluid density", role: "given", unit: "kg/m³" },
+        { symbol: "\\mu", name: "Dynamic viscosity", role: "given", unit: "Pa·s" },
+        { symbol: "\\nu", name: "Kinematic viscosity (μ/ρ)", role: "derived", unit: "m²/s" },
+        { symbol: "C_D", name: "Drag coefficient", role: "derived", unit: "" },
+        { symbol: "Re_p", name: "Particle Reynolds number", role: "derived", unit: "" },
+        { symbol: "v_s", name: "Terminal settling velocity", role: "derived", unit: "mm/s" },
+        { symbol: "Q", name: "Design flow", role: "given", unit: "m³/d" },
+        { symbol: "A", name: "Basin plan (surface) area", role: "given", unit: "m²" },
+        { symbol: "v_o", name: "Surface overflow rate (Q/A)", role: "derived", unit: "m/d" },
+        { symbol: "E", name: "Removal efficiency", role: "derived", unit: "%" },
+        { symbol: "t_d", name: "Detention (retention) time", role: "derived", unit: "h" },
+      ],
+    },
+    { kind: "heading", text: "The force balance and Stokes' law" },
+    {
+      kind: "prose",
+      text: "The **submerged weight** of a spherical grain is its buoyant weight, (π/6)d³(ρp−ρ)g. The **drag** is C_D·(½ρv_s²)·(π/4)d² — the drag coefficient times the dynamic pressure times the frontal area. Set them equal and solve for the velocity to get the **general** terminal-velocity law, valid in every regime once C_D is known.",
+    },
+    {
+      kind: "math",
+      latex: "\\underbrace{\\tfrac{\\pi}{6}d^3(\\rho_p-\\rho)g}_{\\text{submerged weight}} = \\underbrace{C_D\\,\\tfrac12\\rho v_s^2\\,\\tfrac{\\pi}{4}d^2}_{\\text{drag}} \\;\\Rightarrow\\; v_s = \\sqrt{\\dfrac{4\\,g\\,(\\rho_p-\\rho)\\,d}{3\\,C_D\\,\\rho}}",
+      caption: "Force balance on a settling sphere and the general terminal-velocity law.",
+    },
+    {
+      kind: "prose",
+      text: "In the **laminar** range the drag coefficient is simply C_D = 24/Re_p; substituting it collapses the general law to a closed form independent of velocity — **Stokes' law**, the workhorse for the fine particles (silts, fine sands, grit) that dominate plain sedimentation.",
+    },
+    {
+      kind: "math",
+      latex: "C_D = \\dfrac{24}{Re_p} \\;\\Rightarrow\\; v_s = \\dfrac{g\\,(\\rho_p-\\rho)\\,d^2}{18\\,\\mu}, \\qquad Re_p = \\dfrac{v_s\\,d}{\\nu}",
+      caption: "Stokes' law (laminar, Re_p ≤ 1) and the particle Reynolds number that must confirm it.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "Always check Re_p",
+      text: "Stokes' law assumes creeping (laminar) flow around the particle, Re_p ≤ 1. Compute v_s, then Re_p = v_s·d/ν, and confirm it. For coarse sand and grit Re_p exceeds 1 and Stokes over-predicts the velocity — the general drag law is needed instead.",
+    },
+    { kind: "heading", text: "The drag regimes: Stokes → transitional → Newton" },
+    {
+      kind: "prose",
+      text: "As the particle grows the flow around it stops being creeping: a wake forms and C_D stops following 24/Re. A single **general correlation** captures all three regimes — the laminar 24/Re term, a transitional √Re term, and a constant that is the turbulent floor.",
+    },
+    {
+      kind: "math",
+      latex: "C_D = \\dfrac{24}{Re_p} + \\dfrac{3}{\\sqrt{Re_p}} + 0.34",
+      caption: "The general drag law: Stokes (first term) → transitional (all three) → Newton (the constant 0.34).",
+    },
+    {
+      kind: "prose",
+      text: "Three regimes follow from the particle Reynolds number. In **Stokes** flow (Re_p ≤ 1) the 24/Re term dominates and v_s ∝ d² — the steep limb of the settling curve. In the **Newton** range (Re_p ≥ 1000) C_D ≈ 0.4 is nearly constant and v_s ∝ √d — the shallow limb. Between them (**transitional**, 1 < Re_p < 1000) all three terms matter, and because C_D depends on Re_p which depends on the very velocity being solved for, there is no closed form: the engine iterates v_s → Re_p → C_D → v_s until it converges.",
+    },
+    {
+      kind: "callout",
+      tone: "note",
+      title: "The settling-velocity chart",
+      text: "On log–log axes v_s = k·d² plots as a straight line of slope 2 (Stokes) and v_s = k·√d as a line of slope ½ (Newton); the full curve is the smooth bend between them. It is the settling-velocity chart every basin design reads its operating point off — the direct counterpart of the Moody chart for pipe friction.",
+    },
+    { kind: "heading", text: "The ideal basin: overflow rate and removal" },
+    {
+      kind: "prose",
+      text: "In an **ideal horizontal-flow basin** (uniform flow, no short-circuiting, no resuspension) a particle is carried along at the flow velocity while it settles at v_s. Follow the geometry through and the slowest particle that still reaches the floor by the outlet has a settling velocity equal to the **surface overflow rate** — the flow divided by the *plan* area, remarkably **independent of depth**.",
+    },
+    {
+      kind: "math",
+      latex: "v_o = \\dfrac{Q}{A}, \\qquad E = \\min\\!\\left(\\dfrac{v_s}{v_o},\\,1\\right)\\times 100\\%, \\qquad t_d = \\dfrac{A\\,H}{Q}",
+      caption: "Surface overflow rate, the ideal-basin removal rule, and the detention time. Depth reappears only in the time, not the removal.",
+    },
+    {
+      kind: "prose",
+      text: "A particle with **v_s ≥ v_o** settles fast enough to be **completely removed** wherever it enters; a slower one is removed only in the fraction of the depth it can fall in the detention time, v_s/v_o. Depth does not change the removal of a discrete particle — only the detention time.",
+    },
+    { kind: "heading", text: "Worked example — fine sand in a plain settling tank" },
+    {
+      kind: "worked",
+      example: SEDIMENTATION_EXAMPLE,
+      note: "Live output of the env.sedimentation module: fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settling in water at 20 °C. Fluid properties come from the temperature (ρ = 998.2 kg/m³, μ = 1.001×10⁻³ Pa·s); Stokes' law gives v_s = 9.81·1651.8·(2×10⁻⁵)²/(18·1.001×10⁻³) = 3.595×10⁻⁴ m/s = 0.3595 mm/s = 31.06 m/d; Re_p = v_s·d/ν = 7.2×10⁻³ ≤ 1 confirms the laminar regime. For Q = 8000 m³/d over A = 200 m² the overflow rate is v_o = 40 m/d, so E = min(31.06/40, 1) = 77.66 %, with detention time t_d = 200·3/8000 = 0.075 d = 1.8 h. Every number is checkable by hand.",
+    },
+    {
+      kind: "figure",
+      title: "Settling velocity vs particle diameter (log–log)",
+      caption:
+        "The engine's v_s–d sweep for fine sand in water at 20 °C: the Stokes d² slope below Re_p = 1 (≈ 0.104 mm) bending through the transitional band toward the Newton √d slope. The operating particle (0.02 mm, 0.3595 mm/s) sits on the Stokes limb; the overflow-rate cut-off v_o = 40 m/d fixes the critical fully-removed size d* ≈ 0.0227 mm.",
+      plot: SEDIMENTATION_EXAMPLE.plot as PlotSpec,
+    },
+    { kind: "heading", text: "Solving for the unknown" },
+    {
+      kind: "prose",
+      text: "One relationship, four questions. Given a particle and a basin → the removal E. Given a particle only → its settling velocity v_s. Need to fully remove a design particle → set v_o = v_s and get the required area A = Q/v_s. Given a basin → invert the settling law at v_s = v_o for the smallest fully-removed diameter d*. The module solves for whichever quantity the design leaves unknown, from the same force balance, drag law and overflow-rate relations.",
+    },
+    {
+      kind: "callout",
+      tone: "tip",
+      title: "Why grit chambers are shallow and wide",
+      text: "Because removal depends on Q/A and not on depth, capacity is bought with plan **area**, not volume. That is why settling tanks and grit chambers are broad and shallow rather than deep — and why a basin that short-circuits (its effective area below the nominal A) under-performs its design overflow rate.",
+    },
+  ],
+});
+
 // Ch. Concrete compressive strength — mat.concrete_strength — BS EN 12390-3
 const CONCRETE_STRENGTH = defineGuide({
   slug: "concrete-compressive-strength",
@@ -2035,6 +2158,7 @@ export const GUIDES: Guide[] = [
   PIPE_FLOW,
   CONCRETE_STRENGTH,
   HORIZONTAL_CURVE,
+  SEDIMENTATION,
 ];
 
 export function getGuide(slug: string): Guide | undefined {

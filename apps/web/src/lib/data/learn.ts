@@ -50,6 +50,7 @@ import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
+import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 
 export type Level = "Beginner" | "Intermediate" | "Advanced";
 
@@ -1976,6 +1977,91 @@ const SOON: Course[] = [
       { id: "hva-ssd", topic: "vertical-curves-sight", prompt: "Stopping sight distance must be checked on:", choices: ["Horizontal curves only", "Vertical curves only", "Both horizontal and vertical curves", "Neither"], answer: 2, points: 20, explanation: "Both curve types must meet sight-distance requirements: horizontal curves use superelevation and road width; vertical curves use length." },
       { id: "hva-spiral", topic: "spiral-superelevation", core: true, prompt: "A spiral transition is used to:", choices: ["Reduce cost", "Gradually increase curvature and avoid sudden lateral acceleration", "Increase speed", "Eliminate superelevation"], answer: 1, points: 20, explanation: "A spiral gradually transitions from zero curvature (tangent) to full circular curvature, providing comfort and safety." },
       { id: "hva-super", topic: "spiral-superelevation", prompt: "Superelevation is ramped along the spiral to avoid:", choices: ["Vertical curves", "Sudden changes in lateral acceleration", "Horizontal visibility", "Pavement width"], answer: 1, points: 20, explanation: "The rate of superelevation change is limited (e.g., 1% per station) to keep centrifugal effects smooth and safe." },
+    ],
+    passPct: 70,
+    status: "available",
+  },
+  {
+    id: "sedimentation-settling",
+    title: "Sedimentation & discrete particle settling",
+    level: "Intermediate",
+    domain: "Environmental",
+    icon: "sparkle",
+    summary: "How a grit chamber, plain settling tank or primary clarifier removes discrete (Type I) particles — the terminal settling velocity from a force balance (Stokes' law, then the general drag law across the transitional and Newton regimes), the particle Reynolds number that sorts the regime, and the ideal-basin overflow rate vo = Q/A that turns settling velocity into removal — all grounded in the live engine.",
+    outcomes: [
+      "Derive a particle's terminal settling velocity from the balance of submerged weight and drag",
+      "Use the particle Reynolds number to pick the regime — Stokes, transitional or Newton — and the right drag law",
+      "Apply the ideal-basin rule vo = Q/A and E = min(vs/vo, 1) to get removal efficiency",
+      "Solve for whichever quantity is unknown: efficiency, settling velocity, required area, or the smallest fully-removed particle",
+    ],
+    lessons: [
+      {
+        id: "terminal-velocity",
+        title: "Discrete settling and the terminal velocity",
+        minutes: 10,
+        summary: "Balance a particle's submerged weight against drag to get the constant terminal settling velocity — Stokes' law in the laminar range.",
+        objectives: ["Set up the force balance submerged weight = drag", "Reduce it to Stokes' law vs = g(ρp−ρ)d²/18μ and confirm the regime with Re_p"],
+        blocks: [
+          { kind: "prose", text: "A **discrete** (Type I) particle is one that settles on its own, keeping its size and shape — it neither flocculates with its neighbours nor is hindered by them. Dropped into still water it **accelerates** until the upward **drag** grows to balance its net downward **submerged weight**; from then on it falls at a constant **terminal settling velocity** v_s. Sizing a grit chamber or a primary clarifier comes down to this one velocity." },
+          { kind: "params", title: "Nomenclature", parameters: [
+            { symbol: "d", name: "Particle diameter", role: "given", unit: "mm" },
+            { symbol: "\\rho_p", name: "Particle (grain) density", role: "given", unit: "kg/m³" },
+            { symbol: "\\rho", name: "Fluid density", role: "given", unit: "kg/m³" },
+            { symbol: "\\mu", name: "Dynamic viscosity", role: "given", unit: "Pa·s" },
+            { symbol: "\\nu", name: "Kinematic viscosity (μ/ρ)", role: "derived", unit: "m²/s" },
+            { symbol: "C_D", name: "Drag coefficient", role: "derived", unit: "" },
+            { symbol: "Re_p", name: "Particle Reynolds number", role: "derived", unit: "" },
+            { symbol: "v_s", name: "Terminal settling velocity", role: "derived", unit: "mm/s" },
+          ] },
+          { kind: "prose", text: "The **submerged weight** of a sphere is its buoyant weight, (π/6)d³·(ρp−ρ)g. The **drag** is C_D·(½ρv_s²)·(π/4)d², the drag coefficient times the dynamic pressure times the frontal area. Setting them equal and solving for the velocity gives the general settling law — valid in every regime once C_D is known." },
+          { kind: "math", latex: "\\underbrace{\\tfrac{\\pi}{6}d^3(\\rho_p-\\rho)g}_{\\text{submerged weight}} = \\underbrace{C_D\\,\\tfrac12\\rho v_s^2\\,\\tfrac{\\pi}{4}d^2}_{\\text{drag}} \\;\\Rightarrow\\; v_s = \\sqrt{\\dfrac{4\\,g\\,(\\rho_p-\\rho)\\,d}{3\\,C_D\\,\\rho}}", caption: "Force balance on a settling sphere and the general terminal-velocity law." },
+          { kind: "prose", text: "In the **laminar** range the drag coefficient is simply C_D = 24/Re_p, and substituting it collapses the general law to a closed form independent of velocity — **Stokes' law**. It is the workhorse for the fine particles (silts, fine sands, grit) that dominate plain sedimentation." },
+          { kind: "math", latex: "C_D = \\dfrac{24}{Re_p} \\;\\Rightarrow\\; v_s = \\dfrac{g\\,(\\rho_p-\\rho)\\,d^2}{18\\,\\mu}, \\qquad Re_p = \\dfrac{v_s\\,d}{\\nu}", caption: "Stokes' law (laminar, Re_p ≤ 1) and the particle Reynolds number that must confirm it." },
+          { kind: "callout", tone: "warn", title: "Always check Re_p", text: "Stokes' law assumes creeping (laminar) flow around the particle, Re_p ≤ 1. Compute vs, then Re_p = vs·d/ν, and confirm it. For coarse sand and grit Re_p exceeds 1 and Stokes over-predicts the velocity — the general drag law is needed instead." },
+          { kind: "worked", example: SEDIMENTATION_EXAMPLE, note: "The live result works fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settling in water at 20 °C: fluid properties from temperature (ρ = 998.2 kg/m³, μ = 1.001×10⁻³ Pa·s), Stokes' law vs = 9.81·1651.8·(2×10⁻⁵)²/(18·1.001×10⁻³) = 0.3595 mm/s, and Re_p = 7.2×10⁻³ ≤ 1 confirming the laminar regime — every step cross-checkable." },
+          { kind: "figure", title: "Settling velocity vs particle diameter (log–log)", caption: "The engine's v_s–d sweep for fine sand in water at 20 °C: the Stokes d² slope below Re_p = 1 (≈ 0.104 mm) bending through the transitional band toward the Newton √d slope. The operating particle (0.02 mm, 0.3595 mm/s) sits on the Stokes limb; the overflow-rate cut-off vo = 40 m/d fixes the critical fully-removed size d* ≈ 0.0227 mm.", plot: SEDIMENTATION_EXAMPLE.plot as PlotSpec },
+        ],
+      },
+      {
+        id: "drag-regimes",
+        title: "The drag regimes: Stokes, transitional & Newton",
+        minutes: 9,
+        summary: "One general drag law spans creeping flow to turbulent wakes; the particle Reynolds number decides which regime — and whether the velocity must be iterated.",
+        objectives: ["Write the general drag law C_D = 24/Re + 3/√Re + 0.34", "Explain why the transitional regime needs iteration and how the curve slopes change"],
+        blocks: [
+          { kind: "prose", text: "As the particle grows the flow around it stops being creeping: a wake forms and the drag coefficient stops following 24/Re. A single **general correlation** captures all three regimes — the laminar 24/Re term, a transitional √Re term, and a constant that is the turbulent floor." },
+          { kind: "math", latex: "C_D = \\dfrac{24}{Re_p} + \\dfrac{3}{\\sqrt{Re_p}} + 0.34", caption: "The general drag law: Stokes (first term) → transitional (all three) → Newton (the constant 0.34)." },
+          { kind: "prose", text: "Three regimes follow from the particle Reynolds number. In **Stokes** flow (Re_p ≤ 1) the 24/Re term dominates and vs ∝ d² — the steep limb of the curve. In the **Newton** range (Re_p ≥ 1000) C_D ≈ 0.4 is nearly constant and vs ∝ √d — the shallow limb. Between them (**transitional**, 1 < Re_p < 1000) all three terms matter." },
+          { kind: "callout", tone: "warn", title: "Why the transitional regime is implicit", text: "C_D depends on Re_p, and Re_p depends on the very velocity vs you are solving for. Outside Stokes there is no closed form: the engine iterates — guess vs, get Re_p, get C_D, recompute vs — until it converges. The worked steps show each iteration." },
+          { kind: "math", latex: "v_s = \\sqrt{\\dfrac{4\\,g\\,(\\rho_p-\\rho)\\,d}{3\\,C_D(Re_p)\\,\\rho}} \\quad\\text{(iterate: } v_s \\to Re_p \\to C_D \\to v_s\\text{)}", caption: "In the transitional and Newton regimes the settling velocity is found by fixed-point iteration." },
+          { kind: "callout", tone: "note", title: "Reading the log–log curve", text: "On log–log axes vs = k·d² plots as a straight line of slope 2 (Stokes) and vs = k·√d as a line of slope ½ (Newton). The full curve is the smooth bend between them — the settling-velocity chart every basin design reads its operating point off." },
+        ],
+      },
+      {
+        id: "ideal-basin",
+        title: "The ideal basin: overflow rate, removal & the unknown",
+        minutes: 10,
+        summary: "Turn settling velocity into removal with the surface overflow rate vo = Q/A, then solve for whichever quantity the design leaves unknown.",
+        objectives: ["Show that the overflow rate vo = Q/A is a critical settling velocity independent of depth", "Apply E = min(vs/vo, 1) and invert it to size a basin or find the smallest removed particle"],
+        blocks: [
+          { kind: "prose", text: "In an **ideal horizontal-flow basin** (uniform flow, no short-circuiting, no resuspension) a particle is carried along at the flow velocity while it settles at v_s. Follow the geometry through and the slowest particle that still reaches the floor by the outlet has a settling velocity equal to the **surface overflow rate** — the flow divided by the *plan* area, remarkably **independent of depth**." },
+          { kind: "math", latex: "v_o = \\dfrac{Q}{A}", caption: "Surface overflow rate (surface loading rate) — the critical settling velocity of the ideal basin. Depth does not appear." },
+          { kind: "prose", text: "Removal follows at once. A particle with **v_s ≥ v_o** settles fast enough to be **completely removed** wherever it enters; a slower one is removed only in the fraction of the depth it can fall in the detention time, v_s/v_o. That is the **ideal-basin removal rule**." },
+          { kind: "math", latex: "E = \\min\\!\\left(\\dfrac{v_s}{v_o},\\,1\\right)\\times 100\\%, \\qquad t_d = \\dfrac{V}{Q} = \\dfrac{A\\,H}{Q}", caption: "Removal efficiency and the detention (retention) time — the depth reappears only in the time, not the removal." },
+          { kind: "callout", tone: "note", title: "Solving for the unknown", text: "One relationship, four questions. Given a particle and a basin → the removal E. Given a particle only → its v_s. Need to fully remove a design particle → set vo = vs and get the area A = Q/vs. Given a basin → invert the settling law at vs = vo for the smallest fully-removed diameter d*. The engine answers whichever the design leaves unknown." },
+          { kind: "prose", text: "For the flagship basin — Q = 8000 m³/d over A = 200 m² — the overflow rate is v_o = 40 m/d. The 0.02 mm sand settles at v_s = 31.06 m/d (0.3595 mm/s), slower than v_o, so it is only partially removed: E = 31.06/40 = **77.66 %**, with a detention time t_d = 200·3/8000 = 1.8 h. A particle would need d* ≈ 0.0227 mm to be caught completely." },
+        ],
+      },
+    ],
+    quiz: [
+      { id: "sed-balance", topic: "terminal-velocity", core: true, prompt: "A discrete particle reaches its terminal settling velocity when:", choices: ["It touches the basin floor", "The upward drag balances the net (submerged) weight", "The flow becomes turbulent", "The Reynolds number reaches 1000"], answer: 1, points: 20, explanation: "The particle accelerates until drag grows to equal the submerged weight; from then on it falls at a constant terminal velocity." },
+      { id: "sed-stokes", topic: "terminal-velocity", core: true, mathChoices: true, prompt: "Stokes' law for the terminal settling velocity (laminar range) is:", choices: ["v_s = \\dfrac{g(\\rho_p-\\rho)d^2}{18\\mu}", "v_s = \\dfrac{18\\mu}{g(\\rho_p-\\rho)d^2}", "v_s = \\dfrac{g(\\rho_p-\\rho)d}{18\\mu}", "v_s = \\dfrac{g\\rho d^2}{18\\mu}"], answer: 0, points: 20, explanation: "Substituting C_D = 24/Re_p into the force balance gives vs = g(ρp−ρ)d²/18μ — proportional to d² and to the density difference." },
+      { id: "sed-reynolds", topic: "terminal-velocity", prompt: "Stokes' law is valid only when the particle Reynolds number Re_p is:", choices: ["≥ 1000", "Between 1 and 1000", "≤ 1 (creeping/laminar flow)", "Exactly 24"], answer: 2, points: 20, explanation: "Stokes assumes creeping laminar flow, Re_p ≤ 1. Always compute vs then Re_p = vs·d/ν to confirm it." },
+      { id: "sed-dragregimes", topic: "drag-regimes", core: true, prompt: "In the general drag law C_D = 24/Re + 3/√Re + 0.34, the constant 0.34 represents:", choices: ["The laminar (Stokes) term", "The turbulent (Newton) floor", "The buoyancy correction", "The overflow rate"], answer: 1, points: 20, explanation: "At high Re_p the first two terms vanish and C_D → ≈ 0.4, the near-constant Newton drag of a turbulent wake." },
+      { id: "sed-iterate", topic: "drag-regimes", prompt: "In the transitional regime the settling velocity must be found by iteration because:", choices: ["The particle is not spherical", "C_D depends on Re_p, which depends on the velocity being solved for", "The fluid density is unknown", "Stokes' law has no solution"], answer: 1, points: 20, explanation: "Outside Stokes, C_D and Re_p each depend on vs, so there is no closed form — the engine iterates vs → Re_p → C_D → vs to convergence." },
+      { id: "sed-overflow", topic: "ideal-basin", core: true, mathChoices: true, prompt: "The surface overflow rate of an ideal sedimentation basin is:", choices: ["v_o = \\dfrac{Q}{A}", "v_o = \\dfrac{Q}{V}", "v_o = Q\\,A", "v_o = \\dfrac{A}{Q}"], answer: 0, points: 20, explanation: "vo = Q/A, the flow over the plan (surface) area — a critical settling velocity that is independent of the basin depth." },
+      { id: "sed-removal", topic: "ideal-basin", core: true, prompt: "A discrete particle with settling velocity vs < vo in an ideal basin is:", choices: ["Completely removed", "Not removed at all", "Removed in the fraction vs/vo", "Removed only if the basin is deeper"], answer: 2, points: 20, explanation: "Particles with vs ≥ vo are fully removed; slower ones are removed in the fraction vs/vo — and depth does not change this, only the detention time." },
+      { id: "sed-depth", topic: "ideal-basin", prompt: "In the ideal-basin model, the removal efficiency of a discrete particle depends on the basin depth:", choices: ["Yes, deeper basins remove more", "No — removal depends on Q/A, not depth; depth sets only the detention time", "Only in the Newton regime", "Only for flocculating particles"], answer: 1, points: 20, explanation: "Overflow rate vo = Q/A has no depth term, so removal is depth-independent for Type I settling; depth appears only in the detention time td = A·H/Q." },
     ],
     passPct: 70,
     status: "available",
