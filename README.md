@@ -10,10 +10,10 @@ OmniCiv turns raw lab data, design inputs, and engineering questions into **cite
 
 ## Two modes, one engine
 
-| Mode | For | What it does |
-|------|-----|--------------|
-| **Practice** | Practicing engineers, technicians, firms | Automate lab reports, structural/hydraulic/geotech calcs, BOQs — with review, sign-off, and audit trails. |
-| **Learn** | Students, educators, early-career engineers | Interactive worked examples that run on the *same* verified compute engine, linking concept → formula → code clause → live result. |
+| Mode               | For                                         | What it does                                                                                                                            |
+| ------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Practice** | Practicing engineers, technicians, firms    | Automate lab reports, structural/hydraulic/geotech calcs, BOQs — with review, sign-off, and audit trails.                              |
+| **Learn**    | Students, educators, early-career engineers | Interactive worked examples that run on the *same* verified compute engine, linking concept → formula → code clause → live result. |
 
 Both modes are powered by the same **Verifiable Compute Engine** and the same **Knowledge Archive**, so what you learn is exactly how the professional tool works.
 
@@ -70,7 +70,7 @@ pnpm compute:dev     # compute engine  → http://localhost:8000
 pnpm dev             # web app         → http://localhost:3000
 ```
 
-Then open <http://localhost:3000>. With the engine down the app still runs;
+Then open [http://localhost:3000](http://localhost:3000). With the engine down the app still runs;
 analyses show an honest *"didn't run"* state (never a fake number) until you
 start it.
 
@@ -89,18 +89,18 @@ python -m pytest services/compute/tests -q
 
 ## Documentation
 
-| Doc | Purpose |
-|-----|---------|
-| [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) | Vision, audience, product pillars, feature catalog, business model |
-| [docs/UI_DESIGN.md](docs/UI_DESIGN.md) | Design system, responsive strategy, screens, components, accessibility |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture, data flow, tech stack, deployment |
-| [docs/DATA_MODEL.md](docs/DATA_MODEL.md) | Database schema (Postgres + pgvector), entities, relationships |
-| [docs/API_SPEC.md](docs/API_SPEC.md) | REST/RPC contracts between web, orchestrator, and compute |
-| [docs/COMPUTE_MODULES.md](docs/COMPUTE_MODULES.md) | Catalog of deterministic calculation modules per domain |
-| [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md) | How the multi-standard RAG archive is structured and cited |
-| [docs/GUARDRAILS.md](docs/GUARDRAILS.md) | Zero-hallucination rules, academic tone, traceability constraints |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Phased delivery plan and milestones |
-| [docs/GLOSSARY.md](docs/GLOSSARY.md) | Shared terminology |
+| Doc                                               | Purpose                                                                |
+| ------------------------------------------------- | ---------------------------------------------------------------------- |
+| [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md)     | Vision, audience, product pillars, feature catalog, business model     |
+| [docs/UI_DESIGN.md](docs/UI_DESIGN.md)             | Design system, responsive strategy, screens, components, accessibility |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)       | System architecture, data flow, tech stack, deployment                 |
+| [docs/DATA_MODEL.md](docs/DATA_MODEL.md)           | Database schema (Postgres + pgvector), entities, relationships         |
+| [docs/API_SPEC.md](docs/API_SPEC.md)               | REST/RPC contracts between web, orchestrator, and compute              |
+| [docs/COMPUTE_MODULES.md](docs/COMPUTE_MODULES.md) | Catalog of deterministic calculation modules per domain                |
+| [docs/KNOWLEDGE_BASE.md](docs/KNOWLEDGE_BASE.md)   | How the multi-standard RAG archive is structured and cited             |
+| [docs/GUARDRAILS.md](docs/GUARDRAILS.md)           | Zero-hallucination rules, academic tone, traceability constraints      |
+| [docs/ROADMAP.md](docs/ROADMAP.md)                 | Phased delivery plan and milestones                                    |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md)               | Shared terminology                                                     |
 
 ---
 
