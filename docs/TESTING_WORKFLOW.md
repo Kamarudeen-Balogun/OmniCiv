@@ -9,7 +9,8 @@ Python, with inputs, units, worked steps and provenance.
 
 Admin controls are at the top of Settings:
 
-- **Refresh my calculations** runs one baseline per registered module and saves
+- **Refresh my calculations** runs one baseline per registered module plus its
+  registered field examples and saves
   results in **Calculation checks** in the signed-in admin's workspace. Progress,
   failures, versions and saved-result links reflect actual requests.
 - **Publish reference content** updates methods, lessons, library materials and
@@ -17,7 +18,9 @@ Admin controls are at the top of Settings:
   datasets, reports or analyses. Each course is a separate request.
 
 Calculation refresh requires a reachable engine matching app/database versions.
-Failures are reported; bundled fallbacks never count as successful refreshes.
+Unexpected failures are reported; bundled fallbacks never count as successful
+refreshes. Intentional failure examples must fail exactly their declared checks
+and remain visibly marked as anomalies in saved results.
 Identical complete snapshots retain their IDs/links. Changed results, inputs or
 versions create a new snapshot, preserving previous calculations.
 
@@ -41,7 +44,8 @@ with the top-bar toggle. Report branding starts collapsed.
    numbers. Fallback responses carry the example's own inputs/hash/version, not
    the failed request's inputs. Update authored lesson/guide fixtures when their
    calculation changes; for trusses also run
-   `python infra/scripts/generate_truss_example.py`.
+   `python infra/scripts/generate_truss_example.py`; for levelling run
+   `node infra/scripts/generate-levelling-example.cjs` (also supports `--check`).
 3. Confirm Supabase project `fdphksquwusmblpiumwp`, inspect migration history and
    apply only required migrations. Remote versions are timestamped while older
    local files are numbered; do not blindly repair or push all history. Match new
@@ -55,7 +59,9 @@ with the top-bar toggle. Report branding starts collapsed.
    ```
 
    Add `--module struct.truss --method truss-joints --course truss-analysis` for a
-   targeted truss refresh. Omit `--module` to refresh every module. Optional method
+   targeted truss refresh. For levelling use `--module svy.levelling --method
+   level-reduction --course levelling-reduction`; this refreshes its baseline and
+   three field cases. Omit `--module` to refresh every module. Optional method
    and course arguments synchronize only those reference entries.
 5. Verify saved versions, normalized results/steps/provenance, lesson reads and
    repeat-run behavior. Record the outcome in `docs/HANDOVER.md`. Release matching
@@ -68,13 +74,14 @@ configuration and use an isolated engine port when the user is testing locally.
 ## Checks and API
 
 ```powershell
-node --test infra/tests/testing-sync.test.cjs infra/tests/citations.test.cjs
+node --test infra/tests/testing-sync.test.cjs infra/tests/citations.test.cjs infra/tests/levelling-examples.test.cjs
 pnpm typecheck
 pnpm build
 ```
 
 `GET /api/dev/seed` now returns a read-only update plan. POST accepts
-`scope=examples&module=<key>`, or `scope=catalog` with `part=methods`,
+`scope=examples&module=<key>` (add `example=<id>` for a registered field case),
+or `scope=catalog` with `part=methods`,
 `part=library`, or `part=course&course=<slug>`. Old state-changing GET/full-demo
 endpoint behavior was removed; `runSeed` remains for explicit bootstrap use.
 
@@ -87,5 +94,6 @@ does not accept a caller-selected account ID.
 Include relevant app/engine source, generated runtime fallback data, migrations,
 formula references, tests, reproducible maintenance scripts and docs. Exclude
 credentials, `.scratch/`, `.next/`, dependencies, logs and temporary screenshots.
-Review `git diff --cached --stat` and `git diff --cached` before committing. The
-unrelated README formatting edit is not part of this feature.
+Review `git diff --cached --stat` and `git diff --cached` before committing.
+README is tracked product documentation; include its relevant updates. Its
+earlier formatting change was committed and pushed as `8196323` at the user's request.

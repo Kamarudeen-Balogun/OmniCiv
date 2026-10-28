@@ -29,9 +29,10 @@ from __future__ import annotations
 
 from ...core import provenance, registry
 from ...core.validation import Checks
+from ...core.units import Q_
 from ...schemas.surveying.levelling import LevellingInput
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 _TOL = 1e-6
 
@@ -40,6 +41,16 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
     u = model.length_unit
+    mm_per_unit = float(Q_(1, u).to("mm").magnitude)
+    limitations = [
+        "Reduction only — collimation error, curvature/refraction and staff corrections are not modelled; apply them to the readings beforehand.",
+        "Arithmetic checks establish internal consistency, not the accuracy of field observations.",
+        "Adjustment uses distance from the first chainage when all distances are supplied, otherwise equal weights per instrument set-up; neither is a least-squares adjustment.",
+    ]
+    if model.closing_rl is None:
+        limitations.append("Open run: no independent closing benchmark, so field closure accuracy has not been checked.")
+    elif model.permissible_mm is None:
+        limitations.append("No permissible misclosure supplied: closure acceptance has not been assessed against a project tolerance.")
     st = model.stations
     n = len(st)
 
@@ -239,6 +250,7 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
 
     # ---- misclosure & adjustment ------------------------------------------
     misclosure: float | None = None
+    within: bool | None = None
     adjusted: list[float | None] = [None] * n
     if model.closing_rl is not None:
         misclosure = last_rl - model.closing_rl
@@ -248,7 +260,7 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
                 "expression": r"e = RL_{\text{computed}} - RL_{\text{known}}",
                 "substituted": (
                     f"e = {last_rl:.3f} − {model.closing_rl:.3f} = {misclosure:+.3f} {u} "
-                    f"({misclosure * 1000:+.1f} mm)"
+                    f"({misclosure * mm_per_unit:+.1f} mm)"
                 ),
                 "value": round(misclosure, 4),
                 "unit": u,
@@ -257,13 +269,18 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
             }
         )
         if model.permissible_mm is not None:
-            within = abs(misclosure) * 1000 <= model.permissible_mm
+            within = abs(misclosure) * mm_per_unit <= model.permissible_mm + 1e-7
+            checks.assert_true(
+                "permissible_misclosure", within,
+                f"Closure {abs(misclosure) * mm_per_unit:.3f} mm; specified limit {model.permissible_mm:g} mm. "
+                + ("Within tolerance." if within else "Exceeds tolerance: inspect observations and re-level; adjustment withheld."),
+            )
             steps.append(
                 {
                     "label": "Permissible-misclosure check",
                     "expression": r"|e| \le e_{\text{allow}}",
                     "substituted": (
-                        f"|e| = {abs(misclosure) * 1000:.1f} mm vs allowable {model.permissible_mm:g} mm → "
+                        f"|e| = {abs(misclosure) * mm_per_unit:.1f} mm vs allowable {model.permissible_mm:g} mm → "
                         f"{'within tolerance' if within else 'EXCEEDS tolerance'}"
                     ),
                     "value": 1 if within else 0,
@@ -273,15 +290,18 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
                 }
             )
 
-    if model.adjust and misclosure is not None:
+    if model.adjust and within is False:
+        limitations.append("Adjustment withheld because the closing error exceeds the specified tolerance. Inspect the book and benchmark, then re-level.")
+    if model.adjust and misclosure is not None and within is not False:
         has_dist = all(s.distance is not None for s in st)
-        total_d = st[-1].distance if has_dist else None
+        origin_d = st[0].distance if has_dist else 0
+        total_d = st[-1].distance - origin_d if has_dist else None
         by_distance = bool(has_dist and total_d and total_d > 0)
         if by_distance:
             for i in range(n):
-                corr = -misclosure * (st[i].distance / total_d)  # type: ignore[operator]
+                corr = -misclosure * ((st[i].distance - origin_d) / total_d)  # type: ignore[operator]
                 adjusted[i] = rf_rl[i] + corr
-            basis = "proportional to chainage"
+            basis = "proportional to distance from the starting chainage"
         else:
             completed = 0
             for i in range(n):
@@ -292,8 +312,8 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
             basis = f"equally over {n_setups} instrument set-ups"
         steps.append(
             {
-                "label": f"Adjustment — distribute {-misclosure * 1000:+.1f} mm ({basis})",
-                "expression": r"RL_i' = RL_i - e\cdot w_i,\quad \sum w_i \text{ to the close} = 1",
+                "label": f"Adjustment — distribute {-misclosure * mm_per_unit:+.1f} mm ({basis})",
+                "expression": r"RL_i' = RL_i - e\cdot w_i,\quad w_0=0,\ w_n=1",
                 "substituted": (
                     f"correction totals {-misclosure:+.3f} {u} across the run; "
                     f"adjusted last RL = {adjusted[-1]:.3f} {u} = known {model.closing_rl:.3f} {u}"  # type: ignore[union-attr]
@@ -304,6 +324,18 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
                 "citation": standard_citation,
             }
         )
+        for i in range(n):
+            weight = ((st[i].distance - origin_d) / total_d) if by_distance else sum(1 for s in st[:i + 1] if s.fs is not None) / n_setups
+            weight_text = f"({st[i].distance:g} - {origin_d:g}) / {total_d:g}" if by_distance else f"{sum(1 for s in st[:i + 1] if s.fs is not None)} / {n_setups}"
+            steps.append({
+                "label": f"{st[i].station} — adjusted reduced level",
+                "expression": r"c_i=-e\,w_i,\quad RL_i'=RL_i+c_i",
+                "substituted": f"w = {weight_text} = {weight:.8f}; c = -({misclosure:.8f}) × {weight:.8f} = {-misclosure * weight:.8f} {u}; RL' = {rf_rl[i]:.8f} + ({-misclosure * weight:.8f}) = {adjusted[i]:.8f} {u}",
+                "value": round(adjusted[i], 4),
+                "unit": u,
+                "formula_id": "lvl_adjustment",
+                "citation": standard_citation,
+            })
         checks.assert_true(
             "adjustment_closes",
             abs(adjusted[-1] - model.closing_rl) < _TOL,  # type: ignore[operator]
@@ -319,7 +351,7 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
         # "linear misclosure"); ship a levelling-specific label so the result panel
         # reads correctly for both.
         results.append({"key": "misclosure", "symbol": "e", "label": "Misclosure (computed − known)", "value": round(misclosure, 4), "unit": u, "classification": "result"})
-        results.append({"key": "misclosure_mm", "symbol": "e", "label": "Misclosure", "value": round(misclosure * 1000, 2), "unit": "mm", "classification": "result"})
+        results.append({"key": "misclosure_mm", "symbol": "e", "label": "Misclosure", "value": round(misclosure * mm_per_unit, 2), "unit": "mm", "classification": "result"})
     if adjusted[-1] is not None:
         results.append({"key": "adjusted_last_rl", "symbol": "RL_n'", "value": round(adjusted[-1], 4), "unit": u, "classification": "result"})
     results.extend(
@@ -336,7 +368,7 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
             {
                 "key": "within_permissible",
                 "symbol": "≤tol",
-                "value": 1 if abs(misclosure) * 1000 <= model.permissible_mm else 0,
+                "value": 1 if within else 0,
                 "unit": "",
                 "classification": "result",
             }
@@ -390,12 +422,11 @@ def run(model: LevellingInput, standard_citation: str | None = None) -> dict:
             "Each instrument set-up runs BS → (IS…) → FS; a change point carries an FS that closes a set-up and a BS that opens the next.",
             "Rise-and-fall and height-of-collimation reduction give identical reduced levels — they differ only in the arithmetic check.",
             "All readings, reduced levels and chainages share one length unit.",
+            *(["Open run: no independent closing benchmark; arithmetic agreement does not establish field accuracy."] if model.closing_rl is None else []),
+            *(["No closure tolerance supplied: acceptance against a project limit has not been assessed."] if model.closing_rl is not None and model.permissible_mm is None else []),
+            *(["Adjustment withheld: closure exceeds the specified tolerance. Inspect observations and benchmark identity, then re-level."] if model.adjust and within is False else []),
         ],
-        "limitations": [
-            "Reduction only — collimation error, curvature/refraction and staff corrections are not modelled; apply them to the readings beforehand.",
-            "The arithmetic checks prove the reduction is self-consistent; they cannot detect a blunder in an individual field reading.",
-            "Misclosure is distributed by chainage when every station has a distance, otherwise equally per instrument set-up — neither is a rigorous least-squares adjustment.",
-        ],
+        "limitations": limitations,
         "steps": steps,
         "plots": [plot],
         "checks": checks.items,

@@ -1,5 +1,6 @@
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
 import "server-only";
+import { LEVELLING_FIELD_EXAMPLES } from "@/lib/data/levelling-field-content";
 import { getDbContext } from "@/lib/db/context";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/db/database.types";
@@ -75,6 +76,7 @@ const LEVEL: Record<string, Level> = {
 
 /** Re-hydrate a stored worked-example reference into the live compute object. */
 function exampleByRef(ref: unknown): WorkedExample | undefined {
+  if (typeof ref === "string" && ref.startsWith("svy.levelling:")) return LEVELLING_FIELD_EXAMPLES[ref];
   if (ref === "triaxial") return TRIAXIAL_EXAMPLE;
   if (ref === "beam") return BEAM_EXAMPLE;
   if (ref === "atterberg") return ATTERBERG_EXAMPLE;
@@ -131,7 +133,7 @@ function parseQuiz(quiz: Tables<"learning_paths">["quiz"]): QuizQuestion[] {
 
 /** Reconstruct a typed LessonBlock from a stored {kind, content} row. Blocks
  *  whose live reference can't be resolved (figure/worked) are dropped (null). */
-function toBlock(row: Tables<"lesson_blocks">): LessonBlock | null {
+export function deserializeBlock(row: Tables<"lesson_blocks">): LessonBlock | null {
   const c = (row.content ?? {}) as Record<string, unknown>;
   switch (row.kind) {
     case "prose":
@@ -256,7 +258,7 @@ export async function fetchCourse(slug: string): Promise<Course | null> {
       .order("order");
     if (bErr) throw new Error(`fetchCourse(${slug}).blocks: ${bErr.message}`);
     for (const row of blocks ?? []) {
-      const block = toBlock(row);
+      const block = deserializeBlock(row);
       if (!block) continue;
       const arr = blocksByLesson.get(row.lesson_id) ?? [];
       arr.push(block);

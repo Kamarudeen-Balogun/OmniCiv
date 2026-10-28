@@ -50,6 +50,7 @@ import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
+import { LEVELLING_FIELD_BLOCKS } from "./levelling-field-content";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 
 /**
@@ -1302,12 +1303,12 @@ const LEVELLING = defineGuide({
     },
     {
       kind: "math",
-      latex: "e = RL_{\\text{computed}} - RL_{\\text{known}}, \\qquad |e| \\le e_{\\text{allow}}, \\qquad RL_i' = RL_i - e\\cdot w_i,\\ \\ \\textstyle\\sum w_i\\,(\\text{to the close}) = 1",
+      latex: "e = RL_{\\text{computed}} - RL_{\\text{known}}, \\qquad |e| \\le e_{\\text{allow}}, \\qquad RL_i' = RL_i - e\\cdot w_i,\\quad w_0=0,\\ w_n=1",
       caption: "Misclosure, the tolerance test, and a weighted correction that removes the whole misclosure by the closing point.",
     },
     {
       kind: "prose",
-      text: "If |e| exceeds the allowance the work is rejected and re-levelled; if it is within tolerance the error is **distributed** back through the run by a weight that grows from zero at the start to one at the close. With a **chainage** at every station the error is spread **in proportion to distance** (errors accumulate with the length levelled); with no distances it is spread **equally per instrument set-up**. Either way the corrections sum to −e, so the last adjusted level lands exactly on the benchmark.",
+      text: "If |e| exceeds the allowance the work is flagged for review and re-levelling; adjustment is withheld. Within tolerance the error can be **distributed** using a cumulative weight that grows from zero at the start to one at the close. With a **chainage** at every station, use distance from the starting chainage divided by this run's total distance. Without distances, use completed set-ups divided by total set-ups. These are assumed error-sharing models. The final correction is −e, while the starting benchmark remains fixed.",
     },
     {
       kind: "callout",
@@ -1315,6 +1316,7 @@ const LEVELLING = defineGuide({
       title: "Solve for any level, check any book",
       text: "The module reduces any run of set-ups, change points and intermediate sights by both methods, runs all three checks, and — when a closing benchmark is given — reports the misclosure, tests the tolerance and distributes the error. Give chainages for distance weighting or leave them out for per-set-up weighting; the choice never changes whether the run passes, only how the accepted error is shared out.",
     },
+    ...LEVELLING_FIELD_BLOCKS,
   ],
 });
 

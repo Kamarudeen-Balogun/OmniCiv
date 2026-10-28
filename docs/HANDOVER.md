@@ -1,153 +1,142 @@
 # OmniCiv handover
 
-Updated **2026-10-28** (Africa/Lagos). Workspace `D:\OmniCiv`, branch `main`,
-starting commit `ef6b986`. The user has now authorized committing/pushing the
-completed work and beginning the next calculation expansion. This record is
-included in the release commit; its hash and push outcome will be recorded in
-the next task update after the push completes.
+Updated **2026-10-28** (Africa/Lagos). Workspace `D:\OmniCiv`.
+Current branch: **`feat/levelling-field-examples`**, based on `8196323`.
+The user has approved committing and pushing the completed levelling expansion.
+Release preparation is in progress; the actual commit and push outcome will be
+recorded after Git confirms them.
 
-## Current state
+## Releases completed
 
-Completed the truss implementation, its live database registration/content,
-current calculation examples for the owner's testing account, compact Settings
-controls, and shorter calculation references. The user approved the release and
-resumed realistic example expansion. Preserve existing edits and running servers.
+The user authorized committing/pushing the completed work and then continuing
+with realistic calculation examples.
 
-The latest UI adjustment moves the full reference list directly above the worked
-steps, with linked **Ref. 1** labels inside steps. Definitions are visible without
-hovering. Copy/export retains full references once per calculation. Mobile
-reference navigation and the final auth-enabled production build passed.
+- **`642ab19`**, pushed to `origin/main`: truss solver, course/guide, Settings,
+  testing-account refresh, generated fallbacks and visible citation definitions.
+- **`8196323`**, pushed to `origin/main`: the existing README formatting edit,
+  explicitly included after the user's clarification. README is tracked product
+  documentation and should not be categorically excluded from commits.
+- `origin/main` was verified at `8196323` before the levelling release. The
+  feature branch and main have the same base, allowing a fast-forward release.
 
-Read `AGENTS.md`, `docs/TESTING_WORKFLOW.md`, and `docs/TRUSS.md` to continue.
+The previous release's complete handover is retained in Git at `642ab19`.
+Its truss scope, source and verification remain documented in `docs/TRUSS.md`.
 
-## Completed changes
+## Current change: levelling field examples
 
-- Deterministic `struct.truss` solver, validation, worked traces, force/moment
-  checks, editable wizard, diagrams, method catalog, three-lesson course,
-  nine-question bank, guide and generated fixture.
-- Restored the missing lesson `Block` declaration; fixed Pydantic validation-error
-  serialization that caused HTTP 500; fixed Windows metadata image builds using
-  the edge runtime for apple/Open Graph/Twitter image routes.
-- Admin update controls now appear first in Settings. Removed the long module
-  inventory and unsupported Ready indicator. Reference publishing and calculation
-  refresh are separate actions with real progress, failure details and result links.
-- Catalog publishing is confined to reference content, batched by methods,
-  library or course. Feature work can filter individual methods/courses. Stable
-  lesson/block identifiers preserve progress. Workspace data is not broadly seeded.
-- Calculation refresh uses the signed-in admin's workspace, verifies app/engine/DB
-  versions and refuses fallback results. Each changed calculation gets a new
-  snapshot; identical complete snapshots retain their IDs and links.
-- Appearance has working Light/Dark/device controls, browser persistence and
-  synchronization with the toolbar. Report branding is collapsed by default.
-- Full references appear once above worked steps; numbered links replace repeated
-  long citation chips. Distinct clauses remain distinct. Standalone lessons,
-  calculation panels, copied text, PDF and Word share the same numbering rules.
-- Added 27 baseline inputs plus an engine-generated fallback asset. Fallback
-  responses now retain the example's own input payload/hash/version, rather than
-  attaching the failed request's inputs to an unrelated example.
-- The wizard's opt-in worked example and baseline assumptions also use that
-  generated asset, keeping its fallback view aligned with the saved examples.
+Selected `svy.levelling` because its introductory book lacked practical site
+scenarios and did not surface an exceeded closure tolerance as an anomaly.
+See `docs/LEVELLING.md` for the examples, limitations and maintenance commands.
 
-## Supabase deployment — applied
+Completed:
 
-Target **`fdphksquwusmblpiumwp`** confirmed through MCP's project URL and local app
-configuration. MCP tools work after the VS Code reload. The CLI still lists the
-unrelated LeadFlowX account and has no local link; do not use it blindly.
+- Added editable road-control, building-site benchmark-transfer and failed-
+  closure cases under **Inputs → Load a field example**. These are explicitly
+  illustrative observations, not claimed records from a real site.
+- Upgraded Python `svy.levelling` to **v0.2.0**. Excessive closure now sets an
+  anomaly and withholds adjustment. Raw reduced levels remain available.
+- Fixed adjustment weights for nonzero starting chainages: use distance from
+  the starting benchmark so the datum remains fixed. Added a correction trace
+  for every station and corrected the cumulative-weight reference formula.
+- Converted closure to millimetres using Pint; added validation for invalid
+  units, zero-length distance adjustment and tolerance without a benchmark.
+- Open runs state that field accuracy has not been independently checked.
+  Omitting a tolerance does not imply acceptance against a project limit.
+- Added one field-decision lesson, three quiz questions and guide content.
+  Existing lesson IDs remain stable. Published example references now serialize
+  and rehydrate all three generated result panels; the browser check asserts
+  the actual panels and references, not just the surrounding headings.
+- Extended Settings/maintenance refresh to named cases. The registry now has
+  **30 examples: 27 baselines plus 3 field cases**. Deliberately rejected cases
+  must fail exactly the declared check; unrelated failures block publication.
+- Regenerated the fallback asset and introductory levelling lesson fixture from
+  Python. The wizard's optional fallback retains the selected field case.
+- Live levelling results use a general title rather than incorrectly describing
+  every user-supplied book as a two-set-up run.
 
-Remote migration history was inspected before applying **`truss_module`** through
-Supabase MCP. Its actual remote version is **`20261028051436`**. The local file was
-renamed to match: `supabase/migrations/20261028051436_truss_module.sql`.
-It is data-only; schema, grants and RLS were not changed. Older local numbered
-migrations differ from remote timestamped versions; do not bulk-repair history.
+## Database deployment — applied
 
-Migration SHA-256:
-`495F8966E480329BE98BF5AFCBDEC95E3DD9616575BB8A6B221516D12E52FBC7`.
+Project **`fdphksquwusmblpiumwp`** was confirmed through Supabase MCP before writes.
+Remote migration history was inspected. The CLI account is unrelated; do not
+use its remote connection blindly. Its `migration new` command was used only to
+create the local file.
 
-Verified remote state:
+Applied **`levelling_field_examples`** through MCP, actual remote version
+**`20261028063720`**. The local migration was renamed to match:
+`supabase/migrations/20261028063720_levelling_field_examples.sql`.
 
-| Item | Verified result |
-| --- | --- |
-| `struct.truss` | Registered v0.1.0 |
-| Truss formulas | 9, all linked to the Hibbeler standard |
-| `truss-joints` method | Live and linked to `struct.truss` |
-| `truss-analysis` course | 3 lessons, 17 blocks, 9 quiz questions |
-| Owner's Calculation checks project | 27 completed analyses covering all 27 modules |
-| Normalized example records | 153 results, 230 steps, 27 provenance records, 26 plots |
-| Current registered versions without an example | None |
-| Example results not marked engine-computed | None |
-| Repeat refresh | All 27 returned unchanged; no duplicate snapshots |
-| Reads with the owner's authenticated RLS identity | 27 analyses and all 3 truss lessons visible |
+This updates only the levelling registration and `lvl_adjustment` reference.
+No schema, grants or RLS policies changed. The earlier truss migration
+`20261028051436_truss_module.sql` remains applied.
 
-The testing account was matched to the email the user supplied and verified as
-owner/admin. It is the existing `DEMO_USER_ID` / `DEMO_WORKSPACE_ID` identity in
-`apps/web/src/lib/demo.ts`; no profile/role changes were needed. The project slug
-is `calculation-checks-c9adac0c-3422-4d58-b167-53bc7b3c1eb2`. Previous personal
-projects/calculations were preserved. Credentials are not stored in this record.
+Reference publication was limited to method **`level-reduction`** and course
+**`levelling-reduction`**: 4 lessons, 38 blocks and 12 quiz questions. Verified
+stored references for all three field cases. Database lesson slugs include the
+course prefix, e.g. `levelling-reduction:field-decisions`; public URLs use the
+short lesson ID.
 
-Supabase's baseline security advisor reported only the existing
-[leaked-password protection setting](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection)
-as disabled. This unrelated Auth setting was not changed.
+The testing identity was verified against the supplied email and workspace
+ownership. It remains `DEMO_USER_ID` / `DEMO_WORKSPACE_ID` in `lib/demo.ts`.
+The Calculation checks project is:
+`calculation-checks-c9adac0c-3422-4d58-b167-53bc7b3c1eb2`.
+
+Latest saved levelling snapshots (append the suffix to that project slug):
+
+| Example | Analysis slug suffix | Stored status |
+| --- | --- | --- |
+| Introductory book | `-levelling-736e5babeb` | complete |
+| Road drainage control | `-levelling-e5e163f2e5` | complete |
+| Building-site benchmark transfer | `-levelling-2f0e98205a` | complete |
+| Road control — closure failure | `-levelling-f256c32da0` | failed, deliberately; result is an anomaly |
+
+All four use v0.2.0, engine-computed results and normalized provenance. An
+identical repeat refresh returned `changed:false` for all four. Earlier
+snapshots, including intermediate presentation revisions, were preserved.
+Owner-authenticated RLS reads were checked; no browser password login was
+performed by the assistant.
 
 ## Verification
 
 | Check | Result |
 | --- | --- |
-| Python compute suite from truss implementation | 400 passed, including 32 truss and 6 registry-error tests |
-| All current baseline examples | 27 engine successes, matching expected versions |
-| Fallback generation and `--check` | 27 reproducible examples |
-| Node maintenance/citation regression tests | 13 passed |
-| Web typecheck | Passed |
-| Production build | Passed in isolated app copy with auth enabled, including final reference placement and wizard fallback wiring |
-| Browser: Settings at 1280 px and 390 px | Real 27-module refresh, saved result navigation, no horizontal overflow or JS errors |
-| Browser: Appearance/branding | Theme change/persistence, toolbar synchronization, device theme and collapsed/expandable branding passed |
-| Browser: reference content | Real scoped truss course publish passed |
-| Browser: failed refresh | Failure remained visible while another module completed |
-| Browser: citations | Full source once directly above the worked steps, working reference link, complete deduplicated clipboard transcript and no mobile overflow passed |
-| Browser: wizard fallback | Engine-unavailable response followed by opt-in example displays the generated truss example with visible reference definitions |
+| Full Python compute suite | **416 passed** |
+| Levelling-specific golden/field tests | **27 passed**, included above |
+| Node maintenance/citation/field tests | **17 passed** |
+| Web typecheck | Passed; final production build also validated types |
+| Auth-enabled production build | Passed in an isolated app copy, including the lesson-reference fix |
+| Fallback reproducibility | All **30** examples passed `--check` |
+| Introductory lesson reproducibility | `generate-levelling-example.cjs --check` passed |
+| Browser: mobile calculator | All 3 cases reached Python with their authored inputs and matched saved results/status; no page overflow |
+| Browser: unavailable engine | Opt-in fallback retained the selected failure case and its anomaly |
+| Browser: published lesson | All 3 result panels, references and anomaly rendered; desktop/mobile checks passed |
+| Browser JavaScript errors | None in the checked flows |
+| Repeat account refresh | All 4 latest snapshots unchanged |
 | `git diff --check` | Passed |
-| Standalone lint command | Not configured in this repository; earlier `pnpm lint` prompted for ESLint setup |
+| Standalone lint | Still unconfigured in the repository; no unrelated lint setup added |
 
-Earlier truss checks also covered desktop/mobile editable loads (doubling the
-load produced F_DB=15 kN and R_Ay=9 kN), blank input validation, invalid geometry,
-unavailable sections, fixture parity, lesson serialization, repeatable local
-migration execution and valid production metadata images.
+Browser checks used `.scratch/settings-web` on port 3101 with a process-only
+local demo-mode override and Python on 8011. Production builds used
+`.scratch/build-web` with authentication enabled. Normal environment files and
+user-started servers were left untouched. Both assistant temporary servers on
+ports 3101 and 8011 were stopped after verification.
 
-Browser tests used an isolated app copy with a process-only demo-mode override;
-normal local environment files and user servers were not changed. Production
-build used the actual auth-enabled configuration. Authenticated database
-visibility was checked separately under RLS; a real browser password login was
-not performed by the assistant.
+Ignored browser scripts/evidence include `.scratch/levelling-browser.cjs`,
+`levelling-failed-mobile.png` and `levelling-field-lesson-desktop.png`.
+Reproducible source tests and generators live under `infra/` and
+`services/compute/tests/`.
 
-Temporary assistant test servers on ports 8011 and 3101 were stopped after
-verification. User-started servers were left running. The final reference UI
-and wizard fallback changes required no additional database writes.
+## Release and next handoff
 
-Ignored evidence/scripts are in `.scratch/`, including `settings-browser.cjs`,
-`settings-secondary.cjs`, `citations-browser.cjs`, `fallback-browser.cjs`,
-Settings/citation screenshots, and the earlier truss evidence. Maintenance tests and reproducible generators
-are intentionally source-controlled under `infra/`.
-
-## Handoff and commit scope
-
-- The user approved committing/pushing the completed work. Deploy matching web
-  and Python versions for the new truss route and updated controls to appear on
-  the hosted site. Live data is already prepared.
-- Update examples whenever compute logic changes: generate/check the fallback
-  asset, update affected lesson fixtures, apply required migrations, refresh the
-  owner's testing account and record verification. See `TESTING_WORKFLOW.md`.
-- Commit relevant source, formula packs, migrations, runtime fallback JSON,
-  regression tests, maintenance scripts and docs. Keep environment files,
-  dependencies, build output, screenshots and `.scratch/` out of Git.
-- The pre-existing README formatting-only edit was preserved and should not be
-  included in this feature's commit.
-
-## Next task — authorized
-
-After pushing the completed work, expand engineering methods,
-worked examples, lessons, quizzes and related website content toward realistic
-engineering scenarios, with appropriate validation coverage. Current baseline
-refresh work uses existing examples; it does not complete that broader expansion.
-
-Truss limitations remain: statically determinate planar pin-jointed models,
-horizontal/vertical automatic cuts, and no capacity/buckling/connection-strength
-or deflection checks. Sources and the golden geometry are documented in `TRUSS.md`.
+- The user approved release. The hosted site does **not** need another reseed
+  for these changes: the migration, affected lessons and testing examples are
+  already applied. Both web and Python services need the released code deployed.
+  Repository configuration includes a Render blueprint; actual hosting branch
+  and auto-deploy settings have not been inspected in the hosting dashboard.
+  A successful Git push alone does not verify deployment completion.
+- Keep relevant source, runtime example assets, migrations, tests, maintenance
+  scripts and docs in the next commit. Exclude local environments, builds,
+  dependencies and `.scratch/`. Nothing is staged.
+- Next recommended task: **traverse field examples and closure acceptance**.
+  The code/course review and proposed scope are recorded in `docs/NEXT_TASK.md`.
+  Identification only is complete; no new traverse code or database writes have
+  been made. Broader realistic-example expansion remains ongoing.

@@ -40,10 +40,10 @@ test("every registered module has a current saved fallback, trace and matching p
   const modules = testing.getTestingExamples();
   assert.equal(Object.keys(samples).length, modules.length);
   for (const spec of modules) {
-    const sample = samples[spec.key];
+    const sample = samples[testing.testingExampleKey(spec)];
     assert.equal(sample.example.provenance.moduleKey, spec.key);
     assert.equal(sample.example.provenance.moduleVersion, spec.version);
-    assert.equal(sample.example.status, "ok");
+    assert.equal(sample.example.status, spec.exampleId === "closure-failure" ? "anomaly" : "ok");
     assert.ok(sample.example.results.length && sample.example.steps.length);
     assert.ok(sample.inputHash && sample.engineVersion && sample.inputPayload);
   }
@@ -100,6 +100,8 @@ test("invalid scopes/modules/courses do not invoke catalog writes", async () => 
   for (const query of [
     "?scope=full",
     "?scope=examples&module=unknown",
+    "?scope=examples&module=svy.levelling&example=unknown",
+    "?scope=examples&module=struct.truss&example=road-control",
     "?scope=catalog&part=course&course=unknown",
     "?scope=catalog&part=unknown",
   ]) {

@@ -1,0 +1,70 @@
+[
+  {
+    "id": "road-control",
+    "title": "Road drainage control",
+    "context": "Illustrative road survey: carry level control from BM-R1 past drain covers and two change points to BM-R2. Road chainage starts at 1000 m; correction distance starts at BM-R1.",
+    "toleranceNote": "The 12 mm limit is a stated project assumption for this example, not a universal surveying standard. Confirm the specified limit before using your own observations.",
+    "expectedFailures": [],
+    "inputs": {
+      "method": "both",
+      "datum_rl": 52.35,
+      "stations": [
+        {"station": "BM-R1", "bs": 1.425, "distance": 1000},
+        {"station": "Drain cover A", "intermediate": 2.115, "distance": 1040},
+        {"station": "CP1", "fs": 1.88, "bs": 0.955, "distance": 1080},
+        {"station": "Road crown", "intermediate": 1.475, "distance": 1140},
+        {"station": "CP2", "fs": 1.325, "bs": 1.765, "distance": 1200},
+        {"station": "Drain cover B", "intermediate": 2.065, "distance": 1250},
+        {"station": "BM-R2", "fs": 1.21, "distance": 1300}
+      ],
+      "closing_rl": 52.074,
+      "adjust": true,
+      "permissible_mm": 12,
+      "length_unit": "m"
+    }
+  },
+  {
+    "id": "site-transfer",
+    "title": "Building-site benchmark transfer",
+    "context": "Illustrative building site: transfer a known benchmark to a temporary benchmark beside the foundation grid. This is an open run; arithmetic agreement does not establish field accuracy. A return run or independent closing benchmark is still needed.",
+    "toleranceNote": "No closing benchmark is supplied, so no closure tolerance or adjustment is claimed.",
+    "expectedFailures": [],
+    "inputs": {
+      "method": "both",
+      "datum_rl": 18.62,
+      "stations": [
+        {"station": "BM-Site", "bs": 1.285},
+        {"station": "Grid A1", "intermediate": 0.975},
+        {"station": "CP1", "fs": 1.735, "bs": 1.11},
+        {"station": "Grid B2", "intermediate": 1.465},
+        {"station": "TBM-Foundation", "fs": 1.85}
+      ],
+      "adjust": false,
+      "length_unit": "m"
+    }
+  },
+  {
+    "id": "closure-failure",
+    "title": "Road control — closure failure",
+    "context": "Illustrative repeat of the road-control run with a different closing foresight. Compare the closure check with the successful arithmetic checks. Inspect the observations and benchmark identity, then re-level; distributing the error would not establish an acceptable survey.",
+    "toleranceNote": "The same assumed project limit of 12 mm applies. Adjustment is requested to demonstrate that the engine withholds it when the closure exceeds this limit.",
+    "expectedFailures": ["permissible_misclosure"],
+    "inputs": {
+      "method": "both",
+      "datum_rl": 52.35,
+      "stations": [
+        {"station": "BM-R1", "bs": 1.425, "distance": 1000},
+        {"station": "Drain cover A", "intermediate": 2.115, "distance": 1040},
+        {"station": "CP1", "fs": 1.88, "bs": 0.955, "distance": 1080},
+        {"station": "Road crown", "intermediate": 1.475, "distance": 1140},
+        {"station": "CP2", "fs": 1.325, "bs": 1.765, "distance": 1200},
+        {"station": "Drain cover B", "intermediate": 2.065, "distance": 1250},
+        {"station": "BM-R2", "fs": 1.17, "distance": 1300}
+      ],
+      "closing_rl": 52.074,
+      "adjust": true,
+      "permissible_mm": 12,
+      "length_unit": "m"
+    }
+  }
+]

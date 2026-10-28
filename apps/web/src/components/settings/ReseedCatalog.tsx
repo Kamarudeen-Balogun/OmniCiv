@@ -44,7 +44,7 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
         scope === "examples"
           ? plan.examples.map((m) => ({
               title: m.title,
-              query: `scope=examples&module=${encodeURIComponent(m.key)}`,
+              query: `scope=examples&module=${encodeURIComponent(m.key)}${m.exampleId ? `&example=${encodeURIComponent(m.exampleId)}` : ""}`,
             }))
           : plan.catalog.map((item) => ({
               title: item.title,
@@ -131,7 +131,7 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
               <Icon name="beaker" size={15} /> Refresh my calculations
             </button>
             <p className="text-xs leading-relaxed text-muted">
-              Run every module&apos;s example with the current engine. Open the
+              Run the baseline and field examples with the current engine. Open the
               saved results in your Calculation checks project.
             </p>
           </div>

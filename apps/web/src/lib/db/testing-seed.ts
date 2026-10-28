@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { TESTING_INPUTS } from "@/lib/compute/testing-inputs";
+import { LEVELLING_CASES, levellingCaseBody } from "@/lib/compute/levelling-cases";
 import {
   getComputeModules,
   resolveModuleKey,
@@ -9,7 +10,7 @@ import {
 import { analysisSlug, persistAnalysis } from "@/lib/db/analyses";
 import type { DbContext } from "@/lib/db/context";
 
-export type TestingExample = { key: string; version: string; title: string };
+export type TestingExample = { key: string; version: string; title: string; exampleId?: string };
 export type TestingSeedResult = TestingExample & {
   projectSlug: string;
   slug: string;
@@ -29,32 +30,52 @@ export function getTestingExamples(): TestingExample[] {
       "Testing examples do not cover the compute registry. Update testing-inputs.ts.",
     );
   }
-  return modules;
+  const levelling = modules.find((m) => m.key === "svy.levelling")!;
+  return [...modules, ...LEVELLING_CASES.map((scenario) => ({
+    ...levelling, title: scenario.title, exampleId: scenario.id,
+  }))];
+}
+
+export function testingExampleKey(spec: TestingExample): string {
+  return spec.exampleId ? `${spec.key}:${spec.exampleId}` : spec.key;
+}
+
+/** An intentional failure example must fail exactly the expected check, never arbitrary checks. */
+export async function computeTestingExample(spec: TestingExample) {
+  const scenario = spec.exampleId
+    ? LEVELLING_CASES.find((item) => spec.key === "svy.levelling" && item.id === spec.exampleId)
+    : undefined;
+  const body = scenario ? levellingCaseBody(scenario.id) : TESTING_INPUTS.find(
+    (item) => resolveModuleKey(item.module) === spec.key,
+  );
+  if (!body || (spec.exampleId && !scenario)) throw new Error("Unknown testing example.");
+  const outcome = await runCompute(body);
+  if (outcome.source !== "engine") throw new Error(outcome.unavailable?.message ?? "The compute engine is unavailable.");
+  if (outcome.example.provenance.moduleVersion !== spec.version) {
+    throw new Error(`The engine returned ${spec.key} v${outcome.example.provenance.moduleVersion}; this app expects v${spec.version}. Deploy the matching engine and retry.`);
+  }
+  const expectedFailures = scenario?.expectedFailures ?? [];
+  const failures = outcome.example.checks.filter((check) => !check.passed).map((check) => check.name).sort();
+  if (outcome.example.status !== (expectedFailures.length ? "anomaly" : "ok") ||
+      JSON.stringify(failures) !== JSON.stringify([...expectedFailures].sort())) {
+    throw new Error(`${spec.title}: calculation checks differ from the expected example outcome.`);
+  }
+  if (scenario) {
+    outcome.example.title = scenario.title;
+    outcome.example.assumptions = [scenario.context, scenario.toleranceNote, ...outcome.example.assumptions];
+  }
+  return outcome;
 }
 
 /** One request per module keeps hosted requests short and lets the UI show actual progress. */
 export async function refreshTestingExample(
   ctx: DbContext,
   moduleKey: string,
+  exampleId?: string,
 ): Promise<TestingSeedResult> {
-  const spec = getTestingExamples().find((item) => item.key === moduleKey);
-  const body = TESTING_INPUTS.find(
-    (item) => resolveModuleKey(item.module) === moduleKey,
-  );
-  if (!spec || !body) throw new Error("Unknown testing module.");
-
-  // Never persist a fallback example as a successful refresh.
-  const outcome = await runCompute(body);
-  if (outcome.source !== "engine") {
-    throw new Error(
-      outcome.unavailable?.message ?? "The compute engine is unavailable.",
-    );
-  }
-  if (outcome.example.provenance.moduleVersion !== spec.version) {
-    throw new Error(
-      `The engine returned ${moduleKey} v${outcome.example.provenance.moduleVersion}; this app expects v${spec.version}. Deploy the matching engine and retry.`,
-    );
-  }
+  const spec = getTestingExamples().find((item) => item.key === moduleKey && item.exampleId === exampleId);
+  if (!spec) throw new Error("Unknown testing module or example.");
+  const outcome = await computeTestingExample(spec);
   const { db, workspaceId, userId } = ctx;
   const { data: registered, error: moduleError } = await db
     .from("compute_modules")

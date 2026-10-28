@@ -31,6 +31,8 @@ before implementation.
 - When committing is requested, stage only relevant source, migrations, runtime
   assets, tests and documentation. Exclude credentials, local tooling, build
   output, screenshots and unrelated edits; review the staged diff first.
+- README is tracked product documentation. Include its intended changes in
+  commits; the user confirmed this on 2026-10-28.
 
 ## Engineering requirements
 

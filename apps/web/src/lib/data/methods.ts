@@ -1083,7 +1083,7 @@ export const METHODS: Method[] = [
     abbrev: "Rise & fall / HPC",
     standards: ["Rise-and-fall", "Height of collimation", "Schofield & Breach — Engineering Surveying"],
     summary:
-      "Reduces a full level-book run to reduced levels by both standard methods — rise-and-fall and height of plane of collimation — for any number of instrument set-ups, change points and intermediate sights. Runs every arithmetic check (ΣBS−ΣFS = last−first, ΣRise−ΣFall, and the collimation Σ-check that catches a mis-reduced intermediate sight), and, when the run closes on a benchmark, finds the misclosure, compares it against an allowable tolerance, and distributes the closing error (by chainage or per set-up) so the last adjusted level matches the benchmark.",
+      "Reduce a level book by rise-and-fall and height of collimation, compare the arithmetic checks, and assess closure against a stated tolerance. Accepted closing errors can be distributed by distance from the starting benchmark or by instrument set-up; excessive errors are flagged and adjustment is withheld. Includes editable road-control, building-site transfer and failed-closure examples.",
     outputs: [
       "Reduced levels (every station)",
       "Rise & fall / HPC columns",

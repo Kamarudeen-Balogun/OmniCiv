@@ -244,7 +244,7 @@ const FORMULA_LATEX: Record<string, string> = {
   lvl_col_check: "\\sum RL_{\\text{reduced}} = \\sum HPC\\cdot n_i - \\sum (IS + FS)",
   lvl_misclosure: "e = RL_{\\text{computed}} - RL_{\\text{known}}",
   lvl_permissible: "|e| \\le e_{\\text{allow}}",
-  lvl_adjustment: "RL_i' = RL_i - e\\cdot w_i,\\quad \\sum w_i\\ \\text{to the close} = 1",
+  lvl_adjustment: "RL_i' = RL_i - e\\cdot w_i,\\quad w_0=0,\\ w_n=1",
   // planar pin-jointed truss — method of joints & method of sections (struct.truss)
   truss_determinacy: "m + r = 2j\\quad(\\text{determinate};\\ r\\ge 3)",
   truss_member_length:
@@ -3217,7 +3217,11 @@ const MODULES: Record<string, ModuleSpec> = {
   "svy.levelling": {
     engineKey: "svy.levelling",
     domain: "surveying",
-    fallback: LEVELLING_EXAMPLE,
+    fallback: {
+      ...LEVELLING_EXAMPLE,
+      title: "Differential levelling — levels and closure",
+      summary: "Reduce the supplied level book, compare both reduction methods and check closure against the specified benchmark and tolerance.",
+    },
     defaultStandard: LEVELLING_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const method =

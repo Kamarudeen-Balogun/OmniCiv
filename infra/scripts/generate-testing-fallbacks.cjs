@@ -3,27 +3,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const loadWeb = require("./web-runtime.cjs");
-const { TESTING_INPUTS } = loadWeb("lib/compute/testing-inputs.ts");
-const { runCompute, resolveModuleKey } = loadWeb("lib/compute/run.ts");
-const { getTestingExamples } = loadWeb("lib/db/testing-seed.ts");
+const { getTestingExamples, computeTestingExample, testingExampleKey } = loadWeb("lib/db/testing-seed.ts");
 
 (async () => {
   const examples = {};
   for (const spec of getTestingExamples()) {
-    const body = TESTING_INPUTS.find(
-      (item) => resolveModuleKey(item.module) === spec.key,
-    );
-    const outcome = await runCompute(body);
-    if (
-      outcome.source !== "engine" ||
-      outcome.example.status !== "ok" ||
-      outcome.example.provenance.moduleVersion !== spec.version
-    ) {
-      throw new Error(
-        `${spec.key}: cannot publish a fallback without a successful current-version engine result.`,
-      );
-    }
-    examples[spec.key] = {
+    const outcome = await computeTestingExample(spec);
+    examples[testingExampleKey(spec)] = {
       example: outcome.example,
       inputPayload: outcome.inputPayload,
       inputHash: outcome.inputHash,

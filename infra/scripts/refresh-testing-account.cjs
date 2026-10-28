@@ -62,7 +62,7 @@ const value = (flag) => args[args.indexOf(flag) + 1];
   for (const example of examples) {
     try {
       console.log(
-        JSON.stringify(await refreshTestingExample(ctx, example.key)),
+        JSON.stringify(await refreshTestingExample(ctx, example.key, example.exampleId)),
       );
     } catch (err) {
       failures++;

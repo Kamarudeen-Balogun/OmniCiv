@@ -80,13 +80,14 @@ export async function POST(req: Request) {
   try {
     if (scope === "examples") {
       const key = url.searchParams.get("module") ?? "";
-      if (!getTestingExamples().some((m) => m.key === key)) {
+      const exampleId = url.searchParams.get("example") ?? undefined;
+      if (!getTestingExamples().some((m) => m.key === key && m.exampleId === exampleId)) {
         return NextResponse.json(
           { ok: false, error: "Choose a registered testing module." },
           { status: 400 },
         );
       }
-      const analysis = await refreshTestingExample(ctx, key);
+      const analysis = await refreshTestingExample(ctx, key, exampleId);
       return NextResponse.json({ ok: true, scope, analysis });
     }
     if (scope !== "catalog")

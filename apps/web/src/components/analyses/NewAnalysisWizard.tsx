@@ -37,6 +37,8 @@ import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
 import { TrussInputs } from "@/components/analyses/TrussInputs";
+import { LevellingExamples } from "@/components/analyses/LevellingExamples";
+import { levellingCaseBody } from "@/lib/compute/levelling-cases";
 import { defaultTrussInputs, trussInputError, trussReviewRows } from "@/lib/compute/truss-inputs";
 import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
@@ -540,7 +542,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
   levelling: {
     alias: "levelling",
     moduleKey: "svy.levelling",
-    version: "0.1.0",
+    version: "0.2.0",
     domainKey: "surveying",
     domainName: "Surveying & Geomatics",
     domainIcon: "target",
@@ -678,7 +680,6 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   // known test is found by name instead of first drilling into its discipline.
   const [methodQuery, setMethodQuery] = useState("");
   const cfg = METHOD_CONFIGS[method];
-  const fallbackExample = (VERIFIED_TESTING_EXAMPLES as unknown as Record<string, { example: WorkedExample }>)[cfg.moduleKey]?.example ?? cfg.example;
 
   // Triaxial (CU) inputs — specimen geometry + ring calibration are constant
   // across every specimen (one apparatus, reused); the readings vary per row.
@@ -1123,6 +1124,9 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [lvlHasClosing, setLvlHasClosing] = useState<boolean>(true);
   const [lvlAdjust, setLvlAdjust] = useState<boolean>(true);
   const [lvlPermissibleMm, setLvlPermissibleMm] = useState<number>(25);
+  const [lvlExampleId, setLvlExampleId] = useState<string | null>(null);
+  const fallbackKey = method === "levelling" && lvlExampleId ? `${cfg.moduleKey}:${lvlExampleId}` : cfg.moduleKey;
+  const fallbackExample = (VERIFIED_TESTING_EXAMPLES as unknown as Record<string, { example: WorkedExample }>)[fallbackKey]?.example ?? cfg.example;
 
   const [trussValues, setTrussValues] = useState(defaultTrussInputs);
 
@@ -7275,6 +7279,18 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
 
         {step === 3 && method === "levelling" && (
           <div className="space-y-5">
+            <LevellingExamples onLoad={(id) => {
+              const body = levellingCaseBody(id);
+              setLvlExampleId(id);
+              setLvlMethod(body.lvlMethod as "both" | "rise_fall" | "collimation");
+              setLvlDatum(body.lvlDatumRl!);
+              setLvlRows(body.lvlStations!.map((row) => ({station: row.station, bs: row.bs ?? null, is: row.intermediate ?? null, fs: row.fs ?? null, distance: row.distance ?? null})));
+              setLvlHasClosing(body.lvlClosingRl != null);
+              setLvlClosingRl(body.lvlClosingRl ?? 0);
+              setLvlAdjust(body.lvlAdjust ?? false);
+              setLvlPermissibleMm(body.lvlPermissibleMm ?? 0);
+              resetRun();
+            }} />
             {/* Reduction method */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Reduction method</p>
@@ -7480,7 +7496,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                       <span className="mt-0.5 block text-xs text-muted">
                         Spread the closing error back through the run — proportional to chainage when every row has a
                         distance, otherwise equally per instrument set-up — so the last adjusted reduced level equals
-                        the benchmark.
+                        the benchmark. When the error exceeds the stated tolerance, adjustment is withheld and the run is flagged for review.
                       </span>
                     </span>
                   </label>

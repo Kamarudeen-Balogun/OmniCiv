@@ -41,6 +41,7 @@ from __future__ import annotations
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
+from ...core.units import Q_
 
 
 class LevelStation(BaseModel):
@@ -101,11 +102,15 @@ class LevellingInput(BaseModel):
     length_unit: str = Field(
         default="m",
         max_length=8,
-        description="Length-unit label for reduced levels, readings, chainages and the misclosure (display only)",
+        description="Length unit for reduced levels, readings and chainages; converted to mm for the closure check",
     )
 
     @model_validator(mode="after")
     def _well_posed(self) -> "LevellingInput":
+        try:
+            Q_(1, self.length_unit).to("mm")
+        except Exception as exc:
+            raise ValueError("length_unit must be a supported length unit") from exc
         n = len(self.stations)
         for idx, st in enumerate(self.stations):
             has_bs = st.bs is not None
@@ -132,6 +137,8 @@ class LevellingInput(BaseModel):
 
         if self.adjust and self.closing_rl is None:
             raise ValueError("adjusting the run needs the known closing RL (closing_rl)")
+        if self.permissible_mm is not None and self.closing_rl is None:
+            raise ValueError("a closure tolerance needs the known closing RL (closing_rl)")
 
         dists = [st.distance for st in self.stations]
         if any(d is not None for d in dists):
@@ -140,4 +147,6 @@ class LevellingInput(BaseModel):
             for a, b in zip(dists, dists[1:]):
                 if b < a:  # type: ignore[operator]
                     raise ValueError("chainages (distance) must be non-decreasing along the run")
+            if self.adjust and dists[-1] == dists[0]:
+                raise ValueError("distance-weighted adjustment needs a positive run length")
         return self

@@ -1,5 +1,6 @@
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
 import "server-only";
+import { LEVELLING_FIELD_EXAMPLES } from "@/lib/data/levelling-field-content";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { DEMO_USER_ID, DEMO_WORKSPACE_ID } from "@/lib/demo";
 import type { Json, TablesInsert } from "@/lib/db/database.types";
@@ -168,8 +169,10 @@ export function serializeBlock(b: LessonBlock): { kind: string; content: Record<
       return { kind: "params", content: { title: b.title, parameters: b.parameters } };
     case "figure":
       return { kind: "figure", content: { title: b.title, caption: b.caption, plotRef: plotRef(b.plot) } };
-    case "worked":
-      return { kind: "worked", content: { exampleRef: exampleRef(b.example), note: b.note } };
+    case "worked": {
+      const fieldRef = Object.entries(LEVELLING_FIELD_EXAMPLES).find(([, example]) => example === b.example)?.[0];
+      return { kind: "worked", content: { exampleRef: fieldRef ?? exampleRef(b.example), note: b.note } };
+    }
   }
 }
 
