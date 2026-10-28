@@ -1,10 +1,9 @@
 # OmniCiv handover
 
 Updated **2026-10-28** (Africa/Lagos). Workspace `D:\OmniCiv`.
-Current branch: **`feat/levelling-field-examples`**, based on `8196323`.
-The user has approved committing and pushing the completed levelling expansion.
-Release preparation is in progress; the actual commit and push outcome will be
-recorded after Git confirms them.
+Current branch: **`main`**. Levelling implementation **`465db36`** was committed
+and pushed to both `origin/main` and `origin/feat/levelling-field-examples`.
+Main advanced by fast-forward from `8196323`; no merge conflicts or force pushes.
 
 ## Releases completed
 
@@ -16,8 +15,9 @@ with realistic calculation examples.
 - **`8196323`**, pushed to `origin/main`: the existing README formatting edit,
   explicitly included after the user's clarification. README is tracked product
   documentation and should not be categorically excluded from commits.
-- `origin/main` was verified at `8196323` before the levelling release. The
-  feature branch and main have the same base, allowing a fast-forward release.
+- **`465db36`**, pushed to both `origin/main` and the levelling feature branch:
+  site examples, closure acceptance and adjustment fixes, regenerated results,
+  lesson references and the next-task scope. The push completed successfully.
 
 The previous release's complete handover is retained in Git at `642ab19`.
 Its truss scope, source and verification remain documented in `docs/TRUSS.md`.
@@ -97,6 +97,12 @@ performed by the assistant.
 
 ## Verification
 
+The implementation checks below passed before release. This release turn
+reviewed the staged changes, passed `git diff --cached --check` and a credential-
+pattern scan, and committed only the relevant source/assets/tests/docs. No
+calculation code changed during release; no additional database writes were
+needed. Hosting deployment completion has not been verified.
+
 | Check | Result |
 | --- | --- |
 | Full Python compute suite | **416 passed** |
@@ -127,15 +133,15 @@ Reproducible source tests and generators live under `infra/` and
 
 ## Release and next handoff
 
-- The user approved release. The hosted site does **not** need another reseed
+- The approved release is pushed. The hosted site does **not** need another reseed
   for these changes: the migration, affected lessons and testing examples are
   already applied. Both web and Python services need the released code deployed.
   Repository configuration includes a Render blueprint; actual hosting branch
   and auto-deploy settings have not been inspected in the hosting dashboard.
   A successful Git push alone does not verify deployment completion.
-- Keep relevant source, runtime example assets, migrations, tests, maintenance
-  scripts and docs in the next commit. Exclude local environments, builds,
-  dependencies and `.scratch/`. Nothing is staged.
+- Relevant source, runtime example assets, migrations, tests, maintenance
+  scripts and docs were committed. Local environments, builds, dependencies
+  and `.scratch/` were excluded.
 - Next recommended task: **traverse field examples and closure acceptance**.
   The code/course review and proposed scope are recorded in `docs/NEXT_TASK.md`.
   Identification only is complete; no new traverse code or database writes have
