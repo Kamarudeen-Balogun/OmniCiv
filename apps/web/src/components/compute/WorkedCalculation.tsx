@@ -1,4 +1,14 @@
 import type { CalcStep } from "@/lib/compute/types";
+import { useId } from "react";
+import {
+  calculationSources,
+  sourceNumber,
+  sourcesText,
+} from "@/lib/compute/citations";
+import {
+  CalculationReferences,
+  type CalculationReferenceIndex,
+} from "./CalculationReferences";
 import { CopyButton } from "./CopyButton";
 import { Math } from "./Math";
 import { ProgressiveSteps } from "./ProgressiveSteps";
@@ -13,19 +23,25 @@ import { ProgressiveSteps } from "./ProgressiveSteps";
  * never derives or edits them.
  */
 
-function toPlainText(title: string, steps: CalcStep[]): string {
+function toPlainText(
+  title: string,
+  steps: CalcStep[],
+  sources: string[],
+): string {
   const head = `Worked Calculation — ${title}\n${"─".repeat(28)}`;
   const body = steps
     .map((s, i) => {
       const lines = [`${i + 1}. ${s.label}`];
       if (s.expression) lines.push(`     ${s.expression}`);
       if (s.substituted) lines.push(`     ${s.substituted}`);
-      if (s.value != null) lines.push(`     = ${s.value}${s.unit ? ` ${s.unit}` : ""}`);
-      if (s.citation) lines.push(`     [${s.citation}]`);
+      if (s.value != null)
+        lines.push(`     = ${s.value}${s.unit ? ` ${s.unit}` : ""}`);
+      const reference = sourceNumber(sources, s.citation);
+      if (reference) lines.push(`     [${reference}]`);
       return lines.join("\n");
     })
     .join("\n\n");
-  return `${head}\n\n${body}`;
+  return `${head}\n\n${sourcesText(sources)}\n\n${body}`;
 }
 
 export function WorkedCalculation({
@@ -33,6 +49,7 @@ export function WorkedCalculation({
   title = "derivation",
   copyable = true,
   progressive = false,
+  references,
 }: {
   steps: CalcStep[];
   title?: string;
@@ -43,54 +60,69 @@ export function WorkedCalculation({
    * graph; the steps are still server-rendered (KaTeX stays off the client).
    */
   progressive?: boolean;
+  references?: CalculationReferenceIndex;
 }) {
-  const stepNodes = steps.map((step, i) => (
-    <li key={i} className="relative flex gap-3">
-      {/* Step index rail with a connecting line */}
-      <div className="flex flex-col items-center">
-        <span className="mono z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-border bg-surface text-[0.7rem] font-semibold text-muted">
-          {i + 1}
-        </span>
-        {i < steps.length - 1 ? (
-          <span className="mt-0.5 w-px flex-1 bg-border" aria-hidden />
-        ) : null}
-      </div>
-
-      <div className="min-w-0 flex-1 pb-1">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <span className="text-sm font-medium">{step.label}</span>
-          {step.citation ? (
-            <span className="chip chip-citation">{step.citation}</span>
+  const id = useId();
+  const index = references ?? {
+    prefix: id,
+    sources: calculationSources(steps),
+  };
+  const stepNodes = steps.map((step, i) => {
+    const reference = sourceNumber(index.sources, step.citation);
+    return (
+      <li key={i} className="relative flex gap-3">
+        {/* Step index rail with a connecting line */}
+        <div className="flex flex-col items-center">
+          <span className="mono z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full border border-border bg-surface text-[0.7rem] font-semibold text-muted">
+            {i + 1}
+          </span>
+          {i < steps.length - 1 ? (
+            <span className="mt-0.5 w-px flex-1 bg-border" aria-hidden />
           ) : null}
         </div>
 
-        {/* Math scrolls inside its own container so the page never scrolls
+        <div className="min-w-0 flex-1 pb-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <span className="text-sm font-medium">{step.label}</span>
+            {reference ? (
+              <a
+                href={`#${index.prefix}-ref-${reference}`}
+                className="chip chip-citation hover:underline"
+                aria-label={`Reference ${reference}: ${step.citation}`}
+              >
+                Ref. {reference}
+              </a>
+            ) : null}
+          </div>
+
+          {/* Math scrolls inside its own container so the page never scrolls
             sideways on mobile. The symbolic formula is typeset with KaTeX;
             the substituted line keeps the engine's exact numeric string. */}
-        <div className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2">
-          <Math className="block whitespace-nowrap text-[0.95rem] text-text">
-            {step.expression}
-          </Math>
-          {step.substituted ? (
-            <div className="mono mt-1.5 whitespace-nowrap text-[0.82rem] text-muted">
-              {step.substituted}
+          <div className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2">
+            <Math className="block whitespace-nowrap text-[0.95rem] text-text">
+              {step.expression}
+            </Math>
+            {step.substituted ? (
+              <div className="mono mt-1.5 whitespace-nowrap text-[0.82rem] text-muted">
+                {step.substituted}
+              </div>
+            ) : null}
+          </div>
+
+          {step.value != null ? (
+            <div className="mono mt-1.5 text-sm font-semibold text-accent">
+              = {step.value}
+              {step.unit ? ` ${step.unit}` : ""}
             </div>
           ) : null}
+
+          {step.note ? (
+            <p className="mt-1 text-xs text-warning">{step.note}</p>
+          ) : null}
         </div>
-
-        {step.value != null ? (
-          <div className="mono mt-1.5 text-sm font-semibold text-accent">
-            = {step.value}
-            {step.unit ? ` ${step.unit}` : ""}
-          </div>
-        ) : null}
-
-        {step.note ? (
-          <p className="mt-1 text-xs text-warning">{step.note}</p>
-        ) : null}
-      </div>
-    </li>
-  ));
+      </li>
+    );
+  });
 
   return (
     <section aria-label={`Worked calculation for ${title}`}>
@@ -102,8 +134,19 @@ export function WorkedCalculation({
           <h3 className="text-sm font-semibold">Worked Calculation</h3>
           <span className="chip chip-neutral">{steps.length} steps</span>
         </div>
-        {copyable ? <CopyButton text={toPlainText(title, steps)} label="Copy steps" /> : null}
+        {copyable ? (
+          <CopyButton
+            text={toPlainText(title, steps, index.sources)}
+            label="Copy steps"
+          />
+        ) : null}
       </header>
+
+      {index.sources.length ? (
+        <div className="mb-4 rounded-md border border-border bg-surface-2/60 px-3 py-2">
+          <CalculationReferences {...index} />
+        </div>
+      ) : null}
 
       {progressive ? (
         <ProgressiveSteps initial={1}>{stepNodes}</ProgressiveSteps>

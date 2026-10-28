@@ -126,16 +126,15 @@ export function BrandingCard({ initial }: { initial: ReportBranding }) {
     "mt-1 h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
 
   return (
-    <section className="card">
-      <header className="flex items-center justify-between border-b border-border px-4 py-3">
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
         <div>
           <h2 className="text-sm font-semibold">Report branding</h2>
-          <p className="text-xs text-faint">Shown on report covers and exports — presentation only.</p>
         </div>
-        <Icon name="award" size={16} className="text-faint" />
-      </header>
+        <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
+      </summary>
 
-      <div className="space-y-4 p-4">
+      <div className="space-y-4 border-t border-border p-4">
         {/* Live cover preview — the brand block a report cover will render. */}
         <div
           className="rounded-lg border border-border bg-surface-2 p-4"
@@ -296,6 +295,6 @@ export function BrandingCard({ initial }: { initial: ReportBranding }) {
           </button>
         </div>
       </div>
-    </section>
+    </details>
   );
 }

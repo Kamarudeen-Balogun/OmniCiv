@@ -5,3 +5,4 @@ from . import rc_beam_flexure  # noqa: F401  self-registers struct.rc_beam_flexu
 from . import rc_beam_shear  # noqa: F401  self-registers struct.rc_beam_shear
 from . import rc_column  # noqa: F401  self-registers struct.rc_column
 from . import column_buckling  # noqa: F401  self-registers struct.column_buckling
+from . import truss  # noqa: F401  self-registers struct.truss

@@ -666,9 +666,43 @@ export type LevelProfilePlot = {
   adjusted: boolean; // whether an adjusted profile is available
 };
 
+/**
+ * Planar pin-jointed truss diagram for struct.truss. Carries the joint
+ * coordinates (with supports), every member with its solved axial force and
+ * state (tension / compression / zero), the applied joint loads and the solved
+ * support reactions, plus the max force (for colour/width scaling) and — when the
+ * method of sections was run — the cut it isolated (the members crossed and the
+ * free-body side), so the renderer draws the loaded, colour-coded truss with its
+ * reactions and (optionally) the section cut without deriving anything itself.
+ */
+export type TrussPlot = {
+  kind: "truss_diagram";
+  lengthUnit: string; // "m"
+  forceUnit: string; // "kN"
+  joints: {
+    name: string;
+    x: number;
+    y: number;
+    support: "free" | "pin" | "roller";
+    rollerNormalDeg: number; // reaction-line direction for a roller (90 = vertical)
+  }[];
+  members: {
+    start: string;
+    end: string;
+    force: number; // axial force (tension +ve, compression −ve)
+    state: "tension" | "compression" | "zero";
+    length: number;
+  }[];
+  loads: { joint: string; fx: number; fy: number }[]; // applied joint loads
+  reactions: { joint: string; fx: number; fy: number }[]; // solved support reactions
+  maxForce: number; // largest |axial force| — for scaling member thickness/shading
+  section: { cut: [string, string][]; side: string[]; line?: { x: number; y: number }[] } | null;
+};
+
 export type PlotSpec =
   | MohrPlot
   | BeamPlot
+  | TrussPlot
   | PlasticityPlot
   | CompactionPlot
   | GradingPlot

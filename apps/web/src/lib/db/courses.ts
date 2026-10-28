@@ -1,3 +1,4 @@
+import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -105,6 +106,7 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "consolidation") return CONSOLIDATION_EXAMPLE;
   if (ref === "pipe-flow") return PIPE_FLOW_EXAMPLE;
   if (ref === "sedimentation") return SEDIMENTATION_EXAMPLE;
+  if (ref === "truss-joints") return TRUSS_EXAMPLE;
   if (ref === "levelling") return LEVELLING_EXAMPLE;
   return undefined;
 }

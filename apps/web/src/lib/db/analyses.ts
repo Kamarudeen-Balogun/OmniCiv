@@ -35,6 +35,12 @@ const SHORT: Record<string, string> = {
   "struct.beam_simply_supported": "beam",
 };
 
+export function analysisSlug(projectSlug: string, outcome: ComputeOutcome): string {
+  const short = SHORT[outcome.moduleKey] ?? outcome.moduleKey.split(".").pop() ?? "analysis";
+  const hashHex = outcome.slugBasis.replace(/^[^:]+:/, "").slice(0, 10);
+  return `${projectSlug}-${short}-${hashHex}`;
+}
+
 /** analysis_results.classification CHECK allows only these. Anything else
  *  (the engine also uses "intermediate") is clamped to "result". */
 const ALLOWED_CLASS = new Set(["result", "assumption", "limitation"]);
@@ -127,12 +133,7 @@ export async function persistAnalysis(params: {
   //    engine's own, differently-formatted hash when live, so slugging off it
   //    would flip the slug — and orphan the prior row — whenever the engine goes
   //    up or down. Strip any "algo:" prefix and keep 10 hex chars for entropy.
-  const short = SHORT[outcome.moduleKey] ?? outcome.moduleKey.split(".").pop() ?? "analysis";
-  const hashHex = (outcome.slugBasis.includes(":")
-    ? outcome.slugBasis.slice(outcome.slugBasis.indexOf(":") + 1)
-    : outcome.slugBasis
-  ).slice(0, 10);
-  const slug = `${projectSlug}-${short}-${hashHex}`;
+  const slug = analysisSlug(projectSlug, outcome);
 
   // 3) Replace: delete the prior analysis (children cascade) before re-inserting.
   {

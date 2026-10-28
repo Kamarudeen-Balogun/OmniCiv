@@ -49,6 +49,10 @@ Legend: **✅ planned MVP** · **◻ backlog**. Each module links to one or more
 | `geotech.permeability` ◻ | Hydraulic conductivity (constant/falling head) | BS 1377-5 |
 
 ### 2.2 Structural (`struct.*`)
+
+`struct.truss` is implemented: planar pin-jointed trusses with reaction and member
+forces, a joint-equilibrium trace, and an optional section check. See
+[Truss module](TRUSS.md) for its scope, verification and database setup.
 | Key | Computes | Typical standards |
 |-----|----------|-------------------|
 | `struct.beam` ✅ | Bending moment, shear, deflection diagrams | Eurocode 2/3, BS |

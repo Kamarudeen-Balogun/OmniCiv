@@ -1,3 +1,4 @@
+import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
 import "server-only";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { DEMO_USER_ID, DEMO_WORKSPACE_ID } from "@/lib/demo";
@@ -78,7 +79,7 @@ const REPORT_STATUS_DB = { Final: "approved", Draft: "draft" } as const;
 const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
 
 // ── Live-example reference tags (identity → stable string the DB stores) ──────
-function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | null {
+function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | "truss-joints" | null {
   if (example === TRIAXIAL_EXAMPLE) return "triaxial";
   if (example === BEAM_EXAMPLE) return "beam";
   if (example === ATTERBERG_EXAMPLE) return "atterberg";
@@ -110,10 +111,11 @@ function exampleRef(example: unknown): "triaxial" | "beam" | "atterberg" | "comp
   if (example === CONSOLIDATION_EXAMPLE) return "consolidation";
   if (example === PIPE_FLOW_EXAMPLE) return "pipe-flow";
   if (example === SEDIMENTATION_EXAMPLE) return "sedimentation";
+  if (example === TRUSS_EXAMPLE) return "truss-joints";
   if (example === LEVELLING_EXAMPLE) return "levelling";
   return null;
 }
-function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | null {
+function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction" | "particle-size" | "direct-shear" | "manning" | "manning-circular" | "hydraulic-jump" | "rc-beam-flexure" | "rc-beam-flexure-design" | "rc-beam-flexure-aci" | "rc-beam-shear" | "rc-beam-shear-capacity" | "rc-beam-shear-aci" | "concrete-strength" | "flexural-strength" | "column-buckling" | "column-buckling-ec3" | "column-buckling-aisc" | "rc-column" | "bearing-capacity" | "lateral-earth-pressure" | "slope-stability" | "traverse-bowditch" | "circular-curve" | "vertical-curve" | "horizontal-curve" | "consolidation" | "pipe-flow" | "sedimentation" | "levelling" | "truss-joints" | null {
   if (plot === TRIAXIAL_EXAMPLE.plot) return "triaxial";
   if (plot === BEAM_EXAMPLE.plot) return "beam";
   if (plot === ATTERBERG_EXAMPLE.plot) return "atterberg";
@@ -145,13 +147,14 @@ function plotRef(plot: unknown): "triaxial" | "beam" | "atterberg" | "compaction
   if (plot === CONSOLIDATION_EXAMPLE.plot) return "consolidation";
   if (plot === PIPE_FLOW_EXAMPLE.plot) return "pipe-flow";
   if (plot === SEDIMENTATION_EXAMPLE.plot) return "sedimentation";
+  if (plot === TRUSS_EXAMPLE.plot) return "truss-joints";
   if (plot === LEVELLING_EXAMPLE.plot) return "levelling";
   return null;
 }
 
 /** Turn a typed LessonBlock into the {kind, content} row shape. The content
  *  contract here MUST mirror `toBlock()` in lib/db/courses.ts. */
-function serializeBlock(b: LessonBlock): { kind: string; content: Record<string, unknown> } {
+export function serializeBlock(b: LessonBlock): { kind: string; content: Record<string, unknown> } {
   switch (b.kind) {
     case "prose":
       return { kind: "prose", content: { text: b.text } };

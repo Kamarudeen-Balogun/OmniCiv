@@ -248,6 +248,12 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   sum_fs: { symbol: "ΣFS", label: "Sum of foresights" },
   n_setups: { symbol: "S", label: "Instrument set-ups" },
   within_permissible: { symbol: "≤tol", label: "Within permissible misclosure" },
+  // struct.truss (planar pin-jointed truss — method of joints & sections). The
+  // per-member forces (F_AB…) and per-support reactions (R_Ax, R_C…) are named
+  // dynamically from the geometry, so the engine ships their symbol and they read
+  // correctly without a table entry; only the two extrema keys are fixed.
+  F_max_tension: { symbol: "F_max,T", label: "Maximum member tension" },
+  F_max_compression: { symbol: "F_max,C", label: "Maximum member compression" },
 };
 
 /**
@@ -279,6 +285,8 @@ export const MODULE_NAMES: Record<string, string> = {
   "mat.concrete_strength": "Concrete compressive strength",
   "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",
   "struct.column_buckling": "Column buckling (any section, Euler / EC3 / AISC, capacity or max length)",
+  "struct.truss":
+    "Truss analysis (planar pin-jointed, method of joints & sections; reactions, member forces, zero-force members)",
   "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
   "svy.circular_curve": "Circular curve setting-out (deflection angles)",
   "trn.vertical_curve": "Vertical curve (crest / sag)",

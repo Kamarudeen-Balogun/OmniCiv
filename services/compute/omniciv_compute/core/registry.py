@@ -41,13 +41,15 @@ class Module:
             self.schema.model_validate(raw_inputs)
             return {"valid": True, "errors": []}
         except ValidationError as e:
-            return {"valid": False, "errors": e.errors()}
+            # Validator context can contain ValueError objects; raw inputs may
+            # contain NaN. Neither belongs in the JSON API error envelope.
+            return {"valid": False, "errors": e.errors(include_context=False, include_input=False)}
 
     def run(self, raw_inputs: dict, standard_citation: str | None = None) -> dict:
         try:
             model = self.schema.model_validate(raw_inputs)
         except ValidationError as e:
-            return {"status": "validation_error", "errors": e.errors()}
+            return {"status": "validation_error", "errors": e.errors(include_context=False, include_input=False)}
         return self.fn(model, standard_citation)
 
 

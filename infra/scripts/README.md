@@ -10,3 +10,8 @@ Developer and ops scripts. Planned:
 
 Keep scripts cross-platform where possible (the team develops on Windows and
 Unix). Prefer Python or Node over shell-specific syntax.
+
+Implemented: `generate_truss_example.py`, `generate-testing-fallbacks.cjs`
+(`--check` verifies reproducibility), and `refresh-testing-account.cjs`
+(`--apply` enables writes). `web-runtime.cjs` is their shared TypeScript loader.
+See [TESTING_WORKFLOW.md](../../docs/TESTING_WORKFLOW.md) for commands and scope.

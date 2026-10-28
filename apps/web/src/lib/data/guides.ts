@@ -1,3 +1,4 @@
+import { TRUSS_GUIDE } from "./truss-guide";
 /**
  * OmniCiv Guides — the on-site textbook.
  *
@@ -2258,6 +2259,7 @@ const HORIZONTAL_CURVE = defineGuide({
 
 
 export const GUIDES: Guide[] = [
+  defineGuide(TRUSS_GUIDE),
   EFFECTIVE_STRESS,
   MOHR_COULOMB_STRENGTH,
   TRIAXIAL,

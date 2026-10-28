@@ -1,3 +1,4 @@
+import { TRUSS_COURSE } from "./truss-course";
 /**
  * Learn mode — the course catalog, lesson content, and end-of-course tests.
  *
@@ -2157,7 +2158,7 @@ const SOON: Course[] = [
   },
 ];
 
-export const COURSES: Course[] = [MOHR_COULOMB, BEAM_STATICS, ...SOON];
+export const COURSES: Course[] = [MOHR_COULOMB, BEAM_STATICS, TRUSS_COURSE, ...SOON];
 
 /* ── Selectors ─────────────────────────────────────────────────────────────── */
 export function getCourse(id: string): Course | undefined {

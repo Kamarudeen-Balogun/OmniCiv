@@ -1,148 +1,213 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
+import type { TestingExample, TestingSeedResult } from "@/lib/db/testing-seed";
 
-/**
- * Admin-only maintenance control (Settings → Catalog). Rebuilds the live catalog
- * from the curated source of truth by calling the idempotent seed endpoint, and
- * shows exactly what it wrote — so content edits (courses/lessons, methods,
- * materials, standards) go live without ever touching a raw URL. Rendered only
- * for role_global='admin'; the endpoint enforces the same gate server-side.
- *
- * Two scopes:
- *  - "catalog" (default): methods, materials, courses, standards, projects,
- *    datasets, reports — engine-free, instant, always safe.
- *  - "full": also re-runs the demo analyses through the compute engine (may wake
- *    a sleeping engine and take longer).
- */
-type SeedResult =
-  | { ok: true; scope: string; seeded: Record<string, number> }
-  | { ok: false; error: string };
-
-const LABELS: Record<string, string> = {
-  method_domains: "Departments",
-  method_catalog: "Methods",
-  materials: "Materials",
-  projects: "Projects",
-  datasets: "Datasets",
-  reports: "Reports",
-  learning_paths: "Courses",
-  lessons: "Lessons",
-  lesson_blocks: "Lesson blocks",
-  standards: "Standards",
-  analyses: "Analyses",
+type Scope = "catalog" | "examples";
+type Entry = { title: string; error?: string; href?: string; detail: string };
+type Plan = {
+  examples: TestingExample[];
+  catalog: { part: string; id?: string; title: string }[];
 };
-const humanize = (k: string) => LABELS[k] ?? k.replace(/_/g, " ");
 
-export function ReseedCatalog() {
+async function request(url: string, method: "GET" | "POST") {
+  const response = await fetch(url, { method, cache: "no-store" });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.ok)
+    throw new Error(data?.error ?? `Request failed (${response.status}).`);
+  return data;
+}
+
+export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
   const toast = useToast();
-  const [running, setRunning] = useState<null | "catalog" | "full">(null);
-  const [result, setResult] = useState<{ scope: string; seeded: Record<string, number> } | null>(null);
+  const router = useRouter();
+  const [running, setRunning] = useState<Scope | null>(null);
+  const [progress, setProgress] = useState({ done: 0, total: 0, title: "" });
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [summary, setSummary] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  async function run(scope: "catalog" | "full") {
+  async function run(scope: Scope) {
     if (running) return;
     setRunning(scope);
+    setEntries([]);
     setError(null);
+    setSummary("");
+    setProgress({ done: 0, total: 0, title: "Loading updates…" });
     try {
-      const qs = scope === "catalog" ? "?scope=catalog" : "";
-      const res = await fetch(`/api/dev/seed${qs}`, { method: "POST" });
-      const data = (await res.json().catch(() => null)) as SeedResult | null;
-      if (!res.ok || !data || !data.ok) {
-        const msg = (data as { error?: string } | null)?.error ?? `Request failed (${res.status})`;
-        setError(msg);
-        setResult(null);
-        toast.error("Reseed failed", msg);
-        return;
+      const plan: Plan = await request("/api/dev/seed", "GET");
+      const jobs =
+        scope === "examples"
+          ? plan.examples.map((m) => ({
+              title: m.title,
+              query: `scope=examples&module=${encodeURIComponent(m.key)}`,
+            }))
+          : plan.catalog.map((item) => ({
+              title: item.title,
+              query: `scope=catalog&part=${item.part}${item.id ? `&course=${encodeURIComponent(item.id)}` : ""}`,
+            }));
+      const finished: Entry[] = [];
+      for (const [index, job] of jobs.entries()) {
+        setProgress({ done: index, total: jobs.length, title: job.title });
+        try {
+          const data = await request(`/api/dev/seed?${job.query}`, "POST");
+          if (scope === "examples") {
+            const analysis: TestingSeedResult = data.analysis;
+            finished.push({
+              title: job.title,
+              detail: `v${analysis.version} · ${analysis.changed ? "Saved" : "Already current"}`,
+              href: `/projects/${analysis.projectSlug}/analyses/${analysis.slug}`,
+            });
+          } else {
+            const count = Object.values(
+              data.seeded as Record<string, number>,
+            ).reduce((a, b) => a + b, 0);
+            finished.push({
+              title: job.title,
+              detail: `${count} reference rows synchronized`,
+            });
+          }
+        } catch (err) {
+          finished.push({
+            title: job.title,
+            detail: "Failed",
+            error: err instanceof Error ? err.message : "Update failed.",
+          });
+        }
+        setEntries([...finished]);
+        setProgress({ done: index + 1, total: jobs.length, title: job.title });
       }
-      setResult({ scope: data.scope, seeded: data.seeded });
-      const total = Object.values(data.seeded).reduce((a, b) => a + b, 0);
-      toast.success("Catalog reseeded", `${total} rows written · ${data.scope}`);
+      const failures = finished.filter((item) => item.error).length;
+      const message = `${finished.length - failures} of ${jobs.length} ${scope === "examples" ? "calculations checked" : "content batches synchronized"}${failures ? ` · ${failures} failed` : ""}.`;
+      setSummary(message);
+      if (failures)
+        toast.error(
+          "Some updates failed",
+          "Open the results below for details, then retry.",
+        );
+      else toast.success("Update complete", message);
+      router.refresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setError(msg);
-      setResult(null);
-      toast.error("Reseed failed", msg);
+      const message = err instanceof Error ? err.message : "Update failed.";
+      setError(message);
+      toast.error("Update failed", message);
     } finally {
       setRunning(null);
     }
   }
 
   return (
-    <section className="card">
+    <section
+      className="card"
+      id="updates"
+      aria-labelledby="updates-title"
+      aria-busy={running !== null}
+    >
       <header className="flex items-center justify-between border-b border-border px-4 py-3">
-        <h2 className="text-sm font-semibold">Catalog</h2>
+        <h2 id="updates-title" className="text-sm font-semibold">
+          Content &amp; testing updates
+        </h2>
         <span className="inline-flex items-center gap-1.5 text-xs text-faint">
           <Icon name="lock" size={13} /> Admin
         </span>
       </header>
-
-      <div className="space-y-3 p-4">
-        <p className="text-sm text-muted">
-          Rebuild the live catalog from the curated source — courses &amp; lessons, the method
-          library, materials, and reference standards. It&apos;s idempotent (upserts in place), so
-          it&apos;s safe to run whenever content changes; edits go live immediately, no deploy.
+      <div className="space-y-4 p-4">
+        <p className="text-xs text-muted">
+          Testing workspace:{" "}
+          <span className="font-medium">{workspaceName}</span>
         </p>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => run("catalog")}
-            disabled={running !== null}
-            className="btn btn-primary h-9 disabled:opacity-60"
-          >
-            <Icon
-              name={running === "catalog" ? "activity" : "refresh"}
-              size={15}
-              className={running === "catalog" ? "animate-spin" : ""}
-            />
-            {running === "catalog" ? "Reseeding…" : "Reseed catalog"}
-          </button>
-          <button
-            type="button"
-            onClick={() => run("full")}
-            disabled={running !== null}
-            className="btn btn-ghost h-9 disabled:opacity-60"
-          >
-            <Icon
-              name={running === "full" ? "activity" : "beaker"}
-              size={15}
-              className={running === "full" ? "animate-spin" : ""}
-            />
-            {running === "full" ? "Reseeding…" : "Full reseed (incl. demo analyses)"}
-          </button>
-        </div>
-
-        <p className="text-xs text-faint">
-          Catalog reseed is instant and never touches the compute engine. A full reseed also
-          re-runs the demo analyses, which can wake a sleeping engine and take a little longer.
-        </p>
-
-        {error ? (
-          <div className="flex items-start gap-2 rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">
-            <Icon name="alert-triangle" size={15} className="mt-0.5 shrink-0" />
-            <span className="min-w-0 break-words">{error}</span>
-          </div>
-        ) : null}
-
-        {result ? (
-          <div className="rounded-md border border-border bg-surface-2 p-3">
-            <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-accent">
-              <Icon name="check" size={14} /> Wrote the {result.scope} catalog
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => run("examples")}
+              disabled={running !== null}
+              className="btn btn-primary min-h-10 disabled:opacity-60"
+            >
+              <Icon name="beaker" size={15} /> Refresh my calculations
+            </button>
+            <p className="text-xs leading-relaxed text-muted">
+              Run every module&apos;s example with the current engine. Open the
+              saved results in your Calculation checks project.
             </p>
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
-              {Object.entries(result.seeded)
-                .filter(([, n]) => n > 0)
-                .map(([k, n]) => (
-                  <div key={k} className="flex items-center justify-between gap-2 text-sm">
-                    <dt className="truncate text-muted">{humanize(k)}</dt>
-                    <dd className="mono font-medium">{n}</dd>
-                  </div>
-                ))}
-            </dl>
           </div>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => run("catalog")}
+              disabled={running !== null}
+              className="btn btn-ghost min-h-10 disabled:opacity-60"
+            >
+              <Icon name="refresh" size={15} /> Publish reference content
+            </button>
+            <p className="text-xs leading-relaxed text-muted">
+              Sync methods, lessons, materials and standards from this deployed
+              app version.
+            </p>
+          </div>
+        </div>
+        <div role="status" aria-live="polite" className="text-sm text-muted">
+          {running ? (
+            <div className="space-y-2">
+              <p>
+                {progress.total
+                  ? `${progress.done} / ${progress.total} · `
+                  : ""}
+                {progress.title}
+              </p>
+              {progress.total > 0 ? (
+                <progress
+                  className="h-2 w-full accent-[var(--accent)]"
+                  max={progress.total}
+                  value={progress.done}
+                  aria-label="Update progress"
+                />
+              ) : null}
+            </div>
+          ) : (
+            summary
+          )}
+        </div>
+        {error ? (
+          <p role="alert" className="break-words text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+        {entries.length > 0 ? (
+          <details
+            open={entries.some((item) => item.error)}
+            className="rounded-md border border-border"
+          >
+            <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+              Update results ({entries.length})
+            </summary>
+            <ul className="max-h-72 divide-y divide-border overflow-y-auto px-3">
+              {entries.map((entry, i) => (
+                <li key={i} className="py-2 text-sm">
+                  {entry.href ? (
+                    <Link
+                      href={{ pathname: entry.href }}
+                      className="text-accent hover:underline"
+                    >
+                      {entry.title}
+                    </Link>
+                  ) : (
+                    <p>{entry.title}</p>
+                  )}
+                  <p className="text-xs text-muted">{entry.detail}</p>
+                  {entry.error ? (
+                    <p className="mt-1 break-words text-xs text-danger">
+                      {entry.error}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </details>
         ) : null}
       </div>
     </section>

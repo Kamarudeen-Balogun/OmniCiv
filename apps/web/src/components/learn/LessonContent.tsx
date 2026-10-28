@@ -22,6 +22,7 @@ import {
 import { PipeFlowMoodyChart, PipeFlowSystemChart } from "@/components/compute/PipeFlowChart";
 import { SedimentationChart } from "@/components/compute/SedimentationChart";
 import { LevelProfileChart } from "@/components/compute/LevelProfileChart";
+import { TrussDiagram } from "@/components/compute/TrussDiagram";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
@@ -437,6 +438,27 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             datumRl={plot.datumRl}
             closingRl={plot.closingRl}
             adjusted={plot.adjusted}
+          />
+        </div>
+      </div>
+    );
+  }
+  if (plot.kind === "truss_diagram") {
+    // Planar pin-jointed truss — geometry to scale, members colour-coded by force
+    // (tension / compression / zero-force) and weighted by |force|, with supports,
+    // applied loads, reactions and the method-of-sections cut. Same responsive frame.
+    return (
+      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+        <div className="min-w-0 sm:min-w-[460px]">
+          <TrussDiagram
+            joints={plot.joints}
+            members={plot.members}
+            loads={plot.loads}
+            reactions={plot.reactions}
+            maxForce={plot.maxForce}
+            section={plot.section}
+            lengthUnit={plot.lengthUnit}
+            forceUnit={plot.forceUnit}
           />
         </div>
       </div>

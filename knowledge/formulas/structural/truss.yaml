@@ -1,0 +1,82 @@
+# Reference basis checked 2026-10-28 against Engineering Statics: Open and Interactive,
+# sections 6.3–6.5. The catalog's governing textbook is Hibbeler — Structural Analysis.
+# No Hibbeler edition/page is asserted because the archive only supplies its catalog entry.
+- id: truss_determinacy
+  name: Truss determinacy count
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/Chapter_06-trusses.html
+  source_section: '6.3.2'
+  latex: 'm+r=2j'
+  variables: {m: member count, r: reaction-component count, j: joint count}
+  implemented_by: struct.truss
+  notes: 'Necessary count only. Full rank of the joint-equilibrium matrix is also required for stability.'
+- id: truss_member_length
+  name: Member geometry and direction cosines
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/method-of-joints.html
+  source_section: '6.4'
+  latex: 'L=\sqrt{\Delta x^2+\Delta y^2},\quad(c_x,c_y)=(\Delta x/L,\Delta y/L)'
+  variables: {L: member length, c_x: horizontal direction cosine, c_y: vertical direction cosine}
+  implemented_by: struct.truss
+  notes: 'Coordinates share a length unit. Direction points from the member start to its end.'
+- id: truss_reactions
+  name: Whole-truss equilibrium
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/method-of-joints.html
+  source_section: '6.4.1'
+  latex: '\sum F_x=0,\quad\sum F_y=0,\quad\sum M_O=0'
+  variables: {F_x: horizontal forces, F_y: vertical forces, M_O: moments about O}
+  implemented_by: struct.truss
+  notes: 'Include every applied load and reaction. A pin has two components; a roller has one along its normal.'
+- id: truss_joint_equilibrium
+  name: Joint force balance
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/method-of-joints.html
+  source_section: '6.4'
+  latex: '\sum F_x=0,\quad\sum F_y=0'
+  variables: {F_x: horizontal components at the joint, F_y: vertical components at the joint}
+  implemented_by: struct.truss
+  notes: 'At each joint include applied loads, reactions and member forces. Unknown members initially act in tension.'
+- id: truss_member_projection
+  name: Axial force components
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/method-of-joints.html
+  source_section: '6.4'
+  latex: 'F_x=Fc_x,\quad F_y=Fc_y'
+  variables: {F: axial force, c_x: horizontal direction cosine, c_y: vertical direction cosine}
+  notes: 'Reference relation used in joint equilibrium; not emitted as a separate worked step.'
+- id: truss_method_joints
+  name: Simultaneous joint equilibrium
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/method-of-joints.html
+  source_section: '6.4.1'
+  latex: 'A\,q=b'
+  variables: {A: joint-equilibrium coefficient matrix, q: member forces and reactions, b: negative applied joint loads}
+  implemented_by: struct.truss
+  notes: 'Assemble both force equations at each joint. A full-rank square system gives the determinate solution; a sequential walkthrough is supplied where possible.'
+- id: truss_method_sections
+  name: Section equilibrium
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/method-of-sections.html
+  source_section: '6.5.1'
+  latex: '\sum M_O=0\quad\text{or}\quad\sum F_{\perp}=0'
+  variables: {O: intersection of the other cut-member lines, F_perp: force component perpendicular to parallel cut members}
+  implemented_by: struct.truss
+  notes: 'Include all loads and reactions on the selected free body. The automated search covers horizontal/vertical cuts only; an unavailable requested check is reported explicitly.'
+- id: truss_zero_force
+  name: Zero-force members
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/Chapter_06-trusses.html
+  source_section: '6.3.4'
+  latex: '\sum F_{\perp}=0\Rightarrow F_{\mathrm{noncollinear}}=0'
+  variables: {F_noncollinear: member force whose perpendicular component is unbalanced by other forces}
+  implemented_by: struct.truss
+  notes: 'At an unloaded joint: two non-collinear members are both zero; with three members and two collinear, the third is zero. Support reactions count as forces. Computed zero forces can also result from the wider load balance.'
+- id: truss_sign_convention
+  name: Axial force sign convention
+  standard: 'Hibbeler — Structural Analysis'
+  source_url: https://engineeringstatics.org/method-of-joints.html
+  source_section: '6.4.1'
+  latex: 'F>0:\ \text{tension},\quad F<0:\ \text{compression}'
+  variables: {F: signed axial member force}
+  notes: 'Reference convention: a tensile force pulls away from each joint; a negative solution is compressive.'

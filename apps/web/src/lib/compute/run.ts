@@ -26,6 +26,8 @@ import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
+import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
+import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
 import type {
@@ -243,6 +245,23 @@ const FORMULA_LATEX: Record<string, string> = {
   lvl_misclosure: "e = RL_{\\text{computed}} - RL_{\\text{known}}",
   lvl_permissible: "|e| \\le e_{\\text{allow}}",
   lvl_adjustment: "RL_i' = RL_i - e\\cdot w_i,\\quad \\sum w_i\\ \\text{to the close} = 1",
+  // planar pin-jointed truss — method of joints & method of sections (struct.truss)
+  truss_determinacy: "m + r = 2j\\quad(\\text{determinate};\\ r\\ge 3)",
+  truss_member_length:
+    "L=\\sqrt{\\Delta x^{2}+\\Delta y^{2}},\\quad (\\cos\\theta,\\ \\sin\\theta)=\\left(\\tfrac{\\Delta x}{L},\\ \\tfrac{\\Delta y}{L}\\right)",
+  truss_reactions: "\\sum F_x = 0,\\qquad \\sum F_y = 0,\\qquad \\sum M_{O} = 0",
+  truss_joint_equilibrium:
+    "\\sum F_x = \\sum_i F_i\\cos\\theta_i = 0,\\qquad \\sum F_y = \\sum_i F_i\\sin\\theta_i = 0",
+  truss_member_projection:
+    "F_{x,i} = F_i\\cos\\theta_i,\\qquad F_{y,i} = F_i\\sin\\theta_i",
+  truss_method_joints:
+    "\\sum F_x = 0,\\ \\sum F_y = 0 \\text{ at every joint};\\quad \\text{tension } +ve;\\quad m + r = 2j",
+  truss_method_sections:
+    "\\text{one cut through 3 members},\\ \\sum M_{O}=0 \\text{ about where the other two meet}",
+  truss_zero_force:
+    "\\text{unloaded 2-member joint} \\Rightarrow \\text{both zero};\\ \\text{unloaded joint, 2 collinear} \\Rightarrow \\text{3rd zero}",
+  truss_sign_convention:
+    "F_i > 0 \\Rightarrow \\text{tension (member pulls joints)};\\quad F_i < 0 \\Rightarrow \\text{compression}",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -253,6 +272,7 @@ type EnginePlot = Record<string, unknown> & { kind?: string };
 
 type EngineResponse = {
   status: string;
+  errors?: { msg?: string }[];
   results: EngineResult[];
   parameters?: EngineParam[];
   assumptions: string[];
@@ -876,6 +896,52 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       adjusted: Boolean(p.adjusted),
     };
   }
+  if (p.kind === "truss_diagram") {
+    const joints = (p.joints as Record<string, unknown>[] | undefined) ?? [];
+    const members = (p.members as Record<string, unknown>[] | undefined) ?? [];
+    const loads = (p.loads as Record<string, unknown>[] | undefined) ?? [];
+    const reactions = (p.reactions as Record<string, unknown>[] | undefined) ?? [];
+    const sec = (p.section as Record<string, unknown> | null | undefined) ?? null;
+    return {
+      kind: "truss_diagram",
+      lengthUnit: (p.length_unit as string) ?? "m",
+      forceUnit: (p.force_unit as string) ?? "kN",
+      joints: joints.map((q) => ({
+        name: q.name as string,
+        x: q.x as number,
+        y: q.y as number,
+        support: (q.support as "free" | "pin" | "roller") ?? "free",
+        rollerNormalDeg: (q.roller_normal_deg as number | null | undefined) ?? 90,
+      })),
+      members: members.map((q) => ({
+        start: q.start as string,
+        end: q.end as string,
+        force: q.force as number,
+        state: (q.state as "tension" | "compression" | "zero") ?? "zero",
+        length: q.length as number,
+      })),
+      loads: loads.map((q) => ({
+        joint: q.joint as string,
+        fx: (q.fx as number) ?? 0,
+        fy: (q.fy as number) ?? 0,
+      })),
+      reactions: reactions.map((q) => ({
+        joint: q.joint as string,
+        fx: (q.fx as number) ?? 0,
+        fy: (q.fy as number) ?? 0,
+      })),
+      maxForce: (p.max_force as number) ?? 0,
+      section: sec
+        ? {
+            cut: ((sec.cut as [string, string][] | undefined) ?? []).map(
+              (c) => [c[0], c[1]] as [string, string],
+            ),
+            side: (sec.side as string[] | undefined) ?? [],
+            line: sec.line as { x: number; y: number }[] | undefined,
+          }
+        : null,
+    };
+  }
   return null;
 }
 
@@ -993,6 +1059,18 @@ export type LevelStationInput = {
   fs?: number | null;
   distance?: number | null;
 };
+/** One joint of a planar truss: a name, its (x, y) position and its support. */
+export type TrussJointInput = {
+  name: string;
+  x: number;
+  y: number;
+  support?: "free" | "pin" | "roller" | null;
+  rollerNormalDeg?: number | null;
+};
+/** One member connecting two named joints (a two-force axial member). */
+export type TrussMemberInput = { start: string; end: string };
+/** A joint load, as horizontal (fx) and vertical (fy) components. */
+export type TrussLoadInput = { joint: string; fx?: number | null; fy?: number | null };
 /** One CU triaxial specimen as raw bench readings (σ₃, R, ΔL, u). */
 export type TriaxialSpecimen = {
   cellPressure: number;
@@ -1326,6 +1404,17 @@ export type ComputeBody = {
   lvlAdjust?: boolean; // distribute the misclosure so the last level closes exactly
   lvlPermissibleMm?: number | null; // allowable misclosure (mm) for the tolerance check
   lvlLengthUnit?: string; // length unit for readings / levels / chainage (default "m")
+  // planar pin-jointed truss (struct.truss) — every reaction and member axial force
+  // of ANY statically-determinate 2-D truss (m + r = 2j, r ≥ 3), by the method of
+  // joints (solvable-order joint equilibrium), cross-checked on request by the
+  // method of sections. Tension +ve, compression −ve; zero-force members flagged.
+  trussMethod?: string; // "joints" | "sections" | "both"
+  trussJoints?: TrussJointInput[]; // named joints with (x, y) and support type
+  trussMembers?: TrussMemberInput[]; // members joining two named joints
+  trussLoads?: TrussLoadInput[]; // joint loads (fx, fy) — applied only at joints
+  trussSectionMember?: [string, string] | null; // member to isolate by sections
+  trussLengthUnit?: string; // coordinate / length unit (default "m")
+  trussForceUnit?: string; // load / force unit (default "kN")
   standard?: string;
 };
 
@@ -3224,6 +3313,120 @@ const MODULES: Record<string, ModuleSpec> = {
       return out;
     },
   },
+  "struct.truss": {
+    engineKey: "struct.truss",
+    domain: "structural",
+    fallback: TRUSS_EXAMPLE,
+    defaultStandard: TRUSS_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const method =
+        b.trussMethod === "sections" || b.trussMethod === "both" ? b.trussMethod : "joints";
+      const num = (v: number | null | undefined) =>
+        v != null && Number.isFinite(Number(v)) ? Number(v) : null;
+
+      // Mirror the engine's well-posedness so an incomplete truss gets the honest
+      // "insufficient inputs" fallback rather than a round-trip validation_error.
+      const rawJoints = b.trussJoints ?? [];
+      const rawMembers = b.trussMembers ?? [];
+      if (rawJoints.length < 3 || rawMembers.length < 3) return null;
+
+      const names = new Set<string>();
+      const joints: Record<string, unknown>[] = [];
+      for (const j of rawJoints) {
+        const name = (j.name ?? "").trim();
+        const x = num(j.x);
+        const y = num(j.y);
+        if (!name || x == null || y == null) return null; // each joint needs a name + (x, y)
+        if (names.has(name)) return null; // names must be unique
+        names.add(name);
+        const support =
+          j.support === "pin" || j.support === "roller" ? j.support : "free";
+        const st: Record<string, unknown> = { name, x, y, support };
+        if (support === "roller") {
+          const rn = num(j.rollerNormalDeg);
+          if (rn != null) st.roller_normal_deg = rn;
+        }
+        joints.push(st);
+      }
+
+      const members: Record<string, unknown>[] = [];
+      for (const m of rawMembers) {
+        const start = (m.start ?? "").trim();
+        const end = (m.end ?? "").trim();
+        if (!start || !end || start === end) return null; // a member joins two distinct joints
+        if (!names.has(start) || !names.has(end)) return null; // both ends must be real joints
+        members.push({ start, end });
+      }
+
+      const loads: Record<string, unknown>[] = [];
+      for (const l of b.trussLoads ?? []) {
+        const joint = (l.joint ?? "").trim();
+        if (!joint || !names.has(joint)) return null; // loads act at real joints only
+        if ((l.fx != null && num(l.fx) == null) || (l.fy != null && num(l.fy) == null)) return null;
+        const fx = num(l.fx) ?? 0;
+        const fy = num(l.fy) ?? 0;
+        if (fx === 0 && fy === 0) continue; // skip a zero load row
+        loads.push({ joint, fx, fy });
+      }
+
+      const inputs: Record<string, unknown> = {
+        method,
+        joints,
+        members,
+        loads,
+        length_unit: b.trussLengthUnit || "m",
+        force_unit: b.trussForceUnit || "kN",
+      };
+      const sm = b.trussSectionMember;
+      if (
+        (method === "sections" || method === "both") &&
+        Array.isArray(sm) &&
+        sm.length === 2 &&
+        names.has((sm[0] ?? "").trim()) &&
+        names.has((sm[1] ?? "").trim())
+      ) {
+        inputs.section_member = [sm[0].trim(), sm[1].trim()];
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const method =
+        b.trussMethod === "sections" || b.trussMethod === "both" ? b.trussMethod : "joints";
+      const methodLabel: Record<string, string> = {
+        joints: "Method of joints",
+        sections: "Method of sections",
+        both: "Both (joints + sections)",
+      };
+      const joints = b.trussJoints ?? [];
+      const members = b.trussMembers ?? [];
+      const loads = (b.trussLoads ?? []).filter(
+        (l) => (Number(l.fx) || 0) !== 0 || (Number(l.fy) || 0) !== 0,
+      );
+      const lu = b.trussLengthUnit || "m";
+      const fu = b.trussForceUnit || "kN";
+      const supports = joints
+        .filter((j) => j.support === "pin" || j.support === "roller")
+        .map((j) => `${j.name} ${j.support}`)
+        .join(", ");
+      const out: { label: string; value: string }[] = [
+        { label: "Analysis method", value: methodLabel[method] ?? method },
+        { label: "Joints", value: `${joints.length} (units: ${lu})` },
+        { label: "Members", value: `${members.length}` },
+        { label: "Supports", value: supports || "—" },
+        {
+          label: "Loads",
+          value: loads.length
+            ? loads.map((l) => `${l.joint}: (${Number(l.fx) || 0}, ${Number(l.fy) || 0}) ${fu}`).join("; ")
+            : "none",
+        },
+      ];
+      const sm = b.trussSectionMember;
+      if ((method === "sections" || method === "both") && Array.isArray(sm) && sm.length === 2) {
+        out.push({ label: "Section member", value: `${sm[0]}${sm[1]}` });
+      }
+      return out;
+    },
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -3405,9 +3608,30 @@ const ALIASES: Record<string, string> = {
   "height-of-collimation": "svy.levelling",
   collimation: "svy.levelling",
   "hpc-method": "svy.levelling",
+  truss: "struct.truss",
+  "truss-joints": "struct.truss",
+  "planar-truss": "struct.truss",
+  "pin-jointed-truss": "struct.truss",
+  "plane-truss": "struct.truss",
+  "2d-truss": "struct.truss",
+  "truss-analysis": "struct.truss",
+  "method-of-joints": "struct.truss",
+  "method-of-sections": "struct.truss",
+  "joint-method": "struct.truss",
+  "sections-method": "struct.truss",
+  "member-forces": "struct.truss",
+  "axial-force": "struct.truss",
+  "bar-forces": "struct.truss",
+  "zero-force-members": "struct.truss",
+  "statically-determinate-truss": "struct.truss",
+  "pratt-truss": "struct.truss",
+  "howe-truss": "struct.truss",
+  "warren-truss": "struct.truss",
+  "roof-truss": "struct.truss",
+  "bridge-truss": "struct.truss",
 };
 
-function resolveModuleKey(module?: string): string {
+export function resolveModuleKey(module?: string): string {
   return ALIASES[module ?? ""] ?? module ?? "geotech.triaxial";
 }
 
@@ -3462,6 +3686,14 @@ export type ComputeOutcome = {
  * WorkedExample together with the provenance the write path records. Safe to
  * call from route handlers, server actions, and the seed.
  */
+export function getComputeModules() {
+  return Object.values(MODULES).map((spec) => ({
+    key: spec.engineKey,
+    version: spec.fallback.provenance.moduleVersion,
+    title: spec.fallback.title,
+  }));
+}
+
 export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
   const moduleKey = resolveModuleKey(body.module);
   const spec = MODULES[moduleKey] ?? MODULES["geotech.triaxial"];
@@ -3510,26 +3742,42 @@ export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
       });
       if (res.ok) {
         const data = (await res.json()) as EngineResponse;
-        return {
-          source: "engine",
-          unavailable: null,
-          example: mapEngine(data, spec.fallback.title, spec.fallback.summary, inputsSummary),
-          moduleKey: spec.engineKey,
-          domain: spec.domain,
-          inputPayload,
-          inputHash: data.provenance?.input_hash || localHash,
-          slugBasis: localHash,
-          engineVersion: data.provenance?.engine_version ?? null,
+        if (data.status === "validation_error") {
+          unavailable = {
+            reason: "engine-error",
+            message: "The engine rejected these inputs. Review the details and try again.",
+            detail: data.errors?.map((e) => e.msg).filter(Boolean).join("; ").slice(0, 600),
+          };
+        } else {
+          return {
+            source: "engine",
+            unavailable: null,
+            example: mapEngine(
+              data,
+              spec.engineKey === "struct.truss" ? "Planar truss — reactions and member forces" : spec.fallback.title,
+              spec.engineKey === "struct.truss"
+                ? "Support reactions and axial member forces for the entered truss. Positive forces indicate tension; negative forces indicate compression. Review the worked steps and checks below."
+                : spec.fallback.summary,
+              inputsSummary,
+            ),
+            moduleKey: spec.engineKey,
+            domain: spec.domain,
+            inputPayload,
+            inputHash: data.provenance?.input_hash || localHash,
+            slugBasis: localHash,
+            engineVersion: data.provenance?.engine_version ?? null,
+          };
+        }
+      } else {
+        // The engine answered but rejected the request (bad inputs, module error…).
+        const body = await res.text().catch(() => "");
+        unavailable = {
+          reason: "engine-error",
+          message: `The compute engine couldn't process these inputs (error ${res.status}). Review the values and rerun.`,
+          status: res.status,
+          detail: body.trim().slice(0, 600) || undefined,
         };
       }
-      // The engine answered but rejected the request (bad inputs, module error…).
-      const body = await res.text().catch(() => "");
-      unavailable = {
-        reason: "engine-error",
-        message: `The compute engine couldn't process these inputs (error ${res.status}). Review the values and rerun.`,
-        status: res.status,
-        detail: body.trim().slice(0, 600) || undefined,
-      };
     } catch (err) {
       // Couldn't reach the engine at all (offline, still starting, timed out).
       unavailable = {
@@ -3545,15 +3793,18 @@ export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
   // bundled, hand-verified golden example so callers can offer it as an explicit
   // "view a worked example" — but `unavailable` is set so it is NEVER shown as
   // the user's own result.
+  const savedExamples = VERIFIED_TESTING_EXAMPLES as unknown as Record<string,
+    Pick<ComputeOutcome, "example" | "inputPayload" | "inputHash" | "slugBasis" | "engineVersion">>;
+  const saved = savedExamples[spec.engineKey];
   return {
     source: "verified-example",
     unavailable,
-    example: spec.fallback,
+    example: saved?.example ?? spec.fallback,
     moduleKey: spec.engineKey,
     domain: spec.domain,
-    inputPayload,
-    inputHash: localHash,
-    slugBasis: localHash,
-    engineVersion: null,
+    inputPayload: saved?.inputPayload ?? inputPayload,
+    inputHash: saved?.inputHash ?? localHash,
+    slugBasis: saved?.slugBasis ?? localHash,
+    engineVersion: saved?.engineVersion ?? null,
   };
 }

@@ -1,4 +1,10 @@
 import type { ReactNode } from "react";
+import { useId } from "react";
+import {
+  calculationSources,
+  sourceNumber,
+  sourcesText,
+} from "@/lib/compute/citations";
 import type { WorkedExample } from "@/lib/compute/types";
 import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
@@ -17,10 +23,16 @@ import { Sci } from "./Sci";
  * cross-checkable by hand from the steps. The LLM never produces these.
  */
 function fullTranscript(ex: WorkedExample): string {
-  const results = ex.results.map((r) => `${r.symbol} = ${r.value} ${r.unit}  (${r.label})`).join("\n");
+  const sources = calculationSources(ex.steps, ex.provenance.standard);
+  const results = ex.results
+    .map((r) => `${r.symbol} = ${r.value} ${r.unit}  (${r.label})`)
+    .join("\n");
   const params = (ex.parameters ?? [])
     .map((p) => {
-      const v = p.value != null && p.value !== "" ? ` = ${p.value}${p.unit ? ` ${p.unit}` : ""}` : "";
+      const v =
+        p.value != null && p.value !== ""
+          ? ` = ${p.value}${p.unit ? ` ${p.unit}` : ""}`
+          : "";
       return `${p.name}${v}  [${p.role}]`;
     })
     .join("\n");
@@ -28,14 +40,18 @@ function fullTranscript(ex: WorkedExample): string {
     .map((s, i) => {
       const l = [`${i + 1}. ${s.label}`, `     ${s.expression}`];
       if (s.substituted) l.push(`     ${s.substituted}`);
-      if (s.value != null) l.push(`     = ${s.value}${s.unit ? ` ${s.unit}` : ""}`);
-      if (s.citation) l.push(`     [${s.citation}]`);
+      if (s.value != null)
+        l.push(`     = ${s.value}${s.unit ? ` ${s.unit}` : ""}`);
+      const reference = sourceNumber(sources, s.citation);
+      if (reference) l.push(`     [${reference}]`);
       return l.join("\n");
     })
     .join("\n\n");
   return [
     `OmniCiv — ${ex.title}`,
-    `Module ${ex.provenance.moduleKey} v${ex.provenance.moduleVersion} · ${ex.provenance.standard}`,
+    `Module ${ex.provenance.moduleKey} v${ex.provenance.moduleVersion}`,
+    "",
+    sourcesText(sources),
     "",
     "RESULTS",
     results,
@@ -65,7 +81,10 @@ function LandingSection({
   children: ReactNode;
 }) {
   return (
-    <details className="disclosure border-b border-border" {...(defaultOpen ? { open: true } : {})}>
+    <details
+      className="disclosure border-b border-border"
+      {...(defaultOpen ? { open: true } : {})}
+    >
       <summary className="flex items-center gap-2 bg-surface-2/40 px-4 py-2.5 text-xs font-medium text-primary transition-colors hover:bg-surface-2 sm:px-5">
         <span data-chev className="inline-flex text-faint">
           <Icon name="chevron-right" size={15} />
@@ -100,6 +119,11 @@ export function VerifiablePanel({
   collapsible?: boolean;
 }) {
   const ok = ex.status === "ok";
+  const referenceId = useId();
+  const references = {
+    prefix: referenceId,
+    sources: calculationSources(ex.steps, ex.provenance.standard),
+  };
   // Each plot spec becomes one or more titled figures; the beam trio is "wide"
   // (full width above the derivation), the rest sit beside the worked steps.
   const figures = ex.plot ? plotFigures(ex.plot) : [];
@@ -109,16 +133,20 @@ export function VerifiablePanel({
   // ── Shared building blocks ────────────────────────────────────────────────
 
   const header = (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-[0.95rem] font-semibold">{ex.title}</h2>
-        <Chip variant={ok ? "verified" : "danger"} icon="shield">
-          {ok ? "Verified" : "Anomaly"}
-        </Chip>
-        <span className="chip chip-neutral mono">{ex.provenance.moduleKey}</span>
-      </div>
-      <CopyButton text={fullTranscript(ex)} label="Copy result" />
-    </header>
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-[0.95rem] font-semibold">{ex.title}</h2>
+          <Chip variant={ok ? "verified" : "danger"} icon="shield">
+            {ok ? "Verified" : "Anomaly"}
+          </Chip>
+          <span className="chip chip-neutral mono">
+            {ex.provenance.moduleKey}
+          </span>
+        </div>
+        <CopyButton text={fullTranscript(ex)} label="Copy result" />
+      </header>
+    </>
   );
 
   // Headline results — the answer.
@@ -145,7 +173,10 @@ export function VerifiablePanel({
     <ul className="space-y-1.5">
       {ex.assumptions.map((a) => (
         <li key={a} className="flex items-start gap-2 text-xs text-warning">
-          <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
+          <span
+            className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+            aria-hidden
+          />
           <span className="min-w-0 leading-relaxed">{a}</span>
         </li>
       ))}
@@ -160,7 +191,9 @@ export function VerifiablePanel({
           <li key={c.name} className="flex items-start gap-2 text-xs">
             <span
               className={`mt-px grid h-4 w-4 shrink-0 place-items-center rounded-full ${
-                c.passed ? "bg-accent-soft text-accent" : "bg-danger-soft text-danger"
+                c.passed
+                  ? "bg-accent-soft text-accent"
+                  : "bg-danger-soft text-danger"
               }`}
             >
               <Icon name="check" size={11} />
@@ -181,10 +214,6 @@ export function VerifiablePanel({
         <span className="mono">
           {ex.provenance.moduleKey} v{ex.provenance.moduleVersion}
         </span>
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <Icon name="book" size={14} className="text-faint" />
-        {ex.provenance.standard}
       </span>
       <span className="inline-flex items-center gap-1.5">
         <Icon name="shield" size={14} className="text-faint" />
@@ -236,7 +265,12 @@ export function VerifiablePanel({
 
         <LandingSection label={`worked calculation · ${ex.steps.length} steps`}>
           <div className="p-4 sm:p-5">
-            <WorkedCalculation steps={ex.steps} title={ex.title} progressive />
+            <WorkedCalculation
+              steps={ex.steps}
+              title={ex.title}
+              progressive
+              references={references}
+            />
           </div>
         </LandingSection>
 
@@ -293,7 +327,12 @@ export function VerifiablePanel({
   const derivation = (
     <div className="grid lg:grid-cols-5">
       <div className="min-w-0 p-4 sm:p-5 lg:col-span-3 lg:border-r lg:border-border">
-        <WorkedCalculation steps={ex.steps} title={ex.title} progressive={progressiveSteps} />
+        <WorkedCalculation
+          steps={ex.steps}
+          title={ex.title}
+          progressive={progressiveSteps}
+          references={references}
+        />
       </div>
 
       <div className="min-w-0 space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0">
@@ -332,7 +371,9 @@ export function VerifiablePanel({
             <span data-chev className="inline-flex text-faint">
               <Icon name="chevron-right" size={15} />
             </span>
-            <span data-when-closed>Show assumptions, parameters, worked steps &amp; self-checks</span>
+            <span data-when-closed>
+              Show assumptions, parameters, worked steps &amp; self-checks
+            </span>
             <span data-when-open>Hide details</span>
           </summary>
           {body}

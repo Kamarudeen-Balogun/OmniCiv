@@ -35,6 +35,10 @@ import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
+import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
+import { TrussInputs } from "@/components/analyses/TrussInputs";
+import { defaultTrussInputs, trussInputError, trussReviewRows } from "@/lib/compute/truss-inputs";
+import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
@@ -75,6 +79,7 @@ type MethodKey =
   | "pipe-flow"
   | "sedimentation"
   | "levelling"
+  | "truss-joints"
   | "flexural-strength"
   | "rc-beam-shear"
   | "column-buckling"
@@ -522,6 +527,16 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "Discrete (Type I) settling with the Stokes / Newton drag law and the ideal-basin overflow-rate removal rule, as set out in Davis & Cornwell — Introduction to Environmental Engineering. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: SEDIMENTATION_EXAMPLE,
   },
+  "truss-joints": {
+    alias: "truss-joints", moduleKey: "struct.truss", version: "0.1.0",
+    domainKey: "structural", domainName: "Structural", domainIcon: "cube",
+    name: "Pin-jointed truss (joints & sections)",
+    summary: "Find the support reactions and axial member forces of a statically determinate planar truss. Enter joint coordinates, supports, members and joint loads; follow the joint-equilibrium solution and optionally check one member by a section cut.",
+    outputs: "Reactions, member forces, tension/compression, zero-force members",
+    standardHeader: "Governing reference", standard: TRUSS_EXAMPLE.provenance.standard,
+    standardBlurb: "Hibbeler — Structural Analysis: equilibrium of pin-jointed trusses. Loads act at joints and members carry axial force. This method does not assess deflection, buckling resistance or connection capacity.",
+    example: TRUSS_EXAMPLE,
+  },
   levelling: {
     alias: "levelling",
     moduleKey: "svy.levelling",
@@ -646,7 +661,8 @@ type SaveState =
 
 export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const params = useSearchParams();
-  const rawMethod = params.get("method") ?? "";
+  const requestedMethod = params.get("method") ?? "";
+  const rawMethod = ["truss", "struct.truss", "method-of-joints", "method-of-sections"].includes(requestedMethod) ? "truss-joints" : requestedMethod;
   const initialMethod: MethodKey = rawMethod in METHOD_CONFIGS ? (rawMethod as MethodKey) : "triaxial";
 
   const [step, setStep] = useState(0);
@@ -662,6 +678,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   // known test is found by name instead of first drilling into its discipline.
   const [methodQuery, setMethodQuery] = useState("");
   const cfg = METHOD_CONFIGS[method];
+  const fallbackExample = (VERIFIED_TESTING_EXAMPLES as unknown as Record<string, { example: WorkedExample }>)[cfg.moduleKey]?.example ?? cfg.example;
 
   // Triaxial (CU) inputs — specimen geometry + ring calibration are constant
   // across every specimen (one apparatus, reused); the readings vary per row.
@@ -1106,6 +1123,8 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [lvlHasClosing, setLvlHasClosing] = useState<boolean>(true);
   const [lvlAdjust, setLvlAdjust] = useState<boolean>(true);
   const [lvlPermissibleMm, setLvlPermissibleMm] = useState<number>(25);
+
+  const [trussValues, setTrussValues] = useState(defaultTrussInputs);
 
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -1615,13 +1634,15 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       if (lvlAdjust && !(lvlHasClosing && Number.isFinite(lvlClosingRl))) return false; // adjustment needs a benchmark
       return true;
     }
+    if (method === "truss-joints") return trussInputError(trussValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
+  }, [method, trussValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
 
   function buildBody(): ComputeBody {
+    if (method === "truss-joints") return { module: "struct.truss", ...trussValues, standard };
     if (method === "triaxial")
       return {
         module: "triaxial",
@@ -7248,6 +7269,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
           </div>
         )}
 
+        {step === 3 && method === "truss-joints" && (
+          <TrussInputs value={trussValues} onChange={setTrussValues} />
+        )}
+
         {step === 3 && method === "levelling" && (
           <div className="space-y-5">
             {/* Reduction method */}
@@ -9128,6 +9153,8 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                                             : "the smallest fully-removed particle d* with v_o, v_s and Re_p, on the settling curve",
                                         ],
                                       ]
+                                    : method === "truss-joints"
+                                    ? [["Method", cfg.name], ["Standard", standard], ...trussReviewRows(trussValues)]
                                     : method === "levelling"
                                     ? [
                                         ["Domain", cfg.domainName],
@@ -9299,7 +9326,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
             </dl>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-1 text-xs font-medium text-faint">Assumptions to be applied</span>
-              {cfg.example.assumptions.map((a) => (
+              {fallbackExample.assumptions.map((a) => (
                 <Chip key={a} variant="assumption">{a}</Chip>
               ))}
             </div>
@@ -9462,7 +9489,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
                         method produces when the engine runs.
                       </span>
                     </div>
-                    <VerifiablePanel example={cfg.example} />
+                    <VerifiablePanel example={fallbackExample} />
                   </div>
                 ) : null}
               </div>

@@ -19,6 +19,7 @@
  * helpers, so it has no dependency on the DOM at build time.
  */
 import type { WorkedExample } from "@/lib/compute/types";
+import { calculationSources, sourceNumber } from "@/lib/compute/citations";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { latexToHtml } from "@/lib/compute/sci-format";
 
@@ -184,7 +185,7 @@ function assumptionsList(ex: WorkedExample): string {
   return `<h3>Assumptions</h3><ul class="assump">${items}</ul>`;
 }
 
-function stepsTable(ex: WorkedExample): string {
+function stepsTable(ex: WorkedExample, sources: string[], sectionIndex: number): string {
   if (!ex.steps.length) return "";
   const rows = ex.steps
     .map((s, i) => {
@@ -193,7 +194,8 @@ function stepsTable(ex: WorkedExample): string {
       const exprHtml = s.expression ? `<div>${latexToHtml(s.expression)}</div>` : "";
       const subHtml = s.substituted ? `<div>${esc(s.substituted)}</div>` : "";
       const working = exprHtml + subHtml;
-      const cite = s.citation ? `<div class="cite">${esc(s.citation)}</div>` : "";
+      const reference = sourceNumber(sources, s.citation);
+      const cite = reference ? `<div class="cite"><a href="#analysis-${sectionIndex}-ref-${reference}">Ref. ${reference}</a></div>` : "";
       const note = s.note ? `<div class="cite">${esc(s.note)}</div>` : "";
       return `<tr>
         <td class="num idx">${i + 1}</td>
@@ -236,10 +238,10 @@ function checksBlock(ex: WorkedExample): string {
 
 function sectionHtml(section: ReportDocSection, index: number): string {
   const ex = section.example;
+  const sources = calculationSources(ex.steps, ex.provenance.standard);
   const st = statusOf(ex);
   const tags = [
     `Test: <strong>${esc(testTypeOf(ex))}</strong>`,
-    `Standard: ${esc(ex.provenance.standard)}`,
     `Module: ${esc(ex.provenance.moduleKey)} v${esc(ex.provenance.moduleVersion)}`,
     `<span class="stat ${st.ok ? "ok" : "bad"}">${esc(st.label)}</span>`,
   ].join(" &nbsp;·&nbsp; ");
@@ -250,10 +252,11 @@ function sectionHtml(section: ReportDocSection, index: number): string {
     ${resultsTable(ex)}
     ${parametersTable(ex)}
     ${assumptionsList(ex)}
-    ${stepsTable(ex)}
+    ${sources.length ? `<div class="references"><strong>References</strong>${sources.map((source, i) => `<p id="analysis-${index}-ref-${i + 1}" class="cite">[${i + 1}] ${esc(source)}</p>`).join("")}</div>` : ""}
+    ${stepsTable(ex, sources, index)}
     ${figuresBlock(section, index)}
     ${checksBlock(ex)}
-    <p class="prov">${esc(ex.provenance.moduleKey)} v${esc(ex.provenance.moduleVersion)} &nbsp;·&nbsp; ${esc(ex.provenance.standard)} &nbsp;·&nbsp; Inputs SHA-256 hashed · reproducible</p>
+    <p class="prov">${esc(ex.provenance.moduleKey)} v${esc(ex.provenance.moduleVersion)} &nbsp;·&nbsp; Inputs SHA-256 hashed · reproducible</p>
   </section>`;
 }
 

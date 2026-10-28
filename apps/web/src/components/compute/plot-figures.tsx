@@ -29,6 +29,7 @@ import {
 import { PipeFlowMoodyChart, PipeFlowSystemChart } from "./PipeFlowChart";
 import { SedimentationChart } from "./SedimentationChart";
 import { LevelProfileChart } from "./LevelProfileChart";
+import { TrussDiagram } from "./TrussDiagram";
 import { Sci } from "./Sci";
 
 /**
@@ -1137,6 +1138,69 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               datumRl={plot.datumRl}
               closingRl={plot.closingRl}
               adjusted={plot.adjusted}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "truss_diagram": {
+      // Planar pin-jointed truss. One figure: the truss to scale, every member
+      // colour-coded (tension red / compression blue / zero-force faint dashed)
+      // and weighted by |force|, with the supports, the applied joint loads and the
+      // solved reactions drawn as arrows, plus the method-of-sections cut when used.
+      const zero = plot.members.filter((m) => m.state === "zero");
+      const tens = plot.members.filter((m) => m.state === "tension");
+      const comp = plot.members.filter((m) => m.state === "compression");
+      const strongest = (arr: typeof plot.members) =>
+        arr.reduce<(typeof arr)[number] | null>(
+          (best, m) => (best == null || Math.abs(m.force) > Math.abs(best.force) ? m : best),
+          null,
+        );
+      const maxT = strongest(tens);
+      const maxC = strongest(comp);
+      return [
+        {
+          id: "truss-diagram",
+          title: "Truss — geometry, member forces & reactions",
+          wide: true,
+          caption: (
+            <>
+              The truss drawn to scale (x right, y up). Each member is colour-coded — {" "}
+              <span style={{ color: "var(--danger)" }}>tension</span> (a member pulled apart),{" "}
+              <span style={{ color: "var(--primary)" }}>compression</span> (pushed together) and{" "}
+              <span style={{ color: "var(--text-faint)" }}>zero-force</span> — and its width grows with the
+              magnitude of the axial force, so the load path stands out. {tens.length} member
+              {tens.length === 1 ? "" : "s"} in tension, {comp.length} in compression
+              {zero.length ? `, ${zero.length} zero-force (${zero.map((m) => `${m.start}${m.end}`).join(", ")})` : ""}.
+              {maxT ? (
+                <>
+                  {" "}The largest tension is <Sci>{`${maxT.start}${maxT.end}`}</Sci> = {maxT.force} {plot.forceUnit}.
+                </>
+              ) : null}
+              {maxC ? (
+                <>
+                  {" "}The largest compression is <Sci>{`${maxC.start}${maxC.end}`}</Sci> = {maxC.force} {plot.forceUnit}.
+                </>
+              ) : null}{" "}
+              Amber arrows are the applied joint loads, green arrows the solved support reactions;
+              {plot.section
+                ? ` the dashed line is the method-of-sections cut through ${plot.section.cut
+                    .map(([a, b]) => `${a}${b}`)
+                    .join(", ")}.`
+                : " every value is the engine's."}
+            </>
+          ),
+          node: (
+            <TrussDiagram
+              joints={plot.joints}
+              members={plot.members}
+              loads={plot.loads}
+              reactions={plot.reactions}
+              maxForce={plot.maxForce}
+              section={plot.section}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
             />
           ),
         },

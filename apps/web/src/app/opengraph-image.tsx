@@ -1,6 +1,9 @@
 import { ImageResponse } from "next/og";
 import { BRAND_FONT, BRAND_FONT_NAME } from "@/lib/og/brand-font";
 
+// Avoid next/og's Node filesystem URL issue on Windows.
+export const runtime = "edge";
+
 // Global link-preview card (Open Graph + Twitter). File-based, so Next attaches
 // it to every route's og:image/twitter:image unless a segment overrides it.
 // We register our embedded brand font (see @/lib/og/brand-font) so the "OmniCiv"

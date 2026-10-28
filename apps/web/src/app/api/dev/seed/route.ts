@@ -1,59 +1,130 @@
 import { NextResponse } from "next/server";
-import { runSeed } from "@/lib/db/seed";
-import { AUTH_DISABLED } from "@/lib/flags";
-import { getSessionProfile } from "@/lib/supabase/server";
+import { timingSafeEqual } from "node:crypto";
+import { getDbContext, type DbContext } from "@/lib/db/context";
+import { getAdminClient } from "@/lib/supabase/admin";
+import { DEMO_USER_ID, DEMO_WORKSPACE_ID } from "@/lib/demo";
+import { syncReferenceCatalog } from "@/lib/db/catalog-sync";
+import {
+  getTestingExamples,
+  refreshTestingExample,
+} from "@/lib/db/testing-seed";
+import { METHODS } from "@/lib/data/methods";
+import { COURSES } from "@/lib/data/learn";
 
-/**
- * Reseeds the demo workspace + global catalog from the curated static catalogs
- * (see lib/db/seed.ts). It is idempotent — every table upserts on a stable
- * natural key — so it is safe to re-run any time content changes.
- *
- *   GET  /api/dev/seed                 full reseed (incl. demo analyses)
- *   POST /api/dev/seed?scope=catalog   catalog only — no compute engine, instant
- *
- * Authorization (any one is sufficient):
- *  - a request carrying SEED_TOKEN (?token=… or the x-seed-token header) — CI/ops;
- *  - any request outside production, or while auth is disabled (demo) — local dev;
- *  - a signed-in user whose profile role_global is 'admin' — so it can be driven
- *    from Settings → Catalog in the app, with no raw URL or token to manage.
- * It never runs unguarded in a real production deployment.
- */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-async function authorized(req: Request): Promise<boolean> {
-  const token = process.env.SEED_TOKEN;
-  if (token) {
-    // When a token is configured it stays the gate (unchanged behavior).
-    const url = new URL(req.url);
-    const provided = url.searchParams.get("token") ?? req.headers.get("x-seed-token");
-    return provided === token;
+/** Session admins can use Settings even when a separate ops token is configured.
+ * Ops token requests target the established testing identity; no caller-supplied user IDs. */
+async function authorizedContext(req: Request): Promise<DbContext | null> {
+  const expected = process.env.SEED_TOKEN;
+  const provided = req.headers.get("x-seed-token");
+  if (
+    expected &&
+    provided &&
+    Buffer.byteLength(expected) === Buffer.byteLength(provided) &&
+    timingSafeEqual(Buffer.from(expected), Buffer.from(provided))
+  ) {
+    return {
+      db: getAdminClient(),
+      userId: DEMO_USER_ID,
+      workspaceId: DEMO_WORKSPACE_ID,
+      isDemo: true,
+    };
   }
-  // No token: open outside production / in demo mode, else admins only.
-  if (process.env.NODE_ENV !== "production" || AUTH_DISABLED) return true;
-  const { profile } = await getSessionProfile();
-  return profile?.role_global === "admin";
-}
-
-async function handle(req: Request) {
-  if (!(await authorized(req))) {
-    return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 403 });
-  }
-  // ?scope=catalog skips the compute-engine analyses loop (fast, engine-free).
-  const scope = new URL(req.url).searchParams.get("scope");
-  const withAnalyses = scope !== "catalog";
   try {
-    const seeded = await runSeed({ analyses: withAnalyses });
-    return NextResponse.json({ ok: true, scope: withAnalyses ? "full" : "catalog", seeded });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    const ctx = await getDbContext();
+    const { data, error } = await ctx.db
+      .from("profiles")
+      .select("role_global")
+      .eq("id", ctx.userId)
+      .maybeSingle();
+    return !error && data?.role_global === "admin" ? ctx : null;
+  } catch {
+    return null;
   }
 }
 
+/** Read-only plan. Each catalog batch / example is a separate POST for real progress. */
 export async function GET(req: Request) {
-  return handle(req);
+  if (!(await authorizedContext(req)))
+    return NextResponse.json(
+      { ok: false, error: "Admin access required." },
+      { status: 403 },
+    );
+  return NextResponse.json({
+    ok: true,
+    examples: getTestingExamples(),
+    catalog: [
+      { part: "methods", title: "Methods" },
+      { part: "library", title: "Materials and standards" },
+      ...COURSES.map((course) => ({
+        part: "course",
+        id: course.id,
+        title: course.title,
+      })),
+    ],
+  });
 }
+
 export async function POST(req: Request) {
-  return handle(req);
+  const ctx = await authorizedContext(req);
+  if (!ctx)
+    return NextResponse.json(
+      { ok: false, error: "Admin access required." },
+      { status: 403 },
+    );
+  const url = new URL(req.url);
+  const scope = url.searchParams.get("scope") ?? "catalog";
+  try {
+    if (scope === "examples") {
+      const key = url.searchParams.get("module") ?? "";
+      if (!getTestingExamples().some((m) => m.key === key)) {
+        return NextResponse.json(
+          { ok: false, error: "Choose a registered testing module." },
+          { status: 400 },
+        );
+      }
+      const analysis = await refreshTestingExample(ctx, key);
+      return NextResponse.json({ ok: true, scope, analysis });
+    }
+    if (scope !== "catalog")
+      return NextResponse.json(
+        { ok: false, error: "Choose catalog or examples." },
+        { status: 400 },
+      );
+    const part = url.searchParams.get("part");
+    const course = url.searchParams.get("course");
+    if (part && !["methods", "library", "course"].includes(part)) {
+      return NextResponse.json(
+        { ok: false, error: "Unknown catalog batch." },
+        { status: 400 },
+      );
+    }
+    if (part === "course" && !COURSES.some((c) => c.id === course)) {
+      return NextResponse.json(
+        { ok: false, error: "Unknown course." },
+        { status: 400 },
+      );
+    }
+    const seeded = await syncReferenceCatalog(
+      part === "methods"
+        ? { methodIds: METHODS.map((m) => m.id) }
+        : part === "library"
+          ? { methodIds: [], courseIds: [], includeLibrary: true }
+          : part === "course"
+            ? { courseIds: [course!] }
+            : {},
+    );
+    return NextResponse.json({ ok: true, scope, seeded });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : "Update failed.",
+      },
+      { status: 500 },
+    );
+  }
 }
