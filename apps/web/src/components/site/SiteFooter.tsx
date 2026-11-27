@@ -76,7 +76,7 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
-          <p className="text-xs text-faint">© {year} OmniCiv · verifiable engineering</p>
+          <p className="text-xs text-faint">© {year} OmniCiv · verifiable engineering · Built by <a href="https://codeflowx.dev" target="_blank" rel="noreferrer" className="text-muted transition-colors hover:text-text">Balogun Kamarudeen</a> · <a href="https://github.com/Kamarudeen-Balogun" target="_blank" rel="noreferrer" className="text-muted transition-colors hover:text-text">GitHub</a></p>
           <p className="text-xs text-faint">Python computes · cited to standards · you verify.</p>
         </div>
       </div>
