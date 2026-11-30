@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { useSearchParams } from "next/navigation";
@@ -50,6 +50,14 @@ import { ImportTrials } from "@/components/analyses/ImportTrials";
 import { AddToReportMenu } from "@/components/reports/AddToReportMenu";
 import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
 import { latexToHtml } from "@/lib/compute/sci-format";
+import type { Material } from "@/lib/data/materials";
+import {
+  materialCategoriesForMethod,
+  methodsForMaterial,
+  prefillForMethod,
+  type MaterialFill,
+  type MaterialMethodKey,
+} from "@/lib/compute/material-prefill";
 
 const STEPS = [
   { title: "Domain", desc: "Engineering discipline" },
@@ -657,13 +665,37 @@ const COL_END_LABELS: Record<string, string> = {
 
 export type WizardProject = { id: string; name: string };
 
+/**
+ * Prefill handed in by /analyses/new from a `?material=` or `?dataset=`
+ * link. Both are starting values only — the user edits anything before the
+ * engine runs, and the save records where the inputs came from.
+ */
+export type WizardPrefill = {
+  material?: { slug: string; name: string; fill: MaterialFill };
+  dataset?: {
+    id: string;
+    name: string;
+    rows?: Array<Record<string, number>>;
+    warnings?: string[];
+    error?: string;
+  };
+} | null;
+
 /** Save-to-project outcome shown inline under the result. */
 type SaveState =
   | { kind: "idle" }
   | { kind: "saved"; projectSlug: string; projectName: string; analysisSlug: string }
   | { kind: "error"; message: string; canWake?: boolean };
 
-export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
+export function NewAnalysisWizard({
+  projects,
+  materials = [],
+  prefill = null,
+}: {
+  projects: WizardProject[];
+  materials?: Material[];
+  prefill?: WizardPrefill;
+}) {
   const params = useSearchParams();
   const requestedMethod = params.get("method") ?? "";
   const rawMethod = ["truss", "struct.truss", "method-of-joints", "method-of-sections"].includes(requestedMethod) ? "truss-joints" : requestedMethod;
@@ -682,6 +714,14 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   // known test is found by name instead of first drilling into its discipline.
   const [methodQuery, setMethodQuery] = useState("");
   const cfg = METHOD_CONFIGS[method];
+
+  // Where the inputs came from — a material picked here (or via ?material=)
+  // or a dataset loaded via ?dataset=. Both are recorded on save so the
+  // analysis detail page can show its source; either may be cleared, and
+  // the prefilled values stay editable throughout.
+  const [usedMaterial, setUsedMaterial] = useState<Material | null>(null);
+  const [usedDataset, setUsedDataset] = useState<{ id: string; name: string } | null>(null);
+  const [prefillNotice, setPrefillNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
 
   // Triaxial (CU) inputs — specimen geometry + ring calibration are constant
   // across every specimen (one apparatus, reused); the readings vary per row.
@@ -1363,6 +1403,136 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
       setTravLegs(rows.map((r) => ({ bearing: r.bearing, length: r.length })));
     resetRun();
   }
+
+  // Apply a material fill to the current method's fields. The fill's keys are
+  // the wizard's own state names (see lib/compute/material-prefill); unknown
+  // keys are ignored, so a fill meant for another method is a no-op.
+  function applyMaterialFill(fill: MaterialFill) {
+    for (const [key, value] of Object.entries(fill.values)) {
+      switch (key) {
+        case "rcFck":
+          setRcFck(value);
+          break;
+        case "rcFyk":
+          setRcFyk(value);
+          break;
+        case "rsFck":
+          setRsFck(value);
+          break;
+        case "rsFywk":
+          setRsFywk(value);
+          break;
+        case "rcolFck":
+          setRcolFck(value);
+          break;
+        case "rcolFyk":
+          setRcolFyk(value);
+          break;
+        case "bcGamma":
+          setBcGamma(value);
+          break;
+        case "bcC":
+          setBcC(value);
+          break;
+        case "bcPhi":
+          setBcPhi(value);
+          break;
+        case "lepGamma":
+          setLepGamma(value);
+          break;
+        case "lepPhi":
+          setLepPhi(value);
+          break;
+        case "lepC":
+          setLepC(value);
+          break;
+        case "ssGamma":
+          setSsGamma(value);
+          break;
+        case "ssPhi":
+          setSsPhi(value);
+          break;
+        case "ssC":
+          setSsC(value);
+          break;
+        case "colE":
+          setColE(value);
+          break;
+        case "colYield":
+          setColYield(value);
+          break;
+        case "beamE":
+          setBeamE(value);
+          break;
+        case "csSpecified":
+          setCsSpecified(value);
+          break;
+        default:
+          break;
+      }
+    }
+    if (fill.flags.drainage) setBcDrainage(fill.flags.drainage);
+    if (fill.flags.beamStiffness) setBeamStiffnessOn(true);
+    resetRun();
+  }
+
+  /** One-line "Filled from …" summary for the Inputs-step notice. */
+  function materialFillNote(name: string, fill: MaterialFill): string {
+    const parts = fill.filled.map((f) => `${f.label} ${f.value}${f.unit ? ` ${f.unit}` : ""}`);
+    const skipped =
+      fill.skipped.length > 0 ? ` — ${fill.skipped.join(", ")} not in this material` : "";
+    return `Filled from ${name}: ${parts.join(", ")}${skipped}. Edit any value.`;
+  }
+
+  // One-time prefill from a ?material= / ?dataset= link. Runs on mount only:
+  // the wizard starts on the Domain step, so the user never sees the
+  // defaults flash — by the time they reach Inputs, the filled values are in
+  // place. A dataset whose columns don't fit arrives as a warning, never as
+  // garbage in the form.
+  const prefillApplied = useRef(false);
+  useEffect(() => {
+    if (prefillApplied.current) return;
+    prefillApplied.current = true;
+    if (!prefill) return;
+    const notices: { tone: "ok" | "warn"; text: string }[] = [];
+    if (prefill.material) {
+      const mat = prefill.material;
+      const material = materials.find((m) => m.id === mat.slug) ?? null;
+      applyMaterialFill(mat.fill);
+      if (material) setUsedMaterial(material);
+      notices.push({ tone: "ok", text: materialFillNote(mat.name, mat.fill) });
+    }
+    if (prefill.dataset) {
+      const ds = prefill.dataset;
+      if (ds.error) {
+        notices.push({ tone: "warn", text: ds.error });
+      } else if (ds.rows) {
+        importTrials(ds.rows);
+        setUsedDataset({ id: ds.id, name: ds.name });
+        const warn = ds.warnings?.length ? ` (${ds.warnings.join(" ")})` : "";
+        notices.push({
+          tone: "ok",
+          text: `Loaded ${ds.rows.length} row(s) from dataset “${ds.name}”. Edit any value.${warn}`,
+        });
+      }
+    }
+    if (notices.length > 0) {
+      setPrefillNotice(
+        notices.length === 1
+          ? notices[0]
+          : { tone: "ok", text: notices.map((n) => n.text).join(" ") },
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A material only feeds the method it was picked for. Changing method
+  // clears a link that no longer applies (the filled values stay as edited).
+  useEffect(() => {
+    if (!usedMaterial) return;
+    if (!methodsForMaterial(usedMaterial).includes(method as MaterialMethodKey)) setUsedMaterial(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [method]);
 
   // The conceptual supports for the current preset. "simple"/"cantilever" derive
   // from the span so they always track L; "custom" uses the edited list. Sent to
@@ -2227,7 +2397,19 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     const body = ranBody;
     if (rearm) setSaveAttempt((n) => n + 1);
     startSaving(async () => {
-      const res = await saveAnalysisAction({ projectSlug, body });
+      // The material link only travels with the save when it still feeds the
+      // method that ran (a method change clears it — see the effect above —
+      // but a stale link must never be recorded either way).
+      const material =
+        usedMaterial && methodsForMaterial(usedMaterial).includes(method as MaterialMethodKey)
+          ? { slug: usedMaterial.id, name: usedMaterial.name }
+          : null;
+      const res = await saveAnalysisAction({
+        projectSlug,
+        body,
+        material,
+        datasetId: usedDataset?.id ?? null,
+      });
       if (res.ok) {
         const name = projects.find((p) => p.id === res.projectSlug)?.name ?? res.projectSlug;
         setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: name, analysisSlug: res.slug });
@@ -2249,7 +2431,16 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
     const body = ranBody;
     if (rearm) setSaveAttempt((n) => n + 1);
     startSaving(async () => {
-      const res = await saveAnalysisToNewProjectAction({ name: trimmed, body });
+      const material =
+        usedMaterial && methodsForMaterial(usedMaterial).includes(method as MaterialMethodKey)
+          ? { slug: usedMaterial.id, name: usedMaterial.name }
+          : null;
+      const res = await saveAnalysisToNewProjectAction({
+        name: trimmed,
+        body,
+        material,
+        datasetId: usedDataset?.id ?? null,
+      });
       if (res.ok) {
         setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: trimmed, analysisSlug: res.slug });
         toast.success("Analysis saved", `${cfg.name} → ${trimmed}`);
@@ -2525,6 +2716,67 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         )}
 
         {/* Step 4 — Inputs */}
+        {/* Material picker + prefill notice, shared by every method: the
+            picker only appears for methods with material inputs; the notice
+            (and the loaded-dataset line) shows whenever a prefill landed. */}
+        {step === 3 &&
+          (materialCategoriesForMethod(method).length > 0 || prefillNotice || usedDataset) && (
+            <div className="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
+              {materialCategoriesForMethod(method).length > 0 ? (
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Use a material from the library
+                  </span>
+                  <select
+                    value={usedMaterial?.id ?? ""}
+                    onChange={(e) => {
+                      const slug = e.target.value;
+                      if (!slug) {
+                        setUsedMaterial(null);
+                        return;
+                      }
+                      const m = materials.find((x) => x.id === slug) ?? null;
+                      if (!m) return;
+                      const fill = prefillForMethod(m, method);
+                      if (fill.filled.length === 0) {
+                        setPrefillNotice({
+                          tone: "warn",
+                          text: `${m.name} carries nothing this method uses.`,
+                        });
+                        return;
+                      }
+                      applyMaterialFill(fill);
+                      setUsedMaterial(m);
+                      setPrefillNotice({ tone: "ok", text: materialFillNote(m.name, fill) });
+                    }}
+                    className="mono mt-1 h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+                  >
+                    <option value="">Choose a material…</option>
+                    {materials
+                      .filter((m) => materialCategoriesForMethod(method).includes(m.category))
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} · {m.category}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              ) : null}
+              {prefillNotice ? (
+                <p
+                  className={`text-xs ${prefillNotice.tone === "warn" ? "text-danger" : "text-accent"}`}
+                >
+                  {prefillNotice.text}
+                </p>
+              ) : null}
+              {usedDataset ? (
+                <p className="text-xs text-muted">
+                  Rows loaded from dataset “{usedDataset.name}” — edit any value before running.
+                </p>
+              ) : null}
+            </div>
+          )}
+
         {step === 3 && method === "triaxial" && (
           <div className="space-y-5">
             {/* Specimen geometry + ring are constant across every stage (one apparatus, reused). */}

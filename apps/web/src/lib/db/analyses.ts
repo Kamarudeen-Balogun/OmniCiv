@@ -173,12 +173,22 @@ export type SaveResult =
  * `baseline_analysis_id` column (migration not yet applied) never fails the
  * save — the variant still saves, and `baselineLinked` reports false so the
  * caller can say so honestly.
+ *
+ * `material` / `datasetId` record where the inputs came from (the wizard's
+ * material picker or a "Load into wizard" dataset). The material is a
+ * snapshot — slug + name at save time, written best-effort like the baseline
+ * link — so deleting or renaming a material never breaks a past analysis.
+ * `dataset_id` is a real column, written with the row. When the caller
+ * doesn't pass either (a what-if vary, a version restore), the prior row's
+ * values carry over, so a re-save never silently drops the source.
  */
 export async function persistAnalysis(params: {
   projectSlug: string;
   outcome: ComputeOutcome;
   ctx?: { db: DbClient; workspaceId: string; userId: string };
   baselineAnalysisId?: string;
+  material?: { slug: string; name: string } | null;
+  datasetId?: string | null;
 }): Promise<SaveResult> {
   const { db, workspaceId, userId } = params.ctx ?? (await getDbContext());
   const { projectSlug, outcome } = params;
@@ -228,6 +238,36 @@ export async function persistAnalysis(params: {
     await archiveAnalysisVersion(db, { projectId, slug, prior: priorRes.data });
   }
 
+  // 2c) Source carry-over: a re-save (what-if vary, version restore) doesn't
+  //     pass a material/dataset, but the analysis still came from one. Read
+  //     the outgoing row's source best-effort — a missing column (migration
+  //     not yet applied) just means "no source known", never a failed save.
+  //     Explicit null clears the link (the wizard passes null when the user
+  //     cleared the picker); an omitted field carries the prior value over.
+  let priorSource: { material_slug: string | null; material_name: string | null; dataset_id: string | null } | null =
+    null;
+  try {
+    const { data: src, error: srcErr } = await db
+      .from("analyses")
+      .select("material_slug,material_name,dataset_id")
+      .eq("project_id", projectId)
+      .eq("slug", slug)
+      .maybeSingle();
+    if (!srcErr && src) priorSource = src;
+  } catch {
+    // Columns absent pre-migration — no source to carry over.
+  }
+  const materialSlug =
+    params.material === undefined
+      ? (priorSource?.material_slug ?? null)
+      : (params.material?.slug ?? null);
+  const materialName =
+    params.material === undefined
+      ? (priorSource?.material_name ?? null)
+      : (params.material?.name ?? null);
+  const datasetId =
+    params.datasetId === undefined ? (priorSource?.dataset_id ?? null) : (params.datasetId ?? null);
+
   // 3) Replace + next sort order together: both need only the project id.
   // (Reusing the deleted row's sort slot is fine — sort_order is a sort key,
   // not a unique sequence.)
@@ -252,6 +292,7 @@ export async function persistAnalysis(params: {
     domain: outcome.domain,
     method_key: outcome.moduleKey,
     standard_id: standardId,
+    dataset_id: datasetId,
     input_payload: outcome.inputPayload,
     engine_version: outcome.engineVersion,
     status: statusFromExample(ex.status),
@@ -358,6 +399,17 @@ export async function persistAnalysis(params: {
     baselineLinked = !linkErr;
   }
 
+  // Material link — same best-effort contract as the baseline link: the
+  // columns arrive with migration 20261130193000, and until then the save
+  // still succeeds, just without the recorded source.
+  if (materialSlug) {
+    const { error: matErr } = await db
+      .from("analyses")
+      .update({ material_slug: materialSlug, material_name: materialName })
+      .eq("id", analysisId);
+    if (matErr) console.error(`persistAnalysis.material: ${matErr.message}`);
+  }
+
   return { ok: true, slug, projectSlug, baselineLinked };
 }
 
@@ -387,6 +439,13 @@ export type AnalysisDetail = {
    *  not a variant, or when the baseline column is absent pre-migration. */
   baselineId: string | null;
   baselineSlug: string | null;
+  /** Material this analysis was run with (snapshot name at save time), or
+   *  null when none was used / the columns are absent pre-migration. */
+  materialSlug: string | null;
+  materialName: string | null;
+  /** Dataset the inputs were loaded from, or null when typed by hand. */
+  datasetId: string | null;
+  datasetName: string | null;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -461,6 +520,8 @@ export async function fetchAnalysisBySlug(
     // Column absent pre-migration — variant link unavailable.
   }
 
+  const source = await fetchAnalysisSource(db, row.id);
+
   return {
     id: row.id,
     example: row.result_payload as unknown as WorkedExample,
@@ -474,7 +535,49 @@ export async function fetchAnalysisBySlug(
     inputPayload: (row.input_payload as Json | null) ?? null,
     baselineId,
     baselineSlug,
+    ...source,
   };
+}
+
+/**
+ * Where an analysis's inputs came from — the material snapshot and the
+ * dataset it was loaded from. Best-effort, like the baseline link: the
+ * material columns arrive with migration 20261130193000, and a missing
+ * column must not fail a detail read. The dataset name is resolved for the
+ * link label; a deleted dataset leaves the id with no name.
+ */
+async function fetchAnalysisSource(
+  db: DbClient,
+  analysisId: string,
+): Promise<{
+  materialSlug: string | null;
+  materialName: string | null;
+  datasetId: string | null;
+  datasetName: string | null;
+}> {
+  const none = { materialSlug: null, materialName: null, datasetId: null, datasetName: null };
+  try {
+    const { data: src, error } = await db
+      .from("analyses")
+      .select("material_slug,material_name,dataset_id")
+      .eq("id", analysisId)
+      .maybeSingle();
+    if (error || !src) return none;
+    const datasetId = (src.dataset_id as string | null) ?? null;
+    let datasetName: string | null = null;
+    if (datasetId) {
+      const { data: ds } = await db.from("datasets").select("name").eq("id", datasetId).maybeSingle();
+      datasetName = (ds?.name as string | null) ?? null;
+    }
+    return {
+      materialSlug: (src.material_slug as string | null) ?? null,
+      materialName: (src.material_name as string | null) ?? null,
+      datasetId,
+      datasetName,
+    };
+  } catch {
+    return none;
+  }
 }
 
 /**
@@ -506,6 +609,7 @@ export async function fetchAnalysisById(analysisId: string): Promise<AnalysisDet
   if (!row || !row.result_payload) return null;
   const p = projectById.get(row.project_id);
   if (!p) return null;
+  const source = await fetchAnalysisSource(db, row.id);
   return {
     id: row.id,
     example: row.result_payload as unknown as WorkedExample,
@@ -519,6 +623,7 @@ export async function fetchAnalysisById(analysisId: string): Promise<AnalysisDet
     inputPayload: (row.input_payload as Json | null) ?? null,
     baselineId: null,
     baselineSlug: null,
+    ...source,
   };
 }
 

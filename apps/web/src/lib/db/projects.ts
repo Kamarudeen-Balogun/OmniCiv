@@ -4,6 +4,7 @@ import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Tables, TablesInsert } from "@/lib/db/database.types";
 import { MODULE_NAMES, resultSummary } from "@/lib/compute/result-meta";
+import { resolveDatasetMethod, type DatasetGrid } from "@/lib/compute/dataset-prefill";
 import type {
   Analysis,
   AnalysisStatus,
@@ -72,6 +73,13 @@ function toProject(
 }
 
 function toDataset(r: Tables<"datasets">): Dataset {
+  const payload = (r.data_payload as unknown as DatasetGrid | null) ?? null;
+  const hasData =
+    !!payload &&
+    Array.isArray(payload.columns) &&
+    payload.columns.length > 0 &&
+    Array.isArray(payload.rows) &&
+    payload.rows.length > 0;
   return {
     id: r.slug ?? r.id,
     name: r.name,
@@ -81,6 +89,11 @@ function toDataset(r: Tables<"datasets">): Dataset {
     standard: r.standard ?? "",
     updated: relativeTime(r.created_at),
     order: r.sort_order,
+    hasData,
+    // The wizard button only appears for a dataset whose kind resolves to a
+    // method AND whose rows are stored; the wizard itself re-validates the
+    // columns before filling anything.
+    loadMethod: hasData ? resolveDatasetMethod(r.schema_key) : null,
   };
 }
 
@@ -201,6 +214,49 @@ export async function fetchDatasets(projectSlug: string): Promise<Dataset[]> {
     .order("sort_order", { ascending: false });
   if (error) throw new Error(`fetchDatasets(${projectSlug}): ${error.message}`);
   return (data ?? []).map(toDataset);
+}
+
+export type DatasetGridLoad = {
+  id: string;
+  name: string;
+  schemaKey: string | null;
+  /** Stored grid, or null when the dataset was registered without pasted rows
+   *  (or before the data_payload migration). The wizard validates the columns
+   *  against the method before filling anything. */
+  grid: DatasetGrid | null;
+};
+
+/**
+ * One dataset with its stored rows, for the wizard's "Load into wizard"
+ * prefill. Reads the payload best-effort: a dataset from before the
+ * data_payload migration simply has no grid, and the wizard says so.
+ */
+export async function fetchDatasetGrid(
+  projectSlug: string,
+  datasetSlug: string,
+): Promise<DatasetGridLoad | null> {
+  const { db, workspaceId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, projectSlug);
+  if (!projectId) return null;
+  // select("*") expands over the columns that exist, so this read works
+  // before the data_payload migration too — the payload is simply absent.
+  const { data: row, error } = await db
+    .from("datasets")
+    .select("*")
+    .eq("project_id", projectId)
+    .eq("slug", datasetSlug)
+    .maybeSingle();
+  if (error) throw new Error(`fetchDatasetGrid(${datasetSlug}): ${error.message}`);
+  if (!row) return null;
+  const payload = (row.data_payload as unknown as DatasetGrid | null) ?? null;
+  const grid =
+    payload &&
+    Array.isArray(payload.columns) &&
+    Array.isArray(payload.rows) &&
+    payload.rows.length > 0
+      ? payload
+      : null;
+  return { id: row.id, name: row.name, schemaKey: row.schema_key ?? null, grid };
 }
 
 export async function fetchAnalyses(projectSlug: string): Promise<Analysis[]> {
@@ -540,13 +596,23 @@ export type CreateDatasetResult =
   | { ok: true; slug: string; name: string }
   | { ok: false; error: string };
 
+/** Pasted rows are stored so "Load into wizard" has real data to load. A
+ *  pasted table is small lab data, not a warehouse dump — cap what we keep. */
+const DATASET_STORED_ROWS_MAX = 500;
+
 /**
- * Parse pasted delimited text into an honest row count + detected columns.
- * We do NOT persist the cell data yet — binary file storage lands with R2. We
- * record only what we can verify from the paste: the header columns and how
- * many data rows follow. The first non-empty line is treated as the header.
+ * Parse pasted delimited text into an honest row count + detected columns,
+ * plus the grid itself (header + data rows) for wizard loading. The split is
+ * deliberately the same naive delimiter split the preview uses, so what the
+ * user saw counted is what gets stored; the wizard's column resolver — not
+ * this parser — decides whether the columns fit a method. The first
+ * non-empty line is treated as the header.
  */
-function summarizePastedData(text: string): { rowCount: number; columns: string[] } | null {
+function parsePastedData(text: string): {
+  rowCount: number;
+  columns: string[];
+  grid: DatasetGrid | null;
+} | null {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -558,8 +624,13 @@ function summarizePastedData(text: string): { rowCount: number; columns: string[
     .split(delim)
     .map((c) => c.trim())
     .filter(Boolean);
+  const rows = lines
+    .slice(1, 1 + DATASET_STORED_ROWS_MAX)
+    .map((l) => l.split(delim).map((c) => c.trim()));
   const rowCount = Math.max(0, lines.length - 1); // first line is the header
-  return { rowCount, columns };
+  const grid: DatasetGrid | null =
+    columns.length > 0 && rows.length > 0 ? { columns, rows } : null;
+  return { rowCount, columns, grid };
 }
 
 /**
@@ -599,15 +670,20 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
     .maybeSingle();
   const sortOrder = (maxRow?.sort_order ?? 0) + 1;
 
-  const summary = input.data ? summarizePastedData(input.data) : null;
-  const validationReport: Json | null = summary
-    ? {
-        mode: "manual",
-        columns: summary.columns,
-        rows_counted: summary.rowCount,
-        note: "Registered by paste. Not yet validated against a schema — file upload and automated validation are coming.",
-      }
-    : null;
+  const summary = input.data ? parsePastedData(input.data) : null;
+  // The validation report says how many rows were actually stored — the
+  // count is only honest once the payload write succeeds (see below).
+  const buildReport = (stored: number): Json => ({
+    mode: "manual",
+    columns: summary?.columns ?? [],
+    rows_counted: summary?.rowCount ?? 0,
+    rows_stored: stored,
+    note:
+      stored > 0
+        ? `Registered by paste. Not yet validated against a schema — file upload and automated validation are coming. First ${stored} row(s) stored for loading into the wizard.`
+        : "Registered by paste. Not yet validated against a schema — file upload and automated validation are coming.",
+  });
+  const validationReport: Json | null = summary ? buildReport(summary.grid?.rows.length ?? 0) : null;
 
   const row: TablesInsert<"datasets"> = {
     project_id: projectId,
@@ -621,9 +697,21 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
     row_count: summary?.rowCount ?? 0,
     storage_path: null,
     validation_report: validationReport,
+    data_payload: (summary?.grid ?? null) as unknown as Json | null,
     sort_order: sortOrder,
   };
-  const { error } = await db.from("datasets").insert(row);
+  let { error } = await db.from("datasets").insert(row);
+  if (error && /data_payload/i.test(error.message)) {
+    // Migration 20261130193000 not applied yet: the column doesn't exist, so
+    // register without stored rows (the dataset simply offers no "Load into
+    // wizard" until then) instead of failing the registration.
+    const fallback: TablesInsert<"datasets"> = {
+      ...row,
+      data_payload: undefined,
+      validation_report: summary ? buildReport(0) : null,
+    };
+    ({ error } = await db.from("datasets").insert(fallback));
+  }
   if (error) return { ok: false, error: `Could not create dataset: ${error.message}` };
   return { ok: true, slug, name };
 }

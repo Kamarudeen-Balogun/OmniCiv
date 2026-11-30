@@ -13,6 +13,7 @@ import { AnalysisReportBar } from "@/components/reports/AnalysisReportBar";
 import { WhatIfPanel } from "@/components/analyses/WhatIfPanel";
 import { WhatIfCompare } from "@/components/analyses/WhatIfCompare";
 import { VersionHistory, RestoreVersionButton } from "@/components/analyses/VersionHistory";
+import { fetchMaterial } from "@/lib/db/materials";
 import {
   diffInputPayloads,
   diffResults,
@@ -125,6 +126,12 @@ export default async function AnalysisDetailPage({
     ? diffInputPayloads(baseline.inputPayload, detail.inputPayload)
     : [];
   const varyable = extractVaryableInputs(detail.inputPayload);
+  // The material link only renders when the material still exists — a
+  // deleted material leaves the snapshot name as plain text, never a dead
+  // link. The dataset link goes to the project's Data tab.
+  const materialStillExists = detail.materialSlug
+    ? await fetchMaterial(detail.materialSlug)
+    : null;
 
   return (
     <div className="space-y-4">
@@ -143,6 +150,38 @@ export default async function AnalysisDetailPage({
           example={detail.example}
         />
       </div>
+
+      {detail.materialName || detail.datasetName ? (
+        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
+          <Icon name="external" size={15} className="shrink-0 text-faint" />
+          {detail.materialName ? (
+            <span>
+              Material:{" "}
+              {materialStillExists ? (
+                <Link
+                  href={`/materials/${detail.materialSlug}` as Route}
+                  className="font-medium text-text hover:underline"
+                >
+                  {detail.materialName}
+                </Link>
+              ) : (
+                <span className="font-medium text-text">{detail.materialName}</span>
+              )}
+            </span>
+          ) : null}
+          {detail.datasetName ? (
+            <span>
+              Dataset:{" "}
+              <Link
+                href={`/projects/${detail.projectSlug}/data` as Route}
+                className="font-medium text-text hover:underline"
+              >
+                {detail.datasetName}
+              </Link>
+            </span>
+          ) : null}
+        </p>
+      ) : null}
 
       {baseline ? (
         <WhatIfCompare

@@ -20,6 +20,10 @@ import { createProject } from "@/lib/db/projects";
 export async function saveAnalysisAction(input: {
   projectSlug: string;
   body: ComputeBody;
+  /** Material the wizard filled from, if any — recorded as a snapshot. */
+  material?: { slug: string; name: string } | null;
+  /** Dataset the wizard loaded its rows from, if any. */
+  datasetId?: string | null;
 }): Promise<SaveResult> {
   if (!input?.projectSlug) return { ok: false, error: "Pick a project to save into." };
 
@@ -38,7 +42,12 @@ export async function saveAnalysisAction(input: {
       reason: outcome.unavailable?.reason === "unreachable" ? "engine-unavailable" : undefined,
     };
   }
-  const res = await persistAnalysis({ projectSlug: input.projectSlug, outcome });
+  const res = await persistAnalysis({
+    projectSlug: input.projectSlug,
+    outcome,
+    material: input.material,
+    datasetId: input.datasetId,
+  });
 
   if (res.ok) {
     revalidatePath("/dashboard");
@@ -58,6 +67,10 @@ export async function saveAnalysisAction(input: {
 export async function saveAnalysisToNewProjectAction(input: {
   name: string;
   body: ComputeBody;
+  /** Material the wizard filled from, if any — recorded as a snapshot. */
+  material?: { slug: string; name: string } | null;
+  /** Dataset the wizard loaded its rows from, if any. */
+  datasetId?: string | null;
 }): Promise<SaveResult> {
   // Compute BEFORE creating the project so a failed run never leaves an orphan
   // empty project behind — and never persists a bundled example as a real result.
@@ -75,7 +88,12 @@ export async function saveAnalysisToNewProjectAction(input: {
   const created = await createProject({ name: input.name });
   if (!created.ok) return { ok: false, error: created.error };
 
-  const res = await persistAnalysis({ projectSlug: created.slug, outcome });
+  const res = await persistAnalysis({
+    projectSlug: created.slug,
+    outcome,
+    material: input.material,
+    datasetId: input.datasetId,
+  });
 
   if (res.ok) {
     revalidatePath("/dashboard");

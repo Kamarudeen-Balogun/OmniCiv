@@ -6,6 +6,10 @@ import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { fetchMaterialDetail } from "@/lib/db/materials";
 import { MATERIAL_CATEGORY_ICON, MATERIAL_SOURCE_VARIANT } from "@/lib/data/materials";
+import {
+  methodsForMaterial,
+  MATERIAL_METHOD_NAMES,
+} from "@/lib/compute/material-prefill";
 import { DeleteMaterialButton } from "@/components/materials/DeleteMaterialButton";
 
 // Live read of one material, assembled from a real row.
@@ -104,6 +108,36 @@ export default async function MaterialDetailPage({ params }: { params: { slug: s
             )
           ) : (
             <p className="mt-2 text-sm text-muted">No source standard recorded.</p>
+          )}
+        </div>
+
+        {/* Use in analysis — the methods this material's parameters feed. The
+            wizard prefills the matching inputs from this material; every value
+            stays editable before the engine runs. */}
+        <div className="mt-5 border-t border-border pt-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">
+            Use in analysis
+          </h2>
+          {methodsForMaterial(m).length > 0 ? (
+            <ul className="mt-2 space-y-2">
+              {methodsForMaterial(m).map((methodKey) => (
+                <li key={methodKey}>
+                  <Link
+                    href={`/analyses/new?method=${methodKey}&material=${m.id}` as Route}
+                    className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/40 px-3 py-2 text-sm transition-colors hover:border-primary"
+                  >
+                    <Icon name="beaker" size={16} className="shrink-0 text-primary" />
+                    <span className="font-medium">{MATERIAL_METHOD_NAMES[methodKey]}</span>
+                    <Icon name="chevron-right" size={15} className="ml-auto shrink-0 text-faint" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-sm text-muted">
+              No analysis method uses this material&apos;s parameters yet — the wizard takes
+              material values for soil, concrete and steel strength and stiffness.
+            </p>
           )}
         </div>
       </section>

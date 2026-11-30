@@ -28,12 +28,14 @@ function Row({
   sub,
   chip,
   when,
+  action,
 }: {
   icon: "table" | "beaker" | "reports";
   title: string;
   sub: React.ReactNode;
   chip: React.ReactNode;
   when: string;
+  action?: React.ReactNode;
 }) {
   return (
     <div className="flex items-center gap-3 px-4 py-3">
@@ -45,13 +47,14 @@ function Row({
         <p className="mono truncate text-xs text-faint">{sub}</p>
       </div>
       {chip}
+      {action}
       <span className="hidden w-20 text-right text-xs text-faint sm:block">{when}</span>
     </div>
   );
 }
 
 /* ── Datasets ─────────────────────────────────────────────── */
-export function DatasetsExplorer({ items }: { items: Dataset[] }) {
+export function DatasetsExplorer({ items, projectSlug }: { items: Dataset[]; projectSlug: string }) {
   const filters: FilterSpec<Dataset>[] = [
     { value: "all", label: "All", predicate: () => true },
     { value: "validated", label: "Validated", predicate: (d) => d.status === "Validated" },
@@ -81,6 +84,18 @@ export function DatasetsExplorer({ items }: { items: Dataset[] }) {
           sub={`${d.kind} · ${d.rows} rows · ${d.standard}`}
           when={d.updated}
           chip={<Chip variant={DATASET_STATUS_VARIANT[d.status]}>{d.status}</Chip>}
+          action={
+            d.hasData && d.loadMethod ? (
+              <Link
+                href={
+                  `/analyses/new?method=${d.loadMethod}&dataset=${d.id}&project=${projectSlug}` as Route
+                }
+                className="btn btn-soft h-8 shrink-0 px-2.5 text-xs"
+              >
+                <Icon name="upload" size={14} /> Load into wizard
+              </Link>
+            ) : undefined
+          }
         />
       )}
     />

@@ -334,3 +334,80 @@ fdphksquwusmblpiumwp). Until it is applied the code degrades gracefully: the
 sign-off card shows names without dates, the sign-off writes retry without the
 timestamp columns, and version archiving logs and lets the save continue (no
 history until applied). No re-publish needed.
+
+## Materials + datasets in the wizard (2026-11-30)
+
+The materials library and the project datasets finally feed the analysis
+wizard instead of sitting beside it. Both prefill only — every value stays
+editable before the engine runs, and the save records where the inputs came
+from so the analysis detail page shows its source.
+
+Materials: a pure mapping (`lib/compute/material-prefill.ts`) from a
+material's parameters to the wizard's own state names, for the 9 methods
+whose inputs include a material property — bearing capacity, lateral earth
+pressure and slope stability (Soil/Aggregate: γ, φ′, c′), RC beam flexure /
+shear / column (Concrete fck + Steel fy), column buckling (Steel E + fy),
+beam (Steel E, which also switches the stiffness section on) and concrete
+strength (Concrete fck → specified strength). Two entry points: "Use in
+analysis" on the material detail page (lists the methods that material
+feeds, each linking to /analyses/new?method=…&material=…) and a picker on
+the wizard's Inputs step for methods with material inputs. A material with
+only c_u fills bearing capacity's cohesion field AND flips the drainage
+switch to undrained (the field's own definition is "c′ / undrained
+strength c_u"); anything the material doesn't carry is listed as skipped,
+never guessed. Rock feeds no method (UCS/GSI aren't wizard inputs).
+
+Datasets: registering a dataset by pasting CSV now also stores the grid
+(first 500 data rows, `{columns, rows}` in the new `datasets.data_payload`
+column) — before this, only the column list and row count were kept, so
+there was nothing to load. The Data tab shows "Load into wizard" per
+dataset whose kind resolves to a method (`lib/compute/dataset-prefill.ts`:
+"triaxial-cu" → triaxial, "sieve" → particle-size, "proctor" →
+compaction, …) and whose rows are stored; the link opens the wizard with
+the stored grid resolved through the same column resolver the spreadsheet
+importer uses, so a dataset whose columns don't fit arrives as an honest
+error banner, never as garbage in the form. The wizard applies the rows
+through the existing `importTrials` path, so a loaded dataset behaves
+exactly like a spreadsheet import.
+
+Provenance: `persistAnalysis` takes `material {slug, name}` (a snapshot —
+slug + name at save time, written best-effort like the baseline link, so
+deleting or renaming a material never breaks a past analysis) and
+`datasetId` (the existing `analyses.dataset_id` column, written with the
+row). A re-save that doesn't pass either (what-if vary, version restore)
+carries the prior row's values over; an explicit null from the wizard
+clears the link. The detail page shows "Material: … / Dataset: …" under
+the header — the material link renders only while the material still
+exists, otherwise the snapshot name is plain text.
+
+Files: new migration `supabase/migrations/20261130193000_materials_datasets_wizard.sql`,
+new `lib/compute/material-prefill.ts`, new `lib/compute/dataset-prefill.ts`;
+`lib/db/database.types.ts` (new columns), `lib/data/projects.ts` (Dataset
+`hasData`/`loadMethod` + static samples), `lib/db/projects.ts`
+(`parsePastedData` grid + payload store with a no-column fallback,
+`fetchDatasetGrid`), `lib/db/analyses.ts` (persistAnalysis source params +
+carry-over, AnalysisDetail source fields, `fetchAnalysisSource`),
+`app/(app)/analyses/new/actions.ts` (pass-through),
+`app/(app)/analyses/new/page.tsx` (server-side prefill resolution),
+`components/analyses/NewAnalysisWizard.tsx` (prefill prop, mount effect,
+picker + notice on the Inputs step, save pass-through),
+`components/projects/ResourceExplorers.tsx` (Load into wizard),
+`app/(app)/projects/[id]/data/page.tsx` (projectSlug),
+`app/(app)/materials/[slug]/page.tsx` (Use in analysis),
+`app/(app)/projects/[id]/analyses/[analysisId]/page.tsx` (source line).
+
+Checks run: smoke test 46/46 assertions on the pure mapping libs
+(`/tmp/material-dataset-test/check.ts` — material fills incl. the c_u →
+undrained case, category gate, method lists, kind aliases, grid
+resolution incl. mismatched columns); `pnpm install --frozen-lockfile`,
+`pnpm typecheck`, `next build` all exit 0. No browser test — live
+verification still owed (pick a material in the wizard and save, check the
+detail page's source line; load a dataset into the wizard from the Data
+tab; register a new dataset and confirm its rows load).
+
+Deployment note: MIGRATION TO APPLY — `supabase/migrations/20261130193000_materials_datasets_wizard.sql`
+(owner applies via the Supabase dashboard SQL editor, project
+fdphksquwusmblpiumwp). Until it is applied the code degrades gracefully:
+dataset registration retries without the payload (no load button until
+then), the material link write is best-effort, and the detail page reads
+the source best-effort. No re-publish needed.

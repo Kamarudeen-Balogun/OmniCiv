@@ -36,6 +36,10 @@ export type Dataset = {
   standard: string;
   updated: string;
   order: number;
+  /** True when the dataset's pasted rows are stored and loadable. */
+  hasData: boolean;
+  /** Wizard method this dataset loads into, or null when its kind matches none. */
+  loadMethod: string | null;
 };
 
 export type AnalysisStatus = "Verified" | "Review" | "Draft";
@@ -128,24 +132,24 @@ export const PROJECTS: Project[] = [
 
 const DATASETS: Record<string, Dataset[]> = {
   riverside: [
-    { id: "bh04-triaxial", name: "BH-04 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "2h ago", order: 100 },
-    { id: "bh02-triaxial", name: "BH-02 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "1d ago", order: 90 },
-    { id: "bh01-spt", name: "BH-01 · SPT profile", kind: "SPT", rows: 18, status: "Validated", standard: "BS 1377-9", updated: "3d ago", order: 80 },
-    { id: "bh03-atterberg", name: "BH-03 · Atterberg limits", kind: "Index", rows: 12, status: "Pending", standard: "BS 1377-2", updated: "3d ago", order: 70 },
-    { id: "bh05-oedometer", name: "BH-05 · Oedometer", kind: "Consolidation", rows: 8, status: "Pending", standard: "BS 1377-5", updated: "4d ago", order: 60 },
-    { id: "bh06-grading", name: "BH-06 · Particle grading", kind: "Index", rows: 22, status: "Failed", standard: "BS 1377-2", updated: "5d ago", order: 50 },
+    { id: "bh04-triaxial", name: "BH-04 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "2h ago", order: 100, hasData: false, loadMethod: null },
+    { id: "bh02-triaxial", name: "BH-02 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "1d ago", order: 90, hasData: false, loadMethod: null },
+    { id: "bh01-spt", name: "BH-01 · SPT profile", kind: "SPT", rows: 18, status: "Validated", standard: "BS 1377-9", updated: "3d ago", order: 80, hasData: false, loadMethod: null },
+    { id: "bh03-atterberg", name: "BH-03 · Atterberg limits", kind: "Index", rows: 12, status: "Pending", standard: "BS 1377-2", updated: "3d ago", order: 70, hasData: false, loadMethod: null },
+    { id: "bh05-oedometer", name: "BH-05 · Oedometer", kind: "Consolidation", rows: 8, status: "Pending", standard: "BS 1377-5", updated: "4d ago", order: 60, hasData: false, loadMethod: null },
+    { id: "bh06-grading", name: "BH-06 · Particle grading", kind: "Index", rows: 22, status: "Failed", standard: "BS 1377-2", updated: "5d ago", order: 50, hasData: false, loadMethod: null },
   ],
   harbor: [
-    { id: "cpt-01", name: "CPT-01 · Cone profile", kind: "CPT", rows: 240, status: "Validated", standard: "ASTM D5778", updated: "yesterday", order: 100 },
-    { id: "bh-q1-triaxial", name: "Quay-1 · Triaxial UU", kind: "Triaxial", rows: 3, status: "Validated", standard: "ASTM D2850", updated: "2d ago", order: 90 },
-    { id: "fill-grading", name: "Reclaim fill · Grading", kind: "Index", rows: 30, status: "Pending", standard: "ASTM D6913", updated: "3d ago", order: 80 },
+    { id: "cpt-01", name: "CPT-01 · Cone profile", kind: "CPT", rows: 240, status: "Validated", standard: "ASTM D5778", updated: "yesterday", order: 100, hasData: false, loadMethod: null },
+    { id: "bh-q1-triaxial", name: "Quay-1 · Triaxial UU", kind: "Triaxial", rows: 3, status: "Validated", standard: "ASTM D2850", updated: "2d ago", order: 90, hasData: false, loadMethod: null },
+    { id: "fill-grading", name: "Reclaim fill · Grading", kind: "Index", rows: 30, status: "Pending", standard: "ASTM D6913", updated: "3d ago", order: 80, hasData: false, loadMethod: null },
   ],
   ridgeline: [
-    { id: "rl-triaxial", name: "Test pit 2 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "last week", order: 100 },
-    { id: "rl-shearbox", name: "Test pit 4 · Shear box", kind: "Direct shear", rows: 4, status: "Pending", standard: "BS 1377-7", updated: "last week", order: 90 },
+    { id: "rl-triaxial", name: "Test pit 2 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "last week", order: 100, hasData: false, loadMethod: null },
+    { id: "rl-shearbox", name: "Test pit 4 · Shear box", kind: "Direct shear", rows: 4, status: "Pending", standard: "BS 1377-7", updated: "last week", order: 90, hasData: false, loadMethod: null },
   ],
   meridian: [
-    { id: "md-pile", name: "Pile PL-2 · Load test", kind: "Pile test", rows: 60, status: "Validated", standard: "ASTM D1143", updated: "2 months ago", order: 40 },
+    { id: "md-pile", name: "Pile PL-2 · Load test", kind: "Pile test", rows: 60, status: "Validated", standard: "ASTM D1143", updated: "2 months ago", order: 40, hasData: false, loadMethod: null },
   ],
 };
 

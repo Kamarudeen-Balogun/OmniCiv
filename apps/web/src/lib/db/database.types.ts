@@ -100,6 +100,8 @@ export type Database = {
           engine_version: string | null
           id: string
           input_payload: Json
+          material_name: string | null
+          material_slug: string | null
           method_key: string
           project_id: string
           result_payload: Json | null
@@ -118,6 +120,8 @@ export type Database = {
           engine_version?: string | null
           id?: string
           input_payload: Json
+          material_name?: string | null
+          material_slug?: string | null
           method_key: string
           project_id: string
           result_payload?: Json | null
@@ -136,6 +140,8 @@ export type Database = {
           engine_version?: string | null
           id?: string
           input_payload?: Json
+          material_name?: string | null
+          material_slug?: string | null
           method_key?: string
           project_id?: string
           result_payload?: Json | null
@@ -417,6 +423,7 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string | null
+          data_payload: Json | null
           id: string
           name: string
           project_id: string
@@ -433,6 +440,7 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by?: string | null
+          data_payload?: Json | null
           id?: string
           name: string
           project_id: string
@@ -449,6 +457,7 @@ export type Database = {
         Update: {
           created_at?: string
           created_by?: string | null
+          data_payload?: Json | null
           id?: string
           name?: string
           project_id?: string

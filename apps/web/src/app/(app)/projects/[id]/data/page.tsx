@@ -19,7 +19,7 @@ export default async function ProjectDataPage({ params }: { params: { id: string
           <Icon name="upload" size={16} /> Upload
         </Link>
       </div>
-      <DatasetsExplorer items={datasets} />
+      <DatasetsExplorer items={datasets} projectSlug={params.id} />
     </div>
   );
 }
