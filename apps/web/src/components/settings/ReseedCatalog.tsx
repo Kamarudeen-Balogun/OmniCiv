@@ -101,21 +101,24 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
   }
 
   return (
-    <section
-      className="card"
+    <details
+      className="card group"
       id="updates"
       aria-labelledby="updates-title"
       aria-busy={running !== null}
     >
-      <header className="flex items-center justify-between border-b border-border px-4 py-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
         <h2 id="updates-title" className="text-sm font-semibold">
           Content &amp; testing updates
         </h2>
-        <span className="inline-flex items-center gap-1.5 text-xs text-faint">
-          <Icon name="lock" size={13} /> Admin
+        <span className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs text-faint">
+            <Icon name="lock" size={13} /> Admin
+          </span>
+          <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
         </span>
-      </header>
-      <div className="space-y-4 p-4">
+      </summary>
+      <div className="space-y-4 border-t border-border p-4">
         <p className="text-xs text-muted">
           Testing workspace:{" "}
           <span className="font-medium">{workspaceName}</span>
@@ -210,6 +213,6 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
           </details>
         ) : null}
       </div>
-    </section>
+    </details>
   );
 }

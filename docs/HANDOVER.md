@@ -411,3 +411,74 @@ fdphksquwusmblpiumwp). Until it is applied the code degrades gracefully:
 dataset registration retries without the payload (no load button until
 then), the material link write is best-effort, and the detail page reads
 the source best-effort. No re-publish needed.
+
+## UI screen pass (2026-11-30, build-all queue)
+
+Dashboard: stat cards are links now (Projects → /projects, Analyses run → the
+latest saved analysis or /projects, Reports → /reports, Live modules →
+/methods); "New analysis" is down to one entry (the header button — the "Run
+your own →" link and the Quick-actions entry are gone); the System status card
+moved to Settings; "Continue learning" points at the course in progress
+(lessons done, not passed, via fetchCourseProgressMap) with "N of M lessons
+done", falling back to the first available course; the per-project "updated"
+timestamp shows on mobile too.
+
+Project overview: a "Next step: compile a report" card appears when analyses
+exist but no report does; the empty-state "New analysis" button is gone (the
+layout header's button + Quick actions remain); the Danger zone moved to a new
+project Settings tab (app/(app)/projects/[id]/settings/page.tsx, new
+"Settings" tab in ProjectTabs) — the overview keeps stage control only.
+
+Methods catalog: the stat strip is one compact line on phones (full cards from
+sm up); favourites (star per card, localStorage omniciv:favourite-methods) and
+recently used (last 6 opened, omniciv:recent-methods) render as sections above
+the search; every live card has a "Try it" link (?method=X&try=1) next to Run.
+MethodCard was restructured so the star button sits outside the card link
+(a button inside an anchor is invalid HTML) — header row, then the linked
+title/summary area, then the footer actions.
+
+Wizard: stepper circles are 40px (h-10 w-10, was 28px); ?try=1 lands straight
+on the Inputs step with the method preselected; the Inputs step has a
+"Typical values — from the worked example" collapsible listing the method's
+own worked-example input rows (never invented — the form's defaults come from
+the same example).
+
+Settings: reformed — Profile / Appearance / Workspace unchanged, System status
+moved in from the dashboard, Report branding as before, and the admin
+"Content & testing updates" (reseed/publish) area is collapsed into a
+<details> (closed by default) at the bottom, so it no longer dominates the
+page. Every working control kept.
+
+Report page: Delete left the header toolbar (it sat beside Download) and now
+lives in a "Manage report" card at the bottom of the page.
+
+Guides: reading progress is now persisted per chapter (throttled save of the
+furthest scroll position, lib/knowledge/guide-reading) and the chapter hero
+has a Bookmark toggle + a "Resume — N% read" button when a previous visit got
+part-way through; the guides index shows a Bookmarked strip above the shelf.
+Bookmarks and progress live in the browser only. New icons "star" and
+"bookmark" in components/ui/Icon.tsx.
+
+Also fixed in this push: supabase/migrations/20261130191500_report_signoff_versions.sql
+— its analysis_versions policy referenced public.can_access_project(uuid),
+which does not exist (the owner already applied the corrected
+membership-based policy live); the committed file now matches what is live.
+
+Files: new lib/knowledge/guide-reading.ts, lib/methods/method-lists.ts,
+components/knowledge/GuideReadingControls.tsx,
+components/knowledge/GuideBookmarks.tsx,
+app/(app)/projects/[id]/settings/page.tsx; edited Icon.tsx, MethodsCatalog.tsx,
+NewAnalysisWizard.tsx, dashboard page, project overview page, ProjectTabs.tsx,
+project layout (docstring), settings page, ReseedCatalog.tsx, report detail
+page, guide [slug] page, guides index, ReadingProgress.tsx, the 20261130191500
+migration, docs/HANDOVER.md.
+
+Checks run: smoke test 21/21 assertions on the two new pure libs
+(/tmp/ui-pass-test/check.ts — bookmarks, progress furthest-point, favourites,
+recent cap/dedupe); `pnpm install --frozen-lockfile`, `pnpm typecheck`,
+`next build` all exit 0 (new /projects/[id]/settings route in the table). No
+browser test — live verification still owed (dashboard links + Continue
+learning on an in-progress course, project Settings tab, catalog favourites /
+recent / Try it, wizard try jump + typical values, Settings layout, report
+Manage card, guide bookmark + resume). No migration: favourites, recents,
+bookmarks and reading progress are all localStorage.

@@ -43,5 +43,19 @@ alter table public.analysis_versions enable row level security;
 
 create policy "analysis_versions: project access" on public.analysis_versions
   for all to authenticated
-  using (public.can_access_project(project_id))
-  with check (public.can_access_project(project_id));
+  using (
+    exists (
+      select 1 from public.projects p
+      join public.memberships m on m.workspace_id = p.workspace_id
+      where p.id = analysis_versions.project_id
+        and m.user_id = (select auth.uid())
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.projects p
+      join public.memberships m on m.workspace_id = p.workspace_id
+      where p.id = analysis_versions.project_id
+        and m.user_id = (select auth.uid())
+    )
+  );

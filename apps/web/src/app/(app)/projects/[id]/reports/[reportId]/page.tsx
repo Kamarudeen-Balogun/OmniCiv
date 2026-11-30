@@ -112,7 +112,6 @@ export default async function ReportDetailPage({
               templateKey={report.templateKey}
               buttonLabel="Download report"
             />
-            <DeleteReportButton projectSlug={report.projectSlug} reportSlug={report.reportSlug} />
           </div>
         </div>
       </header>
@@ -217,6 +216,18 @@ export default async function ReportDetailPage({
           </div>
         </div>
       ) : null}
+      {/* Manage report — delete lives down here, away from Download (the
+          most-used action), so a stray tap can never remove the document. */}
+      <div className="card border-danger/30 p-4 sm:p-5">
+        <h2 className="text-sm font-semibold text-danger">Manage report</h2>
+        <p className="mt-1 text-sm text-muted">
+          Permanently delete this report and all of its sections. The source analyses are not
+          affected — only this compiled document.
+        </p>
+        <div className="mt-3">
+          <DeleteReportButton projectSlug={report.projectSlug} reportSlug={report.reportSlug} />
+        </div>
+      </div>
     </div>
   );
 }

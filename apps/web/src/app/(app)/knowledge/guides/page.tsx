@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { GuidesShelf } from "@/components/knowledge/GuidesShelf";
+import { GuideBookmarks } from "@/components/knowledge/GuideBookmarks";
 import { Icon } from "@/components/ui/Icon";
 
 export const metadata: Metadata = {
@@ -28,6 +29,7 @@ export default function GuidesIndexPage() {
         title="OmniCiv Guides"
         subtitle="Original chapters that open like a textbook — each grounded in a live, verified method, with typeset math, real figures, and a worked example you can check by hand."
       />
+      <GuideBookmarks />
       <GuidesShelf />
     </>
   );

@@ -701,7 +701,10 @@ export function NewAnalysisWizard({
   const rawMethod = ["truss", "struct.truss", "method-of-joints", "method-of-sections"].includes(requestedMethod) ? "truss-joints" : requestedMethod;
   const initialMethod: MethodKey = rawMethod in METHOD_CONFIGS ? (rawMethod as MethodKey) : "triaxial";
 
-  const [step, setStep] = useState(0);
+  // "Try it" (?try=1 from a catalog card) lands straight on the Inputs step
+  // with the method preselected — the inputs start filled, so the run is one
+  // step away. Going back to an earlier step is always allowed.
+  const [step, setStep] = useState(() => (params.get("try") === "1" ? 3 : 0));
   // Method + department are now interactive state (seeded from ?method= when the
   // user arrives from a catalog card). This is what lets every live test in a
   // department be picked — not just the one the URL named.
@@ -2488,7 +2491,7 @@ export function NewAnalysisWizard({
                 onClick={() => i <= step && setStep(i)}
                 disabled={i > step}
                 className={[
-                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors",
+                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-sm font-semibold transition-colors",
                   active
                     ? "border-primary bg-primary text-primary-fg"
                     : done
@@ -2498,7 +2501,7 @@ export function NewAnalysisWizard({
                 aria-current={active ? "step" : undefined}
                 title={s.title}
               >
-                {done ? <Icon name="check" size={14} /> : i + 1}
+                {done ? <Icon name="check" size={16} /> : i + 1}
               </button>
               {i < STEPS.length - 1 ? (
                 <span className={`h-px flex-1 ${done ? "bg-accent" : "bg-border"}`} aria-hidden />
@@ -2716,6 +2719,32 @@ export function NewAnalysisWizard({
         )}
 
         {/* Step 4 — Inputs */}
+        {/* Typical values, shared by every method: the worked example's own
+            input rows, so the user sees what ordinary values look like
+            without anything invented — the form's defaults come from the
+            same example. Collapsed so it never pushes the form down. */}
+        {step === 3 && (
+          <div className="mb-4 space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
+            {params.get("try") === "1" ? (
+              <p className="text-xs font-medium text-accent">
+                Trying the worked example — the inputs start filled. Change any value, then run.
+              </p>
+            ) : null}
+            <details>
+              <summary className="cursor-pointer text-xs font-medium text-muted">
+                Typical values — from the worked example
+              </summary>
+              <dl className="mt-2 space-y-1">
+                {cfg.example.inputs.map((row) => (
+                  <div key={row.label} className="flex flex-wrap justify-between gap-x-3 text-xs">
+                    <dt className="text-muted">{row.label}</dt>
+                    <dd className="mono text-text">{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          </div>
+        )}
         {/* Material picker + prefill notice, shared by every method: the
             picker only appears for methods with material inputs; the notice
             (and the loaded-dataset line) shows whenever a prefill landed. */}

@@ -4,10 +4,14 @@ import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { ProfileCard } from "@/components/settings/ProfileCard";
 import { BrandingCard } from "@/components/settings/BrandingCard";
 import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
+import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { getDbContext } from "@/lib/db/context";
 import { fetchWorkspaceInfo } from "@/lib/db/workspace";
 import { fetchWorkspaceBranding } from "@/lib/db/branding";
+import { fetchDashboardStats } from "@/lib/db/stats";
+import { checkEngineHealth } from "@/lib/compute/health";
+import { publicEngineUrl } from "@/lib/compute/engine-url";
 
 // Live identity, workspace, branding and admin permissions.
 export const dynamic = "force-dynamic";
@@ -24,11 +28,13 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default async function SettingsPage() {
-  const [user, workspace, branding, ctx] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, engine] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
     getDbContext(),
+    fetchDashboardStats(),
+    checkEngineHealth(),
   ]);
   const { data: profile } = await ctx.db
     .from("profiles")
@@ -46,7 +52,6 @@ export default async function SettingsPage() {
       />
 
       <div className="space-y-4">
-        {isAdmin ? <ReseedCatalog workspaceName={workspace.name} /> : null}
         {/* Profile — DB-backed identity with inline name editing */}
         <ProfileCard user={user} />
 
@@ -70,8 +75,34 @@ export default async function SettingsPage() {
           />
         </section>
 
+        {/* System status — moved here from the dashboard, where it crowded
+            the working surface. Same live reads, one quieter home. */}
+        <section className="card">
+          <header className="border-b border-border px-4 py-3">
+            <h2 className="text-sm font-semibold">System status</h2>
+          </header>
+          <div className="divide-y divide-border">
+            <div className="flex items-start justify-between gap-4 px-4 py-3 text-sm">
+              <span className="pt-0.5 text-muted">Compute engine</span>
+              <EngineStatusInline
+                initialOnline={engine.online}
+                initialVersion={engine.version}
+                initialDirectUrl={publicEngineUrl()}
+              />
+            </div>
+            <Row label="Live modules" value={<span className="mono">{stats.methodsLive}</span>} />
+            <Row label="Methods catalogued" value={<span className="mono">{stats.methodsTotal}</span>} />
+            <Row label="Departments" value={<span className="mono">{stats.domains}</span>} />
+          </div>
+        </section>
+
         {/* Report branding — decorates report covers/exports (presentation only) */}
         <BrandingCard initial={branding} />
+
+        {/* Admin content updates — collapsed by default and last on the page:
+            it is used rarely (publish after a deploy, refresh the testing
+            examples) and its results list used to dominate the whole page. */}
+        {isAdmin ? <ReseedCatalog workspaceName={workspace.name} /> : null}
       </div>
     </div>
   );

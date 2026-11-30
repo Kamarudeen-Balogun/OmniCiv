@@ -7,7 +7,6 @@ import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { NeedsAttention } from "@/components/dashboard/NeedsAttention";
 import { ProjectStatusControl } from "@/components/projects/ProjectStatusControl";
 import { ProjectStagesInfo } from "@/components/projects/ProjectStagesInfo";
-import { DeleteProjectButton } from "@/components/projects/DeleteProjectButton";
 import { fetchProject, fetchAnalyses } from "@/lib/db/projects";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchAttention } from "@/lib/db/attention";
@@ -60,6 +59,23 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           </div>
         ) : null}
 
+        {/* Next step — analyses exist but no report yet: say so, and point at
+            the one action that moves the project forward. */}
+        {analyses.length > 0 && project.reports === 0 ? (
+          <div className="card flex flex-wrap items-center justify-between gap-3 border-accent/30 p-4">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Next step: compile a report</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {analyses.length} {analyses.length === 1 ? "analysis" : "analyses"} verified and no
+                report yet — bring them together into a citable document.
+              </p>
+            </div>
+            <Link href={`/projects/${project.id}/reports` as Route} className="btn btn-primary h-9 shrink-0">
+              <Icon name="reports" size={15} /> Compile a report
+            </Link>
+          </div>
+        ) : null}
+
         {/* Latest verified result — the real most-recent saved analysis */}
         {latest ? (
           <div>
@@ -92,10 +108,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
               <Icon name="beaker" size={20} />
             </span>
             <p className="text-sm font-medium">No analyses yet</p>
-            <p className="text-xs text-muted">Run a verified computation to see results here.</p>
-            <Link href="/analyses/new" className="btn btn-primary mt-2 h-9">
-              <Icon name="plus" size={15} /> New analysis
-            </Link>
+            <p className="text-xs text-muted">Run a verified computation to see results here — use “New analysis” in the header or Quick actions.</p>
           </div>
         )}
       </div>
@@ -141,9 +154,8 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           )}
         </div>
 
-        {/* Manage project — stage control, an explanation of every stage, and
-            the (guarded) delete. Addresses "how do stages work / how do I set
-            them" and "let me delete a project" in one place. */}
+        {/* Manage project — stage control + an explanation of every stage.
+            The permanent delete lives under the Settings tab, not here. */}
         <div className="card p-4">
           <h2 className="text-sm font-semibold">Manage project</h2>
           <p className="mt-0.5 text-xs text-muted">Set the project&rsquo;s stage.</p>
@@ -152,21 +164,6 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           </div>
           <div className="mt-3.5">
             <ProjectStagesInfo />
-          </div>
-          <div className="mt-4 border-t border-border pt-3.5">
-            <p className="text-xs font-semibold text-danger">Danger zone</p>
-            <p className="mb-2.5 mt-0.5 text-xs text-muted">
-              Permanently delete this project and everything in it. This cannot be undone.
-            </p>
-            <DeleteProjectButton
-              slug={project.id}
-              name={project.name}
-              counts={{
-                analyses: project.analyses,
-                datasets: project.datasets,
-                reports: project.reports,
-              }}
-            />
           </div>
         </div>
       </div>

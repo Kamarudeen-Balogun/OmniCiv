@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/Chip";
 import { GuideArticle } from "@/components/knowledge/GuideArticle";
 import { GuideTOC } from "@/components/knowledge/GuideTOC";
 import { GuideFooterNav } from "@/components/knowledge/GuideFooterNav";
+import { GuideReadingControls } from "@/components/knowledge/GuideReadingControls";
 import { ReadingProgress } from "@/components/knowledge/ReadingProgress";
 import { ScrollReveal } from "@/components/knowledge/ScrollReveal";
 import { GUIDES, getGuide, guideHeadings } from "@/lib/data/guides";
@@ -46,7 +47,7 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
 
   return (
     <>
-      <ReadingProgress />
+      <ReadingProgress slug={guide.slug} />
 
       <Link
         href="/knowledge"
@@ -80,20 +81,19 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
         <h1 className="mt-3 text-3xl font-semibold tracking-tight">{guide.title}</h1>
         <p className="mt-2 max-w-2xl text-[0.95rem] leading-relaxed text-muted">{guide.summary}</p>
 
-        {(guide.methodHref || lessonHref) && (
-          <div className="mt-5 flex flex-wrap items-center gap-2">
-            {guide.methodHref ? (
-              <Link href={guide.methodHref as Route} className="btn btn-primary h-10">
-                <Icon name="play" size={15} /> Run this method
-              </Link>
-            ) : null}
-            {lessonHref ? (
-              <Link href={lessonHref} className="btn btn-soft h-10">
-                <Icon name="learn" size={15} /> Take the lesson
-              </Link>
-            ) : null}
-          </div>
-        )}
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          {guide.methodHref ? (
+            <Link href={guide.methodHref as Route} className="btn btn-primary h-10">
+              <Icon name="play" size={15} /> Run this method
+            </Link>
+          ) : null}
+          {lessonHref ? (
+            <Link href={lessonHref} className="btn btn-soft h-10">
+              <Icon name="learn" size={15} /> Take the lesson
+            </Link>
+          ) : null}
+          <GuideReadingControls slug={guide.slug} />
+        </div>
 
         {guide.standards.length > 0 ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-faint">

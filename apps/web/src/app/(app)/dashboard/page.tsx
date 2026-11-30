@@ -11,11 +11,9 @@ import { fetchProjects } from "@/lib/db/projects";
 import { fetchAttention } from "@/lib/db/attention";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchCourseMetas } from "@/lib/db/courses";
+import { fetchCourseProgressMap } from "@/lib/db/learn-progress";
 import { fetchLearnSummary } from "@/lib/db/learn-rewards";
 import { RewardsSummary } from "@/components/learn/RewardsSummary";
-import { checkEngineHealth } from "@/lib/compute/health";
-import { publicEngineUrl } from "@/lib/compute/engine-url";
-import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { STATUS_VARIANT } from "@/lib/data/projects";
 import { getCurrentUserView } from "@/lib/auth-server";
 
@@ -24,13 +22,13 @@ import { getCurrentUserView } from "@/lib/auth-server";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [stats, projects, attention, latest, courses, engine, user, learn] = await Promise.all([
+  const [stats, projects, attention, latest, courses, progress, user, learn] = await Promise.all([
     fetchDashboardStats(),
     fetchProjects(),
     fetchAttention(),
     fetchLatestVerifiedResult(),
     fetchCourseMetas(),
-    checkEngineHealth(),
+    fetchCourseProgressMap(),
     getCurrentUserView(),
     fetchLearnSummary(),
   ]);
@@ -43,17 +41,35 @@ export default async function DashboardPage() {
   const isFresh = stats.openProjects === 0 && stats.analyses === 0 && stats.reports === 0;
 
   // Headline counters — every value is a real COUNT for this workspace.
-  const statCards: { label: string; value: number; icon: IconName; tone: string }[] = [
-    { label: "Projects", value: stats.openProjects, icon: "projects", tone: "text-primary" },
-    { label: "Analyses run", value: stats.analyses, icon: "activity", tone: "text-accent" },
-    { label: "Reports", value: stats.reports, icon: "reports", tone: "text-info" },
-    { label: "Live modules", value: stats.methodsLive, icon: "cpu", tone: "text-warning" },
+  // Each card links where the count lives (analyses point at the latest
+  // saved analysis when there is one, else the projects list).
+  const statCards: { label: string; value: number; icon: IconName; tone: string; href: Route }[] = [
+    { label: "Projects", value: stats.openProjects, icon: "projects", tone: "text-primary", href: "/projects" },
+    {
+      label: "Analyses run",
+      value: stats.analyses,
+      icon: "activity",
+      tone: "text-accent",
+      href: latest
+        ? (`/projects/${latest.projectSlug}/analyses/${latest.analysisSlug}` as Route)
+        : "/projects",
+    },
+    { label: "Reports", value: stats.reports, icon: "reports", tone: "text-info", href: "/reports" },
+    { label: "Live modules", value: stats.methodsLive, icon: "cpu", tone: "text-warning", href: "/methods" },
   ];
 
   const recentProjects = projects.slice(0, 5);
-  // First course that's actually ready — never point "Continue learning" at a
-  // course that isn't published yet.
-  const nextCourse = courses.find((c) => c.status === "available") ?? null;
+  // "Continue learning" points at the course the user is actually in the
+  // middle of (lessons done, not passed) — not the first available one.
+  // Only when nothing is in progress does it fall back to first available.
+  const nextCourse =
+    courses.find((c) => {
+      const p = progress[c.id];
+      return c.status === "available" && p !== undefined && p.completedLessons.length > 0 && !p.passed;
+    }) ??
+    courses.find((c) => c.status === "available") ??
+    null;
+  const nextProgress = nextCourse ? progress[nextCourse.id] : undefined;
 
   return (
     <>
@@ -102,10 +118,14 @@ export default async function DashboardPage() {
         </div>
       ) : null}
 
-      {/* Stat row */}
+      {/* Stat row — each card is a link to where the count lives. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {statCards.map((s, i) => (
-          <div key={s.label} className={`card p-4 fade-in fade-in-${Math.min(i + 1, 3)}`}>
+          <Link
+            key={s.label}
+            href={s.href}
+            className={`card card-hover p-4 fade-in fade-in-${Math.min(i + 1, 3)}`}
+          >
             <div className="flex items-center justify-between">
               <span className={`grid h-8 w-8 place-items-center rounded-md bg-surface-2 ${s.tone}`}>
                 <Icon name={s.icon} size={16} />
@@ -113,7 +133,7 @@ export default async function DashboardPage() {
             </div>
             <p className="mono mt-3 text-2xl font-semibold tracking-tight">{s.value}</p>
             <p className="text-xs text-muted">{s.label}</p>
-          </div>
+          </Link>
         ))}
       </div>
 
@@ -125,9 +145,6 @@ export default async function DashboardPage() {
               <h2 className="text-sm font-semibold text-muted">
                 {latest ? "Latest verified result" : "Example verified result"}
               </h2>
-              <Link href="/analyses/new" className="text-xs font-medium text-primary hover:underline">
-                Run your own →
-              </Link>
             </div>
             <VerifiablePanel example={latest?.example ?? TRIAXIAL_EXAMPLE} collapsible />
             {latest ? (
@@ -175,7 +192,7 @@ export default async function DashboardPage() {
                         </p>
                       </div>
                       <Chip variant={STATUS_VARIANT[p.status]}>{p.status}</Chip>
-                      <span className="hidden w-20 text-right text-xs text-faint sm:block">{p.updated}</span>
+                      <span className="w-20 shrink-0 text-right text-xs text-faint">{p.updated}</span>
                     </Link>
                   </li>
                 ))}
@@ -189,9 +206,6 @@ export default async function DashboardPage() {
           <div className="card p-4">
             <h2 className="text-sm font-semibold">Quick actions</h2>
             <div className="mt-3 flex flex-col gap-2">
-              <Link href="/analyses/new" className="btn btn-soft h-10 justify-start">
-                <Icon name="plus" size={16} /> New analysis
-              </Link>
               <Link href="/projects" className="btn btn-soft h-10 justify-start">
                 <Icon name="projects" size={16} /> Open a project
               </Link>
@@ -246,7 +260,8 @@ export default async function DashboardPage() {
             </div>
           ) : null}
 
-          {/* Continue learning — first available course, real structure, no fake progress */}
+          {/* Continue learning — the course in progress, with real progress;
+              only when nothing is in progress does it offer a fresh course. */}
           <div className="card p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Continue learning</h2>
@@ -259,13 +274,17 @@ export default async function DashboardPage() {
                   {nextCourse.domain} · {nextCourse.level}
                 </p>
                 <p className="mt-2 text-xs text-faint">
+                  {nextProgress && nextProgress.completedLessons.length > 0
+                    ? `${nextProgress.completedLessons.length} of ${nextCourse.lessonCount} lessons done · `
+                    : ""}
                   {nextCourse.lessonCount} {nextCourse.lessonCount === 1 ? "lesson" : "lessons"}
                   {nextCourse.quizCount > 0
                     ? ` · ${nextCourse.quizCount}-question test · ${nextCourse.totalPoints} pts`
                     : ""}
                 </p>
                 <Link href={`/learn/${nextCourse.id}` as Route} className="btn btn-ghost mt-3 h-9 w-full">
-                  Open course <Icon name="arrow-right" size={15} />
+                  {nextProgress && nextProgress.completedLessons.length > 0 ? "Continue" : "Open course"}{" "}
+                  <Icon name="arrow-right" size={15} />
                 </Link>
               </>
             ) : (
@@ -281,32 +300,6 @@ export default async function DashboardPage() {
           {/* Learning rewards — lifetime points, day streak and the badge
               shelf (Learn step 3). */}
           <RewardsSummary summary={learn} compact />
-
-          <div className="card p-4">
-            <h2 className="text-sm font-semibold">System status</h2>
-            <ul className="mt-3 space-y-2 text-sm">
-              <li className="flex items-start justify-between">
-                <span className="pt-0.5 text-muted">Compute engine</span>
-                <EngineStatusInline
-                  initialOnline={engine.online}
-                  initialVersion={engine.version}
-                  initialDirectUrl={publicEngineUrl()}
-                />
-              </li>
-              <li className="flex items-center justify-between">
-                <span className="text-muted">Live modules</span>
-                <span className="mono">{stats.methodsLive}</span>
-              </li>
-              <li className="flex items-center justify-between">
-                <span className="text-muted">Methods catalogued</span>
-                <span className="mono">{stats.methodsTotal}</span>
-              </li>
-              <li className="flex items-center justify-between">
-                <span className="text-muted">Departments</span>
-                <span className="mono">{stats.domains}</span>
-              </li>
-            </ul>
-          </div>
         </div>
       </div>
     </>

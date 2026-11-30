@@ -1,11 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import type { Domain, Method } from "@/lib/data/methods";
+import {
+  getFavouriteMethods,
+  getRecentMethods,
+  recordRecentMethod,
+  toggleFavouriteMethod,
+} from "@/lib/methods/method-lists";
 
 /**
  * Browsable catalog of every method the platform covers, across all
@@ -30,6 +36,35 @@ export function MethodsCatalog({
   const [domain, setDomain] = useState<string | "all">("all");
   const [liveOnly, setLiveOnly] = useState(false);
 
+  // Favourites + recently used live in the browser (lib/methods/method-lists):
+  // personal shortcuts, not workspace data. Loaded after mount so the server
+  // render never disagrees with the first client paint.
+  const [favourites, setFavourites] = useState<string[]>([]);
+  const [recent, setRecent] = useState<string[]>([]);
+  useEffect(() => {
+    setFavourites(getFavouriteMethods());
+    setRecent(getRecentMethods());
+  }, []);
+
+  const favouriteMethods = useMemo(
+    () => favourites.map((id) => methods.find((m) => m.id === id)).filter((m): m is Method => Boolean(m)),
+    [favourites, methods],
+  );
+  const recentMethods = useMemo(
+    () => recent.map((id) => methods.find((m) => m.id === id)).filter((m): m is Method => Boolean(m)),
+    [recent, methods],
+  );
+
+  function onToggleFavourite(id: string) {
+    toggleFavouriteMethod(id);
+    setFavourites(getFavouriteMethods());
+  }
+
+  function onOpenMethod(id: string) {
+    recordRecentMethod(id);
+    setRecent(getRecentMethods());
+  }
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return methods.filter((m) => {
@@ -50,13 +85,40 @@ export function MethodsCatalog({
 
   return (
     <div className="fade-in">
-      {/* Stat strip — stacks on phones so the horizontal cards stay readable
-          (three across from sm up). */}
-      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* Stat strip — one compact line on phones (three stacked cards would
+          push the search below the fold); the full cards return at sm+. */}
+      <p className="mb-5 text-sm text-muted sm:hidden">
+        <span className="mono font-semibold text-text">{stats.total}</span> methods ·{" "}
+        <span className="mono font-semibold text-text">{stats.live}</span> live ·{" "}
+        <span className="mono font-semibold text-text">{stats.domains}</span> departments
+      </p>
+      <div className="mb-5 hidden grid-cols-3 gap-3 sm:grid">
         <StatCard value={stats.total} label="Methods catalogued" icon="beaker" />
         <StatCard value={stats.live} label="Live now — verified engine" icon="cpu" tone="accent" />
         <StatCard value={stats.domains} label="Departments" icon="grid" />
       </div>
+
+      {/* Favourites + recently used — your shortcuts, above the search. */}
+      {favouriteMethods.length > 0 ? (
+        <ShortcutSection
+          title="Favourites"
+          icon="star"
+          methods={favouriteMethods}
+          favourites={favourites}
+          onToggleFavourite={onToggleFavourite}
+          onOpenMethod={onOpenMethod}
+        />
+      ) : null}
+      {recentMethods.length > 0 ? (
+        <ShortcutSection
+          title="Recently used"
+          icon="clock"
+          methods={recentMethods}
+          favourites={favourites}
+          onToggleFavourite={onToggleFavourite}
+          onOpenMethod={onOpenMethod}
+        />
+      ) : null}
 
       {/* Controls */}
       <div className="sticky top-2 z-10 mb-5 rounded-xl border border-border bg-surface/85 p-3 backdrop-blur">
@@ -111,7 +173,14 @@ export function MethodsCatalog({
       ) : (
         <div className="space-y-8">
           {sections.map(({ domain: d, items }) => (
-            <DomainSection key={d.key} domain={d} items={items} />
+            <DomainSection
+              key={d.key}
+              domain={d}
+              items={items}
+              favourites={favourites}
+              onToggleFavourite={onToggleFavourite}
+              onOpenMethod={onOpenMethod}
+            />
           ))}
         </div>
       )}
@@ -119,7 +188,19 @@ export function MethodsCatalog({
   );
 }
 
-function DomainSection({ domain: d, items }: { domain: Domain; items: Method[] }) {
+function DomainSection({
+  domain: d,
+  items,
+  favourites,
+  onToggleFavourite,
+  onOpenMethod,
+}: {
+  domain: Domain;
+  items: Method[];
+  favourites: string[];
+  onToggleFavourite: (id: string) => void;
+  onOpenMethod: (id: string) => void;
+}) {
   const liveCount = items.filter((m) => m.status === "live").length;
   return (
     <section>
@@ -140,34 +221,76 @@ function DomainSection({ domain: d, items }: { domain: Domain; items: Method[] }
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {items.map((m) => (
-          <MethodCard key={m.id} method={m} />
+          <MethodCard
+            key={m.id}
+            method={m}
+            favourite={favourites.includes(m.id)}
+            onToggleFavourite={onToggleFavourite}
+            onOpenMethod={onOpenMethod}
+          />
         ))}
       </div>
     </section>
   );
 }
 
-function MethodCard({ method: m }: { method: Method }) {
-  const live = m.status === "live";
+function ShortcutSection({
+  title,
+  icon,
+  methods,
+  favourites,
+  onToggleFavourite,
+  onOpenMethod,
+}: {
+  title: string;
+  icon: Parameters<typeof Icon>[0]["name"];
+  methods: Method[];
+  favourites: string[];
+  onToggleFavourite: (id: string) => void;
+  onOpenMethod: (id: string) => void;
+}) {
+  return (
+    <section className="mb-6">
+      <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-faint">
+        <Icon name={icon} size={14} />
+        {title}
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {methods.map((m) => (
+          <MethodCard
+            key={m.id}
+            method={m}
+            favourite={favourites.includes(m.id)}
+            onToggleFavourite={onToggleFavourite}
+            onOpenMethod={onOpenMethod}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
 
-  // Card body is identical whether the card navigates or not; only the wrapper
-  // element and the trailing affordance differ.
+function MethodCard({
+  method: m,
+  favourite,
+  onToggleFavourite,
+  onOpenMethod,
+}: {
+  method: Method;
+  favourite: boolean;
+  onToggleFavourite: (id: string) => void;
+  onOpenMethod: (id: string) => void;
+}) {
+  const live = m.status === "live";
+  const tryHref =
+    live && m.href ? (`${m.href}${m.href.includes("?") ? "&" : "?"}try=1` as Route) : null;
+
+  // The star sits OUTSIDE the card link (a button inside an anchor is invalid
+  // HTML), so the header row is not part of the link; the title/summary area
+  // links to the wizard, and Try it / Run are explicit footer links.
   const body = (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <p className="text-xs font-medium uppercase tracking-wide text-faint">{m.category}</p>
-            {live ? (
-              <Chip variant="verified" icon="cpu">Live</Chip>
-            ) : (
-              <Chip variant="neutral">Planned</Chip>
-            )}
-          </div>
-          <h3 className="mt-1 font-semibold leading-snug">{m.name}</h3>
-        </div>
-      </div>
-
+      <h3 className="font-semibold leading-snug">{m.name}</h3>
       <p className="text-sm text-muted">{m.summary}</p>
 
       {/* Outputs */}
@@ -179,6 +302,49 @@ function MethodCard({ method: m }: { method: Method }) {
           </span>
         ))}
       </div>
+    </>
+  );
+
+  return (
+    <div className="card flex flex-col gap-3 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <p className="text-xs font-medium uppercase tracking-wide text-faint">{m.category}</p>
+          {live ? (
+            <Chip variant="verified" icon="cpu">Live</Chip>
+          ) : (
+            <Chip variant="neutral">Planned</Chip>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => onToggleFavourite(m.id)}
+          aria-pressed={favourite}
+          aria-label={favourite ? `Remove ${m.name} from favourites` : `Save ${m.name} as a favourite`}
+          title={favourite ? "Remove from favourites" : "Save as favourite"}
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-md transition-colors hover:bg-surface-2"
+        >
+          <Icon
+            name="star"
+            size={17}
+            fill={favourite ? "currentColor" : "none"}
+            className={favourite ? "text-warning" : "text-faint"}
+          />
+        </button>
+      </div>
+
+      {live && m.href ? (
+        <Link
+          href={m.href as Route}
+          onClick={() => onOpenMethod(m.id)}
+          aria-label={`Run ${m.name}`}
+          className="flex min-w-0 flex-1 flex-col gap-3"
+        >
+          {body}
+        </Link>
+      ) : (
+        <div className="flex min-w-0 flex-1 flex-col gap-3">{body}</div>
+      )}
 
       <div className="mt-auto flex items-end justify-between gap-3 pt-1">
         {/* Standards cited up front */}
@@ -187,11 +353,26 @@ function MethodCard({ method: m }: { method: Method }) {
             <Chip key={s} variant="citation">{s}</Chip>
           ))}
         </div>
-        {live ? (
-          // The whole card is the link (below), so this is a visual affordance,
-          // not a nested anchor — clicking anywhere on the card runs the method.
-          <span className="btn btn-primary h-9 shrink-0">
-            <Icon name="play" size={15} /> Run
+        {live && m.href ? (
+          <span className="flex shrink-0 items-center gap-2">
+            {tryHref ? (
+              <Link
+                href={tryHref}
+                onClick={() => onOpenMethod(m.id)}
+                className="btn btn-ghost h-9"
+                title="Open the wizard with the worked example's values filled in"
+              >
+                <Icon name="play" size={15} /> Try it
+              </Link>
+            ) : null}
+            <Link
+              href={m.href as Route}
+              onClick={() => onOpenMethod(m.id)}
+              aria-label={`Run ${m.name}`}
+              className="btn btn-primary h-9"
+            >
+              <Icon name="play" size={15} /> Run
+            </Link>
           </span>
         ) : (
           <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-dashed border-border px-3 text-xs text-faint">
@@ -199,25 +380,8 @@ function MethodCard({ method: m }: { method: Method }) {
           </span>
         )}
       </div>
-    </>
+    </div>
   );
-
-  // Live methods: the entire card navigates to the wizard. A single <Link>
-  // (rather than a stretched ::after) keeps it a clean, accessible one-link card.
-  if (live && m.href) {
-    return (
-      <Link
-        href={m.href as Route}
-        aria-label={`Run ${m.name}`}
-        className="card card-hover flex flex-col gap-3 border-accent/30 p-4"
-      >
-        {body}
-      </Link>
-    );
-  }
-
-  // Planned methods are inert — nothing to run yet.
-  return <div className="card flex flex-col gap-3 p-4">{body}</div>;
 }
 
 function StatCard({

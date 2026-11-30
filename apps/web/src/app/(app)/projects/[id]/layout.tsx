@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * Project hub shell. Renders the project header + sub-navigation once; the
- * Overview / Data / Analyses / Reports pages render as children beneath it.
+ * Overview / Data / Analyses / Insights / Reports / Settings pages render as
+ * children beneath it.
  */
 export default async function ProjectLayout({
   children,

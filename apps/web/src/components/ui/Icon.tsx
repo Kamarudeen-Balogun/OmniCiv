@@ -52,7 +52,9 @@ export type IconName =
   | "expand"
   | "pencil"
   | "alert-triangle"
-  | "file-text";
+  | "file-text"
+  | "star"
+  | "bookmark";
 
 const PATHS: Record<IconName, JSX.Element> = {
   home: <path d="M4 11.5 12 4l8 7.5M6 10v9h5v-5h2v5h5v-9" />,
@@ -215,6 +217,8 @@ const PATHS: Record<IconName, JSX.Element> = {
   "file-text": (
     <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5ZM14 3v5h5M9 13h6M9 17h4" />
   ),
+  star: <path d="m12 2.5 2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17.4 6.1 20.7l1.3-6.6L2.5 9.5l6.6-.8L12 2.5Z" />,
+  bookmark: <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />,
 };
 
 export function Icon({
