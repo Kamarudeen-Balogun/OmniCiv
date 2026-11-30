@@ -220,3 +220,242 @@ def test_health_lists_providers_without_secrets(monkeypatch):
     assert body["status"] == "ok"
     assert "secret-should-not-appear" not in res.text
     assert any(p["name"] == "groq" for p in body["providers"])
+
+
+# --- Vision extraction ("Solve from a photo") -------------------------------
+
+BEAM_METHODS = [
+    {
+        "key": "struct.beam_simply_supported",
+        "name": "Simply-supported beam",
+        "parameters": [
+            {"name": "span", "unit": "m"},
+            {"name": "udl", "unit": "kN/m"},
+            {"name": "pointLoad", "unit": "kN"},
+        ],
+    }
+]
+
+TINY_PNG = (
+    "data:image/png;base64,"
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+
+CLEAN_EXTRACTION = {
+    "methodKey": "struct.beam_simply_supported",
+    "parameters": [
+        {"name": "span", "value": 8, "unit": "m"},
+        {"name": "udl", "value": 10, "unit": "kN/m"},
+        {"name": "pointLoad", "value": 40, "unit": "kN"},
+    ],
+    "assumptions": ["Simply-supported beam, pin + roller."],
+    "unclear": [],
+    "missing": [],
+}
+
+
+def _clean_vision(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_vision",
+        lambda messages: (
+            "gemini",
+            "gemini-3.5-flash-lite",
+            '{"methodKey": "struct.beam_simply_supported", "parameters": '
+            '[{"name": "span", "value": 8, "unit": "m"}, '
+            '{"name": "udl", "value": 10, "unit": "kN/m"}, '
+            '{"name": "pointLoad", "value": 40, "unit": "kN"}], '
+            '"assumptions": ["Simply-supported beam, pin + roller."], '
+            '"unclear": [], "missing": []}',
+        ),
+    )
+
+
+def test_extract_clean(monkeypatch):
+    _clean_vision(monkeypatch)
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["unavailable"] is None
+    assert body["extracted_by"]["provider"] == "gemini"
+    assert body["extraction"] == CLEAN_EXTRACTION
+
+
+def test_extract_unknown_method_becomes_unknown(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_vision",
+        lambda messages: (
+            "zai",
+            "glm-4.6v-flash",
+            '{"methodKey": "struct.nope", "parameters": [], '
+            '"assumptions": [], "unclear": ["Cannot tell what this is."], '
+            '"missing": ["span"]}',
+        ),
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    body = res.json()
+    assert body["extraction"]["methodKey"] == "unknown"
+    assert body["extraction"]["missing"] == ["span"]
+    # The missing parameter is reported, never filled with a guessed number.
+    assert body["extraction"]["parameters"] == []
+
+
+def test_extract_rejects_bad_image():
+    res = client.post(
+        "/extract", json={"image": "data:text/plain;base64,aGk=", "methods": BEAM_METHODS}
+    )
+    body = res.json()
+    assert body["extraction"] is None
+    assert body["unavailable"] is not None
+
+
+def test_extract_rejects_no_methods():
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": []})
+    assert res.json()["extraction"] is None
+
+
+def test_extract_bad_json_declines(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_vision",
+        lambda messages: ("gemini", "gemini-3.5-flash-lite", "not json at all"),
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    body = res.json()
+    assert body["extraction"] is None
+    assert "couldn't be read" in body["unavailable"]
+
+
+def test_extract_no_vision_provider_declines(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_vision",
+        lambda messages: (_ for _ in ()).throw(llm.AllProvidersFailed("none configured")),
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    body = res.json()
+    assert body["extraction"] is None
+    assert body["unavailable"] is not None
+
+
+def test_vision_fallback_gemini_then_zai(monkeypatch):
+    calls = []
+
+    def fake_complete(provider, messages, model_override=None):
+        calls.append(provider["name"])
+        if provider["name"] == "gemini":
+            raise RuntimeError("gemini down")
+        return "ok"
+
+    monkeypatch.setattr(llm, "_complete_one", fake_complete)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini")
+    monkeypatch.setenv("ZAI_API_KEY", "test-zai")
+    provider, model, text = llm.complete_vision([{"role": "user", "content": "hi"}])
+    assert provider == "zai"
+    assert model == "glm-4.6v-flash"
+    assert calls == ["gemini", "zai"]
+
+
+def test_vision_no_keys_means_no_vision(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("ZAI_API_KEY", raising=False)
+    with pytest.raises(llm.AllProvidersFailed):
+        llm.complete_vision([{"role": "user", "content": "hi"}])
+
+
+# --- Stress-test fixes (2026-11-30 live run, 15/15 pass, 4 weaknesses) ------
+
+FRAME_RESULT = {
+    # Engine-raw shape: snake_case provenance, no title, `parameters` givens.
+    "status": "ok",
+    "results": [
+        {"key": "R_Ay", "label": "Reaction at A (vertical)", "value": 30, "unit": "kN", "classification": "result"},
+        {"key": "M_max", "label": "Maximum moment", "value": -23.94, "unit": "kN·m", "classification": "result"},
+    ],
+    "parameters": [
+        {"symbol": "E", "name": "Elastic modulus", "value": "200", "unit": "GPa", "role": "given"},
+        {"symbol": "A", "name": "Cross-section area", "value": "0.08", "unit": "m²", "role": "given"},
+        {"symbol": "I", "name": "Second moment of area", "value": "0.001", "unit": "m⁴", "role": "given"},
+        {"symbol": "G", "name": "Shear modulus", "value": "76.9", "unit": "GPa", "role": "given"},
+        {"symbol": "R_A", "name": "Reaction at A", "value": "(0, 30)", "unit": "kN", "role": "derived"},
+    ],
+    "steps": [
+        {
+            "label": "Section A–B",
+            "expression": "E, A, I",
+            "substituted": "E = 200 GPa, A = 0.08 m², I = 0.001 m⁴ (L = 3 m)",
+            "value": 0.001,
+            "unit": "m⁴",
+            "citation": "Blueprints steel profile database — EN 1993",
+        },
+    ],
+    "checks": [],
+    "assumptions": ["Planar rigid-jointed frame."],
+    "provenance": {
+        "module_key": "struct.frame_2d",
+        "module_version": "0.1.0",
+        "formula_id": "frame_direct_stiffness",
+        "standard_citation": None,
+    },
+}
+
+
+def test_guard_allows_engine_parameter_values():
+    # The frame case: a draft that mentions the given section properties
+    # (A = 0.08, I = 0.001) must not be rejected as invented — the engine
+    # reported them. The shear modulus G = 76.9 appears ONLY in `parameters`
+    # (nowhere in steps or results), so this test fails without the fix.
+    text = "The 3 m columns use a section with A = 0.08 m², I = 0.001 m⁴ and G = 76.9 GPa."
+    assert guard.check_narrative(text, FRAME_RESULT) == []
+    assert 0.08 in guard.allowed_numbers(FRAME_RESULT)
+    assert 0.001 in guard.allowed_numbers(FRAME_RESULT)
+    assert 76.9 in guard.allowed_numbers(FRAME_RESULT)
+
+
+def test_guard_still_flags_truly_invented_number():
+    text = "The frame needs 99.9 kN of steel."
+    assert 99.9 in guard.check_narrative(text, FRAME_RESULT)
+
+
+def test_normalise_snake_case_provenance():
+    result = main._normalise_result(dict(FRAME_RESULT), "struct.frame_2d")
+    prov = result["provenance"]
+    assert prov["moduleKey"] == "struct.frame_2d"
+    assert prov["moduleVersion"] == "0.1.0"
+    assert prov["formulaId"] == "frame_direct_stiffness"
+    assert prov["standard"] == ""
+    # A real title from the module key — no more "Analysis — run with  v."
+    assert result["title"] == "Frame 2D"
+
+
+def test_template_header_in_compute_mode():
+    result = main._normalise_result(dict(FRAME_RESULT), "struct.frame_2d")
+    text = guard.template_narrative(result)
+    assert text.startswith("Frame 2D — run with struct.frame_2d v0.1.0.")
+    assert "— run with  v." not in text
+
+
+def test_rejected_numbers_returned_for_diagnosis(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: ("groq", "openai/gpt-oss-120b", "The beam needs 99.9 kN of steel."),
+    )
+    res = client.post(
+        "/orchestrate",
+        json={"goal": "Explain this beam result.", "compute_result": BEAM_RESULT},
+    )
+    body = res.json()
+    assert body["guarded"] is True
+    assert 99.9 in body["rejected_numbers"]
+
+
+def test_system_prompt_forbids_questions():
+    from src import prompts
+
+    system = prompts.load_system_prompt()
+    assert "Never ask a question back" in system
+    assert "A question instead of a narrative is a failure" in system
+    user = prompts.build_user_message(BEAM_RESULT, "Explain this result.")
+    assert "Do not answer with a question" in user

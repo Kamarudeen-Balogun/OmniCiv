@@ -29,12 +29,19 @@ export async function POST(req: Request) {
     return NextResponse.json(narration);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Could not narrate this analysis.";
+    // The reason lets the card tell "orchestrator asleep" (wakeable) apart
+    // from "not configured" (nothing to wake) and other failures.
+    const reason = msg.includes("not set up yet")
+      ? "not-configured"
+      : msg.includes("couldn't be reached")
+        ? "unreachable"
+        : "other";
     const status =
       msg.includes("not found") || msg.includes("Analysis not found")
         ? 404
-        : msg.includes("not set up yet") || msg.includes("couldn't be reached")
+        : reason !== "other"
           ? 503
           : 502;
-    return NextResponse.json({ error: msg }, { status });
+    return NextResponse.json({ error: msg, reason }, { status });
   }
 }

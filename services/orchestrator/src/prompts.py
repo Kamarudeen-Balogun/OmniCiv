@@ -21,7 +21,10 @@ _FALLBACK_SYSTEM = (
     "come from the engine data supplied in the message. If a metric was not "
     "computed, say it is unavailable — never estimate it. Cite the standard "
     "and clause for every number you discuss. State assumptions and "
-    "limitations explicitly. No grandiose or absolute phrasing."
+    "limitations explicitly. No grandiose or absolute phrasing. When you are "
+    "given a complete engine result, narrate it — never answer with a "
+    "question. If no standard is given, cite the formula id or say plainly "
+    "that no standard was specified."
 )
 
 
@@ -82,6 +85,8 @@ def build_user_message(result: dict, goal: str) -> str:
         "Write a short narrative (3-6 sentences): what was computed, the "
         "headline results with their citations, what the checks say, and the "
         "assumptions and limits a reader must know before relying on it. "
-        "Plain, precise language. No number outside this block."
+        "Plain, precise language. No number outside this block. Do not answer "
+        "with a question — narrate the result with the citations supplied, "
+        "even when no standard is named."
     )
     return "\n".join(lines)

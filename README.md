@@ -156,7 +156,10 @@ language"). It never computes — every number comes from the engine and is
 checked by a number guard; the language model only writes the words, through
 the fallback chain Groq → Gemini → OpenRouter → NVIDIA. With no provider
 key set it still answers, with a plain template built purely from engine
-data. See [docs/ROADMAP.md](docs/ROADMAP.md) and
+data. The orchestrator is a third Render free-tier service, so it sleeps
+when idle — the narration card wakes it with the same countdown + auto-retry
+behaviour as the compute engine, and never shows a stale or template
+narrative while it wakes. See [docs/ROADMAP.md](docs/ROADMAP.md) and
 [docs/LIVE-DATA-ROADMAP.md](docs/LIVE-DATA-ROADMAP.md).
 
 ## Tech stack (summary)

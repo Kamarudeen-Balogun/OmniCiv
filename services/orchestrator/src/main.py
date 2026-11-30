@@ -13,6 +13,9 @@ Endpoints:
   GET  /health      — status + which providers are configured (names only)
   GET  /providers  — configured providers and their models (no secrets)
   POST /orchestrate — run the plan -> compute -> verify -> draft pipeline
+  POST /extract     — read a photo of a question (vision extraction only;
+                       never computes; the extraction goes to the user for
+                       review before anything is solved)
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from . import compute_client, guard, llm
+from . import compute_client, extract, guard, llm
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -58,6 +61,19 @@ class OrchestrateRequest(BaseModel):
     context: dict = Field(default_factory=dict)
 
 
+class ExtractRequest(BaseModel):
+    """A photo of a question + the method vocabulary it may be.
+
+    The image is a data URL (JPEG/PNG/WebP). It is read for extraction
+    only and never stored. `methods` is the caller's list of supported
+    methods with their parameter names, so the extraction can only name a
+    method the solver can actually run.
+    """
+
+    image: str
+    methods: list[dict] = Field(default_factory=list)
+
+
 def _citations(result: dict) -> list[str]:
     out: list[str] = []
     standard = (result.get("provenance") or {}).get("standard")
@@ -70,11 +86,40 @@ def _citations(result: dict) -> list[str]:
     return out
 
 
-def _narrate(result: dict, goal: str) -> tuple[str, dict, bool]:
-    """Draft the narrative. Returns (narrative, narrated_by, guarded).
+def _normalise_result(result: dict, module_key: str | None) -> dict:
+    """Bring an engine result into the web tier's WorkedExample shape.
+
+    The engine returns snake_case provenance (module_key, module_version,
+    formula_id, standard_citation) and no title; the guard's template and
+    the prompt builder read camelCase (moduleKey, moduleVersion, standard).
+    Without this, compute-mode templates read "Analysis — run with  v." and
+    the model is told the method and standard are blank (one contributor to
+    the model asking which standard applies instead of narrating). Narrate-mode
+    results already carry camelCase provenance and a title — those are kept.
+    """
+    prov = result.get("provenance") or {}
+    key = module_key or prov.get("moduleKey") or prov.get("module_key") or ""
+    result["provenance"] = {
+        "moduleKey": prov.get("moduleKey") or prov.get("module_key") or key,
+        "moduleVersion": prov.get("moduleVersion") or prov.get("module_version") or "",
+        "formulaId": prov.get("formulaId") or prov.get("formula_id") or "",
+        "standard": prov.get("standard") or prov.get("standard_citation") or "",
+    }
+    if not result.get("title") and key:
+        human = key.split(".")[-1].replace("_", " ").strip().title()
+        result["title"] = human or f"Analysis ({key})"
+    return result
+
+
+def _narrate(result: dict, goal: str) -> tuple[str, dict, bool, list[float]]:
+    """Draft the narrative. Returns (narrative, narrated_by, guarded, rejected).
 
     guarded=True means the LLM draft failed the number guard and was
-    replaced by the template — the caller should say so.
+    replaced by the template — the caller should say so. `rejected` is the
+    list of numbers the guard found in the draft that the engine did not
+    produce; it is returned in the response so a repeated rejection is
+    diagnosable instead of a black box (the draft text itself is never
+    returned).
     """
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -83,15 +128,16 @@ def _narrate(result: dict, goal: str) -> tuple[str, dict, bool]:
     try:
         provider, model, text = llm.complete_with_fallback(messages)
     except llm.AllProvidersFailed:
-        return guard.template_narrative(result), {"provider": "template", "model": None}, False
+        return guard.template_narrative(result), {"provider": "template", "model": None}, False, []
     bad = guard.check_narrative(text, result)
     if bad:
         return (
             guard.template_narrative(result),
             {"provider": "template", "model": None, "rejected_provider": provider},
             True,
+            bad,
         )
-    return text, {"provider": provider, "model": model}, False
+    return text, {"provider": provider, "model": model}, False, []
 
 
 @app.get("/health")
@@ -107,6 +153,45 @@ def health() -> dict:
 @app.get("/providers")
 def providers() -> dict:
     return {"providers": llm.configured_providers()}
+
+
+@app.post("/extract")
+def extract_photo(req: ExtractRequest) -> dict:
+    """Read a photo of an engineering question. Extraction only.
+
+    The vision model names the method, the parameters with values + units,
+    the stated assumptions, and what is unclear or missing. It never
+    computes and never invents a value — a parameter the photo does not
+    show comes back in `missing`. The caller shows the extraction to the
+    user for review and editing before any solve; the solve itself runs
+    through the compute engine on the normal path.
+    """
+    if not req.methods or len(req.methods) > 12:
+        return {
+            "extraction": None,
+            "extracted_by": {"provider": "none", "model": None},
+            "unavailable": "No supported methods were given for the extraction.",
+        }
+    try:
+        extract.validate_image_data_url(req.image)
+    except ValueError as exc:
+        return {
+            "extraction": None,
+            "extracted_by": {"provider": "none", "model": None},
+            "unavailable": str(exc),
+        }
+    try:
+        extraction, extracted_by = extract.extract_from_image(req.image, req.methods)
+    except extract.ExtractionFailed as exc:
+        return {
+            "extraction": None,
+            "extracted_by": {"provider": "none", "model": None},
+            "unavailable": (
+                "The photo couldn't be read. Try a clearer photo, or type the "
+                f"question in instead. ({exc})"
+            ),
+        }
+    return {"extraction": extraction, "extracted_by": extracted_by, "unavailable": None}
 
 
 @app.post("/orchestrate")
@@ -128,7 +213,7 @@ def orchestrate(req: OrchestrateRequest) -> dict:
     # 1-2. Classify + retrieve: the module is named by the caller; the
     # citation set comes from the engine's own steps and provenance.
     if req.compute_result is not None:
-        result = req.compute_result.model_dump()
+        result = _normalise_result(req.compute_result.model_dump(), None)
         provenance = result.get("provenance") or {}
         if not provenance.get("moduleKey") or not provenance.get("moduleVersion"):
             return {
@@ -201,8 +286,11 @@ def orchestrate(req: OrchestrateRequest) -> dict:
             }
         # 3. Compute — the engine, never the LLM.
         try:
-            result = compute_client.compute(
-                req.module_key, req.inputs, req.standard_citation
+            result = _normalise_result(
+                compute_client.compute(
+                    req.module_key, req.inputs, req.standard_citation
+                ),
+                req.module_key,
             )
         except compute_client.EngineError as exc:
             return {
@@ -233,7 +321,7 @@ def orchestrate(req: OrchestrateRequest) -> dict:
 
     # 4. Verify: failed engine checks are surfaced to the narrative, never hidden.
     # 5. Draft: LLM words only, over engine numbers only, with the guard.
-    narrative, narrated_by, guarded = _narrate(result, goal)
+    narrative, narrated_by, guarded, rejected = _narrate(result, goal)
     return {
         "plan": PLAN,
         "selected": selected,
@@ -242,6 +330,7 @@ def orchestrate(req: OrchestrateRequest) -> dict:
         "narrative": narrative,
         "narrated_by": narrated_by,
         "guarded": guarded,
+        "rejected_numbers": rejected,
         "goal": goal,
         "unavailable": None,
     }

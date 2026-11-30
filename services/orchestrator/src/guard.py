@@ -6,10 +6,10 @@ the draft against the numbers the engine actually produced. A number that
 matches nothing the engine returned — within rounding tolerance — means the
 draft is discarded and replaced by a template built purely from engine data.
 
-Allowed numbers: every result value, every worked-step value, and every
-number printed in the engine's own input labels and substituted formulas.
-Small integers (1-10) are counts and step numbers, not measurements, and
-are allowed. Years are allowed.
+Allowed numbers: every result value, every worked-step value, every number
+printed in the engine's own input labels and substituted formulas, and every
+value in the engine's `parameters` (givens). Small integers (1-10) are counts
+and step numbers, not measurements, and are allowed. Years are allowed.
 """
 from __future__ import annotations
 
@@ -38,6 +38,8 @@ def allowed_numbers(result: dict) -> list[float]:
         v = r.get("value")
         if isinstance(v, (int, float)):
             out.append(float(v))
+        elif isinstance(v, str):
+            out.extend(_floats_in(v))
     for step in result.get("steps", []) or []:
         v = step.get("value")
         if isinstance(v, (int, float)):
@@ -45,6 +47,17 @@ def allowed_numbers(result: dict) -> list[float]:
         out.extend(_floats_in(str(step.get("substituted") or "")))
     for inp in result.get("inputs", []) or []:
         out.extend(_floats_in(str(inp.get("value") or "")))
+    # The engine's own `parameters` (givens). Compute mode carries no
+    # `inputs` list, so without this a draft that mentions a given — a
+    # section property (A = 0.08, I = 0.001), a load, a geometry value — is
+    # rejected as invented even though the engine reported it. Parameter
+    # values are strings ("0.08", "(30, 30)", "10→10") or numbers.
+    for p in result.get("parameters", []) or []:
+        v = p.get("value")
+        if isinstance(v, (int, float)):
+            out.append(float(v))
+        elif isinstance(v, str):
+            out.extend(_floats_in(v))
     return out
 
 

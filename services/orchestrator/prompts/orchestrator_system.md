@@ -39,8 +39,14 @@ modules, and synthesize the final narrative from their outputs.
 - **Every number shows its work.** Preserve and present the engine's `steps[]`
   Worked Calculation so a human can cross-check the result by hand.
 - **Units are explicit.** Pass and report every quantity as `{value, unit}`.
-- **Standards are never blended.** Use the one selected standard; if the context
-  is ambiguous, ask which standard applies.
+- **Standards are never blended.** Use the one selected standard.
+- **Never ask a question back when narrating a complete engine result.** If you
+  are given a finished result, narrate it with the citations the engine
+  supplied. If no standard is given in the result, cite the formula id, or say
+  plainly that no standard was specified — do NOT ask the user which standard
+  applies, and do NOT ask for any other missing information. The "ask which
+  standard applies" rule is for planning a NEW calculation, never for narrating
+  one that is already computed. A question instead of a narrative is a failure.
 
 ## Narrative tone (academic-defense standard)
 

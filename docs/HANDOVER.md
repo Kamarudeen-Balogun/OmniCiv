@@ -1111,3 +1111,95 @@ landing logged out, change a value, run, confirm the result is the
 engine's (reactions 60/60 kN for the prefill), confirm nothing is saved
 (no analysis appears after sign-in), and confirm the sign-up card links
 to /login.
+
+## 2026-11-30 — Orchestrator wake button (NarrationCard)
+
+The orchestrator is a third Render free-tier service, so it sleeps after
+~15 min idle — and a narration request against a sleeping orchestrator just
+failed. The narration card now wakes it the same way the compute engine is
+woken: `POST /api/analyses/narrate` returns a `reason` with its error
+(`unreachable` / `not-configured` / `other`), and on `unreachable` the card
+shows `OrchestratorWakePanel` — auto-wake on mount, live countdown over the
+same 90 s window, "Wake it now" when the window elapses, "Try again" once
+it answers, and the narration re-asked automatically the moment the service
+comes back. While waking, the card shows NO narrative at all — never a stale
+one, never a template presented as a real narration. The template only
+appears when the orchestrator answers and no provider key is configured
+(existing behaviour, kept). On `not-configured` the card says plainly there
+is nothing to wake.
+
+**Files:** new `apps/web/src/lib/orchestrator/{orchestrator-url,health}.ts`
+(URL helpers + readiness probe, mirroring the engine's), new
+`apps/web/src/app/api/orchestrator/{health,wake}/route.ts` (GET probe proxy
++ POST one-held-request fallback wake), new
+`apps/web/src/components/orchestrator/{useOrchestratorStatus,OrchestratorWakePanel}.tsx`
+(hook mirrors `useEngineStatus`: one browser trigger to the public URL,
+gentle proxy polls, same wake-saga rules — never a poll storm against a
+sleeping service); edited `apps/web/src/components/analyses/NarrationCard.tsx`,
+`apps/web/src/app/api/analyses/narrate/route.ts`, README.md,
+docs/HANDOVER.md. **No migration, no orchestrator-service change** (the
+wake is web-side; the orchestrator's /health already existed).
+
+**Checks run:** `pnpm typecheck` exit 0; `next build` exit 0. No browser
+test — live verification still owed: open a saved analysis after the
+orchestrator has been idle >15 min, press "Explain this result", confirm
+the waking state + countdown + automatic narration once it is back; confirm
+a `not-configured` deployment shows the plain message (nothing to wake).
+
+## 2026-11-30 — Orchestrator stress-test fixes (4 weaknesses, live run 15/15)
+
+The live stress test (report
+`~/workspace/research_notes/orchestrator-stress-test-20261130/report.md`,
+15/15 probes PASS) found 4 real weaknesses. All 4 are addressed here:
+
+1. **LLM answers with a question instead of a narrative** — root cause
+   found in the system prompt: "if the context is ambiguous, ask which
+   standard applies". In compute mode the result carries no standard, so
+   the model asked. Fixed in `prompts/orchestrator_system.md`, the
+   `_FALLBACK_SYSTEM` in `src/prompts.py`, and the closing instruction of
+   `build_user_message`: when narrating a complete engine result, NEVER ask
+   a question back — narrate with the citations supplied; if no standard is
+   given, cite the formula id or say plainly none was specified. The "ask
+   which standard" rule is now scoped to planning a NEW calculation.
+2. **Frame narrations fell back to the template 2/2** — the guard's allowed
+   set never read the engine's `parameters` (givens), so a draft mentioning
+   a given was rejected as invented. Fixed in `src/guard.py`:
+   `allowed_numbers` now reads `parameters[].value` (strings like "0.08",
+   "(30, 30)" parsed with the same float extractor) and string result
+   values. The rejected draft is never returned, so the exact offending
+   number was unobservable — the response now also carries
+   `rejected_numbers` when `guarded` is true, so the next rejection is
+   diagnosable instead of a black box.
+3. **Template header broken in compute mode** — the template read camelCase
+   `provenance.moduleKey/moduleVersion/standard`, but the engine returns
+   snake_case (`module_key`, `module_version`, `standard_citation`) and no
+   title, so every compute-mode template started "Analysis — run with  v.".
+   Fixed in `src/main.py`: `_normalise_result` maps snake_case → camelCase
+   (preferring camelCase when present) and fills the title from the module
+   key ("Frame 2D") when the result has none. `_citations` and the prompt
+   builder now also see the method + standard in compute mode (previously
+   blank — a second contributor to weakness 1).
+4. **Latency: 40.7 s first call, 13.0 s on a no-compute decline** — the
+   40.7 s is the cold Render container + first Groq call (honest figure,
+   kept). The 13 s decline does NOT reproduce: re-probed live 2026-11-30
+   ~22:50 WAT, 3 attempts at 0.65–0.89 s, and the decline path does no
+   engine or LLM work in code, so there is nothing to fix in code — treated
+   as transient cold-container slowness, not a defect.
+
+**Files:** `services/orchestrator/src/{guard,prompts,main}.py`,
+`services/orchestrator/prompts/orchestrator_system.md`,
+`services/orchestrator/tests/test_orchestrator.py`, docs/HANDOVER.md.
+
+**Checks run:** orchestrator pytest **29/29** (15 original + 8 extract +
+6 new: parameters-allowed incl. a value that appears ONLY in parameters,
+template header in compute mode, normalise, rejected_numbers returned,
+system prompt forbids questions). Live decline re-probe 0.65–0.89 s (3x).
+Live verification still owed after the Render deploy (~13 min): re-run a
+frame narration and check `guarded=false` (weakness 2), and confirm a
+compute-mode template header reads "Frame 2D — run with struct.frame_2d
+v0.1.0." (weakness 3).
+
+**Not observed in the stress run (not failures, just unexercised):** no
+failover happened live (Groq served 9/9 LLM calls; Gemini/OpenRouter/
+NVIDIA/Z.ai are configured but unexercised); the engine was awake
+throughout, so the engine-asleep path was read in code, not exercised live.

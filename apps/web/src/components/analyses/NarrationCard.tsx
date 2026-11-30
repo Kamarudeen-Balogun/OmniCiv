@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
 
 /**
  * Narration card on the analysis detail page. "Explain this result" asks
@@ -11,7 +12,13 @@ import { Icon } from "@/components/ui/Icon";
  * number guard replaces any draft that invents a number.
  *
  * States are honest: while the orchestrator wakes or is unconfigured the
- * card says so instead of showing a made-up summary.
+ * card says so instead of showing a made-up summary. When the orchestrator
+ * can't be reached (the free-tier service sleeps after ~15 min idle), the
+ * card shows the wake panel — it wakes the service, counts down, and
+ * re-asks automatically once it's back — instead of a dead error. While
+ * waking, no narrative is shown at all: never a stale one, never a template
+ * presented as a real narration. The template only appears when the
+ * orchestrator answers and no provider key is configured.
  */
 type NarrationState =
   | { kind: "idle" }
@@ -24,7 +31,11 @@ type NarrationState =
       guarded: boolean;
       citations: string[];
     }
-  | { kind: "error"; message: string };
+  | {
+      kind: "error";
+      message: string;
+      reason: "unreachable" | "not-configured" | "other";
+    };
 
 export function NarrationCard({
   projectSlug,
@@ -50,14 +61,20 @@ export function NarrationCard({
         guarded?: unknown;
         citations?: unknown;
         error?: unknown;
+        reason?: unknown;
       };
       if (!res.ok || typeof body.narrative !== "string") {
+        const reason =
+          body.reason === "unreachable" || body.reason === "not-configured"
+            ? body.reason
+            : "other";
         setState({
           kind: "error",
           message:
             typeof body.error === "string"
               ? body.error
               : "The narration service could not explain this result.",
+          reason,
         });
         return;
       }
@@ -76,6 +93,7 @@ export function NarrationCard({
         kind: "error",
         message:
           "The narration service couldn't be reached — it may be waking up after idle. Try again in a minute.",
+        reason: "unreachable",
       });
     }
   }
@@ -107,16 +125,28 @@ export function NarrationCard({
       ) : null}
 
       {state.kind === "error" ? (
-        <div className="mt-3">
-          <p className="text-sm text-muted">{state.message}</p>
-          <button
-            type="button"
-            onClick={explain}
-            className="btn btn-soft mt-2 h-8 px-3 text-xs"
-          >
-            Try again
-          </button>
-        </div>
+        state.reason === "unreachable" ? (
+          <div className="mt-3">
+            <OrchestratorWakePanel message={state.message} onRetry={explain} />
+          </div>
+        ) : (
+          <div className="mt-3">
+            <p className="text-sm text-muted">{state.message}</p>
+            {state.reason === "not-configured" ? (
+              <p className="mt-1 text-xs text-faint">
+                There is nothing to wake — the orchestrator has no URL configured for this
+                deployment.
+              </p>
+            ) : null}
+            <button
+              type="button"
+              onClick={explain}
+              className="btn btn-soft mt-2 h-8 px-3 text-xs"
+            >
+              Try again
+            </button>
+          </div>
+        )
       ) : null}
 
       {state.kind === "done" ? (
