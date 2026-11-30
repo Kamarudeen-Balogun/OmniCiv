@@ -37,10 +37,13 @@ import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
+import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
 import { TrussInputs } from "@/components/analyses/TrussInputs";
+import { FrameInputs } from "@/components/analyses/FrameInputs";
 import { LevellingExamples } from "@/components/analyses/LevellingExamples";
 import { levellingCaseBody } from "@/lib/compute/levelling-cases";
 import { defaultTrussInputs, trussInputError, trussReviewRows } from "@/lib/compute/truss-inputs";
+import { defaultFrameInputs, frameInputError, frameReviewRows } from "@/lib/compute/frame-inputs";
 import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import type { WorkedExample } from "@/lib/compute/types";
@@ -92,6 +95,7 @@ type MethodKey =
   | "sedimentation"
   | "levelling"
   | "truss-joints"
+  | "frame-2d"
   | "flexural-strength"
   | "rc-beam-shear"
   | "column-buckling"
@@ -549,6 +553,16 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb: "Hibbeler — Structural Analysis: equilibrium of pin-jointed trusses. Loads act at joints and members carry axial force. This method does not assess deflection, buckling resistance or connection capacity.",
     example: TRUSS_EXAMPLE,
   },
+  "frame-2d": {
+    alias: "frame-2d", moduleKey: "struct.frame_2d", version: "0.1.0",
+    domainKey: "structural", domainName: "Structural", domainIcon: "cube",
+    name: "Planar frame (direct stiffness method)",
+    summary: "Find the support reactions, member axial/shear/moment and deflections of a planar rigid-jointed frame — determinate or indeterminate. Enter joints, supports, members (explicit sections or Blueprints steel profiles) and loads; follow the stiffness solution, equilibrium checks and SFD/BMD/deflection diagrams.",
+    outputs: "Reactions, member forces, SFD/BMD/deflection, joint displacements",
+    standardHeader: "Governing reference", standard: FRAME_EXAMPLE.provenance.standard,
+    standardBlurb: "Hibbeler — Structural Analysis: the direct stiffness method (Ku = F) for rigid-jointed frames. Sections come from explicit inputs or the Blueprints steel profile database (EN 1993). This method does not check member capacity, buckling resistance or connection capacity.",
+    example: FRAME_EXAMPLE,
+  },
   levelling: {
     alias: "levelling",
     moduleKey: "svy.levelling",
@@ -698,7 +712,7 @@ export function NewAnalysisWizard({
 }) {
   const params = useSearchParams();
   const requestedMethod = params.get("method") ?? "";
-  const rawMethod = ["truss", "struct.truss", "method-of-joints", "method-of-sections"].includes(requestedMethod) ? "truss-joints" : requestedMethod;
+  const rawMethod = ["truss", "struct.truss", "method-of-joints", "method-of-sections"].includes(requestedMethod) ? "truss-joints" : ["frame", "struct.frame_2d", "planar-frame", "frame-analysis"].includes(requestedMethod) ? "frame-2d" : requestedMethod;
   const initialMethod: MethodKey = rawMethod in METHOD_CONFIGS ? (rawMethod as MethodKey) : "triaxial";
 
   // "Try it" (?try=1 from a catalog card) lands straight on the Inputs step
@@ -1174,6 +1188,7 @@ export function NewAnalysisWizard({
   const fallbackExample = (VERIFIED_TESTING_EXAMPLES as unknown as Record<string, { example: WorkedExample }>)[fallbackKey]?.example ?? cfg.example;
 
   const [trussValues, setTrussValues] = useState(defaultTrussInputs);
+  const [frameValues, setFrameValues] = useState(defaultFrameInputs);
 
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -1818,14 +1833,16 @@ export function NewAnalysisWizard({
       return true;
     }
     if (method === "truss-joints") return trussInputError(trussValues) === null;
+    if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
 
   function buildBody(): ComputeBody {
     if (method === "truss-joints") return { module: "struct.truss", ...trussValues, standard };
+    if (method === "frame-2d") return { module: "struct.frame_2d", ...frameValues, standard };
     if (method === "triaxial")
       return {
         module: "triaxial",
@@ -7602,6 +7619,10 @@ export function NewAnalysisWizard({
           <TrussInputs value={trussValues} onChange={setTrussValues} />
         )}
 
+        {step === 3 && method === "frame-2d" && (
+          <FrameInputs value={frameValues} onChange={setFrameValues} />
+        )}
+
         {step === 3 && method === "levelling" && (
           <div className="space-y-5">
             <LevellingExamples onLoad={(id) => {
@@ -9496,6 +9517,8 @@ export function NewAnalysisWizard({
                                       ]
                                     : method === "truss-joints"
                                     ? [["Method", cfg.name], ["Standard", standard], ...trussReviewRows(trussValues)]
+                                    : method === "frame-2d"
+                                    ? [["Method", cfg.name], ["Standard", standard], ...frameReviewRows(frameValues)]
                                     : method === "levelling"
                                     ? [
                                         ["Domain", cfg.domainName],

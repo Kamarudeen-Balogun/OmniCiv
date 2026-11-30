@@ -81,7 +81,7 @@ re-seed, Docker, and every HTTP endpoint. (Windows/PowerShell notes included.)
 Verify the engine any time:
 
 ```bash
-# 104 golden tests across the 15 live modules
+# 432 golden tests across the 28 live modules
 python -m pytest services/compute/tests -q
 ```
 
@@ -108,15 +108,15 @@ python -m pytest services/compute/tests -q
 
 🟢 **Working platform.** Both **Practice** and **Learn** run on the live engine today:
 
-- **15 deterministic compute modules live across all 7 domains** —
+- **28 deterministic compute modules live across all 7 domains** —
   *geotechnical* (triaxial CU, Atterberg limits, Proctor compaction,
   particle-size, direct-shear), *structural* (simply-supported beam, RC beam
-  flexure, column buckling), *hydraulics* (Manning open-channel, hydraulic jump),
+  flexure, column buckling, planar frame by direct stiffness), *hydraulics* (Manning open-channel, hydraulic jump),
   *materials* (concrete strength, flexural strength), *environmental* (DO-sag),
   *surveying* (traverse adjustment), and *transportation* (vertical curve) —
-  each backed by **golden tests** (104 passing) against textbook / standard
+  each backed by **golden tests** (432 passing) against textbook / standard
   worked examples.
-- **120-method catalog** (the 15 above live; the rest scoped as *planned*),
+- **120-method catalog** (30 live; the rest scoped as *planned*),
   browsable across the 7 domains, with a `⌘K` command palette.
 - **Every number shows its work** — results carry a Worked Calculation `steps[]`
   trace and provenance (input hash · module@version · standard citation).

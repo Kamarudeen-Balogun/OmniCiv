@@ -6,3 +6,4 @@ from . import rc_beam_shear  # noqa: F401  self-registers struct.rc_beam_shear
 from . import rc_column  # noqa: F401  self-registers struct.rc_column
 from . import column_buckling  # noqa: F401  self-registers struct.column_buckling
 from . import truss  # noqa: F401  self-registers struct.truss
+from . import frame  # noqa: F401  self-registers struct.frame_2d

@@ -27,6 +27,7 @@ import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
+import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
 import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
 import { RESULT_META } from "@/lib/compute/result-meta";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
@@ -262,6 +263,17 @@ const FORMULA_LATEX: Record<string, string> = {
     "\\text{unloaded 2-member joint} \\Rightarrow \\text{both zero};\\ \\text{unloaded joint, 2 collinear} \\Rightarrow \\text{3rd zero}",
   truss_sign_convention:
     "F_i > 0 \\Rightarrow \\text{tension (member pulls joints)};\\quad F_i < 0 \\Rightarrow \\text{compression}",
+  // planar rigid-jointed frame — direct stiffness method (struct.frame_2d)
+  frame_determinacy: "3m + r - 3j\\quad(\\text{indeterminacy; stiffness method solves it})",
+  frame_section: "I = \\tfrac{bh^{3}}{12}\\quad\\text{or Blueprints steel profile}",
+  frame_equilibrium: "\\sum F_x = 0,\\qquad \\sum F_y = 0,\\qquad \\sum M_{O} = 0",
+  frame_reactions: "\\mathbf{K\\,u = F}\\quad\\text{(global stiffness, joint displacements, applied loads)}",
+  frame_member_forces:
+    "N,\\ V,\\ M\\ \\text{at each member end; axial tension } +ve,\\ \\text{moment sagging } +ve",
+  frame_max_moment: "M_{\\max} = \\max |M(x)|,\\qquad \\delta_{\\max} = \\max |\\delta(x)|",
+  frame_deflection: "\\delta(x) = \\int\\!\\int \\tfrac{M(x)}{EI}\\,dx\\,dx",
+  frame_stiffness:
+    "\\mathbf{K\\,u = F};\\quad \\text{reactions from equilibrium at restrained joints}",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -942,6 +954,88 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
         : null,
     };
   }
+  if (p.kind === "frame_diagram") {
+    const joints = (p.joints as Record<string, unknown>[] | undefined) ?? [];
+    const members = (p.members as Record<string, unknown>[] | undefined) ?? [];
+    const loads = (p.loads as Record<string, unknown>[] | undefined) ?? [];
+    const memberLoads = (p.member_loads as Record<string, unknown>[] | undefined) ?? [];
+    const reactions = (p.reactions as Record<string, unknown>[] | undefined) ?? [];
+    const rawDisplacements = (p.displacements as Record<string, Record<string, number>> | undefined) ?? {};
+    const displacements: Record<string, { dx: number; dy: number; rz: number }> = Object.fromEntries(
+      Object.entries(rawDisplacements).map(([k, d]) => [
+        k,
+        { dx: Number(d.dx) || 0, dy: Number(d.dy) || 0, rz: Number(d.rz) || 0 },
+      ]),
+    );
+    return {
+      kind: "frame_diagram",
+      lengthUnit: (p.length_unit as string) ?? "m",
+      forceUnit: (p.force_unit as string) ?? "kN",
+      joints: joints.map((q) => ({
+        name: q.name as string,
+        x: q.x as number,
+        y: q.y as number,
+        support: (q.support as "free" | "pin" | "roller" | "fixed") ?? "free",
+        rollerNormalDeg: (q.roller_normal_deg as number | null | undefined) ?? 90,
+      })),
+      members: members.map((q) => ({
+        start: q.start as string,
+        end: q.end as string,
+        length: q.length as number,
+        ny: ((q.ny as [number, number] | undefined) ?? [0, 1]) as [number, number],
+        x: (q.x as number[]) ?? [],
+        N: (q.N as number[]) ?? [],
+        V: (q.V as number[]) ?? [],
+        M: (q.M as number[]) ?? [],
+        d: (q.d as number[]) ?? [],
+        N_i: (q.N_i as number) ?? 0,
+        N_j: (q.N_j as number) ?? 0,
+        V_i: (q.V_i as number) ?? 0,
+        V_j: (q.V_j as number) ?? 0,
+        M_i: (q.M_i as number) ?? 0,
+        M_j: (q.M_j as number) ?? 0,
+        M_max: (q.M_max as number) ?? 0,
+        M_min: (q.M_min as number) ?? 0,
+        V_max: (q.V_max as number) ?? 0,
+        delta_max: (q.delta_max as number) ?? 0,
+      })),
+      loads: loads.map((q) => ({
+        joint: q.joint as string,
+        fx: (q.fx as number) ?? 0,
+        fy: (q.fy as number) ?? 0,
+        mz: (q.mz as number) ?? 0,
+      })),
+      memberLoads: memberLoads.map((q) => {
+        const member = (q.member as [string, string] | undefined) ?? ["", ""];
+        if (q.magnitude != null) {
+          return {
+            member,
+            magnitude: q.magnitude as number,
+            position: (q.position as number) ?? 0,
+            direction: (q.direction as "Fy" | "Fx") ?? "Fy",
+          };
+        }
+        return {
+          member,
+          w_start: (q.w_start as number) ?? 0,
+          w_end: (q.w_end as number) ?? (q.w_start as number) ?? 0,
+          direction: (q.direction as "Fy" | "Fx") ?? "Fy",
+          x_start: (q.x_start as number) ?? 0,
+          x_end: (q.x_end as number | null | undefined) ?? null,
+        };
+      }),
+      reactions: reactions.map((q) => ({
+        joint: q.joint as string,
+        fx: (q.fx as number) ?? 0,
+        fy: (q.fy as number) ?? 0,
+        mz: (q.mz as number) ?? 0,
+      })),
+      displacements,
+      maxMoment: (p.max_moment as number) ?? 0,
+      maxShear: (p.max_shear as number) ?? 0,
+      maxDeflection: (p.max_deflection as number) ?? 0,
+    };
+  }
   return null;
 }
 
@@ -1071,6 +1165,46 @@ export type TrussJointInput = {
 export type TrussMemberInput = { start: string; end: string };
 /** A joint load, as horizontal (fx) and vertical (fy) components. */
 export type TrussLoadInput = { joint: string; fx?: number | null; fy?: number | null };
+/** One joint of a planar frame: a name, its (x, y) position and its support. */
+export type FrameJointInput = {
+  name: string;
+  x: number;
+  y: number;
+  support?: "free" | "pin" | "roller" | "fixed" | null;
+  rollerNormalDeg?: number | null;
+};
+/** One member of a planar frame: end joints plus a section given explicitly
+ *  (E in GPa, A in m², I in m⁴) or as a steel profile from the Blueprints
+ *  database (profileFamily + profileName, e.g. IPE 300). */
+export type FrameMemberInput = {
+  start: string;
+  end: string;
+  E?: number | null;
+  A?: number | null;
+  I?: number | null;
+  G?: number | null;
+  profileFamily?: string | null;
+  profileName?: string | null;
+};
+/** A joint load on a frame: force components plus an applied couple. */
+export type FrameJointLoadInput = { joint: string; fx?: number | null; fy?: number | null; mz?: number | null };
+/** A distributed load on a frame member: uniform or trapezoidal, full or
+ *  partial length, transverse (Fy) or axial (Fx). */
+export type FrameMemberUDLInput = {
+  member: [string, string];
+  w_start: number;
+  w_end?: number | null;
+  direction?: "Fy" | "Fx" | null;
+  x_start?: number | null;
+  x_end?: number | null;
+};
+/** A concentrated load on a frame member, at a distance from its start. */
+export type FrameMemberPointLoadInput = {
+  member: [string, string];
+  magnitude: number;
+  position: number;
+  direction?: "Fy" | "Fx" | null;
+};
 /** One CU triaxial specimen as raw bench readings (σ₃, R, ΔL, u). */
 export type TriaxialSpecimen = {
   cellPressure: number;
@@ -1412,6 +1546,13 @@ export type ComputeBody = {
   trussJoints?: TrussJointInput[]; // named joints with (x, y) and support type
   trussMembers?: TrussMemberInput[]; // members joining two named joints
   trussLoads?: TrussLoadInput[]; // joint loads (fx, fy) — applied only at joints
+  frameJoints?: FrameJointInput[]; // named joints with (x, y) and support type
+  frameMembers?: FrameMemberInput[]; // rigid-jointed members with explicit or profile sections
+  frameJointLoads?: FrameJointLoadInput[]; // joint loads (fx, fy, mz)
+  frameMemberUDLs?: FrameMemberUDLInput[]; // distributed loads on members
+  frameMemberPointLoads?: FrameMemberPointLoadInput[]; // point loads on members
+  frameLengthUnit?: string; // "m" in this version
+  frameForceUnit?: string; // "kN" or "N"
   trussSectionMember?: [string, string] | null; // member to isolate by sections
   trussLengthUnit?: string; // coordinate / length unit (default "m")
   trussForceUnit?: string; // load / force unit (default "kN")
@@ -3431,6 +3572,185 @@ const MODULES: Record<string, ModuleSpec> = {
       return out;
     },
   },
+  "struct.frame_2d": {
+    engineKey: "struct.frame_2d",
+    domain: "structural",
+    fallback: FRAME_EXAMPLE,
+    defaultStandard: FRAME_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const num = (v: number | null | undefined) =>
+        v != null && Number.isFinite(Number(v)) ? Number(v) : null;
+
+      // Mirror the engine's well-posedness so an incomplete frame gets the honest
+      // "insufficient inputs" fallback rather than a round-trip validation_error.
+      const rawJoints = b.frameJoints ?? [];
+      const rawMembers = b.frameMembers ?? [];
+      if (rawJoints.length < 2 || rawMembers.length < 1) return null;
+
+      const names = new Set<string>();
+      const joints: Record<string, unknown>[] = [];
+      for (const j of rawJoints) {
+        const name = (j.name ?? "").trim();
+        const x = num(j.x);
+        const y = num(j.y);
+        if (!name || x == null || y == null) return null; // each joint needs a name + (x, y)
+        if (names.has(name)) return null; // names must be unique
+        names.add(name);
+        const support =
+          j.support === "pin" || j.support === "roller" || j.support === "fixed"
+            ? j.support
+            : "free";
+        const st: Record<string, unknown> = { name, x, y, support };
+        if (support === "roller") {
+          const rn = num(j.rollerNormalDeg);
+          if (rn != null) st.roller_normal_deg = rn;
+        }
+        joints.push(st);
+      }
+
+      const members: Record<string, unknown>[] = [];
+      for (const m of rawMembers) {
+        const start = (m.start ?? "").trim();
+        const end = (m.end ?? "").trim();
+        if (!start || !end || start === end) return null; // a member joins two distinct joints
+        if (!names.has(start) || !names.has(end)) return null; // both ends must be real joints
+        const hasProfile = (m.profileFamily ?? "") !== "" || (m.profileName ?? "") !== "";
+        const hasExplicit = m.A != null || m.I != null;
+        if (hasProfile && hasExplicit) return null; // either a profile or explicit A/I, not both
+        const rec: Record<string, unknown> = { start, end };
+        if (hasProfile) {
+          if ((m.profileFamily ?? "") === "" || (m.profileName ?? "") === "") return null;
+          rec.profile_family = m.profileFamily;
+          rec.profile_name = m.profileName;
+          const e = num(m.E);
+          if (e != null) rec.E = e;
+        } else {
+          const a = num(m.A);
+          const i = num(m.I);
+          if (a == null || i == null || a <= 0 || i <= 0) return null;
+          rec.A = a;
+          rec.I = i;
+          const e = num(m.E);
+          if (e == null || e <= 0) return null; // explicit sections need E
+          rec.E = e;
+        }
+        const g = num(m.G);
+        if (g != null) {
+          if (g <= 0) return null;
+          rec.G = g;
+        }
+        members.push(rec);
+      }
+
+      const jointLoads: Record<string, unknown>[] = [];
+      for (const l of b.frameJointLoads ?? []) {
+        const joint = (l.joint ?? "").trim();
+        if (!joint || !names.has(joint)) return null; // loads act at real joints only
+        const fx = num(l.fx) ?? 0;
+        const fy = num(l.fy) ?? 0;
+        const mz = num(l.mz) ?? 0;
+        if (fx === 0 && fy === 0 && mz === 0) continue; // skip a zero load row
+        jointLoads.push({ joint, fx, fy, mz });
+      }
+
+      const memberPairs = new Set(
+        rawMembers.map((m) => [m.start, m.end].map((s) => (s ?? "").trim()).sort().join(":")),
+      );
+      const udls: Record<string, unknown>[] = [];
+      for (const u of b.frameMemberUDLs ?? []) {
+        const pair = [u.member[0], u.member[1]].map((s) => (s ?? "").trim()).sort().join(":");
+        if (!memberPairs.has(pair)) return null;
+        const w1 = num(u.w_start);
+        if (w1 == null) return null;
+        const rec: Record<string, unknown> = {
+          member: [u.member[0].trim(), u.member[1].trim()],
+          w_start: w1,
+          direction: u.direction === "Fx" ? "Fx" : "Fy",
+        };
+        const w2 = num(u.w_end);
+        if (w2 != null) rec.w_end = w2;
+        const x1 = num(u.x_start);
+        if (x1 != null) rec.x_start = x1;
+        const x2 = num(u.x_end);
+        if (x2 != null) rec.x_end = x2;
+        udls.push(rec);
+      }
+      const pointLoads: Record<string, unknown>[] = [];
+      for (const p of b.frameMemberPointLoads ?? []) {
+        const pair = [p.member[0], p.member[1]].map((s) => (s ?? "").trim()).sort().join(":");
+        if (!memberPairs.has(pair)) return null;
+        const mag = num(p.magnitude);
+        const at = num(p.position);
+        if (mag == null || at == null || at < 0) return null;
+        pointLoads.push({
+          member: [p.member[0].trim(), p.member[1].trim()],
+          magnitude: mag,
+          position: at,
+          direction: p.direction === "Fx" ? "Fx" : "Fy",
+        });
+      }
+      if (jointLoads.length === 0 && udls.length === 0 && pointLoads.length === 0) return null;
+
+      return {
+        joints,
+        members,
+        joint_loads: jointLoads,
+        member_udls: udls,
+        member_point_loads: pointLoads,
+        length_unit: b.frameLengthUnit || "m",
+        force_unit: b.frameForceUnit || "kN",
+      };
+    },
+    inputsSummary: (b) => {
+      const joints = b.frameJoints ?? [];
+      const members = b.frameMembers ?? [];
+      const lu = b.frameLengthUnit || "m";
+      const fu = b.frameForceUnit || "kN";
+      const supports = joints
+        .filter((j) => j.support === "pin" || j.support === "roller" || j.support === "fixed")
+        .map((j) => `${j.name} ${j.support}`)
+        .join(", ");
+      const out: { label: string; value: string }[] = [
+        { label: "Joints", value: `${joints.length} (units: ${lu})` },
+        { label: "Members", value: `${members.length}` },
+        { label: "Supports", value: supports || "—" },
+      ];
+      const jl = (b.frameJointLoads ?? []).filter(
+        (l) => (Number(l.fx) || 0) !== 0 || (Number(l.fy) || 0) !== 0 || (Number(l.mz) || 0) !== 0,
+      );
+      if (jl.length) {
+        out.push({
+          label: "Joint loads",
+          value: jl
+            .map(
+              (l) =>
+                `${l.joint}: (${Number(l.fx) || 0}, ${Number(l.fy) || 0}${Number(l.mz) ? `, Mz ${l.mz}` : ""}) ${fu}`,
+            )
+            .join("; "),
+        });
+      }
+      if ((b.frameMemberUDLs ?? []).length) {
+        out.push({
+          label: "Distributed loads",
+          value: (b.frameMemberUDLs ?? [])
+            .map(
+              (u) =>
+                `${u.member[0]}–${u.member[1]}: ${u.w_start}${u.w_end != null && u.w_end !== u.w_start ? `→${u.w_end}` : ""} ${fu}/m`,
+            )
+            .join("; "),
+        });
+      }
+      if ((b.frameMemberPointLoads ?? []).length) {
+        out.push({
+          label: "Point loads",
+          value: (b.frameMemberPointLoads ?? [])
+            .map((p) => `${p.member[0]}–${p.member[1]}: ${p.magnitude} ${fu} at ${p.position} m`)
+            .join("; "),
+        });
+      }
+      return out;
+    },
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -3633,6 +3953,19 @@ const ALIASES: Record<string, string> = {
   "warren-truss": "struct.truss",
   "roof-truss": "struct.truss",
   "bridge-truss": "struct.truss",
+  frame: "struct.frame_2d",
+  "frame-2d": "struct.frame_2d",
+  "planar-frame": "struct.frame_2d",
+  "plane-frame": "struct.frame_2d",
+  "2d-frame": "struct.frame_2d",
+  "frame-analysis": "struct.frame_2d",
+  "rigid-frame": "struct.frame_2d",
+  "portal-frame": "struct.frame_2d",
+  "frame-solver": "struct.frame_2d",
+  "stiffness-method": "struct.frame_2d",
+  "direct-stiffness": "struct.frame_2d",
+  "moment-distribution": "struct.frame_2d",
+  "frame-deflection": "struct.frame_2d",
 };
 
 export function resolveModuleKey(module?: string): string {
@@ -3793,10 +4126,12 @@ export async function runComputeInputs(params: {
             unavailable: null,
             example: mapEngine(
               data,
-              spec.engineKey === "struct.truss" ? "Planar truss — reactions and member forces" : spec.fallback.title,
+              spec.engineKey === "struct.truss" ? "Planar truss — reactions and member forces" : spec.engineKey === "struct.frame_2d" ? "Planar frame — reactions, member forces & deflection" : spec.fallback.title,
               spec.engineKey === "struct.truss"
                 ? "Support reactions and axial member forces for the entered truss. Positive forces indicate tension; negative forces indicate compression. Review the worked steps and checks below."
-                : spec.fallback.summary,
+                : spec.engineKey === "struct.frame_2d"
+                  ? "Support reactions, member forces and deflections for the entered frame. Axial force is tension +ve; bending moment is sagging +ve. Review the worked steps and checks below."
+                  : spec.fallback.summary,
               inputsSummary,
             ),
             moduleKey: spec.engineKey,

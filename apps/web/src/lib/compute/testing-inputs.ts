@@ -1,5 +1,6 @@
 import type { ComputeBody } from "./run";
 import { defaultTrussInputs } from "./truss-inputs";
+import { defaultFrameInputs } from "./frame-inputs";
 
 /** Baseline inputs from the wizard examples. Results are always recomputed by Python.
  * Add a case here whenever a compute module is introduced; coverage is checked before seeding. */
@@ -489,3 +490,4 @@ export const TESTING_INPUTS: ComputeBody[] = [
   },
 ];
 TESTING_INPUTS.push({ module: "struct.truss", ...defaultTrussInputs() });
+TESTING_INPUTS.push({ module: "struct.frame_2d", ...defaultFrameInputs() });

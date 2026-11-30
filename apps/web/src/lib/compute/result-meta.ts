@@ -254,6 +254,14 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   // correctly without a table entry; only the two extrema keys are fixed.
   F_max_tension: { symbol: "F_max,T", label: "Maximum member tension" },
   F_max_compression: { symbol: "F_max,C", label: "Maximum member compression" },
+  // struct.frame_2d (planar rigid-jointed frame — direct stiffness method).
+  // Per-member end forces (N_AB, V_AB_max, M_AB_max…) and per-support reactions
+  // (R_Ax, M_A…) are named dynamically from the geometry, so the engine ships
+  // their symbol and they read correctly without a table entry; only the two
+  // frame extrema keys are fixed (M_max, V_max and δ_max already exist from the
+  // beam module).
+  N_max_tension: { symbol: "N_max,T", label: "Maximum member tension" },
+  N_max_compression: { symbol: "N_max,C", label: "Maximum member compression" },
 };
 
 /**
@@ -287,6 +295,8 @@ export const MODULE_NAMES: Record<string, string> = {
   "struct.column_buckling": "Column buckling (any section, Euler / EC3 / AISC, capacity or max length)",
   "struct.truss":
     "Truss analysis (planar pin-jointed, method of joints & sections; reactions, member forces, zero-force members)",
+  "struct.frame_2d":
+    "Frame analysis (planar rigid-jointed, direct stiffness method; reactions, member forces, SFD/BMD/deflection)",
   "svy.traverse_bowditch": "Traverse adjustment (Bowditch rule)",
   "svy.circular_curve": "Circular curve setting-out (deflection angles)",
   "trn.vertical_curve": "Vertical curve (crest / sag)",

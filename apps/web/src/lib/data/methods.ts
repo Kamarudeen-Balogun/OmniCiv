@@ -436,6 +436,15 @@ export const METHODS: Method[] = [
     status: "live", moduleKey: "struct.truss", href: "/analyses/new?method=truss-joints",
   },
   {
+    id: "frame-2d",
+    domain: "structural", category: "Statics",
+    name: "Planar frame (direct stiffness method)", abbrev: "Frame",
+    standards: ["Hibbeler — Structural Analysis"],
+    summary: "Support reactions, member axial/shear/moment and deflections of a planar rigid-jointed frame — determinate or indeterminate — by the direct stiffness method, with SFD/BMD/deflection diagrams and steel profiles from the Blueprints database.",
+    outputs: ["Reactions", "Member forces", "SFD/BMD", "Deflection"],
+    status: "live", moduleKey: "struct.frame_2d", href: "/analyses/new?method=frame-2d",
+  },
+  {
     id: "beam-deflection",
     domain: "structural",
     category: "Statics",

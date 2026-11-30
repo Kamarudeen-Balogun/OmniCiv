@@ -666,6 +666,54 @@ export type LevelProfilePlot = {
   adjusted: boolean; // whether an adjusted profile is available
 };
 
+export type FramePlot = {
+  kind: "frame_diagram";
+  lengthUnit: string; // "m"
+  forceUnit: string; // "kN" (or "N")
+  joints: {
+    name: string;
+    x: number;
+    y: number;
+    support: "free" | "pin" | "roller" | "fixed";
+    rollerNormalDeg: number; // reaction-line direction for a roller (90 = vertical)
+  }[];
+  members: {
+    start: string;
+    end: string;
+    length: number;
+    /** Local +y unit vector in global coordinates (-cy, cx): the tension side
+     *  is the local -y side when the moment is positive (sagging +ve). */
+    ny: [number, number];
+    x: number[]; // distance along the member from its start, m
+    N: number[]; // axial force, tension +ve, in forceUnit
+    V: number[]; // shear force, in forceUnit
+    M: number[]; // bending moment, sagging +ve, in forceUnit·m
+    d: number[]; // deflection, mm, +ve upward
+    N_i: number;
+    N_j: number;
+    V_i: number;
+    V_j: number;
+    M_i: number;
+    M_j: number;
+    M_max: number;
+    M_min: number;
+    V_max: number;
+    delta_max: number;
+  }[];
+  loads: { joint: string; fx: number; fy: number; mz: number }[]; // applied joint loads
+  /** Member loads as entered: distributed (w_start/w_end, optional x_start/x_end)
+   *  or point (magnitude at a position), in forceUnit. */
+  memberLoads: (
+    | { member: [string, string]; w_start: number; w_end: number; direction: "Fy" | "Fx"; x_start: number; x_end: number | null }
+    | { member: [string, string]; magnitude: number; position: number; direction: "Fy" | "Fx" }
+  )[];
+  reactions: { joint: string; fx: number; fy: number; mz: number }[]; // solved support reactions
+  displacements: Record<string, { dx: number; dy: number; rz: number }>; // mm, mm, rad
+  maxMoment: number; // largest bending moment by magnitude, in forceUnit·m
+  maxShear: number; // largest shear by magnitude, in forceUnit
+  maxDeflection: number; // largest deflection by magnitude, mm
+};
+
 /**
  * Planar pin-jointed truss diagram for struct.truss. Carries the joint
  * coordinates (with supports), every member with its solved axial force and
@@ -703,6 +751,7 @@ export type PlotSpec =
   | MohrPlot
   | BeamPlot
   | TrussPlot
+  | FramePlot
   | PlasticityPlot
   | CompactionPlot
   | GradingPlot

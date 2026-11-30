@@ -9,4 +9,7 @@ sympy>=1.12
 pint>=0.24
 matplotlib>=3.9
 openpyxl>=3.1  # Excel export (POST /export/xlsx/{module_key})
+PyNiteFEA>=3.2.1  # struct.frame_2d — 2D frame stiffness solver (MIT)
+blue-prints==0.5.1  # struct.frame_2d — Eurocode steel profile database (MIT; needs Python >= 3.12)
+handcalcs>=2.0  # struct.frame_2d — worked-calculation rendering (Apache-2.0)
 # wntr>=1.1   # enable for hydro.epanet_network

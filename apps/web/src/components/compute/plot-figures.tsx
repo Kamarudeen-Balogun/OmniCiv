@@ -30,6 +30,7 @@ import { PipeFlowMoodyChart, PipeFlowSystemChart } from "./PipeFlowChart";
 import { SedimentationChart } from "./SedimentationChart";
 import { LevelProfileChart } from "./LevelProfileChart";
 import { TrussDiagram } from "./TrussDiagram";
+import { FrameDiagram } from "./FrameDiagram";
 import { Sci } from "./Sci";
 
 /**
@@ -1203,6 +1204,67 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               forceUnit={plot.forceUnit}
             />
           ),
+        },
+      ];
+    }
+
+    case "frame_diagram": {
+      // Planar rigid-jointed frame. Four figures: the frame elevation (geometry,
+      // supports, applied loads, solved reactions), the bending-moment diagram
+      // (plotted on the tension side, sagging +ve), the shear-force diagram and
+      // the deflection diagram (exaggerated). All ordinates come from the engine.
+      const memberNames = plot.members.map((m) => `${m.start}–${m.end}`).join(", ");
+      return [
+        {
+          id: "frame-elevation",
+          title: "Frame — geometry, loads & reactions",
+          wide: true,
+          caption: (
+            <>
+              The frame drawn to scale (x right, y up). {plot.joints.length} joints,{" "}
+              {plot.members.length} member{plot.members.length === 1 ? "" : "s"} ({memberNames}).{" "}
+              Amber arrows are the applied loads, green arrows the solved support reactions. Every
+              value is the engine's.
+            </>
+          ),
+          node: <FrameDiagram plot={plot} variant="elevation" />,
+        },
+        {
+          id: "frame-moment",
+          title: "Bending moment diagram",
+          wide: true,
+          caption: (
+            <>
+              Bending moment ({plot.forceUnit}·m), plotted on the tension side — sagging is +ve, so
+              a beam sags below its member and a hogging joint reads above it. The largest moment
+              by magnitude is <Sci>{`M_max`}</Sci> = {plot.maxMoment} {plot.forceUnit}·m.
+            </>
+          ),
+          node: <FrameDiagram plot={plot} variant="moment" />,
+        },
+        {
+          id: "frame-shear",
+          title: "Shear force diagram",
+          wide: true,
+          caption: (
+            <>
+              Shear force ({plot.forceUnit}). The largest shear by magnitude is{" "}
+              <Sci>{`V_max`}</Sci> = {plot.maxShear} {plot.forceUnit}.
+            </>
+          ),
+          node: <FrameDiagram plot={plot} variant="shear" />,
+        },
+        {
+          id: "frame-deflection",
+          title: "Deflection diagram",
+          wide: true,
+          caption: (
+            <>
+              Deflection (mm, exaggerated to be visible; +ve upward). The largest deflection by
+              magnitude is <Sci>{`δ_max`}</Sci> = {plot.maxDeflection} mm.
+            </>
+          ),
+          node: <FrameDiagram plot={plot} variant="deflection" />,
         },
       ];
     }

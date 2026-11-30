@@ -53,6 +53,18 @@ Legend: **✅ planned MVP** · **◻ backlog**. Each module links to one or more
 `struct.truss` is implemented: planar pin-jointed trusses with reaction and member
 forces, a joint-equilibrium trace, and an optional section check. See
 [Truss module](TRUSS.md) for its scope, verification and database setup.
+
+`struct.frame_2d` is implemented (v0.1.0): planar rigid-jointed frames by the
+direct stiffness method (PyNite). Joints with pin/roller/fixed supports, members
+with explicit E/A/I or a Blueprints steel profile (IPE, HEA, HEB, HEM, CHS, RHS,
+SHS), joint loads, member UDLs and point loads. Outputs: support reactions,
+member end forces, SFD/BMD/deflection arrays, joint displacements, and a
+handcalcs-style equilibrium check (ΣF_x, ΣF_y, ΣM_O must close for status ok).
+Linear static only, no internal hinges, no self-weight (stated as assumptions).
+Golden tests in `services/compute/tests/test_frame.py` pin a simply-supported
+beam and a portal frame to hand-checked values (slope-deflection, ~1–2% tol;
+the beam case is exact). See the module docstring in
+`services/compute/omniciv_compute/modules/structural/frame.py`.
 | Key | Computes | Typical standards |
 |-----|----------|-------------------|
 | `struct.beam` ✅ | Bending moment, shear, deflection diagrams | Eurocode 2/3, BS |

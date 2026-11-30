@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.12-slim  # 3.12 required by blue-prints 0.5.1 (struct.frame_2d)
 
 WORKDIR /app
 
