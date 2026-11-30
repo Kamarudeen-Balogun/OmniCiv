@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/database.types";
 import { getAdminClient } from "@/lib/supabase/admin";
@@ -27,7 +28,17 @@ export type DbContext = {
   isDemo: boolean;
 };
 
-export async function getDbContext(): Promise<DbContext> {
+/**
+ * Memoized per request (React `cache`): resolving the context costs a
+ * `getUser()` round trip to the Auth server plus a `memberships` query, and
+ * every data-layer function in a render used to pay for both independently —
+ * five parallel dashboard fetchers meant five identical Auth calls and five
+ * identical membership lookups per page load. The identity and workspace
+ * cannot change mid-request, so one resolution serves the whole render (or
+ * the whole server-action invocation). Callers that inject an explicit `ctx`
+ * (e.g. `persistAnalysis`) bypass this entirely and are unaffected.
+ */
+export const getDbContext = cache(async (): Promise<DbContext> => {
   if (AUTH_DISABLED) {
     return {
       db: getAdminClient(),
@@ -70,4 +81,4 @@ export async function getDbContext(): Promise<DbContext> {
     workspaceId,
     isDemo: false,
   };
-}
+});

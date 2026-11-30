@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
@@ -41,23 +42,29 @@ export function getSupabaseServerClient(): SupabaseClient | null {
  * The authenticated user for the current request, or null. Uses getUser()
  * (verifies the JWT with the auth server) rather than getSession() so it can
  * be trusted for authorization decisions.
+ *
+ * Memoized per request (React `cache`): `getUser()` is a network round trip to
+ * the Auth server, and the layout + every data-layer function in a single
+ * render used to pay for it independently — five or more identical calls per
+ * page load. One resolution per request is enough; the identity cannot change
+ * mid-request.
  */
-export async function getSessionUser(): Promise<User | null> {
+export const getSessionUser = cache(async (): Promise<User | null> => {
   const supabase = getSupabaseServerClient();
   if (!supabase) return null;
   const {
     data: { user },
   } = await supabase.auth.getUser();
   return user;
-}
+});
 
 /** Convenience: the user's profile row (public.profiles) joined with the user. */
 export async function getSessionProfile() {
   const supabase = getSupabaseServerClient();
   if (!supabase) return { user: null, profile: null };
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Reuse the memoized session user — a second getUser() here would be another
+  // identical Auth round trip inside the same request.
+  const user = await getSessionUser();
   if (!user) return { user: null, profile: null };
   const { data: profile } = await supabase
     .from("profiles")

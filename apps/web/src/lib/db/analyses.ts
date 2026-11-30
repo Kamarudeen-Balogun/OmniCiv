@@ -117,13 +117,23 @@ export async function persistAnalysis(params: {
   const { projectSlug, outcome } = params;
   const ex = outcome.example;
 
-  // 1) Resolve the project within the workspace.
-  const { data: proj, error: pErr } = await db
-    .from("projects")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("slug", projectSlug)
-    .maybeSingle();
+  // 1) Independent reads together: project resolve + the standard/formula FK
+  // resolution. These used to run one at a time (five sequential awaits
+  // before any write happened); none depends on another.
+  const [projRes, standardId, resolveFormula] = await Promise.all([
+    db
+      .from("projects")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .eq("slug", projectSlug)
+      .maybeSingle(),
+    resolveStandardId(db, ex.provenance.standard),
+    makeFormulaResolver(db, [
+      ex.provenance.formulaId ?? "",
+      ...ex.steps.map((s) => s.formulaId ?? ""),
+    ]),
+  ]);
+  const { data: proj, error: pErr } = projRes;
   if (pErr) return { ok: false, error: `resolve project: ${pErr.message}` };
   if (!proj) return { ok: false, error: `Project "${projectSlug}" not found` };
   const projectId = proj.id;
@@ -135,28 +145,21 @@ export async function persistAnalysis(params: {
   //    up or down. Strip any "algo:" prefix and keep 10 hex chars for entropy.
   const slug = analysisSlug(projectSlug, outcome);
 
-  // 3) Replace: delete the prior analysis (children cascade) before re-inserting.
-  {
-    const { error } = await db.from("analyses").delete().eq("project_id", projectId).eq("slug", slug);
-    if (error) return { ok: false, error: `clear prior analysis: ${error.message}` };
-  }
-
-  // 4) sort_order = max within the project + 1 (newest sorts first in the UI).
-  const { data: top } = await db
-    .from("analyses")
-    .select("sort_order")
-    .eq("project_id", projectId)
-    .order("sort_order", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const sortOrder = (top?.sort_order ?? 0) + 1;
-
-  // 5) Resolve the standard + formula FKs (best-effort; both nullable).
-  const standardId = await resolveStandardId(db, ex.provenance.standard);
-  const resolveFormula = await makeFormulaResolver(db, [
-    ex.provenance.formulaId ?? "",
-    ...ex.steps.map((s) => s.formulaId ?? ""),
+  // 3) Replace + next sort order together: both need only the project id.
+  // (Reusing the deleted row's sort slot is fine — sort_order is a sort key,
+  // not a unique sequence.)
+  const [delRes, topRes] = await Promise.all([
+    db.from("analyses").delete().eq("project_id", projectId).eq("slug", slug),
+    db
+      .from("analyses")
+      .select("sort_order")
+      .eq("project_id", projectId)
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
+  if (delRes.error) return { ok: false, error: `clear prior analysis: ${delRes.error.message}` };
+  const sortOrder = (topRes.data?.sort_order ?? 0) + 1;
 
   // 6) Parent analyses row (+ the render-ready snapshot).
   const analysisRow: TablesInsert<"analyses"> = {
@@ -200,7 +203,13 @@ export async function persistAnalysis(params: {
   )[0];
   const primaryId: string | null = primary?.id ?? null;
 
-  // 8) calculation_steps — the cross-checkable derivation, attached to primary.
+  // 8–10) Steps, provenance and plot together: once the results exist, all
+  // three are independent (steps + provenance hang off the primary result;
+  // the plot needs only the analysis id), so they used to cost three
+  // sequential round trips. A failure still reports the same error; the
+  // idempotent re-save (delete by slug, above) clears any partial children
+  // left behind, exactly as a retry did before.
+  const tailWrites: Promise<string | null>[] = [];
   if (primaryId && ex.steps.length > 0) {
     const stepRows: TablesInsert<"calculation_steps">[] = ex.steps.map((s, i) => ({
       result_id: primaryId,
@@ -214,8 +223,12 @@ export async function persistAnalysis(params: {
       // No citation column on steps; fold the citation into the note.
       note: [s.citation, s.note].filter(Boolean).join(" · ") || null,
     }));
-    const { error } = await db.from("calculation_steps").insert(stepRows);
-    if (error) return { ok: false, error: `insert steps: ${error.message}` };
+    tailWrites.push(
+      (async () => {
+        const { error } = await db.from("calculation_steps").insert(stepRows);
+        return error ? `insert steps: ${error.message}` : null;
+      })(),
+    );
   }
 
   // 9) provenance_records — input hash + citation + engine/module version.
@@ -229,18 +242,27 @@ export async function persistAnalysis(params: {
     standard_citation: ex.provenance.standard,
     formula_id: resolveFormula(ex.provenance.formulaId),
   };
-  {
-    const { error } = await db.from("provenance_records").insert(provRow);
-    if (error) return { ok: false, error: `insert provenance: ${error.message}` };
-  }
+  tailWrites.push(
+    (async () => {
+      const { error } = await db.from("provenance_records").insert(provRow);
+      return error ? `insert provenance: ${error.message}` : null;
+    })(),
+  );
 
   // 10) plots — the figure spec, if any (Mohr circles / beam diagram).
-  if (ex.plot) {
-    const { error } = await db
-      .from("plots")
-      .insert({ analysis_id: analysisId, kind: ex.plot.kind, spec: ex.plot as unknown as Json });
-    if (error) return { ok: false, error: `insert plot: ${error.message}` };
+  const plot = ex.plot;
+  if (plot) {
+    tailWrites.push(
+      (async () => {
+        const { error } = await db
+          .from("plots")
+          .insert({ analysis_id: analysisId, kind: plot.kind, spec: plot as unknown as Json });
+        return error ? `insert plot: ${error.message}` : null;
+      })(),
+    );
   }
+  const tailErrors = (await Promise.all(tailWrites)).filter((e): e is string => e !== null);
+  if (tailErrors.length > 0) return { ok: false, error: tailErrors[0] };
 
   return { ok: true, slug, projectSlug };
 }

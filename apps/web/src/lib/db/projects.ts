@@ -95,7 +95,10 @@ function toReport(r: Tables<"reports">, pages: number): Report {
   };
 }
 
-function toAnalysis(r: Tables<"analyses">, summary: string): Analysis {
+function toAnalysis(
+  r: Pick<Tables<"analyses">, "slug" | "id" | "method_key" | "status" | "created_at" | "sort_order">,
+  summary: string,
+): Analysis {
   return {
     id: r.slug ?? r.id,
     // A saved analysis has no free-text title; name it honestly from the module
@@ -204,9 +207,14 @@ export async function fetchAnalyses(projectSlug: string): Promise<Analysis[]> {
   const { db, workspaceId } = await getDbContext();
   const projectId = await resolveProjectId(db, workspaceId, projectSlug);
   if (!projectId) return [];
+  // Explicit columns only: `select("*")` used to drag every analysis's full
+  // `result_payload` snapshot (the whole worked example JSON) over the wire
+  // for a list that never renders it — the summary comes from the
+  // `analysis_results` query below. On a throttled free tier that payload
+  // dominated the list's cost.
   const { data, error } = await db
     .from("analyses")
-    .select("*")
+    .select("slug,id,method_key,status,created_at,sort_order")
     .eq("project_id", projectId)
     .order("sort_order", { ascending: false });
   if (error) throw new Error(`fetchAnalyses(${projectSlug}): ${error.message}`);

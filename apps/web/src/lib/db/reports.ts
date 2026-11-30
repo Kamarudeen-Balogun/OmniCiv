@@ -441,7 +441,7 @@ export async function fetchWorkspaceReportsForExport(): Promise<{
 // ── Writes ───────────────────────────────────────────────────────────────────
 
 export type ReportWriteResult =
-  | { ok: true; reportSlug: string; projectSlug: string }
+  | { ok: true; reportSlug: string; projectSlug: string; reportId: string }
   | { ok: false; error: string };
 
 export type SectionWriteResult = { ok: true; already?: boolean } | { ok: false; error: string };
@@ -466,24 +466,25 @@ export async function createReport(input: {
   if (!project) return { ok: false, error: `Project "${input.projectSlug}" not found.` };
 
   const base = slugify(title) || "report";
-  const { data: existing, error: exErr } = await db
-    .from("reports")
-    .select("slug")
-    .eq("project_id", project.id)
-    .like("slug", `${base}%`);
+  // Slug-uniqueness check + next sort order are independent (both need only
+  // the project id) — run them together instead of one at a time.
+  const [existingRes, maxRes] = await Promise.all([
+    db.from("reports").select("slug").eq("project_id", project.id).like("slug", `${base}%`),
+    db
+      .from("reports")
+      .select("sort_order")
+      .eq("project_id", project.id)
+      .order("sort_order", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  const { data: existing, error: exErr } = existingRes;
   if (exErr) return { ok: false, error: `Could not create report: ${exErr.message}` };
   const taken = new Set((existing ?? []).map((r) => r.slug));
   let slug = base;
   for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
 
-  const { data: maxRow } = await db
-    .from("reports")
-    .select("sort_order")
-    .eq("project_id", project.id)
-    .order("sort_order", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  const sortOrder = (maxRow?.sort_order ?? 0) + 1;
+  const sortOrder = (maxRes.data?.sort_order ?? 0) + 1;
 
   const row: TablesInsert<"reports"> = {
     project_id: project.id,
@@ -493,9 +494,11 @@ export async function createReport(input: {
     status: "draft",
     sort_order: sortOrder,
   };
-  const { error } = await db.from("reports").insert(row);
+  // Return the new row's id so callers that need it (combined report) don't
+  // have to re-fetch the report they just created.
+  const { data: inserted, error } = await db.from("reports").insert(row).select("id").single();
   if (error) return { ok: false, error: `Could not create report: ${error.message}` };
-  return { ok: true, reportSlug: slug, projectSlug: project.slug };
+  return { ok: true, reportSlug: slug, projectSlug: project.slug, reportId: inserted.id };
 }
 
 /**
@@ -652,8 +655,9 @@ export async function createCombinedReport(input: {
   const title = input.title?.trim() || `${project.name} — combined report`;
   const created = await createReport({ projectSlug: input.projectSlug, title });
   if (!created.ok) return created;
-  const report = await resolveReport(db, project.id, created.reportSlug);
-  if (!report) return { ok: false, error: "Report vanished after creation." };
+  // createReport already returns the new row's id — no re-fetch of the report
+  // we just created (that was a wasted round trip on every compile).
+  const reportId = created.reportId;
 
   const { data: analyses, error: aErr } = await db
     .from("analyses")
@@ -670,7 +674,7 @@ export async function createCombinedReport(input: {
       methodKey: a.method_key,
       label: testTypeOf(a.method_key),
     };
-    return { report_id: report.id, order: i, kind: "analysis", content: content as unknown as Json };
+    return { report_id: reportId, order: i, kind: "analysis", content: content as unknown as Json };
   });
   if (rows.length > 0) {
     const { error } = await db.from("report_sections").insert(rows);

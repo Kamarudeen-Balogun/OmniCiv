@@ -58,6 +58,20 @@ function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((p) => pathname.startsWith(p));
 }
 
+/**
+ * Public content routes that never read the session, so the middleware must
+ * not pay for a Supabase Auth round trip (`getUser()`) on them. `/login` is
+ * deliberately NOT skipped — the bounce for signed-in users needs the user —
+ * and neither are `/auth/*` (the callback exchange) nor `/_next/*` (RSC
+ * payloads for client navigations to protected pages).
+ */
+function needsNoSession(pathname: string): boolean {
+  if (pathname === "/login" || pathname.startsWith("/auth/") || pathname.startsWith("/_next/")) {
+    return false;
+  }
+  return isPublic(pathname);
+}
+
 /** Copy cookies set on `source` (refreshed session) onto a redirect response. */
 function carryCookies(source: NextResponse, target: NextResponse): NextResponse {
   source.cookies.getAll().forEach((cookie) => target.cookies.set(cookie));
@@ -65,9 +79,16 @@ function carryCookies(source: NextResponse, target: NextResponse): NextResponse 
 }
 
 export async function middleware(request: NextRequest) {
-  const { response, user, configured } = await updateSession(request);
-
   const { pathname } = request.nextUrl;
+
+  // Public content that never reads the session: skip the Auth round trip
+  // entirely. The landing page, docs, shared reports and the compute proxy
+  // all served slower for a session nobody uses there, and every wizard run
+  // paid for one. The session cookie simply isn't refreshed on these routes;
+  // the next protected navigation refreshes it.
+  if (needsNoSession(pathname)) return NextResponse.next();
+
+  const { response, user, configured } = await updateSession(request);
 
   // Demo mode → app fully open. Only redirect /login to the dashboard so a
   // stale bookmark still lands somewhere useful; everything else passes.
