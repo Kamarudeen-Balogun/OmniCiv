@@ -1071,3 +1071,43 @@ beam run from the wizard, come back online and confirm it computes and
 saves (link appears in /offline); check /offline lists the cached result
 after opening a saved analysis online; confirm sign-in still works (the
 `/sw.js` middleware change).
+
+## 2026-11-30 — Landing try-it demo (beam, no account)
+
+The landing page now has a "Try it now" section between the hero and "How
+it works": one real calculation, no account, no saving. A simply-supported
+beam prefilled with the verified worked example's inputs (8 m span, 10 kN/m
+UDL, 40 kN at midspan, E 200 GPa, 200×400 mm section). The visitor can edit
+any value and run it; the run posts the same `ComputeBody` the wizard builds
+to the already-public `/api/compute` route and renders the engine's own
+result — headline numbers, SFD/BMD, worked calculation, citations — with a
+"Computed live by the Python engine" chip. After a run, a sign-up card
+offers "Create a free account" (`/login`, where the visitor toggles to
+signup) and "Explore Learn".
+
+**Files:** new `apps/web/src/components/landing/TryItDemo.tsx`; edited
+`apps/web/src/app/page.tsx`, README.md, docs/HANDOVER.md. **No migration,
+no engine change, no maths changed.**
+
+**Honesty rules carried over from the wizard:** when the engine can't
+compute (asleep / unreachable), the bundled worked example is NEVER shown
+as the visitor's result — the failure reason is shown with a "Try again"
+button. Inputs are validated client-side (span > 0, loads ≥ 0 with at
+least one load, point load on the span, E/b/h > 0); the Run button is
+disabled until the inputs are valid, with the reason shown. The demo runs
+the beam method only — everything else needs an account. The running state
+says plainly the engine may be waking up (about a minute on the free tier).
+
+**Known consideration (not built):** `/api/compute` was already public
+(the wizard's route, allowed in `middleware.ts` PUBLIC_PREFIXES) — the
+demo makes it discoverable from the landing page. No rate limiting exists
+on it today; if abuse appears, a limiter is a separate small feature.
+
+**Checks run:** `pnpm typecheck` exit 0 (one real bug caught: the input
+handler was called without the field key); `next build` exit 0, landing `/`
+and `/offline` both in the prerender manifest, SW regenerated (114 files
+precached). No browser test — live verification still owed: open the
+landing logged out, change a value, run, confirm the result is the
+engine's (reactions 60/60 kN for the prefill), confirm nothing is saved
+(no analysis appears after sign-in), and confirm the sign-up card links
+to /login.

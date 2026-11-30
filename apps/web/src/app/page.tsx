@@ -4,6 +4,7 @@ import { Chip } from "@/components/ui/Chip";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { TryItDemo } from "@/components/landing/TryItDemo";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { DOMAINS as METHOD_DOMAINS, methodsByDomain, CATALOG_STATS } from "@/lib/data/methods";
@@ -112,6 +113,25 @@ export default function HomePage() {
           <div className="fade-in fade-in-2">
             <VerifiablePanel example={RC_BEAM_FLEXURE_EXAMPLE} progressiveSteps />
           </div>
+        </div>
+      </section>
+
+      {/* Try it — one real calculation, no account. The demo runs the live
+          engine (beam only); nothing is saved. */}
+      <section className="border-t border-border bg-surface-2/40">
+        <div className="mx-auto w-full max-w-6xl px-4 py-14 sm:px-6">
+          <div className="mb-8 text-center">
+            <p className="text-xs font-semibold uppercase tracking-wider text-faint">Try it now</p>
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight">
+              Run one real calculation — no account needed
+            </h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
+              A simply-supported beam, prefilled with the verified worked example. Change the
+              numbers, run it, and check the full working — computed live by the engine, not a
+              screenshot.
+            </p>
+          </div>
+          <TryItDemo />
         </div>
       </section>
 

@@ -145,6 +145,10 @@ python -m pytest services/compute/tests -q
   the wizard's Run step you can queue a run while offline — it computes
   through the engine and saves when you're back online. See
   **Offline & field queue** in the More menu.
+- **Try it on the landing page** — a visitor can run one real beam
+  calculation without an account (prefilled with the verified worked
+  example), see the engine's result with the full worked calculation, and
+  get a sign-up prompt after the run. Nothing is saved.
 
 The **AI orchestrator** is wired: `services/orchestrator` narrates engine
 results in plain language on the saved-analysis page ("Explained in plain
