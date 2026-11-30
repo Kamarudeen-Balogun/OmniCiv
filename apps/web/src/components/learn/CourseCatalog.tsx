@@ -319,7 +319,9 @@ export function CourseCatalog({
               <p className="mb-3 mt-1 text-xs font-semibold uppercase tracking-wider text-faint">
                 {levelCounts(lv, entries)}
               </p>
-              <div className="grid gap-3 sm:grid-cols-2">
+              {/* One level's cards scroll inside their own block (~2 rows
+                  visible) so the hub stays compact instead of one long page. */}
+              <div className="grid max-h-[560px] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
                 {entries.map((entry, i) => {
                   if (entry.kind === "gap") {
                     const g = entry.gap;

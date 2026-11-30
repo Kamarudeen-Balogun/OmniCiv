@@ -244,7 +244,9 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
                     </span>
                   </div>
                 </div>
-                <div className="grid gap-3 md:grid-cols-2">
+                {/* One department's cards scroll inside their own block so the
+                    library stays compact instead of one long page. */}
+                <div className="grid max-h-[560px] gap-3 overflow-y-auto pr-1 md:grid-cols-2">
                   {gs.map((g) => (
                     <GuideBrowseCard key={`guide-${g.slug}`} guide={g} />
                   ))}

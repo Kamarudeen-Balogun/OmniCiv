@@ -25,8 +25,10 @@ export function Chip({
 }) {
   return (
     <span className={CLASS[variant]}>
-      {icon ? <Icon name={icon} size={13} /> : null}
-      {children}
+      {icon ? <Icon name={icon} size={13} className="shrink-0" /> : null}
+      {/* The label ellipsizes inside the chip (with .chip's max-width: 100%)
+          so a long label can never push the chip off the screen. */}
+      <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{children}</span>
     </span>
   );
 }

@@ -219,7 +219,9 @@ function DomainSection({
           <p className="text-sm text-muted">{d.blurb}</p>
         </div>
       </div>
-      <div className="grid gap-3 md:grid-cols-2">
+      {/* One department's cards scroll inside their own block so the catalog
+          stays compact instead of one long page. */}
+      <div className="grid max-h-[560px] gap-3 overflow-y-auto pr-1 md:grid-cols-2">
         {items.map((m) => (
           <MethodCard
             key={m.id}

@@ -113,7 +113,9 @@ export function ReportsSelectList({
         <BatchReportExport reports={selectedBundles} branding={branding} />
       </div>
 
-      {/* Rows */}
+      {/* Rows — long workspaces scroll inside the list (~6 rows visible)
+          instead of pushing the page ever longer. */}
+      <div className="max-h-[640px] space-y-3 overflow-y-auto pr-1">
       {rows.map((r, i) => {
         const key = keyOf(r.projectSlug, r.id);
         const exportable = bundleByKey.has(key);
@@ -174,6 +176,7 @@ export function ReportsSelectList({
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

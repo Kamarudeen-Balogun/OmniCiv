@@ -5,12 +5,13 @@ import { Math } from "@/components/compute/Math";
 import { Icon } from "@/components/ui/Icon";
 import {
   checkFillValue,
+  displayUnit,
   planGuidedSolve,
   resolveTraceCheckpoint,
   type CheckpointData,
   type GuidedQuestion,
 } from "@/lib/learn/checkpoints";
-import type { WorkedExample } from "@/lib/compute/types";
+import type { CalcStep, WorkedExample } from "@/lib/compute/types";
 
 /**
  * GuidedSolvePanel — the wizard's "solve it yourself" mode. After the engine
@@ -18,6 +19,12 @@ import type { WorkedExample } from "@/lib/compute/types";
  * the user must pick the formula that computes it, or the value it gives, and
  * the engine's own trace is the answer key (±1% for values, same as Learn
  * checkpoints). Steps the trace can't ask about are revealed, not quizzed.
+ *
+ * The givens stay in view beside every question — the method's input
+ * parameters plus the values derived in the steps so far — so the step can be
+ * worked out by hand before checking. The current step's own answer is never
+ * shown: the substituted line is withheld (it carries the result), and only
+ * earlier steps' values are listed.
  *
  * Checking is client-side only: the expected value is already visible in the
  * full worked calculation, so nothing leaks — the point is doing the step,
@@ -74,6 +81,29 @@ export function GuidedSolvePanel({
   }
 
   const stepOf = (q: GuidedQuestion) => example.steps[q.stepIndex];
+
+  // Givens for the current step: the method's input parameters, plus the
+  // values derived in the steps so far. Steps already asked about show in
+  // the solved list above, so only the never-asked earlier steps are listed
+  // here — their values are givens now, not answers. The current step's own
+  // substituted line is deliberately NOT shown: it carries the result.
+  const currentStepIndex = currentQ ? currentQ.q.stepIndex : -1;
+  const askedStepIndices = useMemo(
+    () => new Set(questions.slice(0, current).map(({ q }) => q.stepIndex)),
+    [questions, current],
+  );
+  const givenParams = useMemo(
+    () => (example.parameters ?? []).filter((p) => p.role === "given"),
+    [example],
+  );
+  const earlierValues = useMemo(
+    () =>
+      example.steps
+        .slice(0, currentStepIndex < 0 ? 0 : currentStepIndex)
+        .map((step, index) => ({ step, index }))
+        .filter(({ step, index }) => typeof step.value === "number" && !askedStepIndices.has(index)),
+    [example, currentStepIndex, askedStepIndices],
+  );
 
   return (
     <div className="space-y-4">
@@ -144,6 +174,11 @@ export function GuidedSolvePanel({
         </div>
       ) : null}
 
+      {/* Givens — what you have to work with for this step */}
+      {currentQ ? (
+        <GivensCard example={example} givenParams={givenParams} earlierValues={earlierValues} />
+      ) : null}
+
       {/* Current question, or the completion summary */}
       {currentQ ? (
         <GuidedQuestionCard
@@ -177,6 +212,66 @@ export function GuidedSolvePanel({
 
 function wasRevealedSuffix(wasRevealed: boolean) {
   return wasRevealed ? <span className="text-xs text-faint"> · shown</span> : null;
+}
+
+/**
+ * Givens — the numbers the current step is worked out from: the method's
+ * input rows, the given (never derived) parameters, and the values of earlier
+ * steps that were never asked about. Derived parameters are withheld — they
+ * can be downstream results — and so is the current step's substituted line,
+ * which carries its answer. The box scrolls internally so it never pushes
+ * the question off a phone screen.
+ */
+function GivensCard({
+  example,
+  givenParams,
+  earlierValues,
+}: {
+  example: WorkedExample;
+  givenParams: NonNullable<WorkedExample["parameters"]>;
+  earlierValues: { step: CalcStep; index: number }[];
+}) {
+  if (example.inputs.length === 0 && givenParams.length === 0 && earlierValues.length === 0) {
+    return null;
+  }
+  return (
+    <div className="rounded-lg border border-border bg-surface-2/40 p-3">
+      <p className="flex items-center gap-2 text-xs font-semibold text-muted">
+        <Icon name="book" size={14} /> What you have to work with
+      </p>
+      <p className="mt-0.5 text-xs text-faint">
+        Inputs and values from earlier steps — work this step out from these, then check.
+      </p>
+      <div className="mt-2 max-h-40 space-y-1 overflow-y-auto text-sm">
+        {example.inputs.map((row) => (
+          <p key={row.label} className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 flex-1 truncate text-muted">{row.label}</span>
+            <span className="mono shrink-0 font-medium">{row.value}</span>
+          </p>
+        ))}
+        {givenParams.map((p) => (
+          <p key={p.symbol} className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 flex-1 truncate">
+              <Math>{p.symbol}</Math> <span className="text-muted">— {p.name}</span>
+            </span>
+            <span className="mono shrink-0 font-medium">
+              {p.value ?? "—"}
+              {p.unit ? ` ${displayUnit(p.unit)}` : ""}
+            </span>
+          </p>
+        ))}
+        {earlierValues.map(({ step, index }) => (
+          <p key={index} className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 flex-1 truncate text-muted">{step.label}</span>
+            <span className="mono shrink-0 font-medium">
+              {step.value}
+              {step.unit ? ` ${displayUnit(step.unit)}` : ""}
+            </span>
+          </p>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** One guided question — owns its input/selection state, remounted per step. */

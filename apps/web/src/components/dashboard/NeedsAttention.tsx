@@ -70,7 +70,9 @@ export function NeedsAttention({
           </div>
         </div>
       ) : (
-        <ul className="divide-y divide-border">
+        // Long lists scroll inside the card (max ~5 rows visible) so the
+        // page itself stays compact — the header count says how many there are.
+        <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
           {items.map((it) => (
             <li key={it.id}>
               <Link

@@ -174,7 +174,9 @@ export default async function DashboardPage() {
                 </Link>
               </div>
             ) : (
-              <ul className="divide-y divide-border">
+              // Capped at 5 rows and internally scrollable, like every other
+              // list on this page — the card never grows the page.
+              <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
                 {recentProjects.map((p) => (
                   <li key={p.id}>
                     <Link
@@ -231,7 +233,7 @@ export default async function DashboardPage() {
                   All
                 </Link>
               </header>
-              <ul className="divide-y divide-border">
+              <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
                 {projects.map((p) => (
                   <li key={p.id}>
                     <Link

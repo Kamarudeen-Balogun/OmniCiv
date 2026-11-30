@@ -242,13 +242,18 @@ export const DOCS: Doc[] = [
           { title: "Run an analysis", text: "Pick a method, enter inputs, and run it through the verified engine. The worked result — formula, substitutions, citation — is saved to the project." },
           { title: "Review the verified result", text: "Every saved analysis keeps its inputs and its full worked calculation, so you (or a reviewer) can re-check it any time." },
           { title: "Compile a report", text: "Build a report from any or all analyses in the project. Add branding and a template; the report pulls the stored results." },
-          { title: "Export or share", text: "Export to PDF or Word, or create a read-only share link for someone without an account." },
+          { title: "Export or share", text: "Export to PDF, Excel (.xlsx) or Word, or create a read-only share link for someone without an account." },
         ],
       },
       {
         kind: "callout",
         tone: "tip",
         text: "Reports and share links use the **stored** results — they replay the saved calculation rather than recomputing. That makes export instant, keeps a report stable over time, and means it works even while the compute engine is asleep.",
+      },
+      { kind: "heading", text: "Verify and sign off" },
+      {
+        kind: "prose",
+        text: "Anyone with a share link can press **Verify** to re-run the report's sections against the engine and see whether the stored numbers still match — the check never changes the report. Reports also move through sign-off: **Draft → In review → Final**, with who reviewed and approved each step recorded on the report, so a Final report is a reviewed one.",
       },
       { kind: "heading", text: "Insights across a project" },
       {
@@ -267,7 +272,7 @@ export const DOCS: Doc[] = [
     slug: "learn-and-knowledge",
     title: "Learn mode & the Knowledge base",
     summary:
-      "Courses, lessons and end-of-course tests, plus the Knowledge base: the OmniCiv Guides and a reference archive of standards and codes.",
+      "Courses, lessons, interactive checkpoints and end-of-course tests, plus the Knowledge base: the OmniCiv Guides and a reference archive of standards and codes.",
     section: "Using OmniCiv",
     icon: "learn",
     blocks: [
@@ -279,9 +284,10 @@ export const DOCS: Doc[] = [
       {
         kind: "list",
         items: [
-          "**Courses** group lessons around a topic — bearing capacity, open-channel flow, slope stability, and more.",
-          "**Lessons** teach a method step by step, with the same worked, cited style as the engine, including rendered math.",
-          "**Tests** at the end of a course check your understanding, with questions drawn in a randomized order so a retake isn't a memorization exercise.",
+          "**Courses** group lessons around a topic — bearing capacity, open-channel flow, slope stability, and more — ordered along the NUC BMAS B.Eng path, 100 level foundations to 500 level design, with prerequisites shown on every course.",
+          "**Lessons** teach a concept first, with the same worked, cited style as the engine, including rendered math — then interactive checkpoints ask you to pick the next step, the next formula, or the next value, checked against the engine's own trace.",
+          "**Tests** at the end of a course check your understanding — multiple choice, ordering the steps of a calculation, and reading values off a graph — with questions drawn in a randomized order so a retake isn't a memorization exercise. A course is passed only when the test is at or above the pass mark **and** every checkpoint is complete.",
+          "**Points, streaks and badges** record what you do — points for checkpoints, lessons and tests (best attempt only, never double-counted), a day streak for learning on consecutive days, and badges for milestones. **Certificates** come last and only for a passed course: they record the accomplishment, carry no accreditation, and are verifiable at a public link.",
           "**Progress** is tracked per account, so you can pick up where you left off.",
         ],
       },
@@ -321,7 +327,7 @@ export const DOCS: Doc[] = [
           "Your **profile** — name, email, and role.",
           "Your **workspace** and its members.",
           "Your **projects and analyses** — including the inputs and worked results you compute.",
-          "Your **learning progress** — courses started and tests taken.",
+          "Your **learning progress** — courses started, checkpoints passed and tests taken, plus the points, streaks, badges and certificates you earn along the way.",
         ],
       },
       { kind: "heading", text: "Your data is isolated" },
@@ -332,8 +338,8 @@ export const DOCS: Doc[] = [
       { kind: "heading", text: "Terms & privacy" },
       {
         kind: "callout",
-        tone: "warn",
-        text: "OmniCiv's [Terms of Service](/terms) and [Privacy Policy](/privacy) are currently published as **templates pending finalization** — read them as drafts, not as a binding agreement, until they're finalized. If anything about your data matters to a decision you're making, check with us first.",
+        tone: "note",
+        text: "OmniCiv's [Terms of Service](/terms) and [Privacy Policy](/privacy) are the binding agreement for using the platform — effective 30 November 2026, operated by CodeFlowX (Nigeria). If anything about your data matters to a decision you're making, check with us first.",
       },
       {
         kind: "faq",
@@ -344,7 +350,7 @@ export const DOCS: Doc[] = [
           },
           {
             q: "Does OmniCiv use my calculations to train models?",
-            a: "No. Your analyses are your data, isolated to your workspace. See the [Privacy Policy](/privacy) for the authoritative statement once finalized.",
+            a: "No. Your analyses are your data, isolated to your workspace. See the [Privacy Policy](/privacy) for the authoritative statement.",
           },
           {
             q: "Is my work visible to other users?",

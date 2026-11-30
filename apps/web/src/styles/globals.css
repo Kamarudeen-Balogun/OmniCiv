@@ -206,7 +206,9 @@
     border-color: var(--border-strong);
   }
 
-  /* Chips (verified / assumption / citation / info / danger) */
+  /* Chips (verified / assumption / citation / info / danger) — never wider
+     than their container: a long label truncates with an ellipsis instead of
+     running off the screen (the Terzaghi reference page, 2026-11-30). */
   .chip {
     display: inline-flex;
     align-items: center;
@@ -217,6 +219,7 @@
     font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
+    max-width: 100%;
   }
   .chip-verified { background: var(--accent-soft); color: var(--accent); }
   .chip-assumption { background: var(--warning-soft); color: var(--warning); }

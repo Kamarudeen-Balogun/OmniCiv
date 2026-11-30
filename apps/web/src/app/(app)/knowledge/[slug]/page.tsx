@@ -18,6 +18,9 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
 
   const { entry, methods, liveMethodCount, lessons, formulas, related } = detail;
   const guides = guidesCitingStandard(entry.code);
+  // Method names shown once above ("Applied in these methods") — a formula
+  // card repeats its method chip only when that method is NOT in the list.
+  const methodNames = new Set(methods.map((m) => m.name));
   const source = referenceSourceLinks({
     code: entry.code,
     title: entry.title,
@@ -160,7 +163,10 @@ export default async function StandardDetailPage({ params }: { params: { slug: s
               <div key={f.id} className="card p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-medium">{f.name}</p>
-                  {f.moduleName ? (
+                  {/* The method chip lives once at the top ("Applied in these
+                      methods") — it repeats here only for a method that list
+                      doesn't carry, so a long name never crowds the card. */}
+                  {f.moduleName && !methodNames.has(f.moduleName) ? (
                     <Chip variant="verified" icon="cpu">
                       {f.moduleName}
                     </Chip>
