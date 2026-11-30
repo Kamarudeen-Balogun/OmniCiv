@@ -28,6 +28,7 @@ export type Database = {
     Tables: {
       analyses: {
         Row: {
+          baseline_analysis_id: string | null
           completed_at: string | null
           created_at: string
           created_by: string | null
@@ -45,6 +46,7 @@ export type Database = {
           status: string
         }
         Insert: {
+          baseline_analysis_id?: string | null
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -62,6 +64,7 @@ export type Database = {
           status?: string
         }
         Update: {
+          baseline_analysis_id?: string | null
           completed_at?: string | null
           created_at?: string
           created_by?: string | null
@@ -79,6 +82,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "analyses_baseline_analysis_id_fkey"
+            columns: ["baseline_analysis_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "analyses_created_by_fkey"
             columns: ["created_by"]

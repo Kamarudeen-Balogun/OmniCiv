@@ -95,7 +95,7 @@ async function makeFormulaResolver(db: DbClient, rawIds: string[]) {
 }
 
 export type SaveResult =
-  | { ok: true; slug: string; projectSlug: string }
+  | { ok: true; slug: string; projectSlug: string; baselineLinked?: boolean }
   | { ok: false; error: string; reason?: "engine-unavailable" };
 
 /**
@@ -107,11 +107,18 @@ export type SaveResult =
  * example analysis into a brand-new user's workspace with the service-role admin
  * client, before any session cookie exists. Normal callers omit it and get the
  * request-scoped context (demo admin client, or the signed-in user under RLS).
+ *
+ * `baselineAnalysisId` pins the saved analysis this run varies (what-if): the
+ * link is written best-effort after the insert, so a missing
+ * `baseline_analysis_id` column (migration not yet applied) never fails the
+ * save — the variant still saves, and `baselineLinked` reports false so the
+ * caller can say so honestly.
  */
 export async function persistAnalysis(params: {
   projectSlug: string;
   outcome: ComputeOutcome;
   ctx?: { db: DbClient; workspaceId: string; userId: string };
+  baselineAnalysisId?: string;
 }): Promise<SaveResult> {
   const { db, workspaceId, userId } = params.ctx ?? (await getDbContext());
   const { projectSlug, outcome } = params;
@@ -264,7 +271,18 @@ export async function persistAnalysis(params: {
   const tailErrors = (await Promise.all(tailWrites)).filter((e): e is string => e !== null);
   if (tailErrors.length > 0) return { ok: false, error: tailErrors[0] };
 
-  return { ok: true, slug, projectSlug };
+  // What-if baseline link — best-effort: a missing column (migration not yet
+  // applied) reports false instead of failing a save that already succeeded.
+  let baselineLinked = false;
+  if (params.baselineAnalysisId) {
+    const { error: linkErr } = await db
+      .from("analyses")
+      .update({ baseline_analysis_id: params.baselineAnalysisId })
+      .eq("id", analysisId);
+    baselineLinked = !linkErr;
+  }
+
+  return { ok: true, slug, projectSlug, baselineLinked };
 }
 
 export type LatestResult = {
@@ -278,6 +296,7 @@ export type LatestResult = {
 /** A single saved analysis, ready to render: the render-ready `WorkedExample`
  *  snapshot plus the metadata the detail page's header needs. */
 export type AnalysisDetail = {
+  id: string;
   example: WorkedExample;
   projectSlug: string;
   projectName: string;
@@ -286,6 +305,12 @@ export type AnalysisDetail = {
   status: string; // canonical DB status (complete | failed | running | queued)
   when: string;
   createdAtISO: string | null;
+  /** The exact engine inputs — what the what-if panel varies. Null when absent. */
+  inputPayload: Json | null;
+  /** Id of the pinned baseline this analysis varies, if any. Null when this is
+   *  not a variant, or when the baseline column is absent pre-migration. */
+  baselineId: string | null;
+  baselineSlug: string | null;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -313,7 +338,7 @@ export async function fetchAnalysisBySlug(
   if (pErr) throw new Error(`fetchAnalysisBySlug.project(${projectSlug}): ${pErr.message}`);
   if (!proj) return null;
 
-  const cols = "slug,id,method_key,status,created_at,result_payload";
+  const cols = "slug,id,method_key,status,created_at,result_payload,input_payload";
   let { data: row, error } = await db
     .from("analyses")
     .select(cols)
@@ -335,7 +360,33 @@ export async function fetchAnalysisBySlug(
   }
 
   if (!row || !row.result_payload) return null;
+
+  // What-if baseline link — best-effort: the column is absent until the
+  // baseline migration is applied, and a missing column must not fail a
+  // detail read. A failed lookup just means "no baseline known".
+  let baselineId: string | null = null;
+  let baselineSlug: string | null = null;
+  try {
+    const { data: link, error: linkErr } = await db
+      .from("analyses")
+      .select("baseline_analysis_id")
+      .eq("id", row.id)
+      .maybeSingle();
+    if (!linkErr && link?.baseline_analysis_id) {
+      baselineId = link.baseline_analysis_id as string;
+      const { data: base } = await db
+        .from("analyses")
+        .select("slug")
+        .eq("id", baselineId)
+        .maybeSingle();
+      baselineSlug = (base?.slug as string | null) ?? baselineId;
+    }
+  } catch {
+    // Column absent pre-migration — variant link unavailable.
+  }
+
   return {
+    id: row.id,
     example: row.result_payload as unknown as WorkedExample,
     projectSlug: proj.slug ?? proj.id,
     projectName: proj.name,
@@ -344,7 +395,88 @@ export async function fetchAnalysisBySlug(
     status: row.status,
     when: relativeTime(row.created_at),
     createdAtISO: row.created_at,
+    inputPayload: (row.input_payload as Json | null) ?? null,
+    baselineId,
+    baselineSlug,
   };
+}
+
+/**
+ * One saved analysis by its id, scoped to the current workspace (any project
+ * in it). Same shape as `fetchAnalysisBySlug` — the what-if compare panel
+ * loads the baseline this way. The baseline's own baseline link is not
+ * resolved (the comparison is always variant vs its immediate baseline).
+ */
+export async function fetchAnalysisById(analysisId: string): Promise<AnalysisDetail | null> {
+  if (!UUID_RE.test(analysisId)) return null;
+  const { db, workspaceId } = await getDbContext();
+
+  const { data: projectRows } = await db
+    .from("projects")
+    .select("id,name,slug")
+    .eq("workspace_id", workspaceId);
+  const projectById = new Map(
+    (projectRows ?? []).map((p) => [p.id, { name: p.name, slug: p.slug ?? p.id }]),
+  );
+  if (projectById.size === 0) return null;
+
+  const { data: row, error } = await db
+    .from("analyses")
+    .select("slug,id,method_key,status,created_at,result_payload,input_payload,project_id")
+    .eq("id", analysisId)
+    .in("project_id", [...projectById.keys()])
+    .maybeSingle();
+  if (error) throw new Error(`fetchAnalysisById(${analysisId}): ${error.message}`);
+  if (!row || !row.result_payload) return null;
+  const p = projectById.get(row.project_id);
+  if (!p) return null;
+  return {
+    id: row.id,
+    example: row.result_payload as unknown as WorkedExample,
+    projectSlug: p.slug,
+    projectName: p.name,
+    analysisSlug: row.slug ?? row.id,
+    methodKey: row.method_key,
+    status: row.status,
+    when: relativeTime(row.created_at),
+    createdAtISO: row.created_at,
+    inputPayload: (row.input_payload as Json | null) ?? null,
+    baselineId: null,
+    baselineSlug: null,
+  };
+}
+
+/** Every variant saved against a baseline, newest first — for the "Variants"
+ *  list on the baseline's detail page. Best-effort: [] when the baseline
+ *  column is absent pre-migration, or when there are no variants. */
+export async function fetchAnalysisVariants(
+  baselineId: string,
+): Promise<{ id: string; slug: string; when: string; methodKey: string; projectSlug: string }[]> {
+  const { db, workspaceId } = await getDbContext();
+  try {
+    const { data: projectRows } = await db
+      .from("projects")
+      .select("id,slug")
+      .eq("workspace_id", workspaceId);
+    const projectById = new Map((projectRows ?? []).map((p) => [p.id, p.slug ?? p.id]));
+    if (projectById.size === 0) return [];
+    const { data: rows, error } = await db
+      .from("analyses")
+      .select("id,slug,created_at,method_key,project_id")
+      .eq("baseline_analysis_id", baselineId)
+      .in("project_id", [...projectById.keys()])
+      .order("created_at", { ascending: false });
+    if (error || !rows) return [];
+    return rows.map((r) => ({
+      id: r.id,
+      slug: r.slug ?? r.id,
+      when: relativeTime(r.created_at),
+      methodKey: r.method_key,
+      projectSlug: projectById.get(r.project_id) ?? "",
+    }));
+  } catch {
+    return [];
+  }
 }
 
 /**

@@ -198,3 +198,61 @@ the admin Settings after the deploy so the live DB's sort order matches
 the new path (the hub renders correctly even before that, from the code
 catalog). No course status was flipped — the 2-available / 16-soon split
 in the live DB is unchanged.
+
+## Guided-solve wizard + what-if compare (2026-11-30)
+
+Guided solve: after the engine runs, the wizard offers "Solve it step by step"
+next to the full calculation. The user walks the engine's own trace one step at
+a time — pick the formula that computes the step, or the value it gives — and
+the trace is the answer key (±1% for values, the same tolerance as Learn
+checkpoints). A formula is asked about the first time it appears in the trace;
+later steps using it ask for the value instead; steps with neither are
+revealed, not quizzed. Checking is client-side only (the expected value is
+already visible in the full calculation, so nothing leaks); nothing is recorded
+server-side — this is practice, not a lesson gate. The normal result stays the
+default and one tap away: guided mode is opt-in, "Show the full calculation"
+exits it at any time, and a fresh run resets to the full calculation. The
+checkpoint resolver was generalized for this (`resolveTraceCheckpoint` against
+any worked example, `planGuidedSolve` for the question plan); Learn's own
+`resolveCheckpoint` now delegates to it, behaviour unchanged.
+
+What-if: on a saved analysis's detail page, "Vary & re-run" changes ONE
+top-level numeric input and re-runs the engine on the stored `input_payload`
+(via a new `runComputeInputs` core in `lib/compute/run.ts`, which `runCompute`
+now delegates to — same fetch, mapping, fallback and hashing, so a re-run of
+stored inputs reproduces exactly what the wizard would compute). The original
+stays pinned as the baseline: the variant is a new row (its slug is
+deterministic from its own changed inputs), linked by
+`analyses.baseline_analysis_id`. Re-running the exact same value is refused,
+because that would replace the baseline row. The variant page shows the
+baseline-vs-variant comparison (input change, then every headline result with
+Δ and Δ%, no good/bad colouring — whether bigger is better depends on the
+method); the baseline page lists its variations. Only top-level numeric
+scalars are offered to vary — specimen rows and load lists need the wizard's
+full input UI. The save refuses a bundled example exactly like the wizard
+save does.
+
+Files: `lib/learn/checkpoints.ts` (generic resolver + plan), new
+`components/compute/GuidedSolvePanel.tsx`, `components/analyses/NewAnalysisWizard.tsx`
+(guided toggle in the Run step), `lib/compute/run.ts` (`runComputeInputs`),
+new `lib/compute/what-if.ts` (vary-able inputs, input/result diffs),
+`lib/db/analyses.ts` (baseline link on save, extended detail, by-id fetch,
+variants list), new `app/(app)/projects/[id]/analyses/[analysisId]/actions.ts`
+(`varyAndRerunAction`), new `components/analyses/WhatIfPanel.tsx` and
+`WhatIfCompare.tsx`, analysis detail page (compare + variants + vary form),
+`lib/db/database.types.ts` (new column), new migration
+`supabase/migrations/20261130190000_analysis_baseline.sql`.
+
+Checks run: smoke test 137/137 assertions on the pure libs (guided plans for
+the triaxial and beam traces, tolerance edges, vary-able extraction, input and
+result diffs incl. zero-baseline percent); `pnpm install --frozen-lockfile`,
+`pnpm typecheck`, `next build` all exit 0. No browser test — live verification
+still owed (guided solve on a live run; vary a saved analysis and check the
+comparison).
+
+Deployment note: MIGRATION TO APPLY — `supabase/migrations/20261130190000_analysis_baseline.sql`
+(owner applies via the Supabase dashboard SQL editor, project
+fdphksquwusmblpiumwp). Until it is applied the code degrades gracefully: the
+variant still saves (the save never fails on the link), the detail page shows
+no baseline/variants, and the vary form warns that the link needs the
+migration. No re-publish needed.

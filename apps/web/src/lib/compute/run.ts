@@ -3701,16 +3701,51 @@ export function getComputeModules() {
 export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
   const moduleKey = resolveModuleKey(body.module);
   const spec = MODULES[moduleKey] ?? MODULES["geotech.triaxial"];
+  return runComputeInputs({
+    moduleKey: spec.engineKey,
+    inputs: spec.buildInputs(body),
+    standard: body.standard ?? spec.defaultStandard,
+    inputsSummary: spec.inputsSummary(body),
+    raw: body,
+  });
+}
 
-  const standard = body.standard ?? spec.defaultStandard;
-  const inputsSummary = spec.inputsSummary(body);
-  const engineInputs = spec.buildInputs(body);
+/**
+ * Run the engine against already-canonical engine inputs — the snake_case
+ * record a `buildInputs` produces, or a stored `input_payload` re-run (as the
+ * what-if path does when it varies one input of a saved analysis). `runCompute`
+ * is the ComputeBody front-end for this; both share the same fetch, mapping,
+ * fallback and hashing, so a re-run of stored inputs reproduces exactly what
+ * the wizard would compute for them. The web tier still never computes here —
+ * it only forwards inputs and renders/persists what the engine returns.
+ */
+export async function runComputeInputs(params: {
+  moduleKey: string;
+  /** Canonical engine inputs; null when they can't be built (insufficient). */
+  inputs: Record<string, unknown> | null;
+  standard?: string | null;
+  inputsSummary?: { label: string; value: string }[];
+  /** Original un-canonicalized body — only used for the hash/payload on the
+   *  insufficient-inputs path, exactly as `runCompute` did before. */
+  raw?: unknown;
+}): Promise<ComputeOutcome> {
+  const spec = MODULES[params.moduleKey] ?? MODULES["geotech.triaxial"];
+  const standard = params.standard ?? spec.defaultStandard;
+  const engineInputs = params.inputs;
+  const inputsSummary =
+    params.inputsSummary ??
+    (engineInputs
+      ? Object.entries(engineInputs).map(([k, v]) => ({
+          label: k,
+          value: typeof v === "object" ? JSON.stringify(v) : String(v ?? "—"),
+        }))
+      : []);
 
   // Stored input payload + a deterministic local hash (used when the engine
   // isn't reachable and can't supply its own). Never Date/random — pure of input.
-  const inputPayload = (engineInputs ?? { raw: body as unknown }) as Json;
+  const inputPayload = (engineInputs ?? { raw: params.raw as unknown }) as Json;
   const localHash = createHash("sha256")
-    .update(JSON.stringify({ moduleKey: spec.engineKey, inputs: engineInputs ?? body, standard }))
+    .update(JSON.stringify({ moduleKey: spec.engineKey, inputs: engineInputs ?? params.raw, standard }))
     .digest("hex");
 
   // Resolved via the shared helper so the SAME base — trailing-slash- and

@@ -144,37 +144,96 @@ export function resolveCheckpoint(
 ): CheckpointData | null {
   const example = exampleByRef(block.exampleRef);
   if (!example) return null;
-  const step = example.steps[block.stepIndex];
+  return resolveTraceCheckpoint(example, block.stepIndex, block.type, block.key, {
+    formulaId: block.formulaId ?? undefined,
+    formulaLatex: block.formulaLatex ?? undefined,
+    prompt: block.prompt,
+  });
+}
+
+/**
+ * Resolve one checkpoint against ANY worked example — the engine trace of a
+ * wizard run, not just a lesson's bundled example. This is what the
+ * guided-solve wizard uses: every expected value and formula comes from the
+ * trace itself, so the engine checks the user's step against its own numbers.
+ */
+export function resolveTraceCheckpoint(
+  example: WorkedExample,
+  stepIndex: number,
+  type: "fill-value" | "pick-formula",
+  key: string,
+  opts?: { formulaId?: string; formulaLatex?: string; prompt?: string },
+): CheckpointData | null {
+  const step = example.steps[stepIndex];
   if (!step) return null;
 
-  if (block.type === "fill-value") {
+  if (type === "fill-value") {
     if (typeof step.value !== "number") return null;
+    const expression = firstEquation(step.expression);
+    if (!expression) return null;
     return {
       kind: "fill-value",
-      key: block.key,
+      key,
       label: step.label,
-      expression: firstEquation(step.expression),
+      expression,
       symbol: equationSymbol(step.expression),
       expected: step.value,
       unit: displayUnit(step.unit),
-      prompt: block.prompt,
+      prompt: opts?.prompt,
     };
   }
 
-  const formulaId = block.formulaId ?? step.formulaId ?? undefined;
-  const correctLatex = block.formulaLatex ?? firstEquation(step.expression);
+  const formulaId = opts?.formulaId ?? step.formulaId ?? undefined;
+  const correctLatex = opts?.formulaLatex ?? firstEquation(step.expression);
   if (!formulaId || !correctLatex) return null;
-  const built = buildChoices(example, formulaId, correctLatex, block.key);
+  const built = buildChoices(example, formulaId, correctLatex, key);
   if (!built) return null;
   return {
     kind: "pick-formula",
-    key: block.key,
+    key,
     label: step.label,
     choices: built.choices,
     answerIndex: built.answerIndex,
     formulaId,
-    prompt: block.prompt,
+    prompt: opts?.prompt,
   };
+}
+
+/** One question in a guided solve: which trace step it checks, and how. */
+export type GuidedQuestion = {
+  stepIndex: number;
+  type: "fill-value" | "pick-formula";
+  key: string;
+};
+
+/**
+ * Plan a guided solve over an engine trace: one question per step that can
+ * carry one. A formula is asked about the FIRST time it appears in the trace
+ * ("pick the formula for this step"); later steps using the same formula ask
+ * for the value instead ("pick the value this step gives"). Steps with
+ * neither a usable formula nor a numeric value are revealed, not asked.
+ * Deterministic — same trace, same plan — so the server render and the
+ * client agree, and a re-run of the same inputs asks the same questions.
+ */
+export function planGuidedSolve(example: WorkedExample): GuidedQuestion[] {
+  const seenFormulas = new Set<string>();
+  const plan: GuidedQuestion[] = [];
+  example.steps.forEach((step, i) => {
+    const key = `guided:${i}`;
+    const formulaId = step.formulaId ?? undefined;
+    if (formulaId && !seenFormulas.has(formulaId)) {
+      seenFormulas.add(formulaId);
+      if (resolveTraceCheckpoint(example, i, "pick-formula", key)) {
+        plan.push({ stepIndex: i, type: "pick-formula", key });
+        return;
+      }
+    }
+    if (typeof step.value === "number") {
+      plan.push({ stepIndex: i, type: "fill-value", key });
+    }
+    // No usable question — the step is revealed without asking.
+  });
+  return plan;
 }
 
 /** Within ±1% of the engine value (exact match when the expected value is 0).

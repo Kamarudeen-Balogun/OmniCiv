@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { GuidedSolvePanel } from "@/components/compute/GuidedSolvePanel";
 import { EngineWakePanel } from "@/components/engine/EngineWakePanel";
 import { EngineWakeInline } from "@/components/engine/EngineWakeInline";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
@@ -1134,6 +1135,10 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<WorkedExample | null>(null);
+  // Guided-solve mode: instead of the full worked calculation, the user walks
+  // the engine's steps one at a time, answering each one. Opt-in, and the
+  // normal result is one tap away — the mode never blocks the wizard.
+  const [guided, setGuided] = useState(false);
   const [source, setSource] = useState<string>("");
   // Why the engine couldn't compute the entered inputs (null on success). Drives
   // the honest "didn't run" panel instead of silently showing a bundled example.
@@ -2169,6 +2174,7 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
   async function run() {
     setLoading(true);
     setRan(false); // reuse the "Computing…" screen on a rerun, like the first run
+    setGuided(false); // a fresh run shows the full calculation, not a stale solve
     setSaveState({ kind: "idle" });
     setShowExample(false);
     const payload = buildBody();
@@ -9423,7 +9429,27 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
             ) : source === "engine" && result ? (
               <div className="space-y-4 fade-in">
                 <Chip variant="verified" icon="cpu">Computed live by the Python engine</Chip>
-                <VerifiablePanel example={result} />
+                {guided ? (
+                  <GuidedSolvePanel example={result} onExit={() => setGuided(false)} />
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-2/40 p-3">
+                      <p className="text-sm text-muted">
+                        <span className="font-medium text-text">Solve it yourself?</span> Walk
+                        through each worked step — pick the formula or the value, checked against
+                        the engine&apos;s own numbers.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setGuided(true)}
+                        className="btn btn-soft h-10"
+                      >
+                        <Icon name="target" size={16} /> Solve it step by step
+                      </button>
+                    </div>
+                    <VerifiablePanel example={result} />
+                  </>
+                )}
 
                 {/* Save to project — persists the analysis + all its provenance */}
                 <SaveToProject
