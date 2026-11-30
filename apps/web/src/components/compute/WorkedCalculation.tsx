@@ -118,8 +118,10 @@ export function WorkedCalculation({
             anything still too wide scrolls inside this container (never the
             page), and the container is keyboard-focusable so the scroll is
             reachable without a mouse. The symbolic formula is typeset with
-            KaTeX; the substituted line keeps the engine's exact numeric
-            string. */}
+            KaTeX. The substituted line is plain text (the engine's exact
+            numeric string), so unlike the formula it wraps to the card width
+            instead of hiding behind the scrollbar — a long substitution such
+            as step 2's determinacy sentence must read in full. */}
           <div
             className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2"
             tabIndex={0}
@@ -135,7 +137,7 @@ export function WorkedCalculation({
               </Math>
             ))}
             {step.substituted ? (
-              <div className="mono mt-1.5 whitespace-nowrap text-[0.82rem] text-muted">
+              <div className="mono mt-1.5 whitespace-normal break-words text-[0.82rem] text-muted">
                 {step.substituted}
               </div>
             ) : null}
