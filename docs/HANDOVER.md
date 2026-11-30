@@ -146,3 +146,55 @@ Reproducible source tests and generators live under `infra/` and
   The code/course review and proposed scope are recorded in `docs/NEXT_TASK.md`.
   Identification only is complete; no new traverse code or database writes have
   been made. Broader realistic-example expansion remains ongoing.
+
+---
+
+## 2026-11-30 — Learn follows the NUC BMAS B.Eng curriculum path
+
+Learn now presents courses along the NUC BMAS B.Eng Civil Engineering
+5-year progression (100 foundations → 200 basics → 300 core analysis →
+400 design & application → 500 capstone design & practice), so a student
+learns one topic after another in the right order. Nothing is hard-locked
+behind a prerequisite — the path is the recommended order, not a gate.
+
+What changed (code only; no migration, no database change):
+- `apps/web/src/lib/data/learn.ts`: every course carries `curriculumLevel`
+  (100–500) and `prerequisites` (course ids). New `CURRICULUM_LEVELS`,
+  `CURRICULUM_GAPS` (12 BMAS topics with no course yet, shown as planned
+  entries — never as live courses) and `CURRICULUM_PATH` (the full 30-step
+  path in learning order, dependencies first). `CourseMeta` carries the same
+  two fields.
+- `apps/web/src/lib/data/truss-course.ts`: truss-analysis is 200 level,
+  prerequisite beam-statics.
+- `apps/web/src/lib/db/courses.ts`: `toCourseMeta` / `fetchCourse` merge the
+  curriculum fields from the code catalog by slug. The DB has no columns for
+  them, so the hub is correct even before a re-publish.
+- `apps/web/src/components/learn/CourseCatalog.tsx`: the hub is grouped by
+  year (100 → 500) with entries in path order; each card shows its step
+  ("Step N of 30 on the path") and its prerequisites. Per-level counts name
+  the available / coming / planned split, reconciling to the totals.
+- `apps/web/src/app/(app)/learn/page.tsx`: subtitle names the BMAS path.
+
+Mapping: 200 level — concrete-strength-quality, beam-statics,
+truss-analysis (after beam-statics), levelling-reduction,
+traverse-surveying (after levelling). 300 level — mohr-coulomb,
+slope-stability (after mohr-coulomb), open-channel, pressure-pipe-flow,
+horizontal-vertical-alignment (after traverse). 400 level —
+bearing-capacity, lateral-earth-pressure, consolidation (all after
+mohr-coulomb), sedimentation-settling, reinforced-concrete-beam (after
+beam-statics + concrete-strength-quality), column-buckling (after
+beam-statics), rc-beam-shear (after reinforced-concrete-beam), rc-column
+(after reinforced-concrete-beam + column-buckling). No course yet at 100
+or 500 level — those sections are planned topics only.
+
+Checks run: curriculum invariants verified by script (30-step path covers
+all 18 courses + 12 gaps exactly once; every prerequisite/dependsOn
+resolves and precedes its dependent; levels non-decreasing along the
+path); `pnpm install --frozen-lockfile`, `pnpm typecheck`, `next build`
+all exit 0. No browser test — live verification still owed.
+
+Deployment note: no migration to apply. Re-publish reference content from
+the admin Settings after the deploy so the live DB's sort order matches
+the new path (the hub renders correctly even before that, from the code
+catalog). No course status was flipped — the 2-available / 16-soon split
+in the live DB is unchanged.

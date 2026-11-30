@@ -17,7 +17,7 @@ export default async function LearnPage() {
       <PageHeader
         eyebrow="Learn & reference"
         title="Learn mode"
-        subtitle="Interactive courses built on the very same verified engine you use for real work — learn the concept, see the live worked calculation, then take the test to earn your points."
+        subtitle="Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design — in interactive courses built on the very same verified engine you use for real work. Learn the concept, see the live worked calculation, then take the test to earn your points."
       />
       <CourseCatalog courses={courses} progressMap={progressMap} />
     </>

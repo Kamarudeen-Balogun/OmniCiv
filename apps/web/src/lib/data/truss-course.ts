@@ -6,6 +6,8 @@ export const TRUSS_COURSE: Course = {
   title: "Pin-jointed trusses — joints & sections",
   level: "Intermediate",
   domain: "Structural",
+  curriculumLevel: 200,
+  prerequisites: ["beam-statics"],
   icon: "cube",
   summary:
     "Model a planar truss, follow its joint-equilibrium solution and check a member with a section cut. Use the verified example to distinguish tension, compression and zero-force members.",

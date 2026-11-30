@@ -9,12 +9,13 @@ import type { IconName } from "@/components/ui/Icon";
 import type {
   Course,
   CourseMeta,
+  CurriculumLevel,
   Lesson,
   LessonBlock,
   Level,
   QuizQuestion,
 } from "@/lib/data/learn";
-import { quizAskCount, quizAskPoints } from "@/lib/data/learn";
+import { getCourse, quizAskCount, quizAskPoints } from "@/lib/data/learn";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
@@ -131,6 +132,19 @@ function parseQuiz(quiz: Tables<"learning_paths">["quiz"]): QuizQuestion[] {
   return Array.isArray(quiz) ? (quiz as unknown as QuizQuestion[]) : [];
 }
 
+/** Curriculum metadata lives in the code catalog (lib/data/learn.ts) — the
+ *  authoring source — and is merged onto DB rows by slug. The DB has no
+ *  columns for it, so no migration is needed and the hub is correct even
+ *  before a re-publish. DB rows always come from the code catalog via
+ *  syncReferenceCatalog, so the lookup hits in practice; the fallback keeps
+ *  foreign/workspace rows renderable. */
+function curriculumOf(slug: string): { curriculumLevel: CurriculumLevel; prerequisites: string[] } {
+  const c = getCourse(slug);
+  return c
+    ? { curriculumLevel: c.curriculumLevel, prerequisites: c.prerequisites }
+    : { curriculumLevel: 300, prerequisites: [] };
+}
+
 /** Reconstruct a typed LessonBlock from a stored {kind, content} row. Blocks
  *  whose live reference can't be resolved (figure/worked) are dropped (null). */
 export function deserializeBlock(row: Tables<"lesson_blocks">): LessonBlock | null {
@@ -196,6 +210,7 @@ function toCourseMeta(
 ): CourseMeta {
   const slug = courseSlugOf(p);
   const quiz = parseQuiz(p.quiz);
+  const { curriculumLevel, prerequisites } = curriculumOf(slug);
   return {
     id: slug,
     title: p.title,
@@ -215,6 +230,8 @@ function toCourseMeta(
       minutes: l.minutes ?? 0,
       summary: l.summary ?? "",
     })),
+    curriculumLevel,
+    prerequisites,
   };
 }
 
@@ -296,6 +313,8 @@ export async function fetchCourse(slug: string): Promise<Course | null> {
     blocks: blocksByLesson.get(l.id) ?? [],
   }));
 
+  const { curriculumLevel, prerequisites } = curriculumOf(courseSlug);
+
   return {
     id: courseSlug,
     title: path.title,
@@ -308,6 +327,8 @@ export async function fetchCourse(slug: string): Promise<Course | null> {
     quiz: parseQuiz(path.quiz),
     passPct: path.pass_pct,
     status: (path.status as "available" | "soon") ?? "soon",
+    curriculumLevel,
+    prerequisites,
   };
 }
 

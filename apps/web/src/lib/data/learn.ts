@@ -147,7 +147,220 @@ export type Course = {
   quiz: QuizQuestion[];
   passPct: number; // pass mark, e.g. 70
   status: "available" | "soon";
+  /** NUC BMAS B.Eng year this course belongs to (100 = foundations … 500 =
+   *  capstone design & practice). The Learn hub groups by this, not by `level`
+   *  (which is difficulty: Beginner / Intermediate / Advanced). */
+  curriculumLevel: CurriculumLevel;
+  /** Course ids whose ideas this course builds on, in dependency order. The
+   *  student follows the path — nothing is hard-locked behind a prerequisite. */
+  prerequisites: string[];
 };
+
+/* ── Curriculum: the NUC BMAS B.Eng Civil Engineering progression ────────
+   Learn follows the 5-year B.Eng curriculum the way a university teaches it:
+   100 level foundations → 200 level the discipline's basics → 300 level core
+   analysis → 400 level design & application → 500 level capstone design and
+   professional practice. The shape is the standard civil engineering degree
+   anywhere (the NUC BMAS is the Nigerian instance of it), so the path reads
+   naturally to any civil engineering student.
+   - `curriculumLevel` + `prerequisites` on each Course are the metadata.
+   - `CURRICULUM_PATH` is the full path in learning order (course ids and gap
+     ids interleaved, dependencies first). The Learn hub sorts by it; the
+     COURSES array order below is authoring order, NOT path order.
+   - `CURRICULUM_GAPS` are BMAS topics with no course yet. They are shown on
+     the path as planned entries — never as live courses — so the next course
+     builds know what to write. When a gap gets written, give the new course
+     the gap's id, level and prerequisites, and remove the gap entry.
+   - The gap list covers calculation/analysis topics (OmniCiv's scope), not
+     the whole BMAS syllabus: drawing, workshop practice and general studies
+     are real parts of the degree but not courses this platform teaches.
+   Adding a course: set its curriculumLevel + prerequisites, add its id to
+   CURRICULUM_PATH in dependency order, and re-publish reference content
+   (Settings → Publish reference content) so the live DB sees it. */
+
+export type CurriculumLevel = 100 | 200 | 300 | 400 | 500;
+
+export const CURRICULUM_LEVELS: { level: CurriculumLevel; title: string; blurb: string }[] = [
+  { level: 100, title: "Foundations", blurb: "The maths and mechanics every later course stands on." },
+  { level: 200, title: "The discipline's basics", blurb: "Statics, materials, surveying and fluids — the tools of the trade." },
+  { level: 300, title: "Core analysis", blurb: "Soil, water and structures analysed — the engineer at work." },
+  { level: 400, title: "Design & application", blurb: "From analysis to something that can be built — to a code." },
+  { level: 500, title: "Capstone design & practice", blurb: "A whole project, designed end to end, and how the profession runs one." },
+];
+
+/** A BMAS topic with no course yet. Shown on the path as a planned entry. */
+export type CurriculumGap = {
+  id: string;
+  title: string;
+  level: CurriculumLevel;
+  domain: string;
+  icon: IconName;
+  summary: string;
+  /** Course and gap ids this topic builds on. */
+  dependsOn: string[];
+};
+
+export const CURRICULUM_GAPS: CurriculumGap[] = [
+  {
+    id: "engineering-mathematics",
+    title: "Engineering mathematics",
+    level: 100,
+    domain: "Foundations",
+    icon: "cpu",
+    summary: "Calculus, linear algebra and differential equations as a civil engineer uses them — the maths every later course stands on.",
+    dependsOn: [],
+  },
+  {
+    id: "strength-of-materials",
+    title: "Strength of materials",
+    level: 200,
+    domain: "Structural",
+    icon: "cube",
+    summary: "Stress and strain, axial load, bending stress, shear stress, torsion and deflection — how materials behave under load, behind every structure course.",
+    dependsOn: ["beam-statics"],
+  },
+  {
+    id: "fluid-mechanics",
+    title: "Fluid mechanics fundamentals",
+    level: 200,
+    domain: "Hydraulics",
+    icon: "activity",
+    summary: "Pressure, continuity, Bernoulli, Reynolds number and laminar versus turbulent flow — the foundation for pipe flow and open channels.",
+    dependsOn: ["engineering-mathematics"],
+  },
+  {
+    id: "soil-index-properties",
+    title: "Soil index properties & classification",
+    level: 300,
+    domain: "Geotechnical",
+    icon: "beaker",
+    summary: "Atterberg limits, particle-size grading, compaction and classification — what the soil is before you test its strength.",
+    dependsOn: [],
+  },
+  {
+    id: "indeterminate-structures",
+    title: "Indeterminate structures",
+    level: 300,
+    domain: "Structural",
+    icon: "grid",
+    summary: "Slope-deflection and moment distribution for continuous beams and frames — analysis beyond the determinate methods.",
+    dependsOn: ["beam-statics", "truss-analysis"],
+  },
+  {
+    id: "hydrology",
+    title: "Hydrology & water resources",
+    level: 300,
+    domain: "Hydraulics",
+    icon: "activity",
+    summary: "Rainfall, runoff and hydrographs — how much water a catchment delivers to the channel.",
+    dependsOn: [],
+  },
+  {
+    id: "steel-design",
+    title: "Steel structures design",
+    level: 400,
+    domain: "Structural",
+    icon: "layers",
+    summary: "Tension and compression members, beams, connections and frames to Eurocode 3 — the steel counterpart to the RC design courses.",
+    dependsOn: ["column-buckling", "beam-statics"],
+  },
+  {
+    id: "deep-foundations",
+    title: "Deep foundations: piles & rafts",
+    level: 400,
+    domain: "Geotechnical",
+    icon: "shield",
+    summary: "Pile capacity, group action and raft design — what carries a building when shallow footings cannot.",
+    dependsOn: ["bearing-capacity", "mohr-coulomb"],
+  },
+  {
+    id: "pavement-design",
+    title: "Pavement design & highway materials",
+    level: 400,
+    domain: "Transportation",
+    icon: "grid",
+    summary: "Flexible and rigid pavement design and the materials they are built from.",
+    dependsOn: ["horizontal-vertical-alignment"],
+  },
+  {
+    id: "water-treatment",
+    title: "Water supply & treatment design",
+    level: 400,
+    domain: "Environmental",
+    icon: "beaker",
+    summary: "From source to tap: treatment trains, sizing and the hydraulics of a water works.",
+    dependsOn: ["sedimentation-settling", "pressure-pipe-flow"],
+  },
+  {
+    id: "design-project",
+    title: "Integrated design project",
+    level: 500,
+    domain: "Design",
+    icon: "award",
+    summary: "A full building designed end to end — structure, foundations and drainage — the capstone that pulls every level together.",
+    dependsOn: ["reinforced-concrete-beam", "rc-column", "bearing-capacity", "horizontal-vertical-alignment"],
+  },
+  {
+    id: "professional-practice",
+    title: "Professional practice & the final-year project",
+    level: 500,
+    domain: "Practice",
+    icon: "book",
+    summary: "How a project is actually run — procurement, site practice, ethics and the final-year project.",
+    dependsOn: ["design-project"],
+  },
+];
+
+/** The full learning path in order (100 → 500, dependencies first): course
+ *  ids and gap ids interleaved. 18 courses + 12 planned topics = 30 steps. */
+export const CURRICULUM_PATH: string[] = [
+  // 100 — Foundations
+  "engineering-mathematics",
+  // 200 — The discipline's basics
+  "concrete-strength-quality",
+  "beam-statics",
+  "strength-of-materials",
+  "levelling-reduction",
+  "truss-analysis",
+  "fluid-mechanics",
+  "traverse-surveying",
+  // 300 — Core analysis
+  "soil-index-properties",
+  "mohr-coulomb",
+  "slope-stability",
+  "open-channel",
+  "pressure-pipe-flow",
+  "indeterminate-structures",
+  "hydrology",
+  "horizontal-vertical-alignment",
+  // 400 — Design & application
+  "bearing-capacity",
+  "lateral-earth-pressure",
+  "consolidation",
+  "sedimentation-settling",
+  "reinforced-concrete-beam",
+  "column-buckling",
+  "steel-design",
+  "deep-foundations",
+  "pavement-design",
+  "water-treatment",
+  "rc-beam-shear",
+  "rc-column",
+  // 500 — Capstone design & practice
+  "design-project",
+  "professional-practice",
+];
+
+/** Position of an id on the path (0-based); unknown ids sort last. */
+export function curriculumIndex(id: string): number {
+  const i = CURRICULUM_PATH.indexOf(id);
+  return i < 0 ? CURRICULUM_PATH.length : i;
+}
+
+/** Title of a course or a planned gap, for "Requires: …" / "Builds on: …" labels. */
+export function curriculumTitle(id: string): string | undefined {
+  return getCourse(id)?.title ?? CURRICULUM_GAPS.find((g) => g.id === id)?.title;
+}
 
 /* ──────────────────────────────────────────────────────────────────────────
    Course 1 — Mohr–Coulomb failure & the triaxial test  (Geotechnical)
@@ -158,6 +371,8 @@ const MOHR_COULOMB: Course = {
   title: "Mohr–Coulomb failure & the triaxial test",
   level: "Intermediate",
   domain: "Geotechnical",
+  curriculumLevel: 300,
+  prerequisites: [],
   icon: "layers",
   summary:
     "How soil shear strength is defined, why effective stress governs it, and how φ′ and c′ are recovered from a set of triaxial tests — verified against the live engine.",
@@ -625,6 +840,8 @@ const BEAM_STATICS: Course = {
   title: "Beam analysis: reactions, SFD, BMD & deflection",
   level: "Intermediate",
   domain: "Structural",
+  curriculumLevel: 200,
+  prerequisites: [],
   icon: "activity",
   summary:
     "Solve any prismatic beam — determinate (simply-supported, overhanging, cantilever) or indeterminate (continuous, propped-cantilever, fixed-fixed): find the reactions, build the shear-force and bending-moment diagrams, locate the maximum moment and the points of contraflexure, and compute the deflected shape δ(x) once the flexural rigidity EI is known — all verified against the live engine.",
@@ -1161,6 +1378,8 @@ const SOON: Course[] = [
     title: "Shallow foundations & bearing capacity",
     level: "Intermediate",
     domain: "Geotechnical",
+    curriculumLevel: 400,
+    prerequisites: ["mohr-coulomb"],
     icon: "layers",
     summary: "Build the ultimate bearing capacity of a shallow footing from the three-term equation q_ult = c·N_c + q·N_q + ½γB·N_γ — for any footing shape, drained or undrained, by Terzaghi, Meyerhof or Eurocode 7 — then find the allowable capacity or size the least footing for a load, grounded in the live engine.",
     outcomes: [
@@ -1240,6 +1459,8 @@ const SOON: Course[] = [
     title: "Lateral earth pressure & retaining walls",
     level: "Intermediate",
     domain: "Geotechnical",
+    curriculumLevel: 400,
+    prerequisites: ["mohr-coulomb"],
     icon: "layers",
     summary:
       "How hard retained soil pushes on a wall — active, passive or at-rest — by Rankine and Coulomb, with cohesion and its tension crack, a surcharge, a water table, wall friction and a battered face. Integrate the pressure into the resultant thrust at its line of action, then check a gravity wall against overturning, sliding and base bearing, all grounded in the live engine.",
@@ -1322,6 +1543,8 @@ const SOON: Course[] = [
     title: "Open-channel flow",
     level: "Intermediate",
     domain: "Hydraulics",
+    curriculumLevel: 300,
+    prerequisites: [],
     icon: "activity",
     summary: "Specific energy, critical depth and the Manning equation for uniform flow in channels — in any section, solving for any unknown.",
     outcomes: ["Apply the Manning equation to uniform flow in any section", "Find normal depth from a discharge by iteration", "Recognize critical-flow conditions", "Explain the hydraulic jump and energy loss"],
@@ -1396,6 +1619,8 @@ const SOON: Course[] = [
     title: "Slope stability & the factor of safety",
     level: "Advanced",
     domain: "Geotechnical",
+    curriculumLevel: 300,
+    prerequisites: ["mohr-coulomb"],
     icon: "layers",
     summary: "Grade any slope against shear failure — the infinite slope, Culmann's planar wedge, or a circular slip by the Fellenius and Bishop method of slices — carrying cohesion, friction, pore pressure and a surcharge, and either reporting the factor of safety or inverting for the critical height, grounded in the live engine.",
     outcomes: [
@@ -1462,6 +1687,8 @@ const SOON: Course[] = [
     title: "Pressure pipe flow & head loss",
     level: "Intermediate",
     domain: "Hydraulics",
+    curriculumLevel: 300,
+    prerequisites: [],
     icon: "activity",
     summary: "Head loss in a full-bore pipe running under pressure — the velocity from continuity, the regime from the Reynolds number, the friction factor from Colebrook–White (or Swamee–Jain), and the loss from Darcy–Weisbach; the Hazen–Williams shortcut for water; minor fitting losses; and solving for whichever quantity is unknown — all grounded in the live engine.",
     outcomes: [
@@ -1541,6 +1768,8 @@ const SOON: Course[] = [
     title: "Consolidation settlement & time-rate",
     level: "Advanced",
     domain: "Geotechnical",
+    curriculumLevel: 400,
+    prerequisites: ["mohr-coulomb"],
     icon: "layers",
     summary: "Predict how much a saturated clay layer settles under load and how long it takes — the primary settlement Sc from the e–log σ' compression law (Cc/Cr, normally- or over-consolidated) or from mv, and Terzaghi's time factor Tv for the rate, the degree U, and cv from an oedometer — grounded in the live engine.",
     outcomes: [
@@ -1609,6 +1838,8 @@ const SOON: Course[] = [
     title: "Reinforced concrete beam design",
     level: "Intermediate",
     domain: "Structural",
+    curriculumLevel: 400,
+    prerequisites: ["beam-statics", "concrete-strength-quality"],
     icon: "activity",
     summary: "Analyse and design reinforced-concrete sections for bending — rectangular or flanged, singly or doubly reinforced, to Eurocode 2 or ACI 318 — grounded in the live engine.",
     outcomes: [
@@ -1701,6 +1932,8 @@ const SOON: Course[] = [
     title: "Concrete strength and quality",
     level: "Beginner",
     domain: "Materials",
+    curriculumLevel: 200,
+    prerequisites: [],
     icon: "cube",
     summary: "Distinguish cube and cylinder strength, understand characteristic strength and batch acceptance, and interpret quality results.",
     outcomes: ["Compare cube and cylinder test procedures", "Define and calculate characteristic strength", "Evaluate quality acceptance and batch compliance"],
@@ -1761,6 +1994,8 @@ const SOON: Course[] = [
     title: "Column buckling and slenderness",
     level: "Advanced",
     domain: "Structural",
+    curriculumLevel: 400,
+    prerequisites: ["beam-statics"],
     icon: "activity",
     summary: "Predict the elastic (Euler) buckling load, interpret slenderness, and get the real design resistance to Eurocode 3 and AISC 360 — for any section — verified against the live engine.",
     outcomes: ["Calculate the Euler critical load", "Define and interpret slenderness ratio", "Compute the EC3 design resistance N_b,Rd and the AISC design strength φ_c·P_n", "Read the slenderness curve and solve for the maximum length"],
@@ -1850,6 +2085,8 @@ const SOON: Course[] = [
     title: "RC beam shear (Eurocode 2 & ACI 318)",
     level: "Advanced",
     domain: "Structural",
+    curriculumLevel: 400,
+    prerequisites: ["reinforced-concrete-beam"],
     icon: "cube",
     summary: "Size the shear links of a reinforced-concrete beam, or check the shear resistance of a given section — by Eurocode 2's variable-strut-inclination truss or ACI 318's V_c + V_s, for any section — grounded in the live engine.",
     outcomes: [
@@ -1928,6 +2165,8 @@ const SOON: Course[] = [
     title: "RC column design (N–M interaction)",
     level: "Advanced",
     domain: "Structural",
+    curriculumLevel: 400,
+    prerequisites: ["reinforced-concrete-beam", "column-buckling"],
     icon: "cube",
     summary: "Build the axial–moment interaction diagram of a short reinforced-concrete column from strain compatibility, find the moment capacity at a given axial load, and check a demand point against the envelope — for a rectangular or circular section by Eurocode 2 or ACI 318, grounded in the live engine.",
     outcomes: [
@@ -2004,6 +2243,8 @@ const SOON: Course[] = [
     title: "Traverse surveying and adjustment",
     level: "Intermediate",
     domain: "Surveying",
+    curriculumLevel: 200,
+    prerequisites: ["levelling-reduction"],
     icon: "folder",
     summary: "Measure a closed traverse loop, calculate closure error, apply the Bowditch correction, and compute coordinates — verified against the live engine.",
     outcomes: ["Understand closed-loop traverse methodology", "Calculate and distribute closure error", "Compute final coordinates and enclosed area"],
@@ -2067,6 +2308,8 @@ const SOON: Course[] = [
     title: "Horizontal and vertical alignment",
     level: "Intermediate",
     domain: "Transportation",
+    curriculumLevel: 300,
+    prerequisites: ["traverse-surveying"],
     icon: "arrow-right",
     summary: "Design circular curves for horizontal alignment and parabolic curves for vertical alignment — verified against the live engine.",
     outcomes: ["Design circular horizontal curves with proper geometry", "Compute vertical parabolic curves and sight-distance checks", "Integrate superelevation and spiral transitions"],
@@ -2154,6 +2397,8 @@ const SOON: Course[] = [
     title: "Sedimentation & discrete particle settling",
     level: "Intermediate",
     domain: "Environmental",
+    curriculumLevel: 400,
+    prerequisites: [],
     icon: "sparkle",
     summary: "How a grit chamber, plain settling tank or primary clarifier removes discrete (Type I) particles — the terminal settling velocity from a force balance (Stokes' law, then the general drag law across the transitional and Newton regimes), the particle Reynolds number that sorts the regime, and the ideal-basin overflow rate vo = Q/A that turns settling velocity into removal — all grounded in the live engine.",
     outcomes: [
@@ -2239,6 +2484,8 @@ const SOON: Course[] = [
     title: "Levelling — reducing a level book",
     level: "Intermediate",
     domain: "Surveying",
+    curriculumLevel: 200,
+    prerequisites: [],
     icon: "activity",
     summary: "How a line of levels becomes reduced levels — the horizontal line of collimation and the backsight / intermediate / foresight readings taken from it, the two standard reductions (rise-and-fall and height of collimation), the three arithmetic checks that prove the book is self-consistent, and the misclosure-and-adjustment that closes a run onto a benchmark — every number grounded in the live engine.",
     outcomes: [
@@ -2383,6 +2630,10 @@ export type CourseMeta = {
   passPct: number;
   status: "available" | "soon";
   lessons: { id: string; title: string; minutes: number; summary: string }[];
+  /** NUC BMAS year + prerequisite course ids (see Course). The Learn hub
+   *  groups and orders by these. */
+  curriculumLevel: CurriculumLevel;
+  prerequisites: string[];
 };
 
 /**
@@ -2423,5 +2674,7 @@ export function courseMeta(course: Course): CourseMeta {
     passPct: course.passPct,
     status: course.status,
     lessons: course.lessons.map((l) => ({ id: l.id, title: l.title, minutes: l.minutes, summary: l.summary })),
+    curriculumLevel: course.curriculumLevel,
+    prerequisites: course.prerequisites,
   };
 }
