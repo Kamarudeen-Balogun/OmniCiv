@@ -32,7 +32,7 @@ export default async function DashboardPage() {
 
   // Headline counters — every value is a real COUNT for this workspace.
   const statCards: { label: string; value: number; icon: IconName; tone: string }[] = [
-    { label: "Active projects", value: stats.activeProjects, icon: "projects", tone: "text-primary" },
+    { label: "Projects", value: stats.openProjects, icon: "projects", tone: "text-primary" },
     { label: "Analyses run", value: stats.analyses, icon: "activity", tone: "text-accent" },
     { label: "Reports", value: stats.reports, icon: "reports", tone: "text-info" },
     { label: "Live modules", value: stats.methodsLive, icon: "cpu", tone: "text-warning" },

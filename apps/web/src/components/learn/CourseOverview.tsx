@@ -29,11 +29,14 @@ export function CourseOverview({
   const doneCount = doneSet.size;
   const pct = Math.round((doneCount / Math.max(1, course.lessonCount)) * 100);
   const allDone = doneCount >= course.lessonCount;
-  const passed = progress.passed;
   // Passing is mastery: test score at/above the pass mark AND all checkpoints
   // passed. A passed test with lessons left is a real result, not a pass —
-  // the status names which half is missing.
+  // the status names which half is missing. Derive it here from the two
+  // halves rather than trusting the stored flag: rows passed before the
+  // mastery rule (Learn step 2) were recorded on the test alone, so the
+  // stored flag can still say "passed" at 33% with lessons unfinished.
   const testPassed = progress.bestScorePct != null && progress.bestScorePct >= course.passPct;
+  const passed = testPassed && checkpointsComplete;
 
   // Next lesson to resume = first not-yet-completed, else the first.
   const nextLesson = course.lessons.find((l) => !doneSet.has(l.id)) ?? course.lessons[0];
@@ -132,7 +135,9 @@ export function CourseOverview({
                   ? "Test passed — finish the lessons"
                   : allDone
                     ? "Ready for the test"
-                    : "In progress"}
+                    : doneCount === 0
+                      ? "Not started"
+                      : "In progress"}
             </p>
             <p className="text-xs text-muted">
               {`${doneCount} of ${course.lessonCount} lessons done`}

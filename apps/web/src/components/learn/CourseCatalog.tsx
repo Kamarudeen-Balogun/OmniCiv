@@ -69,7 +69,11 @@ export function CourseCatalog({
         </div>
       ) : null}
 
-      {/* Available courses */}
+      {/* Available courses — the count is shown so the open courses are
+          never mistaken for the whole catalog (the rest are locked below). */}
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-faint">
+        Available now · {available.length} {available.length === 1 ? "course" : "courses"}
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         {available.map((c, i) => {
           const p = byCourse[c.id];
@@ -121,7 +125,9 @@ export function CourseCatalog({
       {/* Coming soon — shows breadth of scope */}
       {soon.length > 0 ? (
         <div>
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-faint">More disciplines coming online</p>
+          <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-faint">
+            More disciplines coming online · {soon.length} {soon.length === 1 ? "course" : "courses"}
+          </p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {soon.map((c) => (
               <div key={c.id} className="card flex items-start gap-3 p-4 opacity-80">

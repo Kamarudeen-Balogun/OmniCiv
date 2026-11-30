@@ -2315,8 +2315,17 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
         {step === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
             {DOMAINS.map((d) => {
-              const liveCount = (LIVE_BY_DOMAIN[d.key] ?? []).length;
-              const ready = liveCount > 0;
+              // "Ready" means the wizard can actually run something here (a
+              // module config with input UI). The count shown is live catalog
+              // methods — the same number the Methods catalog and the landing
+              // page show for this department. The two differ for Geotech:
+              // two live methods are modes inside a module (retaining-wall
+              // stability in lateral-earth-pressure, consolidation time-rate
+              // in consolidation), so the catalog lists 11 live methods
+              // while only 9 module configs exist.
+              const runnable = (LIVE_BY_DOMAIN[d.key] ?? []).length;
+              const ready = runnable > 0;
+              const liveCount = METHODS.filter((m) => m.domain === d.key && m.status === "live").length;
               const selected = d.key === selectedDomain;
               return (
                 <button

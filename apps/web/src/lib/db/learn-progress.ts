@@ -29,42 +29,60 @@ function toProgress(row: Tables<"course_progress">): CourseProgress {
   };
 }
 
-/** slug → path uuid for every course this identity can see (global + workspace). */
-async function visiblePathIdBySlug(db: DbClient, workspaceId: string): Promise<Map<string, string>> {
+/** slug → { path uuid, pass mark } for every course this identity can see
+ *  (global + workspace). The pass mark travels with the id so the progress
+ *  map can judge mastery without a second round-trip per course. */
+async function visiblePathIdBySlug(
+  db: DbClient,
+  workspaceId: string,
+): Promise<Map<string, { id: string; passPct: number }>> {
   const { data, error } = await db
     .from("learning_paths")
-    .select("id,slug")
+    .select("id,slug,pass_pct")
     .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`);
   if (error) throw new Error(`learn-progress paths: ${error.message}`);
-  const map = new Map<string, string>();
-  for (const p of data ?? []) if (p.slug) map.set(p.slug, p.id);
+  const map = new Map<string, { id: string; passPct: number }>();
+  for (const p of data ?? []) if (p.slug) map.set(p.slug, { id: p.id, passPct: p.pass_pct ?? 70 });
   return map;
 }
 
 /**
  * Progress for every course, keyed by course slug — for the Learn catalog.
  * Courses with no saved progress are simply absent (the UI falls back to the
- * empty state), so this stays a single round-trip regardless of catalog size.
+ * empty state). Reads are batched (progress rows + one checkpoint-completeness
+ * map for all paths), so this stays a fixed handful of round-trips regardless
+ * of catalog size.
  */
 export async function fetchCourseProgressMap(): Promise<Record<string, CourseProgress>> {
   const { db, userId, workspaceId } = await getDbContext();
   const bySlug = await visiblePathIdBySlug(db, workspaceId);
   if (bySlug.size === 0) return {};
 
-  const pathIds = [...bySlug.values()];
-  const slugByPath = new Map([...bySlug].map(([slug, id]) => [id, slug]));
+  const pathIds = [...bySlug.values()].map((v) => v.id);
+  const slugByPath = new Map([...bySlug].map(([slug, v]) => [v.id, slug]));
+  const passPctByPath = new Map([...bySlug].map(([, v]) => [v.id, v.passPct]));
 
-  const { data, error } = await db
-    .from("course_progress")
-    .select("*")
-    .eq("user_id", userId)
-    .in("path_id", pathIds);
+  // `passed` is derived from mastery here, not read off the stored flag:
+  // rows passed before the mastery rule (Learn step 2) were recorded on the
+  // test alone, so the flag can still say "passed" for a course whose
+  // lesson checks were never done. Same rule as CourseOverview.
+  const [{ data, error }, checkpointsByPath] = await Promise.all([
+    db.from("course_progress").select("*").eq("user_id", userId).in("path_id", pathIds),
+    fetchCourseCheckpointsMap(db, userId, pathIds),
+  ]);
   if (error) throw new Error(`fetchCourseProgressMap: ${error.message}`);
 
   const out: Record<string, CourseProgress> = {};
   for (const row of data ?? []) {
     const slug = slugByPath.get(row.path_id);
-    if (slug) out[slug] = toProgress(row);
+    if (!slug) continue;
+    const p = toProgress(row);
+    const passPct = passPctByPath.get(row.path_id) ?? 70;
+    const checkpointsDone = checkpointsByPath.get(row.path_id) ?? true;
+    out[slug] = {
+      ...p,
+      passed: p.bestScorePct != null && p.bestScorePct >= passPct && checkpointsDone,
+    };
   }
   return out;
 }
@@ -135,6 +153,59 @@ export async function courseCheckpointsComplete(
   if (pErr) throw new Error(`courseCheckpointsComplete passed: ${pErr.message}`);
   const passedSet = new Set((passed ?? []).map((r) => `${r.lesson_id}:${r.checkpoint_key}`));
   return allKeys.every((k) => passedSet.has(k));
+}
+
+/**
+ * Checkpoint completeness for many courses at once — the same rule as
+ * courseCheckpointsComplete (a course whose lessons carry no checkpoint
+ * blocks is vacuously complete), batched into three reads instead of three
+ * per course. Used by the progress map so the catalog's "Passed" state is
+ * judged on mastery, not on the stored flag.
+ */
+async function fetchCourseCheckpointsMap(
+  db: DbClient,
+  userId: string,
+  pathIds: string[],
+): Promise<Map<string, boolean>> {
+  const result = new Map<string, boolean>(pathIds.map((id) => [id, true]));
+  const { data: lessons, error: lErr } = await db
+    .from("lessons")
+    .select("id,path_id")
+    .in("path_id", pathIds);
+  if (lErr) throw new Error(`fetchCourseCheckpointsMap lessons: ${lErr.message}`);
+  const rows = lessons ?? [];
+  if (rows.length === 0) return result;
+  const lessonIds = rows.map((l) => l.id);
+  const pathByLesson = new Map(rows.map((l) => [l.id, l.path_id]));
+
+  const { data: blocks, error: bErr } = await db
+    .from("lesson_blocks")
+    .select("lesson_id,content")
+    .in("lesson_id", lessonIds)
+    .eq("kind", "checkpoint");
+  if (bErr) throw new Error(`fetchCourseCheckpointsMap blocks: ${bErr.message}`);
+  const keysByPath = new Map<string, string[]>();
+  for (const row of blocks ?? []) {
+    const c = (row.content ?? {}) as Record<string, unknown>;
+    if (typeof c.key !== "string") continue;
+    const pid = pathByLesson.get(row.lesson_id);
+    if (!pid) continue;
+    const arr = keysByPath.get(pid) ?? [];
+    arr.push(`${row.lesson_id}:${c.key}`);
+    keysByPath.set(pid, arr);
+  }
+  if ([...keysByPath.values()].every((a) => a.length === 0)) return result;
+
+  const { data: passed, error: pErr } = await db
+    .from("lesson_checkpoints")
+    .select("lesson_id,checkpoint_key")
+    .eq("user_id", userId)
+    .eq("correct", true)
+    .in("lesson_id", lessonIds);
+  if (pErr) throw new Error(`fetchCourseCheckpointsMap passed: ${pErr.message}`);
+  const passedSet = new Set((passed ?? []).map((r) => `${r.lesson_id}:${r.checkpoint_key}`));
+  for (const [pid, keys] of keysByPath) result.set(pid, keys.every((k) => passedSet.has(k)));
+  return result;
 }
 
 /** Slug wrapper for pages: checkpoint completeness for one course. */
