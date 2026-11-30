@@ -164,8 +164,16 @@ export default async function SharedReportPage({ params }: { params: { token: st
                 <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
                   <span className="mono text-faint">{i + 1}.</span>
                   {s.label}
-                  <span className="text-faint">·</span>
-                  <span className="text-faint">{s.testType}</span>
+                  {/* A section added without a custom label defaults its label
+                      to the test type, so showing both would print the same
+                      title twice ("1. Beam analysis … · Beam analysis …").
+                      Show the test type only when it adds information. */}
+                  {s.testType !== s.label ? (
+                    <>
+                      <span className="text-faint">·</span>
+                      <span className="text-faint">{s.testType}</span>
+                    </>
+                  ) : null}
                 </h2>
                 <VerifiablePanel example={s.example!} />
               </section>

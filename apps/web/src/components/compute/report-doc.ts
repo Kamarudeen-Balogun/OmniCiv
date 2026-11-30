@@ -318,10 +318,14 @@ function contentsHtml(sections: ReportDocSection[], templateKey: ReportTemplateK
   const min = templateKey === "formal" ? 1 : 2;
   if (sections.length < min) return "";
   const items = sections
-    .map(
-      (s, i) =>
-        `<li><span class="c-idx">${i + 1}.</span> ${esc(s.label)} <span class="c-type">${esc(testTypeOf(s.example))}</span></li>`,
-    )
+    .map((s, i) => {
+      // A section added without a custom label defaults its label to the test
+      // type, so showing both would print the same title twice. Show the test
+      // type only when it adds information.
+      const testType = testTypeOf(s.example);
+      const type = testType !== s.label ? ` <span class="c-type">${esc(testType)}</span>` : "";
+      return `<li><span class="c-idx">${i + 1}.</span> ${esc(s.label)}${type}</li>`;
+    })
     .join("");
   return `<nav class="contents"><h2>Contents</h2><ol>${items}</ol></nav>`;
 }
