@@ -4,7 +4,9 @@ import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { ProfileCard } from "@/components/settings/ProfileCard";
 import { PracticeCategoryCard } from "@/components/settings/PracticeCategoryCard";
 import { MembersCard } from "@/components/settings/MembersCard";
+import { NotificationPreferencesCard } from "@/components/settings/NotificationPreferencesCard";
 import { fetchMembers } from "@/lib/db/members";
+import { fetchNotificationPreferences } from "@/lib/db/notifications";
 import { BrandingCard } from "@/components/settings/BrandingCard";
 import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
@@ -32,7 +34,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default async function SettingsPage() {
-  const [user, workspace, branding, ctx, stats, engine, category, collab] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, engine, category, collab, notifPrefs] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
@@ -41,6 +43,7 @@ export default async function SettingsPage() {
     checkEngineHealth(),
     fetchMyPracticeCategory(),
     fetchMembers().catch(() => ({ members: [], myRole: "member" as const, invites: [] })),
+    fetchNotificationPreferences(),
   ]);
   const { data: profile } = await ctx.db
     .from("profiles")
@@ -98,6 +101,9 @@ export default async function SettingsPage() {
           canManage={canManageMembers}
           isOwner={isOwner}
         />
+
+        {/* Notifications — email is the only switch; the inbox is always on. */}
+        <NotificationPreferencesCard initial={notifPrefs} />
 
         {/* System status — moved here from the dashboard, where it crowded
             the working surface. Same live reads, one quieter home. */}

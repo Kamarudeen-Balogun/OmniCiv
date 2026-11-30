@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { getDbContext } from "@/lib/db/context";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { recordAudit } from "@/lib/db/audit";
+import { notifyMembers, fetchWorkspaceMemberList } from "@/lib/db/notifications";
+import { fetchDisplayName } from "@/lib/db/notifications";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
@@ -804,7 +806,7 @@ export async function createShareLink(input: {
   projectSlug: string;
   reportSlug: string;
 }): Promise<ShareLinkResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
@@ -816,7 +818,21 @@ export async function createShareLink(input: {
   for (let attempt = 0; attempt < 4; attempt++) {
     const token = randomUUID().replace(/-/g, "");
     const { error } = await db.from("reports").update({ share_token: token }).eq("id", report.id);
-    if (!error) return { ok: true, token };
+    if (!error) {
+      // A fresh public link is shared work: the workspace hears about it.
+      // An already-existing token is not a new share — no notification.
+      await notifyReportEvent({
+        workspaceId,
+        actorId: userId,
+        kind: "shared",
+        reportTitle: report.title,
+        projectId: project.id,
+        reportId: report.id,
+        projectSlug: input.projectSlug,
+        reportSlug: report.slug ?? input.reportSlug,
+      });
+      return { ok: true, token };
+    }
     if (!/duplicate|unique/i.test(error.message)) {
       return { ok: false, error: `Could not create share link: ${error.message}` };
     }
@@ -1125,6 +1141,51 @@ export async function fetchSignOffPermissions(input: {
   };
 }
 
+/**
+ * Notify the right people about a sign-off step. Best-effort: a failed
+ * notification is logged inside notifyMembers and never fails the step.
+ * Recipients are always "everyone relevant except the actor" — the creator
+ * hears about review/approval/send-back, the whole workspace hears when a
+ * report is sent for review or shared.
+ */
+async function notifyReportEvent(input: {
+  workspaceId: string;
+  actorId: string;
+  kind: "report_submitted" | "report_reviewed" | "report_approved" | "report_sent_back" | "shared";
+  reportTitle: string;
+  projectId: string;
+  reportId: string;
+  projectSlug: string;
+  reportSlug: string;
+  extraRecipients?: string[];
+}): Promise<void> {
+  const [actorName, members] = await Promise.all([
+    fetchDisplayName(input.actorId),
+    fetchWorkspaceMemberList(input.workspaceId),
+  ]);
+  const others = members.map((m) => m.id).filter((id) => id !== input.actorId);
+  // Sent for review / shared: the whole workspace hears. Review, approval
+  // and send-back: only the people the step concerns (creator, reviewer) —
+  // the rest of the workspace is not interrupted.
+  const recipients =
+    input.kind === "report_submitted" || input.kind === "shared"
+      ? others
+      : [...new Set(input.extraRecipients ?? [])];
+  if (!recipients.length) return;
+  await notifyMembers({
+    workspaceId: input.workspaceId,
+    actorId: input.actorId,
+    actorName,
+    recipientIds: recipients,
+    kind: input.kind,
+    targetTitle: input.reportTitle,
+    targetType: "report",
+    targetId: input.reportId,
+    projectId: input.projectId,
+    link: `/projects/${input.projectSlug}/reports/${input.reportSlug}`,
+  });
+}
+
 /** Draft → In review. Anyone on the workspace can submit; review is the gate. */
 export async function submitReportForReview(input: {
   projectSlug: string;
@@ -1146,6 +1207,16 @@ export async function submitReportForReview(input: {
     actorId: userId,
     before: { status: "draft" },
     after: { status: "in_review" },
+  });
+  await notifyReportEvent({
+    workspaceId,
+    actorId: userId,
+    kind: "report_submitted",
+    reportTitle: report.title,
+    projectId: project.id,
+    reportId: report.id,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
   });
   return { ok: true };
 }
@@ -1182,6 +1253,17 @@ export async function markReportReviewed(input: {
     actorId: userId,
     before: { status: "in_review" },
     after: { status: "in_review", reviewed_by: userId },
+  });
+  await notifyReportEvent({
+    workspaceId,
+    actorId: userId,
+    kind: "report_reviewed",
+    reportTitle: report.title,
+    projectId: project.id,
+    reportId: report.id,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
+    extraRecipients: report.created_by ? [report.created_by] : [],
   });
   return { ok: true };
 }
@@ -1225,6 +1307,17 @@ export async function approveReport(input: {
     before: { status: "in_review", reviewed_by: report.reviewed_by },
     after: { status: "approved", approved_by: userId },
   });
+  await notifyReportEvent({
+    workspaceId,
+    actorId: userId,
+    kind: "report_approved",
+    reportTitle: report.title,
+    projectId: project.id,
+    reportId: report.id,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
+    extraRecipients: [report.created_by, report.reviewed_by].filter(Boolean) as string[],
+  });
   return { ok: true };
 }
 
@@ -1255,6 +1348,17 @@ export async function sendReportBack(input: {
     actorId: userId,
     before: { status: "in_review", reviewed_by: report.reviewed_by },
     after: { status: "draft" },
+  });
+  await notifyReportEvent({
+    workspaceId,
+    actorId: userId,
+    kind: "report_sent_back",
+    reportTitle: report.title,
+    projectId: project.id,
+    reportId: report.id,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
+    extraRecipients: report.created_by ? [report.created_by] : [],
   });
   return { ok: true };
 }

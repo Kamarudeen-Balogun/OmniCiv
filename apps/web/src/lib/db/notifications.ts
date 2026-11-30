@@ -1,0 +1,521 @@
+import "server-only";
+
+import { getAdminClient } from "@/lib/supabase/admin";
+import { getDbContext } from "@/lib/db/context";
+import { publicAppUrl } from "@/lib/app-url";
+import { sendMail } from "@/lib/mail/resend";
+import { relativeTime } from "@/lib/db/relative-time";
+import {
+  DEFAULT_PREFERENCES,
+  type NotificationPreferences,
+} from "@/lib/notifications/preferences";
+
+export { DEFAULT_PREFERENCES, type NotificationPreferences } from "@/lib/notifications/preferences";
+
+/**
+ * Notifications — the in-app inbox plus email, for the events that need a
+ * human to look: report sign-off steps, comments and mentions, members
+ * joining, and reports shared with a public link.
+ *
+ * In-app first: the row always exists before any mail is attempted, and
+ * mail is best-effort (no RESEND_API_KEY, or a failed send, just means no
+ * email — the inbox still has it). Writes go through the service-role
+ * client, the same pattern as audit_log: the app inserts rows for OTHER
+ * members, which a user-scoped INSERT policy cannot express. Reads and
+ * mark-read go through the user-scoped client under the table's RLS
+ * (own rows only). Every call is best-effort — a notification failure is
+ * logged and never fails the action that triggered it (sign-off, comment).
+ * Until the migration is applied every function degrades gracefully:
+ * reads return empty, writes log and return false.
+ */
+
+export type NotificationKind =
+  | "report_submitted"
+  | "report_reviewed"
+  | "report_approved"
+  | "report_sent_back"
+  | "comment"
+  | "comment_reply"
+  | "mention"
+  | "invite_accepted"
+  | "shared";
+
+export type NotificationTarget = "report" | "analysis";
+
+export type Notification = {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  link: string | null;
+  actorName: string | null;
+  readAt: string | null;
+  createdAt: string;
+  /** "3h ago" — rendered server-side so the list needs no client clock. */
+  when: string;
+  isUnread: boolean;
+};
+
+/** Which preference group gates email for a kind; null means never emailed. */
+export function kindEmailGroup(kind: NotificationKind): "comments" | "signoff" | null {
+  switch (kind) {
+    case "comment":
+    case "comment_reply":
+    case "mention":
+      return "comments";
+    case "report_submitted":
+    case "report_reviewed":
+    case "report_approved":
+    case "report_sent_back":
+      return "signoff";
+    case "invite_accepted":
+    case "shared":
+      return null;
+  }
+}
+
+const MAX_BODY_PREVIEW = 200;
+
+/** The inbox title/body for one event. Pure — unit-tested, no DB. */
+export function notificationText(input: {
+  kind: NotificationKind;
+  actorName: string;
+  targetTitle: string;
+  bodyPreview?: string | null;
+}): { title: string; body: string } {
+  const { kind, actorName, targetTitle } = input;
+  const preview = (input.bodyPreview ?? "").trim().slice(0, MAX_BODY_PREVIEW);
+  switch (kind) {
+    case "report_submitted":
+      return {
+        title: `${actorName} sent "${targetTitle}" for review`,
+        body: `The report is now in review.`,
+      };
+    case "report_reviewed":
+      return {
+        title: `${actorName} reviewed "${targetTitle}"`,
+        body: `The review is recorded. The report can now be approved.`,
+      };
+    case "report_approved":
+      return {
+        title: `${actorName} approved "${targetTitle}"`,
+        body: `The report is now Final.`,
+      };
+    case "report_sent_back":
+      return {
+        title: `${actorName} sent "${targetTitle}" back for rework`,
+        body: `The review was cleared. The report is a draft again.`,
+      };
+    case "comment":
+      return {
+        title: `${actorName} commented on "${targetTitle}"`,
+        body: preview || "A new comment is waiting.",
+      };
+    case "comment_reply":
+      return {
+        title: `${actorName} replied to your comment on "${targetTitle}"`,
+        body: preview || "A reply is waiting.",
+      };
+    case "mention":
+      return {
+        title: `${actorName} mentioned you in a comment on "${targetTitle}"`,
+        body: preview || "You were mentioned in a comment.",
+      };
+    case "invite_accepted":
+      return {
+        title: `${actorName} joined the workspace`,
+        body: `They accepted the invite and are now a member.`,
+      };
+    case "shared":
+      return {
+        title: `${actorName} shared "${targetTitle}" with a public link`,
+        body: `Anyone with the link can read this report.`,
+      };
+  }
+}
+
+/**
+ * @mentions in a comment body, matched against workspace member names.
+ * A mention is "@" followed by a member's full name (case-insensitive,
+ * longest names first so "Mary Ann" wins over "Mary"). Pure — unit-tested.
+ */
+export function parseMentions(
+  body: string,
+  members: { id: string; name: string | null }[],
+): string[] {
+  const named = members
+    .filter((m) => m.name && m.name.trim().length > 1)
+    .map((m) => ({ id: m.id, name: m.name!.trim() }))
+    .sort((a, b) => b.name.length - a.name.length);
+  const found: string[] = [];
+  const lower = ` ${body.toLowerCase()} `;
+  // Spans already claimed by a longer name — "@Mary Ann" is a mention of
+  // Mary Ann, not of Mary, so a shorter name may not match inside one.
+  const claimed: [number, number][] = [];
+  const overlaps = (start: number, end: number) =>
+    claimed.some(([s, e]) => start < e && end > s);
+  for (const m of named) {
+    // The @ must start the name and the name must end at a word boundary
+    // (space, punctuation or end of text) — "@Mary" must not match "Maryann".
+    const needle = `@${m.name.toLowerCase()}`;
+    let at = lower.indexOf(needle);
+    while (at !== -1) {
+      const after = lower[at + needle.length] ?? "";
+      if ((after === "" || /[\s,.;:!?)]/.test(after)) && !overlaps(at, at + needle.length)) {
+        if (!found.includes(m.id)) found.push(m.id);
+        claimed.push([at, at + needle.length]);
+        break;
+      }
+      at = lower.indexOf(needle, at + 1);
+    }
+  }
+  return found;
+}
+
+/** A member's display name for notification text. */
+export async function fetchDisplayName(userId: string): Promise<string> {
+  try {
+    const admin = getAdminClient();
+    const { data } = await admin
+      .from("profiles")
+      .select("full_name")
+      .eq("id", userId)
+      .maybeSingle();
+    return data?.full_name?.trim() || "A workspace member";
+  } catch {
+    return "A workspace member";
+  }
+}
+
+/** Member emails live in Auth, not in profiles — same lookup as members.ts. */
+async function memberEmails(userIds: string[]): Promise<Map<string, string>> {
+  const emails = new Map<string, string>();
+  if (!userIds.length) return emails;
+  try {
+    const admin = getAdminClient();
+    const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    for (const u of data?.users ?? []) {
+      if (u.email && userIds.includes(u.id)) emails.set(u.id, u.email);
+    }
+  } catch {
+    // Best-effort: no email addresses, no mail. The inbox rows still exist.
+  }
+  return emails;
+}
+
+async function memberNames(userIds: string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  if (!userIds.length) return names;
+  try {
+    const admin = getAdminClient();
+    const { data } = await admin
+      .from("profiles")
+      .select("id, full_name")
+      .in("id", userIds);
+    for (const p of data ?? []) {
+      if (p.full_name) names.set(p.id, p.full_name);
+    }
+  } catch {
+    // Best-effort.
+  }
+  return names;
+}
+
+async function fetchPreferences(
+  admin: ReturnType<typeof getAdminClient>,
+  userIds: string[],
+): Promise<Map<string, NotificationPreferences>> {
+  const prefs = new Map<string, NotificationPreferences>();
+  if (!userIds.length) return prefs;
+  try {
+    const { data } = await admin
+      .from("notification_preferences")
+      .select("user_id, email_enabled, email_on_comments, email_on_signoff")
+      .in("user_id", userIds);
+    for (const p of data ?? []) {
+      prefs.set(p.user_id, {
+        emailEnabled: p.email_enabled ?? true,
+        emailOnComments: p.email_on_comments ?? true,
+        emailOnSignoff: p.email_on_signoff ?? true,
+      });
+    }
+  } catch {
+    // Best-effort: missing rows mean defaults.
+  }
+  return prefs;
+}
+
+/**
+ * Create one inbox row per recipient (never the actor) and, where the
+ * recipient has email enabled for the kind, send the same text by mail.
+ * Best-effort throughout: returns false when the table is absent or the
+ * insert fails, and never throws.
+ */
+export async function notifyMembers(input: {
+  workspaceId: string;
+  actorId: string;
+  actorName: string;
+  recipientIds: string[];
+  kind: NotificationKind;
+  targetTitle: string;
+  targetType?: NotificationTarget | null;
+  targetId?: string | null;
+  projectId?: string | null;
+  link?: string | null;
+  bodyPreview?: string | null;
+}): Promise<boolean> {
+  const recipients = [...new Set(input.recipientIds)].filter((id) => id && id !== input.actorId);
+  if (!recipients.length) return true;
+  const { title, body } = notificationText({
+    kind: input.kind,
+    actorName: input.actorName,
+    targetTitle: input.targetTitle,
+    bodyPreview: input.bodyPreview,
+  });
+  const admin = getAdminClient();
+  try {
+    const { error } = await admin.from("notifications").insert(
+      recipients.map((userId) => ({
+        workspace_id: input.workspaceId,
+        user_id: userId,
+        kind: input.kind,
+        title,
+        body,
+        target_type: input.targetType ?? null,
+        target_id: input.targetId ?? null,
+        project_id: input.projectId ?? null,
+        link: input.link ?? null,
+        actor_id: input.actorId,
+      })),
+    );
+    if (error) {
+      console.error(`notifyMembers(${input.kind}): ${error.message}`);
+      return false;
+    }
+  } catch (e) {
+    console.error(
+      `notifyMembers(${input.kind}): ${e instanceof Error ? e.message : "unknown error"}`,
+    );
+    return false;
+  }
+  // Email: same text, only for kinds that are emailed and recipients who
+  // have it enabled. Fire-and-forget per recipient; a failed send is logged.
+  const group = kindEmailGroup(input.kind);
+  if (group) {
+    const [emails, prefs] = await Promise.all([
+      memberEmails(recipients),
+      fetchPreferences(admin, recipients),
+    ]);
+    const url = input.link ? `${publicAppUrl()}${input.link}` : publicAppUrl();
+    await Promise.all(
+      recipients.map(async (userId) => {
+        const pref = prefs.get(userId) ?? DEFAULT_PREFERENCES;
+        const enabled =
+          pref.emailEnabled && (group === "comments" ? pref.emailOnComments : pref.emailOnSignoff);
+        const to = emails.get(userId);
+        if (!enabled || !to) return;
+        const sent = await sendMail({
+          to,
+          subject: `[OmniCiv] ${title}`,
+          text: `${title}\n\n${body}\n\nOpen it: ${url}\n\nTo stop these emails, open Settings → Notifications in OmniCiv.`,
+        });
+        if (!sent) console.error(`notifyMembers(${input.kind}): mail to ${userId} failed`);
+      }),
+    );
+  }
+  return true;
+}
+
+/** Workspace member ids + names, for recipient resolution in the hooks. */
+export async function fetchWorkspaceMemberList(workspaceId: string): Promise<
+  { id: string; name: string | null; role: string }[]
+> {
+  try {
+    const admin = getAdminClient();
+    const { data } = await admin
+      .from("memberships")
+      .select("user_id, role")
+      .eq("workspace_id", workspaceId);
+    const rows = data ?? [];
+    const names = await memberNames(rows.map((m) => m.user_id));
+    return rows.map((m) => ({
+      id: m.user_id,
+      name: names.get(m.user_id) ?? null,
+      role: m.role ?? "member",
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** Resolve a comment target to its title, owner and inbox link. */
+export async function resolveCommentTarget(input: {
+  workspaceId: string;
+  targetType: NotificationTarget;
+  targetId: string;
+}): Promise<{ title: string; ownerId: string | null; projectId: string | null; link: string } | null> {
+  const admin = getAdminClient();
+  try {
+    if (input.targetType === "report") {
+      const { data: report } = await admin
+        .from("reports")
+        .select("id, title, slug, project_id, created_by")
+        .eq("id", input.targetId)
+        .maybeSingle();
+      if (!report) return null;
+      const { data: project } = await admin
+        .from("projects")
+        .select("slug, workspace_id")
+        .eq("id", report.project_id)
+        .maybeSingle();
+      // Reports carry no workspace_id — the project is the scope check.
+      if (!project?.slug || project.workspace_id !== input.workspaceId || !report.slug) return null;
+      return {
+        title: report.title ?? "Untitled report",
+        ownerId: report.created_by,
+        projectId: report.project_id,
+        link: `/projects/${project.slug}/reports/${report.slug}`,
+      };
+    }
+    const { data: row } = await admin
+      .from("analyses")
+      .select("id, slug, project_id, created_by, method_key")
+      .eq("id", input.targetId)
+      .maybeSingle();
+    if (!row) return null;
+    const { data: project } = await admin
+      .from("projects")
+      .select("slug, workspace_id")
+      .eq("id", row.project_id)
+      .maybeSingle();
+    if (!project?.slug || project.workspace_id !== input.workspaceId || !row.slug) return null;
+    return {
+      title: row.method_key ? `${row.method_key} analysis` : "Analysis",
+      ownerId: row.created_by,
+      projectId: row.project_id,
+      link: `/projects/${project.slug}/analyses/${row.slug}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** The signed-in user's inbox, newest first. Empty (not an error) pre-migration. */
+export async function fetchNotifications(limit = 50): Promise<Notification[]> {
+  try {
+    const { db, userId } = await getDbContext();
+    const { data, error } = await db
+      .from("notifications")
+      .select("id, kind, title, body, link, actor_id, read_at, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error || !data) return [];
+    const actorIds = [...new Set(data.map((r) => r.actor_id).filter(Boolean))] as string[];
+    const names = await memberNames(actorIds);
+    return data.map((r) => ({
+      id: r.id,
+      kind: r.kind as NotificationKind,
+      title: r.title,
+      body: r.body ?? "",
+      link: r.link,
+      actorName: r.actor_id ? (names.get(r.actor_id) ?? null) : null,
+      readAt: r.read_at,
+      createdAt: r.created_at,
+      when: relativeTime(r.created_at),
+      isUnread: !r.read_at,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** Unread count for the bell badge. 0 (not an error) pre-migration. */
+export async function fetchUnreadCount(): Promise<number> {
+  try {
+    const { db, userId } = await getDbContext();
+    const { count, error } = await db
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .is("read_at", null);
+    if (error) return 0;
+    return count ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function markNotificationRead(
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const { db, userId } = await getDbContext();
+    const { error } = await db
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("user_id", userId)
+      .is("read_at", null);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not mark as read." };
+  }
+}
+
+export async function markAllNotificationsRead(): Promise<{ ok: true; count: number }> {
+  try {
+    const { db, userId } = await getDbContext();
+    const { data, error } = await db
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .is("read_at", null)
+      .select("id");
+    if (error) return { ok: true, count: 0 };
+    return { ok: true, count: data?.length ?? 0 };
+  } catch {
+    return { ok: true, count: 0 };
+  }
+}
+
+export async function fetchNotificationPreferences(): Promise<NotificationPreferences> {
+  try {
+    const { db, userId } = await getDbContext();
+    const { data } = await db
+      .from("notification_preferences")
+      .select("email_enabled, email_on_comments, email_on_signoff")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!data) return DEFAULT_PREFERENCES;
+    return {
+      emailEnabled: data.email_enabled ?? true,
+      emailOnComments: data.email_on_comments ?? true,
+      emailOnSignoff: data.email_on_signoff ?? true,
+    };
+  } catch {
+    return DEFAULT_PREFERENCES;
+  }
+}
+
+export async function updateNotificationPreferences(
+  prefs: NotificationPreferences,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const { db, userId } = await getDbContext();
+    const { error } = await db.from("notification_preferences").upsert(
+      {
+        user_id: userId,
+        email_enabled: prefs.emailEnabled,
+        email_on_comments: prefs.emailOnComments,
+        email_on_signoff: prefs.emailOnSignoff,
+      },
+      { onConflict: "user_id" },
+    );
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not save preferences." };
+  }
+}

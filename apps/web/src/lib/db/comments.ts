@@ -1,6 +1,14 @@
 import "server-only";
 
 import { getDbContext } from "@/lib/db/context";
+import { getAdminClient } from "@/lib/supabase/admin";
+import {
+  notifyMembers,
+  fetchWorkspaceMemberList,
+  fetchDisplayName,
+  parseMentions,
+  resolveCommentTarget,
+} from "@/lib/db/notifications";
 
 /**
  * Comments on analyses and reports — the review discussion.
@@ -104,7 +112,87 @@ export async function addComment(input: {
     .select("id")
     .single();
   if (error || !data) return { ok: false, error: error?.message ?? "Could not save the comment." };
+  // Notify, best-effort: the target owner hears about a new comment, the
+  // parent author hears about a reply, and @mentioned members hear too.
+  // The comment is already saved — a notification failure never fails it.
+  await notifyComment({
+    workspaceId,
+    authorId: userId,
+    targetType: input.targetType,
+    targetId: input.targetId,
+    body,
+    parentId: input.parentId ?? null,
+  });
   return { ok: true, id: data.id };
+}
+
+/**
+ * Who hears about a new comment: the owner of the analysis/report (kind
+ * "comment"), the author of the comment being replied to (kind
+ * "comment_reply"), and any member named with @Name in the body (kind
+ * "mention"). The actor never notifies themselves; one person gets at
+ * most one row per comment, the most specific kind wins.
+ */
+async function notifyComment(input: {
+  workspaceId: string;
+  authorId: string;
+  targetType: CommentTarget;
+  targetId: string;
+  body: string;
+  parentId: string | null;
+}): Promise<void> {
+  const [target, members, actorName] = await Promise.all([
+    resolveCommentTarget({
+      workspaceId: input.workspaceId,
+      targetType: input.targetType,
+      targetId: input.targetId,
+    }),
+    fetchWorkspaceMemberList(input.workspaceId),
+    fetchDisplayName(input.authorId),
+  ]);
+  if (!target) return;
+  const mentioned = parseMentions(input.body, members);
+  let parentAuthorId: string | null = null;
+  if (input.parentId) {
+    try {
+      const admin = getAdminClient();
+      const { data } = await admin
+        .from("comments")
+        .select("author_id")
+        .eq("id", input.parentId)
+        .maybeSingle();
+      parentAuthorId = data?.author_id ?? null;
+    } catch {
+      parentAuthorId = null;
+    }
+  }
+  const base = {
+    workspaceId: input.workspaceId,
+    actorId: input.authorId,
+    actorName,
+    targetTitle: target.title,
+    targetType: input.targetType,
+    targetId: input.targetId,
+    projectId: target.projectId,
+    link: target.link,
+    bodyPreview: input.body,
+  };
+  // Most specific kind wins per recipient: mention > reply > comment.
+  const kinds = new Map<string, "mention" | "comment_reply" | "comment">();
+  const set = (id: string | null, kind: "mention" | "comment_reply" | "comment") => {
+    if (!id || id === input.authorId) return;
+    const rank = { mention: 3, comment_reply: 2, comment: 1 } as const;
+    const current = kinds.get(id);
+    if (!current || rank[kind] > rank[current]) kinds.set(id, kind);
+  };
+  set(target.ownerId, "comment");
+  set(parentAuthorId, "comment_reply");
+  for (const id of mentioned) set(id, "mention");
+  for (const [kind, ids] of (["mention", "comment_reply", "comment"] as const).map(
+    (k) => [k, [...kinds.entries()].filter(([, v]) => v === k).map(([id]) => id)] as const,
+  )) {
+    if (ids.length) await notifyMembers({ ...base, kind, recipientIds: ids });
+  }
 }
 
 export async function deleteComment(commentId: string): Promise<SimpleWriteResult> {

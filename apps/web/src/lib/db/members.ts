@@ -5,6 +5,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { getDbContext } from "@/lib/db/context";
 import { publicAppUrl } from "@/lib/app-url";
 import { sendMail } from "@/lib/mail/resend";
+import { notifyMembers, fetchWorkspaceMemberList, fetchDisplayName } from "@/lib/db/notifications";
 
 /**
  * Workspace members + invites.
@@ -352,5 +353,20 @@ export async function acceptInvite(token: string): Promise<SimpleWriteResult> {
     .from("workspace_invites")
     .update({ accepted_at: new Date().toISOString() })
     .eq("id", invite.id);
+  // The workspace hears that someone joined. Best-effort: a failed
+  // notification never fails the accept — membership already exists.
+  const [actorName, members] = await Promise.all([
+    fetchDisplayName(userId),
+    fetchWorkspaceMemberList(invite.workspace_id),
+  ]);
+  await notifyMembers({
+    workspaceId: invite.workspace_id,
+    actorId: userId,
+    actorName,
+    recipientIds: members.filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.id),
+    kind: "invite_accepted",
+    targetTitle: "the workspace",
+    link: "/settings",
+  });
   return { ok: true };
 }

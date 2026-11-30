@@ -17,6 +17,7 @@ import { TabBar } from "./TabBar";
 import { ThemeToggle } from "./ThemeToggle";
 import { CommandTrigger } from "./CommandTrigger";
 import { UserMenu } from "./UserMenu";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { GuidedTour } from "@/components/onboarding/GuidedTour";
 import { SiteFooter } from "@/components/site/SiteFooter";
@@ -25,10 +26,13 @@ export function AppShell({
   children,
   inspector,
   user = null,
+  unreadCount = 0,
 }: {
   children: ReactNode;
   inspector?: ReactNode;
   user?: UserView | null;
+  /** Unread inbox count for the bell badge (0 pre-migration). */
+  unreadCount?: number;
 }) {
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-text">
@@ -60,6 +64,7 @@ export function AppShell({
               New analysis
             </Link>
             <CommandTrigger variant="icon" />
+            <NotificationBell initialUnread={unreadCount} />
             <ThemeToggle />
             <UserMenu user={user} />
           </div>

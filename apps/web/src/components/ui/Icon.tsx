@@ -57,7 +57,8 @@ export type IconName =
   | "bookmark"
   | "globe"
   | "chat"
-  | "users";
+  | "users"
+  | "bell";
 
 const PATHS: Record<IconName, JSX.Element> = {
   home: <path d="M4 11.5 12 4l8 7.5M6 10v9h5v-5h2v5h5v-9" />,
@@ -238,6 +239,12 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <circle cx="9" cy="8" r="3.2" />
       <path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M16 5.5a3.2 3.2 0 0 1 0 5.6M17.5 14.7c1.7.6 2.7 1.9 3 4.3" />
+    </>
+  ),
+  bell: (
+    <>
+      <path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z" />
+      <path d="M10 20a2.2 2.2 0 0 0 4 0" />
     </>
   ),
 };

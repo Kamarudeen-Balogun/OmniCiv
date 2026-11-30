@@ -843,3 +843,80 @@ account from Settings (mail or copyable link), accept at /invite/<token>,
 see the member listed, comment on an analysis and a report, open a report
 in review as the second member and approve it, and confirm the creator's
 own Approve button is disabled with the reason.
+
+## 2026-11-30 — Notifications: in-app inbox + email
+
+The workspace now tells people when something needs them. A bell sits in
+the top app bar on every app page (phone and desktop — the header is
+shared), with an unread badge; tapping it opens the latest notifications,
+and /notifications is the full inbox (All / Unread filter, tap a row to
+open its target). Email is the second channel, via the Resend helper from
+the collaboration feature — same provider, same sender
+(`OmniCiv <noreply@codeflowx.dev>`), same best-effort rule.
+
+**What notifies, and who hears it** (the actor never notifies themselves):
+- Report sent for review → every other workspace member.
+- Report reviewed / approved / sent back → the report's creator (approval
+  also reaches the reviewer).
+- Comment on an analysis or report → the owner of that analysis/report.
+  A reply notifies the parent comment's author; an @Name mention notifies
+  that member. One person gets at most one row per comment, the most
+  specific kind wins (mention > reply > comment).
+- Invite accepted → the workspace's owners/admins.
+- Report shared with a public link → every other member (only when a NEW
+  link is created; re-opening an existing link is not a new share).
+- Email is sent only for comment and sign-off kinds, and only when the
+  recipient has email enabled for that group. Invite and share events are
+  inbox-only, never emailed.
+
+**Rules:** the inbox row always exists before any mail is attempted; mail
+never fails the action that triggered it (sign-off, comment, accept) —
+every notify call is best-effort and logs instead of throwing. Opening
+the bell panel does NOT mark anything read; only tapping a row or "Mark
+all read" does. The inbox itself cannot be turned off; email has three
+toggles in Settings (email at all, comments/mentions, sign-off steps),
+defaulting to on. @mentions match a member's full name after @
+(case-insensitive, longest name wins — "@Mary Ann" mentions Mary Ann, not
+Mary, and "@Maryann" matches nobody).
+
+**Files:** migration `supabase/migrations/20261130214500_notifications.sql`
+(`notifications`, `notification_preferences`, RLS: own-row read/update/
+delete; writes go through the service-role client, the audit_log pattern,
+because the app inserts for OTHER members); new
+`apps/web/src/lib/db/notifications.ts` (notifyMembers, fetchNotifications,
+fetchUnreadCount, mark read, preferences, mention parser, target
+resolver), `apps/web/src/lib/notifications/preferences.ts` (the pure
+prefs type + defaults — split out because a client component cannot
+import a server-only module), `apps/web/src/components/notifications/
+{NotificationBell,NotificationsInbox}.tsx`,
+`apps/web/src/app/(app)/notifications/{page,actions}.ts`,
+`apps/web/src/components/settings/NotificationPreferencesCard.tsx`; edited
+`apps/web/src/lib/db/{reports,comments,members}.ts` (the five hooks),
+`apps/web/src/lib/db/database.types.ts`, `apps/web/src/components/ui/
+Icon.tsx` (bell icon), `apps/web/src/components/layout/AppShell.tsx`
+(bell in the header), `apps/web/src/app/(app)/layout.tsx` (unread count),
+`apps/web/src/app/(app)/settings/page.tsx` (preferences card), README.md,
+docs/HANDOVER.md. No engine change, no maths changed.
+
+**Bugs found by the checks and fixed in-batch:** the smoke test caught
+`@Mary Ann` also matching the shorter `@Mary` (a space is a word
+boundary) — the parser now claims matched spans longest-first; typecheck
+caught `reports` having no `workspace_id` column (scope goes through the
+project); the build caught the Settings card importing a value from the
+server-only module — hence the pure preferences split.
+
+**Checks run:** smoke test 23/23 assertions on the pure libs
+(`/tmp/notifications-test/check.ts` — per-kind titles/bodies, email
+groups, mention parsing incl. longest-name-wins and partial-name
+rejection); `pnpm typecheck` + `next build` exit 0; /notifications in
+the build table. No browser test — live verification still owed (bell
+badge appears after a second member comments; inbox lists it with the
+right target link; mark-all-read clears the badge; email arrives when
+RESEND_API_KEY is set; Settings toggles stick).
+
+**Migration the owner must apply (dashboard SQL editor, short chunks):**
+`supabase/migrations/20261130214500_notifications.sql`. Until it is
+applied the bell shows 0, the inbox is empty, the Settings card fails
+honestly on save, and the hooks log and move on — the rest of the site
+is unaffected. No re-publish needed. `RESEND_API_KEY` is already needed
+in Render for invite mail; the same key carries notification mail.

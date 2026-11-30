@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getCurrentUserView } from "@/lib/auth-server";
+import { fetchUnreadCount } from "@/lib/db/notifications";
 
 /**
  * Layout for the authenticated application surface. Resolves the current user
@@ -10,6 +11,10 @@ import { getCurrentUserView } from "@/lib/auth-server";
  * responsive AppShell, so pages return content only.
  */
 export default async function AppGroupLayout({ children }: { children: ReactNode }) {
-  const user = await getCurrentUserView();
-  return <AppShell user={user}>{children}</AppShell>;
+  const [user, unreadCount] = await Promise.all([getCurrentUserView(), fetchUnreadCount()]);
+  return (
+    <AppShell user={user} unreadCount={unreadCount}>
+      {children}
+    </AppShell>
+  );
 }

@@ -130,7 +130,7 @@ python -m pytest services/compute/tests -q
   the spreadsheet re-runs the analysis's stored inputs in the engine, so it
   always carries the real numbers with their formulas.
 - **OmniCiv Guides** — an in-app textbook (Knowledge tab).
-- **Live data** on Supabase (Postgres, **30 migrations**) with **auth on**
+- **Live data** on Supabase (Postgres, **31 migrations**) with **auth on**
   (email + password) and row-level security across all tables.
 - **Collaboration** — workspace member invites (email link, 7 days) and a
   member list with roles in Settings; comments on analyses and reports; the
