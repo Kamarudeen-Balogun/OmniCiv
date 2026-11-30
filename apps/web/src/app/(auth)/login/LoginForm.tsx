@@ -4,6 +4,8 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
+import { PracticeCategoryPicker } from "@/components/onboarding/PracticeCategoryPicker";
+import type { PracticeCategoryId } from "@/lib/data/practice-categories";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { signUpAction } from "./actions";
 import type { HumanChallenge } from "@/lib/auth/human-check";
@@ -26,6 +28,10 @@ export function LoginForm({
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  // Signup only: which practice the user is most familiar with. Optional —
+  // null ("Not sure yet") sends nothing; the dashboard checklist offers the
+  // picker again on first sign-in.
+  const [practiceCategory, setPracticeCategory] = useState<PracticeCategoryId | null>(null);
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | undefined>(initialError);
@@ -96,6 +102,7 @@ export function LoginForm({
       email,
       password,
       fullName: fullName.trim() || undefined,
+      practiceCategory: practiceCategory ?? undefined,
       next,
       challengeToken: challenge.token,
       challengeAnswer: humanAnswer,
@@ -196,6 +203,24 @@ export function LoginForm({
               className="input"
             />
           </Field>
+        ) : null}
+
+        {/* Practice category — signup only, optional. Picking one puts the
+            methods that cite those standards first in the catalog; "Not sure
+            yet" leaves it unset and the dashboard checklist offers it again. */}
+        {mode === "signup" ? (
+          <fieldset>
+            <legend className="mb-1 text-xs font-medium text-muted">
+              Which practice are you most familiar with? <span className="font-normal text-faint">(optional)</span>
+            </legend>
+            <PracticeCategoryPicker
+              name="signup-category"
+              value={practiceCategory}
+              onChange={setPracticeCategory}
+              allowClear
+              disabled={!configured}
+            />
+          </fieldset>
         ) : null}
 
         <Field label="Email">

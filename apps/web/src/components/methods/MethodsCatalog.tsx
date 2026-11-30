@@ -7,6 +7,12 @@ import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import type { Domain, Method } from "@/lib/data/methods";
 import {
+  methodMatchesCategory,
+  packMethods,
+  practiceCategoryById,
+  type PracticeCategoryId,
+} from "@/lib/data/practice-categories";
+import {
   getFavouriteMethods,
   getRecentMethods,
   recordRecentMethod,
@@ -22,19 +28,42 @@ import {
  *
  * `domains` and `methods` are passed in live from the DB by the server page,
  * so this component holds no hardcoded catalog of its own.
+ *
+ * When the user has picked a practice category, their pack shows first —
+ * the methods citing that pack's standards — plus a "Your pack" filter in
+ * the controls. Nothing is hidden: the full catalog below still shows
+ * everything, in the usual order.
  */
 export function MethodsCatalog({
   domains,
   methods,
   stats,
+  practiceCategory = null,
 }: {
   domains: Domain[];
   methods: Method[];
   stats: { total: number; live: number; domains: number };
+  practiceCategory?: PracticeCategoryId | null;
 }) {
   const [query, setQuery] = useState("");
   const [domain, setDomain] = useState<string | "all">("all");
   const [liveOnly, setLiveOnly] = useState(false);
+  const [packOnly, setPackOnly] = useState(false);
+
+  const category = practiceCategoryById(practiceCategory);
+  // The pack, live methods first, for the preview strip (max 6). The full
+  // pack is reachable through the "Your pack" toggle below.
+  const packPreview = useMemo(() => {
+    if (!practiceCategory) return [];
+    const pack = packMethods(methods, practiceCategory);
+    const live = pack.filter((m) => m.status === "live");
+    const planned = pack.filter((m) => m.status !== "live");
+    return [...live, ...planned].slice(0, 6);
+  }, [methods, practiceCategory]);
+  const packCount = useMemo(
+    () => (practiceCategory ? packMethods(methods, practiceCategory).length : 0),
+    [methods, practiceCategory],
+  );
 
   // Favourites + recently used live in the browser (lib/methods/method-lists):
   // personal shortcuts, not workspace data. Loaded after mount so the server
@@ -70,11 +99,12 @@ export function MethodsCatalog({
     return methods.filter((m) => {
       if (domain !== "all" && m.domain !== domain) return false;
       if (liveOnly && m.status !== "live") return false;
+      if (packOnly && practiceCategory && !methodMatchesCategory(m, practiceCategory)) return false;
       if (!q) return true;
       const hay = `${m.name} ${m.abbrev ?? ""} ${m.category} ${m.summary} ${m.standards.join(" ")} ${m.outputs.join(" ")}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [methods, query, domain, liveOnly]);
+  }, [methods, query, domain, liveOnly, packOnly, practiceCategory]);
 
   // Group the filtered set by department, preserving domain order.
   const sections = useMemo(() => {
@@ -97,6 +127,35 @@ export function MethodsCatalog({
         <StatCard value={stats.live} label="Live now — verified engine" icon="cpu" tone="accent" />
         <StatCard value={stats.domains} label="Departments" icon="grid" />
       </div>
+
+      {/* Your practice pack — the methods citing your category's standards,
+          first. Nothing is hidden: the full catalog below still shows all. */}
+      {category && packPreview.length > 0 ? (
+        <section className="mb-6">
+          <div className="mb-2 flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-faint">
+            <Icon name="globe" size={14} />
+            Your practice pack — {category.name}
+            <Link href="/settings" className="normal-case font-medium tracking-normal text-primary hover:underline">
+              Change
+            </Link>
+          </div>
+          <p className="mb-3 text-xs text-muted">
+            {packCount} {packCount === 1 ? "method" : "methods"} cite {category.standardsNote}. First-principles
+            methods (beam, frame, Manning…) cite no code, so they sit in the full catalog below, not here.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            {packPreview.map((m) => (
+              <MethodCard
+                key={m.id}
+                method={m}
+                favourite={favourites.includes(m.id)}
+                onToggleFavourite={onToggleFavourite}
+                onOpenMethod={onOpenMethod}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {/* Favourites + recently used — your shortcuts, above the search. */}
       {favouriteMethods.length > 0 ? (
@@ -149,6 +208,21 @@ export function MethodsCatalog({
             <span className={`h-2 w-2 rounded-full ${liveOnly ? "bg-accent" : "bg-border-strong"}`} />
             Live only
           </button>
+          {category ? (
+            <button
+              type="button"
+              onClick={() => setPackOnly((v) => !v)}
+              aria-pressed={packOnly}
+              title={`Show only the ${packCount} methods citing ${category.standardsNote}`}
+              className={[
+                "flex h-10 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors",
+                packOnly ? "border-primary bg-primary-soft text-primary" : "border-border text-muted hover:text-text",
+              ].join(" ")}
+            >
+              <Icon name="globe" size={15} />
+              Your pack
+            </button>
+          ) : null}
         </div>
 
         {/* Department pills */}

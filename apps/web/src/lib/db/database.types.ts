@@ -1146,6 +1146,7 @@ export type Database = {
           full_name: string | null
           id: string
           locale: string | null
+          practice_category: string | null
           role_global: string
         }
         Insert: {
@@ -1153,6 +1154,7 @@ export type Database = {
           full_name?: string | null
           id: string
           locale?: string | null
+          practice_category?: string | null
           role_global?: string
         }
         Update: {
@@ -1160,6 +1162,7 @@ export type Database = {
           full_name?: string | null
           id?: string
           locale?: string | null
+          practice_category?: string | null
           role_global?: string
         }
         Relationships: []

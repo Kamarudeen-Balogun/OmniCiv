@@ -2,11 +2,13 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Chip } from "@/components/ui/Chip";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { ProfileCard } from "@/components/settings/ProfileCard";
+import { PracticeCategoryCard } from "@/components/settings/PracticeCategoryCard";
 import { BrandingCard } from "@/components/settings/BrandingCard";
 import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { getDbContext } from "@/lib/db/context";
+import { fetchMyPracticeCategory } from "@/lib/db/profile";
 import { fetchWorkspaceInfo } from "@/lib/db/workspace";
 import { fetchWorkspaceBranding } from "@/lib/db/branding";
 import { fetchDashboardStats } from "@/lib/db/stats";
@@ -28,13 +30,14 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default async function SettingsPage() {
-  const [user, workspace, branding, ctx, stats, engine] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, engine, category] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
     getDbContext(),
     fetchDashboardStats(),
     checkEngineHealth(),
+    fetchMyPracticeCategory(),
   ]);
   const { data: profile } = await ctx.db
     .from("profiles")
@@ -54,6 +57,11 @@ export default async function SettingsPage() {
       <div className="space-y-4">
         {/* Profile — DB-backed identity with inline name editing */}
         <ProfileCard user={user} />
+
+        {/* Practice category — the region/standards pack picked at join;
+            switchable here any time. Highlights matching methods first in the
+            catalog; nothing is hidden. */}
+        <PracticeCategoryCard category={category} />
 
         <AppearanceCard />
 

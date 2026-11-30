@@ -589,3 +589,88 @@ Checks run: `pnpm install --frozen-lockfile`, `pnpm typecheck`, `next build` all
 - Course DEFERRED: the Learn course (300 level, structures; prerequisites beam-statics + truss-analysis; teach-first lessons + checkpoints + test with the new question types) is NOT shipped in this build — engine + wizard first, course next. Do not ship a half-written course.
 
 Checks run: engine `pytest tests/test_frame.py` 9/9 pass, full suite 432 passed; `pnpm install --frozen-lockfile`, `pnpm typecheck`, `next build` all exit 0. No browser test — live verification still owed (wizard frame run on the golden portal example, reactions/forces/SFD/BMD/deflection plots, catalog live entry) after the ~13 min Render deploy.
+
+## 2026-11-30 — Onboarding: first-run checklist + practice category at join
+
+Two linked pieces, from the owner's decisions (2026-11-30): new users pick a
+category when joining so they stay on what they are familiar with, with
+flexibility to switch later; the passive guided tour gets a checklist that
+assigns the doing.
+
+**Practice categories** (`lib/data/practice-categories.ts`, pure lib):
+Nigeria & West Africa, Europe & Commonwealth, United States. The list is
+grounded in what the catalog actually cites (measured against the 120-method
+catalog: Nigeria = the BS family, 49 methods; Eurocode = BS EN 199x, 15;
+US = ACI/ASTM/AASHTO, 47). 57 methods cite neither family — first-principles
+methods (beam, truss, frame, Manning…) that belong to no code — and match no
+pack; they are never hidden, they sit in the full catalog below the pack. A
+method can sit in more than one pack (most geotech methods cite both BS 1377
+and an ASTM twin). No NIS/SON/BS 8110 standard is cited by any method yet, so
+none is claimed: the Nigeria pack is BS & Eurocode as used in Nigerian
+practice, and Learn follows the NUC BMAS path. The Eurocode pack is a subset
+of the Nigeria pack (every BS EN 199x standard starts with "BS ") — that
+overlap is honest, not a bug: Nigeria's practice IS the British family.
+
+**Where the choice lives:** `profiles.practice_category` (new migration
+`supabase/migrations/20261130210000_practice_category.sql` — CHECK constraint
+to the three ids, null until chosen; no RLS change, the existing update-self
+policy covers it). Picked at join on the signup form (optional — "No
+preference" sends nothing; `signUpAction` writes it best-effort via the admin
+client, never blocks signup), offered again by the dashboard checklist until
+chosen, switchable any time in Settings (new Practice category card, with a
+"No preference" clear option). The choice only HIGHLIGHTS: the Methods
+catalog shows "Your practice pack" first (up to 6, live first) plus a "Your
+pack" filter toggle in the controls; the full catalog below still shows
+everything, in the usual order. Learn is untouched — the NUC BMAS path is
+already the Nigerian curriculum and there is no alternate path to switch to
+yet.
+
+**First-run checklist** (`components/onboarding/OnboardingChecklist.tsx`,
+dashboard, replaces the old passive "Get started" card — which the seeded
+example project had made nearly unreachable anyway): five items, each linking
+where the thing is done and ticking itself off from saved data, never from a
+click on the item — (1) pick a practice category (inline picker, saved via
+the Settings action), (2) run your first analysis, (3) save a project of
+your own, (4) start a lesson in Learn, (5) explore the methods catalog.
+Server-derived state (`lib/db/onboarding-progress.ts`): the seeded example
+project and its two seeded analyses never count, so a brand-new account
+honestly starts at zero; "lesson started" = a completed lesson or a
+checkpoint attempted (opening a lesson page leaves no record, so it doesn't
+count). The catalog item has no server trace, so it is derived client-side
+from the browser's own "recently used" record — the same list the catalog
+already keeps. Dismissible (localStorage `omniciv:onboarding:v1`, per device,
+like the tour) and gone once all five are done; the header also offers "Take
+the tour", which re-launches the GuidedTour overlay. The tour itself is
+unchanged — augment, not replace: the checklist assigns the doing, the tour
+is the map.
+
+Files: new lib/data/practice-categories.ts, lib/db/onboarding-progress.ts,
+components/onboarding/PracticeCategoryPicker.tsx,
+components/onboarding/OnboardingChecklist.tsx,
+components/settings/PracticeCategoryCard.tsx,
+supabase/migrations/20261130210000_practice_category.sql; edited
+lib/db/profile.ts (fetch/update category, graceful null pre-migration),
+lib/db/database.types.ts (profiles.practice_category),
+app/(app)/dashboard/page.tsx (checklist replaces Get started),
+app/(app)/settings/page.tsx + actions.ts (category card + action),
+app/(app)/methods/page.tsx + components/methods/MethodsCatalog.tsx (pack
+section + toggle), app/(auth)/login/actions.ts + LoginForm.tsx (signup
+picker), components/ui/Icon.tsx (globe icon), README.md (catalog bullet +
+29 migrations), docs/HANDOVER.md.
+
+Checks run: smoke test /tmp/onboarding-test/check.ts 24/24 assertions on the
+pure classifier (known memberships, guards, pack sizes 49/15/47, eurocode ⊆
+nigeria); `pnpm install --frozen-lockfile`, `pnpm typecheck`, `next build`
+all exit 0. No browser test — live verification still owed (fresh signup
+with a category picked; checklist ticks as each item is done; Settings
+switch; catalog pack section + toggle; dashboard card gone once all five
+are done) after the ~13 min Render deploy.
+
+Deployment note: MIGRATION TO APPLY —
+`supabase/migrations/20261130210000_practice_category.sql` (owner applies via
+the Supabase dashboard SQL editor, project fdphksquwusmblpiumwp). Until it is
+applied the code degrades gracefully: the category reads as null everywhere
+(checklist offers the picker, catalog shows no pack, Settings save fails
+honestly with the database error), and signup never blocks on it. No
+re-publish needed. The owner still owes the curriculum re-publish from admin
+Settings (flagged earlier).

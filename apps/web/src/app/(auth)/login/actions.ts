@@ -8,6 +8,7 @@ import {
   type HumanChallenge,
 } from "@/lib/auth/human-check";
 import { seedExampleWorkspace } from "@/lib/db/onboarding";
+import { isPracticeCategoryId, type PracticeCategoryId } from "@/lib/data/practice-categories";
 
 /**
  * Server-side signup. This exists to make account creation work on the free
@@ -43,6 +44,9 @@ export type SignUpInput = {
   password: string;
   fullName?: string;
   next?: string;
+  /** Practice category picked on the signup form — optional; "Not sure yet"
+      sends nothing and the dashboard checklist offers the picker again. */
+  practiceCategory?: PracticeCategoryId;
   // Human gate:
   challengeToken: string;
   challengeAnswer: string;
@@ -134,6 +138,20 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
     }
   } catch {
     // swallow — the account is created and usable regardless.
+  }
+
+  // 6b) Practice category picked on the form, if any. Best-effort upsert on
+  // the profile row (the trigger above creates it; upsert covers the race).
+  // A missing column (migration not applied yet) must never block signup —
+  // the dashboard checklist offers the picker again instead.
+  if (isPracticeCategoryId(input.practiceCategory)) {
+    try {
+      await admin
+        .from("profiles")
+        .upsert({ id: userId, practice_category: input.practiceCategory }, { onConflict: "id" });
+    } catch {
+      // swallow — the category can be picked later from the checklist.
+    }
   }
 
   // 7) Sign in through the cookie client to set the session for this browser.

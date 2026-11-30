@@ -117,7 +117,11 @@ python -m pytest services/compute/tests -q
   each backed by **golden tests** (432 passing) against textbook / standard
   worked examples.
 - **120-method catalog** (30 live; the rest scoped as *planned*),
-  browsable across the 7 domains, with a `⌘K` command palette.
+  browsable across the 7 domains, with a `⌘K` command palette. New users pick
+  a practice category at join (Nigeria & West Africa, Europe & Commonwealth,
+  or United States) and the catalog puts their pack first; a first-run
+  checklist on the dashboard assigns the doing — run an analysis, save a
+  project, start a lesson — and ticks itself off from saved data.
 - **Every number shows its work** — results carry a Worked Calculation `steps[]`
   trace and provenance (input hash · module@version · standard citation).
 - **Reports** compiled from any/all analyses, exportable to **branded PDF,
@@ -126,7 +130,7 @@ python -m pytest services/compute/tests -q
   the spreadsheet re-runs the analysis's stored inputs in the engine, so it
   always carries the real numbers with their formulas.
 - **OmniCiv Guides** — an in-app textbook (Knowledge tab).
-- **Live data** on Supabase (Postgres, **28 migrations**) with **auth on**
+- **Live data** on Supabase (Postgres, **29 migrations**) with **auth on**
   (email + password) and row-level security across all tables.
 
 The **AI orchestrator** (LLM narration / RAG) is scaffolded but not yet wired —

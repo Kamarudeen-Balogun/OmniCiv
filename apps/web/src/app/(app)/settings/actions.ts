@@ -1,7 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { updateProfile, type UpdateProfileInput, type UpdateProfileResult } from "@/lib/db/profile";
+import {
+  updatePracticeCategory,
+  updateProfile,
+  type UpdatePracticeCategoryResult,
+  type UpdateProfileInput,
+  type UpdateProfileResult,
+} from "@/lib/db/profile";
+import type { PracticeCategoryId } from "@/lib/data/practice-categories";
 import { updateWorkspaceBranding } from "@/lib/db/branding";
 import type { ReportBranding } from "@/components/compute/report-doc";
 
@@ -12,6 +19,22 @@ import type { ReportBranding } from "@/components/compute/report-doc";
  */
 export async function updateProfileAction(input: UpdateProfileInput): Promise<UpdateProfileResult> {
   const res = await updateProfile(input);
+  if (res.ok) {
+    revalidatePath("/", "layout");
+  }
+  return res;
+}
+
+/**
+ * Save the practice category (region/standards pack) from the Settings →
+ * Practice category card or the dashboard checklist. The choice only
+ * highlights matching methods in the catalog, so revalidating the (app)
+ * layout is enough for the catalog page to pick it up on its next visit.
+ */
+export async function updatePracticeCategoryAction(
+  category: PracticeCategoryId | null,
+): Promise<UpdatePracticeCategoryResult> {
+  const res = await updatePracticeCategory(category);
   if (res.ok) {
     revalidatePath("/", "layout");
   }

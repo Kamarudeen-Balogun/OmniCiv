@@ -1,5 +1,11 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import {
+  isPracticeCategoryId,
+  practiceCategoryById,
+  type PracticeCategory,
+  type PracticeCategoryId,
+} from "@/lib/data/practice-categories";
 
 /**
  * Read/write for the current user's profile (public.profiles). The only
@@ -30,4 +36,53 @@ export async function updateProfile(input: UpdateProfileInput): Promise<UpdatePr
     .upsert({ id: userId, full_name: fullName }, { onConflict: "id" });
   if (error) return { ok: false, error: `Could not save your profile: ${error.message}` };
   return { ok: true, name: fullName };
+}
+
+/**
+ * The practice category (region/standards pack) the user picked at join —
+ * null until they pick one. Read through the same profile row as the display
+ * name. Degrades gracefully until the migration is applied: a missing column
+ * errors the select, and we answer null (no pack) instead of failing the
+ * page that asked.
+ */
+export async function fetchMyPracticeCategory(): Promise<PracticeCategoryId | null> {
+  const { db, userId } = await getDbContext();
+  const { data, error } = await db
+    .from("profiles")
+    .select("practice_category")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !data) return null;
+  const raw = (data as { practice_category?: string | null }).practice_category;
+  return isPracticeCategoryId(raw) ? raw : null;
+}
+
+export function fetchMyPracticeCategoryMeta(): Promise<PracticeCategory | null> {
+  return fetchMyPracticeCategory().then((id) => practiceCategoryById(id));
+}
+
+export type UpdatePracticeCategoryResult =
+  | { ok: true; category: PracticeCategoryId | null }
+  | { ok: false; error: string };
+
+/**
+ * Save (or clear, with null) the practice category. Same upsert shape as the
+ * display name, so a freshly-created account with no profile row yet still
+ * saves. When the column doesn't exist yet the write errors — the caller
+ * surfaces that honestly instead of pretending the choice stuck.
+ */
+export async function updatePracticeCategory(
+  category: PracticeCategoryId | null,
+): Promise<UpdatePracticeCategoryResult> {
+  if (category !== null && !isPracticeCategoryId(category)) {
+    return { ok: false, error: "That isn't a practice category we offer." };
+  }
+  const { db, userId } = await getDbContext();
+  const { error } = await db
+    .from("profiles")
+    .upsert({ id: userId, practice_category: category }, { onConflict: "id" });
+  if (error) {
+    return { ok: false, error: `Could not save your practice category: ${error.message}` };
+  }
+  return { ok: true, category };
 }
