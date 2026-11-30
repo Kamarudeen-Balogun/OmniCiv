@@ -537,6 +537,63 @@ export type Database = {
           },
         ]
       }
+      learn_certificates: {
+        Row: {
+          checkpoints_total: number
+          course_slug: string
+          course_title: string
+          id: string
+          issued_at: string
+          lessons_total: number
+          path_id: string
+          recipient_name: string
+          score_pct: number
+          user_id: string
+          verification_code: string
+        }
+        Insert: {
+          checkpoints_total?: number
+          course_slug: string
+          course_title: string
+          id?: string
+          issued_at?: string
+          lessons_total?: number
+          path_id: string
+          recipient_name: string
+          score_pct: number
+          user_id: string
+          verification_code: string
+        }
+        Update: {
+          checkpoints_total?: number
+          course_slug?: string
+          course_title?: string
+          id?: string
+          issued_at?: string
+          lessons_total?: number
+          path_id?: string
+          recipient_name?: string
+          score_pct?: number
+          user_id?: string
+          verification_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learn_certificates_path_id_fkey"
+            columns: ["path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learn_certificates_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       learn_points: {
         Row: {
           created_at: string

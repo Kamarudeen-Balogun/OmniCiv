@@ -2,12 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { getDbContext } from "@/lib/db/context";
+import { getCurrentUserView } from "@/lib/auth-server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/db/database.types";
-import type { CourseProgress } from "@/lib/data/learn";
+import type { Course, CourseProgress } from "@/lib/data/learn";
 import { EMPTY_PROGRESS } from "@/lib/data/learn";
 import { fetchCourse } from "@/lib/db/courses";
 import { courseCheckpointsComplete } from "@/lib/db/learn-progress";
+import { issueCertificate } from "@/lib/db/certificates";
 import { awardPoints, recordActivity } from "@/lib/db/learn-rewards";
 import { CHECKPOINT_POINTS, LESSON_POINTS } from "@/lib/learn/rewards";
 import { gradeAttempt, questionKind, type SubmittedAnswer } from "@/lib/learn/quiz";
@@ -133,6 +135,36 @@ function revalidateLearn(courseSlug: string): void {
 }
 
 /**
+ * Learn step 4 — issue the certificate for a newly-mastered course. The
+ * recipient name is the account's display name at issue time; the score and
+ * the checkpoint/lesson counts are snapshotted, so the certificate never
+ * changes afterwards. Best-effort: when the certificate table is absent
+ * (migration not applied) this returns null and the learner claims the
+ * certificate later from the course page — the pass itself is already
+ * recorded, so nothing is lost.
+ */
+async function issueCertificateForPass(
+  db: DbClient,
+  userId: string,
+  pathId: string,
+  course: Course,
+  scorePct: number,
+): Promise<string | null> {
+  const view = await getCurrentUserView();
+  const checkpointsTotal = course.lessons
+    .flatMap((l) => l.blocks)
+    .filter((b) => b.kind === "checkpoint").length;
+  return issueCertificate(db, userId, pathId, {
+    recipientName: view?.name?.trim() || "OmniCiv Learner",
+    courseTitle: course.title,
+    courseSlug: course.id,
+    scorePct,
+    checkpointsTotal,
+    lessonsTotal: course.lessons.length,
+  });
+}
+
+/**
  * Mark one lesson complete. Adds it to the course's completed set (deduped) and
  * mirrors a `status = complete` row into the normalised per-lesson table.
  * Lessons with checkpoints can only be completed once every checkpoint in
@@ -184,6 +216,8 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
       if (checkpointsDone) {
         next.passed = true;
         await writeProgress(db, userId, pathId, next);
+        // Learn step 4 — the pass earns the certificate now.
+        await issueCertificateForPass(db, userId, pathId, course, next.bestScorePct);
       }
     }
   }
@@ -206,6 +240,55 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
 
   revalidateLearn(courseSlug);
   return { ok: true, progress: next };
+}
+
+/**
+ * Learn step 4 — claim the certificate for a course the learner already
+ * passed. This is the path for passes earned before the certificate table
+ * existed (the migration is applied after the pass): mastery is re-checked
+ * server-side — test at or above the pass mark AND every checkpoint done —
+ * and a course that isn't passed cannot be claimed. Idempotent: a
+ * certificate already issued for the course is handed back, and a stale
+ * stored pass flag is corrected to match the mastery the claim verified.
+ */
+export async function claimCertificateAction(
+  courseSlug: string,
+): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+  if (!courseSlug) return { ok: false, error: "Missing course." };
+  const { db, userId, workspaceId } = await getDbContext();
+  const pathId = await resolvePathId(db, workspaceId, courseSlug);
+  if (!pathId) return { ok: false, error: "Course not found." };
+  const course = await fetchCourse(courseSlug);
+  if (!course) return { ok: false, error: "Course not found." };
+
+  const current = await readProgress(db, userId, pathId);
+  const testPassed = current.bestScorePct != null && current.bestScorePct >= course.passPct;
+  if (!testPassed) {
+    return {
+      ok: false,
+      error: "Pass the end-of-course test first — the certificate is earned by passing.",
+    };
+  }
+  const checkpointsDone = await courseCheckpointsComplete(db, userId, pathId);
+  if (!checkpointsDone) {
+    return {
+      ok: false,
+      error: "Finish every checkpoint in the course first — the certificate needs the full pass.",
+    };
+  }
+
+  if (!current.passed) {
+    await writeProgress(db, userId, pathId, { ...current, passed: true });
+  }
+  const code = await issueCertificateForPass(db, userId, pathId, course, current.bestScorePct!);
+  if (!code) {
+    return {
+      ok: false,
+      error: "The certificate store isn't ready yet — apply the database update, then claim again.",
+    };
+  }
+  revalidateLearn(courseSlug);
+  return { ok: true, code };
 }
 
 /**
@@ -388,6 +471,13 @@ export async function recordAttemptAction(
     passed: current.passed || mastered,
   };
   await writeProgress(db, userId, pathId, next);
+
+  // Learn step 4 — a new mastery pass earns the certificate now. A retake
+  // that re-passes an already-passed course changes nothing: one certificate
+  // per course, issued once, and the row is never rewritten.
+  if (mastered && !current.passed) {
+    await issueCertificateForPass(db, userId, pathId, course, pct);
+  }
 
   // Learn step 3 — the attempt pays its earned points (best attempt per
   // course only) and counts as an active day. Best-effort: skipped until

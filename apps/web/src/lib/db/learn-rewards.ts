@@ -8,6 +8,7 @@ import {
   evaluateBadges,
   type BadgeDef,
 } from "@/lib/learn/rewards";
+import { countCertificates } from "@/lib/db/certificates";
 
 /**
  * Learn step 3 — lifetime points, daily streak and badges, read side.
@@ -42,6 +43,8 @@ export type LearnSummary = {
   coursesPassed: number;
   testsPassed: number;
   checkpointsPassed: number;
+  /** Certificates earned (0 until the step-4 migration is applied). */
+  certificates: number;
   badges: { def: BadgeDef; earned: boolean }[];
   earnedBadges: number;
 };
@@ -92,11 +95,12 @@ async function readCorrectCheckpointCount(db: DbClient, userId: string): Promise
 
 export async function fetchLearnSummary(): Promise<LearnSummary> {
   const { db, userId, workspaceId } = await getDbContext();
-  const [progressMap, ledgerTotal, activityDates, checkpointsPassed] = await Promise.all([
+  const [progressMap, ledgerTotal, activityDates, checkpointsPassed, certificates] = await Promise.all([
     fetchCourseProgressMap(),
     readPointsTotal(db, userId),
     readActivityDates(db, userId),
     readCorrectCheckpointCount(db, userId),
+    countCertificates(),
   ]);
 
   // Pass marks for the test-passed count (the progress map carries the
@@ -140,6 +144,7 @@ export async function fetchLearnSummary(): Promise<LearnSummary> {
     coursesPassed,
     testsPassed,
     checkpointsPassed,
+    certificates,
     badges,
     earnedBadges: badges.filter((b) => b.earned).length,
   };

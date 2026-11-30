@@ -4,26 +4,33 @@ import Link from "next/link";
 import type { Route } from "next";
 import type { CourseMeta, CourseProgress } from "@/lib/data/learn";
 import { LEVEL_VARIANT } from "@/lib/data/learn";
+import type { CertificateRecord } from "@/lib/learn/certificates";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProgressRing } from "./ProgressRing";
+import { CertificateCard } from "./CertificateCard";
 
 /**
  * CourseOverview — a course's landing page: outcomes, the lesson sequence with
  * completion state, and the gateway to the end-of-course test. Progress is read
  * from the database on the server and passed in. The test is where points are
  * earned and pass/fail is decided; failing sends the learner back to retake the
- * course.
+ * course. A passed course earns a certificate (Learn step 4) — shown here with
+ * its download and verification link, or offered for claiming when the pass
+ * predates the certificate table.
  */
 export function CourseOverview({
   course,
   progress,
   checkpointsComplete,
+  certificate,
 }: {
   course: CourseMeta;
   progress: CourseProgress;
   /** Whether every checkpoint in the course is passed — the second half of the mastery pass. */
   checkpointsComplete: boolean;
+  /** The issued certificate for this course, if one exists. */
+  certificate: CertificateRecord | null;
 }) {
   const doneSet = new Set(progress.completedLessons);
   const doneCount = doneSet.size;
@@ -177,6 +184,8 @@ export function CourseOverview({
             <Icon name="play" size={16} /> {doneCount > 0 && !allDone ? "Resume lessons" : "Start lesson 1"}
           </Link>
         </div>
+
+        <CertificateCard cert={certificate} courseId={course.id} passed={passed} />
       </div>
     </div>
   );

@@ -69,6 +69,18 @@ export function RewardsSummary({
         </div>
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-xs text-muted">
+            {summary.certificates === 0
+              ? "No certificates yet — pass a course to earn one."
+              : `${summary.certificates} ${summary.certificates === 1 ? "certificate" : "certificates"} earned — `}
+            {summary.certificates > 0 ? (
+              <Link href="/learn#certificates" className="font-medium text-primary hover:underline">
+                view them
+              </Link>
+            ) : null}
+          </p>
+        </div>
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="text-xs text-muted">
             {earned.length === 0
               ? "No badges yet — pass your first check to earn one."
               : `${earned.length} of ${summary.badges.length} badges`}
@@ -98,6 +110,11 @@ export function RewardsSummary({
         {pointsBlock}
         {streakBlock}
       </div>
+      <p className="mt-3 text-xs text-muted">
+        {summary.certificates === 0
+          ? "No certificates yet — pass a course to earn one; the list is just below."
+          : `${summary.certificates} ${summary.certificates === 1 ? "certificate" : "certificates"} earned — see the list below.`}
+      </p>
       <div className="mt-4 border-t border-border pt-4">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold">Badges</h2>
