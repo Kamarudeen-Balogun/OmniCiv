@@ -19,6 +19,7 @@ import { CommandTrigger } from "./CommandTrigger";
 import { UserMenu } from "./UserMenu";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { GuidedTour } from "@/components/onboarding/GuidedTour";
+import { SiteFooter } from "@/components/site/SiteFooter";
 
 export function AppShell({
   children,
@@ -30,7 +31,7 @@ export function AppShell({
   user?: UserView | null;
 }) {
   return (
-    <div className="min-h-dvh bg-bg text-text">
+    <div className="flex min-h-dvh flex-col bg-bg text-text">
       {/* Command palette (mounts hidden; ⌘K opens) */}
       <CommandPalette />
 
@@ -65,7 +66,7 @@ export function AppShell({
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-[1600px]">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1">
         {/* Sidebar — desktop only */}
         <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 overflow-y-auto border-r border-border px-3 py-5 lg:block">
           <SideNav user={user} />
@@ -80,6 +81,13 @@ export function AppShell({
             {inspector}
           </aside>
         ) : null}
+      </div>
+
+      {/* Site footer — every app page ends the same way as the public pages.
+          The mobile bottom padding clears the fixed TabBar; desktop needs
+          none. On short pages flex-1 above pins the footer to the bottom. */}
+      <div className="pb-24 lg:pb-0">
+        <SiteFooter />
       </div>
 
       <TabBar />

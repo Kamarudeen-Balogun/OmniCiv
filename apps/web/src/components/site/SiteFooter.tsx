@@ -3,13 +3,21 @@ import type { Route } from "next";
 import { Logo } from "@/components/ui/Icon";
 
 /**
- * SiteFooter — the shared footer for public chrome (landing, /docs, /terms,
- * /privacy). One place to keep the site nav, legal links, and the OmniCiv
- * promise line, so every public page ends the same way. App-surface links
- * (Dashboard, Methods, …) are fine here: a logged-out click just lands on
- * /login via middleware.
+ * SiteFooter — the shared footer for the whole site (landing, /docs, /terms,
+ * /privacy, and the app shell via AppShell). One place to keep the site nav,
+ * legal links, and the OmniCiv promise line, so every page ends the same way.
+ * App-surface links (Dashboard, Methods, …) are fine here: a logged-out click
+ * just lands on /login via middleware.
+ *
+ * Link map — every link lands on a real destination, never a dead link:
+ *   About   → /docs/what-is-omniciv (the intro doc; there is no /about page)
+ *   Privacy → /privacy
+ *   Contact → https://codeflowx.dev (the builder's site; no contact page or
+ *             contact email exists anywhere in the product — the legal pages
+ *             still carry an unfilled [CONTACT EMAIL] placeholder)
+ *   Help    → /docs (labelled "Documentation")
  */
-type FooterLink = { label: string; href: Route };
+type FooterLink = { label: string; href: Route; external?: boolean };
 
 const COLUMNS: { title: string; links: FooterLink[] }[] = [
   {
@@ -25,9 +33,10 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     title: "Resources",
     links: [
       { label: "Documentation", href: "/docs" as Route },
-      { label: "What is OmniCiv?", href: "/docs/what-is-omniciv" as Route },
+      { label: "About OmniCiv", href: "/docs/what-is-omniciv" as Route },
       { label: "How verification works", href: "/docs/how-verification-works" as Route },
       { label: "Knowledge base", href: "/knowledge" },
+      { label: "Contact", href: "https://codeflowx.dev" as Route, external: true },
     ],
   },
   {
@@ -65,9 +74,20 @@ export function SiteFooter() {
               <ul className="mt-3 space-y-2">
                 {col.links.map((l) => (
                   <li key={l.href}>
-                    <Link href={l.href} className="text-sm text-muted transition-colors hover:text-text">
-                      {l.label}
-                    </Link>
+                    {l.external ? (
+                      <a
+                        href={l.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-sm text-muted transition-colors hover:text-text"
+                      >
+                        {l.label}
+                      </a>
+                    ) : (
+                      <Link href={l.href} className="text-sm text-muted transition-colors hover:text-text">
+                        {l.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
