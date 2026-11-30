@@ -47,6 +47,9 @@ const PUBLIC_METADATA = [
   "/robots.txt",
   "/sitemap.xml",
   "/manifest.webmanifest",
+  // The service worker script must load with no session — a stale or missing
+  // session cookie must never turn it into a /login redirect.
+  "/sw.js",
   "/opengraph-image",
   "/twitter-image",
   "/apple-icon",

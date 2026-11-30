@@ -11,7 +11,7 @@ import "server-only";
  */
 
 const RESEND_API = "https://api.resend.com/emails";
-const SENDER = "OmniCiv <noreply@codeflowx.dev>";
+const SENDER = "OmniCiv <noreply@send.codeflowx.dev>";
 
 export async function isMailConfigured(): Promise<boolean> {
   return Boolean(process.env.RESEND_API_KEY?.trim());

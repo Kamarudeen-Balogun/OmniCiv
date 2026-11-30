@@ -260,6 +260,11 @@ export const DOCS: Doc[] = [
         kind: "prose",
         text: "A project isn't just a list. OmniCiv surfaces an insights matrix and overlays across its analyses, and flags what needs attention — so a project reads as a coherent body of work, not scattered one-off calculations.",
       },
+      { kind: "heading", text: "Working offline (field mode)" },
+      {
+        kind: "prose",
+        text: "On a site with no signal, OmniCiv still works. Pages you've already opened while online open again, and saved results you've viewed are kept on your device, read-only — see them under **Offline & field queue** (More menu). In the wizard, fill in your inputs and **Queue this run**: it is stored on your device and, when you're back online, runs through the engine and saves into your project — the numbers are always engine-computed, never worked out in the browser. Anything that needs the server (signing in, new projects, reports, comments) waits for a connection and says so.",
+      },
       { kind: "heading", text: "You're in control of your data" },
       {
         kind: "prose",

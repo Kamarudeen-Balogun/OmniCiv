@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postbuild": "node scripts/generate-sw.mjs"
   },
   "dependencies": {
     "@omniciv/shared-types": "workspace:*",
@@ -18,12 +19,14 @@
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.45.0",
     "@tanstack/react-query": "^5.51.0",
+    "dexie": "^4.4.7",
     "katex": "^0.16.11",
     "next": "^14.2.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "recharts": "^2.12.7",
     "server-only": "^0.0.1",
+    "workbox-window": "^7.4.1",
     "zustand": "^4.5.4"
   },
   "devDependencies": {
@@ -33,7 +36,8 @@
     "autoprefixer": "^10.4.19",
     "postcss": "^8.4.40",
     "tailwindcss": "^3.4.7",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "workbox-build": "^7.4.1"
   },
   "//": "Stub manifest for the folder-tree scaffold. Versions are indicative; run `pnpm install` to resolve."
 }

@@ -6,6 +6,8 @@ import type { Route } from "next";
 import { useSearchParams } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
+import { useOnlineStatus } from "@/lib/offline/useOnlineStatus";
+import { QueueRunCard } from "@/components/offline/QueueRunCard";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { GuidedSolvePanel } from "@/components/compute/GuidedSolvePanel";
@@ -1216,8 +1218,31 @@ export function NewAnalysisWizard({
   const [saveAttempt, setSaveAttempt] = useState(0);
   const [saving, startSaving] = useTransition();
   const toast = useToast();
+  // Live connectivity — the Run step offers "queue this run" while offline.
+  const online = useOnlineStatus();
 
   const standard = cfg.standard;
+
+  // Field-mode queue card — the same card on the Run step and in the
+  // unreachable-failure branch, shown only while the browser is offline.
+  // `buildBody()` is a hoisted function declaration, so calling it here is
+  // safe; it only builds the input record, it never computes.
+  const queueCard = !online ? (
+    <QueueRunCard
+      body={buildBody()}
+      method={method}
+      methodName={cfg.name}
+      projects={projects}
+      projectSlug={projectSlug}
+      onProjectChange={setProjectSlug}
+      material={
+        usedMaterial && methodsForMaterial(usedMaterial).includes(method as MaterialMethodKey)
+          ? { slug: usedMaterial.id, name: usedMaterial.name }
+          : null
+      }
+      datasetId={usedDataset?.id ?? null}
+    />
+  ) : null;
 
   // Selecting a method clears any prior run so the result panel always matches
   // the currently-chosen test.
@@ -9729,6 +9754,7 @@ export function NewAnalysisWizard({
                   <Icon name="activity" size={18} className={loading ? "animate-spin" : ""} />
                   {loading ? "Running…" : "Run analysis"}
                 </button>
+                {queueCard ? <div className="mt-5 w-full max-w-md text-left">{queueCard}</div> : null}
               </div>
             ) : source === "engine" && result ? (
               <div className="space-y-4 fade-in">
@@ -9788,6 +9814,7 @@ export function NewAnalysisWizard({
                 {unavailable?.reason === "unreachable" ? (
                   /* Cold-start: the engine is asleep/unreachable. Auto-wake it,
                      count down, and rerun automatically once it's live. */
+                  <>
                   <EngineWakePanel
                     message={
                       unavailable.message ??
@@ -9804,6 +9831,8 @@ export function NewAnalysisWizard({
                     onToggleExample={() => setShowExample((v) => !v)}
                     showingExample={showExample}
                   />
+                  {queueCard}
+                  </>
                 ) : (
                 <div className="rounded-lg border border-danger bg-danger-soft/50 p-4">
                   <div className="flex items-start gap-3">

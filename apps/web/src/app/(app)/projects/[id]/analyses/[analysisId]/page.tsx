@@ -17,6 +17,8 @@ import { WhatIfPanel } from "@/components/analyses/WhatIfPanel";
 import { WhatIfCompare } from "@/components/analyses/WhatIfCompare";
 import { VersionHistory, RestoreVersionButton } from "@/components/analyses/VersionHistory";
 import { fetchMaterial } from "@/lib/db/materials";
+import { OfflineCacheWriter } from "@/components/offline/OfflineCacheWriter";
+import { METHODS } from "@/lib/data/methods";
 import {
   diffInputPayloads,
   diffResults,
@@ -139,6 +141,28 @@ export default async function AnalysisDetailPage({
 
   return (
     <div className="space-y-4">
+      {/* Offline snapshot: headline results only, cached read-only on this
+          device so the result can still be read with no signal. The full
+          worked calculation stays server-side. */}
+      <OfflineCacheWriter
+        analysis={{
+          id: detail.id,
+          projectSlug: detail.projectSlug,
+          projectName: detail.projectName,
+          analysisSlug: detail.analysisSlug,
+          title: detail.example.title,
+          method: detail.methodKey,
+          methodName:
+            METHODS.find((m) => m.moduleKey === detail.methodKey)?.name ?? detail.methodKey,
+          headline: detail.example.results
+            .filter((r) => r.classification === "result")
+            .slice(0, 6)
+            .map((r) => ({ symbol: r.symbol, label: r.label, value: r.value, unit: r.unit })),
+          engineVersion: null,
+          computedAt: detail.createdAtISO,
+          cachedAt: Date.now(),
+        }}
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           href={`/projects/${params.id}/analyses` as Route}

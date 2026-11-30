@@ -18,6 +18,9 @@ import { ThemeToggle } from "./ThemeToggle";
 import { CommandTrigger } from "./CommandTrigger";
 import { UserMenu } from "./UserMenu";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { ServiceWorkerRegister } from "@/components/offline/ServiceWorkerRegister";
+import { OfflineSyncer } from "@/components/offline/OfflineSyncer";
+import { OfflineBanner } from "@/components/offline/OfflineBanner";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { GuidedTour } from "@/components/onboarding/GuidedTour";
 import { SiteFooter } from "@/components/site/SiteFooter";
@@ -41,6 +44,11 @@ export function AppShell({
 
       {/* Guided onboarding tour (auto-starts once per device on the dashboard) */}
       <GuidedTour />
+
+      {/* Offline shell: registers the service worker, syncs the field queue
+          when back online, and says plainly when the user is offline. */}
+      <ServiceWorkerRegister />
+      <OfflineSyncer />
 
       {/* Top app bar */}
       <header className="sticky top-0 z-40 border-b border-border bg-surface/80 backdrop-blur">
@@ -70,6 +78,9 @@ export function AppShell({
           </div>
         </div>
       </header>
+
+      {/* Offline strip — renders nothing while online with an empty queue. */}
+      <OfflineBanner />
 
       <div className="mx-auto flex w-full max-w-[1600px] flex-1">
         {/* Sidebar — desktop only */}

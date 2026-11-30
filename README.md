@@ -136,6 +136,15 @@ python -m pytest services/compute/tests -q
   member list with roles in Settings; comments on analyses and reports; the
   report sign-off flow now gates review and approval so the creator can
   never approve their own report (solo workspaces excepted).
+- **Notifications** — an in-app inbox (bell) for review requests, approvals,
+  send-backs, comments and mentions, with email via Resend and per-kind
+  preferences in Settings.
+- **Offline / field mode** — a Workbox service worker caches the app shell,
+  static assets and pages already visited, so the app opens with no signal;
+  saved results you've viewed are cached read-only on the device, and from
+  the wizard's Run step you can queue a run while offline — it computes
+  through the engine and saves when you're back online. See
+  **Offline & field queue** in the More menu.
 
 The **AI orchestrator** is wired: `services/orchestrator` narrates engine
 results in plain language on the saved-analysis page ("Explained in plain
