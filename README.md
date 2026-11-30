@@ -149,6 +149,12 @@ python -m pytest services/compute/tests -q
   calculation without an account (prefilled with the verified worked
   example), see the engine's result with the full worked calculation, and
   get a sign-up prompt after the run. Nothing is saved.
+- **Solve from a photo** — snap a question on your phone (or upload a
+  screenshot); a vision model extracts the method and the numbers, you
+  check and edit everything, and the engine solves it with the full worked
+  calculation. The photo is never stored; only confirmed parameters are
+  saved. Six calculations in v1: beam, RC beam in flexure, Manning channel,
+  circular curve, hydraulic jump, DO sag.
 
 The **AI orchestrator** is wired: `services/orchestrator` narrates engine
 results in plain language on the saved-analysis page ("Explained in plain

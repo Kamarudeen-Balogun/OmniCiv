@@ -1203,3 +1203,77 @@ v0.1.0." (weakness 3).
 failover happened live (Groq served 9/9 LLM calls; Gemini/OpenRouter/
 NVIDIA/Z.ai are configured but unexercised); the engine was awake
 throughout, so the engine-asleep path was read in code, not exercised live.
+
+## 2026-11-30 — Solve from a photo (vision extraction + mandatory confirmation)
+
+A user photographs a question (phone camera first) and gets a solved answer
+from the verified engine, with solution steps and diagrams. Flow: upload →
+extract → CONFIRM → solve → (optionally) save. Entry: "Solve from a photo"
+card at the top of /analyses/new and a link in the More menu.
+
+**Extraction (orchestrator):** new `POST /extract` on the orchestrator
+service. The vision model — Gemini `gemini-3.5-flash-lite` first, Z.ai
+`glm-4.6v-flash` as the fallback lane (`llm.complete_vision`, same LiteLLM
+transport, same no_proxy normalisation) — reads the photo and EXTRACTS ONLY:
+which calculation it is (one of 6 supported methods), the parameters with
+values + units, the conditions/assumptions the question states, and what is
+unclear or missing. It never computes, never solves, never invents a value;
+a parameter the photo does not show comes back in `missing`. The method
+vocabulary is supplied by the caller so the extraction can only name a
+method the solver can run. Image limits: JPEG/PNG/WebP, 6 MB decoded
+(8 MB data URL at the web route); the photo is forwarded for extraction
+only and never stored anywhere.
+
+**Confirmation (mandatory):** the extracted method + parameters + stated
+assumptions are shown for review and editing, every number labelled "read
+from the image — please check". The user can change the method (the 6
+supported: simply-supported beam, RC beam in flexure, Manning channel,
+circular curve, hydraulic jump, DO sag), edit any value, add their own
+assumptions, and must fill any missing required parameter before Solve is
+enabled. Nothing is ever solved from an unconfirmed extraction.
+
+**Solve + save:** the confirmed inputs run through the engine on the normal
+wizard path (`/api/compute`, same ComputeBody shapes, same VerifiablePanel
+with worked steps + diagrams + citations). The number guard applies to any
+narration of the result (the narration card on the saved analysis). Save is
+optional: into an existing project or a new one, via the same server
+actions as the wizard (the server re-runs the engine — the browser's result
+is never trusted). Only the confirmed parameters are saved; the photo is not.
+
+**Failure modes, all plain:** unreadable photo, no recognisable method
+(pick a method manually or take a clearer photo), missing critical parameter
+(fill it in — never guessed). A question that needs an assumption the image
+does not state has it listed under the result as an assumption, never hidden.
+
+**Files:** orchestrator `services/orchestrator/src/{llm,extract,main}.py`
+(`/extract` endpoint + vision lane — main.py already on main from the wake
+push, which carried the endpoint), `services/orchestrator/tests/test_orchestrator.py`
+(8 extract tests, in the 29/29 suite); web
+`apps/web/src/lib/solve-from-photo/methods.ts` (6 method specs + mappers),
+`apps/web/src/lib/orchestrator/extract.ts`,
+`apps/web/src/app/api/solve-from-photo/route.ts` (signed-in only),
+`apps/web/src/components/solve-from-photo/SolveFromPhoto.tsx`,
+`apps/web/src/app/(app)/analyses/solve-from-photo/page.tsx`,
+`apps/web/src/app/(app)/analyses/new/page.tsx` (entry card),
+`apps/web/src/app/(app)/more/page.tsx` (entry link), README.md,
+docs/HANDOVER.md. **No migration, no engine change, no maths changed.**
+
+**Checks run:** orchestrator pytest **29/29** (incl. 8 extract tests:
+clean extraction, unknown method → "unknown" with missing preserved,
+bad image, no methods, bad JSON, no vision provider, Gemini→Z.ai
+fallback, no vision keys); `pnpm typecheck` exit 0; `next build` exit 0
+(`/analyses/solve-from-photo` in the route table). Two real type errors
+caught by the checks and fixed (duplicate `photoStandard`, a wrong
+`ComputeUnavailable` reason, a `Route` cast on the new-page link).
+
+**Owner phone test (2026-11-30 ~22:48 WAT):** the owner will test the
+picture-upload path himself end to end with a real snapped question photo
+(upload → extraction → confirmation → solve → steps/diagrams). Built for
+that: `capture="environment"` opens the phone camera (not just a file
+picker), the photo is downscaled client-side to 1600 px (EXIF orientation
+honoured) before sending, and the confirmation form is single-column on
+phones with full-width buttons. Live verification still owed (his test, or
+the parent's cloud-browser check with a sample question image): upload a
+beam question photo, confirm the extraction names the beam + span/loads,
+edit a value, solve, and confirm the result matches the engine's own
+numbers (reactions, M_max) with the worked steps and SFD/BMD showing.

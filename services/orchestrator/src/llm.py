@@ -145,9 +145,15 @@ def _litellm_model(provider: dict, model: str) -> str:
     return f"{prefix}/{model}"
 
 
-def _complete_one(provider: dict, messages: list[dict]) -> str:
+def _complete_one(
+    provider: dict, messages: list[dict], model_override: str | None = None
+) -> str:
     key = os.environ.get(provider["key_env"], "").strip()
-    model = os.environ.get(provider["model_env"], "").strip() or provider["default_model"]
+    model = (
+        model_override
+        or os.environ.get(provider["model_env"], "").strip()
+        or provider["default_model"]
+    )
     headers = {"User-Agent": BROWSER_UA}
     if provider["name"] == "openrouter":
         headers["HTTP-Referer"] = os.environ.get(
@@ -204,3 +210,55 @@ def complete_with_fallback(messages: list[dict]) -> tuple[str, str, str]:
     if not errors:
         raise AllProvidersFailed("No language provider is configured.")
     raise AllProvidersFailed("All language providers failed: " + "; ".join(errors))
+
+
+# Vision (image) extraction — "Solve from a photo". Only two providers can
+# read an image, so only these two are tried, in this order:
+#
+#   Gemini gemini-3.5-flash-lite (multimodal) -> Z.ai glm-4.6v-flash (free vision)
+#
+# The vision model EXTRACTS ONLY — which calculation the photo asks for, the
+# parameters with values + units, the conditions/assumptions stated, and
+# what is unclear or missing. It never computes, never solves, never
+# invents a value. The extracted parameters go to the user for review and
+# editing before anything is solved, and the solve itself runs through the
+# compute engine on the normal path.
+VISION_PROVIDERS = (
+    {
+        "provider": "gemini",
+        "model_env": "GEMINI_VISION_MODEL",
+        "default_model": "gemini-3.5-flash-lite",
+    },
+    {
+        "provider": "zai",
+        "model_env": "ZAI_VISION_MODEL",
+        "default_model": "glm-4.6v-flash",
+    },
+)
+
+
+def complete_vision(messages: list[dict]) -> tuple[str, str, str]:
+    """Try each vision-capable provider in order; return (provider, model, text).
+
+    Raises AllProvidersFailed when neither vision provider is configured or
+    both fail. The caller decides what to do then — the photo flow declines
+    plainly instead of guessing an extraction.
+    """
+    by_name = {p["name"]: p for p in PROVIDERS}
+    errors: list[str] = []
+    for vision in VISION_PROVIDERS:
+        provider = by_name[vision["provider"]]
+        if not os.environ.get(provider["key_env"], "").strip():
+            continue
+        model = (
+            os.environ.get(vision["model_env"], "").strip() or vision["default_model"]
+        )
+        try:
+            return provider["name"], model, _complete_one(
+                provider, messages, model_override=model
+            )
+        except Exception as exc:  # noqa: BLE001 - try the next provider
+            errors.append(f"{provider['name']}: {exc}")
+    if not errors:
+        raise AllProvidersFailed("No vision provider is configured.")
+    raise AllProvidersFailed("All vision providers failed: " + "; ".join(errors))

@@ -8,6 +8,7 @@ import { AUTH_DISABLED } from "@/lib/flags";
 export const dynamic = "force-dynamic";
 
 const LINKS: { href: Route; label: string; icon: IconName; desc: string }[] = [
+  { href: "/analyses/solve-from-photo" as Route, label: "Solve from a photo", icon: "upload", desc: "Snap a question, check the numbers, solve it" },
   { href: "/materials", label: "Materials", icon: "layers", desc: "Material library & properties" },
   { href: "/reports", label: "Reports", icon: "reports", desc: "Compiled, cited deliverables" },
   { href: "/knowledge", label: "Knowledge base", icon: "knowledge", desc: "Grounded, cited answers" },
