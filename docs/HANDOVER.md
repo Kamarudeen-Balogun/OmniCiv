@@ -920,3 +920,83 @@ applied the bell shows 0, the inbox is empty, the Settings card fails
 honestly on save, and the hooks log and move on — the rest of the site
 is unaffected. No re-publish needed. `RESEND_API_KEY` is already needed
 in Render for invite mail; the same key carries notification mail.
+
+## 2026-11-30 — Orchestrator: LiteLLM transport + Z.ai fifth lane
+
+The orchestrator's hand-written Groq→Gemini→OpenRouter→NVIDIA client
+is replaced by **LiteLLM** (BerriAI/litellm 1.111.1, MIT core) — one
+OpenAI-compatible call shape for every provider. What changed is the
+plumbing only: same fallback order, same provider/model contract
+(`complete_with_fallback` still returns `(provider, model, text)`,
+`configured_providers` unchanged), same number guard, same decline
+paths, same NarrationCard contract. The outer loop still tries each
+provider in turn; LiteLLM handles the per-provider call (including
+retries inside its own client). No migration, no web change, no engine
+change.
+
+**Fifth lane — Z.ai** (`glm-4.7-flash`, `ZAI_API_KEY`, last fallback
+after NVIDIA). It is the ONLY extra free lane that survived a
+terms vetting of the OmniRoute + freellmapi catalogs (vetting run
+2026-11-30 ~21:50 WAT, full findings in the builder's report): Z.ai's
+Terms of Use, Additional Terms for API Services §1.a, expressly grant
+"the right to use Z.ai's API to integrate the Services into your
+applications or to develop downstream systems, applications or
+functions to your end users"; its Flash models are $0 in/out on Z.ai's
+pricing page and it does not train on API End User Content (§3.b).
+The lane keeps the hard rules: narration of engine results only,
+never engineering decisions (Z.ai §1.f), prompts carry engine results
+only, and the NarrationCard already marks every narrative as
+language-model written with the provider named (Z.ai §III.5.d) — no
+card change was needed. **Everything else vetted is NOT wired:**
+SambaNova (evaluation-only + resale bar), Cohere trial (production
+forbidden), xKiro + Bazaarlink (resale needs written consent), Morph
+(unfit — code-apply model, 200 req/mo cap), Cloudflare Workers AI /
+api.airforce / OVH / AI Horde (unverified or unusable). Pollinations,
+DeepSeek, Cerebras, Hyperbolic are one-time credits, not lanes.
+**To enable the lane the owner must create a key in the z.ai console
+and set `ZAI_API_KEY` on the orchestrator service in Render** — it is
+declared in render.yaml as a `sync: false` secret; until then the lane
+is skipped like any unconfigured provider. Its free-model rate limits
+and card requirement were not established from the sources read —
+verify in the console at key creation.
+
+**Files:** `services/orchestrator/src/llm.py` (rewritten),
+`services/orchestrator/requirements.txt` (`litellm>=1.111`),
+`services/orchestrator/tests/test_orchestrator.py` (15 tests now:
+LiteLLM model-name mapping + Z.ai configured-order tests added,
+`ZAI_API_KEY` added to the no-keys test),
+`services/orchestrator/README.md`, `render.yaml` (`ZAI_API_KEY`
+secret), docs/HANDOVER.md. The Dockerfile needs no change (pip
+installs requirements.txt); Python stays 3.11-slim.
+
+**Bugs found by the checks and fixed in-batch (both real, both in
+LiteLLM's transport, not in the refactor's logic):**
+1. LiteLLM builds its HTTP client from the host proxy environment and
+   httpx's parse of it fails on bracketed IPv6 `no_proxy` entries such
+   as `[::1]` ("Invalid port: ':1]'"). Fix: `llm.py` normalises
+   `no_proxy`/`NO_PROXY` to `localhost,127.0.0.1` at import — a no-op
+   on Render (no proxy vars), localhost still bypasses, a configured
+   proxy is still honoured. First attempt (stripping all proxy vars)
+   fixed the parse but broke live egress from this VM (`[SSL:
+   WRONG_VERSION_NUMBER]` — the VM has no direct egress, only the
+   egress proxy), which is how the real cause was found.
+2. LiteLLM reads `service_tier`/`usage` off the provider reply, so a
+   minimal stub body (`choices` only) fails — test stubs must return a
+   full OpenAI-compatible body (fixed in the scratch stubs, not in the
+   service). Also confirmed: LiteLLM strips the provider prefix on the
+   wire (body carries `openai/gpt-oss-120b`, not `groq/...`).
+
+**Checks run:** `pytest tests/ -q` **15/15 pass** (13 original +
+2 new); header-recorder check PASS (browser User-Agent forwarded via
+LiteLLM `extra_headers`, `api_base` override honoured, auth header
+sent); stub end-to-end 3/3 PASS (clean draft → groq narrated,
+invented number → template + guarded, no key → template); **live
+Groq narration PASS** — real key via the registered connection,
+POST /orchestrate on the stored 6 m beam result returned
+`narrated_by: {provider: groq, model: openai/gpt-oss-120b}`,
+`guarded: false`, narrative with the engine's 30 kN / 45 kN·m
+numbers and Ghilani citations. No browser test — live verification
+still owed: after the deploy lands, "Explain this result" on a saved
+analysis shows a narrated summary with the provider line; /health
+lists the configured providers; the Z.ai lane appears once the owner
+sets `ZAI_API_KEY`.

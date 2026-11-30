@@ -1,21 +1,61 @@
 """Language-model clients for narration only.
 
-The LLM writes words, never numbers. Every provider here speaks the
-OpenAI-compatible ``/chat/completions`` shape, so one small client covers
-the whole fallback chain: Groq -> Gemini -> OpenRouter -> NVIDIA.
+The LLM writes words, never numbers. The transport is LiteLLM
+(BerriAI/litellm, MIT core): one OpenAI-compatible call shape covers
+every provider, instead of a hand-written client per provider. What
+LiteLLM replaced is the plumbing only — the fallback ORDER, the
+provider/model contract and the decline paths are unchanged:
+
+    Groq -> Gemini -> OpenRouter -> NVIDIA -> Z.ai
+
+Each provider is tried in turn; the first one that answers narrates.
+A provider with no key is skipped, never faked. No key is ever logged
+or returned.
 
 Keys come from the environment only (GROQ_API_KEY, GEMINI_API_KEY,
-OPENROUTER_API_KEY, NVIDIA_API_KEY). A provider with no key is skipped,
-never faked. No key is ever logged or returned.
+OPENROUTER_API_KEY, NVIDIA_API_KEY, ZAI_API_KEY). Model overrides:
+GROQ_MODEL, GEMINI_MODEL, OPENROUTER_MODEL, NVIDIA_MODEL, ZAI_MODEL.
+Base-URL overrides (*_BASE_URL) exist for tests only — in production
+LiteLLM's own per-provider endpoint is used, except Z.ai, whose
+international endpoint (api.z.ai) is the default here.
+
+Z.ai is the fifth lane because its terms expressly permit it: the Z.ai
+Terms of Use, Additional Terms for API Services §1.a, grant "the right
+to use Z.ai's API to integrate the Services into your applications or
+to develop downstream systems, applications or functions to your end
+users". Its free models (GLM-4.7-Flash, GLM-4.5-Flash) cost $0 in/out
+on Z.ai's pricing page. The lane keeps the orchestrator's hard rules:
+narration of engine-computed results only, never engineering decisions
+or advice (Z.ai §1.f bars decision-making uses), prompts carry engine
+results only, never personal data, and the NarrationCard marks every
+narrative as language-model written with the provider named (Z.ai
+§III.5.d). The other free lanes vetted 2026-11-30 (SambaNova, Cohere
+trial, xKiro, Bazaarlink, Morph, Cloudflare Workers AI, api.airforce,
+OVH, AI Horde, Pollinations, DeepSeek, Cerebras, Hyperbolic) were
+unsafe, unverified or one-time credits only — none is wired.
 """
 from __future__ import annotations
 
 import os
 
-import httpx
+import litellm
+
+# The service calls the provider APIs directly, and a stray host proxy
+# must never break narration. LiteLLM builds its HTTP client from the
+# host proxy environment (httpx get_environment_proxies), and that parse
+# fails on bracketed IPv6 no_proxy entries such as [::1] ("Invalid
+# port: ':1]'") — the same failure the old hand-written clients avoided
+# with trust_env=False. So no_proxy is normalised to plain hostnames:
+# Render sets no proxy variables at all, so this is a no-op in
+# production; on a host that egresses through a proxy, the proxy itself
+# is still honoured and localhost still bypasses it.
+for _no_proxy_var in ("no_proxy", "NO_PROXY"):
+    os.environ[_no_proxy_var] = "localhost,127.0.0.1"
+del _no_proxy_var
 
 # Browser User-Agent: Groq's edge 403s bare library user-agents (verified
 # 2026-11-30). Gemini's OpenAI-compatible endpoint accepts it too.
+# LiteLLM forwards extra_headers to the provider request.
 BROWSER_UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
@@ -23,11 +63,13 @@ BROWSER_UA = (
 
 # Gemini 2.5-flash / 2.5-flash-lite are RETIRED for new users (verified
 # 2026-11-30 from Google's own 404s). Wire the 3.x flash models, not 2.5.
+# "litellm_prefix" is the LiteLLM provider prefix; the model sent to
+# LiteLLM is "<prefix>/<model>" unless the override already carries it.
 PROVIDERS = (
     {
         "name": "groq",
         "key_env": "GROQ_API_KEY",
-        "base_url": "https://api.groq.com/openai/v1",
+        "litellm_prefix": "groq",
         "base_url_env": "GROQ_BASE_URL",
         "model_env": "GROQ_MODEL",
         "default_model": "openai/gpt-oss-120b",
@@ -35,7 +77,7 @@ PROVIDERS = (
     {
         "name": "gemini",
         "key_env": "GEMINI_API_KEY",
-        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "litellm_prefix": "gemini",
         "base_url_env": "GEMINI_BASE_URL",
         "model_env": "GEMINI_MODEL",
         "default_model": "gemini-3.5-flash-lite",
@@ -43,7 +85,7 @@ PROVIDERS = (
     {
         "name": "openrouter",
         "key_env": "OPENROUTER_API_KEY",
-        "base_url": "https://openrouter.ai/api/v1",
+        "litellm_prefix": "openrouter",
         "base_url_env": "OPENROUTER_BASE_URL",
         "model_env": "OPENROUTER_MODEL",
         "default_model": "openai/gpt-oss-120b",
@@ -51,10 +93,19 @@ PROVIDERS = (
     {
         "name": "nvidia",
         "key_env": "NVIDIA_API_KEY",
-        "base_url": "https://integrate.api.nvidia.com/v1",
+        "litellm_prefix": "nvidia_nim",
         "base_url_env": "NVIDIA_BASE_URL",
         "model_env": "NVIDIA_MODEL",
         "default_model": "meta/llama-3.3-70b-instruct",
+    },
+    {
+        "name": "zai",
+        "key_env": "ZAI_API_KEY",
+        "litellm_prefix": "zhipu",
+        "base_url": "https://api.z.ai/api/paas/v4",
+        "base_url_env": "ZAI_BASE_URL",
+        "model_env": "ZAI_MODEL",
+        "default_model": "glm-4.7-flash",
     },
 )
 
@@ -82,40 +133,52 @@ def configured_providers() -> list[dict]:
     return out
 
 
+def _litellm_model(provider: dict, model: str) -> str:
+    """LiteLLM model string for a provider: "<prefix>/<model>".
+
+    An override that already carries the prefix (e.g. "groq/llama-...")
+    is used as-is.
+    """
+    prefix = provider["litellm_prefix"]
+    if model.startswith(prefix + "/"):
+        return model
+    return f"{prefix}/{model}"
+
+
 def _complete_one(provider: dict, messages: list[dict]) -> str:
     key = os.environ.get(provider["key_env"], "").strip()
-    headers = {
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {key}",
-        "User-Agent": BROWSER_UA,
-    }
+    model = os.environ.get(provider["model_env"], "").strip() or provider["default_model"]
+    headers = {"User-Agent": BROWSER_UA}
     if provider["name"] == "openrouter":
         headers["HTTP-Referer"] = os.environ.get(
             "NEXT_PUBLIC_APP_URL", "https://omniciv-web.onrender.com"
         )
         headers["X-Title"] = "OmniCiv"
-    model = os.environ.get(provider["model_env"], "").strip() or provider["default_model"]
-    # base_url_env lets tests point a provider at a local mock; in
-    # production the default public endpoint is always used.
-    base_url = os.environ.get(provider["base_url_env"], "").strip() or provider["base_url"]
-    # trust_env=False: the service calls the provider APIs directly; a stray
-    # host proxy must never break narration (see compute_client).
-    with httpx.Client(timeout=LLM_TIMEOUT_S, trust_env=False) as client:
-        res = client.post(
-            f"{base_url}/chat/completions",
-            headers=headers,
-            json={
-                "model": model,
-                "messages": messages,
-                "temperature": 0.2,
-                "max_tokens": 1200,
-            },
-        )
-        res.raise_for_status()
-        data = res.json()
+    kwargs: dict = {
+        "model": _litellm_model(provider, model),
+        "messages": messages,
+        "temperature": 0.2,
+        "max_tokens": 1200,
+        "timeout": LLM_TIMEOUT_S,
+        "api_key": key,
+        "extra_headers": headers,
+    }
+    # base_url_env lets tests point a provider at a local mock; Z.ai also
+    # carries its own default (the international endpoint, not LiteLLM's
+    # open.bigmodel.cn default). In production the default public
+    # endpoint is always used for the first four providers.
+    base_url = os.environ.get(provider["base_url_env"], "").strip() or provider.get(
+        "base_url", ""
+    )
+    if base_url:
+        kwargs["api_base"] = base_url
     try:
-        text = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as exc:
+        resp = litellm.completion(**kwargs)
+    except Exception as exc:  # noqa: BLE001 - the loop tries the next provider
+        raise AllProvidersFailed(f"{provider['name']}: {exc}") from exc
+    try:
+        text = resp.choices[0].message.content
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:
         raise AllProvidersFailed(f"{provider['name']}: unreadable reply") from exc
     if not isinstance(text, str) or not text.strip():
         raise AllProvidersFailed(f"{provider['name']}: empty reply")

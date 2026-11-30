@@ -185,11 +185,31 @@ def test_fallback_chain_tries_next_provider(monkeypatch):
 
 
 def test_no_keys_means_no_providers(monkeypatch):
-    for env in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "NVIDIA_API_KEY"):
+    for env in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "NVIDIA_API_KEY", "ZAI_API_KEY"):
         monkeypatch.delenv(env, raising=False)
     assert llm.configured_providers() == []
     with pytest.raises(llm.AllProvidersFailed):
         llm.complete_with_fallback([{"role": "user", "content": "hi"}])
+
+
+def test_litellm_model_names():
+    by_name = {p["name"]: p for p in llm.PROVIDERS}
+    assert llm._litellm_model(by_name["groq"], "openai/gpt-oss-120b") == "groq/openai/gpt-oss-120b"
+    assert llm._litellm_model(by_name["gemini"], "gemini-3.5-flash-lite") == "gemini/gemini-3.5-flash-lite"
+    assert llm._litellm_model(by_name["openrouter"], "openai/gpt-oss-120b") == "openrouter/openai/gpt-oss-120b"
+    assert llm._litellm_model(by_name["nvidia"], "meta/llama-3.3-70b-instruct") == "nvidia_nim/meta/llama-3.3-70b-instruct"
+    assert llm._litellm_model(by_name["zai"], "glm-4.7-flash") == "zhipu/glm-4.7-flash"
+    # An override that already carries the prefix is used as-is.
+    assert llm._litellm_model(by_name["groq"], "groq/llama-3.3-70b-versatile") == "groq/llama-3.3-70b-versatile"
+
+
+def test_zai_provider_configured(monkeypatch):
+    for env in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "NVIDIA_API_KEY"):
+        monkeypatch.delenv(env, raising=False)
+    monkeypatch.setenv("ZAI_API_KEY", "test-zai")
+    providers = llm.configured_providers()
+    assert providers == [{"name": "zai", "model": "glm-4.7-flash"}]
+    assert llm.PROVIDERS[-1]["name"] == "zai"  # fifth fallback, after NVIDIA
 
 
 def test_health_lists_providers_without_secrets(monkeypatch):

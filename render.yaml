@@ -35,7 +35,7 @@ services:
   # Narrates engine results in plain language. It NEVER computes: every number
   # comes from the compute engine, checked by a number guard. The language
   # model only writes the words. Fallback chain: Groq -> Gemini -> OpenRouter
-  # -> NVIDIA. Any key left unset is skipped; with none set the service still
+  # -> NVIDIA -> Z.ai. Any key left unset is skipped; with none set the service still
   # answers with a template built purely from engine data.
   - type: web
     name: omniciv-orchestrator
@@ -54,6 +54,8 @@ services:
       - key: OPENROUTER_API_KEY
         sync: false
       - key: NVIDIA_API_KEY
+        sync: false
+      - key: ZAI_API_KEY
         sync: false
 
   # ── Next.js web app (Node; pnpm workspace — build from the repo root) ────────
