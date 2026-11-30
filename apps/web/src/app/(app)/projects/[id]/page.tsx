@@ -51,11 +51,14 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           ))}
         </div>
 
-        {/* About */}
-        <div className="card p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-muted">About this project</h2>
-          <p className="mt-2 text-sm leading-relaxed">{project.description}</p>
-        </div>
+        {/* About — only when the project actually has a description; a
+            name-only project used to show an empty card with a blank line. */}
+        {project.description.trim() !== "" ? (
+          <div className="card p-4 sm:p-5">
+            <h2 className="text-sm font-semibold text-muted">About this project</h2>
+            <p className="mt-2 text-sm leading-relaxed">{project.description}</p>
+          </div>
+        ) : null}
 
         {/* Latest verified result — the real most-recent saved analysis */}
         {latest ? (

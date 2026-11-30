@@ -23,6 +23,12 @@ export default async function ProjectLayout({
   const project = await fetchProject(params.id);
   if (!project) notFound();
 
+  // Client and location are both optional at creation, so a name-only project
+  // has neither — render the sub-line only when at least one is set, joining
+  // just the parts that exist. Rendering "{client} · {location}" blindly left
+  // a lone "·" under the project name.
+  const headerMeta = [project.client, project.location].filter((v) => v.trim() !== "");
+
   return (
     <div className="fade-in">
       <Link
@@ -43,9 +49,9 @@ export default async function ProjectLayout({
               <h1 className="text-2xl font-semibold tracking-tight">{project.name}</h1>
               <Chip variant={STATUS_VARIANT[project.status]}>{project.status}</Chip>
             </div>
-            <p className="mt-0.5 text-sm text-muted">
-              {project.client} · {project.location}
-            </p>
+            {headerMeta.length > 0 ? (
+              <p className="mt-0.5 text-sm text-muted">{headerMeta.join(" · ")}</p>
+            ) : null}
             <div className="mt-2 flex flex-wrap gap-1.5">
               {project.standards.map((s) => (
                 <Chip key={s} variant="citation">
