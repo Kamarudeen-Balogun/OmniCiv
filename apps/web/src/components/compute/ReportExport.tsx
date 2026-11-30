@@ -14,6 +14,7 @@ import {
   type ReportBranding,
   type ReportDocFigure,
   type ReportDocSection,
+  type ReportSignOff,
   type ReportTemplateKey,
 } from "./report-doc";
 
@@ -35,6 +36,8 @@ export type ReportExportMeta = {
   projectName: string;
   statusLabel: string;
   standards: string[];
+  /** The recorded sign-off — renders in the Formal template's approval block. */
+  signOff?: ReportSignOff;
 };
 
 export type ReportExportSection = { label: string; example: WorkedExample };
@@ -130,6 +133,7 @@ export function ReportExport({
           standards: meta.standards,
           generatedISO: new Date().toISOString(),
           testTypes,
+          signOff: meta.signOff,
         },
         docSections,
         { forWord: kind === "word", branding, templateKey },

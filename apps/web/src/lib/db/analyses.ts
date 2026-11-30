@@ -59,6 +59,66 @@ const FORMULA_ALIAS: Record<string, string> = {
 /** analyses.status CHECK is (queued|running|complete|failed). */
 const statusFromExample = (s: WorkedExample["status"]): string => (s === "ok" ? "complete" : "failed");
 
+/**
+ * Copy a superseded analysis row into `analysis_versions` (version = max + 1
+ * for the project+slug). Best-effort by design: any failure is logged and
+ * the save continues — a missing versions table must never block saving a
+ * result. The version keeps the prior row's own `created_at`, so the history
+ * reads by when that version was actually computed, not when it was archived.
+ */
+async function archiveAnalysisVersion(
+  db: DbClient,
+  args: {
+    projectId: string;
+    slug: string;
+    prior: {
+      input_payload: Json | null;
+      result_payload: Json | null;
+      method_key: string;
+      domain: string;
+      status: string;
+      engine_version: string | null;
+      created_by: string | null;
+      created_at: string;
+    };
+  },
+): Promise<void> {
+  try {
+    const { data: latest, error: latestErr } = await db
+      .from("analysis_versions")
+      .select("version")
+      .eq("project_id", args.projectId)
+      .eq("slug", args.slug)
+      .order("version", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestErr) {
+      console.error(`archiveAnalysisVersion: ${latestErr.message}`);
+      return;
+    }
+    const version = (latest?.version ?? 0) + 1;
+    const { error } = await db.from("analysis_versions").insert({
+      project_id: args.projectId,
+      slug: args.slug,
+      version,
+      method_key: args.prior.method_key,
+      domain: args.prior.domain,
+      status: args.prior.status,
+      input_payload: args.prior.input_payload ?? {},
+      result_payload: args.prior.result_payload,
+      engine_version: args.prior.engine_version,
+      created_by: args.prior.created_by,
+      note: null,
+      created_at: args.prior.created_at,
+    });
+    if (error) console.error(`archiveAnalysisVersion: ${error.message}`);
+  } catch (e) {
+    console.error(
+      `archiveAnalysisVersion: ${e instanceof Error ? e.message : "unknown error"}`,
+    );
+  }
+}
+
 /** "°" is a display unit; the DB stores the canonical "deg". */
 const storeUnit = (u?: string | null): string | null => (u === "°" ? "deg" : (u ?? null));
 
@@ -151,6 +211,22 @@ export async function persistAnalysis(params: {
   //    would flip the slug — and orphan the prior row — whenever the engine goes
   //    up or down. Strip any "algo:" prefix and keep 10 hex chars for entropy.
   const slug = analysisSlug(projectSlug, outcome);
+
+  // 2b) Archive the outgoing version BEFORE replacing it. A re-save of the
+  //     same slug used to delete the prior row outright — its computed result
+  //     was lost. Now the prior row's snapshots are copied into
+  //     `analysis_versions` (best-effort: a missing table — migration
+  //     20261130191500 not applied — logs and lets the save continue, exactly
+  //     like the baseline link below).
+  const priorRes = await db
+    .from("analyses")
+    .select("input_payload,result_payload,method_key,domain,status,engine_version,created_by,created_at")
+    .eq("project_id", projectId)
+    .eq("slug", slug)
+    .maybeSingle();
+  if (!priorRes.error && priorRes.data?.result_payload) {
+    await archiveAnalysisVersion(db, { projectId, slug, prior: priorRes.data });
+  }
 
   // 3) Replace + next sort order together: both need only the project id.
   // (Reusing the deleted row's sort slot is fine — sort_order is a sort key,
@@ -526,4 +602,74 @@ export async function fetchLatestVerifiedResult(projectSlug?: string): Promise<L
     analysisSlug: row.slug ?? row.id,
     when: relativeTime(row.created_at),
   };
+}
+
+/** ── Version history ─────────────────────────────────────────────────── */
+
+/** One archived version of an analysis: the superseded snapshots + when it
+ *  was computed. `example` is null when the stored snapshot is not a
+ *  render-ready WorkedExample (shouldn't happen — persistAnalysis only
+ *  archives rows that have one). */
+export type AnalysisVersion = {
+  version: number;
+  methodKey: string;
+  domain: string;
+  status: string;
+  example: WorkedExample | null;
+  inputPayload: Json | null;
+  engineVersion: string | null;
+  when: string;
+  createdAtISO: string | null;
+  note: string | null;
+};
+
+/** Every archived version of one analysis (same project + slug), newest
+ *  first. Best-effort: [] when the versions table is absent pre-migration,
+ *  or when the analysis was never re-saved. */
+export async function fetchAnalysisVersions(
+  projectSlug: string,
+  analysisSlug: string,
+): Promise<AnalysisVersion[]> {
+  const { db, workspaceId } = await getDbContext();
+  try {
+    const { data: proj } = await db
+      .from("projects")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .eq("slug", projectSlug)
+      .maybeSingle();
+    if (!proj) return [];
+    const { data, error } = await db
+      .from("analysis_versions")
+      .select("version,method_key,domain,status,input_payload,result_payload,engine_version,created_at,note")
+      .eq("project_id", proj.id)
+      .eq("slug", analysisSlug)
+      .order("version", { ascending: false });
+    if (error || !data) return [];
+    return data.map((r) => ({
+      version: r.version,
+      methodKey: r.method_key,
+      domain: r.domain,
+      status: r.status,
+      example: r.result_payload ? (r.result_payload as unknown as WorkedExample) : null,
+      inputPayload: r.input_payload,
+      engineVersion: r.engine_version,
+      when: relativeTime(r.created_at),
+      createdAtISO: r.created_at,
+      note: r.note,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** One archived version by number — for the ?version=N view and for restore.
+ *  Loads the list (histories are short) and picks the match. */
+export async function fetchAnalysisVersion(
+  projectSlug: string,
+  analysisSlug: string,
+  version: number,
+): Promise<AnalysisVersion | null> {
+  const versions = await fetchAnalysisVersions(projectSlug, analysisSlug);
+  return versions.find((v) => v.version === version) ?? null;
 }

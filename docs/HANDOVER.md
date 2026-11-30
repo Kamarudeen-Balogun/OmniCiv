@@ -256,3 +256,81 @@ fdphksquwusmblpiumwp). Until it is applied the code degrades gracefully: the
 variant still saves (the save never fails on the link), the detail page shows
 no baseline/variants, and the vary form warns that the link needs the
 migration. No re-publish needed.
+
+## Report verify + sign-off + version history (2026-11-30)
+
+Three trust features, one build — the report is now something a recipient can
+check, a reviewer can sign, and an author can rewind.
+
+Report verify: the public share page /r/[token] states plainly what the link
+grants (read-only view of that report only — no sign-in, no project, no other
+report, nothing changeable; the link dies if the owner revokes it) and offers
+"Verify against the engine": `verifySharedReport` re-runs every section's
+stored inputs through `runComputeInputs` and compares the headline results
+with what the report shows (±1e-6 relative — float noise only, via a new pure
+`lib/compute/verify.ts`). A section the engine can't re-run (asleep, or no
+stored inputs) is reported as such, never as a pass; `allMatch` is true only
+when every verifiable section matched. The per-section table shows stored vs
+re-run values, and the stored input hash vs the fresh run's hash when both
+exist. Verification never changes the report and collects no identity; the
+audit entry records only the outcome. Sections resolve through the same
+`buildResolvedSections` as the page, so the check and the view can never drift.
+
+Sign-off: the formal template's blank Prepared/Reviewed/Approved block is
+real. A report moves Draft → In review → Final (approved), with who and when
+recorded at each step (`reports.reviewed_at` / `approved_at` are new;
+`reviewed_by` / `approved_by` already existed). Approval requires a recorded
+review first — the one step the workflow refuses. Sending back (In review →
+Draft) and reopening (Final → Draft) clear the sign-off, so a correction
+starts a fresh review round instead of carrying the old approval. The export
+carries the recorded sign-off into the formal template (Name + Date rows; no
+wet-signature row — the signature IS the record, and the footnote says so:
+every step is written to the audit trail). The detail page has a Sign-off
+card with the three slots and the step buttons (Approve / Send back / Reopen
+behind the shared ConfirmDialog). Nothing is hard-locked: the workflow records
+judgement, it doesn't gate the numbers.
+
+Version history: re-saving an analysis no longer deletes the prior result.
+`persistAnalysis` archives the outgoing row into the new `analysis_versions`
+table (project_id, slug, version = max + 1, snapshots + engine version, the
+row's own `created_at`) BEFORE replacing it. Versions of one analysis share
+inputs (the slug is deterministic from them), so what differs is when it was
+computed, which engine ran it, and the numbers — the detail page lists all
+three, names any result that moved since the current run, and offers View
+(`?version=N`, a read-only look back with its own result diff) and Restore.
+Restoring re-runs the version's stored inputs through the CURRENT engine and
+saves the result as the current analysis; the outgoing current row is itself
+archived, so a restore can be restored back. The audit trail gets an entry for
+every sign-off step, every verification, and every restore — `audit_log`
+existed since 0001 but was never written; writes go through the service-role
+client (`lib/db/audit.ts`, best-effort: an audit failure is logged, never
+fails the user's action).
+
+Files: new migration `supabase/migrations/20261130191500_report_signoff_versions.sql`,
+new `lib/db/audit.ts`, new `lib/compute/verify.ts`, new
+`components/reports/SignOffControl.tsx`, new `components/reports/VerifyReportControl.tsx`,
+new `app/r/[token]/actions.ts`, new `components/analyses/VersionHistory.tsx`;
+`lib/db/reports.ts` (sign-off types + writes + `verifySharedReport`, `dbStatus`
++ `signOff` on ReportDetail), `lib/db/analyses.ts` (archive in
+`persistAnalysis`, `fetchAnalysisVersions` / `fetchAnalysisVersion`),
+`lib/db/database.types.ts` (new columns + table), `components/compute/report-doc.ts`
+(sign-off type + real block), `components/compute/ReportExport.tsx` (sign-off
+passthrough), report detail page (sign-off card), share page (grant statement
++ verify control), `app/(app)/reports/actions.ts` (five sign-off wrappers),
+analysis detail page (`?version=N` view + history list), analysis actions
+(`restoreAnalysisVersionAction`).
+
+Checks run: smoke test 19/19 assertions on the pure verify lib
+(`valuesAgree` tolerance edges incl. near-zero floor and NaN, `compareResultSets`
+match/drift/missing/extra/ordering); `pnpm install --frozen-lockfile`,
+`pnpm typecheck`, `next build` all exit 0. No browser test — live verification
+still owed (verify a shared report live incl. the engine-asleep case; run the
+sign-off flow Draft → In review → Final and check the formal export's block;
+re-save an analysis and check the version list + restore).
+
+Deployment note: MIGRATION TO APPLY — `supabase/migrations/20261130191500_report_signoff_versions.sql`
+(owner applies via the Supabase dashboard SQL editor, project
+fdphksquwusmblpiumwp). Until it is applied the code degrades gracefully: the
+sign-off card shows names without dates, the sign-off writes retry without the
+timestamp columns, and version archiving logs and lets the save continue (no
+history until applied). No re-publish needed.

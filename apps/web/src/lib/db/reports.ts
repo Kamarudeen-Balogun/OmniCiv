@@ -2,15 +2,24 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { getDbContext } from "@/lib/db/context";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { recordAudit } from "@/lib/db/audit";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
 import type { WorkedExample } from "@/lib/compute/types";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import type { ReportStatus } from "@/lib/data/projects";
-import type { ReportBranding, ReportTemplateKey } from "@/components/compute/report-doc";
+import type {
+  ReportBranding,
+  ReportTemplateKey,
+  ReportSignOff,
+  SignOffEntry,
+} from "@/components/compute/report-doc";
 import { normalizeTemplateKey } from "@/components/compute/report-doc";
 import { fetchWorkspaceBranding, parseBranding } from "@/lib/db/branding";
+import { runComputeInputs } from "@/lib/compute/run";
+import { summarizeInputs } from "@/lib/compute/what-if";
+import { compareResultSets, type ResultCheck } from "@/lib/compute/verify";
 
 /**
  * The Reports layer — compiling verified analyses into a reviewable, exportable
@@ -91,8 +100,8 @@ async function resolveReport(
   db: DbClient,
   projectId: string,
   reportSlug: string,
-): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null; share_token: string | null } | null> {
-  const cols = "id,slug,title,status,created_at,template_key,share_token";
+): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null; share_token: string | null; created_by: string | null; reviewed_by: string | null; approved_by: string | null; sealed_at: string | null } | null> {
+  const cols = "id,slug,title,status,created_at,template_key,share_token,created_by,reviewed_by,approved_by,sealed_at";
   const { data, error } = await db
     .from("reports")
     .select(cols)
@@ -173,6 +182,10 @@ export type ReportDetail = {
   branding: ReportBranding;
   /** The live share token if this report is published to a read-only link, else null. */
   shareToken: string | null;
+  /** Raw DB status — the sign-off card needs in_review distinct from draft. */
+  dbStatus: "draft" | "in_review" | "approved" | "sealed";
+  /** The recorded sign-off (who did each step, and when) for the formal export. */
+  signOff: ReportSignOff;
   /** Project analyses not yet in this report — the "add analysis" picker. */
   candidates: ReportCandidate[];
 };
@@ -299,6 +312,8 @@ export async function fetchReportDetail(
     templateKey: normalizeTemplateKey(report.template_key),
     branding,
     shareToken: report.share_token,
+    dbStatus: toDbStatus(report.status),
+    signOff: await resolveSignOff(db, report),
     sections: resolved,
     candidates,
   };
@@ -837,7 +852,7 @@ export async function fetchSharedReport(token: string): Promise<ReportDetail | n
 
   const { data: report, error: rErr } = await db
     .from("reports")
-    .select("id,slug,title,status,created_at,template_key,share_token,project_id")
+    .select("id,slug,title,status,created_at,template_key,share_token,project_id,created_by,reviewed_by,approved_by")
     .eq("share_token", token)
     .maybeSingle();
   if (rErr) throw new Error(`fetchSharedReport: ${rErr.message}`);
@@ -882,7 +897,424 @@ export async function fetchSharedReport(token: string): Promise<ReportDetail | n
     templateKey: normalizeTemplateKey(report.template_key),
     branding: parseBranding(wsRes.data?.branding),
     shareToken: report.share_token,
+    dbStatus: toDbStatus(report.status),
+    signOff: await resolveSignOff(db, report),
     sections,
     candidates: [],
+  };
+}
+
+// ── Sign-off workflow + public verification ─────────────────────────────
+
+/** Raw report status → the sign-off union (the DB CHECK constrains it, so any
+ *  unexpected value falls back to draft rather than breaking the page). */
+function toDbStatus(status: string): "draft" | "in_review" | "approved" | "sealed" {
+  return status === "in_review" || status === "approved" || status === "sealed" ? status : "draft";
+}
+
+type ReportSignOffRow = {
+  id: string;
+  created_by: string | null;
+  reviewed_by: string | null;
+  approved_by: string | null;
+  created_at: string;
+};
+
+/**
+ * Resolve the recorded sign-off for a report row: who prepared / reviewed /
+ * approved it, and when. Names come from `profiles` in one query; a missing
+ * profile (or a profile without a name) falls back to "Workspace member" —
+ * the step still shows as done, just unnamed. `reviewed_at` / `approved_at`
+ * land with migration 20261130191500; until then the timestamp query fails
+ * and the slots render names without dates (the audit log still carries the
+ * exact time of each step).
+ */
+async function resolveSignOff(db: DbClient, report: ReportSignOffRow): Promise<ReportSignOff> {
+  let reviewedAt: string | null = null;
+  let approvedAt: string | null = null;
+  try {
+    const { data, error } = await db
+      .from("reports")
+      .select("reviewed_at,approved_at")
+      .eq("id", report.id)
+      .maybeSingle();
+    if (!error && data) {
+      reviewedAt = data.reviewed_at ?? null;
+      approvedAt = data.approved_at ?? null;
+    }
+  } catch {
+    // Columns absent until the migration lands — names without dates.
+  }
+  const ids = [report.created_by, report.reviewed_by, report.approved_by].filter(
+    (x): x is string => Boolean(x),
+  );
+  const names = new Map<string, string>();
+  if (ids.length > 0) {
+    const { data } = await db.from("profiles").select("id,full_name").in("id", ids);
+    for (const p of data ?? []) if (p.full_name) names.set(p.id, p.full_name);
+  }
+  const slot = (id: string | null, at: string | null): SignOffEntry | null =>
+    id ? { name: names.get(id) ?? "Workspace member", dateISO: at } : null;
+  return {
+    prepared: slot(report.created_by, report.created_at),
+    reviewed: slot(report.reviewed_by, reviewedAt),
+    approved: slot(report.approved_by, approvedAt),
+  };
+}
+
+type ReportSignOffPatch = Database["public"]["Tables"]["reports"]["Update"];
+
+/**
+ * Update the sign-off columns of a report row. `reviewed_at` / `approved_at`
+ * land with migration 20261130191500; if the update fails because those
+ * columns don't exist yet, retry with only the columns that do — the status
+ * and the named sign-off are what matters, and the audit log still carries
+ * the exact time.
+ */
+async function updateReportSignOff(
+  reportId: string,
+  projectId: string,
+  patch: ReportSignOffPatch,
+): Promise<SimpleWriteResult> {
+  const { db } = await getDbContext();
+  let { error } = await db
+    .from("reports")
+    .update(patch)
+    .eq("id", reportId)
+    .eq("project_id", projectId);
+  if (error && /reviewed_at|approved_at/.test(error.message)) {
+    const known = Object.fromEntries(
+      Object.entries(patch).filter(([k]) => k !== "reviewed_at" && k !== "approved_at"),
+    ) as ReportSignOffPatch;
+    ({ error } = await db
+      .from("reports")
+      .update(known)
+      .eq("id", reportId)
+      .eq("project_id", projectId));
+  }
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Draft → In review. Anyone on the workspace can submit; review is the gate. */
+export async function submitReportForReview(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  if (report.status !== "draft") return { ok: false, error: "Only a draft can be sent for review." };
+  const res = await updateReportSignOff(report.id, project.id, { status: "in_review" });
+  if (!res.ok) return res;
+  await recordAudit({
+    action: "report_submitted",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId,
+    actorId: userId,
+    before: { status: "draft" },
+    after: { status: "in_review" },
+  });
+  return { ok: true };
+}
+
+/** In review → reviewed (stays In review until approved). Records who + when. */
+export async function markReportReviewed(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  if (report.status !== "in_review")
+    return { ok: false, error: "Only a report in review can be marked as reviewed." };
+  const res = await updateReportSignOff(report.id, project.id, {
+    reviewed_by: userId,
+    reviewed_at: new Date().toISOString(),
+  });
+  if (!res.ok) return res;
+  await recordAudit({
+    action: "report_reviewed",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId,
+    actorId: userId,
+    before: { status: "in_review" },
+    after: { status: "in_review", reviewed_by: userId },
+  });
+  return { ok: true };
+}
+
+/** In review → Final (approved). Requires a recorded review first — approval
+ *  without review is the one step the workflow refuses. */
+export async function approveReport(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  if (report.status !== "in_review")
+    return { ok: false, error: "Only a report in review can be approved." };
+  if (!report.reviewed_by)
+    return { ok: false, error: "Mark the report as reviewed before approving it." };
+  const now = new Date().toISOString();
+  const res = await updateReportSignOff(report.id, project.id, {
+    status: "approved",
+    approved_by: userId,
+    approved_at: now,
+    sealed_at: now,
+  });
+  if (!res.ok) return res;
+  await recordAudit({
+    action: "report_approved",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId,
+    actorId: userId,
+    before: { status: "in_review", reviewed_by: report.reviewed_by },
+    after: { status: "approved", approved_by: userId },
+  });
+  return { ok: true };
+}
+
+/** In review → Draft, review cleared. The report goes back for rework; the
+ *  audit entry keeps the fact that it was sent back. */
+export async function sendReportBack(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  if (report.status !== "in_review")
+    return { ok: false, error: "Only a report in review can be sent back." };
+  const res = await updateReportSignOff(report.id, project.id, {
+    status: "draft",
+    reviewed_by: null,
+    reviewed_at: null,
+  });
+  if (!res.ok) return res;
+  await recordAudit({
+    action: "report_sent_back",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId,
+    actorId: userId,
+    before: { status: "in_review", reviewed_by: report.reviewed_by },
+    after: { status: "draft" },
+  });
+  return { ok: true };
+}
+
+/** Final → Draft, all sign-off cleared. A correction after approval starts a
+ *  fresh review round — the old approval does not carry over. */
+export async function reopenReport(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  if (report.status !== "approved" && report.status !== "sealed")
+    return { ok: false, error: "Only a final report can be reopened." };
+  const res = await updateReportSignOff(report.id, project.id, {
+    status: "draft",
+    reviewed_by: null,
+    reviewed_at: null,
+    approved_by: null,
+    approved_at: null,
+    sealed_at: null,
+  });
+  if (!res.ok) return res;
+  await recordAudit({
+    action: "report_reopened",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId,
+    actorId: userId,
+    before: { status: report.status, approved_by: report.approved_by },
+    after: { status: "draft" },
+  });
+  return { ok: true };
+}
+
+/** ── Public verification ─────────────────────────────────────────────── */
+
+export type SectionVerification = {
+  label: string;
+  methodKey: string;
+  outcome: "match" | "mismatch" | "no-inputs" | "engine-unavailable" | "error";
+  /** The stored input hash vs the fresh run's hash, when both exist. */
+  inputHashMatch: boolean | null;
+  engineVersion: string | null;
+  checks: ResultCheck[];
+  message: string | null;
+};
+
+export type ReportVerification = {
+  reportId: string;
+  title: string;
+  verifiedAtISO: string;
+  engineVersion: string | null;
+  engineAvailable: boolean;
+  sections: SectionVerification[];
+  /** True only when every verifiable section matched — a section the engine
+   *  couldn't re-run (asleep, or no stored inputs) doesn't count as a pass. */
+  allMatch: boolean;
+};
+
+/**
+ * Verify a shared report against the engine: re-run every section's stored
+ * inputs through `runComputeInputs` and compare the headline results with
+ * what the report shows (±1e-6 relative — float noise only). The engine is
+ * the authority; a section that can't be re-run is reported as such, never
+ * as a pass. The audit entry is anonymous (a public visitor has no
+ * identity) and records the outcome, not the visitor.
+ */
+export async function verifySharedReport(token: string): Promise<ReportVerification | null> {
+  if (!SHARE_TOKEN_RE.test(token)) return null;
+  const db = getAdminClient();
+
+  const { data: report, error: rErr } = await db
+    .from("reports")
+    .select("id,title,project_id")
+    .eq("share_token", token)
+    .maybeSingle();
+  if (rErr) throw new Error(`verifySharedReport: ${rErr.message}`);
+  if (!report) return null;
+
+  const [sectionRes, analysisRes] = await Promise.all([
+    db
+      .from("report_sections")
+      .select("id,order,kind,content")
+      .eq("report_id", report.id)
+      .order("order", { ascending: true }),
+    db
+      .from("analyses")
+      .select("id,slug,method_key,input_payload,result_payload")
+      .eq("project_id", report.project_id)
+      .not("result_payload", "is", null),
+  ]);
+  if (sectionRes.error) throw new Error(`verifySharedReport.sections: ${sectionRes.error.message}`);
+  if (analysisRes.error) throw new Error(`verifySharedReport.analyses: ${analysisRes.error.message}`);
+
+  const analysisIds = (analysisRes.data ?? []).map((a) => a.id);
+  const inputHashByAnalysis = new Map<string, string>();
+  if (analysisIds.length > 0) {
+    const { data: prov } = await db
+      .from("provenance_records")
+      .select("analysis_id,input_hash")
+      .in("analysis_id", analysisIds);
+    for (const p of prov ?? []) {
+      if (p.input_hash && p.analysis_id && !inputHashByAnalysis.has(p.analysis_id)) {
+        inputHashByAnalysis.set(p.analysis_id, p.input_hash);
+      }
+    }
+  }
+
+  const { sections } = buildResolvedSections(sectionRes.data ?? [], analysisRes.data);
+  const bySlug = new Map<string, { id: string; input_payload: Json | null }>();
+  for (const a of analysisRes.data ?? []) if (a.slug) bySlug.set(a.slug, a);
+
+  const verifiedAtISO = new Date().toISOString();
+  const out: SectionVerification[] = [];
+  let engineVersion: string | null = null;
+  let engineAvailable = false;
+
+  for (const section of sections) {
+    const base = {
+      label: section.label,
+      methodKey: section.methodKey ?? "",
+      inputHashMatch: null as boolean | null,
+      engineVersion: null as string | null,
+      checks: [] as ResultCheck[],
+      message: null as string | null,
+    };
+    const stored = section.example;
+    const analysis = section.analysisSlug ? bySlug.get(section.analysisSlug) : undefined;
+    if (!stored || !analysis) {
+      out.push({
+        ...base,
+        outcome: "no-inputs",
+        message: "The saved analysis for this section is no longer available, so there is nothing to re-run.",
+      });
+      continue;
+    }
+    const inputs = analysis.input_payload;
+    if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) {
+      out.push({
+        ...base,
+        outcome: "no-inputs",
+        message: "This section has no stored inputs to re-run.",
+      });
+      continue;
+    }
+    const outcome = await runComputeInputs({
+      moduleKey: section.methodKey ?? "",
+      inputs: inputs as Record<string, unknown>,
+      standard: stored.provenance.standard || undefined,
+      inputsSummary: summarizeInputs(inputs as Record<string, unknown>),
+    });
+    if (outcome.source !== "engine" || !outcome.example) {
+      out.push({
+        ...base,
+        outcome: "engine-unavailable",
+        message:
+          outcome.unavailable?.message ?? "The compute engine could not be reached.",
+      });
+      continue;
+    }
+    engineAvailable = true;
+    engineVersion = outcome.engineVersion ?? engineVersion;
+    const storedHash = inputHashByAnalysis.get(analysis.id);
+    const checks = compareResultSets(stored.results, outcome.example.results);
+    const match = checks.length > 0 && checks.every((c) => c.match);
+    out.push({
+      ...base,
+      outcome: match ? "match" : "mismatch",
+      inputHashMatch: storedHash ? storedHash === outcome.inputHash : null,
+      engineVersion: outcome.engineVersion ?? null,
+      checks,
+      message: match ? null : "The re-run produced different headline results — see the rows below.",
+    });
+  }
+
+  const verifiable = out.filter((s) => s.outcome === "match" || s.outcome === "mismatch");
+  const allMatch = verifiable.length > 0 && verifiable.every((s) => s.outcome === "match");
+  await recordAudit({
+    action: "report_verified",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId: null,
+    actorId: null,
+    after: {
+      sections: out.length,
+      matched: out.filter((s) => s.outcome === "match").length,
+      mismatched: out.filter((s) => s.outcome === "mismatch").length,
+      engineAvailable,
+      engineVersion,
+      verifiedAt: verifiedAtISO,
+    },
+  });
+  return {
+    reportId: report.id,
+    title: report.title,
+    verifiedAtISO,
+    engineVersion,
+    engineAvailable,
+    sections: out,
+    allMatch,
   };
 }

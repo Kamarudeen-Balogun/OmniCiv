@@ -26,6 +26,69 @@ export type Database = {
   }
   public: {
     Tables: {
+      analysis_versions: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          domain: string;
+          engine_version: string | null;
+          id: string;
+          input_payload: Json;
+          method_key: string;
+          note: string | null;
+          project_id: string;
+          result_payload: Json | null;
+          slug: string;
+          status: string;
+          version: number;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          domain: string;
+          engine_version?: string | null;
+          id?: string;
+          input_payload?: Json;
+          method_key: string;
+          note?: string | null;
+          project_id: string;
+          result_payload?: Json | null;
+          slug: string;
+          status?: string;
+          version: number;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          domain?: string;
+          engine_version?: string | null;
+          id?: string;
+          input_payload?: Json;
+          method_key?: string;
+          note?: string | null;
+          project_id?: string;
+          result_payload?: Json | null;
+          slug?: string;
+          status?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "analysis_versions_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "analysis_versions_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       analyses: {
         Row: {
           baseline_analysis_id: string | null
@@ -1346,11 +1409,13 @@ export type Database = {
       }
       reports: {
         Row: {
+          approved_at: string | null
           approved_by: string | null
           created_at: string
           created_by: string | null
           id: string
           project_id: string
+          reviewed_at: string | null
           reviewed_by: string | null
           sealed_at: string | null
           share_token: string | null
@@ -1361,11 +1426,13 @@ export type Database = {
           title: string
         }
         Insert: {
+          approved_at?: string | null
           approved_by?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           project_id: string
+          reviewed_at?: string | null
           reviewed_by?: string | null
           sealed_at?: string | null
           share_token?: string | null
@@ -1376,11 +1443,13 @@ export type Database = {
           title: string
         }
         Update: {
+          approved_at?: string | null
           approved_by?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
           project_id?: string
+          reviewed_at?: string | null
           reviewed_by?: string | null
           sealed_at?: string | null
           share_token?: string | null

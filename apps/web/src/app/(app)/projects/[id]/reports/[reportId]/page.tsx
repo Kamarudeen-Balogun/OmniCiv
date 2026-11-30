@@ -10,6 +10,7 @@ import { RenameReportControl } from "@/components/reports/RenameReportControl";
 import { AddSectionsControl } from "@/components/reports/AddSectionsControl";
 import { TemplatePickerControl } from "@/components/reports/TemplatePickerControl";
 import { ShareReportControl } from "@/components/reports/ShareReportControl";
+import { SignOffControl } from "@/components/reports/SignOffControl";
 import { RemoveSectionButton } from "@/components/reports/RemoveSectionButton";
 import { DeleteReportButton } from "@/components/reports/DeleteReportButton";
 
@@ -104,6 +105,7 @@ export default async function ReportDetailPage({
                 projectName: report.projectName,
                 statusLabel: report.status,
                 standards: report.standards,
+                signOff: report.signOff,
               }}
               sections={exportSections}
               branding={report.branding}
@@ -114,6 +116,14 @@ export default async function ReportDetailPage({
           </div>
         </div>
       </header>
+
+      {/* Sign-off workflow — Draft → In review → Final, recorded with who + when */}
+      <SignOffControl
+        projectSlug={report.projectSlug}
+        reportSlug={report.reportSlug}
+        dbStatus={report.dbStatus}
+        signOff={report.signOff}
+      />
 
       {/* Sections */}
       {renderable.length === 0 && orphans.length === 0 ? (

@@ -5,6 +5,7 @@ import { Chip } from "@/components/ui/Chip";
 import { fetchSharedReport } from "@/lib/db/reports";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { ReportExport } from "@/components/compute/ReportExport";
+import { VerifyReportControl } from "@/components/reports/VerifyReportControl";
 import { normalizeAccent } from "@/components/compute/report-doc";
 
 /**
@@ -101,6 +102,7 @@ export default async function SharedReportPage({ params }: { params: { token: st
                 projectName: report.projectName,
                 statusLabel: report.status,
                 standards: report.standards,
+                signOff: report.signOff,
               }}
               sections={exportSections}
               branding={report.branding}
@@ -143,6 +145,22 @@ export default async function SharedReportPage({ params }: { params: { token: st
             </div>
           ) : null}
         </div>
+
+        {/* What this link grants — stated plainly, so a visitor knows exactly
+            what they're looking at and what they can't do */}
+        <div className="card p-4 sm:p-5">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Icon name="lock" size={15} className="text-primary" /> What this link grants
+          </p>
+          <p className="mt-1.5 text-sm text-muted">
+            This link opens a read-only view of this report only — its calculations, worked steps
+            and downloads. It does not sign you in, does not open the project or any other report,
+            and it lets you change nothing. The link stops working if the owner revokes it.
+          </p>
+        </div>
+
+        {/* Verification — anyone with the link can check the numbers against the engine */}
+        <VerifyReportControl token={params.token} />
 
         {/* Sections — the SAME VerifiablePanel as the private view; nothing recomputes */}
         {renderable.length === 0 ? (

@@ -1,0 +1,211 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { Icon } from "@/components/ui/Icon";
+import { Chip } from "@/components/ui/Chip";
+import { useToast } from "@/components/ui/Toast";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import type { ReportSignOff, SignOffEntry } from "@/components/compute/report-doc";
+import type { SimpleWriteResult } from "@/lib/db/reports";
+import {
+  submitReportForReviewAction,
+  markReportReviewedAction,
+  approveReportAction,
+  sendReportBackAction,
+  reopenReportAction,
+} from "@/app/(app)/reports/actions";
+
+export type DbReportStatus = "draft" | "in_review" | "approved" | "sealed";
+
+/**
+ * Sign-off — the report workflow card on the detail page.
+ *
+ * Draft → In review → Final (approved), with the person and the time recorded
+ * at each step. Approval requires a recorded review first — the one step the
+ * workflow refuses. Reopening a final report clears every sign-off, so a
+ * correction starts a fresh review round instead of carrying the old approval.
+ * Every step is written to the audit trail (who, when, what changed).
+ *
+ * Nothing here is a hard lock on the content: the author can always send a
+ * report back or reopen it. The workflow records judgement, it doesn't gate
+ * the numbers — those are the engine's.
+ */
+export function SignOffControl({
+  projectSlug,
+  reportSlug,
+  dbStatus,
+  signOff,
+}: {
+  projectSlug: string;
+  reportSlug: string;
+  dbStatus: DbReportStatus;
+  signOff: ReportSignOff;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [pending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<null | "approve" | "send-back" | "reopen">(null);
+
+  const input = { projectSlug, reportSlug };
+  const run = (label: string, fn: () => Promise<SimpleWriteResult>, done: string) => {
+    setError(null);
+    startTransition(async () => {
+      const res = await fn();
+      if (!res.ok) {
+        setError(res.error);
+        toast.error(label, res.error);
+        return;
+      }
+      setConfirm(null);
+      toast.success(done);
+      router.refresh();
+    });
+  };
+
+  const stateLabel = dbStatus === "approved" || dbStatus === "sealed" ? "Final" : dbStatus === "in_review" ? "In review" : "Draft";
+
+  return (
+    <div className="card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <Icon name="award" size={16} className="text-primary" /> Sign-off
+        </p>
+        <Chip variant={dbStatus === "approved" || dbStatus === "sealed" ? "verified" : "assumption"}>
+          {stateLabel}
+        </Chip>
+      </div>
+
+      <dl className="mt-3 grid gap-2 sm:grid-cols-3">
+        <SignOffSlot label="Prepared by" entry={signOff.prepared} pending="—" />
+        <SignOffSlot label="Reviewed by" entry={signOff.reviewed} pending="Not yet reviewed" />
+        <SignOffSlot label="Approved by" entry={signOff.approved} pending="Not yet approved" />
+      </dl>
+
+      <div className="mt-4 flex flex-wrap gap-2">
+        {dbStatus === "draft" ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => run("Could not send for review", () => submitReportForReviewAction(input), "Sent for review")}
+            className="btn btn-primary h-9 text-xs disabled:opacity-50"
+          >
+            <Icon name="arrow-right" size={14} /> Send for review
+          </button>
+        ) : null}
+        {dbStatus === "in_review" ? (
+          <>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => run("Could not mark as reviewed", () => markReportReviewedAction(input), "Marked as reviewed")}
+              className="btn btn-primary h-9 text-xs disabled:opacity-50"
+            >
+              <Icon name="check" size={14} /> Mark as reviewed
+            </button>
+            <button
+              type="button"
+              disabled={pending || !signOff.reviewed}
+              title={signOff.reviewed ? "Approve this report" : "Mark the report as reviewed first"}
+              onClick={() => setConfirm("approve")}
+              className="btn btn-soft h-9 text-xs disabled:opacity-50"
+            >
+              <Icon name="award" size={14} /> Approve
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setConfirm("send-back")}
+              className="btn btn-soft h-9 text-xs disabled:opacity-50"
+            >
+              <Icon name="arrow-left" size={14} /> Send back to draft
+            </button>
+          </>
+        ) : null}
+        {dbStatus === "approved" || dbStatus === "sealed" ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => setConfirm("reopen")}
+            className="btn btn-soft h-9 text-xs disabled:opacity-50"
+          >
+            <Icon name="refresh" size={14} /> Reopen for changes
+          </button>
+        ) : null}
+      </div>
+
+      {dbStatus === "in_review" && !signOff.reviewed ? (
+        <p className="mt-2 text-xs text-faint">Approval needs a recorded review first — mark the report as reviewed, then approve.</p>
+      ) : null}
+      {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
+      <p className="mt-3 text-xs text-faint">
+        Every step is written to the audit trail with who did it and when. Reopening a final report clears
+        the sign-off — a correction starts a fresh review round.
+      </p>
+
+      <ConfirmDialog
+        open={confirm === "approve"}
+        onClose={() => { if (!pending) setConfirm(null); }}
+        onConfirm={() => run("Could not approve", () => approveReportAction(input), "Report approved — Final")}
+        title="Approve this report?"
+        description="This marks the report Final. The approval is recorded with your name and the time, and written to the audit trail."
+        confirmLabel="Approve"
+        busyLabel="Approving…"
+        tone="primary"
+        pending={pending}
+        error={error}
+        icon="award"
+      />
+      <ConfirmDialog
+        open={confirm === "send-back"}
+        onClose={() => { if (!pending) setConfirm(null); }}
+        onConfirm={() => run("Could not send back", () => sendReportBackAction(input), "Sent back to draft")}
+        title="Send this report back to draft?"
+        description="The recorded review is cleared. The report goes back for rework and must be reviewed again before it can be approved."
+        confirmLabel="Send back"
+        busyLabel="Sending back…"
+        tone="primary"
+        pending={pending}
+        error={error}
+        icon="arrow-left"
+      />
+      <ConfirmDialog
+        open={confirm === "reopen"}
+        onClose={() => { if (!pending) setConfirm(null); }}
+        onConfirm={() => run("Could not reopen", () => reopenReportAction(input), "Reopened as draft")}
+        title="Reopen this final report?"
+        description="The approval and review are cleared — a correction starts a fresh review round, and the old approval does not carry over."
+        confirmLabel="Reopen"
+        busyLabel="Reopening…"
+        tone="primary"
+        pending={pending}
+        error={error}
+        icon="refresh"
+      />
+    </div>
+  );
+}
+
+function SignOffSlot({
+  label,
+  entry,
+  pending,
+}: {
+  label: string;
+  entry: SignOffEntry | null;
+  pending: string;
+}) {
+  const date = entry?.dateISO
+    ? new Date(entry.dateISO).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+    : null;
+  return (
+    <div className="rounded-md border border-border px-3 py-2">
+      <dt className="text-xs text-faint">{label}</dt>
+      <dd className="mt-0.5 text-sm font-medium">
+        {entry ? entry.name : <span className="text-faint">{pending}</span>}
+      </dd>
+      <dd className="text-xs text-muted">{entry ? (date ?? "date not recorded") : "—"}</dd>
+    </div>
+  );
+}

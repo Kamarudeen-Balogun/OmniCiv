@@ -14,6 +14,11 @@ import {
   listProjectReports,
   createShareLink,
   revokeShareLink,
+  submitReportForReview,
+  markReportReviewed,
+  approveReport,
+  sendReportBack,
+  reopenReport,
   type ReportWriteResult,
   type SectionWriteResult,
   type BatchSectionWriteResult,
@@ -179,5 +184,60 @@ export async function deleteReportAction(input: {
 }): Promise<SimpleWriteResult> {
   const res = await deleteReport(input);
   if (res.ok) revalidateReportLists(input.projectSlug);
+  return res;
+}
+
+/** ── Sign-off workflow ───────────────────────────────────────────────
+ *  Each step revalidates the detail route so the sign-off card reflects the
+ *  new state immediately. The audit entry is written inside the layer
+ *  function, next to the status change it records. */
+
+/** Draft → In review. */
+export async function submitReportForReviewAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await submitReportForReview(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  return res;
+}
+
+/** In review → reviewed (stays In review until approved). */
+export async function markReportReviewedAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await markReportReviewed(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  return res;
+}
+
+/** In review → Final (approved). Requires a recorded review first. */
+export async function approveReportAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await approveReport(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  return res;
+}
+
+/** In review → Draft, review cleared. */
+export async function sendReportBackAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await sendReportBack(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  return res;
+}
+
+/** Final → Draft, all sign-off cleared — a fresh review round. */
+export async function reopenReportAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await reopenReport(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
   return res;
 }

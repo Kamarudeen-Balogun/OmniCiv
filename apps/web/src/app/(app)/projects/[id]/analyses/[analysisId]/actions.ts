@@ -3,7 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { runComputeInputs } from "@/lib/compute/run";
 import { summarizeInputs } from "@/lib/compute/what-if";
-import { fetchAnalysisBySlug, persistAnalysis } from "@/lib/db/analyses";
+import { getDbContext } from "@/lib/db/context";
+import { recordAudit } from "@/lib/db/audit";
+import {
+  fetchAnalysisBySlug,
+  fetchAnalysisVersion,
+  persistAnalysis,
+} from "@/lib/db/analyses";
 
 /**
  * Vary & re-run (what-if) for a saved analysis.
@@ -94,4 +100,75 @@ export async function varyAndRerunAction(input: {
     projectSlug: res.projectSlug,
     baselineLinked: res.baselineLinked ?? false,
   };
+}
+
+export type RestoreResult =
+  | { ok: true; slug: string; projectSlug: string }
+  | { ok: false; error: string };
+
+/**
+ * Restore a version — re-run an archived version's stored inputs through
+ * the CURRENT engine and save the result as the current analysis.
+ *
+ * The restore is a fresh computation, not a stale snapshot: the engine runs
+ * the version's inputs now, so the restored row carries today's engine
+ * version and provenance. The outgoing current row is archived as a new
+ * version by `persistAnalysis` (same slug), so restoring never destroys the
+ * state it replaces — a restore can itself be restored back. A version whose
+ * inputs match the current row still restores (it re-runs them); only a
+ * missing version, missing inputs, or an unreachable engine is refused.
+ * An audit entry records who restored what, and when.
+ */
+export async function restoreAnalysisVersionAction(input: {
+  projectSlug: string;
+  analysisSlug: string;
+  version: number;
+}): Promise<RestoreResult> {
+  const { projectSlug, analysisSlug, version } = input;
+  if (!projectSlug || !analysisSlug || !Number.isFinite(version)) {
+    return { ok: false, error: "Pick a version to restore." };
+  }
+
+  const versionRow = await fetchAnalysisVersion(projectSlug, analysisSlug, version);
+  if (!versionRow) return { ok: false, error: "That version no longer exists." };
+  const payload = versionRow.inputPayload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { ok: false, error: "That version has no stored inputs to re-run." };
+  }
+
+  const current = await fetchAnalysisBySlug(projectSlug, analysisSlug);
+  if (!current) return { ok: false, error: "Analysis not found." };
+
+  const outcome = await runComputeInputs({
+    moduleKey: versionRow.methodKey,
+    inputs: payload as Record<string, unknown>,
+    standard: current.example.provenance.standard || undefined,
+    inputsSummary: summarizeInputs(payload as Record<string, unknown>),
+  });
+  if (outcome.source !== "engine") {
+    return {
+      ok: false,
+      error:
+        outcome.unavailable?.message ??
+        "The compute engine isn't available, so this version can't be re-run.",
+    };
+  }
+
+  const res = await persistAnalysis({ projectSlug, outcome });
+  if (!res.ok) return { ok: false, error: res.error };
+
+  const { workspaceId, userId } = await getDbContext();
+  await recordAudit({
+    action: "analysis_restored",
+    targetType: "analysis",
+    targetId: current.id,
+    workspaceId,
+    actorId: userId,
+    before: { version, slug: analysisSlug },
+    after: { slug: res.slug },
+  });
+
+  revalidatePath(`/projects/${projectSlug}/analyses/${analysisSlug}`);
+  revalidatePath(`/projects/${projectSlug}/analyses/${res.slug}`);
+  return { ok: true, slug: res.slug, projectSlug: res.projectSlug };
 }
