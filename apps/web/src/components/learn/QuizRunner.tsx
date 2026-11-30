@@ -62,14 +62,24 @@ export function QuizRunner({
   const [nonce, setNonce] = useState(0);
   const topRef = useRef<HTMLDivElement>(null);
 
+  // Freeze the question bank for this sitting. The parent re-renders with a
+  // fresh `questions` array whenever the test page revalidates — and the
+  // submit action (`recordAttemptAction`) revalidates it — so keying the
+  // attempt build on the prop identity wiped the sitting: the effect rebuilt
+  // a freshly shuffled attempt and cleared the answers and the just-graded
+  // result, which is why submitting showed a blank new test instead of the
+  // score. A sitting's questions are fixed once it starts; only "Try again"
+  // (nonce) rebuilds it.
+  const [bank] = useState(questions);
+
   // Build the randomised attempt after mount (never during SSR — avoids a
   // hydration mismatch), and rebuild it whenever `nonce` bumps ("Try again").
   // Answers/result reset with every fresh attempt.
   useEffect(() => {
-    setAttempt(buildQuizAttempt(questions, Math.random));
+    setAttempt(buildQuizAttempt(bank, Math.random));
     setAnswers({});
     setResult(null);
-  }, [questions, nonce]);
+  }, [bank, nonce]);
 
   const total = useMemo(() => (attempt ?? []).reduce((s, q) => s + q.points, 0), [attempt]);
 
@@ -101,9 +111,12 @@ export function QuizRunner({
     const passed = pct >= passPct;
     // The grade is deterministic arithmetic from the fixed answer key (never an
     // LLM); persist the attempt, then reveal the hand-checkable breakdown.
+    // The grade is shown even if the save fails — but then the user is told
+    // honestly that it wasn't recorded, never left believing it was.
     setSubmitting(true);
     try {
-      await recordAttemptAction(courseId, pct, earned, passed);
+      const res = await recordAttemptAction(courseId, pct, earned, passed);
+      if (!res.ok) toast.error("Result not saved", res.error);
     } finally {
       setSubmitting(false);
       setResult({ correct, questions: questionList.length, earned, total, pct, passed });
