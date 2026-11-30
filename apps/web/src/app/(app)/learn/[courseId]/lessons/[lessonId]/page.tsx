@@ -32,7 +32,9 @@ export default async function LessonPage({
 
   // Interactive checkpoints in this lesson (0 on lessons without any).
   const checkpoints = lesson.blocks.filter((b) => b.kind === "checkpoint");
-  const checkpointsPassed = checkpoints.filter((b) => checkpointState[b.key]?.correct).length;
+  const passedKeys = checkpoints
+    .filter((b) => checkpointState[b.key]?.correct)
+    .map((b) => b.key);
 
   const prevHref = prev ? (`/learn/${course.id}/lessons/${prev.id}` as Route) : null;
   const nextHref = next ? (`/learn/${course.id}/lessons/${next.id}` as Route) : null;
@@ -102,7 +104,7 @@ export default async function LessonPage({
         isLast={isLast}
         done={done}
         checkpointsTotal={checkpoints.length}
-        checkpointsPassed={checkpointsPassed}
+        passedKeys={passedKeys}
       />
     </div>
   );

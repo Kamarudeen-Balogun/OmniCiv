@@ -126,7 +126,7 @@ export function WorkedCalculation({
             className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2"
             tabIndex={0}
             role="region"
-            aria-label="Formula — scroll sideways to see the full expression"
+            aria-label="Formula — scroll sideways if the full expression does not fit"
           >
             {formulaLines.map((line, j) => (
               <Math

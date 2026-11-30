@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { recordCheckpointAction } from "@/app/(app)/learn/actions";
 import {
   checkFillValue,
+  notifyCheckpointPassed,
   type CheckpointData,
   type CheckpointState,
 } from "@/lib/learn/checkpoints";
@@ -56,7 +57,10 @@ export function CheckpointBlock({
       setAttempts(res.attempts);
       if (res.correct) {
         setPassed(true);
-        // Re-read the lesson server-side so the footer enables "Mark complete".
+        // Tell the lesson footer at once — its "n of N done" count updates
+        // with the pass instead of waiting for the server refresh to land.
+        // The refresh below still re-reads the saved state for the gate.
+        notifyCheckpointPassed(lessonId, data.key);
         router.refresh();
       }
       return res.correct;

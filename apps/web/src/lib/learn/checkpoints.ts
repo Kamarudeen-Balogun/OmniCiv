@@ -43,6 +43,23 @@ export type CheckpointData =
 /** Fill-value answers must land within ±1% of the engine step's value. */
 export const CHECKPOINT_TOLERANCE = 0.01;
 
+/**
+ * Client-side event fired when a checkpoint newly passes. The lesson footer
+ * listens for it so its "n of N done" count updates together with the pass,
+ * instead of waiting for the server round-trip + router refresh to land (on a
+ * slow connection the old count would sit there a pass behind).
+ */
+export const CHECKPOINT_PASSED_EVENT = "omniciv:checkpoint-passed";
+export type CheckpointPassedDetail = { lessonId: string; key: string };
+export function notifyCheckpointPassed(lessonId: string, key: string): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<CheckpointPassedDetail>(CHECKPOINT_PASSED_EVENT, {
+      detail: { lessonId, key },
+    }),
+  );
+}
+
 /** The worked example a checkpoint checks against. Only triaxial so far —
  *  extend this map when another course grows checkpoints. */
 function exampleByRef(ref: string): WorkedExample | undefined {

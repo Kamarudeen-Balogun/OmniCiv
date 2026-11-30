@@ -324,9 +324,21 @@ export function VerifiablePanel({
     </div>
   ));
 
+  // In compact (collapsible) mode — dashboard / project overview — the panel
+  // itself sits in a narrower column, so the 3/5 worked-steps split that fits
+  // on the full-width analysis page squeezes the formulas into ~400px and
+  // their tails hide behind the scrollbar. Give the derivation the panel's
+  // full width here (figures and self-checks stack below); on phones the
+  // layout is single-column either way.
   const derivation = (
-    <div className="grid lg:grid-cols-5">
-      <div className="min-w-0 p-4 sm:p-5 lg:col-span-3 lg:border-r lg:border-border">
+    <div className={collapsible ? "grid" : "grid lg:grid-cols-5"}>
+      <div
+        className={
+          collapsible
+            ? "min-w-0 p-4 sm:p-5"
+            : "min-w-0 p-4 sm:p-5 lg:col-span-3 lg:border-r lg:border-border"
+        }
+      >
         <WorkedCalculation
           steps={ex.steps}
           title={ex.title}
@@ -335,7 +347,13 @@ export function VerifiablePanel({
         />
       </div>
 
-      <div className="min-w-0 space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0">
+      <div
+        className={
+          collapsible
+            ? "min-w-0 space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5"
+            : "min-w-0 space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0"
+        }
+      >
         {narrowFigures.map((f) => (
           <PlotFrame key={f.id} title={f.title} caption={f.caption}>
             {f.node}

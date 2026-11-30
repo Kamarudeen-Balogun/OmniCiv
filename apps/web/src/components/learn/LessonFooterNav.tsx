@@ -1,12 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { completeLessonAction } from "@/app/(app)/learn/actions";
+import {
+  CHECKPOINT_PASSED_EVENT,
+  type CheckpointPassedDetail,
+} from "@/lib/learn/checkpoints";
 
 /**
  * LessonFooterNav — the lesson's forward path. Marks the current lesson
@@ -22,7 +26,7 @@ export function LessonFooterNav({
   isLast,
   done,
   checkpointsTotal = 0,
-  checkpointsPassed = 0,
+  passedKeys = [],
 }: {
   courseId: string;
   lessonId: string;
@@ -32,11 +36,36 @@ export function LessonFooterNav({
   done: boolean;
   /** Interactive checkpoints in this lesson (0 = the old click-to-complete). */
   checkpointsTotal?: number;
-  checkpointsPassed?: number;
+  /** Keys of the checkpoints already passed at render time (server state). */
+  passedKeys?: string[];
 }) {
   const router = useRouter();
   const toast = useToast();
   const [saving, setSaving] = useState(false);
+
+  // Checkpoints this session has just passed. The server count only moves
+  // once the save round-trip + router refresh lands, so the footer would sit
+  // a pass behind; each passing CheckpointBlock fires
+  // CHECKPOINT_PASSED_EVENT, and the count below is the union of the saved
+  // keys and these — it moves together with the pass, and the refresh
+  // re-reading the saved state never double-counts a key.
+  const [optimisticKeys, setOptimisticKeys] = useState<string[]>([]);
+  useEffect(() => {
+    setOptimisticKeys([]);
+  }, [lessonId]);
+  useEffect(() => {
+    const onPass = (e: Event) => {
+      const detail = (e as CustomEvent<CheckpointPassedDetail>).detail;
+      if (!detail || detail.lessonId !== lessonId) return;
+      setOptimisticKeys((prev) =>
+        prev.includes(detail.key) ? prev : [...prev, detail.key],
+      );
+    };
+    window.addEventListener(CHECKPOINT_PASSED_EVENT, onPass);
+    return () => window.removeEventListener(CHECKPOINT_PASSED_EVENT, onPass);
+  }, [lessonId]);
+
+  const checkpointsPassed = new Set([...passedKeys, ...optimisticKeys]).size;
 
   const testHref = `/learn/${courseId}/test` as Route;
 

@@ -54,13 +54,17 @@ export function ProjectsExplorer({ projects }: { projects: Project[] }) {
               </span>
               <div>
                 <h2 className="font-semibold leading-tight">{p.name}</h2>
-                <p className="text-xs text-muted">{p.client}</p>
+                {p.client.trim() !== "" ? (
+                  <p className="text-xs text-muted">{p.client}</p>
+                ) : null}
               </div>
             </div>
             <Chip variant={STATUS_VARIANT[p.status]}>{p.status}</Chip>
           </div>
 
-          <p className="mt-3 line-clamp-2 text-xs text-muted">{p.description}</p>
+          {p.description.trim() !== "" ? (
+            <p className="mt-3 line-clamp-2 text-xs text-muted">{p.description}</p>
+          ) : null}
 
           <div className="mt-3 flex flex-wrap gap-1.5">
             {p.standards.map((s) => (
