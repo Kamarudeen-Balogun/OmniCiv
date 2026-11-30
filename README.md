@@ -130,8 +130,12 @@ python -m pytest services/compute/tests -q
   the spreadsheet re-runs the analysis's stored inputs in the engine, so it
   always carries the real numbers with their formulas.
 - **OmniCiv Guides** — an in-app textbook (Knowledge tab).
-- **Live data** on Supabase (Postgres, **29 migrations**) with **auth on**
+- **Live data** on Supabase (Postgres, **30 migrations**) with **auth on**
   (email + password) and row-level security across all tables.
+- **Collaboration** — workspace member invites (email link, 7 days) and a
+  member list with roles in Settings; comments on analyses and reports; the
+  report sign-off flow now gates review and approval so the creator can
+  never approve their own report (solo workspaces excepted).
 
 The **AI orchestrator** is wired: `services/orchestrator` narrates engine
 results in plain language on the saved-analysis page ("Explained in plain

@@ -55,7 +55,9 @@ export type IconName =
   | "file-text"
   | "star"
   | "bookmark"
-  | "globe";
+  | "globe"
+  | "chat"
+  | "users";
 
 const PATHS: Record<IconName, JSX.Element> = {
   home: <path d="M4 11.5 12 4l8 7.5M6 10v9h5v-5h2v5h5v-9" />,
@@ -224,6 +226,18 @@ const PATHS: Record<IconName, JSX.Element> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3Z" />
+    </>
+  ),
+  chat: (
+    <>
+      <path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12Z" />
+      <path d="M8.5 11h.01M12 11h.01M15.5 11h.01" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5M16 5.5a3.2 3.2 0 0 1 0 5.6M17.5 14.7c1.7.6 2.7 1.9 3 4.3" />
     </>
   ),
 };

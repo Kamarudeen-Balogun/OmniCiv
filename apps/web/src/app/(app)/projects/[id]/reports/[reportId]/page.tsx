@@ -3,7 +3,8 @@ import type { Route } from "next";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
-import { fetchReportDetail } from "@/lib/db/reports";
+import { fetchReportDetail, fetchSignOffPermissions } from "@/lib/db/reports";
+import { fetchComments } from "@/lib/db/comments";
 import { publicAppUrl } from "@/lib/app-url";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { ReportExport } from "@/components/compute/ReportExport";
@@ -12,6 +13,7 @@ import { AddSectionsControl } from "@/components/reports/AddSectionsControl";
 import { TemplatePickerControl } from "@/components/reports/TemplatePickerControl";
 import { ShareReportControl } from "@/components/reports/ShareReportControl";
 import { SignOffControl } from "@/components/reports/SignOffControl";
+import { CommentsCard } from "@/components/collab/CommentsCard";
 import { RemoveSectionButton } from "@/components/reports/RemoveSectionButton";
 import { DeleteReportButton } from "@/components/reports/DeleteReportButton";
 
@@ -31,6 +33,14 @@ export default async function ReportDetailPage({
 }) {
   const report = await fetchReportDetail(params.id, params.reportId);
   if (!report) notFound();
+
+  // Sign-off permissions (who may review / approve — the control disables
+  // the steps that are closed to the signed-in member) and the report's
+  // comment thread, loaded alongside the report.
+  const [permissions, comments] = await Promise.all([
+    fetchSignOffPermissions({ projectSlug: report.projectSlug, reportSlug: report.reportSlug }).catch(() => null),
+    fetchComments("report", report.id).catch(() => []),
+  ]);
 
   const renderable = report.sections.filter((s) => s.example);
   const orphans = report.sections.filter((s) => !s.example);
@@ -126,6 +136,15 @@ export default async function ReportDetailPage({
         reportSlug={report.reportSlug}
         dbStatus={report.dbStatus}
         signOff={report.signOff}
+        permissions={permissions ?? undefined}
+      />
+
+      {/* Review discussion — comments on this report */}
+      <CommentsCard
+        targetType="report"
+        targetId={report.id}
+        initial={comments}
+        heading="Comments"
       />
 
       {/* Sections */}

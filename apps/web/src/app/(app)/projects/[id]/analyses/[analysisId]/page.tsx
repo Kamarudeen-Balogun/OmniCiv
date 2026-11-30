@@ -11,6 +11,8 @@ import {
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { AnalysisReportBar } from "@/components/reports/AnalysisReportBar";
 import { NarrationCard } from "@/components/analyses/NarrationCard";
+import { CommentsCard } from "@/components/collab/CommentsCard";
+import { fetchComments } from "@/lib/db/comments";
 import { WhatIfPanel } from "@/components/analyses/WhatIfPanel";
 import { WhatIfCompare } from "@/components/analyses/WhatIfCompare";
 import { VersionHistory, RestoreVersionButton } from "@/components/analyses/VersionHistory";
@@ -56,6 +58,7 @@ export default async function AnalysisDetailPage({
   if (!detail) notFound();
 
   const versions = await fetchAnalysisVersions(params.id, params.analysisId);
+  const analysisComments = await fetchComments("analysis", detail.id).catch(() => []);
   const versionNum = searchParams?.version ? Number.parseInt(searchParams.version, 10) : Number.NaN;
   const viewing = Number.isFinite(versionNum)
     ? versions.find((v) => v.version === versionNum && v.example)
@@ -200,6 +203,14 @@ export default async function AnalysisDetailPage({
       <NarrationCard
         projectSlug={detail.projectSlug}
         analysisSlug={detail.analysisSlug}
+      />
+
+      {/* Discussion — comments on this analysis, visible to the workspace */}
+      <CommentsCard
+        targetType="analysis"
+        targetId={detail.id}
+        initial={analysisComments}
+        heading="Comments"
       />
 
       {variants.length > 0 ? (

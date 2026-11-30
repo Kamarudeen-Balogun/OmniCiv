@@ -764,3 +764,82 @@ still owed (owner pastes the Groq + Gemini keys into Render, the
 orchestrator service appears, then "Explain this result" on a saved
 analysis shows a narrated summary with the provider line; the template
 path is what shows until keys are set).
+
+## 2026-11-30 — Collaboration: member invites, comments, review/approve gates
+
+Workspace members can now be invited and managed, and work can be discussed
+in place — the review discussion lives on the analysis/report it is about,
+and the sign-off flow now knows who may review and who may approve.
+
+**Rules chosen (changeable later — these are the defaults, not doctrine):**
+- Roles are owner / admin / member. Owner = workspace creator (and anyone
+  promoted to owner); admin = can invite and remove members; member = can
+  see, comment and review. No separate viewer role yet — every member sees
+  the whole workspace.
+- Invite: owner/admin only; admins can invite members only (not admins).
+  One pending invite per email; link valid 7 days; accepting adds the
+  member with the invited role. Invite mail goes through Resend
+  (`RESEND_API_KEY`, sender `OmniCiv <noreply@codeflowx.dev>`) and is
+  best-effort — when mail cannot be sent the link is shown in Settings so
+  it can be shared another way. A signed-out visitor opens /invite/<token>,
+  signs in or creates an account, and lands back on the accept page.
+- Remove: owner/admin only, never yourself, never the last owner. An admin
+  can only remove members. Removed members keep their past work attributed.
+- Role change: owner only, never yourself, never demoting the last owner.
+  Member ↔ admin only — there is no self-service owner-transfer path yet,
+  so an owner cannot be created or moved by a role change.
+- Comments: any member may comment on an analysis or a report (4000 chars,
+  replies thread one level). Only the author, or an owner/admin, may delete
+  or resolve a thread. Resolving a thread on a report in review means the
+  point was addressed.
+- Sign-off gates (the safety rule): the report's creator can never review
+  or approve their own report. Review needs a member other than the creator;
+  approve needs a member other than the creator AND other than the reviewer,
+  preferring an owner/admin when one exists who is neither. A solo
+  workspace (one member) is the exception — the creator may review and
+  approve their own report, because otherwise nothing could ever be signed
+  off. The buttons disable with the reason when a step is closed to you;
+  the server re-checks on every step regardless.
+
+**Mail:** the web app never sent mail before this feature. The helper is
+`apps/web/src/lib/mail/resend.ts` (sendMail via api.resend.com, returns
+false when `RESEND_API_KEY` is unset or the send fails; mail is never
+load-bearing). The same sender/domain as IMAT's mail (codeflowx.dev) but
+a separate sender name. `RESEND_API_KEY` must be set on the web service in
+Render for invite mail to go out — without it invites still work via the
+copyable link.
+
+**Files:** migration `supabase/migrations/20261130213000_collaboration.sql`
+(`workspace_invites`, `comments`, indexes, RLS following the membership
+pattern from `analysis_versions`); `apps/web/src/lib/db/members.ts`,
+`apps/web/src/lib/db/comments.ts`, `apps/web/src/lib/mail/resend.ts`,
+`apps/web/src/components/collab/{CommentsCard,AcceptInviteButton,actions}.ts`,
+`apps/web/src/components/settings/MembersCard.tsx`,
+`apps/web/src/app/invite/[token]/page.tsx`; edited sign-off gates in
+`apps/web/src/lib/db/reports.ts` (+ `fetchSignOffPermissions`, `id` added
+to `ReportDetail`), `SignOffControl.tsx`, the report + analysis detail
+pages, Settings page + actions, `middleware.ts` (`/invite/` public),
+`components/ui/Icon.tsx` (chat + users icons), README.md, docs/HANDOVER.md.
+No engine change, no maths changed.
+
+**Migration the owner must apply (dashboard SQL editor, short chunks):**
+`supabase/migrations/20261130213000_collaboration.sql`. Until it is applied
+the Members card shows an empty list, invites fail with the honest error,
+and comments fail the same way — the rest of the site is unaffected
+(everything degrades gracefully when the tables are absent). `RESEND_API_KEY`
+is also needed in Render for invite mail; without it the copyable link is
+the path.
+
+**Deliberately not done:** audit_log entries for member/invite events.
+`audit_log`'s action/target_type values are constrained by an early
+migration that is not in the local tree, so new values cannot be verified
+safe without checking the live constraint first. The sign-off audit trail
+(the safety-critical path) is unchanged. A later pass can extend it once
+the live constraint is read.
+
+**Checks run:** `pnpm typecheck` + `next build` exit 0 (run before push).
+No browser test — live verification still owed: invite a second test
+account from Settings (mail or copyable link), accept at /invite/<token>,
+see the member listed, comment on an analysis and a report, open a report
+in review as the second member and approve it, and confirm the creator's
+own Approve button is disabled with the reason.

@@ -34,7 +34,7 @@ const PUBLIC_PATHS = new Set<string>([
 // docs pages at /docs/<slug>, public read-only shared reports at /r/<token> and
 // public certificate verification at /c/<code> — the unguessable token/code
 // is the auth).
-const PUBLIC_PREFIXES = ["/auth/", "/_next/", "/api/compute", "/r/", "/c/", "/docs/"];
+const PUBLIC_PREFIXES = ["/auth/", "/invite/", "/_next/", "/api/compute", "/r/", "/c/", "/docs/"];
 
 // Next's generated metadata routes must be fetchable with NO session — crawlers,
 // search engines and social unfurlers hit them logged-out. The matcher below

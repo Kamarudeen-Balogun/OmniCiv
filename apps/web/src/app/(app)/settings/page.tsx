@@ -3,6 +3,8 @@ import { Chip } from "@/components/ui/Chip";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { ProfileCard } from "@/components/settings/ProfileCard";
 import { PracticeCategoryCard } from "@/components/settings/PracticeCategoryCard";
+import { MembersCard } from "@/components/settings/MembersCard";
+import { fetchMembers } from "@/lib/db/members";
 import { BrandingCard } from "@/components/settings/BrandingCard";
 import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
@@ -30,7 +32,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default async function SettingsPage() {
-  const [user, workspace, branding, ctx, stats, engine, category] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, engine, category, collab] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
@@ -38,6 +40,7 @@ export default async function SettingsPage() {
     fetchDashboardStats(),
     checkEngineHealth(),
     fetchMyPracticeCategory(),
+    fetchMembers().catch(() => ({ members: [], myRole: "member" as const, invites: [] })),
   ]);
   const { data: profile } = await ctx.db
     .from("profiles")
@@ -45,6 +48,9 @@ export default async function SettingsPage() {
     .eq("id", ctx.userId)
     .maybeSingle();
   const isAdmin = profile?.role_global === "admin";
+  const myRole = collab.myRole;
+  const canManageMembers = myRole === "owner" || myRole === "admin";
+  const isOwner = myRole === "owner";
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -82,6 +88,16 @@ export default async function SettingsPage() {
             value={<span className="mono">{workspace.members}</span>}
           />
         </section>
+
+        {/* Workspace members + invites — who is in the workspace, who can
+            join, and who can review/approve. */}
+        <MembersCard
+          members={collab.members}
+          invites={collab.invites}
+          currentUserId={ctx.userId}
+          canManage={canManageMembers}
+          isOwner={isOwner}
+        />
 
         {/* System status — moved here from the dashboard, where it crowded
             the working surface. Same live reads, one quieter home. */}

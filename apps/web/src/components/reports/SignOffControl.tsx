@@ -36,11 +36,23 @@ export function SignOffControl({
   reportSlug,
   dbStatus,
   signOff,
+  permissions,
 }: {
   projectSlug: string;
   reportSlug: string;
   dbStatus: DbReportStatus;
   signOff: ReportSignOff;
+  /**
+   * Who may review / approve, with the reason when a step is closed to the
+   * signed-in member. When absent the buttons behave as before (the server
+   * still enforces the rules on every step).
+   */
+  permissions?: {
+    canReview: boolean;
+    canApprove: boolean;
+    reviewHint: string | null;
+    approveHint: string | null;
+  };
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -98,7 +110,8 @@ export function SignOffControl({
           <>
             <button
               type="button"
-              disabled={pending}
+              disabled={pending || (permissions && !permissions.canReview)}
+              title={permissions?.reviewHint ?? "Mark this report as reviewed"}
               onClick={() => run("Could not mark as reviewed", () => markReportReviewedAction(input), "Marked as reviewed")}
               className="btn btn-primary h-9 text-xs disabled:opacity-50"
             >
@@ -106,8 +119,11 @@ export function SignOffControl({
             </button>
             <button
               type="button"
-              disabled={pending || !signOff.reviewed}
-              title={signOff.reviewed ? "Approve this report" : "Mark the report as reviewed first"}
+              disabled={pending || !signOff.reviewed || (permissions && !permissions.canApprove)}
+              title={
+                permissions?.approveHint ??
+                (signOff.reviewed ? "Approve this report" : "Mark the report as reviewed first")
+              }
               onClick={() => setConfirm("approve")}
               className="btn btn-soft h-9 text-xs disabled:opacity-50"
             >
@@ -137,6 +153,12 @@ export function SignOffControl({
 
       {dbStatus === "in_review" && !signOff.reviewed ? (
         <p className="mt-2 text-xs text-faint">Approval needs a recorded review first — mark the report as reviewed, then approve.</p>
+      ) : null}
+      {dbStatus === "in_review" && permissions?.reviewHint ? (
+        <p className="mt-2 text-xs text-muted">{permissions.reviewHint}</p>
+      ) : null}
+      {dbStatus === "in_review" && signOff.reviewed && permissions?.approveHint ? (
+        <p className="mt-2 text-xs text-muted">{permissions.approveHint}</p>
       ) : null}
       {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
       <p className="mt-3 text-xs text-faint">

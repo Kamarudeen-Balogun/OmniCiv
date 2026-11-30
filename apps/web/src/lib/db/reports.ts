@@ -166,6 +166,8 @@ export type ReportCandidate = {
 };
 
 export type ReportDetail = {
+  /** Database id — the comments target (never shown in the UI). */
+  id: string;
   reportSlug: string;
   title: string;
   status: ReportStatus;
@@ -300,6 +302,7 @@ export async function fetchReportDetail(
     });
 
   return {
+    id: report.id,
     reportSlug: report.slug ?? report.id,
     title: report.title,
     status: REPORT_STATUS[report.status] ?? "Draft",
@@ -885,6 +888,7 @@ export async function fetchSharedReport(token: string): Promise<ReportDetail | n
   const { sections, testTypes } = buildResolvedSections(sectionRes.data ?? [], analysisRes.data);
 
   return {
+    id: report.id,
     reportSlug: report.slug ?? report.id,
     title: report.title,
     status: REPORT_STATUS[report.status] ?? "Draft",
@@ -996,6 +1000,131 @@ async function updateReportSignOff(
   return { ok: true };
 }
 
+/**
+ * Review + approval gates (collaboration rules, docs/HANDOVER.md).
+ *
+ * A report's author never reviews or approves their own work while another
+ * member exists to do it. In a one-member workspace the author may do both,
+ * or solo use would be impossible. Approval prefers an owner/admin: when
+ * the workspace has an owner or admin who is not the author, a plain member
+ * cannot approve. The approver also differs from the reviewer whenever
+ * another eligible member exists.
+ */
+type GateReport = {
+  created_by: string | null;
+  reviewed_by: string | null;
+};
+
+async function workspaceMembers(
+  db: Awaited<ReturnType<typeof import("@/lib/db/context").getDbContext>>["db"],
+  workspaceId: string,
+): Promise<{ user_id: string; role: string }[]> {
+  const { data } = await db
+    .from("memberships")
+    .select("user_id, role")
+    .eq("workspace_id", workspaceId);
+  return (data ?? []).map((m) => ({ user_id: m.user_id, role: m.role ?? "member" }));
+}
+
+async function reviewGate(
+  db: Awaited<ReturnType<typeof import("@/lib/db/context").getDbContext>>["db"],
+  workspaceId: string,
+  userId: string,
+  report: GateReport,
+): Promise<SimpleWriteResult> {
+  const members = await workspaceMembers(db, workspaceId);
+  if (members.length > 1 && report.created_by === userId) {
+    return {
+      ok: false,
+      error: "The report's author can't review it — ask another workspace member to review.",
+    };
+  }
+  return { ok: true };
+}
+
+async function approveGate(
+  db: Awaited<ReturnType<typeof import("@/lib/db/context").getDbContext>>["db"],
+  workspaceId: string,
+  userId: string,
+  report: GateReport,
+): Promise<SimpleWriteResult> {
+  const members = await workspaceMembers(db, workspaceId);
+  const me = members.find((m) => m.user_id === userId);
+  if (members.length > 1 && report.created_by === userId) {
+    return {
+      ok: false,
+      error: "The report's author can't approve it — ask another workspace member to approve.",
+    };
+  }
+  if (members.length > 1 && report.reviewed_by === userId) {
+    const others = members.filter(
+      (m) => m.user_id !== userId && m.user_id !== report.created_by,
+    );
+    if (others.length > 0) {
+      return {
+        ok: false,
+        error: "The reviewer can't also approve — ask another workspace member to approve.",
+      };
+    }
+  }
+  if (members.length > 1) {
+    const trustedOther = members.some(
+      (m) => m.user_id !== report.created_by && (m.role === "owner" || m.role === "admin"),
+    );
+    if (trustedOther && me?.role !== "owner" && me?.role !== "admin") {
+      return {
+        ok: false,
+        error: "Only the workspace owner or an admin can approve this report.",
+      };
+    }
+  }
+  return { ok: true };
+}
+
+export type SignOffPermissions = {
+  canReview: boolean;
+  canApprove: boolean;
+  reviewHint: string | null;
+  approveHint: string | null;
+  memberCount: number;
+  isCreator: boolean;
+};
+
+/** What the signed-in member may do on this report's sign-off, with the
+ *  reason when a step is closed to them. The page disables the button and
+ *  shows the hint; the server re-checks on every step. */
+export async function fetchSignOffPermissions(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SignOffPermissions | null> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return null;
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return null;
+  const members = await workspaceMembers(db, workspaceId);
+  const review = await reviewGate(db, workspaceId, userId, report);
+  let approveOk = false;
+  let approveHint: string | null = null;
+  if (report.status === "in_review") {
+    if (!report.reviewed_by) {
+      approveHint = "Mark the report as reviewed before approving it.";
+    } else {
+      const approve = await approveGate(db, workspaceId, userId, report);
+      approveOk = approve.ok;
+      approveHint = approve.ok ? null : approve.error;
+    }
+  }
+  return {
+    canReview: report.status === "in_review" && review.ok,
+    canApprove: report.status === "in_review" && Boolean(report.reviewed_by) && approveOk,
+    reviewHint: report.status === "in_review" ? (review.ok ? null : review.error) : null,
+    approveHint,
+    memberCount: members.length,
+    isCreator: report.created_by === userId,
+  };
+}
+
 /** Draft → In review. Anyone on the workspace can submit; review is the gate. */
 export async function submitReportForReview(input: {
   projectSlug: string;
@@ -1021,7 +1150,12 @@ export async function submitReportForReview(input: {
   return { ok: true };
 }
 
-/** In review → reviewed (stays In review until approved). Records who + when. */
+/** In review → reviewed (stays In review until approved). Records who + when.
+ *
+ * The reviewer must not be the report's author — in a workspace with more
+ * than one member, self-review is refused. A one-member workspace is the
+ * exception: the author may review their own work, or solo use would be
+ * impossible. */
 export async function markReportReviewed(input: {
   projectSlug: string;
   reportSlug: string;
@@ -1033,6 +1167,8 @@ export async function markReportReviewed(input: {
   if (!report) return { ok: false, error: "Report not found." };
   if (report.status !== "in_review")
     return { ok: false, error: "Only a report in review can be marked as reviewed." };
+  const gate = await reviewGate(db, workspaceId, userId, report);
+  if (!gate.ok) return gate;
   const res = await updateReportSignOff(report.id, project.id, {
     reviewed_by: userId,
     reviewed_at: new Date().toISOString(),
@@ -1051,7 +1187,12 @@ export async function markReportReviewed(input: {
 }
 
 /** In review → Final (approved). Requires a recorded review first — approval
- *  without review is the one step the workflow refuses. */
+ *  without review is the one step the workflow refuses. The approver must
+ *  not be the report's author, and must differ from the reviewer, whenever
+ *  another eligible member exists; in a one-member workspace the author may
+ *  approve their own work. Approval also prefers an owner/admin: when the
+ *  workspace has an owner or admin who is not the author, a plain member
+ *  cannot approve. */
 export async function approveReport(input: {
   projectSlug: string;
   reportSlug: string;
@@ -1065,6 +1206,8 @@ export async function approveReport(input: {
     return { ok: false, error: "Only a report in review can be approved." };
   if (!report.reviewed_by)
     return { ok: false, error: "Mark the report as reviewed before approving it." };
+  const gate = await approveGate(db, workspaceId, userId, report);
+  if (!gate.ok) return gate;
   const now = new Date().toISOString();
   const res = await updateReportSignOff(report.id, project.id, {
     status: "approved",
