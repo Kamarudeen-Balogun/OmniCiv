@@ -24,6 +24,8 @@ import { SedimentationChart } from "@/components/compute/SedimentationChart";
 import { LevelProfileChart } from "@/components/compute/LevelProfileChart";
 import { TrussDiagram } from "@/components/compute/TrussDiagram";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { CheckpointBlock } from "@/components/learn/CheckpointBlock";
+import { resolveCheckpoint, type CheckpointState } from "@/lib/learn/checkpoints";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
 /**
@@ -467,7 +469,17 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
   return null;
 }
 
-function Block({ block }: { block: LessonBlock }) {
+function Block({
+  block,
+  checkpointState,
+  courseId,
+  lessonId,
+}: {
+  block: LessonBlock;
+  checkpointState?: Record<string, CheckpointState>;
+  courseId?: string;
+  lessonId?: string;
+}) {
   switch (block.kind) {
     case "heading":
       return <h3 className="mt-2 text-base font-semibold tracking-tight">{block.text}</h3>;
@@ -536,16 +548,42 @@ function Block({ block }: { block: LessonBlock }) {
         </div>
       );
 
+    case "checkpoint": {
+      // Resolved against the live engine example at render time; an
+      // unresolvable reference drops the block rather than showing a broken
+      // check (same rule as figure/worked).
+      const data = resolveCheckpoint(block);
+      if (!data) return null;
+      return (
+        <CheckpointBlock
+          data={data}
+          courseId={courseId ?? ""}
+          lessonId={lessonId ?? ""}
+          initial={checkpointState?.[block.key] ?? { correct: false, attempts: 0 }}
+        />
+      );
+    }
+
     default:
       return null;
   }
 }
 
-export function LessonContent({ blocks }: { blocks: LessonBlock[] }) {
+export function LessonContent({
+  blocks,
+  checkpointState,
+  courseId,
+  lessonId,
+}: {
+  blocks: LessonBlock[];
+  checkpointState?: Record<string, CheckpointState>;
+  courseId?: string;
+  lessonId?: string;
+}) {
   return (
     <div className="space-y-5">
       {blocks.map((block, i) => (
-        <Block key={i} block={block} />
+        <Block key={i} block={block} checkpointState={checkpointState} courseId={courseId} lessonId={lessonId} />
       ))}
     </div>
   );

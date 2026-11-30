@@ -609,6 +609,54 @@ export type Database = {
           },
         ]
       }
+      lesson_checkpoints: {
+        Row: {
+          attempts: number
+          checkpoint_key: string
+          correct: boolean
+          id: string
+          lesson_id: string
+          type: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attempts?: number
+          checkpoint_key: string
+          correct?: boolean
+          id?: string
+          lesson_id: string
+          type: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          checkpoint_key?: string
+          correct?: boolean
+          id?: string
+          lesson_id?: string
+          type?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lesson_checkpoints_lesson_id_fkey"
+            columns: ["lesson_id"]
+            isOneToOne: false
+            referencedRelation: "lessons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lesson_checkpoints_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lessons: {
         Row: {
           created_at: string

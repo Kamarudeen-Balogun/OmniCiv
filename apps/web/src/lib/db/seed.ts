@@ -173,6 +173,19 @@ export function serializeBlock(b: LessonBlock): { kind: string; content: Record<
       const fieldRef = Object.entries(LEVELLING_FIELD_EXAMPLES).find(([, example]) => example === b.example)?.[0];
       return { kind: "worked", content: { exampleRef: fieldRef ?? exampleRef(b.example), note: b.note } };
     }
+    case "checkpoint":
+      return {
+        kind: "checkpoint",
+        content: {
+          key: b.key,
+          type: b.type,
+          exampleRef: b.exampleRef,
+          stepIndex: b.stepIndex,
+          formulaLatex: b.formulaLatex,
+          formulaId: b.formulaId,
+          prompt: b.prompt,
+        },
+      };
   }
 }
 

@@ -135,7 +135,10 @@ function Block({ block }: { block: GuideBlock }) {
       );
 
     // `heading` blocks open sections in GuideArticle and are never rendered inline.
+    // `checkpoint` blocks are lesson-only (they record into a lesson's progress)
+    // and are skipped in the read-only guide chapters.
     case "heading":
+    case "checkpoint":
     default:
       return null;
   }

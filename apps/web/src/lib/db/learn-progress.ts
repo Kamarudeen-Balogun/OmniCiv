@@ -90,3 +90,46 @@ export async function fetchCourseProgress(courseSlug: string): Promise<CoursePro
   if (error) throw new Error(`fetchCourseProgress(${courseSlug}): ${error.message}`);
   return data ? toProgress(data) : EMPTY_PROGRESS;
 }
+
+export type LessonCheckpointState = { correct: boolean; attempts: number };
+
+/**
+ * Checkpoint state for one lesson, keyed by checkpoint key — for the lesson
+ * reader. Lessons with no checkpoints (or no attempts yet) come back empty.
+ */
+export async function fetchLessonCheckpointState(
+  courseSlug: string,
+  lessonId: string,
+): Promise<Record<string, LessonCheckpointState>> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const { data: path, error: pErr } = await db
+    .from("learning_paths")
+    .select("id")
+    .eq("slug", courseSlug)
+    .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
+    .maybeSingle();
+  if (pErr) throw new Error(`fetchLessonCheckpointState(${courseSlug}) path: ${pErr.message}`);
+  if (!path) return {};
+
+  const { data: lesson, error: lErr } = await db
+    .from("lessons")
+    .select("id")
+    .eq("path_id", path.id)
+    .in("slug", [`${courseSlug}:${lessonId}`, lessonId])
+    .maybeSingle();
+  if (lErr) throw new Error(`fetchLessonCheckpointState(${courseSlug}:${lessonId}): ${lErr.message}`);
+  if (!lesson) return {};
+
+  const { data, error } = await db
+    .from("lesson_checkpoints")
+    .select("checkpoint_key,correct,attempts")
+    .eq("user_id", userId)
+    .eq("lesson_id", lesson.id);
+  if (error) throw new Error(`fetchLessonCheckpointState(${courseSlug}:${lessonId}): ${error.message}`);
+
+  const out: Record<string, LessonCheckpointState> = {};
+  for (const row of data ?? []) {
+    out[row.checkpoint_key] = { correct: row.correct, attempts: row.attempts };
+  }
+  return out;
+}

@@ -165,6 +165,26 @@ export function deserializeBlock(row: Tables<"lesson_blocks">): LessonBlock | nu
       if (!example) return null;
       return { kind: "worked", example, note: c.note as string | undefined };
     }
+    case "checkpoint": {
+      // The block only stores a reference to an engine step; the step itself
+      // is resolved at render time (lib/learn/checkpoints.ts), so the stored
+      // numbers can never drift from the engine. Drop unresolvable refs.
+      if (typeof c.key !== "string" || (c.type !== "fill-value" && c.type !== "pick-formula")) return null;
+      if (c.exampleRef !== "triaxial" || typeof c.stepIndex !== "number") return null;
+      const example = exampleByRef(c.exampleRef);
+      if (!example || !example.steps[c.stepIndex]) return null;
+      if (c.type === "fill-value" && typeof example.steps[c.stepIndex].value !== "number") return null;
+      return {
+        kind: "checkpoint",
+        key: c.key,
+        type: c.type,
+        exampleRef: "triaxial",
+        stepIndex: c.stepIndex,
+        formulaLatex: c.formulaLatex as string | undefined,
+        formulaId: c.formulaId as string | undefined,
+        prompt: c.prompt as string | undefined,
+      };
+    }
     default:
       return null;
   }

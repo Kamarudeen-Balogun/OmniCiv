@@ -66,7 +66,17 @@ export type GuideBlock =
   | { kind: "math"; latex: string; caption?: string } // a displayed equation
   | { kind: "params"; title?: string; parameters: Parameter[] } // nomenclature table
   | { kind: "figure"; title?: string; caption?: string; plot: PlotSpec } // a diagram
-  | { kind: "worked"; example: WorkedExample; note?: string }; // full live VerifiablePanel
+  | { kind: "worked"; example: WorkedExample; note?: string } // full live VerifiablePanel
+  | {
+      kind: "checkpoint";
+      key: string;
+      type: "fill-value" | "pick-formula";
+      exampleRef: "triaxial";
+      stepIndex: number;
+      formulaLatex?: string;
+      formulaId?: string;
+      prompt?: string;
+    }; // lesson-only interactive check — guides skip it (see GuideArticle)
 
 export type Guide = {
   slug: string;
@@ -114,6 +124,9 @@ function estimateMinutes(blocks: GuideBlock[]): number {
         break;
       case "worked":
         words += 150; // dense: nomenclature, steps, checks, provenance
+        break;
+      case "checkpoint":
+        words += 30; // a quick interactive check
         break;
     }
   }

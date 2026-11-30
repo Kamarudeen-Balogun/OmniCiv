@@ -21,6 +21,8 @@ export function LessonFooterNav({
   nextHref,
   isLast,
   done,
+  checkpointsTotal = 0,
+  checkpointsPassed = 0,
 }: {
   courseId: string;
   lessonId: string;
@@ -28,6 +30,9 @@ export function LessonFooterNav({
   nextHref: Route | null; // next lesson, or null on the last lesson
   isLast: boolean;
   done: boolean;
+  /** Interactive checkpoints in this lesson (0 = the old click-to-complete). */
+  checkpointsTotal?: number;
+  checkpointsPassed?: number;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -35,11 +40,20 @@ export function LessonFooterNav({
 
   const testHref = `/learn/${courseId}/test` as Route;
 
+  // A lesson with checkpoints can only be marked complete once they all
+  // pass — the server re-checks this, so the disable here is only UX.
+  // Lessons already completed (e.g. before checkpoints existed) stay open.
+  const blocked = !done && checkpointsTotal > 0 && checkpointsPassed < checkpointsTotal;
+
   const advance = async () => {
-    if (saving) return;
+    if (saving || blocked) return;
     setSaving(true);
     try {
-      await completeLessonAction(courseId, lessonId);
+      const res = await completeLessonAction(courseId, lessonId);
+      if (!res.ok) {
+        toast.error("Could not complete", res.error);
+        return;
+      }
       // Only celebrate a *new* completion — re-reading a done lesson is silent.
       if (!done) {
         toast.success(
@@ -47,9 +61,10 @@ export function LessonFooterNav({
           isLast ? "Last lesson — time for the test." : "Nice — on to the next lesson.",
         );
       }
-    } finally {
-      // Move on regardless — the next page re-reads the saved state fresh.
+      // The next page re-reads the saved state fresh.
       router.push(isLast ? testHref : (nextHref as Route));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -67,29 +82,42 @@ export function LessonFooterNav({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
-        {done ? (
-          <span className="chip chip-verified">
-            <Icon name="check" size={13} /> Completed
-          </span>
+      <div className="flex flex-col items-start gap-2 sm:items-end">
+        <div className="flex items-center gap-2">
+          {done ? (
+            <span className="chip chip-verified">
+              <Icon name="check" size={13} /> Completed
+            </span>
+          ) : null}
+          <button
+            type="button"
+            onClick={advance}
+            disabled={saving || blocked}
+            className="btn btn-primary h-10 px-5 disabled:opacity-60"
+          >
+            {saving ? (
+              <>
+                <Icon name="activity" size={16} className="animate-spin" /> Saving…
+              </>
+            ) : isLast ? (
+              <>
+                {done ? "Go to the test" : "Finish & take the test"}
+                <Icon name="target" size={16} />
+              </>
+            ) : (
+              <>
+                {done ? "Next lesson" : "Mark complete & continue"}
+                <Icon name="arrow-right" size={16} />
+              </>
+            )}
+          </button>
+        </div>
+        {blocked ? (
+          <p className="text-xs text-muted">
+            Complete the {checkpointsTotal} {checkpointsTotal === 1 ? "check" : "checks"} in this
+            lesson to continue ({checkpointsPassed} of {checkpointsTotal} done).
+          </p>
         ) : null}
-        <button type="button" onClick={advance} disabled={saving} className="btn btn-primary h-10 px-5 disabled:opacity-60">
-          {saving ? (
-            <>
-              <Icon name="activity" size={16} className="animate-spin" /> Saving…
-            </>
-          ) : isLast ? (
-            <>
-              {done ? "Go to the test" : "Finish & take the test"}
-              <Icon name="target" size={16} />
-            </>
-          ) : (
-            <>
-              {done ? "Next lesson" : "Mark complete & continue"}
-              <Icon name="arrow-right" size={16} />
-            </>
-          )}
-        </button>
       </div>
     </div>
   );

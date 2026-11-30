@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { LessonContent } from "@/components/learn/LessonContent";
 import { LessonFooterNav } from "@/components/learn/LessonFooterNav";
 import { fetchCourse } from "@/lib/db/courses";
-import { fetchCourseProgress } from "@/lib/db/learn-progress";
+import { fetchCourseProgress, fetchLessonCheckpointState } from "@/lib/db/learn-progress";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +14,10 @@ export default async function LessonPage({
 }: {
   params: { courseId: string; lessonId: string };
 }) {
-  const [course, progress] = await Promise.all([
+  const [course, progress, checkpointState] = await Promise.all([
     fetchCourse(params.courseId),
     fetchCourseProgress(params.courseId),
+    fetchLessonCheckpointState(params.courseId, params.lessonId),
   ]);
   if (!course || course.status !== "available") notFound();
 
@@ -28,6 +29,10 @@ export default async function LessonPage({
   const next = index < course.lessons.length - 1 ? course.lessons[index + 1] : null;
   const isLast = index === course.lessons.length - 1;
   const done = progress.completedLessons.includes(lesson.id);
+
+  // Interactive checkpoints in this lesson (0 on lessons without any).
+  const checkpoints = lesson.blocks.filter((b) => b.kind === "checkpoint");
+  const checkpointsPassed = checkpoints.filter((b) => checkpointState[b.key]?.correct).length;
 
   const prevHref = prev ? (`/learn/${course.id}/lessons/${prev.id}` as Route) : null;
   const nextHref = next ? (`/learn/${course.id}/lessons/${next.id}` as Route) : null;
@@ -81,7 +86,12 @@ export default async function LessonPage({
 
       {/* Body */}
       <article className="fade-in fade-in-2">
-        <LessonContent blocks={lesson.blocks} />
+        <LessonContent
+          blocks={lesson.blocks}
+          checkpointState={checkpointState}
+          courseId={course.id}
+          lessonId={lesson.id}
+        />
       </article>
 
       <LessonFooterNav
@@ -91,6 +101,8 @@ export default async function LessonPage({
         nextHref={nextHref}
         isLast={isLast}
         done={done}
+        checkpointsTotal={checkpoints.length}
+        checkpointsPassed={checkpointsPassed}
       />
     </div>
   );

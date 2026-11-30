@@ -100,6 +100,21 @@ async function resolveLessonId(
   return data?.[0]?.id ?? null;
 }
 
+/** Checkpoint keys defined in one lesson's stored blocks (any type). */
+async function lessonCheckpointKeys(db: DbClient, lessonUuid: string): Promise<string[]> {
+  const { data, error } = await db
+    .from("lesson_blocks")
+    .select("kind,content")
+    .eq("lesson_id", lessonUuid);
+  if (error) throw new Error(`checkpoint keys: ${error.message}`);
+  const keys: string[] = [];
+  for (const row of data ?? []) {
+    const c = (row.content ?? {}) as Record<string, unknown>;
+    if (row.kind === "checkpoint" && typeof c.key === "string") keys.push(c.key);
+  }
+  return keys;
+}
+
 /** Revalidate every Learn surface that reflects progress. */
 function revalidateLearn(courseSlug: string): void {
   revalidatePath("/learn");
@@ -114,12 +129,36 @@ function revalidateLearn(courseSlug: string): void {
 /**
  * Mark one lesson complete. Adds it to the course's completed set (deduped) and
  * mirrors a `status = complete` row into the normalised per-lesson table.
+ * Lessons with checkpoints can only be completed once every checkpoint in
+ * them is passed — the server re-checks, so the footer disable is only UX.
  */
 export async function completeLessonAction(courseSlug: string, lessonId: string): Promise<ActionResult> {
   if (!courseSlug || !lessonId) return { ok: false, error: "Missing course or lesson." };
   const { db, userId, workspaceId } = await getDbContext();
   const pathId = await resolvePathId(db, workspaceId, courseSlug);
   if (!pathId) return { ok: false, error: "Course not found." };
+
+  const lessonUuid = await resolveLessonId(db, pathId, courseSlug, lessonId);
+  if (lessonUuid) {
+    const keys = await lessonCheckpointKeys(db, lessonUuid);
+    if (keys.length > 0) {
+      const { data: passed, error: pErr } = await db
+        .from("lesson_checkpoints")
+        .select("checkpoint_key")
+        .eq("user_id", userId)
+        .eq("lesson_id", lessonUuid)
+        .eq("correct", true)
+        .in("checkpoint_key", keys);
+      if (pErr) throw new Error(`checkpoint gate: ${pErr.message}`);
+      const passedKeys = new Set((passed ?? []).map((r) => r.checkpoint_key));
+      if (keys.some((k) => !passedKeys.has(k))) {
+        return {
+          ok: false,
+          error: "Complete the checks in this lesson first — they test the worked calculation above.",
+        };
+      }
+    }
+  }
 
   const current = await readProgress(db, userId, pathId);
   const completedLessons = current.completedLessons.includes(lessonId)
@@ -129,7 +168,6 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
   await writeProgress(db, userId, pathId, next);
 
   // Best-effort normalised mirror — never let it fail the primary write.
-  const lessonUuid = await resolveLessonId(db, pathId, courseSlug, lessonId);
   if (lessonUuid) {
     const { error } = await db.from("progress").upsert(
       { user_id: userId, lesson_id: lessonUuid, status: "complete", updated_at: new Date().toISOString() },
@@ -140,6 +178,76 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
 
   revalidateLearn(courseSlug);
   return { ok: true, progress: next };
+}
+
+/**
+ * Record one checkpoint attempt. Validates server-side that the checkpoint
+ * key exists in this lesson's stored blocks, then upserts the
+ * (user, lesson, key) row: attempts always increment, `correct` is sticky
+ * once true. Grading itself is client-side arithmetic against the engine
+ * step's value — the same trust model as test attempts (the answer is already
+ * visible in the worked calculation above the checkpoint).
+ */
+export async function recordCheckpointAction(
+  courseSlug: string,
+  lessonId: string,
+  checkpointKey: string,
+  type: "fill-value" | "pick-formula",
+  correct: boolean,
+): Promise<
+  | { ok: true; correct: boolean; attempts: number }
+  | { ok: false; error: string }
+> {
+  if (!courseSlug || !lessonId || !checkpointKey) {
+    return { ok: false, error: "Missing course, lesson or checkpoint." };
+  }
+  const { db, userId, workspaceId } = await getDbContext();
+  const pathId = await resolvePathId(db, workspaceId, courseSlug);
+  if (!pathId) return { ok: false, error: "Course not found." };
+  const lessonUuid = await resolveLessonId(db, pathId, courseSlug, lessonId);
+  if (!lessonUuid) return { ok: false, error: "Lesson not found." };
+
+  const { data: blockRows, error: bErr } = await db
+    .from("lesson_blocks")
+    .select("kind,content")
+    .eq("lesson_id", lessonUuid);
+  if (bErr) throw new Error(`checkpoint blocks: ${bErr.message}`);
+  const known = new Set<string>();
+  for (const row of blockRows ?? []) {
+    const c = (row.content ?? {}) as Record<string, unknown>;
+    if (row.kind === "checkpoint" && typeof c.key === "string" && c.type === type) {
+      known.add(c.key);
+    }
+  }
+  if (!known.has(checkpointKey)) {
+    return { ok: false, error: "Checkpoint not found in this lesson." };
+  }
+
+  const { data: existing } = await db
+    .from("lesson_checkpoints")
+    .select("correct,attempts")
+    .eq("user_id", userId)
+    .eq("lesson_id", lessonUuid)
+    .eq("checkpoint_key", checkpointKey)
+    .maybeSingle();
+  const attempts = (existing?.attempts ?? 0) + 1;
+  const nextCorrect = Boolean(existing?.correct) || correct;
+  const { error } = await db.from("lesson_checkpoints").upsert(
+    {
+      user_id: userId,
+      lesson_id: lessonUuid,
+      checkpoint_key: checkpointKey,
+      type,
+      correct: nextCorrect,
+      attempts,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id,lesson_id,checkpoint_key" },
+  );
+  if (error) throw new Error(`record checkpoint: ${error.message}`);
+
+  revalidatePath(`/learn/${courseSlug}/lessons/${lessonId}`);
+  return { ok: true, correct: nextCorrect, attempts };
 }
 
 /**
@@ -198,6 +306,13 @@ export async function retakeCourseAction(courseSlug: string): Promise<ActionResu
     await db
       .from("progress")
       .update({ status: "in_progress", updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .in("lesson_id", lessonIds);
+    // Retaking also clears checkpoint attempts, so the lessons are worked
+    // through again from scratch (matching the cleared completion).
+    await db
+      .from("lesson_checkpoints")
+      .delete()
       .eq("user_id", userId)
       .in("lesson_id", lessonIds);
   }

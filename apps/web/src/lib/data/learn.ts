@@ -67,7 +67,17 @@ export type LessonBlock =
   | { kind: "math"; latex: string; caption?: string } // a displayed equation
   | { kind: "params"; title?: string; parameters: Parameter[] } // nomenclature
   | { kind: "figure"; title?: string; caption?: string; plot: PlotSpec } // a diagram
-  | { kind: "worked"; example: WorkedExample; note?: string }; // full VerifiablePanel
+  | { kind: "worked"; example: WorkedExample; note?: string } // full VerifiablePanel
+  | {
+      kind: "checkpoint";
+      key: string; // stable per-lesson key, e.g. "eff-s3-1"
+      type: "fill-value" | "pick-formula";
+      exampleRef: "triaxial"; // the worked example the checkpoint checks against
+      stepIndex: number; // index into that example's steps[]
+      formulaLatex?: string; // pick-formula only: the correct choice when it is not a step expression — sourced from the example's provenance, never invented
+      formulaId?: string; // pick-formula only: answer key when it differs from the step's formulaId
+      prompt?: string; // the question; defaults to the step label
+    }; // interactive check on the worked calculation just taught — always AFTER the teaching blocks
 
 export type Lesson = {
   id: string;
@@ -185,6 +195,31 @@ const MOHR_COULOMB: Course = {
           example: TRIAXIAL_EXAMPLE,
           note: "The live triaxial result makes the effective-stress relationship concrete: follow the engine's inputs, transformations, and verified strength output.",
         },
+        // Check yourself — the teaching above is what these check.
+        {
+          kind: "checkpoint",
+          key: "eff-s3-1",
+          type: "fill-value",
+          exampleRef: "triaxial",
+          stepIndex: 6,
+        },
+        {
+          kind: "checkpoint",
+          key: "eff-s3-2",
+          type: "fill-value",
+          exampleRef: "triaxial",
+          stepIndex: 12,
+        },
+        {
+          kind: "checkpoint",
+          key: "mc-criterion",
+          type: "pick-formula",
+          exampleRef: "triaxial",
+          stepIndex: 13,
+          formulaLatex: TRIAXIAL_EXAMPLE.provenance.formulaLatex,
+          formulaId: "mohr_coulomb_shear",
+          prompt: "Which formula is the Mohr–Coulomb failure criterion?",
+        },
       ],
     },
     {
@@ -233,6 +268,29 @@ const MOHR_COULOMB: Course = {
           example: TRIAXIAL_EXAMPLE,
           note: "The same live result supplies both the circles and the numeric stress values. Use the panel to check the centre and radius calculations.",
         },
+        // Check yourself — the teaching above is what these check.
+        {
+          kind: "checkpoint",
+          key: "deviator-q",
+          type: "fill-value",
+          exampleRef: "triaxial",
+          stepIndex: 4,
+        },
+        {
+          kind: "checkpoint",
+          key: "sigma1-1",
+          type: "fill-value",
+          exampleRef: "triaxial",
+          stepIndex: 5,
+        },
+        {
+          kind: "checkpoint",
+          key: "q-formula",
+          type: "pick-formula",
+          exampleRef: "triaxial",
+          stepIndex: 4,
+          prompt: "Which formula gives the deviator stress q?",
+        },
       ],
     },
     {
@@ -273,7 +331,30 @@ const MOHR_COULOMB: Course = {
         {
           kind: "worked",
           example: TRIAXIAL_EXAMPLE,
-          note: "The live engine result for two tests. Follow the Worked Calculation — the same s and t from the last lesson, fitted and converted to φ′ = 24.3° and c′ = 25.8 kPa. Every number is cross-checkable by hand.",
+          note: "The live engine result for two tests. Follow the Worked Calculation — the same s and t from the last lesson, fitted and converted to φ′ = 24.27° and c′ = 25.26 kPa. Every number is cross-checkable by hand.",
+        },
+        // Check yourself — the teaching above is what these check.
+        {
+          kind: "checkpoint",
+          key: "phi-prime",
+          type: "fill-value",
+          exampleRef: "triaxial",
+          stepIndex: 14,
+        },
+        {
+          kind: "checkpoint",
+          key: "c-prime",
+          type: "fill-value",
+          exampleRef: "triaxial",
+          stepIndex: 15,
+        },
+        {
+          kind: "checkpoint",
+          key: "c-formula",
+          type: "pick-formula",
+          exampleRef: "triaxial",
+          stepIndex: 15,
+          prompt: "Which formula converts the fitted intercept a into the effective cohesion c′?",
         },
       ],
     },
