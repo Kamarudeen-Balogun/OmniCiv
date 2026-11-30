@@ -8,6 +8,8 @@ import type { CourseProgress } from "@/lib/data/learn";
 import { EMPTY_PROGRESS } from "@/lib/data/learn";
 import { fetchCourse } from "@/lib/db/courses";
 import { courseCheckpointsComplete } from "@/lib/db/learn-progress";
+import { awardPoints, recordActivity } from "@/lib/db/learn-rewards";
+import { CHECKPOINT_POINTS, LESSON_POINTS } from "@/lib/learn/rewards";
 import { gradeAttempt, questionKind, type SubmittedAnswer } from "@/lib/learn/quiz";
 
 /**
@@ -165,9 +167,10 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
   }
 
   const current = await readProgress(db, userId, pathId);
-  const completedLessons = current.completedLessons.includes(lessonId)
-    ? current.completedLessons
-    : [...current.completedLessons, lessonId];
+  const newlyCompleted = !current.completedLessons.includes(lessonId);
+  const completedLessons = newlyCompleted
+    ? [...current.completedLessons, lessonId]
+    : current.completedLessons;
   const next: CourseProgress = { ...current, completedLessons };
   await writeProgress(db, userId, pathId, next);
 
@@ -192,6 +195,13 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
       { onConflict: "user_id,lesson_id" },
     );
     if (error) throw new Error(`mirror progress: ${error.message}`);
+  }
+
+  // Learn step 3 — a first completion pays lesson points and counts as an
+  // active day. Best-effort: skipped until the migration is applied.
+  if (newlyCompleted) {
+    await awardPoints(db, userId, "lesson", `${courseSlug}:${lessonId}`, LESSON_POINTS, "once");
+    await recordActivity(db, userId, "lesson");
   }
 
   revalidateLearn(courseSlug);
@@ -264,7 +274,27 @@ export async function recordCheckpointAction(
   );
   if (error) throw new Error(`record checkpoint: ${error.message}`);
 
+  // Learn step 3 — a pass counts as an active day, and the first pass of
+  // a checkpoint pays points. Best-effort: skipped until the migration is
+  // applied. The hub and dashboard totals revalidate so the new points
+  // and streak show on the next visit.
+  if (correct) {
+    await recordActivity(db, userId, "checkpoint");
+    if (!existing?.correct) {
+      await awardPoints(
+        db,
+        userId,
+        "checkpoint",
+        `${courseSlug}:${lessonId}:${checkpointKey}`,
+        CHECKPOINT_POINTS,
+        "once",
+      );
+    }
+  }
+
   revalidatePath(`/learn/${courseSlug}/lessons/${lessonId}`);
+  revalidatePath("/learn");
+  revalidatePath("/dashboard");
   return { ok: true, correct: nextCorrect, attempts };
 }
 
@@ -358,6 +388,12 @@ export async function recordAttemptAction(
     passed: current.passed || mastered,
   };
   await writeProgress(db, userId, pathId, next);
+
+  // Learn step 3 — the attempt pays its earned points (best attempt per
+  // course only) and counts as an active day. Best-effort: skipped until
+  // the migration is applied.
+  await awardPoints(db, userId, "test", courseSlug, earned, "max");
+  await recordActivity(db, userId, "test");
 
   const pendingLessons = course.lessons
     .filter((l) => !next.completedLessons.includes(l.id))

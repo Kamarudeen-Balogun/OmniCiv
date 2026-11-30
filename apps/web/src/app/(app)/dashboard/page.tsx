@@ -11,6 +11,8 @@ import { fetchProjects } from "@/lib/db/projects";
 import { fetchAttention } from "@/lib/db/attention";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchCourseMetas } from "@/lib/db/courses";
+import { fetchLearnSummary } from "@/lib/db/learn-rewards";
+import { RewardsSummary } from "@/components/learn/RewardsSummary";
 import { checkEngineHealth } from "@/lib/compute/health";
 import { publicEngineUrl } from "@/lib/compute/engine-url";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
@@ -22,7 +24,7 @@ import { getCurrentUserView } from "@/lib/auth-server";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [stats, projects, attention, latest, courses, engine, user] = await Promise.all([
+  const [stats, projects, attention, latest, courses, engine, user, learn] = await Promise.all([
     fetchDashboardStats(),
     fetchProjects(),
     fetchAttention(),
@@ -30,6 +32,7 @@ export default async function DashboardPage() {
     fetchCourseMetas(),
     checkEngineHealth(),
     getCurrentUserView(),
+    fetchLearnSummary(),
   ]);
 
   // First name for the greeting — falls back to the plain greeting when the
@@ -274,6 +277,10 @@ export default async function DashboardPage() {
               </>
             )}
           </div>
+
+          {/* Learning rewards — lifetime points, day streak and the badge
+              shelf (Learn step 3). */}
+          <RewardsSummary summary={learn} compact />
 
           <div className="card p-4">
             <h2 className="text-sm font-semibold">System status</h2>
