@@ -12,9 +12,8 @@ import { Logo } from "@/components/ui/Icon";
  * Link map — every link lands on a real destination, never a dead link:
  *   About   → /docs/what-is-omniciv (the intro doc; there is no /about page)
  *   Privacy → /privacy
- *   Contact → https://codeflowx.dev (the builder's site; no contact page or
- *             contact email exists anywhere in the product — the legal pages
- *             still carry an unfilled [CONTACT EMAIL] placeholder)
+ *   Contact → mailto:kamarudeen@codeflowx.dev (the owner's public
+ *             professional email)
  *   Help    → /docs (labelled "Documentation")
  */
 type FooterLink = { label: string; href: Route; external?: boolean };
@@ -36,7 +35,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
       { label: "About OmniCiv", href: "/docs/what-is-omniciv" as Route },
       { label: "How verification works", href: "/docs/how-verification-works" as Route },
       { label: "Knowledge base", href: "/knowledge" },
-      { label: "Contact", href: "https://codeflowx.dev" as Route, external: true },
+      { label: "Contact", href: "mailto:kamarudeen@codeflowx.dev" as Route, external: true },
     ],
   },
   {
@@ -77,8 +76,7 @@ export function SiteFooter() {
                     {l.external ? (
                       <a
                         href={l.href}
-                        target="_blank"
-                        rel="noreferrer"
+                        {...(l.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}
                         className="text-sm text-muted transition-colors hover:text-text"
                       >
                         {l.label}

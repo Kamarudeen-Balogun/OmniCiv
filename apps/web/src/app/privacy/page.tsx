@@ -103,7 +103,7 @@ export default function PrivacyPage() {
           ]}
         />
         <LP>
-          To exercise these rights, contact <PH>CONTACT EMAIL</PH>.
+          To exercise these rights, contact <a href="mailto:kamarudeen@codeflowx.dev" className="font-medium text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary">kamarudeen@codeflowx.dev</a>.
         </LP>
       </LSection>
 
