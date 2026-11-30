@@ -122,7 +122,7 @@ export function CommandPalette() {
 
   const commands = useMemo<Command[]>(() => {
     const nav: Command[] = [
-      { id: "nav-home", group: "Go to", label: "Home", icon: "home", run: go("/dashboard") },
+      { id: "nav-home", group: "Go to", label: "Dashboard", icon: "home", keywords: "home", run: go("/dashboard") },
       { id: "nav-methods", group: "Go to", label: "Methods & tests", icon: "beaker", run: go("/methods") },
       { id: "nav-projects", group: "Go to", label: "Projects", icon: "projects", run: go("/projects") },
       { id: "nav-materials", group: "Go to", label: "Materials", icon: "layers", run: go("/materials") },

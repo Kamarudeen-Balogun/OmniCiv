@@ -37,6 +37,11 @@ export function CourseCatalog({
   const featPct =
     featured && fp ? Math.round((fp.completedLessons.length / featured.lessonCount) * 100) : 0;
 
+  // The featured course already has its own banner above — showing it again
+  // in the grid below put it on the page twice. The count above the grid
+  // stays the total available (banner + grid together list every course).
+  const grid = available.filter((c) => c.id !== featured?.id);
+
   return (
     <div className="space-y-6">
       {/* Continue / start banner */}
@@ -75,7 +80,7 @@ export function CourseCatalog({
         Available now · {available.length} {available.length === 1 ? "course" : "courses"}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        {available.map((c, i) => {
+        {grid.map((c, i) => {
           const p = byCourse[c.id];
           const done = p?.completedLessons.length ?? 0;
           const pct = Math.round((done / c.lessonCount) * 100);

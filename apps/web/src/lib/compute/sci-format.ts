@@ -65,6 +65,40 @@ function needsParens(part: string, isDenominator: boolean): boolean {
   return isDenominator ? /[\s+\-±·×*/]/.test(t) : /[+\-±=]/.test(t);
 }
 
+/**
+ * Accents: \bar{x} → x̄, \bar{\lambda} → λ̄, \hat\tau → τ̂, \tilde{x} → x̃.
+ * Without this the generic \command fallback kept the bare name, so the mean
+ * showed up as the literal "barx" in the print/PDF view. The combining mark
+ * is attached to each base character (a single character in practice).
+ */
+const ACCENT_MARKS: Record<string, string> = {
+  bar: "\u0304",
+  hat: "\u0302",
+  tilde: "\u0303",
+  dot: "\u0307",
+  vec: "\u20d7",
+};
+
+function convertAccents(s: string): string {
+  return s.replace(
+    /\\(bar|hat|tilde|dot|vec)\s*(?:\{([^{}]*)\}|\\([A-Za-z]+)|([A-Za-z]))/g,
+    (_, name: string, braced?: string, cmd?: string, ch?: string) => {
+      const mark = ACCENT_MARKS[name] ?? "";
+      let base = "";
+      if (braced !== undefined) {
+        // Body may itself be a command, e.g. \bar{\lambda}.
+        const m = braced.match(/^\\([A-Za-z]+)$/);
+        base = m ? (GREEK[m[1]] ?? OPS[m[1]] ?? m[1]) : braced;
+      } else if (cmd !== undefined) {
+        base = GREEK[cmd] ?? OPS[cmd] ?? cmd;
+      } else {
+        base = ch ?? "";
+      }
+      return [...base].map((c) => c + mark).join("");
+    },
+  );
+}
+
 /** \dfrac/\frac/\tfrac{num}{den} → "num/den" (leftmost-first, brace-aware). */
 function convertFractions(s: string): string {
   const cmd = /\\(?:d|t)?frac\s*\{/;
@@ -115,6 +149,10 @@ function render(escaped: string): string {
   s = s.replace(/\^\{([^{}]*)\}/g, (_, a) => `<sup>${a}</sup>`);
   s = s.replace(/_([A-Za-z0-9](?:[A-Za-z0-9,]*[A-Za-z0-9])?)/g, (_, a) => `<sub>${a}</sub>`);
   s = s.replace(/\^([A-Za-z0-9])/g, (_, a) => `<sup>${a}</sup>`);
+
+  // Accents (\bar, \hat, …) before the generic fallback, which would
+  // otherwise keep the bare command name ("barx").
+  s = convertAccents(s);
 
   // Any remaining \command → Greek, operator, or (unknown) the bare name.
   s = s.replace(/\\([A-Za-z]+)/g, (_, name) => GREEK[name] ?? OPS[name] ?? name);

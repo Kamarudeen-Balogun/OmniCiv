@@ -15,20 +15,29 @@ import { checkEngineHealth } from "@/lib/compute/health";
 import { publicEngineUrl } from "@/lib/compute/engine-url";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { STATUS_VARIANT } from "@/lib/data/projects";
+import { getCurrentUserView } from "@/lib/auth-server";
 
 // Demo mode reads the workspace with the admin client (no cookies()), so opt out
 // of static prerender — every counter and list below is a live DB read.
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [stats, projects, attention, latest, courses, engine] = await Promise.all([
+  const [stats, projects, attention, latest, courses, engine, user] = await Promise.all([
     fetchDashboardStats(),
     fetchProjects(),
     fetchAttention(),
     fetchLatestVerifiedResult(),
     fetchCourseMetas(),
     checkEngineHealth(),
+    getCurrentUserView(),
   ]);
+
+  // First name for the greeting — falls back to the plain greeting when the
+  // account has no usable name (never an email prefix or a blank).
+  const firstName = user?.name?.trim().split(/\s+/)[0] ?? "";
+  // A workspace with nothing in it yet gets a short "what to do first" card;
+  // it disappears the moment there's real work to show.
+  const isFresh = stats.openProjects === 0 && stats.analyses === 0 && stats.reports === 0;
 
   // Headline counters — every value is a real COUNT for this workspace.
   const statCards: { label: string; value: number; icon: IconName; tone: string }[] = [
@@ -47,7 +56,7 @@ export default async function DashboardPage() {
     <>
       <PageHeader
         eyebrow="Workspace"
-        title="Welcome back"
+        title={firstName ? `Welcome back, ${firstName}` : "Welcome back"}
         subtitle="Resume an analysis, start a new one, or continue a lesson — every result stays cited and cross-checkable."
         actions={
           <Link href="/analyses/new" className="btn btn-primary h-10" data-tour="new-analysis">
@@ -56,6 +65,39 @@ export default async function DashboardPage() {
           </Link>
         }
       />
+
+      {/* First-run guidance — only while the workspace is empty. */}
+      {isFresh ? (
+        <div className="card mb-4 p-4 fade-in">
+          <h2 className="text-sm font-semibold">Get started</h2>
+          <p className="mt-1 text-sm text-muted">
+            Three things to try first — each takes a couple of minutes.
+          </p>
+          <ol className="mt-3 space-y-2 text-sm">
+            <li className="flex items-center gap-2">
+              <span className="mono grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">1</span>
+              <Link href="/analyses/new" className="font-medium text-primary hover:underline">
+                Run your first analysis
+              </Link>
+              <span className="text-muted">— pick a method, enter values, get a cited result.</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="mono grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">2</span>
+              <Link href="/learn" className="font-medium text-primary hover:underline">
+                Try a lesson
+              </Link>
+              <span className="text-muted">— learn by doing, with checks on the worked calculation.</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <span className="mono grid h-6 w-6 shrink-0 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">3</span>
+              <Link href="/projects" className="font-medium text-primary hover:underline">
+                Create a project
+              </Link>
+              <span className="text-muted">— keep analyses, datasets and reports together.</span>
+            </li>
+          </ol>
+        </div>
+      ) : null}
 
       {/* Stat row */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -272,7 +272,7 @@ function coverHtml(
     v ? `<tr><th>${esc(k)}</th><td>${v}</td></tr>` : "";
   const standards = meta.standards.length
     ? meta.standards.map((s) => `<span class="pill">${esc(s)}</span>`).join(" ")
-    : `<span class="faint">—</span>`;
+    : ""; // empty → row() omits the line entirely (no bare "Standards —")
   const tests = meta.testTypes.length
     ? meta.testTypes.map((t) => esc(t)).join(", ")
     : `<span class="faint">—</span>`;

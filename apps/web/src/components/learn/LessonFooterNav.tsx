@@ -76,6 +76,14 @@ export function LessonFooterNav({
 
   const advance = async () => {
     if (saving || blocked) return;
+    // Already complete: just move on. Re-saving would re-run the checkpoint
+    // gate on a lesson finished before checkpoints existed, which refused
+    // the save and stranded the learner on this lesson ("Saving…" then
+    // nothing). There is nothing left to persist here.
+    if (done) {
+      router.push(isLast ? testHref : (nextHref as Route));
+      return;
+    }
     setSaving(true);
     try {
       const res = await completeLessonAction(courseId, lessonId);

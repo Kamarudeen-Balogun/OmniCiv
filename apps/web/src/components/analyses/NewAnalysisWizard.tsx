@@ -48,6 +48,7 @@ import { DOMAINS, METHODS } from "@/lib/data/methods";
 import { ImportTrials } from "@/components/analyses/ImportTrials";
 import { AddToReportMenu } from "@/components/reports/AddToReportMenu";
 import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
+import { latexToHtml } from "@/lib/compute/sci-format";
 
 const STEPS = [
   { title: "Domain", desc: "Engineering discipline" },
@@ -2481,6 +2482,34 @@ export function NewAnalysisWizard({ projects }: { projects: WizardProject[] }) {
               <p className="mono mt-2 text-lg font-semibold">{standard}</p>
               <p className="mt-1 text-sm text-muted">{cfg.standardBlurb}</p>
             </div>
+            <p className="text-sm text-muted">{cfg.summary}</p>
+            {/* What the engine returns — the worked example's own headline
+                results, so the learner sees the payoff before entering data. */}
+            {cfg.example.results.filter((r) => r.classification === "result").length > 0 ? (
+              <div className="rounded-lg border border-border p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-faint">
+                  What this analysis returns
+                </p>
+                <ul className="mt-2 space-y-1.5">
+                  {cfg.example.results
+                    .filter((r) => r.classification === "result")
+                    .map((r) => (
+                      <li key={r.key} className="flex items-baseline gap-2 text-sm">
+                        <span
+                          className="shrink-0 font-medium"
+                          dangerouslySetInnerHTML={{ __html: latexToHtml(r.symbol) }}
+                        />
+                        <span className="text-muted">{r.label}</span>
+                        {r.unit ? <span className="mono text-xs text-faint">({r.unit})</span> : null}
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            ) : null}
+            <p className="mono text-xs text-faint">
+              {cfg.moduleKey} v{cfg.version} · {cfg.domainName} · worked example:{" "}
+              {cfg.example.steps.length} steps
+            </p>
             <p className="flex items-start gap-2 text-xs text-muted">
               <Icon name="shield" size={15} className="mt-px shrink-0 text-accent" />
               You see the basis first. OmniCiv never presents a result without the standard or

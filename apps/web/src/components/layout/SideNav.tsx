@@ -18,7 +18,7 @@ const GROUPS: Group[] = [
   {
     label: "Workspace",
     items: [
-      { href: "/dashboard", label: "Home", icon: "home" },
+      { href: "/dashboard", label: "Dashboard", icon: "home" },
       { href: "/methods", label: "Methods & tests", icon: "beaker" },
       { href: "/projects", label: "Projects", icon: "projects" },
       { href: "/materials", label: "Materials", icon: "layers" },
@@ -106,7 +106,7 @@ export function SideNav({ user }: { user?: UserView | null }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-text">{user.name}</span>
-              <span className="block truncate text-xs text-faint">{user.email}</span>
+              <span className="block break-all text-xs text-faint">{user.email}</span>
             </span>
             <Icon name="settings" size={16} className="shrink-0 text-faint" />
           </Link>

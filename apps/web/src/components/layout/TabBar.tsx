@@ -8,7 +8,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 type Item = { href: Route; label: string; icon: IconName; center?: boolean };
 
 const ITEMS: Item[] = [
-  { href: "/dashboard", label: "Home", icon: "home" },
+  { href: "/dashboard", label: "Dashboard", icon: "home" },
   { href: "/projects", label: "Projects", icon: "projects" },
   { href: "/analyses/new", label: "New", icon: "plus", center: true },
   { href: "/learn", label: "Learn", icon: "learn" },
