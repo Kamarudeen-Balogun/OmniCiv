@@ -47,11 +47,6 @@ export default async function MorePage() {
             {user?.email ?? (AUTH_DISABLED ? "Sign-in disabled (demo mode)" : "Not signed in")}
           </p>
         </div>
-        {!AUTH_DISABLED ? (
-          <Link href="/settings" className="btn btn-ghost h-9">
-            <Icon name="settings" size={15} /> Account
-          </Link>
-        ) : null}
       </div>
     </>
   );

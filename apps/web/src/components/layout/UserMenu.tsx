@@ -67,10 +67,6 @@ export function UserMenu({ user }: { user: UserView | null }) {
 
           <div className="py-1">
             <Link href="/settings" className="menu-item" onClick={() => setOpen(false)}>
-              <Icon name="user" size={16} className="text-muted" />
-              Profile
-            </Link>
-            <Link href="/settings" className="menu-item" onClick={() => setOpen(false)}>
               <Icon name="settings" size={16} className="text-muted" />
               Settings
             </Link>
