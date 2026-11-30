@@ -67,22 +67,21 @@ function signOut() {
   form.submit();
 }
 
-/** Subsequence match with a substring bonus — cheap fuzzy scoring. */
+/** Substring match per query word — a command only shows when every word of
+ * the query appears in its label, sublabel or keywords, so typing narrows
+ * the list instead of merely re-sorting it. Earlier matches score higher,
+ * so the best matches come first. */
 function score(haystack: string, q: string): number | null {
-  if (!q) return 0;
+  const needle = q.trim().toLowerCase();
+  if (!needle) return 0;
   const h = haystack.toLowerCase();
-  const needle = q.toLowerCase();
-  const sub = h.indexOf(needle);
-  if (sub !== -1) return 1000 - sub; // exact substring wins, earlier is better
-  let hi = 0;
-  let matched = 0;
-  for (let ni = 0; ni < needle.length; ni++) {
-    const found = h.indexOf(needle[ni], hi);
-    if (found === -1) return null;
-    hi = found + 1;
-    matched++;
+  let total = 0;
+  for (const word of needle.split(/\s+/)) {
+    const at = h.indexOf(word);
+    if (at === -1) return null;
+    total += 1000 - at;
   }
-  return matched; // weak subsequence match
+  return total;
 }
 
 export function CommandPalette() {
@@ -245,6 +244,12 @@ export function CommandPalette() {
   useEffect(() => {
     setActive(0);
   }, [query]);
+
+  // Keep the selection on a visible row when the filtered list shrinks
+  // (e.g. the index loads while a query is typed).
+  useEffect(() => {
+    setActive((a) => Math.min(a, Math.max(0, flat.length - 1)));
+  }, [flat.length]);
 
   // Keep active row in view.
   useEffect(() => {
