@@ -301,6 +301,119 @@ export async function fetchWorkspaceReports(): Promise<WorkspaceReport[]> {
   });
 }
 
+/** An analysis in the workspace-wide list: carries its parent project's name
+ *  and slug so the ⌘K palette can jump straight to it. */
+export type WorkspaceAnalysis = {
+  id: string;
+  projectSlug: string;
+  projectName: string;
+  name: string;
+  module: string;
+  status: AnalysisStatus;
+  result: string;
+  updated: string;
+  order: number;
+};
+
+/** Every analysis across the workspace, most-recent first, joined to its
+ *  project. Four queries total, no N+1 — the same shape as
+ *  fetchWorkspaceReports. */
+export async function fetchWorkspaceAnalyses(): Promise<WorkspaceAnalysis[]> {
+  const { db, workspaceId } = await getDbContext();
+  const { data: projectRows, error: pErr } = await db
+    .from("projects")
+    .select("id,name,slug")
+    .eq("workspace_id", workspaceId);
+  if (pErr) throw new Error(`fetchWorkspaceAnalyses.projects: ${pErr.message}`);
+  const projects = projectRows ?? [];
+  if (projects.length === 0) return [];
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+
+  // Explicit columns only — never drag result_payload over the wire for a list.
+  const { data, error } = await db
+    .from("analyses")
+    .select("slug,id,method_key,status,created_at,sort_order,project_id")
+    .in(
+      "project_id",
+      projects.map((p) => p.id),
+    )
+    .order("sort_order", { ascending: false });
+  if (error) throw new Error(`fetchWorkspaceAnalyses.analyses: ${error.message}`);
+  const rows = data ?? [];
+  if (rows.length === 0) return [];
+
+  const { data: resultRows } = await db
+    .from("analysis_results")
+    .select("analysis_id,key,value,unit,display_order")
+    .in(
+      "analysis_id",
+      rows.map((r) => r.id),
+    );
+  type ResRow = NonNullable<typeof resultRows>[number];
+  const byAnalysis = new Map<string, ResRow[]>();
+  for (const rr of resultRows ?? []) {
+    const list = byAnalysis.get(rr.analysis_id) ?? [];
+    list.push(rr);
+    byAnalysis.set(rr.analysis_id, list);
+  }
+
+  return rows.map((r) => {
+    const project = projectById.get(r.project_id);
+    return {
+      ...toAnalysis(r, resultSummary(byAnalysis.get(r.id) ?? [])),
+      projectSlug: project?.slug ?? project?.id ?? "",
+      projectName: project?.name ?? "",
+    };
+  });
+}
+
+/** A dataset in the workspace-wide list: carries its parent project's name and
+ *  slug so the ⌘K palette can jump straight to the project's data page. */
+export type WorkspaceDataset = {
+  id: string;
+  projectSlug: string;
+  projectName: string;
+  name: string;
+  kind: string;
+  rows: number;
+  status: DatasetStatus;
+  standard: string;
+  updated: string;
+  order: number;
+};
+
+/** Every dataset across the workspace, most-recent first, joined to its
+ *  project. Two queries total, no N+1. */
+export async function fetchWorkspaceDatasets(): Promise<WorkspaceDataset[]> {
+  const { db, workspaceId } = await getDbContext();
+  const { data: projectRows, error: pErr } = await db
+    .from("projects")
+    .select("id,name,slug")
+    .eq("workspace_id", workspaceId);
+  if (pErr) throw new Error(`fetchWorkspaceDatasets.projects: ${pErr.message}`);
+  const projects = projectRows ?? [];
+  if (projects.length === 0) return [];
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+
+  const { data, error } = await db
+    .from("datasets")
+    .select("*")
+    .in(
+      "project_id",
+      projects.map((p) => p.id),
+    )
+    .order("sort_order", { ascending: false });
+  if (error) throw new Error(`fetchWorkspaceDatasets.datasets: ${error.message}`);
+  return (data ?? []).map((r) => {
+    const project = projectById.get(r.project_id);
+    return {
+      ...toDataset(r),
+      projectSlug: project?.slug ?? project?.id ?? "",
+      projectName: project?.name ?? "",
+    };
+  });
+}
+
 /** Reports for a project. "pages" is derived honestly from the number of
  *  report_sections (0 until sections are authored) — never a fabricated count. */
 export async function fetchReports(projectSlug: string): Promise<Report[]> {

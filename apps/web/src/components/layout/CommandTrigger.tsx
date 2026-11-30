@@ -32,7 +32,7 @@ export function CommandTrigger({ variant = "bar" }: { variant?: "bar" | "icon" }
       className="ml-4 hidden h-9 flex-1 items-center gap-2 rounded-md border border-border bg-surface-2 px-3 text-left text-sm text-muted transition-colors hover:border-border-strong md:flex md:max-w-md"
     >
       <Icon name="search" size={16} />
-      <span className="flex-1">Search projects, materials, standards…</span>
+      <span className="flex-1 truncate">Search anything…</span>
       <span className="kbd">⌘K</span>
     </button>
   );

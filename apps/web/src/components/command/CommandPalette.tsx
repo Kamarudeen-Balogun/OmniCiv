@@ -35,11 +35,19 @@ type IndexMethod = {
   abbrev: string | null;
 };
 type IndexDomain = { key: string; name: string; icon: IconName };
+type IndexAnalysis = { id: string; projectId: string; projectName: string; name: string; module: string; status: string; summary: string };
+type IndexReport = { id: string; projectId: string; projectName: string; title: string; status: string; sections: number };
+type IndexDataset = { id: string; projectId: string; projectName: string; name: string; kind: string; rows: number; status: string; standard: string };
+type IndexStandard = { code: string; slug: string; title: string; family: string; domain: string; domainName: string; kind: string; kindLabel: string };
 type SearchIndex = {
   projects: IndexProject[];
   materials: IndexMaterial[];
   courses: IndexCourse[];
   methods: IndexMethod[];
+  analyses: IndexAnalysis[];
+  reports: IndexReport[];
+  datasets: IndexDataset[];
+  standards: IndexStandard[];
   domains: IndexDomain[];
 };
 
@@ -187,7 +195,47 @@ export function CommandPalette() {
         run: live && m.href ? go(m.href as Route) : go("/methods"),
       };
     });
-    return [...nav, ...actions, ...projects, ...materials, ...courses, ...methods];
+    // Saved work, straight to its page: an analysis by the module that produced
+    // it (a saved analysis has no free-text title), a report by its title, a
+    // dataset by its name (to the project's data page — datasets have no detail
+    // page of their own), and a standard by its code (to its Knowledge page).
+    const analyses: Command[] = (index?.analyses ?? []).map((a) => ({
+      id: `analysis-${a.projectId}-${a.id}`,
+      group: "Analyses",
+      label: a.name,
+      sublabel: `${a.projectName} · ${a.status}${a.summary ? ` · ${a.summary}` : ""}`,
+      icon: "activity",
+      keywords: `${a.module} ${a.summary} ${a.projectName} analysis result`,
+      run: go(`/projects/${a.projectId}/analyses/${a.id}` as Route),
+    }));
+    const reports: Command[] = (index?.reports ?? []).map((r) => ({
+      id: `report-${r.projectId}-${r.id}`,
+      group: "Reports",
+      label: r.title,
+      sublabel: `${r.projectName} · ${r.status} · ${r.sections} ${r.sections === 1 ? "section" : "sections"}`,
+      icon: "reports",
+      keywords: `${r.title} ${r.projectName} report`,
+      run: go(`/projects/${r.projectId}/reports/${r.id}` as Route),
+    }));
+    const datasets: Command[] = (index?.datasets ?? []).map((d) => ({
+      id: `dataset-${d.projectId}-${d.id}`,
+      group: "Datasets",
+      label: d.name,
+      sublabel: `${d.projectName} · ${d.kind} · ${d.rows} ${d.rows === 1 ? "row" : "rows"} · ${d.status}`,
+      icon: "table",
+      keywords: `${d.name} ${d.kind} ${d.standard} ${d.projectName} data`,
+      run: go(`/projects/${d.projectId}/data` as Route),
+    }));
+    const standards: Command[] = (index?.standards ?? []).map((s) => ({
+      id: `standard-${s.slug}`,
+      group: "Standards",
+      label: s.code,
+      sublabel: s.title,
+      icon: "book",
+      keywords: `${s.code} ${s.title} ${s.family} ${s.domainName} ${s.kindLabel} standard code reference`,
+      run: go(`/knowledge/${s.slug}` as Route),
+    }));
+    return [...nav, ...actions, ...projects, ...materials, ...courses, ...methods, ...analyses, ...reports, ...datasets, ...standards];
   }, [router, index]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const results = useMemo(() => {
@@ -201,7 +249,7 @@ export function CommandPalette() {
 
   // Group in display order while preserving relevance sort within.
   const grouped = useMemo(() => {
-    const order = ["Methods", "Projects", "Materials", "Learn", "Go to", "Actions"];
+    const order = ["Methods", "Analyses", "Reports", "Projects", "Datasets", "Materials", "Standards", "Learn", "Go to", "Actions"];
     const byGroup = new Map<string, Command[]>();
     for (const c of results) {
       if (!byGroup.has(c.group)) byGroup.set(c.group, []);
@@ -299,7 +347,7 @@ export function CommandPalette() {
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search methods, projects, materials…"
+            placeholder="Search methods, projects, analyses, reports, datasets, standards…"
             className="h-14 flex-1 bg-transparent text-[0.95rem] outline-none placeholder:text-faint"
             aria-label="Command palette search"
           />

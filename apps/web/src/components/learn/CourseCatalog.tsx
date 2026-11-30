@@ -1,3 +1,6 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import type { CourseMeta, CourseProgress, CurriculumGap, CurriculumLevel } from "@/lib/data/learn";
@@ -29,7 +32,27 @@ import { ProgressRing } from "./ProgressRing";
  * "Planned" entries are BMAS topics with no course written yet — they are
  * not courses, never link anywhere, and exist so the next course builds know
  * what to write.
+ *
+ * Search + filters are live, client-side, and never disturb the path: a
+ * filtered view shows the matching entries in path order, the "Step N of 30"
+ * labels stay absolute (they name a course's place on the full path, not its
+ * position in the filtered list), and the level counts describe what is
+ * shown. While a filter is active the "continue" banner hides, so the
+ * featured course joins the grid instead of vanishing from the results.
  */
+
+type StatusFilter = "all" | "available" | "soon" | "planned";
+
+/** Every word of the query must appear as a substring of title + summary +
+ *  domain — the same rule as the ⌘K palette, so a multi-word search narrows
+ *  instead of merely re-sorting. */
+function matchesQuery(text: string, q: string): boolean {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  const hay = text.toLowerCase();
+  return needle.split(/\s+/).every((word) => hay.includes(word));
+}
+
 export function CourseCatalog({
   courses,
   progressMap,
@@ -37,10 +60,27 @@ export function CourseCatalog({
   courses: CourseMeta[];
   progressMap: Record<string, CourseProgress>;
 }) {
+  const [query, setQuery] = useState("");
+  const [domain, setDomain] = useState<string>("all");
+  const [level, setLevel] = useState<CurriculumLevel | "all">("all");
+  const [status, setStatus] = useState<StatusFilter>("all");
+
+  const filtering = query.trim() !== "" || domain !== "all" || level !== "all" || status !== "all";
+  const clearAll = () => {
+    setQuery("");
+    setDomain("all");
+    setLevel("all");
+    setStatus("all");
+  };
+
   const byCourse = progressMap;
 
   const available = courses.filter((c) => c.status === "available");
   const soon = courses.filter((c) => c.status === "soon");
+
+  // Departments present in the path (courses + planned topics), for the
+  // filter pills — derived from the data, never hardcoded.
+  const domains = [...new Set([...courses.map((c) => c.domain), ...CURRICULUM_GAPS.map((g) => g.domain)])].sort();
 
   // Pick a course to feature in the "continue" banner: the first started but
   // not-yet-passed available course, else the first available course.
@@ -72,36 +112,75 @@ export function CourseCatalog({
 
   type PathEntry = { kind: "course"; course: CourseMeta } | { kind: "gap"; gap: CurriculumGap };
 
+  const entryStatus = (entry: PathEntry): Exclude<StatusFilter, "all"> =>
+    entry.kind === "gap" ? "planned" : entry.course.status === "available" ? "available" : "soon";
+
   // The featured course already has its own banner above — showing it again
   // in the grid below put it on the page twice. Level headers still count it
-  // (banner + grid together list every course).
-  const gridCourses = available.filter((c) => c.id !== featured?.id);
+  // (banner + grid together list every course). While filtering the banner
+  // hides, so the featured course joins the grid instead of vanishing.
+  const pool = filtering ? available : available.filter((c) => c.id !== featured?.id);
 
-  const levelEntries = (level: CurriculumLevel): PathEntry[] => {
-    const entries: PathEntry[] = [
-      ...gridCourses.filter((c) => c.curriculumLevel === level).map((course) => ({ kind: "course" as const, course })),
-      ...soon.filter((c) => c.curriculumLevel === level).map((course) => ({ kind: "course" as const, course })),
-      ...CURRICULUM_GAPS.filter((g) => g.level === level).map((gap) => ({ kind: "gap" as const, gap })),
-    ];
-    entries.sort((a, b) => curriculumIndex(a.kind === "course" ? a.course.id : a.gap.id) - curriculumIndex(b.kind === "course" ? b.course.id : b.gap.id));
-    return entries;
+  const matchesEntry = (entry: PathEntry): boolean => {
+    if (status !== "all" && entryStatus(entry) !== status) return false;
+    const entryDomain = entry.kind === "course" ? entry.course.domain : entry.gap.domain;
+    if (domain !== "all" && entryDomain !== domain) return false;
+    const text =
+      entry.kind === "course"
+        ? `${entry.course.title} ${entry.course.summary} ${entry.course.domain}`
+        : `${entry.gap.title} ${entry.gap.summary} ${entry.gap.domain}`;
+    return matchesQuery(text, query);
   };
 
-  const levelCounts = (level: CurriculumLevel): string => {
-    const a = available.filter((c) => c.curriculumLevel === level).length;
-    const s = soon.filter((c) => c.curriculumLevel === level).length;
-    const g = CURRICULUM_GAPS.filter((g) => g.level === level).length;
+  const levelEntries = (lv: CurriculumLevel): PathEntry[] => {
+    if (level !== "all" && lv !== level) return [];
+    const entries: PathEntry[] = [
+      ...pool.filter((c) => c.curriculumLevel === lv).map((course) => ({ kind: "course" as const, course })),
+      ...soon.filter((c) => c.curriculumLevel === lv).map((course) => ({ kind: "course" as const, course })),
+      ...CURRICULUM_GAPS.filter((g) => g.level === lv).map((gap) => ({ kind: "gap" as const, gap })),
+    ];
+    entries.sort((a, b) => curriculumIndex(a.kind === "course" ? a.course.id : a.gap.id) - curriculumIndex(b.kind === "course" ? b.course.id : b.gap.id));
+    return entries.filter(matchesEntry);
+  };
+
+  // One section per year, 100 → 500, entries in path order; empty levels drop
+  // out (including, under a level filter, every level but the chosen one).
+  const sections = CURRICULUM_LEVELS.map(({ level: lv, title, blurb }) => ({
+    level: lv,
+    title,
+    blurb,
+    entries: levelEntries(lv),
+  })).filter((s) => s.entries.length > 0);
+  const filteredTotal = sections.reduce((n, s) => n + s.entries.length, 0);
+
+  // When nothing is filtered these are the honest totals (the featured course
+  // counts here even though the banner shows it, not the grid). While
+  // filtering they describe the entries actually shown.
+  const levelCounts = (lv: CurriculumLevel, entries: PathEntry[]): string => {
     const parts: string[] = [];
-    if (a > 0) parts.push(`${a} available`);
-    if (s > 0) parts.push(`${s} coming`);
-    if (g > 0) parts.push(`${g} planned`);
+    if (!filtering) {
+      const a = available.filter((c) => c.curriculumLevel === lv).length;
+      const s = soon.filter((c) => c.curriculumLevel === lv).length;
+      const g = CURRICULUM_GAPS.filter((g) => g.level === lv).length;
+      if (a > 0) parts.push(`${a} available`);
+      if (s > 0) parts.push(`${s} coming`);
+      if (g > 0) parts.push(`${g} planned`);
+    } else {
+      const a = entries.filter((e) => entryStatus(e) === "available").length;
+      const s = entries.filter((e) => entryStatus(e) === "soon").length;
+      const g = entries.filter((e) => entryStatus(e) === "planned").length;
+      if (a > 0) parts.push(`${a} available`);
+      if (s > 0) parts.push(`${s} coming`);
+      if (g > 0) parts.push(`${g} planned`);
+    }
     return parts.join(" · ");
   };
 
   return (
     <div className="space-y-6">
-      {/* Continue / start banner */}
-      {featured ? (
+      {/* Continue / start banner — hidden while a filter is active, so the
+          featured course is findable in the grid below instead. */}
+      {featured && !filtering ? (
         <div className="blueprint card overflow-hidden fade-in">
           <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
@@ -133,128 +212,231 @@ export function CourseCatalog({
         </div>
       ) : null}
 
-      {/* The path, in one line — the available / coming / planned split is
-          explicit here and reconciles to the totals below. */}
-      <p className="text-sm text-muted">
-        Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design.{" "}
-        {courses.length} {courses.length === 1 ? "course" : "courses"} in total: {available.length}{" "}
-        available now · {soon.length} coming · {CURRICULUM_GAPS.length} more topics planned.
-      </p>
+      {/* Search + filters — live, client-side, no page reload. Pills wrap, so
+          the bar fits a phone screen with no horizontal scroll. */}
+      <div className="sticky top-2 z-10 rounded-xl border border-border bg-surface/85 p-3 backdrop-blur">
+        <div className="flex items-center gap-2.5">
+          <div className="flex flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3">
+            <Icon name="search" size={16} className="shrink-0 text-faint" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search courses — try 'beam', 'soil', 'Manning'…"
+              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-faint"
+              aria-label="Search courses"
+            />
+            {query ? (
+              <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="shrink-0 text-faint hover:text-text">
+                <Icon name="x" size={15} />
+              </button>
+            ) : null}
+          </div>
+          {filtering ? (
+            <button
+              type="button"
+              onClick={clearAll}
+              className="flex h-10 shrink-0 items-center rounded-lg border border-border px-3 text-sm font-medium text-muted transition-colors hover:text-text"
+            >
+              Clear
+            </button>
+          ) : null}
+        </div>
 
-      {/* One section per year, 100 → 500, entries in path order. */}
-      {CURRICULUM_LEVELS.map(({ level, title, blurb }) => {
-        const entries = levelEntries(level);
-        if (entries.length === 0) return null;
-        return (
-          <section key={level} aria-label={`${level} level — ${title}`}>
-            <h2 className="text-base font-semibold">
-              {level} level — {title}
-            </h2>
-            <p className="mt-0.5 text-sm text-muted">{blurb}</p>
-            <p className="mb-3 mt-1 text-xs font-semibold uppercase tracking-wider text-faint">
-              {levelCounts(level)}
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {entries.map((entry, i) => {
-                if (entry.kind === "gap") {
-                  const g = entry.gap;
-                  return (
-                    <div key={g.id} className="card flex items-start gap-3 p-4 opacity-80">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-faint">
-                        <Icon name={g.icon} size={17} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="truncate text-sm font-medium">{g.title}</h3>
-                          <Chip variant="neutral">Planned</Chip>
+        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by curriculum level">
+          <Pill active={level === "all"} onClick={() => setLevel("all")}>
+            All levels
+          </Pill>
+          {CURRICULUM_LEVELS.map(({ level: lv }) => (
+            <Pill key={lv} active={level === lv} onClick={() => setLevel(lv)}>
+              {lv} level
+            </Pill>
+          ))}
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
+          <Pill active={status === "all"} onClick={() => setStatus("all")}>
+            All statuses
+          </Pill>
+          <Pill active={status === "available"} onClick={() => setStatus("available")}>
+            Available
+          </Pill>
+          <Pill active={status === "soon"} onClick={() => setStatus("soon")}>
+            Coming
+          </Pill>
+          <Pill active={status === "planned"} onClick={() => setStatus("planned")}>
+            Planned
+          </Pill>
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filter by department">
+          <Pill active={domain === "all"} onClick={() => setDomain("all")}>
+            All departments
+          </Pill>
+          {domains.map((d) => (
+            <Pill key={d} active={domain === d} onClick={() => setDomain(d)}>
+              {d}
+            </Pill>
+          ))}
+        </div>
+      </div>
+
+      {/* The path, in one line — the available / coming / planned split is
+          explicit here and reconciles to the totals below. While filtering it
+          names how many path entries match instead. */}
+      {filtering ? (
+        <p className="text-sm text-muted">
+          {filteredTotal} of {CURRICULUM_PATH.length} path entries match your filters.{" "}
+          <button type="button" onClick={clearAll} className="font-medium text-primary hover:underline">
+            Clear filters
+          </button>
+        </p>
+      ) : (
+        <p className="text-sm text-muted">
+          Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design.{" "}
+          {courses.length} {courses.length === 1 ? "course" : "courses"} in total: {available.length}{" "}
+          available now · {soon.length} coming · {CURRICULUM_GAPS.length} more topics planned.
+        </p>
+      )}
+
+      {/* Results */}
+      {filtering && filteredTotal === 0 ? (
+        <div className="card py-16 text-center text-sm text-muted">
+          No courses match{query.trim() ? ` “${query.trim()}”` : ""}. Try a broader term or a different filter.
+          <div className="mt-4">
+            <button type="button" onClick={clearAll} className="btn btn-ghost h-9">
+              Clear filters
+            </button>
+          </div>
+        </div>
+      ) : (
+        sections.map(({ level: lv, title, blurb, entries }) => {
+          return (
+            <section key={lv} aria-label={`${lv} level — ${title}`}>
+              <h2 className="text-base font-semibold">
+                {lv} level — {title}
+              </h2>
+              <p className="mt-0.5 text-sm text-muted">{blurb}</p>
+              <p className="mb-3 mt-1 text-xs font-semibold uppercase tracking-wider text-faint">
+                {levelCounts(lv, entries)}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {entries.map((entry, i) => {
+                  if (entry.kind === "gap") {
+                    const g = entry.gap;
+                    return (
+                      <div key={g.id} className="card flex items-start gap-3 p-4 opacity-80">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-faint">
+                          <Icon name={g.icon} size={17} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="truncate text-sm font-medium">{g.title}</h3>
+                            <Chip variant="neutral">Planned</Chip>
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-muted">{g.summary}</p>
+                          <p className="mt-1.5 text-[0.7rem] text-faint">
+                            {stepLabel(g.id)} · {buildsOnLabel(g.dependsOn)}
+                          </p>
+                          <span className="mt-1.5 inline-block text-[0.7rem] font-medium text-faint">
+                            {g.domain} · {g.level} level · Not yet written
+                          </span>
                         </div>
-                        <p className="mt-0.5 line-clamp-2 text-xs text-muted">{g.summary}</p>
-                        <p className="mt-1.5 text-[0.7rem] text-faint">
-                          {stepLabel(g.id)} · {buildsOnLabel(g.dependsOn)}
-                        </p>
-                        <span className="mt-1.5 inline-block text-[0.7rem] font-medium text-faint">
-                          {g.domain} · {g.level} level · Not yet written
+                      </div>
+                    );
+                  }
+                  const c = entry.course;
+                  const p = byCourse[c.id];
+                  if (c.status === "soon") {
+                    return (
+                      <div key={c.id} className="card flex items-start gap-3 p-4 opacity-80">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-faint">
+                          <Icon name={c.icon} size={17} />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="truncate text-sm font-medium">{c.title}</h3>
+                            <Icon name="lock" size={14} className="shrink-0 text-faint" />
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-xs text-muted">{c.summary}</p>
+                          <p className="mt-1.5 text-[0.7rem] text-faint">
+                            {stepLabel(c.id)} · {requiresLabel(c.prerequisites)}
+                          </p>
+                          <span className="mt-1.5 inline-block text-[0.7rem] font-medium text-faint">
+                            {c.domain} · {c.curriculumLevel} level
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  }
+                  const done = p?.completedLessons.length ?? 0;
+                  const pct = Math.round((done / c.lessonCount) * 100);
+                  const passed = Boolean(p?.passed);
+                  return (
+                    <Link
+                      key={c.id}
+                      href={`/learn/${c.id}` as Route}
+                      className={`card card-hover flex flex-col p-4 fade-in fade-in-${Math.min(i + 1, 3)}`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="grid h-10 w-10 place-items-center rounded-lg bg-surface-2 text-primary">
+                          <Icon name={c.icon} size={19} />
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <Chip variant={LEVEL_VARIANT[c.level]}>{c.level}</Chip>
+                          <ProgressRing pct={pct} tone={passed ? "accent" : "primary"} />
+                        </div>
+                      </div>
+                      <h3 className="mt-3 font-semibold">{c.title}</h3>
+                      <p className="mt-1 line-clamp-2 text-xs text-muted">{c.summary}</p>
+                      <p className="mt-2 text-xs text-faint">
+                        {stepLabel(c.id)} · {requiresLabel(c.prerequisites)}
+                      </p>
+
+                      <div className="mono mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
+                        <span className="inline-flex items-center gap-1">
+                          <Icon name="learn" size={13} /> {c.lessonCount} lessons
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Icon name="target" size={13} /> {c.quizCount}-question test
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Icon name="award" size={13} /> {c.totalPoints} pts
                         </span>
                       </div>
-                    </div>
-                  );
-                }
-                const c = entry.course;
-                const p = byCourse[c.id];
-                if (c.status === "soon") {
-                  return (
-                    <div key={c.id} className="card flex items-start gap-3 p-4 opacity-80">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-faint">
-                        <Icon name={c.icon} size={17} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="truncate text-sm font-medium">{c.title}</h3>
-                          <Icon name="lock" size={14} className="shrink-0 text-faint" />
-                        </div>
-                        <p className="mt-0.5 line-clamp-2 text-xs text-muted">{c.summary}</p>
-                        <p className="mt-1.5 text-[0.7rem] text-faint">
-                          {stepLabel(c.id)} · {requiresLabel(c.prerequisites)}
-                        </p>
-                        <span className="mt-1.5 inline-block text-[0.7rem] font-medium text-faint">
+
+                      <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
+                        <span className="text-xs font-medium text-muted">
                           {c.domain} · {c.curriculumLevel} level
                         </span>
+                        <span className="inline-flex items-center gap-1 text-sm font-semibold text-primary">
+                          {passed ? "Review" : pct > 0 ? "Continue" : "Start"}
+                          <Icon name={passed ? "check" : "arrow-right"} size={15} />
+                        </span>
                       </div>
-                    </div>
+                    </Link>
                   );
-                }
-                const done = p?.completedLessons.length ?? 0;
-                const pct = Math.round((done / c.lessonCount) * 100);
-                const passed = Boolean(p?.passed);
-                return (
-                  <Link
-                    key={c.id}
-                    href={`/learn/${c.id}` as Route}
-                    className={`card card-hover flex flex-col p-4 fade-in fade-in-${Math.min(i + 1, 3)}`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="grid h-10 w-10 place-items-center rounded-lg bg-surface-2 text-primary">
-                        <Icon name={c.icon} size={19} />
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <Chip variant={LEVEL_VARIANT[c.level]}>{c.level}</Chip>
-                        <ProgressRing pct={pct} tone={passed ? "accent" : "primary"} />
-                      </div>
-                    </div>
-                    <h3 className="mt-3 font-semibold">{c.title}</h3>
-                    <p className="mt-1 line-clamp-2 text-xs text-muted">{c.summary}</p>
-                    <p className="mt-2 text-xs text-faint">
-                      {stepLabel(c.id)} · {requiresLabel(c.prerequisites)}
-                    </p>
-
-                    <div className="mono mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
-                      <span className="inline-flex items-center gap-1">
-                        <Icon name="learn" size={13} /> {c.lessonCount} lessons
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Icon name="target" size={13} /> {c.quizCount}-question test
-                      </span>
-                      <span className="inline-flex items-center gap-1">
-                        <Icon name="award" size={13} /> {c.totalPoints} pts
-                      </span>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
-                      <span className="text-xs font-medium text-muted">
-                        {c.domain} · {c.curriculumLevel} level
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-sm font-semibold text-primary">
-                        {passed ? "Review" : pct > 0 ? "Continue" : "Start"}
-                        <Icon name={passed ? "check" : "arrow-right"} size={15} />
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+                })}
+              </div>
+            </section>
+          );
+        })
+      )}
     </div>
+  );
+}
+
+function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={[
+        "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+        active ? "border-primary bg-primary text-primary-fg" : "border-border text-muted hover:border-border-strong hover:text-text",
+      ].join(" ")}
+    >
+      {children}
+    </button>
   );
 }
