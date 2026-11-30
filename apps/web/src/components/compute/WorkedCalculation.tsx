@@ -44,6 +44,21 @@ function toPlainText(
   return `${head}\n\n${sourcesText(sources)}\n\n${body}`;
 }
 
+/**
+ * Split a multi-equation step expression at \quad / \qquad so each equation
+ * renders on its own line. The engine joins independent equations with
+ * \quad (e.g. `R = \tfrac{1}{2}(w_1 + w_2)(b-a), \quad \bar{x} = ...`) —
+ * as one line that is wider than the card on a phone and the tail gets cut
+ * off. Splitting is presentation only: each part is the engine's exact
+ * LaTeX, unchanged. A single equation comes back untouched.
+ */
+function splitEquations(expression: string): string[] {
+  return expression
+    .split(/\\qquad|\\quad/)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
 export function WorkedCalculation({
   steps,
   title = "derivation",
@@ -69,6 +84,8 @@ export function WorkedCalculation({
   };
   const stepNodes = steps.map((step, i) => {
     const reference = sourceNumber(index.sources, step.citation);
+    const split = splitEquations(step.expression);
+    const formulaLines = split.length > 0 ? split : [step.expression];
     return (
       <li key={i} className="relative flex gap-3">
         {/* Step index rail with a connecting line */}
@@ -95,13 +112,28 @@ export function WorkedCalculation({
             ) : null}
           </div>
 
-          {/* Math scrolls inside its own container so the page never scrolls
-            sideways on mobile. The symbolic formula is typeset with KaTeX;
-            the substituted line keeps the engine's exact numeric string. */}
-          <div className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2">
-            <Math className="block whitespace-nowrap text-[0.95rem] text-text">
-              {step.expression}
-            </Math>
+          {/* A step formula is often several equations joined with \quad, which
+            as one line is wider than the card on a phone and its tail gets
+            cut off. Each equation renders on its own line, so the step fits;
+            anything still too wide scrolls inside this container (never the
+            page), and the container is keyboard-focusable so the scroll is
+            reachable without a mouse. The symbolic formula is typeset with
+            KaTeX; the substituted line keeps the engine's exact numeric
+            string. */}
+          <div
+            className="mt-1.5 overflow-x-auto rounded-md border border-border bg-surface-2/60 px-3 py-2"
+            tabIndex={0}
+            role="region"
+            aria-label="Formula — scroll sideways to see the full expression"
+          >
+            {formulaLines.map((line, j) => (
+              <Math
+                key={j}
+                className="block whitespace-nowrap text-[0.85rem] text-text sm:text-[0.95rem]"
+              >
+                {line}
+              </Math>
+            ))}
             {step.substituted ? (
               <div className="mono mt-1.5 whitespace-nowrap text-[0.82rem] text-muted">
                 {step.substituted}
