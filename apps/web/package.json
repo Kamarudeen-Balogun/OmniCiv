@@ -12,6 +12,9 @@
   },
   "dependencies": {
     "@omniciv/shared-types": "workspace:*",
+    "@pdfme/common": "^6.2.8",
+    "@pdfme/generator": "^6.2.8",
+    "@pdfme/schemas": "^6.2.8",
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.45.0",
     "@tanstack/react-query": "^5.51.0",

@@ -7,6 +7,7 @@ import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { ReportExport } from "@/components/compute/ReportExport";
 import { VerifyReportControl } from "@/components/reports/VerifyReportControl";
 import { normalizeAccent } from "@/components/compute/report-doc";
+import { publicAppUrl } from "@/lib/app-url";
 
 /**
  * Public, read-only shared report at /r/<token>.
@@ -103,6 +104,7 @@ export default async function SharedReportPage({ params }: { params: { token: st
                 statusLabel: report.status,
                 standards: report.standards,
                 signOff: report.signOff,
+                verifyUrl: `${publicAppUrl()}/r/${params.token}`,
               }}
               sections={exportSections}
               branding={report.branding}

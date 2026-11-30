@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { fetchReportDetail } from "@/lib/db/reports";
+import { publicAppUrl } from "@/lib/app-url";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { ReportExport } from "@/components/compute/ReportExport";
 import { RenameReportControl } from "@/components/reports/RenameReportControl";
@@ -106,6 +107,9 @@ export default async function ReportDetailPage({
                 statusLabel: report.status,
                 standards: report.standards,
                 signOff: report.signOff,
+                verifyUrl: report.shareToken
+                  ? `${publicAppUrl()}/r/${report.shareToken}`
+                  : `${publicAppUrl()}/projects/${report.projectSlug}/reports/${report.reportSlug}`,
               }}
               sections={exportSections}
               branding={report.branding}

@@ -118,7 +118,26 @@ function convertFractions(s: string): string {
   return s;
 }
 
-function render(escaped: string): string {
+/** Unicode sub/superscript maps for the plain-text renderer (branded PDFs
+ *  can't use the HTML <sub>/<sup> tags latexToHtml emits). Characters with no
+ *  Unicode sub/superscript keep their plain form — "M_Rd" still reads fine. */
+const SUB_MAP: Record<string, string> = {
+  "0": "₀", "1": "₁", "2": "₂", "3": "₃", "4": "₄", "5": "₅", "6": "₆", "7": "₇", "8": "₈", "9": "₉",
+  "+": "₊", "-": "₋", "=": "₌", "(": "₍", ")": "₎",
+  a: "ₐ", e: "ₑ", h: "ₕ", i: "ᵢ", j: "ⱼ", k: "ₖ", l: "ₗ", m: "ₘ", n: "ₙ", o: "ₒ", p: "ₚ",
+  r: "ᵣ", s: "ₛ", t: "ₜ", u: "ᵤ", v: "ᵥ", x: "ₓ",
+};
+const SUP_MAP: Record<string, string> = {
+  "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+  "+": "⁺", "-": "⁻", "=": "⁼", "(": "⁽", ")": "⁾",
+  a: "ᵃ", b: "ᵇ", c: "ᶜ", d: "ᵈ", e: "ᵉ", f: "ᶠ", g: "ᵍ", h: "ʰ", i: "ⁱ", j: "ʲ", k: "ᵏ",
+  l: "ˡ", m: "ᵐ", n: "ⁿ", o: "ᵒ", p: "ᵖ", r: "ʳ", s: "ˢ", t: "ᵗ", u: "ᵘ", v: "ᵛ", w: "ʷ",
+  x: "ˣ", y: "ʸ", z: "ᶻ",
+};
+const toSub = (s: string): string => [...s].map((c) => SUB_MAP[c] ?? c).join("");
+const toSup = (s: string): string => [...s].map((c) => SUP_MAP[c] ?? c).join("");
+
+function render(escaped: string, plain = false): string {
   let s = escaped;
 
   // Fractions and roots first (they own their braces).
@@ -145,10 +164,14 @@ function render(escaped: string): string {
   s = s.replace(/\\([%#&_$])/g, "$1");
 
   // Sub/superscripts — braced groups first, then a single following token.
-  s = s.replace(/_\{([^{}]*)\}/g, (_, a) => `<sub>${a}</sub>`);
-  s = s.replace(/\^\{([^{}]*)\}/g, (_, a) => `<sup>${a}</sup>`);
-  s = s.replace(/_([A-Za-z0-9](?:[A-Za-z0-9,]*[A-Za-z0-9])?)/g, (_, a) => `<sub>${a}</sub>`);
-  s = s.replace(/\^([A-Za-z0-9])/g, (_, a) => `<sup>${a}</sup>`);
+  // Plain-text mode maps them to Unicode sub/superscript characters; HTML
+  // mode wraps them in <sub>/<sup> as before.
+  const sub = (a: string): string => (plain ? toSub(a) : `<sub>${a}</sub>`);
+  const sup = (a: string): string => (plain ? toSup(a) : `<sup>${a}</sup>`);
+  s = s.replace(/_\{([^{}]*)\}/g, (_, a) => sub(a));
+  s = s.replace(/\^\{([^{}]*)\}/g, (_, a) => sup(a));
+  s = s.replace(/_([A-Za-z0-9](?:[A-Za-z0-9,]*[A-Za-z0-9])?)/g, (_, a) => sub(a));
+  s = s.replace(/\^([A-Za-z0-9])/g, (_, a) => sup(a));
 
   // Accents (\bar, \hat, …) before the generic fallback, which would
   // otherwise keep the bare command name ("barx").
@@ -173,4 +196,15 @@ function render(escaped: string): string {
 export function latexToHtml(src: unknown): string {
   if (src == null || src === "") return "";
   return render(esc(String(src)));
+}
+
+/**
+ * Plain-text twin of latexToHtml — same vocabulary (Greek, operators,
+ * fractions, accents), but sub/superscripts become Unicode characters and no
+ * HTML is emitted. For contexts that render raw text, such as the branded
+ * pdfme report PDF, where <sub>/<sup> tags would print literally.
+ */
+export function latexToText(src: unknown): string {
+  if (src == null || src === "") return "";
+  return render(esc(String(src)), true);
 }

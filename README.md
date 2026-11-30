@@ -120,7 +120,11 @@ python -m pytest services/compute/tests -q
   browsable across the 7 domains, with a `⌘K` command palette.
 - **Every number shows its work** — results carry a Worked Calculation `steps[]`
   trace and provenance (input hash · module@version · standard citation).
-- **Reports** compiled from any/all analyses, exportable to **PDF and Word**.
+- **Reports** compiled from any/all analyses, exportable to **branded PDF,
+  Excel (.xlsx) and Word**. The PDF is a proper branded document (cover,
+  styled tables, worked calculation, recorded sign-off, verification link);
+  the spreadsheet re-runs the analysis's stored inputs in the engine, so it
+  always carries the real numbers with their formulas.
 - **OmniCiv Guides** — an in-app textbook (Knowledge tab).
 - **Live data** on Supabase (Postgres, **28 migrations**) with **auth on**
   (email + password) and row-level security across all tables.

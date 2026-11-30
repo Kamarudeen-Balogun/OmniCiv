@@ -9,7 +9,6 @@ import { plotFigures } from "./plot-figures";
 import { svgToPngDataUrl, safeFilename } from "./plot-export";
 import {
   buildReportHtml,
-  openPrintWindow,
   downloadWordDoc,
   type ReportBranding,
   type ReportDocFigure,
@@ -17,6 +16,7 @@ import {
   type ReportSignOff,
   type ReportTemplateKey,
 } from "./report-doc";
+import { buildBrandedPdf } from "./branded-pdf";
 
 /**
  * ReportExport — the "choose a document type, then get a well-presented file"
@@ -38,6 +38,9 @@ export type ReportExportMeta = {
   standards: string[];
   /** The recorded sign-off — renders in the Formal template's approval block. */
   signOff?: ReportSignOff;
+  /** Verification link for the branded PDF footer — the public /r/<token> link
+   *  when the report is shared, else the report/analysis page itself. */
+  verifyUrl?: string;
 };
 
 export type ReportExportSection = { label: string; example: WorkedExample };
@@ -59,6 +62,7 @@ export function ReportExport({
   buttonLabel = "Download report",
   size = "md",
   className,
+  excel,
 }: {
   meta: ReportExportMeta;
   sections: ReportExportSection[];
@@ -69,9 +73,15 @@ export function ReportExport({
   buttonLabel?: string;
   size?: "sm" | "md";
   className?: string;
+  /**
+   * Excel export — only for a single saved analysis (the engine re-runs its
+   * stored inputs). A compiled multi-section report has no single input set,
+   * so it offers PDF + Word only.
+   */
+  excel?: { projectSlug: string; analysisSlug: string };
 }) {
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState<null | "pdf" | "word">(null);
+  const [busy, setBusy] = useState<null | "pdf" | "word" | "xlsx">(null);
   const [error, setError] = useState<string | null>(null);
   const hostRefs = useRef<Map<string, HTMLDivElement | null>>(new Map());
   const toast = useToast();
@@ -102,6 +112,54 @@ export function ReportExport({
 
   const disabled = sections.length === 0;
 
+  function downloadBlob(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  /** Excel — the engine re-runs the analysis's stored inputs and streams the
+   *  workbook back. A 503/422 from the route is shown honestly (engine asleep
+   *  or inputs unrunnable) instead of a stale file. */
+  async function generateExcel(): Promise<void> {
+    if (!excel) return;
+    setError(null);
+    setOpen(false);
+    setBusy("xlsx");
+    try {
+      const res = await fetch("/api/analyses/xlsx", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          projectSlug: excel.projectSlug,
+          analysisSlug: excel.analysisSlug,
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        const msg = data?.error ?? "Excel export failed.";
+        setError(msg);
+        toast.error("Excel export failed", msg);
+        return;
+      }
+      const blob = await res.blob();
+      const fname = safeFilename(`${meta.projectName}-${meta.reportTitle}`);
+      downloadBlob(blob, `${fname}.xlsx`);
+      toast.success("Spreadsheet downloaded", `${fname}.xlsx`);
+    } catch {
+      const msg = "Could not reach the server — check your connection and try again.";
+      setError(msg);
+      toast.error("Excel export failed", msg);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function generate(kind: "pdf" | "word") {
     setError(null);
     setOpen(false);
@@ -125,6 +183,28 @@ export function ReportExport({
         example: s.example,
         figures: bySection[si],
       }));
+      const fname = safeFilename(`${meta.projectName}-${meta.reportTitle}`);
+      if (kind === "pdf") {
+        // Branded pdfme PDF — cover, styled tables, worked calculation,
+        // sign-off, verification footer. Downloads directly; no print window.
+        const pdf = await buildBrandedPdf(
+          {
+            reportTitle: meta.reportTitle,
+            projectName: meta.projectName,
+            statusLabel: meta.statusLabel,
+            standards: meta.standards,
+            generatedISO: new Date().toISOString(),
+            testTypes,
+            signOff: meta.signOff,
+          },
+          docSections,
+          { branding, templateKey, verifyUrl: meta.verifyUrl },
+        );
+        downloadBlob(new Blob([pdf as BlobPart], { type: "application/pdf" }), `${fname}.pdf`);
+        toast.success("PDF downloaded", `${fname}.pdf`);
+        return;
+      }
+
       const html = buildReportHtml(
         {
           reportTitle: meta.reportTitle,
@@ -136,22 +216,10 @@ export function ReportExport({
           signOff: meta.signOff,
         },
         docSections,
-        { forWord: kind === "word", branding, templateKey },
+        { forWord: true, branding, templateKey },
       );
-
-      const fname = safeFilename(`${meta.projectName}-${meta.reportTitle}`);
-      if (kind === "pdf") {
-        const ok = openPrintWindow(html);
-        if (ok) {
-          toast.success("Opening print view", "Choose “Save as PDF” in the dialog.");
-        } else {
-          setError("Allow pop-ups for this site, then export again.");
-          toast.error("Pop-up blocked", "Allow pop-ups for this site, then export again.");
-        }
-      } else {
-        downloadWordDoc(html, fname);
-        toast.success("Word document downloaded", `${fname}.doc`);
-      }
+      downloadWordDoc(html, fname);
+      toast.success("Word document downloaded", `${fname}.doc`);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Could not build the document.";
       setError(msg);
@@ -170,10 +238,16 @@ export function ReportExport({
         disabled={disabled || busy !== null}
         onClick={() => setOpen((v) => !v)}
         className={`btn btn-soft ${h} disabled:opacity-50`}
-        title={disabled ? "Add an analysis first" : "Export as PDF or Word"}
+        title={disabled ? "Add an analysis first" : "Export as PDF, Excel or Word"}
       >
         <Icon name="download" size={size === "sm" ? 15 : 16} />
-        {busy ? (busy === "pdf" ? "Building PDF…" : "Building Word…") : buttonLabel}
+        {busy
+          ? busy === "pdf"
+            ? "Building PDF…"
+            : busy === "xlsx"
+              ? "Building spreadsheet…"
+              : "Building Word…"
+          : buttonLabel}
         {!busy ? <Icon name="chevron-down" size={14} className="text-faint" /> : null}
       </button>
 
@@ -201,10 +275,27 @@ export function ReportExport({
               <span className="min-w-0">
                 <span className="block text-sm font-medium">PDF document</span>
                 <span className="block text-xs text-muted">
-                  Opens a print view — choose “Save as PDF”.
+                  Branded PDF — cover, tables, worked calculation, sign-off.
                 </span>
               </span>
             </button>
+            {excel ? (
+              <button
+                type="button"
+                onClick={() => void generateExcel()}
+                className="flex w-full items-start gap-2.5 border-t border-border px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
+              >
+                <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-md bg-accent-soft text-accent">
+                  <Icon name="table" size={16} />
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">Excel spreadsheet</span>
+                  <span className="block text-xs text-muted">
+                    Inputs, results and worked steps — re-run by the engine.
+                  </span>
+                </span>
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => generate("word")}

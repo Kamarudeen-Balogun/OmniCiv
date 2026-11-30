@@ -3,14 +3,16 @@
 import { ReportExport } from "@/components/compute/ReportExport";
 import { AddToReportMenu } from "./AddToReportMenu";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
+import { publicAppUrl } from "@/lib/app-url";
 import type { WorkedExample } from "@/lib/compute/types";
 
 /**
  * AnalysisReportBar — the export/report toolbar shown above a saved analysis.
- * Two actions: download THIS analysis as a well-labelled PDF or Word document
- * (a one-section report), or add it to a project report (new or existing). This
- * is what makes "generate a report when viewing each analysis" true for every
- * analysis, not only at first-calculation time.
+ * Three actions: download THIS analysis as a branded PDF, an Excel spreadsheet
+ * (the engine re-runs its stored inputs) or a Word document (a one-section
+ * report), or add it to a project report (new or existing). This is what makes
+ * "generate a report when viewing each analysis" true for every analysis, not
+ * only at first-calculation time.
  */
 export function AnalysisReportBar({
   projectSlug,
@@ -29,10 +31,17 @@ export function AnalysisReportBar({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <ReportExport
-        meta={{ reportTitle: example.title, projectName, statusLabel: "Draft", standards }}
+        meta={{
+          reportTitle: example.title,
+          projectName,
+          statusLabel: "Draft",
+          standards,
+          verifyUrl: `${publicAppUrl()}/projects/${projectSlug}/analyses/${analysisSlug}`,
+        }}
         sections={[{ label, example }]}
         buttonLabel="Download"
         size="sm"
+        excel={{ projectSlug, analysisSlug }}
       />
       <AddToReportMenu projectSlug={projectSlug} analysisSlug={analysisSlug} label={label} size="sm" />
     </div>

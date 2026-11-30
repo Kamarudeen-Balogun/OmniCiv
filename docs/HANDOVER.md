@@ -482,3 +482,89 @@ learning on an in-progress course, project Settings tab, catalog favourites /
 recent / Try it, wizard try jump + typical values, Settings layout, report
 Manage card, guide bookmark + resume). No migration: favourites, recents,
 bookmarks and reading progress are all localStorage.
+
+## Excel export + branded PDFs (2026-11-30, build-all queue)
+
+Two exports that used to be weak are now real. **Excel:** a saved analysis has
+a "Download .xlsx" button (in the same menu as PDF/Word, only on a single
+analysis — a compiled multi-section report has no single input set, so it
+offers PDF + Word only). The workbook is built by the ENGINE, not the web
+tier: POST /export/xlsx/{module_key} (new route in services/compute) re-runs
+the analysis's stored inputs through the module and returns a 7-sheet
+workbook — Cover, Inputs, Results, Worked calculation, Checks, Assumptions,
+Provenance — with real numbers as numbers (R_A 60, M_max 160 in the beam
+proof), inputs flattened (Quantities as "8 m", lists of dicts as mini-tables),
+and the worked steps carrying formula text beside each value (value + formula
+side by side, not pasted values). The web tier proxies it via POST
+/api/analyses/xlsx (route.ts) with the stored inputs — never values posted by
+the browser, never a stale file. If the engine can't be reached (asleep on the
+free tier) the route answers 503 and the button says so honestly ("The compute
+engine couldn't be reached — it may be waking up after idle. Try again in a
+minute.") instead of producing a file from old numbers. openpyxl (MIT) is the
+implementation, per the open-source research — no SheetJS/ExcelJS in the web
+tier. **Branded PDF:** the print-view PDF is gone from ReportExport — the PDF
+menu item now builds a proper pdfme document (cover with the OmniCiv name,
+report title, project + date + status + standards + contents list; one page
+per analysis section with styled results/parameters tables, assumptions,
+references, the worked calculation as a table, figures, engine self-checks and
+provenance; a sign-off page that is ALWAYS included, with Prepared/Reviewed/
+Approved names + dates and "Not yet reviewed/approved" for missing steps; a
+footer on every page with the verification link). Word export is untouched
+(still buildReportHtml/downloadWordDoc). Certificates keep their current
+print-to-PDF — not rebuilt here. `BatchReportExport` (combine several reports)
+still uses the print-view PDF — merging several reports into one pdfme doc
+needs pdf-lib merging and was left as the one remaining print-view path.
+
+Wiring: ReportExport takes an `excel?: {projectSlug, analysisSlug}` prop and
+a `verifyUrl` in its meta; AnalysisReportBar passes both (verifyUrl = the
+canonical analysis URL); the report detail page passes the share link when a
+token exists, else the report page URL; the public /r/[token] page passes its
+own share URL. `lib/app-url.ts` is the single publicAppUrl() (NEXT_PUBLIC_
+APP_URL, production fallback) — branded-pdf.ts had a duplicate copy; removed.
+sci-format.ts gained `latexToText` — the plain-text twin of latexToHtml for
+pdfme fields (KaTeX/HTML can't render there); the engine got a Python mirror
+of the same pipeline in export_xlsx.py, and the two were checked against each
+other (identical output on φ′, σ₃, M_Rd, πD₀²/4, x̄, s·m⁻¹/³ — including the
+quirks: no Unicode subscript d exists so M_Rd stays "MRd", and the space in
+"π D₀²/4" is kept as the source has it).
+
+pdfme notes (6.2.8, all three packages): `generate()` uses the bundled Roboto
+default font; dynamic layout + auto page breaks need a blank basePdf
+{width, height, padding}; tables split across pages with repeatHead; the
+footer is staticSchema (no page numbers — split pages share one input record);
+plugins must include `text` as well as `table` and `image` — omitting it
+throws "[@pdfme/common] text of template.schemas is not found in plugins"
+(the check reads plugin VALUES, not keys). Peer warning "unmet peer
+@pdfme/common@latest" is a pdfme packaging quirk (schemas/generator declare
+peer "latest"); all three are 6.2.8, harmless.
+
+Environment quirk (recorded for the next builder): `pnpm install
+--frozen-lockfile` failed after the pdfme add because the lockfile had NO
+pdfme entries — the add had linked node_modules and updated package.json but
+never wrote the lockfile (the EPERM chown failures on the lockfile tmp file).
+Fix: `chown 0:0 pnpm-lock.yaml apps/web/package.json` first (lockfile is
+root-owned; this filesystem forbids chown to gid 65534), then a plain `pnpm
+install` synced the lockfile (22 pdfme mentions), after which frozen install
+passes. `/tmp` is a 512 MB tmpfs — Python venvs go in /home/hatch/.venv-omni,
+not /tmp (numpy/scipy/pandas/matplotlib don't fit in /tmp).
+
+Files: new components/compute/branded-pdf.ts, lib/app-url.ts,
+app/api/analyses/xlsx/route.ts, services/compute/omniciv_compute/export_xlsx.py,
+services/compute/tests/test_export_xlsx.py; edited lib/compute/sci-format.ts,
+components/compute/ReportExport.tsx, components/reports/AnalysisReportBar.tsx,
+app/(app)/projects/[id]/reports/[reportId]/page.tsx, app/r/[token]/page.tsx,
+services/compute/omniciv_compute/main.py, services/compute/requirements.txt,
+services/compute/pyproject.toml, apps/web/package.json, pnpm-lock.yaml,
+README.md, docs/HANDOVER.md.
+
+Checks run: pytest services/compute/tests/test_export_xlsx.py 7/7 pass;
+engine booted locally with uvicorn — GET /health ok, POST
+/export/xlsx/struct.beam_simply_supported returned a real 10,647-byte .xlsx
+with all 7 sheets and R_A/R_B 60, M_max 160, V_max 60; Node smoke test
+(latexToText 5/5 + buildBrandedPdf from the BEAM_EXAMPLE with a PNG figure)
+PASS — %PDF-1.7, 31,566 bytes, 12 pages; `pnpm install --frozen-lockfile`,
+`pnpm typecheck`, `next build` all exit 0. No browser test — live verification
+still owed (Excel download on a live saved analysis incl. the engine-asleep
+case; branded PDF download — cover/results/worked calc/sign-off/footer link —
+on a report and on a single analysis). No migration: no DB change in this task.
+No maths changed, no mastery rules changed, no course content changed.
