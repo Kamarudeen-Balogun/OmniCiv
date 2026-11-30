@@ -88,8 +88,19 @@ export type Lesson = {
   blocks: LessonBlock[];
 };
 
-/** One multiple-choice test question. The correct answer is the fixed key;
- *  scoring is plain deterministic arithmetic (never the LLM).
+/** One test question. The correct answer is the fixed key; scoring is plain
+ *  deterministic arithmetic (never the LLM).
+ *
+ *  Three kinds share one bank and one assembly (see lib/learn/quiz.ts):
+ *  - `mcq` (the default when `kind` is absent): pick one of `choices`;
+ *    `answer` is the index of the correct choice.
+ *  - `order-steps`: put the worked-calculation steps in the order the engine
+ *    does them. `steps` lists the step labels in the CORRECT order (the
+ *    engine's steps[] order); the attempt shuffles how they are shown, and
+ *    the student's answer is their reordering as canonical step indices.
+ *  - `read-graph`: read one value off the figure (`plot`) and type it in.
+ *    `expected` is the engine value behind the figure, checked within
+ *    `tolerance` (default 5% — a graph read is an estimate, not a calculation).
  *
  *  `topic` and `core` drive test assembly ([[quiz]] · buildQuizAttempt): a bank
  *  holds more questions than any one test asks, and each attempt is a randomised
@@ -99,14 +110,30 @@ export type QuizQuestion = {
   id: string;
   prompt: string;
   promptMath?: string; // optional displayed equation shown with the prompt
-  choices: string[];
-  mathChoices?: boolean; // typeset each choice as math (formulas / symbols)
-  answer: number; // index into `choices`
   points: number;
   explanation: string;
   topic?: string; // concept group (usually a lesson id) for coverage
   core?: boolean; // a fundamental every attempt must ask
-};
+} & (
+  | {
+      kind?: "mcq";
+      choices: string[];
+      mathChoices?: boolean; // typeset each choice as math (formulas / symbols)
+      answer: number; // index into `choices`
+    }
+  | {
+      kind: "order-steps";
+      steps: { label: string }[]; // canonical (correct) order — engine steps[] order
+      displayOrder?: number[]; // set by buildQuizAttempt: initial shown order (indices into steps)
+    }
+  | {
+      kind: "read-graph";
+      plot: PlotSpec; // the figure the value is read off
+      expected: number; // engine value behind the figure
+      unit: string | null;
+      tolerance?: number; // relative tolerance, default 0.05
+    }
+);
 
 export type Course = {
   id: string;
@@ -484,6 +511,36 @@ const MOHR_COULOMB: Course = {
       points: 20,
       explanation: "Maximum shear = circle radius t = (σ₁ − σ₃)/2 = (300 − 100)/2 = 100 kPa (at the top of the circle).",
     },
+    // Order the steps: the engine reduces each specimen in a fixed sequence,
+    // and each step needs the one before it. Labels come straight from the
+    // worked example's steps[] — the correct order IS the engine order.
+    {
+      id: "order-specimen1",
+      kind: "order-steps",
+      topic: "mohr-circle",
+      core: true,
+      prompt:
+        "The engine reduces specimen 1 in a fixed sequence. Put these steps in the order they are done — first step at the top.",
+      steps: TRIAXIAL_EXAMPLE.steps.slice(1, 7).map((s) => ({ label: s.label })),
+      points: 20,
+      explanation:
+        "Strain first (it corrects the area), then corrected area, then deviator force from the proving ring, then deviator stress, then σ₁, then the effective stresses. Each step needs the one before it.",
+    },
+    // Read the graph: the failure envelope is drawn on the Mohr-circle figure.
+    {
+      id: "graph-phi",
+      kind: "read-graph",
+      topic: "mohr-circle",
+      prompt:
+        "Read the failure envelope on the figure: what is the effective friction angle φ′ — the angle of the envelope to the σ-axis? Give your answer in degrees (within 5%).",
+      plot: TRIAXIAL_EXAMPLE.plot as PlotSpec,
+      expected: 24.27,
+      unit: "°",
+      tolerance: 0.05,
+      points: 20,
+      explanation:
+        "The envelope rises at φ′ = 24.27° to the σ-axis — the same value the worked calculation recovers from the fitted slope tan α = 0.4110.",
+    },
     // ── Fitting the envelope: φ′ and c′ ────────────────────────────────────
     {
       id: "fe-phi",
@@ -527,6 +584,33 @@ const MOHR_COULOMB: Course = {
       answer: 2,
       points: 20,
       explanation: "tan α = sin φ′ = sin 30° = 0.500.",
+    },
+    // Order the steps: from reduced test data to the strength parameters.
+    {
+      id: "order-envelope",
+      kind: "order-steps",
+      topic: "fit-envelope",
+      prompt:
+        "From reduced test data to the strength parameters: put these steps in the order the engine does them.",
+      steps: [6, 13, 14, 15].map((i) => ({ label: TRIAXIAL_EXAMPLE.steps[i].label })),
+      points: 20,
+      explanation:
+        "Reduce each test to its effective stresses, fit the stress-point line through them, convert the slope to φ′, then the intercept to c′.",
+    },
+    // Read the graph: the envelope's τ-intercept is the cohesion.
+    {
+      id: "graph-cohesion",
+      kind: "read-graph",
+      topic: "fit-envelope",
+      prompt:
+        "Read the failure envelope on the figure: what is the effective cohesion c′ — the intercept where the envelope meets the τ-axis? Give your answer in kPa (within 5%).",
+      plot: TRIAXIAL_EXAMPLE.plot as PlotSpec,
+      expected: 25.26,
+      unit: "kPa",
+      tolerance: 0.05,
+      points: 20,
+      explanation:
+        "The envelope meets the τ-axis at c′ = 25.26 kPa — the same value the worked calculation recovers from the fitted intercept a = 23.02 kPa.",
     },
   ],
   status: "available",

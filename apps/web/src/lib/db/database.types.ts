@@ -997,6 +997,60 @@ export type Database = {
           },
         ]
       }
+      quiz_attempt_answers: {
+        Row: {
+          answer: Json
+          attempt_no: number
+          correct: boolean
+          created_at: string
+          id: string
+          path_id: string
+          points_earned: number
+          question_id: string
+          question_type: string
+          user_id: string
+        }
+        Insert: {
+          answer: Json
+          attempt_no: number
+          correct?: boolean
+          created_at?: string
+          id?: string
+          path_id: string
+          points_earned?: number
+          question_id: string
+          question_type: string
+          user_id: string
+        }
+        Update: {
+          answer?: Json
+          attempt_no?: number
+          correct?: boolean
+          created_at?: string
+          id?: string
+          path_id?: string
+          points_earned?: number
+          question_id?: string
+          question_type?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "quiz_attempt_answers_path_id_fkey"
+            columns: ["path_id"]
+            isOneToOne: false
+            referencedRelation: "learning_paths"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "quiz_attempt_answers_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projects: {
         Row: {
           client: string | null

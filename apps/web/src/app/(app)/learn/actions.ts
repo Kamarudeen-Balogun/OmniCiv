@@ -3,9 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { getDbContext } from "@/lib/db/context";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/db/database.types";
+import type { Database, Json } from "@/lib/db/database.types";
 import type { CourseProgress } from "@/lib/data/learn";
 import { EMPTY_PROGRESS } from "@/lib/data/learn";
+import { fetchCourse } from "@/lib/db/courses";
+import { courseCheckpointsComplete } from "@/lib/db/learn-progress";
+import { gradeAttempt, questionKind, type SubmittedAnswer } from "@/lib/learn/quiz";
 
 /**
  * Learn-mode progress writes. These replace the old per-browser localStorage
@@ -16,11 +19,12 @@ import { EMPTY_PROGRESS } from "@/lib/data/learn";
  * Trust model: the user identity always comes from `getDbContext()` — never
  * from the client — and the target course is resolved through the same
  * visibility filter the reads use, so a caller can only ever write their own
- * progress, and only for a course they can see. Test scoring stays deterministic
- * client-side arithmetic from the fixed answer key (the "show your work"
- * guarantee); the server validates and clamps the reported score before storing
- * it. Re-grading server-side from the stored key is a later hardening for when
- * auth is on and results become externally meaningful.
+ * progress, and only for a course they can see. Test scoring is deterministic
+ * arithmetic from the fixed answer key (the "show your work" guarantee) and
+ * is re-graded on the server from the submitted answers — the client's
+ * reported score is never trusted. Passing is mastery: a test score at or
+ * above the pass mark AND every checkpoint in the course passed; either half
+ * on its own is not a pass.
  */
 type DbClient = SupabaseClient<Database>;
 type ActionResult = { ok: true; progress: CourseProgress } | { ok: false; error: string };
@@ -167,6 +171,20 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
   const next: CourseProgress = { ...current, completedLessons };
   await writeProgress(db, userId, pathId, next);
 
+  // Mastery may complete here: if the test was already passed and this was
+  // the last missing checkpoint, the course flips to passed without the
+  // learner having to retake a test they already passed.
+  if (!next.passed && next.bestScorePct != null) {
+    const course = await fetchCourse(courseSlug);
+    if (course && next.bestScorePct >= course.passPct) {
+      const checkpointsDone = await courseCheckpointsComplete(db, userId, pathId);
+      if (checkpointsDone) {
+        next.passed = true;
+        await writeProgress(db, userId, pathId, next);
+      }
+    }
+  }
+
   // Best-effort normalised mirror — never let it fail the primary write.
   if (lessonUuid) {
     const { error } = await db.from("progress").upsert(
@@ -251,36 +269,113 @@ export async function recordCheckpointAction(
 }
 
 /**
- * Record a graded test attempt. Bumps the attempt count and keeps the best
- * score / points / pass flag ever achieved (a worse retake never regresses a
- * pass). Reported values are range-validated before storing.
+ * One graded test attempt, re-graded on the server (Learn step 2). The client
+ * sends only the answers; the score, the per-question history and the pass
+ * are all derived here from the bank's fixed key.
+ *
+ * Passing is mastery: test score at or above the pass mark AND every
+ * checkpoint in the course passed. The result says which half is missing so
+ * the UI can name it. Per-question rows go to `quiz_attempt_answers`; that
+ * insert is best-effort — the table only exists once the step-2 migration is
+ * applied (the user applies it in the dashboard), and a missing table must
+ * not lose the attempt itself, so the aggregate below still records it.
  */
+export type RecordAttemptResult =
+  | {
+      ok: true;
+      progress: CourseProgress;
+      graded: { questionId: string; correct: boolean; points: number }[];
+      pct: number;
+      earned: number;
+      total: number;
+      testPassed: boolean;
+      checkpointsComplete: boolean;
+      pendingLessons: { id: string; title: string }[];
+      historySaved: boolean;
+    }
+  | { ok: false; error: string };
+
 export async function recordAttemptAction(
   courseSlug: string,
-  pct: number,
-  points: number,
-  passed: boolean,
-): Promise<ActionResult> {
-  if (!courseSlug) return { ok: false, error: "Missing course." };
-  const safePct = Math.max(0, Math.min(100, Math.round(Number(pct) || 0)));
-  const safePoints = Math.max(0, Math.round(Number(points) || 0));
-
+  answers: SubmittedAnswer[],
+): Promise<RecordAttemptResult> {
+  if (!courseSlug || !Array.isArray(answers)) {
+    return { ok: false, error: "Missing course or answers." };
+  }
   const { db, userId, workspaceId } = await getDbContext();
   const pathId = await resolvePathId(db, workspaceId, courseSlug);
   if (!pathId) return { ok: false, error: "Course not found." };
+  const course = await fetchCourse(courseSlug);
+  if (!course) return { ok: false, error: "Course not found." };
 
   const current = await readProgress(db, userId, pathId);
+  // The test only opens once at least one lesson is done (the test page
+  // gates it); refuse attempts recorded without that — a direct action call
+  // must not bypass the gate.
+  if (current.completedLessons.length === 0) {
+    return { ok: false, error: "Finish the first lesson before taking the test." };
+  }
+
+  // Server re-grade: the bank's fixed answer key is the only authority — the
+  // client's reported score is never trusted.
+  const byId = new Map(course.quiz.map((q) => [q.id, q]));
+  const graded = gradeAttempt(course.quiz, answers);
+  const total = graded.reduce((s, g) => s + (byId.get(g.questionId)?.points ?? 0), 0);
+  const earned = graded.reduce((s, g) => s + g.points, 0);
+  const pct = total > 0 ? Math.round((earned / total) * 100) : 0;
+  const testPassed = pct >= course.passPct;
+  const checkpointsComplete = await courseCheckpointsComplete(db, userId, pathId);
+  const mastered = testPassed && checkpointsComplete;
+
+  const attemptNo = current.attempts + 1;
+  let historySaved = true;
+  try {
+    const rows = graded.map((g) => {
+      const q = byId.get(g.questionId);
+      const submitted = answers.find((a) => a.questionId === g.questionId);
+      return {
+        user_id: userId,
+        path_id: pathId,
+        attempt_no: attemptNo,
+        question_id: g.questionId,
+        question_type: q ? questionKind(q) : "mcq",
+        correct: g.correct,
+        points_earned: g.points,
+        answer: (submitted?.answer ?? null) as unknown as Json,
+      };
+    });
+    const { error } = await db.from("quiz_attempt_answers").insert(rows);
+    if (error) throw error;
+  } catch {
+    historySaved = false;
+  }
+
   const next: CourseProgress = {
     ...current,
     attempts: current.attempts + 1,
-    bestScorePct: current.bestScorePct == null ? safePct : Math.max(current.bestScorePct, safePct),
-    bestPoints: Math.max(current.bestPoints, safePoints),
-    passed: current.passed || Boolean(passed),
+    bestScorePct: current.bestScorePct == null ? pct : Math.max(current.bestScorePct, pct),
+    bestPoints: Math.max(current.bestPoints, earned),
+    passed: current.passed || mastered,
   };
   await writeProgress(db, userId, pathId, next);
 
+  const pendingLessons = course.lessons
+    .filter((l) => !next.completedLessons.includes(l.id))
+    .map((l) => ({ id: l.id, title: l.title }));
+
   revalidateLearn(courseSlug);
-  return { ok: true, progress: next };
+  return {
+    ok: true,
+    progress: next,
+    graded,
+    pct,
+    earned,
+    total,
+    testPassed,
+    checkpointsComplete,
+    pendingLessons,
+    historySaved,
+  };
 }
 
 /**

@@ -91,6 +91,66 @@ export async function fetchCourseProgress(courseSlug: string): Promise<CoursePro
   return data ? toProgress(data) : EMPTY_PROGRESS;
 }
 
+/**
+ * Whether every checkpoint in the course is passed — the second half of the
+ * mastery pass (Learn step 2). It checks the checkpoint rows directly: a
+ * course whose lessons carry no checkpoint blocks at all is vacuously
+ * complete, and the test alone decides the pass there. Lesson completion
+ * already gates on its own checkpoints, so this is normally equivalent to
+ * "all lessons complete" — but it stays true to the checkpoint rows, which
+ * is what mastery is defined on.
+ */
+export async function courseCheckpointsComplete(
+  db: DbClient,
+  userId: string,
+  pathId: string,
+): Promise<boolean> {
+  const { data: lessons, error: lErr } = await db
+    .from("lessons")
+    .select("id")
+    .eq("path_id", pathId);
+  if (lErr) throw new Error(`courseCheckpointsComplete lessons: ${lErr.message}`);
+  const lessonIds = (lessons ?? []).map((l) => l.id);
+  if (lessonIds.length === 0) return true;
+
+  const { data: blocks, error: bErr } = await db
+    .from("lesson_blocks")
+    .select("lesson_id,kind,content")
+    .in("lesson_id", lessonIds)
+    .eq("kind", "checkpoint");
+  if (bErr) throw new Error(`courseCheckpointsComplete blocks: ${bErr.message}`);
+  const allKeys: string[] = [];
+  for (const row of blocks ?? []) {
+    const c = (row.content ?? {}) as Record<string, unknown>;
+    if (typeof c.key === "string") allKeys.push(`${row.lesson_id}:${c.key}`);
+  }
+  if (allKeys.length === 0) return true;
+
+  const { data: passed, error: pErr } = await db
+    .from("lesson_checkpoints")
+    .select("lesson_id,checkpoint_key")
+    .eq("user_id", userId)
+    .eq("correct", true)
+    .in("lesson_id", lessonIds);
+  if (pErr) throw new Error(`courseCheckpointsComplete passed: ${pErr.message}`);
+  const passedSet = new Set((passed ?? []).map((r) => `${r.lesson_id}:${r.checkpoint_key}`));
+  return allKeys.every((k) => passedSet.has(k));
+}
+
+/** Slug wrapper for pages: checkpoint completeness for one course. */
+export async function fetchCourseCheckpointsComplete(courseSlug: string): Promise<boolean> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const { data: path, error: pErr } = await db
+    .from("learning_paths")
+    .select("id")
+    .eq("slug", courseSlug)
+    .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
+    .maybeSingle();
+  if (pErr) throw new Error(`fetchCourseCheckpointsComplete(${courseSlug}) path: ${pErr.message}`);
+  if (!path) return true;
+  return courseCheckpointsComplete(db, userId, path.id);
+}
+
 export type LessonCheckpointState = { correct: boolean; attempts: number };
 
 /**

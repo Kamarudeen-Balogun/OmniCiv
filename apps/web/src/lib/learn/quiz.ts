@@ -17,6 +17,11 @@ import { quizAskCount } from "@/lib/data/learn";
  * `rand` is injected (the client passes `Math.random`) so these functions stay
  * pure and deterministic-testable, and so the server can render a stable
  * placeholder while the real attempt is built after mount (no hydration drift).
+ *
+ * Three question kinds share the bank (see lib/data/learn.ts): `mcq` (choices
+ * shuffled, answer key remapped), `order-steps` (the shown step order is
+ * shuffled; the canonical `steps` order stays the key), and `read-graph`
+ * (nothing to shuffle — the value is read off the figure).
  */
 
 /** Fisher–Yates shuffle into a new array (does not mutate the input). */
@@ -30,8 +35,10 @@ function shuffle<T>(arr: readonly T[], rand: () => number): T[] {
 }
 
 /** Shuffle a question's choices and remap `answer` so the correct option keeps
- *  pointing at the same text in its new position. */
+ *  pointing at the same text in its new position. MCQ only. */
 export function shuffleChoices(q: QuizQuestion, rand: () => number): QuizQuestion {
+  if (q.kind === "order-steps") return shuffleSteps(q, rand);
+  if (q.kind === "read-graph") return q;
   const order = shuffle(
     q.choices.map((_, i) => i),
     rand,
@@ -41,6 +48,75 @@ export function shuffleChoices(q: QuizQuestion, rand: () => number): QuizQuestio
     choices: order.map((i) => q.choices[i]),
     answer: order.indexOf(q.answer),
   };
+}
+
+/** Shuffle how an order-the-steps question's steps are shown. `steps` stays in
+ *  canonical (correct) order; `displayOrder` is the initial shown order
+ *  (indices into `steps`) — the student's answer is their reordering of it.
+ *  The shuffle is never the identity (for a one-step list it trivially is),
+ *  so the question always asks for a decision, not a free pass. */
+export function shuffleSteps(
+  q: Extract<QuizQuestion, { kind: "order-steps" }>,
+  rand: () => number,
+): QuizQuestion {
+  if (q.steps.length <= 1) return { ...q, displayOrder: q.steps.map((_, i) => i) };
+  let displayOrder = shuffle(
+    q.steps.map((_, i) => i),
+    rand,
+  );
+  while (displayOrder.every((v, i) => v === i)) {
+    displayOrder = shuffle(
+      q.steps.map((_, i) => i),
+      rand,
+    );
+  }
+  return { ...q, displayOrder };
+}
+
+/** The stored kind of a question — "mcq" when the bank leaves it unset. */
+export function questionKind(q: QuizQuestion): "mcq" | "order-steps" | "read-graph" {
+  return q.kind ?? "mcq";
+}
+
+/** One submitted answer, as the client sends it to recordAttemptAction. MCQ
+ *  answers are a choice index; order-steps answers are the student's ordering
+ *  as canonical step indices; read-graph answers are the typed number. */
+export type SubmittedAnswer = { questionId: string; answer: number | number[] };
+
+/**
+ * Grade one answer against the bank's fixed key. Order-steps answers are
+ * correct only when they are exactly 0, 1, 2, … in order. Read-graph answers
+ * are numbers checked within the question's tolerance (default 5%).
+ */
+export function gradeAnswer(q: QuizQuestion, answer: number | number[]): boolean {
+  if (q.kind === "order-steps") {
+    if (!Array.isArray(answer) || answer.length !== q.steps.length) return false;
+    return answer.every((v, i) => v === i);
+  }
+  if (q.kind === "read-graph") {
+    if (typeof answer !== "number" || !Number.isFinite(answer)) return false;
+    const tol = q.tolerance ?? 0.05;
+    if (q.expected === 0) return answer === 0;
+    return Math.abs(answer - q.expected) <= tol * Math.abs(q.expected) + 1e-9;
+  }
+  return answer === q.answer;
+}
+
+/** Grade a whole attempt: per-question correctness + earned points. Missing
+ *  or unknown answers count as wrong — an attempt is only ever graded on
+ *  what was sent. Shared by the client preview and the server re-grade, so
+ *  both grade from the same key. */
+export function gradeAttempt(
+  bank: QuizQuestion[],
+  answers: SubmittedAnswer[],
+): { questionId: string; correct: boolean; points: number }[] {
+  const byId = new Map(bank.map((q) => [q.id, q]));
+  return answers.map(({ questionId, answer }) => {
+    const q = byId.get(questionId);
+    if (!q) return { questionId, correct: false, points: 0 };
+    const correct = gradeAnswer(q, answer);
+    return { questionId, correct, points: correct ? q.points : 0 };
+  });
 }
 
 /**

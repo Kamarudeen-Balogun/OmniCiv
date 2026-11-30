@@ -15,12 +15,25 @@ import { ProgressRing } from "./ProgressRing";
  * earned and pass/fail is decided; failing sends the learner back to retake the
  * course.
  */
-export function CourseOverview({ course, progress }: { course: CourseMeta; progress: CourseProgress }) {
+export function CourseOverview({
+  course,
+  progress,
+  checkpointsComplete,
+}: {
+  course: CourseMeta;
+  progress: CourseProgress;
+  /** Whether every checkpoint in the course is passed — the second half of the mastery pass. */
+  checkpointsComplete: boolean;
+}) {
   const doneSet = new Set(progress.completedLessons);
   const doneCount = doneSet.size;
   const pct = Math.round((doneCount / Math.max(1, course.lessonCount)) * 100);
   const allDone = doneCount >= course.lessonCount;
   const passed = progress.passed;
+  // Passing is mastery: test score at/above the pass mark AND all checkpoints
+  // passed. A passed test with lessons left is a real result, not a pass —
+  // the status names which half is missing.
+  const testPassed = progress.bestScorePct != null && progress.bestScorePct >= course.passPct;
 
   // Next lesson to resume = first not-yet-completed, else the first.
   const nextLesson = course.lessons.find((l) => !doneSet.has(l.id)) ?? course.lessons[0];
@@ -88,7 +101,11 @@ export function CourseOverview({ course, progress }: { course: CourseMeta; progr
                 <p className="mt-0.5 text-sm text-muted">
                   {course.quizCount} questions · {course.totalPoints} points · pass mark {course.passPct}%.
                 </p>
-                {!allDone ? (
+                {testPassed && !checkpointsComplete ? (
+                  <p className="mt-1 text-xs text-warning">
+                    Test passed ✓ — finish the remaining lessons (with their checks) to complete the course.
+                  </p>
+                ) : !allDone ? (
                   <p className="mt-1 text-xs text-warning">
                     Tip: finish all {course.lessonCount} lessons first — the test covers every one.
                   </p>
@@ -109,7 +126,13 @@ export function CourseOverview({ course, progress }: { course: CourseMeta; progr
           <ProgressRing pct={pct} size={64} stroke={6} tone={passed ? "accent" : "primary"} />
           <div className="min-w-0">
             <p className="text-sm font-semibold">
-              {passed ? "Course passed" : allDone ? "Ready for the test" : "In progress"}
+              {passed
+                ? "Course passed"
+                : testPassed && !checkpointsComplete
+                  ? "Test passed — finish the lessons"
+                  : allDone
+                    ? "Ready for the test"
+                    : "In progress"}
             </p>
             <p className="text-xs text-muted">
               {`${doneCount} of ${course.lessonCount} lessons done`}
@@ -137,7 +160,7 @@ export function CourseOverview({ course, progress }: { course: CourseMeta; progr
           {progress.attempts > 0 ? (
             <p className="mt-3 text-xs text-faint">
               {progress.attempts} {progress.attempts === 1 ? "attempt" : "attempts"} ·{" "}
-              {passed ? "passed ✓" : "not passed yet"}
+              {passed ? "passed ✓" : testPassed ? "test passed · lessons left" : "not passed yet"}
             </p>
           ) : (
             <p className="mt-3 text-xs text-faint">No attempts yet.</p>

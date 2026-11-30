@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
 import type { QuizQuestion, CourseProgress } from "@/lib/data/learn";
-import { buildQuizAttempt } from "@/lib/learn/quiz";
+import { buildQuizAttempt, gradeAttempt, type SubmittedAnswer } from "@/lib/learn/quiz";
 import { Icon } from "@/components/ui/Icon";
 import { BrandLoader } from "@/components/ui/BrandLoader";
 import { useToast } from "@/components/ui/Toast";
 import { Math as Tex } from "@/components/compute/Math";
+import { MohrCircle } from "@/components/compute/MohrCircle";
 import { recordAttemptAction, retakeCourseAction } from "@/app/(app)/learn/actions";
 
 /**
@@ -34,7 +35,15 @@ type Graded = {
   earned: number;
   total: number;
   pct: number;
+  /** Mastery: the test half AND the checkpoints half both hold. */
   passed: boolean;
+  testPassed: boolean;
+  checkpointsComplete: boolean;
+  pendingLessons: { id: string; title: string }[];
+  /** Per-question correctness, keyed by question id — from the server re-grade. */
+  perQuestion: Record<string, boolean>;
+  /** False when the save failed and this grade is the client-side fallback. */
+  saved: boolean;
 };
 
 export function QuizRunner({
@@ -55,7 +64,15 @@ export function QuizRunner({
   const router = useRouter();
   const toast = useToast();
 
-  const [answers, setAnswers] = useState<Record<string, number>>({});
+  // Answers hold one shape per question kind: a choice index (mcq), the
+  // student's ordering as canonical step indices (order-steps), or a typed
+  // number (read-graph). `graphText` keeps the raw input text so an
+  // in-progress entry ("2", "24.") is never clobbered by parsing.
+  const [answers, setAnswers] = useState<Record<string, number | number[]>>({});
+  const [graphText, setGraphText] = useState<Record<string, string>>({});
+  // Order-the-steps questions start showing their shuffled order — that order
+  // only counts as an answer once the student has moved a step.
+  const [interacted, setInteracted] = useState<Record<string, boolean>>({});
   const [result, setResult] = useState<Graded | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [attempt, setAttempt] = useState<QuizQuestion[] | null>(null);
@@ -74,10 +91,21 @@ export function QuizRunner({
 
   // Build the randomised attempt after mount (never during SSR — avoids a
   // hydration mismatch), and rebuild it whenever `nonce` bumps ("Try again").
-  // Answers/result reset with every fresh attempt.
+  // Answers/result reset with every fresh attempt. Order-the-steps questions
+  // start at their shuffled display order — that order IS the current answer
+  // until the student moves a step.
   useEffect(() => {
-    setAttempt(buildQuizAttempt(bank, Math.random));
-    setAnswers({});
+    const built = buildQuizAttempt(bank, Math.random);
+    setAttempt(built);
+    const initial: Record<string, number | number[]> = {};
+    for (const q of built) {
+      if (q.kind === "order-steps") {
+        initial[q.id] = q.displayOrder ?? q.steps.map((_, i) => i);
+      }
+    }
+    setAnswers(initial);
+    setGraphText({});
+    setInteracted({});
     setResult(null);
   }, [bank, nonce]);
 
@@ -94,32 +122,71 @@ export function QuizRunner({
   }
 
   const questionList = attempt;
-  const answeredCount = Object.keys(answers).length;
+  const isAnswered = (q: QuizQuestion): boolean => {
+    if (q.kind === "order-steps") return Boolean(interacted[q.id]);
+    const a = answers[q.id];
+    if (q.kind === "read-graph") return typeof a === "number" && Number.isFinite(a);
+    return typeof a === "number";
+  };
+  const answeredCount = questionList.filter(isAnswered).length;
   const allAnswered = answeredCount === questionList.length;
 
   const submit = async () => {
     if (submitting) return;
-    let correct = 0;
-    let earned = 0;
-    for (const q of questionList) {
-      if (answers[q.id] === q.answer) {
-        correct += 1;
-        earned += q.points;
-      }
-    }
-    const pct = Math.round((earned / total) * 100);
-    const passed = pct >= passPct;
-    // The grade is deterministic arithmetic from the fixed answer key (never an
-    // LLM); persist the attempt, then reveal the hand-checkable breakdown.
-    // The grade is shown even if the save fails — but then the user is told
-    // honestly that it wasn't recorded, never left believing it was.
+    // Send only the answers — the server re-grades from the bank's fixed key
+    // and returns the grade, so a client-reported score is never trusted.
+    const submitted: SubmittedAnswer[] = questionList.map((q) => ({
+      questionId: q.id,
+      answer: answers[q.id] as number | number[],
+    }));
     setSubmitting(true);
     try {
-      const res = await recordAttemptAction(courseId, pct, earned, passed);
-      if (!res.ok) toast.error("Result not saved", res.error);
+      const res = await recordAttemptAction(courseId, submitted);
+      if (!res.ok) {
+        toast.error("Result not saved", res.error);
+        // Fall back to the client-side grade from the same key, so the learner
+        // still sees their result even when the save failed — but it is
+        // marked unsaved, and the banner never claims a pass it can't prove.
+        const graded = gradeAttempt(questionList, submitted);
+        const earned = graded.reduce((s, g) => s + g.points, 0);
+        const total = questionList.reduce((s, q) => s + q.points, 0);
+        const pct = total > 0 ? Math.round((earned / total) * 100) : 0;
+        setResult({
+          correct: graded.filter((g) => g.correct).length,
+          questions: questionList.length,
+          earned,
+          total,
+          pct,
+          passed: false,
+          testPassed: pct >= passPct,
+          checkpointsComplete: false,
+          pendingLessons: [],
+          perQuestion: Object.fromEntries(graded.map((g) => [g.questionId, g.correct])),
+          saved: false,
+        });
+      } else {
+        if (!res.historySaved) {
+          toast.info(
+            "Attempt recorded",
+            "Per-question history needs the latest database update — it will be kept from the next attempt.",
+          );
+        }
+        setResult({
+          correct: res.graded.filter((g) => g.correct).length,
+          questions: questionList.length,
+          earned: res.earned,
+          total: res.total,
+          pct: res.pct,
+          passed: res.testPassed && res.checkpointsComplete,
+          testPassed: res.testPassed,
+          checkpointsComplete: res.checkpointsComplete,
+          pendingLessons: res.pendingLessons,
+          perQuestion: Object.fromEntries(res.graded.map((g) => [g.questionId, g.correct])),
+          saved: true,
+        });
+      }
     } finally {
       setSubmitting(false);
-      setResult({ correct, questions: questionList.length, earned, total, pct, passed });
       topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
@@ -203,8 +270,48 @@ export function QuizRunner({
               </div>
             </div>
 
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {q.choices.map((choice, ci) => {
+            {q.kind === "order-steps" ? (
+              <OrderStepsQuestion
+                q={q}
+                order={
+                  (answers[q.id] as number[] | undefined) ??
+                  q.displayOrder ??
+                  q.steps.map((_, i) => i)
+                }
+                disabled={graded}
+                correct={graded ? (result?.perQuestion[q.id] ?? false) : null}
+                onMove={(from, dir) => {
+                  const cur = (
+                    (answers[q.id] as number[] | undefined) ??
+                    q.displayOrder ??
+                    q.steps.map((_, i) => i)
+                  ).slice();
+                  const to = from + dir;
+                  if (to < 0 || to >= cur.length) return;
+                  [cur[from], cur[to]] = [cur[to], cur[from]];
+                  setAnswers((a) => ({ ...a, [q.id]: cur }));
+                  setInteracted((m) => ({ ...m, [q.id]: true }));
+                }}
+              />
+            ) : q.kind === "read-graph" ? (
+              <ReadGraphQuestion
+                q={q}
+                value={graphText[q.id] ?? ""}
+                disabled={graded}
+                onChange={(text) => {
+                  setGraphText((t) => ({ ...t, [q.id]: text }));
+                  const n = Number(text.trim().replace(",", "."));
+                  setAnswers((a) => {
+                    const next = { ...a };
+                    if (text.trim() === "" || !Number.isFinite(n)) delete next[q.id];
+                    else next[q.id] = n;
+                    return next;
+                  });
+                }}
+              />
+            ) : (
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {q.choices.map((choice, ci) => {
                 const isSelected = selected === ci;
                 const isCorrect = ci === q.answer;
                 // Post-grade coloring.
@@ -250,25 +357,26 @@ export function QuizRunner({
                   </button>
                 );
               })}
-            </div>
+              </div>
+            )}
 
             {/* Explanation after grading */}
             {graded ? (
               <div
                 className={`mt-3 flex gap-2.5 rounded-lg border px-3 py-2.5 text-sm ${
-                  answers[q.id] === q.answer
+                  result?.perQuestion[q.id]
                     ? "border-accent/40 bg-accent-soft/40"
                     : "border-warning/40 bg-warning-soft/50"
                 }`}
               >
                 <Icon
-                  name={answers[q.id] === q.answer ? "check" : "book"}
+                  name={result?.perQuestion[q.id] ? "check" : "book"}
                   size={16}
-                  className={`mt-0.5 shrink-0 ${answers[q.id] === q.answer ? "text-accent" : "text-warning"}`}
+                  className={`mt-0.5 shrink-0 ${result?.perQuestion[q.id] ? "text-accent" : "text-warning"}`}
                 />
                 <p className="leading-relaxed text-text/90">
                   <span className="font-semibold">
-                    {answers[q.id] === q.answer ? "Correct. " : "Not quite. "}
+                    {result?.perQuestion[q.id] ? "Correct. " : "Not quite. "}
                   </span>
                   {q.explanation}
                 </p>
@@ -323,30 +431,68 @@ function ResultBanner({
   onRetakeCourse: () => void;
   onTryAgain: () => void;
 }) {
-  const { passed, correct, earned, total, pct } = result;
+  const { passed, testPassed, checkpointsComplete, pendingLessons, saved, correct, earned, total, pct } =
+    result;
+  // Passing is mastery: the test half AND the checkpoints half. A passed test
+  // with unfinished lessons is a real result, but not a passed course — the
+  // banner names exactly which half is still missing.
+  const mastered = saved && passed;
+  const partial = saved && testPassed && !checkpointsComplete;
+  const tone = mastered ? "accent" : partial ? "warning" : "danger";
   return (
     <div
       className={`card overflow-hidden border-2 fade-in ${
-        passed ? "border-accent/50" : "border-danger/50"
+        tone === "accent"
+          ? "border-accent/50"
+          : tone === "warning"
+            ? "border-warning/50"
+            : "border-danger/50"
       }`}
     >
-      <div className={`flex items-center gap-4 px-5 py-4 ${passed ? "bg-accent-soft/60" : "bg-danger-soft/50"}`}>
+      <div
+        className={`flex items-center gap-4 px-5 py-4 ${
+          tone === "accent" ? "bg-accent-soft/60" : tone === "warning" ? "bg-warning-soft/50" : "bg-danger-soft/50"
+        }`}
+      >
         <span
           className={`grid h-14 w-14 shrink-0 place-items-center rounded-full ${
-            passed ? "bg-accent text-primary-fg" : "bg-danger text-primary-fg"
+            tone === "accent"
+              ? "bg-accent text-primary-fg"
+              : tone === "warning"
+                ? "bg-warning text-primary-fg"
+                : "bg-danger text-primary-fg"
           }`}
         >
-          <Icon name={passed ? "award" : "refresh"} size={28} />
+          <Icon name={mastered ? "award" : partial ? "book" : "refresh"} size={28} />
         </span>
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold">{passed ? "Course passed!" : "Not passed — yet"}</h2>
+          <h2 className="text-lg font-semibold">
+            {mastered
+              ? "Course passed!"
+              : partial
+                ? "Test passed — course not complete yet"
+                : !saved && testPassed
+                  ? `Scored ${pct}% — but not saved`
+                  : "Not passed — yet"}
+          </h2>
           <p className="text-sm text-muted">
-            {passed
+            {mastered
               ? `You scored ${pct}% and earned ${earned} points on “${courseTitle}”.`
-              : `You scored ${pct}%. You need ${passPct}% to pass — retake the course, then try again.`}
+              : partial
+                ? `You scored ${pct}% and earned ${earned} points. Passing also needs every lesson's checks — finish the lessons below to complete the course.`
+                : !saved
+                  ? `You scored ${pct}%. This attempt was not saved, so it does not count yet — try submitting again.`
+                  : checkpointsComplete
+                    ? `You scored ${pct}%. You need ${passPct}% to pass — your lesson checks are all done, so the test is the only part left.`
+                    : `You scored ${pct}%. You need ${passPct}% to pass — retake the course, then try again.`}
           </p>
         </div>
-        <span className="mono ml-auto hidden text-4xl font-bold tracking-tight sm:block" style={{ color: passed ? "var(--accent)" : "var(--danger)" }}>
+        <span
+          className="mono ml-auto hidden text-4xl font-bold tracking-tight sm:block"
+          style={{
+            color: tone === "accent" ? "var(--accent)" : tone === "warning" ? "var(--warning)" : "var(--danger)",
+          }}
+        >
           {pct}%
         </span>
       </div>
@@ -359,9 +505,31 @@ function ResultBanner({
         <Stat label="Pass mark" value={`${passPct}%`} tone={passed ? "accent" : "danger"} />
       </div>
 
+      {/* Lessons still to finish (partial pass only) */}
+      {partial && pendingLessons.length > 0 ? (
+        <div className="border-t border-border px-5 py-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-faint">Still to finish</p>
+          <ul className="mt-2 space-y-1.5">
+            {pendingLessons.map((l) => (
+              <li key={l.id}>
+                <Link
+                  href={`/learn/${courseId}/lessons/${l.id}` as Route}
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                >
+                  <Icon name="book" size={14} /> {l.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted">
+            Each lesson ends with checks on its worked calculation — passing those is what marks it complete.
+          </p>
+        </div>
+      ) : null}
+
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2 px-5 py-4">
-        {passed ? (
+        {mastered ? (
           <>
             <Link href={`/learn/${courseId}` as Route} className="btn btn-primary h-10">
               <Icon name="check" size={16} /> Back to course
@@ -369,6 +537,18 @@ function ResultBanner({
             <Link href="/learn" className="btn btn-ghost h-10">
               Explore more courses <Icon name="arrow-right" size={16} />
             </Link>
+          </>
+        ) : partial ? (
+          <>
+            <Link
+              href={`/learn/${courseId}/lessons/${pendingLessons[0]?.id ?? ""}` as Route}
+              className="btn btn-primary h-10"
+            >
+              <Icon name="book" size={16} /> Continue the lessons
+            </Link>
+            <button type="button" onClick={onTryAgain} className="btn btn-ghost h-10">
+              Try the test again
+            </button>
           </>
         ) : (
           <>
@@ -391,6 +571,115 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "ac
     <div className="bg-surface px-4 py-3">
       <p className={`mono text-sm font-semibold ${color}`}>{value}</p>
       <p className="mt-0.5 text-xs text-muted">{label}</p>
+    </div>
+  );
+}
+
+/* ── Order-the-steps: put the worked-calculation steps in engine order. ────
+ *  The rows show the student's current order; ↑ ↓ move a step. The answer is
+ *  the ordering as canonical step indices — correct only when it is exactly
+ *  the engine's order. After grading a wrong answer, the correct order is
+ *  shown outright: the point is learning the sequence, not guessing it. */
+function OrderStepsQuestion({
+  q,
+  order,
+  disabled,
+  correct,
+  onMove,
+}: {
+  q: Extract<QuizQuestion, { kind: "order-steps" }>;
+  order: number[];
+  disabled: boolean;
+  /** null until graded. */
+  correct: boolean | null;
+  onMove: (from: number, dir: -1 | 1) => void;
+}) {
+  return (
+    <div className="mt-3">
+      <p className="text-xs text-muted">
+        Move the steps into the order the engine does them — first step at the top.
+      </p>
+      <ol className="mt-2 space-y-2">
+        {order.map((stepIdx, pos) => (
+          <li key={stepIdx} className="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2">
+            <span className="mono grid h-6 w-6 shrink-0 place-items-center rounded-full bg-surface-2 text-xs font-semibold text-muted">
+              {pos + 1}
+            </span>
+            <span className="min-w-0 flex-1 text-sm">{q.steps[stepIdx].label}</span>
+            <span className="flex shrink-0 flex-col">
+              <button
+                type="button"
+                aria-label={`Move “${q.steps[stepIdx].label}” up`}
+                disabled={disabled || pos === 0}
+                onClick={() => onMove(pos, -1)}
+                className="grid h-7 w-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text disabled:opacity-30"
+              >
+                <Icon name="chevron-down" size={15} className="rotate-180" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Move “${q.steps[stepIdx].label}” down`}
+                disabled={disabled || pos === order.length - 1}
+                onClick={() => onMove(pos, 1)}
+                className="grid h-7 w-8 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text disabled:opacity-30"
+              >
+                <Icon name="chevron-down" size={15} />
+              </button>
+            </span>
+          </li>
+        ))}
+      </ol>
+      {correct === false ? (
+        <div className="mt-2 rounded-lg border border-border bg-surface-2/50 px-3 py-2.5">
+          <p className="text-xs font-semibold text-muted">Correct order</p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm">
+            {q.steps.map((s) => (
+              <li key={s.label}>{s.label}</li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* ── Read-the-graph: read one value off the figure and type it in. ────────
+ *  The figure is the same one the lesson teaches from; the answer is checked
+ *  within the question's tolerance (a graph read is an estimate, not a
+ *  calculation). Numeric keyboard on mobile, like the lesson checkpoints. */
+function ReadGraphQuestion({
+  q,
+  value,
+  disabled,
+  onChange,
+}: {
+  q: Extract<QuizQuestion, { kind: "read-graph" }>;
+  value: string;
+  disabled: boolean;
+  onChange: (text: string) => void;
+}) {
+  return (
+    <div className="mt-3 space-y-3">
+      {q.plot.kind === "mohr_circles" ? (
+        <div className="rounded-md border border-border bg-surface p-2">
+          <MohrCircle circles={q.plot.circles} phi={q.plot.phi} cohesion={q.plot.cohesion} unit={q.plot.unit} />
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label="Value read from the figure"
+          placeholder="?"
+          className="h-11 w-32 rounded-md border border-border bg-surface px-3 text-sm text-text placeholder:text-faint focus:border-primary focus:outline-none disabled:opacity-60"
+        />
+        {q.unit ? <span className="text-sm text-muted">{q.unit}</span> : null}
+        <span className="text-xs text-faint">within {Math.round((q.tolerance ?? 0.05) * 100)}%</span>
+      </div>
     </div>
   );
 }

@@ -4,15 +4,16 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { CourseOverview } from "@/components/learn/CourseOverview";
 import { fetchCourse } from "@/lib/db/courses";
-import { fetchCourseProgress } from "@/lib/db/learn-progress";
+import { fetchCourseProgress, fetchCourseCheckpointsComplete } from "@/lib/db/learn-progress";
 import { courseMeta } from "@/lib/data/learn";
 
 export const dynamic = "force-dynamic";
 
 export default async function CoursePage({ params }: { params: { courseId: string } }) {
-  const [course, progress] = await Promise.all([
+  const [course, progress, checkpointsComplete] = await Promise.all([
     fetchCourse(params.courseId),
     fetchCourseProgress(params.courseId),
+    fetchCourseCheckpointsComplete(params.courseId),
   ]);
   if (!course || course.status !== "available") notFound();
 
@@ -22,7 +23,7 @@ export default async function CoursePage({ params }: { params: { courseId: strin
         <Icon name="arrow-right" size={14} className="rotate-180" /> All courses
       </Link>
       <PageHeader eyebrow={`${course.domain} · ${course.level}`} title={course.title} subtitle={course.summary} />
-      <CourseOverview course={courseMeta(course)} progress={progress} />
+      <CourseOverview course={courseMeta(course)} progress={progress} checkpointsComplete={checkpointsComplete} />
     </>
   );
 }
