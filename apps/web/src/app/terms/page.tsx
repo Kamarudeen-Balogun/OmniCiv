@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { LegalPage, LSection, LP, LUL, PH } from "@/components/site/LegalPage";
+import { LegalPage, LSection, LP, LUL } from "@/components/site/LegalPage";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
-  description: "OmniCiv Terms of Service (template) — the terms under which the OmniCiv platform is offered.",
+  description: "OmniCiv Terms of Service — the terms under which the OmniCiv platform is offered.",
   alternates: { canonical: "/terms" },
   robots: { index: false, follow: true },
 };
@@ -16,7 +16,7 @@ export default function TermsPage() {
       intro={
         <>
           These Terms of Service (&ldquo;Terms&rdquo;) govern your access to and use of the OmniCiv
-          platform (the &ldquo;Service&rdquo;) provided by <PH>ENTITY</PH>. By creating an account or
+          platform (the &ldquo;Service&rdquo;) provided by CodeFlowX. By creating an account or
           using the Service, you agree to these Terms.
         </>
       }
@@ -37,7 +37,7 @@ export default function TermsPage() {
           solely responsible for verifying every result and for any decision made using the Service.
         </LP>
         <LP>
-          To the extent permitted by law, <PH>ENTITY</PH> disclaims all liability for engineering
+          To the extent permitted by law, CodeFlowX disclaims all liability for engineering
           decisions, designs, or outcomes derived from your use of the Service.
         </LP>
       </LSection>
@@ -66,7 +66,7 @@ export default function TermsPage() {
       <LSection n={5} title="Your content">
         <LP>
           You retain ownership of the projects, inputs, and analyses you create (&ldquo;Your
-          Content&rdquo;). You grant <PH>ENTITY</PH> the limited license necessary to store, process,
+          Content&rdquo;). You grant CodeFlowX the limited license necessary to store, process,
           and display Your Content for the purpose of operating the Service for you. We do not claim
           ownership of Your Content.
         </LP>
@@ -75,7 +75,7 @@ export default function TermsPage() {
       <LSection n={6} title="Intellectual property">
         <LP>
           The Service, including its software, learning content authored by OmniCiv, and design, is
-          owned by <PH>ENTITY</PH> and its licensors and is protected by intellectual-property law.
+          owned by CodeFlowX and its licensors and is protected by intellectual-property law.
           Reference standards and codes remain the property of their respective publishers; the
           Service cites and links to them and does not reproduce their protected text.
         </LP>
@@ -100,10 +100,10 @@ export default function TermsPage() {
 
       <LSection n={9} title="Limitation of liability">
         <LP>
-          To the maximum extent permitted by law, <PH>ENTITY</PH> will not be liable for indirect,
+          To the maximum extent permitted by law, CodeFlowX will not be liable for indirect,
           incidental, special, consequential, or punitive damages, or for lost profits or data,
           arising from your use of the Service. Total liability is limited to the amount you paid, if
-          any, for the Service in the <PH>NUMBER</PH> months preceding the claim.
+          any, for the Service in the 12 months preceding the claim.
         </LP>
       </LSection>
 
@@ -117,9 +117,9 @@ export default function TermsPage() {
 
       <LSection n={11} title="Governing law">
         <LP>
-          These Terms are governed by the laws of <PH>JURISDICTION</PH>, without regard to its
+          These Terms are governed by the laws of Nigeria, without regard to its
           conflict-of-laws rules. Disputes will be resolved in the courts located in{" "}
-          <PH>JURISDICTION</PH>.
+          Nigeria.
         </LP>
       </LSection>
 

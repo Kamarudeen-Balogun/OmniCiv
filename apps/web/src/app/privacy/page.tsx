@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { LegalPage, LSection, LP, LUL, PH } from "@/components/site/LegalPage";
+import { LegalPage, LSection, LP, LUL } from "@/components/site/LegalPage";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "OmniCiv Privacy Policy (template) — what data OmniCiv collects, how it is used, and your choices.",
+  description: "OmniCiv Privacy Policy — what data OmniCiv collects, how it is used, and your choices.",
   alternates: { canonical: "/privacy" },
   robots: { index: false, follow: true },
 };
@@ -15,7 +15,7 @@ export default function PrivacyPage() {
       kind="Privacy Policy"
       intro={
         <>
-          This Privacy Policy describes how <PH>ENTITY</PH> (&ldquo;we&rdquo;) collects, uses, and
+          This Privacy Policy describes how CodeFlowX (&ldquo;we&rdquo;) collects, uses, and
           protects information when you use the OmniCiv platform (the &ldquo;Service&rdquo;). It is
           written to be plain and specific about the data the Service actually handles.
         </>
@@ -77,9 +77,8 @@ export default function PrivacyPage() {
         </LP>
         <LUL
           items={[
-            <>Cloud database &amp; authentication — <PH>PROVIDER</PH>.</>,
-            <>Application &amp; compute hosting — <PH>PROVIDER</PH>.</>,
-            <>File storage — <PH>PROVIDER</PH>.</>,
+            <>Cloud database &amp; authentication — Supabase.</>,
+            <>Application &amp; compute hosting — Render.</>,
           ]}
         />
         <LP>We share only what is necessary for these providers to perform their function.</LP>
@@ -117,7 +116,7 @@ export default function PrivacyPage() {
 
       <LSection n={8} title="Children's privacy">
         <LP>
-          The Service is not directed to children under <PH>AGE</PH>, and we do not knowingly collect
+          The Service is not directed to children under 18, and we do not knowingly collect
           personal information from them.
         </LP>
       </LSection>
