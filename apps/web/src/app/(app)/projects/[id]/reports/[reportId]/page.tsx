@@ -138,8 +138,16 @@ export default async function ReportDetailPage({
                 <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
                   <span className="mono text-faint">{i + 1}.</span>
                   {s.label}
-                  <span className="text-faint">·</span>
-                  <span className="text-faint">{s.testType}</span>
+                  {/* A section added without a custom label defaults its label
+                      to the test type, so showing both would print the same
+                      title twice ("1. Beam analysis … · Beam analysis …").
+                      Show the test type only when it adds information. */}
+                  {s.testType !== s.label ? (
+                    <>
+                      <span className="text-faint">·</span>
+                      <span className="text-faint">{s.testType}</span>
+                    </>
+                  ) : null}
                 </h2>
                 <RemoveSectionButton
                   projectSlug={report.projectSlug}
@@ -180,7 +188,11 @@ export default async function ReportDetailPage({
                   >
                     <span className="min-w-0 text-sm">
                       <span className="font-medium">{s.label}</span>
-                      <span className="text-faint"> · {s.testType}</span>
+                      {/* Same de-duplication as the section heading above:
+                          a default label already IS the test type. */}
+                      {s.testType !== s.label ? (
+                        <span className="text-faint"> · {s.testType}</span>
+                      ) : null}
                     </span>
                     <RemoveSectionButton
                       projectSlug={report.projectSlug}
