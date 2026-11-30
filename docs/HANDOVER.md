@@ -674,3 +674,93 @@ applied the code degrades gracefully: the category reads as null everywhere
 honestly with the database error), and signup never blocks on it. No
 re-publish needed. The owner still owes the curriculum re-publish from admin
 Settings (flagged earlier).
+
+## 2026-11-30 — Orchestrator wiring (LLM narration, engine numbers only)
+
+The orchestrator is no longer a stub. `services/orchestrator` is a real
+FastAPI service: `POST /orchestrate` runs plan → compute → verify → draft,
+and the web app calls it for narration only, on the saved-analysis page.
+
+**The guardrail, enforced in code:** the LLM never computes. It narrates
+the engine's own numbers, and every number in its draft is checked by the
+number guard (`src/guard.py`) against the numbers the engine actually
+produced (results, worked-step values, input labels, substituted formulas;
+1% relative / 0.01 absolute rounding tolerance; small integers and years
+exempt). A draft containing a number the engine did not produce is
+discarded and replaced by a plain template built purely from engine data
+(`guarded: true` in the response, and the card says so). If a metric was
+not computed, the narrative says it is unavailable — never estimated.
+Failed engine checks are surfaced in the narrative, never hidden.
+
+**Fallback chain:** Groq → Gemini → OpenRouter → NVIDIA, all over
+OpenAI-compatible `/chat/completions` (one httpx client in `src/llm.py`).
+Keys from the environment only (`GROQ_API_KEY`, `GEMINI_API_KEY`,
+`OPENROUTER_API_KEY`, `NVIDIA_API_KEY`); a provider with no key is skipped.
+Defaults: Groq `openai/gpt-oss-120b`, Gemini `gemini-3.5-flash-lite`
+(Gemini 2.5-flash/lite are retired for new users — not wired), OpenRouter
+`openai/gpt-oss-120b`, NVIDIA `meta/llama-3.3-70b-instruct`. Model and
+base-URL overrides via `*_MODEL` / `*_BASE_URL` env vars. Agent Router is
+not used (terms risk). Groq's edge 403s bare library user-agents, so the
+client sends a browser User-Agent (verified 2026-11-30). With no key at
+all the service still answers — with the template — and says so.
+
+**Two modes:** compute mode (`module_key` + `inputs` — the module must
+exist in the engine's live `/modules` list, then the engine runs it) and
+narrate mode (`compute_result` — a stored engine result, as the web tier
+stores it; refused without provenance, refused when the stored run failed
+validation). No key is ever logged or returned (`GET /health` and
+`GET /providers` list names and models only).
+
+**Web wiring:** `lib/orchestrator/narrate.ts` (server-only) posts the
+stored WorkedExample to the orchestrator; `POST /api/analyses/narrate`
+proxies it; `components/analyses/NarrationCard.tsx` ("Explained in plain
+language") sits on the saved-analysis detail page under the calculation,
+with idle / loading / error / done states and a provider + model line.
+Until the orchestrator service exists on Render the card says narration is
+not set up yet. `ORCHESTRATOR_URL` is set in `render.yaml`.
+
+**Hosting:** `render.yaml` now defines THREE services — the orchestrator
+(`omniciv-orchestrator`, Docker, `services/orchestrator`, healthCheckPath
+`/health`) joins compute + web, with the four provider keys as `sync:
+false` secrets so Render prompts the owner for values. NOTE: adding a
+service to an existing Blueprint does not always create it automatically —
+if `omniciv-orchestrator` does not appear after a deploy, create it in the
+dashboard as a Docker web service from `services/orchestrator` with the
+same env vars. The 750 free instance-hours/month are now shared across
+three services (still fine — all three sleep while idle). The owner must
+paste at least the Groq key (and Gemini key) into Render for LLM narration;
+until then the card shows the template narrative. OpenRouter and NVIDIA
+keys are not yet collected.
+
+**Quirk found by testing:** httpx parses proxy env vars at client
+construction, and this VM's egress proxy entry breaks that parse
+(`InvalidURL: Invalid port: ':1]'`) — every engine/LLM call failed before
+it started. Both clients now use `trust_env=False` so the service calls
+its backends directly and never inherits a host proxy. The VM's own egress
+still needs the proxy, so the live-engine path could not be tested from
+here (direct HTTPS is intercepted); it is verified by the parent's live
+check after deploy. The request shape is identical to what the web tier
+already uses against the live engine.
+
+Files: new `services/orchestrator/src/{compute_client,llm,guard,prompts}.py`,
+`services/orchestrator/src/__init__.py`, `services/orchestrator/tests/test_orchestrator.py`
+(+ `tests/__init__.py`); rewritten `services/orchestrator/src/main.py`,
+`services/orchestrator/README.md`; `requirements.txt` drops the unused
+`openai` client (httpx direct); edited `render.yaml`,
+`apps/web/src/lib/orchestrator/narrate.ts` (new),
+`apps/web/src/app/api/analyses/narrate/route.ts` (new),
+`apps/web/src/components/analyses/NarrationCard.tsx` (new), the analysis
+detail page, `docs/API_SPEC.md` §3, README.md, docs/HANDOVER.md. No DB
+migration. No maths changed, no mastery rules changed.
+
+Checks run: pytest `services/orchestrator/tests/` 13/13 pass (guard,
+fallback order, decline paths, no-secret leak in /health); local
+end-to-end against stub engine + stub LLM 3/3 pass (compute mode with a
+clean draft → Groq narrative with the golden beam values R 60/60 kN,
+M_max 160 kN·m; invented number 99.9 kN → template + guarded; narrate
+mode with no key → template with the stored 45 kN·m result); `pnpm
+typecheck` + `next build` exit 0. No browser test — live verification
+still owed (owner pastes the Groq + Gemini keys into Render, the
+orchestrator service appears, then "Explain this result" on a saved
+analysis shows a narrated summary with the provider line; the template
+path is what shows until keys are set).

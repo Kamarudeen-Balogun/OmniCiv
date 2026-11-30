@@ -57,25 +57,40 @@ POST   /api/learn/lessons/:id/run           { block_id, inputs }  -> live comput
 POST   /api/learn/progress                  { lesson_id, status, score }
 ```
 
-## 3. Orchestrator endpoint
+## 3. Orchestrator endpoint (wired 2026-11-30)
 
 ```
 POST /orchestrate
-Request:
+Request (compute mode — the orchestrator calls the engine):
 {
-  "goal": "Generate triaxial shear report",
-  "context": { "project_id": "…", "dataset_id": "…", "standard_hint": "BS 1377-8" }
+  "goal": "Explain this beam result.",
+  "module_key": "struct.beam_simply_supported",
+  "inputs": { "span": {"value": 8, "unit": "m"}, "...": "..." },
+  "standard_citation": "..."   # optional
 }
-Response (streamed):
+Request (narrate mode — a stored engine result, as the web tier stores it;
+refused without provenance):
+{
+  "goal": "Explain this beam result.",
+  "compute_result": { "title": "...", "results": [...], "steps": [...],
+                      "checks": [...], "provenance": {"moduleKey": "...",
+                      "moduleVersion": "...", "standard": "..."} }
+}
+Response:
 {
   "plan": ["classify","retrieve_formula","validate_inputs","compute","verify","draft"],
-  "selected": { "domain":"geotech", "method_key":"geotech.triaxial", "standard_id":"…" },
-  "citations": [{ "standard":"BS 1377-8","clause":"4.2","formula_id":"…" }],
-  "compute_calls": ["…analysis_id…"],
-  "narrative": "…generated text, no invented numbers…"
+  "selected": "struct.beam_simply_supported",
+  "citations": ["Ghilani, Elementary Structural Analysis", "Ghilani, ch. 5"],
+  "compute_calls": [{"module_key": "struct.beam_simply_supported", "status": "ok"}],
+  "narrative": "...plain-language summary, engine numbers only...",
+  "narrated_by": {"provider": "groq", "model": "openai/gpt-oss-120b"},
+  "guarded": false,   // true when the LLM draft failed the number guard
+                       // and was replaced by the template narrative
+  "goal": "Explain this beam result.",
+  "unavailable": null // reason string when nothing could be narrated
 }
 ```
-The orchestrator **never** returns computed engineering numbers of its own — only values echoed from compute results, each tagged with provenance.
+The orchestrator **never** returns computed engineering numbers of its own — only values echoed from compute results, each tagged with provenance. The language model writes words only, through the fallback chain Groq → Gemini → OpenRouter → NVIDIA; with no provider key set the service answers with a template built purely from engine data. `GET /health` and `GET /providers` list configured providers (names and models only, never keys).
 
 ## 4. Compute engine endpoints (the deterministic core)
 

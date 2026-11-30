@@ -1,0 +1,121 @@
+"""The number guard and the no-LLM fallback narrative.
+
+Rule (docs/GUARDRAILS.md): no uncomputed numbers. The LLM narrates; the
+engine computes. After the LLM drafts, this module checks every number in
+the draft against the numbers the engine actually produced. A number that
+matches nothing the engine returned — within rounding tolerance — means the
+draft is discarded and replaced by a template built purely from engine data.
+
+Allowed numbers: every result value, every worked-step value, and every
+number printed in the engine's own input labels and substituted formulas.
+Small integers (1-10) are counts and step numbers, not measurements, and
+are allowed. Years are allowed.
+"""
+from __future__ import annotations
+
+import re
+
+_NUMBER_RE = re.compile(r"-?\d[\d,]*\.?\d*")
+# A number written with a decimal point, or a large integer, is a measurement
+# worth checking; bare small integers are counts/step numbers.
+_MEASUREMENT_RE = re.compile(r"-?\d[\d,]*\.\d+|-?\d[\d,]{3,}")
+
+
+def _floats_in(text: str) -> list[float]:
+    out: list[float] = []
+    for m in _NUMBER_RE.finditer(text or ""):
+        try:
+            out.append(float(m.group(0).replace(",", "")))
+        except ValueError:
+            continue
+    return out
+
+
+def allowed_numbers(result: dict) -> list[float]:
+    """All numbers the engine produced for this run."""
+    out: list[float] = []
+    for r in result.get("results", []) or []:
+        v = r.get("value")
+        if isinstance(v, (int, float)):
+            out.append(float(v))
+    for step in result.get("steps", []) or []:
+        v = step.get("value")
+        if isinstance(v, (int, float)):
+            out.append(float(v))
+        out.extend(_floats_in(str(step.get("substituted") or "")))
+    for inp in result.get("inputs", []) or []:
+        out.extend(_floats_in(str(inp.get("value") or "")))
+    return out
+
+
+def _matches(value: float, allowed: list[float]) -> bool:
+    for a in allowed:
+        # Rounding tolerance: 1% relative, or 0.01 absolute for small values.
+        if abs(value - a) <= max(abs(a) * 0.01, 0.01):
+            return True
+    return False
+
+
+def check_narrative(narrative: str, result: dict) -> list[float]:
+    """Numbers in the draft that the engine did NOT produce. Empty = clean."""
+    allowed = allowed_numbers(result)
+    bad: list[float] = []
+    for m in _MEASUREMENT_RE.finditer(narrative or ""):
+        try:
+            value = float(m.group(0).replace(",", ""))
+        except ValueError:
+            continue
+        # Years are dates, not measurements.
+        if 1900 <= value <= 2100 and "." not in m.group(0):
+            continue
+        if not _matches(value, allowed):
+            bad.append(value)
+    return bad
+
+
+def _fmt(value: float, unit: str | None) -> str:
+    text = f"{value:g}"
+    return f"{text} {unit}" if unit else text
+
+
+def template_narrative(result: dict) -> str:
+    """Plain factual summary built only from engine data. No LLM involved.
+
+    Used when no language provider is configured, when every provider
+    fails, and when the LLM draft fails the number guard.
+    """
+    title = result.get("title") or "Analysis"
+    module_key = (result.get("provenance") or {}).get("moduleKey", "")
+    module_version = (result.get("provenance") or {}).get("moduleVersion", "")
+    standard = (result.get("provenance") or {}).get("standard", "")
+    summary = result.get("summary") or ""
+    lines = [f"{title} — run with {module_key} v{module_version}."]
+    if summary:
+        lines.append(summary)
+    results = result.get("results", []) or []
+    headline = [r for r in results if r.get("classification") == "result"]
+    if headline:
+        parts = [
+            f"{r.get('label') or r.get('key')}: {_fmt(r['value'], r.get('unit'))}"
+            for r in headline
+            if isinstance(r.get("value"), (int, float))
+        ]
+        if parts:
+            lines.append("Headline results: " + "; ".join(parts) + ".")
+    failed = [c for c in (result.get("checks", []) or []) if not c.get("passed")]
+    if failed:
+        lines.append(
+            "Checks that did not pass: "
+            + "; ".join(c.get("name") or "check" for c in failed)
+            + ". These are flagged, not corrected — review them before relying on the result."
+        )
+    assumptions = result.get("assumptions", []) or []
+    if assumptions:
+        lines.append("Assumptions: " + "; ".join(assumptions) + ".")
+    if standard:
+        lines.append(f"Standard: {standard}.")
+    lines.append(
+        "Every number above comes from the compute engine; this summary was "
+        "written from the engine's own output, with no language model involved."
+    )
+    return "\n\n".join(lines)

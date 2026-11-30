@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/analyses";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { AnalysisReportBar } from "@/components/reports/AnalysisReportBar";
+import { NarrationCard } from "@/components/analyses/NarrationCard";
 import { WhatIfPanel } from "@/components/analyses/WhatIfPanel";
 import { WhatIfCompare } from "@/components/analyses/WhatIfCompare";
 import { VersionHistory, RestoreVersionButton } from "@/components/analyses/VersionHistory";
@@ -195,6 +196,11 @@ export default async function AnalysisDetailPage({
       ) : null}
 
       <VerifiablePanel example={detail.example} />
+
+      <NarrationCard
+        projectSlug={detail.projectSlug}
+        analysisSlug={detail.analysisSlug}
+      />
 
       {variants.length > 0 ? (
         <div className="rounded-lg border border-border p-4">

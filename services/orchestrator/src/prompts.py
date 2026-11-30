@@ -1,0 +1,87 @@
+"""Prompt assembly for the orchestrator.
+
+The system prompt is the repo's own orchestrator_system.md (loaded at
+startup so the deployed service always uses the committed rules). The user
+message carries ONLY engine data: inputs, headline results, the Worked
+Calculation steps, checks and citations. The LLM is told, in the message
+itself, to use no number that is not in that payload.
+"""
+from __future__ import annotations
+
+import os
+
+SYSTEM_PROMPT_PATH = os.path.join(
+    os.path.dirname(__file__), "..", "prompts", "orchestrator_system.md"
+)
+
+_FALLBACK_SYSTEM = (
+    "You are the orchestration agent for OmniCiv, a verifiable "
+    "civil-engineering platform. You narrate engineering results; you never "
+    "compute, derive, estimate or plot numbers. Every number you write must "
+    "come from the engine data supplied in the message. If a metric was not "
+    "computed, say it is unavailable — never estimate it. Cite the standard "
+    "and clause for every number you discuss. State assumptions and "
+    "limitations explicitly. No grandiose or absolute phrasing."
+)
+
+
+def load_system_prompt() -> str:
+    try:
+        with open(SYSTEM_PROMPT_PATH, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return _FALLBACK_SYSTEM
+
+
+def build_user_message(result: dict, goal: str) -> str:
+    """Engine data as the LLM's only source of numbers."""
+    provenance = result.get("provenance") or {}
+    lines = [
+        f"Goal: {goal}",
+        "",
+        "ENGINE RESULT — the only numbers you may use are in this block. "
+        "Do not introduce any other number. If the goal asks for a metric "
+        "that is not here, say it is unavailable.",
+        f"Method: {provenance.get('moduleKey', '')} v{provenance.get('moduleVersion', '')}",
+        f"Standard: {provenance.get('standard', '')}",
+        f"Summary: {result.get('summary') or ''}",
+        "",
+        "Inputs:",
+    ]
+    for inp in result.get("inputs", []) or []:
+        lines.append(f"- {inp.get('label')}: {inp.get('value')}")
+    lines.append("")
+    lines.append("Headline results:")
+    for r in result.get("results", []) or []:
+        if r.get("classification") == "result" and isinstance(r.get("value"), (int, float)):
+            lines.append(f"- {r.get('label') or r.get('key')}: {r['value']:g} {r.get('unit') or ''}")
+    lines.append("")
+    lines.append("Worked calculation (formula, substituted values, result):")
+    for step in result.get("steps", []) or []:
+        sub = step.get("substituted") or step.get("expression") or ""
+        value = step.get("value")
+        unit = step.get("unit") or ""
+        citation = step.get("citation") or ""
+        lines.append(
+            f"- {step.get('label')}: {sub}"
+            + (f" = {value:g} {unit}" if isinstance(value, (int, float)) else "")
+            + (f" [{citation}]" if citation else "")
+        )
+    failed = [c for c in (result.get("checks", []) or []) if not c.get("passed")]
+    if failed:
+        lines.append("")
+        lines.append("Checks that did NOT pass (state these plainly, do not hide them):")
+        for c in failed:
+            lines.append(f"- {c.get('name')}: {c.get('detail') or ''}")
+    assumptions = result.get("assumptions", []) or []
+    if assumptions:
+        lines.append("")
+        lines.append("Assumptions: " + "; ".join(assumptions))
+    lines.append("")
+    lines.append(
+        "Write a short narrative (3-6 sentences): what was computed, the "
+        "headline results with their citations, what the checks say, and the "
+        "assumptions and limits a reader must know before relying on it. "
+        "Plain, precise language. No number outside this block."
+    )
+    return "\n".join(lines)
