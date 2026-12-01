@@ -3091,3 +3091,37 @@ The owner reported the signup confirmation email's link landing on localhost. Ro
 **Live verification still owed after the Render deploy (~13 min):** fresh signup → confirmation email → click the link → lands on the live dashboard (not localhost). The link flow stays until the OTP-code change below lands.
 
 **Queue from here:** signup + password reset by 6-digit code (both flows) → frame Learn course missing live → "Create class" busy state stuck → narration chip in chat → BOQ path check → sign-off control check.
+
+## 2026-12-01 — Signup + password reset by 6-digit code (both flows)
+
+The owner wants codes, not links: "better and efficient". Both verification flows now use a mailed 6-digit code, verified with `supabase.auth.verifyOtp` — type `signup` for confirmation, type `recovery` for reset. The link stays working as a fallback in both flows (the email keeps its link; /auth/callback still exchanges link codes; the /reset-password page is untouched).
+
+**Web:**
+- New pure helpers in `lib/auth/email-flows.ts`: `normaliseOtpCode` (digits only), `isValidOtpCode` (exactly 6 digits), `otpErrorMessage` (expired vs wrong-code wording — Supabase reports both with the same "expired or invalid" line, so the message covers both and points at resending).
+- `LoginForm`: the signup pending screen is now a code-entry screen (6-digit input, Verify, Resend code, "or use the link in the email instead"); the forgot-password flow now shows a code + new-password + confirm panel after the reset mail is sent, verifying the code (type `recovery`) and then calling `updateUser` on the same session; resending a confirmation from sign-in lands on the code screen; copy updated throughout (no more "confirmation link" wording). Verification runs in the browser client — the path already proven by sign-in and the reset form — so no new server action and no new cookie subtlety. Supabase rate-limits failed OTP attempts server-side.
+- `signUpAction` comment updated (code first, link as fallback). No migration. No symbols removed, so no remote orphan check applies.
+
+**Owner action — Supabase dashboard, two templates (nothing in the repo can change these; until they are pasted the code screen has nothing to verify and the link is the working path):** Authentication → Email Templates. In each, keep the existing `{{ .ConfirmationURL }}` link and add the code line — the code is sent automatically once `{{ .Token }}` is in the template. "Confirm email" stays ON; nothing else changes.
+
+- "Confirm signup" — Subject: `Your OmniCiv confirmation code`. Body:
+```html
+<h2>Confirm your OmniCiv account</h2>
+<p>Enter this 6-digit code on the sign-in page to confirm your account:</p>
+<p style="font-size: 28px; font-weight: bold; letter-spacing: 6px;">{{ .Token }}</p>
+<p>The code expires after about an hour. If you prefer, confirm with this link instead:</p>
+<p><a href="{{ .ConfirmationURL }}">Confirm your account</a></p>
+```
+- "Reset password" — Subject: `Your OmniCiv password-reset code`. Body:
+```html
+<h2>Reset your OmniCiv password</h2>
+<p>Enter this 6-digit code on the sign-in page to reset your password:</p>
+<p style="font-size: 28px; font-weight: bold; letter-spacing: 6px;">{{ .Token }}</p>
+<p>The code expires after about an hour. If you prefer, reset with this link instead:</p>
+<p><a href="{{ .ConfirmationURL }}">Reset your password</a></p>
+```
+
+**Checks run:** smoke `/tmp/otp-code-smoke.mts` **26/26** (code normalise/validate, error mapping, static wiring for both verifyOtp calls, both code panels, resend paths, link fallback kept, reset page untouched). `tsc --noEmit` exit 0; `next build` exit 0.
+
+**Live verification — scheduled signup test (owner instruction):** after this push's deploy lands (~13 min), a timed run tests signup end-to-end with the owner's own email balogunkamarudeen.a@gmail.com and a throwaway password that is NOT saved anywhere (not in memory, files, or the vault — the account is temporary and the owner removes it). If signup returns already-registered, no duplicate is created and the test stops there. Steps: submit the form, read the 6-digit code from the confirmation email in Gmail, enter it on the code screen, confirm the account lands on the dashboard; also confirm the confirmation link no longer points at localhost (inspect the link target in the email — do not click it before entering the code). If mailbox access blocks reading the code, report that plainly instead of guessing. The owner tests the password-reset flow himself — do NOT test reset. That Gmail account is also the test account for the follow-up verifications (frame course, BOQ, narration chip, sign-off, Create-button check) — use its signed-in session from the signup test; mide stays the second account for cases that need one (e.g. joining a class as a student while the Gmail account is the lecturer).
+
+**Queue from here:** frame Learn course missing live → "Create class" busy state stuck → narration chip in chat → BOQ path check → sign-off control check.

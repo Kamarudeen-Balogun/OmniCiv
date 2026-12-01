@@ -35,9 +35,11 @@ import { isPracticeCategoryId, type PracticeCategoryId } from "@/lib/data/practi
  *   2. Calls `supabase.auth.signUp` with an emailRedirectTo back through
  *      /auth/callback. With confirmation on, Supabase creates the account,
  *      fires the DB signup triggers (profile + personal workspace + owner
- *      membership) and sends the confirmation email; sign-in stays blocked
- *      until the link is clicked. With confirmation off, a session is
- *      returned at once and the account is usable immediately.
+ *      membership) and sends the confirmation email — a 6-digit code (the
+ *      dashboard template carries `{{ .Token }}`) plus the link as a
+ *      fallback; sign-in stays blocked until the code is entered or the
+ *      link is clicked. With confirmation off, a session is returned at
+ *      once and the account is usable immediately.
  *   3. Seeds a ready-made example project into that new workspace so the user
  *      lands on a worked, cross-checkable result instead of an empty app,
  *      and records the practice category picked on the form. Both are
@@ -218,7 +220,7 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
   // 7) If Supabase returned a session, "Confirm email" is off in the
   //    dashboard: the account is usable right now, same as the old flow.
   //    Otherwise the confirmation email is on its way and sign-in stays
-  //    blocked until the link is clicked.
+  //    blocked until the code is entered or the link is clicked.
   if (data.session) {
     return { ok: true, next };
   }

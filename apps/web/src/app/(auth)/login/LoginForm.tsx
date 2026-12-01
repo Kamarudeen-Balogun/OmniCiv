@@ -7,7 +7,13 @@ import { Icon } from "@/components/ui/Icon";
 import { PracticeCategoryPicker } from "@/components/onboarding/PracticeCategoryPicker";
 import type { PracticeCategoryId } from "@/lib/data/practice-categories";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { confirmationRedirect, resetRedirect } from "@/lib/auth/email-flows";
+import {
+  confirmationRedirect,
+  isValidOtpCode,
+  normaliseOtpCode,
+  otpErrorMessage,
+  resetRedirect,
+} from "@/lib/auth/email-flows";
 import { publicAppUrl } from "@/lib/app-url";
 import { signUpAction } from "./actions";
 import type { HumanChallenge } from "@/lib/auth/human-check";
@@ -51,6 +57,14 @@ export function LoginForm({
   // Forgot-password: the "sent" state shows the same message whether or not
   // the account exists, so the form never leaks which emails are registered.
   const [forgotSent, setForgotSent] = useState(false);
+  // Code entry (signup confirmation + password reset): the 6-digit code from
+  // the email, verified with verifyOtp — type "signup" / "recovery".
+  const [confirmCode, setConfirmCode] = useState("");
+  const [verifyingCode, setVerifyingCode] = useState(false);
+  const [forgotCode, setForgotCode] = useState("");
+  const [forgotPassword, setForgotPassword] = useState("");
+  const [forgotConfirm, setForgotConfirm] = useState("");
+  const [forgotVerifying, setForgotVerifying] = useState(false);
 
   // Human gate (signup only). Signin stays a direct browser call; signup goes
   // through the `signUpAction` server action, which is what sends the
@@ -89,6 +103,10 @@ export function LoginForm({
     setShowResendConfirm(false);
     setForgotSent(false);
     setPendingEmail(undefined);
+    setConfirmCode("");
+    setForgotCode("");
+    setForgotPassword("");
+    setForgotConfirm("");
     if (nextMode === "signup") {
       // Start the clock now and swap in a guaranteed-fresh question (the SSR one
       // may be stale if the form sat open a while).
@@ -158,7 +176,7 @@ export function LoginForm({
     return false;
   }
 
-  /** Send (or re-send) the signup confirmation link for the typed email. */
+  /** Send (or re-send) the signup confirmation code for the typed email. */
   async function resendConfirmation(): Promise<void> {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
@@ -173,7 +191,11 @@ export function LoginForm({
         options: { emailRedirectTo: confirmationRedirect(publicAppUrl()) },
       });
       if (error) setError(error.message);
-      else setInfo("Confirmation link sent — check your inbox (and spam).");
+      else {
+        // Land on the code screen so the fresh code can be entered here.
+        setPendingEmail(email);
+        setInfo("New confirmation code sent — check your inbox (and spam).");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     } finally {
@@ -181,7 +203,112 @@ export function LoginForm({
     }
   }
 
-  /** Forgot-password: request a reset link. The reply never says whether
+  /** Verify the 6-digit signup code from the confirmation email. */
+  async function verifySignupCode(): Promise<void> {
+    if (!pendingEmail) return;
+    const code = normaliseOtpCode(confirmCode);
+    if (!isValidOtpCode(code)) {
+      setError("Enter the 6-digit code from the email.");
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setError("Authentication isn't configured in this environment.");
+      return;
+    }
+    setVerifyingCode(true);
+    setError(undefined);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: pendingEmail,
+        token: code,
+        type: "signup",
+      });
+      if (error) {
+        setError(otpErrorMessage(error.message).message);
+        return;
+      }
+      if (!data.session) {
+        setError("That code didn't sign you in — try the link in the email instead.");
+        return;
+      }
+      router.push(dest);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
+    } finally {
+      setVerifyingCode(false);
+    }
+  }
+
+  /** Verify the 6-digit reset code, then set the new password on the
+      recovery session it opens. */
+  async function verifyRecoveryCode(): Promise<void> {
+    const code = normaliseOtpCode(forgotCode);
+    if (!isValidOtpCode(code)) {
+      setError("Enter the 6-digit code from the email.");
+      return;
+    }
+    if (forgotPassword.length < 8) {
+      setError("Use at least 8 characters for your password.");
+      return;
+    }
+    if (forgotPassword !== forgotConfirm) {
+      setError("The two passwords don't match.");
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setError("Authentication isn't configured in this environment.");
+      return;
+    }
+    setForgotVerifying(true);
+    setError(undefined);
+    try {
+      const { error: otpErr } = await supabase.auth.verifyOtp({
+        email,
+        token: code,
+        type: "recovery",
+      });
+      if (otpErr) {
+        setError(otpErrorMessage(otpErr.message).message);
+        return;
+      }
+      const { error: pwErr } = await supabase.auth.updateUser({ password: forgotPassword });
+      if (pwErr) {
+        setError(pwErr.message);
+        return;
+      }
+      router.push(dest);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
+    } finally {
+      setForgotVerifying(false);
+    }
+  }
+
+  /** Re-send the reset code. Same message whether or not the account exists. */
+  async function resendResetCode(): Promise<void> {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setError("Authentication isn't configured in this environment.");
+      return;
+    }
+    setResending(true);
+    try {
+      await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: resetRedirect(publicAppUrl()),
+      });
+    } catch {
+      // Swallowed deliberately: the message below is identical either way.
+    } finally {
+      setInfo("New reset code sent — check your inbox (and spam).");
+      setResending(false);
+    }
+  }
+
+  /** Forgot-password: request a reset code. The reply never says whether
       the account exists — the same "check your email" message either way. */
   async function handleForgot(): Promise<boolean> {
     const supabase = getSupabaseBrowserClient();
@@ -197,7 +324,7 @@ export function LoginForm({
       // Swallowed deliberately: the message below is identical either way.
     }
     setForgotSent(true);
-    setInfo(`If an account exists for ${email}, a reset link is on its way.`);
+    setInfo(`If an account exists for ${email}, a reset code is on its way.`);
     return true;
   }
 
@@ -243,8 +370,8 @@ export function LoginForm({
           {mode === "signin"
             ? "Welcome back. Your verified work is waiting."
             : mode === "signup"
-              ? "We'll send a confirmation link to your email — click it to start."
-              : "Enter the email you signed up with — if an account exists, we'll send a reset link."}
+              ? "We'll send a 6-digit confirmation code to your email — enter it here to start. The email also has a link, if you prefer."
+              : "Enter the email you signed up with — if an account exists, we'll send a 6-digit reset code."}
         </p>
       </div>
 
@@ -294,17 +421,115 @@ export function LoginForm({
         <div className="rounded-md border border-accent/40 bg-accent/10 p-4 text-sm">
           <p className="font-medium">Check your email</p>
           <p className="mt-1 text-muted">
-            We sent a confirmation link to <span className="font-medium text-text">{pendingEmail}</span>.
-            Click it to start — the link arrives from noreply@send.codeflowx.dev; check spam if it
-            doesn&apos;t show up in a few minutes.
+            We sent a 6-digit confirmation code to{" "}
+            <span className="font-medium text-text">{pendingEmail}</span>. Enter it below to
+            start — it arrives from noreply@send.codeflowx.dev; check spam if it doesn&apos;t
+            show up in a few minutes. The email also has a link you can use instead.
           </p>
+          <div className="mt-3 flex gap-2">
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={confirmCode}
+              onChange={(e) => setConfirmCode(normaliseOtpCode(e.target.value))}
+              placeholder="123456"
+              aria-label="6-digit confirmation code"
+              className="input h-11 min-w-0 flex-1 text-center font-mono text-lg tracking-[0.5em]"
+            />
+            <button
+              type="button"
+              onClick={() => void verifySignupCode()}
+              disabled={verifyingCode || confirmCode.length < 6}
+              className="btn btn-primary h-11 shrink-0 disabled:opacity-60"
+            >
+              {verifyingCode ? "Checking…" : "Verify"}
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => void resendConfirmation()}
             disabled={resending}
             className="btn btn-soft mt-3 h-9 w-full disabled:opacity-60"
           >
-            {resending ? "Sending…" : "Resend confirmation email"}
+            {resending ? "Sending…" : "Resend code"}
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode("signin")}
+            className="mt-2 w-full text-center text-sm font-medium text-primary hover:underline"
+          >
+            Back to sign in
+          </button>
+        </div>
+      ) : forgotSent && mode === "forgot" ? (
+        <div className="rounded-md border border-accent/40 bg-accent/10 p-4 text-sm">
+          <p className="font-medium">Check your email</p>
+          <p className="mt-1 text-muted">
+            We sent a 6-digit reset code to{" "}
+            <span className="font-medium text-text">{email}</span>. Enter it below, then choose
+            your new password. The email also has a link you can use instead.
+          </p>
+          <label className="mt-3 block">
+            <span className="mb-1 block text-xs font-medium text-muted">6-digit code</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={forgotCode}
+              onChange={(e) => setForgotCode(normaliseOtpCode(e.target.value))}
+              placeholder="123456"
+              aria-label="6-digit reset code"
+              className="input h-11 w-full text-center font-mono text-lg tracking-[0.5em]"
+            />
+          </label>
+          <label className="mt-3 block">
+            <span className="mb-1 block text-xs font-medium text-muted">New password</span>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={forgotPassword}
+              onChange={(e) => setForgotPassword(e.target.value)}
+              placeholder="••••••••"
+              className="input h-11 w-full"
+            />
+          </label>
+          <label className="mt-3 block">
+            <span className="mb-1 block text-xs font-medium text-muted">Confirm new password</span>
+            <input
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={forgotConfirm}
+              onChange={(e) => setForgotConfirm(e.target.value)}
+              placeholder="••••••••"
+              className="input h-11 w-full"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => void verifyRecoveryCode()}
+            disabled={
+              forgotVerifying || forgotCode.length < 6 || !forgotPassword || !forgotConfirm
+            }
+            className="btn btn-primary mt-3 h-11 w-full disabled:opacity-60"
+          >
+            {forgotVerifying ? "Updating password…" : "Update password"}
+          </button>
+          <button
+            type="button"
+            onClick={() => void resendResetCode()}
+            disabled={resending}
+            className="btn btn-soft mt-3 h-9 w-full disabled:opacity-60"
+          >
+            {resending ? "Sending…" : "Resend code"}
           </button>
           <button
             type="button"
@@ -519,7 +744,7 @@ export function LoginForm({
         </form>
       )}
 
-      {pendingEmail ? null : (
+      {pendingEmail || (forgotSent && mode === "forgot") ? null : (
         <p className="mt-6 text-center text-sm text-muted">
           {mode === "forgot" ? (
             <>
