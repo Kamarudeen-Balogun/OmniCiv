@@ -1,4 +1,5 @@
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
+import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
 import "server-only";
 import { LEVELLING_FIELD_EXAMPLES } from "@/lib/data/levelling-field-content";
 import { getDbContext } from "@/lib/db/context";
@@ -110,6 +111,7 @@ function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (ref === "pipe-flow") return PIPE_FLOW_EXAMPLE;
   if (ref === "sedimentation") return SEDIMENTATION_EXAMPLE;
   if (ref === "truss-joints") return TRUSS_EXAMPLE;
+  if (ref === "frame") return FRAME_EXAMPLE;
   if (ref === "levelling") return LEVELLING_EXAMPLE;
   return undefined;
 }
@@ -184,7 +186,7 @@ export function deserializeBlock(row: Tables<"lesson_blocks">): LessonBlock | nu
       // is resolved at render time (lib/learn/checkpoints.ts), so the stored
       // numbers can never drift from the engine. Drop unresolvable refs.
       if (typeof c.key !== "string" || (c.type !== "fill-value" && c.type !== "pick-formula")) return null;
-      if (c.exampleRef !== "triaxial" || typeof c.stepIndex !== "number") return null;
+      if ((c.exampleRef !== "triaxial" && c.exampleRef !== "frame") || typeof c.stepIndex !== "number") return null;
       const example = exampleByRef(c.exampleRef);
       if (!example || !example.steps[c.stepIndex]) return null;
       if (c.type === "fill-value" && typeof example.steps[c.stepIndex].value !== "number") return null;
@@ -192,7 +194,7 @@ export function deserializeBlock(row: Tables<"lesson_blocks">): LessonBlock | nu
         kind: "checkpoint",
         key: c.key,
         type: c.type,
-        exampleRef: "triaxial",
+        exampleRef: c.exampleRef as "triaxial" | "frame",
         stepIndex: c.stepIndex,
         formulaLatex: c.formulaLatex as string | undefined,
         formulaId: c.formulaId as string | undefined,

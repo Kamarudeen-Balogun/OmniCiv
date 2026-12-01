@@ -1,4 +1,5 @@
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
+import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { LessonBlock } from "@/lib/data/learn";
 
@@ -60,10 +61,11 @@ export function notifyCheckpointPassed(lessonId: string, key: string): void {
   );
 }
 
-/** The worked example a checkpoint checks against. Only triaxial so far —
- *  extend this map when another course grows checkpoints. */
+/** The worked example a checkpoint checks against. Triaxial first, frame
+ *  second — extend this map when another course grows checkpoints. */
 function exampleByRef(ref: string): WorkedExample | undefined {
   if (ref === "triaxial") return TRIAXIAL_EXAMPLE;
+  if (ref === "frame") return FRAME_EXAMPLE;
   return undefined;
 }
 

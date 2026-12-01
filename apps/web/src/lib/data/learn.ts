@@ -1,4 +1,5 @@
 import { TRUSS_COURSE } from "./truss-course";
+import { FRAME_COURSE } from "./frame-course";
 /**
  * Learn mode — the course catalog, lesson content, and end-of-course tests.
  *
@@ -72,7 +73,7 @@ export type LessonBlock =
       kind: "checkpoint";
       key: string; // stable per-lesson key, e.g. "eff-s3-1"
       type: "fill-value" | "pick-formula";
-      exampleRef: "triaxial"; // the worked example the checkpoint checks against
+      exampleRef: "triaxial" | "frame"; // the worked example the checkpoint checks against
       stepIndex: number; // index into that example's steps[]
       formulaLatex?: string; // pick-formula only: the correct choice when it is not a step expression — sourced from the example's provenance, never invented
       formulaId?: string; // pick-formula only: answer key when it differs from the step's formulaId
@@ -238,15 +239,6 @@ export const CURRICULUM_GAPS: CurriculumGap[] = [
     dependsOn: [],
   },
   {
-    id: "indeterminate-structures",
-    title: "Indeterminate structures",
-    level: 300,
-    domain: "Structural",
-    icon: "grid",
-    summary: "Slope-deflection and moment distribution for continuous beams and frames — analysis beyond the determinate methods.",
-    dependsOn: ["beam-statics", "truss-analysis"],
-  },
-  {
     id: "hydrology",
     title: "Hydrology & water resources",
     level: 300,
@@ -312,7 +304,7 @@ export const CURRICULUM_GAPS: CurriculumGap[] = [
 ];
 
 /** The full learning path in order (100 → 500, dependencies first): course
- *  ids and gap ids interleaved. 18 courses + 12 planned topics = 30 steps. */
+ *  ids and gap ids interleaved. 19 courses + 11 planned topics = 30 steps. */
 export const CURRICULUM_PATH: string[] = [
   // 100 — Foundations
   "engineering-mathematics",
@@ -2573,7 +2565,7 @@ const SOON: Course[] = [
   },
 ];
 
-export const COURSES: Course[] = [MOHR_COULOMB, BEAM_STATICS, TRUSS_COURSE, ...SOON];
+export const COURSES: Course[] = [MOHR_COULOMB, BEAM_STATICS, TRUSS_COURSE, FRAME_COURSE, ...SOON];
 
 /* ── Selectors ─────────────────────────────────────────────────────────────── */
 export function getCourse(id: string): Course | undefined {

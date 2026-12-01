@@ -11,6 +11,7 @@ import { BrandLoader } from "@/components/ui/BrandLoader";
 import { useToast } from "@/components/ui/Toast";
 import { Math as Tex } from "@/components/compute/Math";
 import { MohrCircle } from "@/components/compute/MohrCircle";
+import { FrameDiagram } from "@/components/compute/FrameDiagram";
 import { recordAttemptAction, retakeCourseAction } from "@/app/(app)/learn/actions";
 
 /**
@@ -688,6 +689,10 @@ function ReadGraphQuestion({
       {q.plot.kind === "mohr_circles" ? (
         <div className="rounded-md border border-border bg-surface p-2">
           <MohrCircle circles={q.plot.circles} phi={q.plot.phi} cohesion={q.plot.cohesion} unit={q.plot.unit} />
+        </div>
+      ) : q.plot.kind === "frame_diagram" ? (
+        <div className="rounded-md border border-border bg-surface p-2">
+          <FrameDiagram plot={q.plot} variant="moment" />
         </div>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">

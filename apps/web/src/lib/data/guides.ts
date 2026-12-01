@@ -71,7 +71,7 @@ export type GuideBlock =
       kind: "checkpoint";
       key: string;
       type: "fill-value" | "pick-formula";
-      exampleRef: "triaxial";
+      exampleRef: "triaxial" | "frame";
       stepIndex: number;
       formulaLatex?: string;
       formulaId?: string;
