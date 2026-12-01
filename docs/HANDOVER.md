@@ -2742,3 +2742,15 @@ Owner report: the invite flow works, but an invited member viewing the project s
 **Fix (`lib/db/project-members.ts`, no migration):** the owner is now derived from the project row's creator (`projects.created_by`, added to the `resolveProject` select) — the same source `myProjectRole` in `lib/db/project-access.ts` already uses (workspace owner OR project creator manages the project). The memberships lookup stays only as a fallback for old projects with no creator recorded. Checked: `fetchProjectMemberList` in `lib/db/notifications.ts` uses the admin client, so its memberships lookup bypasses RLS and has no such bug.
 
 **Checks run:** `tsc --noEmit` exit 0, `next build` exit 0. No browser test — live verification still owed after the Render deploy (~13 min): sign in as the invited member, open the "Bamboo Fiber..." project, People list shows the owner first plus the invitee. No symbols removed, so no remote orphan check applies.
+
+## 2026-12-01 — Notification bell panel no longer overflows on phones
+
+Owner report: on his phone the open bell panel runs past the left edge — the "Notifications" heading is clipped to "otifications", content cut off.
+
+**Cause (verified by geometry, not guessed):** the panel was `absolute right-0` anchored to the bell, with width `min(22rem, calc(100vw - 2rem))` sized against the full viewport. But the bell is NOT at the viewport's right edge — the theme toggle + user menu sit to its right (~90 px) — so on a 360 px phone the panel's left edge landed ~70 px off-screen left. (The width rule itself was valid in the built CSS — checked — the anchor was the problem.)
+
+**Fix (`components/notifications/NotificationBell.tsx`, no migration):** on small screens the panel is now a fixed sheet under the header — `fixed inset-x-4 top-14` — pinned to the viewport with 16 px safe margins on both sides, so it cannot overflow left or right whatever the header does. On sm+ it keeps the bell-anchored dropdown (`sm:absolute sm:right-0 sm:top-11 sm:w-[min(22rem,calc(100vw_-_2rem))]`, written with the explicit underscore spacing). Checked `NotificationsInbox.tsx` too: the /notifications page is in normal flow with wrapping rows — no overflow vector there, untouched.
+
+**Checks run:** `tsc --noEmit` exit 0, `next build` exit 0. Narrow-viewport check: attempted headless Chrome at 360 px, but the VM's managed Chrome binary refuses shell launch ("Hatch WebGL domain policy is required for browser startup") and subagents cannot run the live browser — verified statically instead (new classes present and valid in the fresh built CSS; panel rect is 16 px / viewport-16 px by construction). Live verification still owed after the Render deploy (~13 min): open the bell on a phone, heading fully visible, nothing cut off; desktop dropdown unchanged. No symbols removed, so no remote orphan check applies.
+
+**Note for the record:** the invite + notification flow itself works — the owner got a "mide joined the workspace" notification with the accepted state, badge count 1.

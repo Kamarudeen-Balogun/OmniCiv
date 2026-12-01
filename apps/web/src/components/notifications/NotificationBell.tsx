@@ -92,7 +92,14 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
       </button>
       {open ? (
         <div
-          className="absolute right-0 top-11 z-50 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-surface shadow-lg"
+          // Mobile: a fixed sheet under the header, pinned to the viewport
+          // with safe side margins. The old absolute dropdown was anchored
+          // to the bell, which is NOT at the viewport's right edge (the
+          // theme toggle + user menu sit to its right), while its width
+          // was sized against the full viewport — so on a phone it ran
+          // past the left edge and clipped the "Notifications" heading.
+          // Desktop keeps the bell-anchored dropdown (there is slack).
+          className="fixed inset-x-4 top-14 z-50 overflow-hidden rounded-xl border border-border bg-surface shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:w-[min(22rem,calc(100vw_-_2rem))]"
           role="menu"
           aria-label="Notifications"
         >
