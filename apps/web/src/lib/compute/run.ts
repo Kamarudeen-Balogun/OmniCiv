@@ -536,10 +536,11 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
     return {
       kind: "traverse",
       unit: p.unit as string,
-      adjusted: (p.adjusted as { e: number; n: number; label: string }[]) ?? [],
+      adjusted: (p.adjusted as { e: number; n: number; label: string }[] | null) ?? null,
       raw: (p.raw as { e: number; n: number }[]) ?? [],
       start: (p.start as { e: number; n: number }) ?? { e: 0, n: 0 },
       misclosure: p.misclosure as number,
+      withheld: (p.withheld as boolean) ?? false,
     };
   }
   if (p.kind === "vertical_curve") {
@@ -1403,6 +1404,7 @@ export type ComputeBody = {
   startEasting?: number;
   startNorthing?: number;
   lengthUnit?: string;
+  travMinPrecision?: number | null; // project-specified minimum relative precision 1:X (null = not supplied)
   // vertical curve (trn.vertical_curve) — scalar geometry of an equal-tangent
   // parabola; the engine derives A, K, BVC/EVC, the profile and the turning point.
   g1?: number;
@@ -3187,12 +3189,18 @@ const MODULES: Record<string, ModuleSpec> = {
         start_n: b.startNorthing != null ? Number(b.startNorthing) : 0,
       };
       if (b.lengthUnit) inputs.length_unit = b.lengthUnit;
+      // A project-specified minimum relative precision (1:X) is optional: the
+      // engine judges the RAW closure against it and withholds the adjustment
+      // when it fails. Omit it and the precision is reported without an
+      // acceptance assessment.
+      const minPrecision = b.travMinPrecision != null ? Number(b.travMinPrecision) : NaN;
+      if (Number.isFinite(minPrecision) && minPrecision > 0) inputs.min_precision = minPrecision;
       return inputs;
     },
     inputsSummary: (b) => {
       const legs = Array.isArray(b.legs) ? b.legs : [];
       const u = b.lengthUnit ?? "m";
-      return [
+      const rows = [
         {
           label: "Start station (E, N)",
           value: `${b.startEasting ?? 0}, ${b.startNorthing ?? 0} ${u}`,
@@ -3202,6 +3210,9 @@ const MODULES: Record<string, ModuleSpec> = {
           value: `${l.bearing}° · ${l.length} ${u}`,
         })),
       ];
+      if (b.travMinPrecision != null && Number(b.travMinPrecision) > 0)
+        rows.push({ label: "Minimum relative precision (project)", value: `1:${b.travMinPrecision}` });
+      return rows;
     },
   },
   "trn.vertical_curve": {

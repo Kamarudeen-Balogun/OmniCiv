@@ -275,14 +275,17 @@ export type ConcreteStrengthPlot = {
  * fails to return to the start by the linear misclosure, and the `adjusted`
  * (Bowditch-corrected) polygon, which closes. Station labels ride on the adjusted
  * vertices. Nothing is derived in the UI — the gap it draws IS the misclosure.
+ * When the adjustment is withheld (`withheld: true`, e.g. the raw closure
+ * failed the project limit), `adjusted` is null and only the raw ring is drawn.
  */
 export type TraversePlot = {
   kind: "traverse";
   unit: string; // length unit, e.g. "m"
-  adjusted: { e: number; n: number; label: string }[]; // closed polygon vertices, in order
+  adjusted: { e: number; n: number; label: string }[] | null; // closed polygon vertices, in order; null when withheld
   raw: { e: number; n: number }[]; // open ring: start + each leg end; last is the non-closing return
   start: { e: number; n: number };
   misclosure: number; // length of the closing gap, in `unit`
+  withheld?: boolean; // true when no Bowditch adjustment was performed
 };
 
 /**

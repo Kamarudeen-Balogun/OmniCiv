@@ -111,6 +111,9 @@ export function AppShell({
             <Link href={"/donate" as Route} className="text-xs text-muted transition-colors hover:text-text">
               Donate
             </Link>
+            <Link href={"/docs/api-overview" as Route} className="text-xs text-muted transition-colors hover:text-text">
+              API docs
+            </Link>
             <Link href={"/terms" as Route} className="text-xs text-muted transition-colors hover:text-text">
               Terms
             </Link>

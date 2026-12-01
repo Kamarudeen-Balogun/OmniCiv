@@ -1,6 +1,7 @@
 import "server-only";
 import { NextResponse } from "next/server";
 import { parseBearerApiKey, type ApiKeyScope } from "@/lib/api/keys";
+import { withCors } from "@/lib/api/cors";
 import {
   authenticateApiKey,
   checkApiKeyRateLimit,
@@ -36,9 +37,13 @@ export function v1Error(
   message: string,
   details?: unknown,
 ): NextResponse {
-  return NextResponse.json(
-    { error: { code, message, ...(details !== undefined ? { details } : {}) } },
-    { status },
+  // withCors: error bodies must be readable cross-origin too — otherwise a
+  // browser tester reports a CORS error instead of the real 401/403/429.
+  return withCors(
+    NextResponse.json(
+      { error: { code, message, ...(details !== undefined ? { details } : {}) } },
+      { status },
+    ),
   );
 }
 
@@ -49,7 +54,7 @@ export function withRateLimitHeaders(
   res.headers.set("X-RateLimit-Limit", String(API_KEY_RATE_LIMIT_PER_MINUTE));
   res.headers.set("X-RateLimit-Remaining", String(limit.remaining));
   res.headers.set("X-RateLimit-Reset", limit.resetAt);
-  return res;
+  return withCors(res);
 }
 
 export async function authenticateV1Request(

@@ -380,6 +380,7 @@ export const TESTING_INPUTS: ComputeBody[] = [
     startEasting: 1000,
     startNorthing: 1000,
     lengthUnit: "m",
+    travMinPrecision: null, // baseline loop reports precision with no acceptance limit
   },
   {
     module: "circular-curve",

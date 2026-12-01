@@ -16,6 +16,8 @@ import { Logo } from "@/components/ui/Icon";
  *   Contact → mailto:kamarudeen@codeflowx.dev (the owner's public
  *             professional email)
  *   Help    → /docs (labelled "Documentation")
+ *   API docs → /docs/api-overview (the API reference landing page)
+ *   FAQ     → /docs/faq
  *   Donate  → /donate (the public donation page + monthly hosting goal)
  */
 type FooterLink = { label: string; href: Route; external?: boolean };
@@ -37,6 +39,8 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
     title: "Resources",
     links: [
       { label: "Documentation", href: "/docs" as Route },
+      { label: "API docs", href: "/docs/api-overview" as Route },
+      { label: "FAQ", href: "/docs/faq" as Route },
       { label: "About OmniCiv", href: "/docs/what-is-omniciv" as Route },
       { label: "How verification works", href: "/docs/how-verification-works" as Route },
       { label: "Knowledge base", href: "/knowledge" },

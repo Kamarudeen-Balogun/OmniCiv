@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
@@ -86,6 +86,22 @@ export function BoqEditor({
     [boq],
   );
 
+  // Re-sync the draft when the server bill changes (e.g. after a save +
+  // refresh) — but never while the member is mid-edit. Without this the
+  // draft keeps a saved line under its `new-…` key with no server id and no
+  // resolved quantity, so the new line looks missing until a full reload —
+  // and a second save would mint it a second id and duplicate the line.
+  const boqSignature = boq.lines.map((l) => `${l.id}:${l.rate}:${l.description}`).join("|");
+  const lastSignature = useRef(boqSignature);
+  useEffect(() => {
+    if (lastSignature.current === boqSignature) return;
+    lastSignature.current = boqSignature;
+    if (!dirty) {
+      setLines(toDraft(boq));
+      setCurrency(boq.currency);
+    }
+  }, [boqSignature, boq, dirty]);
+
   function pickSource(slug: string) {
     setSourceSlug(slug);
     setResultKey("");
@@ -149,19 +165,23 @@ export function BoqEditor({
       });
     }
     start(async () => {
-      const res = await updateBoqSectionAction({
-        projectSlug,
-        reportSlug,
-        sectionId,
-        currency,
-        lines: payload,
-      });
-      if (res.ok) {
-        setDirty(false);
-        toast.success("Bill saved", `${payload.length} ${payload.length === 1 ? "line" : "lines"} · ${currency}`);
-        router.refresh();
-      } else {
-        toast.error("Couldn’t save bill", res.error);
+      try {
+        const res = await updateBoqSectionAction({
+          projectSlug,
+          reportSlug,
+          sectionId,
+          currency,
+          lines: payload,
+        });
+        if (res.ok) {
+          setDirty(false);
+          toast.success("Bill saved", `${payload.length} ${payload.length === 1 ? "line" : "lines"} · ${currency}`);
+          router.refresh();
+        } else {
+          toast.error("Couldn’t save bill", res.error);
+        }
+      } catch {
+        toast.error("Couldn’t save bill", "Could not reach the server — check your connection and try again.");
       }
     });
   }

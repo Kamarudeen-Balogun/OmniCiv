@@ -17,13 +17,27 @@ derives, showing every step,
 Bearings are whole-circle (0–360°). Lengths, coordinates and the misclosure all
 share ONE length unit (m by default); the engine never mixes units. A closed
 polygon traverse needs at least three legs.
+
+Acceptance (v0.2.0): an optional project-specified minimum relative precision
+``min_precision`` — the denominator X in 1:X. The engine judges the RAW closure
+against it before any adjustment: when the raw precision is worse than the
+project limit the adjustment is withheld, so no adjusted coordinates or area
+are presented as accepted survey output. Omitting the limit does not imply
+acceptance — the precision is reported and the limitation is stated. No
+universal tolerance is built in; the project supplies its own limit.
 """
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Optional
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from ...core.units import Q_
 
 
 class TraverseLeg(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     bearing: float = Field(
         description="Whole-circle bearing (azimuth) of the leg, degrees clockwise from north (0–360)",
         ge=0,
@@ -37,6 +51,8 @@ class TraverseLeg(BaseModel):
 
 
 class TraverseBowditchInput(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     legs: list[TraverseLeg] = Field(
         min_length=3,
         description="Traverse legs in survey order; at least 3 for a closed polygon",
@@ -54,3 +70,29 @@ class TraverseBowditchInput(BaseModel):
         max_length=8,
         description="Length-unit label for lengths, coordinates and misclosure (display only)",
     )
+    min_precision: Optional[float] = Field(
+        default=None,
+        description=(
+            "Project-specified minimum relative precision — the denominator X in 1:X. "
+            "The raw closure must achieve at least this precision (1:5000 means "
+            "min_precision=5000). Omit to report the precision without an acceptance "
+            "assessment; omitting it does not imply acceptance."
+        ),
+        gt=0,
+    )
+    adjust: bool = Field(
+        default=True,
+        description=(
+            "Apply the Bowditch adjustment when the traverse is accepted. "
+            "Adjustment is always withheld when the raw closure fails the "
+            "project-specified minimum precision."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def _validate_length_unit(self) -> "TraverseBowditchInput":
+        try:
+            Q_(1, self.length_unit).to("m")
+        except Exception as exc:
+            raise ValueError("length_unit must be a supported length unit") from exc
+        return self

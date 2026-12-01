@@ -54,6 +54,7 @@ import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { LEVELLING_FIELD_LESSON, LEVELLING_FIELD_QUIZ } from "./levelling-field-content";
+import { TRAVERSE_FIELD_LESSON, TRAVERSE_FIELD_QUIZ } from "./traverse-field-content";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 
 export type Level = "Beginner" | "Intermediate" | "Advanced";
@@ -2244,14 +2245,14 @@ const SOON: Course[] = [
         id: "traverse-closure",
         title: "Closed traverse and closure error",
         minutes: 10,
-        summary: "Measure angles and distances around a closed loop; identify why the loop does not close perfectly.",
-        objectives: ["Explain the sources of traverse error", "Calculate angular and linear closure"],
+        summary: "Measure whole-circle bearings and lengths around a closed loop; identify why the loop does not close perfectly.",
+        objectives: ["Explain the sources of traverse error", "Calculate linear closure from the raw latitudes and departures"],
         blocks: [
           { kind: "prose", text: "A **closed traverse** returns to its starting point. In theory, the sum of interior angles should equal (n−2)×180°, and the sum of (east, north) components should be zero. In practice, measurement errors cause small **closure errors** in both angle and position." },
-          { kind: "math", latex: "\\text{Angular misclosure} = \\sum \\text{angles} - (n-2)\\times 180°", caption: "The sum of interior angles should equal this geometric total." },
-          { kind: "math", latex: "\\text{Linear misclosure} = \\sqrt{(\\Sigma E)^2 + (\\Sigma N)^2}", caption: "East and north components should each sum to zero; their residuals define the closing error." },
-          { kind: "callout", tone: "note", title: "Acceptable tolerances", text: "Traverse standards set limits (e.g., angular: 30\" √n, linear: 1:5000 relative accuracy). Closure within tolerance means the traverse is valid for adjustment." },
-          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live traverse result shows the measured angles, calculated closure errors, and whether they fall within specified limits." },
+          { kind: "math", latex: "\\text{Angular misclosure} = \\sum \\text{angles} - (n-2)\\times 180°", caption: "The sum of interior angles should equal this geometric total. This is theory: the calculator below takes whole-circle bearings, not observed angles, so it performs no angular-closure check." },
+          { kind: "math", latex: "\\text{Linear misclosure} = \\sqrt{(\\Sigma E)^2 + (\\Sigma N)^2}", caption: "East and north components should each sum to zero; their residuals define the closing error. The calculator derives each leg's latitude ΔN = L·cos θ and departure ΔE = L·sin θ from its bearing and length." },
+          { kind: "callout", tone: "note", title: "Acceptable tolerances", text: "There is no universal tolerance. A project states its own minimum relative precision (for example 1:5000 for control work); the calculator judges the RAW closure against the limit you enter and withholds the adjustment when it fails. Angular limits, where a project states them, are checked against observed angles — not by this calculator, which takes bearings." },
+          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live traverse result shows the raw latitudes and departures, the linear misclosure and the relative precision. With no project limit supplied, no acceptance assessment is shown — enter a limit to judge the raw closure before any adjustment." },
         ],
       },
       {
@@ -2263,9 +2264,9 @@ const SOON: Course[] = [
         blocks: [
           { kind: "prose", text: "The **Bowditch rule** (most common) assumes errors are random and proportional to distance traversed. Each leg's error correction is (leg length / total perimeter) × total misclosure." },
           { kind: "math", latex: "\\text{Correction to leg } i = -\\dfrac{\\ell_i}{\\ell_{\\text{total}}} \\times \\text{misclosure}", caption: "Bowditch rule: distribute total error proportionally to segment length." },
-          { kind: "callout", tone: "define", title: "Transit rule", text: "The transit rule corrects based on the latitude and departure (projected coordinates) rather than measured length. It assumes the angles are markedly more precise than the distances, so the error lives in the distances." },
-          { kind: "prose", text: "After corrections are applied, coordinates are recomputed from the adjusted leg lengths and angles, ensuring the loop closes exactly." },
-          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live Bowditch result shows the corrections applied to each leg and the final adjusted coordinates." },
+          { kind: "callout", tone: "define", title: "Transit rule", text: "The transit rule corrects based on the latitude and departure (projected coordinates) rather than measured length. It assumes the angles are markedly more precise than the distances, so the error lives in the distances. It is theory here: this calculator implements the Bowditch rule only." },
+          { kind: "prose", text: "After corrections are applied, coordinates are recomputed from the adjusted leg lengths and angles, ensuring the loop closes exactly. When the raw closure fails the project limit, the adjustment is withheld instead — no adjusted coordinates or area are presented as accepted output." },
+          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live Bowditch result shows the corrections applied to each leg and the final adjusted coordinates — per leg, raw latitude/departure, correction, adjusted components and the station reached." },
         ],
       },
       {
@@ -2278,12 +2279,14 @@ const SOON: Course[] = [
           { kind: "prose", text: "From adjusted leg lengths and bearings, each leg's **latitude** (north component) and **departure** (east component) are computed. Accumulated from the starting point, these give coordinates for each traverse vertex." },
           { kind: "math", latex: "\\text{Area} = \\frac{1}{2}\\left|\\sum_{i=1}^{n} (E_i\\,N_{i+1} - E_{i+1}\\,N_i)\\right|", caption: "Shoelace formula: area from the sequence of coordinates." },
           { kind: "callout", tone: "note", title: "Sign convention", text: "Traverse vertices traversed counterclockwise give positive area; clockwise give negative. Take the absolute value." },
-          { kind: "prose", text: "The final report includes a coordinate table (latitudes, departures, cumulative northing/easting) and the enclosed area, ready for mapping or further design." },
-          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live traverse result includes the full coordinate table and computed area, cross-checkable by hand." },
+          { kind: "prose", text: "The final report includes a coordinate table (latitudes, departures, cumulative northing/easting) and the enclosed area, ready for mapping or further design. The area is computed from coordinates translated to the start station, so a large coordinate origin does not distort it. When the adjustment is withheld, no area is reported — there is no accepted closed polygon to measure." },
+          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live traverse result includes the full coordinate table and computed area, cross-checkable by hand — whenever the adjustment is performed." },
         ],
       },
+      TRAVERSE_FIELD_LESSON,
     ],
     quiz: [
+      ...TRAVERSE_FIELD_QUIZ,
       { id: "ts-closure", topic: "traverse-closure", core: true, prompt: "A closed traverse's interior angles should sum to:", choices: ["180°", "360°", "(n−2)×180°", "(n+2)×180°"], answer: 2, points: 20, explanation: "For an n-sided polygon, the sum of interior angles is (n−2)×180°." },
       { id: "ts-linear", topic: "traverse-closure", prompt: "Linear misclosure is computed from:", choices: ["The sum of all measured distances", "The east and north components that fail to sum to zero", "The bearing differences", "The angular misclosure"], answer: 1, points: 20, explanation: "In a closed traverse, Σ East should be 0 and Σ North should be 0; their residuals define linear misclosure." },
       { id: "ts-bowditch", topic: "bowditch-adjustment", core: true, prompt: "Bowditch rule corrects each leg proportionally to:", choices: ["Its bearing", "Its length (as a fraction of total perimeter)", "The azimuth", "The latitude only"], answer: 1, points: 20, explanation: "Bowditch assumes errors are random; correction to each leg = −(leg length / total perimeter) × total misclosure — opposite in sign to the misclosure, so the adjusted traverse closes." },

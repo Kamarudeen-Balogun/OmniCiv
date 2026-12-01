@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
@@ -21,6 +21,7 @@ import type {
 import {
   createApiKeyAction,
   createWebhookEndpointAction,
+  deleteApiKeyAction,
   deleteWebhookEndpointAction,
   listWebhookDeliveriesAction,
   redeliverWebhookAction,
@@ -37,7 +38,12 @@ import {
  * The one-time display is never refreshed away: it stays on screen
  * until the user taps "Done — I've saved it", and only then does the
  * list refresh. Revoking is a ConfirmDialog; a revoked key answers 401
- * from then on.
+ * from then on, and only a revoked key can be deleted (Delete appears
+ * after revoking; deleting the row fully retires the key). While the
+ * one-time key is on screen, two test buttons prove it works without
+ * any tester app: "Test this key" (GET /api/v1/projects) and "Test
+ * compute" (POST the documented beam example) — both use only the key
+ * already on screen, never stored or sent anywhere else.
  *
  * Webhooks: a URL + events create an endpoint whose signing secret is
  * also shown once, under the same never-refresh rule. Deliveries are
@@ -73,7 +79,20 @@ export function ApiAccessCard({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [pending, start] = useTransition();
+  // Busy state is plain useState, one flag per action — never a shared
+  // useTransition. A transition's pending flag only clears once the
+  // revalidated server render settles, and every api-action calls
+  // revalidatePath("/settings"); on a slow render the whole card went
+  // dead — Create key stayed disabled and the key box never appeared.
+  // A plain flag clears in `finally` the moment the action answers, and
+  // one action's busyness never blocks the others.
+  const [creatingKey, setCreatingKey] = useState(false);
+  const [revokingKey, setRevokingKey] = useState(false);
+  const [deletingKey, setDeletingKey] = useState(false);
+  const [creatingEndpoint, setCreatingEndpoint] = useState(false);
+  const [deletingEndpoint, setDeletingEndpoint] = useState(false);
+  const [togglingEndpoint, setTogglingEndpoint] = useState<string | null>(null);
+  const [redelivering, setRedelivering] = useState<string | null>(null);
 
   // Key creation.
   const [keyName, setKeyName] = useState("");
@@ -82,6 +101,11 @@ export function ApiAccessCard({
   const [keyError, setKeyError] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ApiKeyRow | null>(null);
   const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [deleteKeyTarget, setDeleteKeyTarget] = useState<ApiKeyRow | null>(null);
+  const [deleteKeyError, setDeleteKeyError] = useState<string | null>(null);
+  // One-time key tests — result text only; the key itself is never stored.
+  const [testResult, setTestResult] = useState<string | null>(null);
+  const [testingKind, setTestingKind] = useState<"projects" | "compute" | null>(null);
 
   // Endpoint creation.
   const [hookUrl, setHookUrl] = useState("");
@@ -120,6 +144,7 @@ export function ApiAccessCard({
    *  refresh the list now (the new row appears). */
   function dismissKey() {
     setNewKey(null);
+    setTestResult(null);
     router.refresh();
   }
 
@@ -133,11 +158,13 @@ export function ApiAccessCard({
     return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
   }
 
-  function createKey() {
-    if (pending || !keyName.trim()) return;
+  async function createKey() {
+    if (creatingKey || !keyName.trim()) return;
     setKeyError(null);
     setNewKey(null);
-    start(async () => {
+    setTestResult(null);
+    setCreatingKey(true);
+    try {
       const res = await createApiKeyAction(keyName.trim(), keyScopes);
       if (res.ok) {
         // No router.refresh() here — the one-time key stays on screen
@@ -148,13 +175,18 @@ export function ApiAccessCard({
       } else {
         setKeyError(res.error);
       }
-    });
+    } catch {
+      setKeyError("Could not reach the server — check your connection and try again.");
+    } finally {
+      setCreatingKey(false);
+    }
   }
 
-  function revokeKey() {
-    if (!revokeTarget || pending) return;
+  async function revokeKey() {
+    if (!revokeTarget || revokingKey) return;
     setRevokeError(null);
-    start(async () => {
+    setRevokingKey(true);
+    try {
       const res = await revokeApiKeyAction(revokeTarget.id);
       if (res.ok) {
         toast.success("API key revoked", revokeTarget.name);
@@ -163,14 +195,112 @@ export function ApiAccessCard({
       } else {
         setRevokeError(res.error);
       }
-    });
+    } catch {
+      setRevokeError("Could not reach the server — check your connection and try again.");
+    } finally {
+      setRevokingKey(false);
+    }
   }
 
-  function createEndpoint() {
-    if (pending || !hookUrl.trim()) return;
+  /** Delete a REVOKED key: the row goes, and with it the only stored hash —
+   *  the key can never authenticate again. Active keys offer Revoke only. */
+  async function deleteKey() {
+    if (!deleteKeyTarget || deletingKey) return;
+    setDeleteKeyError(null);
+    setDeletingKey(true);
+    try {
+      const res = await deleteApiKeyAction(deleteKeyTarget.id);
+      if (res.ok) {
+        toast.success("API key deleted", deleteKeyTarget.name);
+        setDeleteKeyTarget(null);
+        refreshList();
+      } else {
+        setDeleteKeyError(res.error);
+      }
+    } catch {
+      setDeleteKeyError("Could not reach the server — check your connection and try again.");
+    } finally {
+      setDeletingKey(false);
+    }
+  }
+
+  /** Test the one-time key on screen against the live /api/v1 routes — no
+   *  tester app, no typing the key in, nothing stored. The key travels only
+   *  in the Authorization header to this same origin. */
+  async function testKey(kind: "projects" | "compute") {
+    if (!newKey || testingKind) return;
+    setTestingKind(kind);
+    setTestResult(null);
+    try {
+      const headers = {
+        Authorization: `Bearer ${newKey.key}`,
+        ...(kind === "compute" ? { "Content-Type": "application/json" } : {}),
+      };
+      const res =
+        kind === "projects"
+          ? await fetch("/api/v1/projects", { headers })
+          : await fetch("/api/v1/compute/struct.beam_simply_supported", {
+              method: "POST",
+              headers,
+              body: JSON.stringify({
+                inputs: {
+                  span: { value: 8, unit: "m" },
+                  udl: { value: 10, unit: "kN/m" },
+                  point_loads: [{ magnitude: { value: 40, unit: "kN" }, position: { value: 4, unit: "m" } }],
+                  distributed_loads: [],
+                  applied_moments: [],
+                },
+              }),
+            });
+      const data = (await res.json().catch(() => null)) as {
+        projects?: unknown[];
+        results?: { key: string; value: number; unit?: string }[];
+        error?: string;
+        message?: string;
+      } | null;
+      if (res.status === 401) {
+        setTestResult("Doesn't work — wrong or revoked key (401). This key can't be fixed; create a new one.");
+      } else if (res.status === 403) {
+        setTestResult(
+          kind === "projects"
+            ? "This key can't read projects — it doesn't have the projects:read scope (403). The key itself works; create one with that scope if you need it."
+            : "This key can't run computations — it doesn't have the compute:run scope (403). The key itself works; create one with that scope if you need it.",
+        );
+      } else if (kind === "compute" && res.status === 503) {
+        setTestResult("The compute engine is asleep — wake it first (More → Compute engine → Wake) and retry. Nothing was substituted.");
+      } else if (!res.ok) {
+        setTestResult(`The API answered ${res.status} — ${data?.error ?? data?.message ?? "no detail given"}.`);
+      } else if (kind === "projects") {
+        const count = Array.isArray(data?.projects) ? data.projects.length : 0;
+        setTestResult(
+          count === 0
+            ? "Works — this key read your projects (no projects yet)."
+            : `Works — this key read your projects (${count} project${count === 1 ? "" : "s"} found).`,
+        );
+      } else {
+        const byKey = new Map((data?.results ?? []).map((r) => [r.key, r]));
+        const mMax = byKey.get("M_max");
+        const rA = byKey.get("R_A");
+        const rB = byKey.get("R_B");
+        setTestResult(
+          mMax && rA && rB
+            ? `Compute works — M_max ${mMax.value} ${mMax.unit ?? ""} (R_A ${rA.value} ${rA.unit ?? ""}, R_B ${rB.value} ${rB.unit ?? ""}) on the 8 m beam test.`
+            : "Compute answered 200 but the result didn't include M_max — please tell us, that's a bug.",
+        );
+      }
+    } catch {
+      setTestResult("Couldn't reach the API — check your connection and try again.");
+    } finally {
+      setTestingKind(null);
+    }
+  }
+
+  async function createEndpoint() {
+    if (creatingEndpoint || !hookUrl.trim()) return;
     setHookError(null);
     setNewSecret(null);
-    start(async () => {
+    setCreatingEndpoint(true);
+    try {
       const res = await createWebhookEndpointAction(hookUrl.trim(), hookEvents);
       if (res.ok) {
         // No router.refresh() here either — same one-time rule as keys.
@@ -180,13 +310,18 @@ export function ApiAccessCard({
       } else {
         setHookError(res.error);
       }
-    });
+    } catch {
+      setHookError("Could not reach the server — check your connection and try again.");
+    } finally {
+      setCreatingEndpoint(false);
+    }
   }
 
-  function deleteEndpoint() {
-    if (!deleteTarget || pending) return;
+  async function deleteEndpoint() {
+    if (!deleteTarget || deletingEndpoint) return;
     setDeleteError(null);
-    start(async () => {
+    setDeletingEndpoint(true);
+    try {
       const res = await deleteWebhookEndpointAction(deleteTarget.id);
       if (res.ok) {
         toast.success("Webhook endpoint deleted", deleteTarget.url);
@@ -195,7 +330,28 @@ export function ApiAccessCard({
       } else {
         setDeleteError(res.error);
       }
-    });
+    } catch {
+      setDeleteError("Could not reach the server — check your connection and try again.");
+    } finally {
+      setDeletingEndpoint(false);
+    }
+  }
+
+  async function toggleEndpointActive(e: WebhookEndpointRow) {
+    if (togglingEndpoint) return;
+    setTogglingEndpoint(e.id);
+    try {
+      const res = await setWebhookEndpointActiveAction(e.id, !e.active);
+      if (res.ok) {
+        refreshList();
+      } else {
+        toast.error("Couldn't change the endpoint", res.error);
+      }
+    } catch {
+      toast.error("Could not reach the server", "Check your connection and try again.");
+    } finally {
+      setTogglingEndpoint(null);
+    }
   }
 
   async function toggleDeliveries(endpointId: string) {
@@ -203,20 +359,33 @@ export function ApiAccessCard({
     setDeliveriesOpen((prev) => ({ ...prev, [endpointId]: open }));
     if (open && !deliveries[endpointId]) {
       setDeliveriesLoading(endpointId);
-      const rows = await listWebhookDeliveriesAction(endpointId);
-      setDeliveries((prev) => ({ ...prev, [endpointId]: rows }));
-      setDeliveriesLoading(null);
+      try {
+        const rows = await listWebhookDeliveriesAction(endpointId);
+        setDeliveries((prev) => ({ ...prev, [endpointId]: rows }));
+      } catch {
+        toast.error("Could not load deliveries", "Check your connection and try again.");
+      } finally {
+        setDeliveriesLoading(null);
+      }
     }
   }
 
   async function redeliver(deliveryId: string, endpointId: string) {
-    const res = await redeliverWebhookAction(deliveryId);
-    if (res.ok) {
-      toast.success("Delivery re-sent", "Check the endpoint for the new attempt.");
-      const rows = await listWebhookDeliveriesAction(endpointId);
-      setDeliveries((prev) => ({ ...prev, [endpointId]: rows }));
-    } else {
-      toast.error("Re-delivery failed", res.error);
+    if (redelivering) return;
+    setRedelivering(deliveryId);
+    try {
+      const res = await redeliverWebhookAction(deliveryId);
+      if (res.ok) {
+        toast.success("Delivery re-sent", "Check the endpoint for the new attempt.");
+        const rows = await listWebhookDeliveriesAction(endpointId);
+        setDeliveries((prev) => ({ ...prev, [endpointId]: rows }));
+      } else {
+        toast.error("Re-delivery failed", res.error);
+      }
+    } catch {
+      toast.error("Could not reach the server", "Check your connection and try again.");
+    } finally {
+      setRedelivering(null);
     }
   }
 
@@ -267,10 +436,18 @@ export function ApiAccessCard({
                 <button
                   type="button"
                   onClick={() => setRevokeTarget(k)}
-                  disabled={pending}
                   className="btn btn-ghost h-9 text-danger disabled:opacity-60"
                 >
                   Revoke
+                </button>
+              )}
+              {k.revoked_at && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteKeyTarget(k)}
+                  className="btn btn-ghost min-h-11 text-danger disabled:opacity-60"
+                >
+                  Delete
                 </button>
               )}
             </li>
@@ -285,6 +462,33 @@ export function ApiAccessCard({
             <p className="mt-2 flex flex-wrap items-center gap-2">
               <code className="mono break-all rounded bg-surface px-2 py-1 text-xs">{newKey.key}</code>
               <CopyButton text={newKey.key} label="Copy key" />
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => testKey("projects")}
+                disabled={testingKind !== null}
+                className="btn btn-soft min-h-11 disabled:opacity-60"
+              >
+                {testingKind === "projects" ? "Testing…" : "Test this key"}
+              </button>
+              <button
+                type="button"
+                onClick={() => testKey("compute")}
+                disabled={testingKind !== null}
+                className="btn btn-soft min-h-11 disabled:opacity-60"
+              >
+                {testingKind === "compute" ? "Testing…" : "Test compute"}
+              </button>
+            </div>
+            {testResult && (
+              <p role="status" className="mt-2 text-sm leading-relaxed">
+                {testResult}
+              </p>
+            )}
+            <p className="mt-2 text-xs text-faint">
+              The tests use only this key, right here — nothing is typed in or stored. &ldquo;Test
+              compute&rdquo; runs the documented 8 m beam (10 kN/m, 40 kN at midspan).
             </p>
             <button
               type="button"
@@ -332,10 +536,16 @@ export function ApiAccessCard({
           <button
             type="button"
             onClick={createKey}
-            disabled={pending || !keyName.trim()}
+            disabled={creatingKey || !keyName.trim()}
             className="btn btn-primary min-h-10 disabled:opacity-60"
           >
-            <Icon name="plus" size={15} /> Create key
+            {creatingKey ? (
+              "Creating…"
+            ) : (
+              <>
+                <Icon name="plus" size={15} /> Create key
+              </>
+            )}
           </button>
         </div>
 
@@ -404,28 +614,28 @@ export function ApiAccessCard({
                   <button
                     type="button"
                     onClick={() => toggleDeliveries(e.id)}
-                    disabled={pending}
+                    disabled={deliveriesLoading === e.id}
                     className="btn btn-ghost h-9 disabled:opacity-60"
                   >
                     {deliveriesOpen[e.id] ? "Hide deliveries" : "Deliveries"}
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      start(async () => {
-                        await setWebhookEndpointActiveAction(e.id, !e.active);
-                        refreshList();
-                      })
-                    }
-                    disabled={pending}
+                    onClick={() => toggleEndpointActive(e)}
+                    disabled={togglingEndpoint === e.id}
                     className="btn btn-ghost h-9 disabled:opacity-60"
                   >
-                    {e.active ? "Pause" : "Resume"}
+                    {togglingEndpoint === e.id
+                      ? e.active
+                        ? "Pausing…"
+                        : "Resuming…"
+                      : e.active
+                        ? "Pause"
+                        : "Resume"}
                   </button>
                   <button
                     type="button"
                     onClick={() => setDeleteTarget(e)}
-                    disabled={pending}
                     className="btn btn-ghost h-9 text-danger disabled:opacity-60"
                   >
                     Delete
@@ -458,9 +668,10 @@ export function ApiAccessCard({
                             <button
                               type="button"
                               onClick={() => redeliver(d.id, e.id)}
-                              className="btn btn-ghost h-8"
+                              disabled={redelivering === d.id}
+                              className="btn btn-ghost h-8 disabled:opacity-60"
                             >
-                              Re-send
+                              {redelivering === d.id ? "Re-sending…" : "Re-send"}
                             </button>
                           )}
                         </li>
@@ -527,10 +738,16 @@ export function ApiAccessCard({
           <button
             type="button"
             onClick={createEndpoint}
-            disabled={pending || !hookUrl.trim()}
+            disabled={creatingEndpoint || !hookUrl.trim()}
             className="btn btn-primary min-h-10 disabled:opacity-60"
           >
-            <Icon name="plus" size={15} /> Add endpoint
+            {creatingEndpoint ? (
+              "Adding…"
+            ) : (
+              <>
+                <Icon name="plus" size={15} /> Add endpoint
+              </>
+            )}
           </button>
         </div>
 
@@ -587,8 +804,23 @@ export function ApiAccessCard({
         }
         confirmLabel="Revoke key"
         busyLabel="Revoking…"
-        pending={pending}
+        pending={revokingKey}
         error={revokeError}
+      />
+      <ConfirmDialog
+        open={deleteKeyTarget !== null}
+        onClose={() => { setDeleteKeyTarget(null); setDeleteKeyError(null); }}
+        onConfirm={deleteKey}
+        title="Delete this revoked key?"
+        description={
+          deleteKeyTarget
+            ? <>The key <span className="font-medium">{deleteKeyTarget.name}</span> ({deleteKeyTarget.key_prefix}…) is already revoked, so it can&apos;t be used. Deleting removes it from the list for good — there is nothing left to restore.</>
+            : undefined
+        }
+        confirmLabel="Delete key"
+        busyLabel="Deleting…"
+        pending={deletingKey}
+        error={deleteKeyError}
       />
       <ConfirmDialog
         open={deleteTarget !== null}
@@ -602,7 +834,7 @@ export function ApiAccessCard({
         }
         confirmLabel="Delete endpoint"
         busyLabel="Deleting…"
-        pending={pending}
+        pending={deletingEndpoint}
         error={deleteError}
       />
     </details>

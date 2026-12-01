@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { type DocBlock, docHeadingId } from "@/lib/data/docs";
+import { CodeBlock } from "./CodeBlock";
 
 /**
  * Renders the block-based content of a platform doc (lib/data/docs.ts). Pure /
@@ -147,16 +148,77 @@ function Block({ block }: { block: DocBlock }) {
       );
 
     case "faq":
+      // Collapsed accordions — the question is the summary, the answer opens
+      // on tap. Native <details> keeps this working with no JS state.
       return (
-        <div className="divide-y divide-border rounded-lg border border-border">
+        <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
           {block.items.map((f, i) => (
-            <div key={i} className="p-4">
-              <p className="font-medium text-text">{renderInline(f.q)}</p>
-              <p className="mt-1 text-[15px] leading-relaxed text-muted">{renderInline(f.a)}</p>
-            </div>
+            <details key={i} className="group bg-surface-2/30">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-[15px] font-medium text-text [&::-webkit-details-marker]:hidden">
+                <span>{renderInline(f.q)}</span>
+                <Icon
+                  name="chevron-down"
+                  size={16}
+                  className="shrink-0 text-faint transition-transform group-open:rotate-180"
+                />
+              </summary>
+              <p className="px-4 pb-4 text-[15px] leading-relaxed text-muted">{renderInline(f.a)}</p>
+            </details>
           ))}
         </div>
       );
+
+    case "code":
+      return <CodeBlock label={block.label} language={block.language} code={block.code} />;
+
+    case "table":
+      return (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[480px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface-2/70 text-left">
+                {block.headers.map((h, i) => (
+                  <th key={i} className="px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-faint">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((row, i) => (
+                <tr key={i} className="border-b border-border last:border-b-0">
+                  {row.map((cell, j) => (
+                    <td key={j} className="px-3 py-2.5 align-top leading-relaxed text-muted">
+                      {renderInline(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+
+    case "endpoint": {
+      const badge =
+        block.method === "GET"
+          ? "bg-accent-soft text-accent"
+          : block.method === "POST"
+            ? "bg-info-soft text-info"
+            : "bg-surface-2 text-muted";
+      return (
+        <div className="rounded-lg border border-border bg-surface-2/50 p-4">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className={`mono rounded px-2 py-0.5 text-xs font-bold ${badge}`}>{block.method}</span>
+            <code className="mono break-all text-sm font-semibold text-text">{block.path}</code>
+          </p>
+          <p className="mt-2 text-[15px] leading-relaxed text-muted">{renderInline(block.summary)}</p>
+          <p className="mt-1.5 text-sm text-muted">
+            <strong className="font-semibold text-text">Auth:</strong> {renderInline(block.auth)}
+          </p>
+        </div>
+      );
+    }
   }
 }
 

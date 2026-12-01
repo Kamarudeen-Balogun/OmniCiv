@@ -4,6 +4,7 @@ import {
   authenticateV1Request,
   withRateLimitHeaders,
 } from "@/lib/api/auth";
+import { corsPreflight } from "@/lib/api/cors";
 
 /**
  * GET /api/v1/modules — the live compute modules (key, version, title,
@@ -11,6 +12,11 @@ import {
  * information, the key exists so usage is attributable and rate-limited.
  */
 export const dynamic = "force-dynamic";
+
+/** CORS preflight — unconditional (browsers send no key on a preflight). */
+export function OPTIONS() {
+  return corsPreflight();
+}
 
 export async function GET(req: Request) {
   const authed = await authenticateV1Request(req);

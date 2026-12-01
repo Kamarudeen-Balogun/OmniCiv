@@ -2,6 +2,7 @@ import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
 import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
 import "server-only";
 import { LEVELLING_FIELD_EXAMPLES } from "@/lib/data/levelling-field-content";
+import { TRAVERSE_FIELD_EXAMPLES } from "@/lib/data/traverse-field-content";
 import { getDbContext } from "@/lib/db/context";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/db/database.types";
@@ -79,6 +80,7 @@ const LEVEL: Record<string, Level> = {
 /** Re-hydrate a stored worked-example reference into the live compute object. */
 function exampleByRef(ref: unknown): WorkedExample | undefined {
   if (typeof ref === "string" && ref.startsWith("svy.levelling:")) return LEVELLING_FIELD_EXAMPLES[ref];
+  if (typeof ref === "string" && ref.startsWith("svy.traverse_bowditch:")) return TRAVERSE_FIELD_EXAMPLES[ref];
   if (ref === "triaxial") return TRIAXIAL_EXAMPLE;
   if (ref === "beam") return BEAM_EXAMPLE;
   if (ref === "atterberg") return ATTERBERG_EXAMPLE;

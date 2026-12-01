@@ -43,7 +43,7 @@ test("every registered module has a current saved fallback, trace and matching p
     const sample = samples[testing.testingExampleKey(spec)];
     assert.equal(sample.example.provenance.moduleKey, spec.key);
     assert.equal(sample.example.provenance.moduleVersion, spec.version);
-    assert.equal(sample.example.status, spec.exampleId === "closure-failure" ? "anomaly" : "ok");
+    assert.equal(sample.example.status, ["closure-failure", "poor-closure"].includes(spec.exampleId) ? "anomaly" : "ok");
     assert.ok(sample.example.results.length && sample.example.steps.length);
     assert.ok(sample.inputHash && sample.engineVersion && sample.inputPayload);
   }

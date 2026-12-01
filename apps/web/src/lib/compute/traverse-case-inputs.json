@@ -1,0 +1,108 @@
+[
+  {
+    "id": "site-control",
+    "title": "Site control loop \u2014 acceptable closure",
+    "context": "Illustrative site-control loop around a building grid: five legs of unequal length on non-cardinal bearings, from a local-grid start station (E 5000, N 3000). The small closing error is the ordinary accumulation of taping and bearing error on a careful loop.",
+    "toleranceNote": "The 1:5000 limit is a stated project assumption for this example, not a universal surveying standard. Confirm the specified limit before using your own observations.",
+    "expectedFailures": [],
+    "inputs": {
+      "legs": [
+        {
+          "bearing": 57.9946167919165,
+          "length": 141.50971698084905
+        },
+        {
+          "bearing": 147.72435568542238,
+          "length": 112.39102527122117
+        },
+        {
+          "bearing": 225.0,
+          "length": 127.27922061357856
+        },
+        {
+          "bearing": 294.6235647861636,
+          "length": 131.98378782444084
+        },
+        {
+          "bearing": 28.61045966596522,
+          "length": 62.64982043070834
+        }
+      ],
+      "start_e": 5000.0,
+      "start_n": 3000.0,
+      "length_unit": "m",
+      "min_precision": 5000,
+      "adjust": true
+    }
+  },
+  {
+    "id": "rotated-origin",
+    "title": "Control loop \u2014 rotated orientation, large origin",
+    "context": "Illustrative control loop on a different orientation from a large coordinate origin (E 452318.50, N 6120450.25, as on a UTM grid). The same 1:5000 project limit applies. Closure, precision and area do not depend on where the origin sits \u2014 only the coordinates do.",
+    "toleranceNote": "The 1:5000 limit is a stated project assumption for this example, not a universal surveying standard. Confirm the specified limit before using your own observations.",
+    "expectedFailures": [],
+    "inputs": {
+      "legs": [
+        {
+          "bearing": 52.68190461625146,
+          "length": 115.11352015475234
+        },
+        {
+          "bearing": 330.94539590092285,
+          "length": 102.95630140987001
+        },
+        {
+          "bearing": 228.81407483429035,
+          "length": 106.30145812734649
+        },
+        {
+          "bearing": 156.78215040152656,
+          "length": 97.6591649564955
+        }
+      ],
+      "start_e": 452318.5,
+      "start_n": 6120450.25,
+      "length_unit": "m",
+      "min_precision": 5000,
+      "adjust": true
+    }
+  },
+  {
+    "id": "poor-closure",
+    "title": "Site control \u2014 poor closure, investigate",
+    "context": "Illustrative repeat of the site-control loop with one leg booked 2.50 m short \u2014 a booking blunder, not ordinary error. Compare the closure check with the raw traverse. Inspect the bookings and re-observe; distributing the error would not establish an acceptable survey.",
+    "toleranceNote": "The same assumed project limit of 1:5000 applies. Adjustment is withheld when the raw closure fails this limit, so no adjusted coordinates or area are presented.",
+    "expectedFailures": [
+      "closure_acceptance"
+    ],
+    "inputs": {
+      "legs": [
+        {
+          "bearing": 57.9946167919165,
+          "length": 141.50971698084905
+        },
+        {
+          "bearing": 147.72435568542238,
+          "length": 112.36102527122117
+        },
+        {
+          "bearing": 225.0,
+          "length": 124.77922061357856
+        },
+        {
+          "bearing": 294.6235647861636,
+          "length": 132.00378782444085
+        },
+        {
+          "bearing": 28.61045966596522,
+          "length": 62.64982043070834
+        }
+      ],
+      "start_e": 5000.0,
+      "start_n": 3000.0,
+      "length_unit": "m",
+      "min_precision": 5000,
+      "adjust": true
+    }
+  }
+]

@@ -8,6 +8,7 @@ import {
   withRateLimitHeaders,
 } from "@/lib/api/auth";
 import { canAccessProject } from "@/lib/api/access";
+import { corsPreflight } from "@/lib/api/cors";
 
 /**
  * GET /api/v1/analyses/:id — one saved analysis with its worked result
@@ -17,6 +18,11 @@ import { canAccessProject } from "@/lib/api/access";
  * cannot see it).
  */
 export const dynamic = "force-dynamic";
+
+/** CORS preflight — unconditional (browsers send no key on a preflight). */
+export function OPTIONS() {
+  return corsPreflight();
+}
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

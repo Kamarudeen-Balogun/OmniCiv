@@ -7,6 +7,7 @@ import {
   v1Error,
   withRateLimitHeaders,
 } from "@/lib/api/auth";
+import { corsPreflight } from "@/lib/api/cors";
 
 /**
  * POST /api/v1/compute/:module — run one live module with canonical
@@ -14,8 +15,9 @@ import {
  * steps, checks and provenance (input hash, module + engine versions).
  * Scope: compute:run.
  *
- * Inputs are the engine's canonical form — every quantity a
- * `{ value, unit }` pair, exactly as the wizard sends them. Example
+ * Inputs are the engine's canonical form. Beam-family modules take every
+ * quantity as a `{ value, unit }` pair, exactly as the wizard sends them;
+ * every other module takes plain numbers in the stated unit. Example
  * (struct.beam_simply_supported — 8 m span, 10 kN/m UDL, 40 kN at 4 m):
  *   { "span": {"value": 8, "unit": "m"},
  *     "udl": {"value": 10, "unit": "kN/m"},
@@ -26,11 +28,16 @@ import {
  *
  * The engine never substitutes a bundled example here: when it cannot
  * compute (asleep, unreachable, invalid inputs) the route answers 503
- * (or 422 for a validation error) with the honest reason — a computed
- * result is the only success shape.
+ * with the honest reason — a computed result is the only success shape.
+ * A malformed body (no `inputs` object at all) answers 422.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
+
+/** CORS preflight — unconditional (browsers send no key on a preflight). */
+export function OPTIONS() {
+  return corsPreflight();
+}
 
 export async function POST(
   req: Request,

@@ -7,6 +7,7 @@ import {
   withRateLimitHeaders,
 } from "@/lib/api/auth";
 import { listAccessibleProjectIds } from "@/lib/api/access";
+import { corsPreflight } from "@/lib/api/cors";
 
 /**
  * GET /api/v1/projects — the key owner's accessible projects (own
@@ -15,6 +16,11 @@ import { listAccessibleProjectIds } from "@/lib/api/access";
  * lives outside the key owner's workspace).
  */
 export const dynamic = "force-dynamic";
+
+/** CORS preflight — unconditional (browsers send no key on a preflight). */
+export function OPTIONS() {
+  return corsPreflight();
+}
 
 export async function GET(req: Request) {
   const authed = await authenticateV1Request(req);

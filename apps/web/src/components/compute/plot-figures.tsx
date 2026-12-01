@@ -414,8 +414,16 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
       return [
         {
           id: "traverse-plan",
-          title: "Traverse plan — raw vs Bowditch-adjusted",
-          caption: (
+          title: plot.withheld ? "Traverse plan — raw ring only (adjustment withheld)" : "Traverse plan — raw vs Bowditch-adjusted",
+          caption: plot.withheld ? (
+            <>
+              Drawn to scale in plan coordinates (easting → right, northing → up). The dashed ring is the raw
+              survey; its last leg misses the start by the linear misclosure <Sci>e</Sci> (the short heavy
+              segment). No adjusted polygon is shown: the raw closure failed the project limit, so the
+              adjustment was withheld — these coordinates are not accepted survey output. Investigate the
+              booking and re-observe before any adjustment is claimed.
+            </>
+          ) : (
             <>
               Drawn to scale in plan coordinates (easting → right, northing → up). The dashed ring is the raw
               survey; its last leg misses the start by the linear misclosure <Sci>e</Sci> (the short heavy

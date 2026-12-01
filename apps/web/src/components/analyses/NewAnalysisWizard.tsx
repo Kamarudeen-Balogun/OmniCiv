@@ -47,6 +47,8 @@ import { TrussInputs } from "@/components/analyses/TrussInputs";
 import { FrameInputs } from "@/components/analyses/FrameInputs";
 import { LevellingExamples } from "@/components/analyses/LevellingExamples";
 import { levellingCaseBody } from "@/lib/compute/levelling-cases";
+import { TraverseExamples } from "@/components/analyses/TraverseExamples";
+import { traverseCaseBody } from "@/lib/compute/traverse-cases";
 import { defaultTrussInputs, trussInputError, trussReviewRows } from "@/lib/compute/truss-inputs";
 import { defaultFrameInputs, frameInputError, frameReviewRows } from "@/lib/compute/frame-inputs";
 import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
@@ -1327,6 +1329,9 @@ export function NewAnalysisWizard({
     { bearing: 270, length: 200 },
     { bearing: 0, length: 99 },
   ]);
+  // Optional project-specified minimum relative precision (1:X); 0 = not
+  // supplied, so the engine reports the precision without an acceptance check.
+  const [travMinPrecision, setTravMinPrecision] = useState<number>(0);
 
   // Circular-curve (svy.circular_curve) geometry — scalar. Defaults reproduce the
   // golden example: Δ = 60°, R = 300 m, PI at chainage 1000 m, pegs every 20 m
@@ -2297,6 +2302,8 @@ export function NewAnalysisWizard({
       );
       setTravStartE(num(pick("start_e", "startEasting"), 1000));
       setTravStartN(num(pick("start_n", "startNorthing"), 1000));
+      const travMin = pick("min_precision", "travMinPrecision");
+      setTravMinPrecision(travMin != null ? num(travMin, 0) : 0);
     } else if (targetMethod === "circular-curve") {
       setCcDelta(num(pick("deflection_angle", "deflectionAngle"), 60));
       setCcRadius(num(pick("radius", "radius"), 300));
@@ -2912,7 +2919,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -3333,6 +3340,7 @@ export function NewAnalysisWizard({
         startEasting: travStartE,
         startNorthing: travStartN,
         lengthUnit: "m",
+        travMinPrecision: travMinPrecision > 0 ? travMinPrecision : null,
         standard,
       };
     if (method === "circular-curve")
@@ -10319,6 +10327,14 @@ export function NewAnalysisWizard({
 
         {step === 3 && method === "traverse-bowditch" && (
           <div className="space-y-5">
+            <TraverseExamples onLoad={(id) => {
+              const body = traverseCaseBody(id);
+              setTravLegs(body.legs!.map((l) => ({ bearing: l.bearing, length: l.length })));
+              setTravStartE(body.startEasting!);
+              setTravStartN(body.startNorthing!);
+              setTravMinPrecision(body.travMinPrecision ?? 0);
+              resetRun();
+            }} />
             {/* Start station is fixed for the whole loop (one control point). */}
             <div>
               <p className="mb-1 text-xs font-medium text-faint">Start station coordinates</p>
@@ -10419,6 +10435,28 @@ export function NewAnalysisWizard({
               >
                 <Icon name="plus" size={15} /> Add leg
               </button>
+            </div>
+
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Minimum relative precision (project limit, optional)</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The project-specified minimum 1:X the raw closure must meet — e.g. 5000 for 1:5000. The engine
+                judges the raw closure against it before any adjustment: if it fails, the adjustment is withheld
+                and no adjusted coordinates or area are presented as accepted output. Leave 0 when the project
+                sets no limit; the precision is then reported without an acceptance assessment. There is no
+                universal tolerance — the limit belongs to the project.
+              </p>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Minimum 1:X — 0 for no limit</span>
+                <input
+                  type="number"
+                  step="1"
+                  min={0}
+                  value={travMinPrecision}
+                  onChange={(e) => setTravMinPrecision(Number(e.target.value))}
+                  className="mono mt-1 h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
             </div>
 
             {!inputsValid ? (
@@ -10671,6 +10709,10 @@ export function NewAnalysisWizard({
                                     [
                                       "Legs",
                                       `${travLegs.filter((l) => l.length > 0).length} (bearing · length, closed loop)`,
+                                    ],
+                                    [
+                                      "Minimum relative precision",
+                                      travMinPrecision > 0 ? `1:${travMinPrecision} (raw closure judged before adjustment)` : "Not supplied — precision reported without an acceptance check",
                                     ],
                                     ["Adjustment", "Bowditch (compass) rule → closed coordinates + area"],
                                   ]

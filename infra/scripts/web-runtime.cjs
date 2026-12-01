@@ -16,7 +16,17 @@ Module._resolveFilename = function (name, parent, ...args) {
 };
 const load = Module._load;
 Module._load = function (name, ...args) {
-  return name === "server-only" ? {} : load.call(this, name, ...args);
+  if (name === "server-only") return {};
+  if (name === "react") {
+    const react = load.call(this, name, ...args);
+    // React 18.3.1 only exports `cache` under the react-server condition, which
+    // plain node cannot resolve (its shared-subset entry throws outside
+    // experimental channels). One-shot maintenance scripts invoke each cached
+    // function once, so identity is equivalent here.
+    if (typeof react.cache !== "function") react.cache = (fn) => fn;
+    return react;
+  }
+  return load.call(this, name, ...args);
 };
 require.extensions[".ts"] = function (mod, filename) {
   mod._compile(

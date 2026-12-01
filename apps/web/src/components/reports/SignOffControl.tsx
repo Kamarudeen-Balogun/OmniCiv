@@ -79,6 +79,13 @@ export function SignOffControl({
         setConfirm(null);
         toast.success(done);
         router.refresh();
+      } catch {
+        // A thrown error (network failure, timed-out action, server crash)
+        // must never revert silently: the step did not happen, and the
+        // member needs to know why instead of tapping again in the dark.
+        const message = "Could not reach the server — check your connection and try again.";
+        setError(message);
+        toast.error(label, message);
       } finally {
         if (busyKey) setRunning(null);
       }

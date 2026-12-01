@@ -219,6 +219,36 @@ export default async function NewAnalysisPage({
           </span>
           <Icon name="arrow-right" size={16} className="ml-auto shrink-0 text-faint" />
         </Link>
+        <Link
+          href={"/analyses/method-picker" as Route}
+          className="card card-hover flex items-center gap-3 p-4"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-primary">
+            <Icon name="file-text" size={20} />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-medium">Describe a problem</span>
+            <span className="block truncate text-sm text-muted">
+              Tell it in plain words — OmniCiv picks the calculation and asks for what&apos;s missing.
+            </span>
+          </span>
+          <Icon name="arrow-right" size={16} className="ml-auto shrink-0 text-faint" />
+        </Link>
+        <Link
+          href={"/analyses/solve-from-photo" as Route}
+          className="card card-hover flex items-center gap-3 p-4"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-primary">
+            <Icon name="upload" size={20} />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-medium">Solve from a photo</span>
+            <span className="block truncate text-sm text-muted">
+              Snap a photo of a question and get the solved, worked answer.
+            </span>
+          </span>
+          <Icon name="arrow-right" size={16} className="ml-auto shrink-0 text-faint" />
+        </Link>
       </div>
       <NewAnalysisWizard projects={options} materials={materials} prefill={prefill} unitPreferences={unitPreferences} />
     </Suspense>

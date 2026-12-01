@@ -10,6 +10,10 @@ import { niceStep, fmtTick } from "./plot-utils";
  *     linear misclosure e (drawn true-to-scale, then labelled with its value); and
  *   • the `adjusted` (Bowditch-corrected) polygon — solid, filled, and closed.
  *
+ * When the adjustment is withheld (`adjusted` is null — e.g. the raw closure
+ * failed the project limit), only the raw ring is drawn, with no adjusted
+ * polygon, stations or shaded area: there is no closed polygon to show.
+ *
  * Nothing is derived in the UI: every coordinate, the misclosure and the closing
  * gap come straight from the deterministic Python engine. Both axes use one
  * uniform scale (a square stays square) with a light coordinate grid so any
@@ -41,7 +45,7 @@ export function TraversePlot({
   unit = "m",
   className,
 }: {
-  adjusted?: Vertex[];
+  adjusted?: Vertex[] | null;
   raw?: Point[];
   start?: Point;
   misclosure?: number;
@@ -59,7 +63,7 @@ export function TraversePlot({
 
   // Bounds over every plotted point, then a SQUARE domain centred on them so the
   // two axes share one scale (a right-angle in the field reads as a right-angle).
-  const all: Point[] = [...adjusted, ...raw, start];
+  const all: Point[] = [...(adjusted ?? []), ...raw, start];
   const es = all.map((p) => p.e);
   const ns = all.map((p) => p.n);
   const minE = Math.min(...es);
@@ -92,13 +96,15 @@ export function TraversePlot({
     nTicks.push(Number(t.toPrecision(12)));
   }
 
-  const adjPath = adjusted.map((v, i) => `${i === 0 ? "M" : "L"}${px(v.e)},${py(v.n)}`).join(" ") + " Z";
+  const adjPath = (adjusted ?? []).map((v, i) => `${i === 0 ? "M" : "L"}${px(v.e)},${py(v.n)}`).join(" ") + " Z";
   const rawPath = raw.map((p, i) => `${i === 0 ? "M" : "L"}${px(p.e)},${py(p.n)}`).join(" ");
   const rawEnd = raw[raw.length - 1];
 
   // Screen-space centroid of the adjusted polygon, to push station labels outward.
-  const csx = adjusted.reduce((a, v) => a + px(v.e), 0) / Math.max(1, adjusted.length);
-  const csy = adjusted.reduce((a, v) => a + py(v.n), 0) / Math.max(1, adjusted.length);
+  // Withheld runs have no adjusted polygon, so fall back to the raw centroid.
+  const labelRing = adjusted ?? raw.map((p, i) => ({ ...p, label: String(i + 1) }));
+  const csx = labelRing.reduce((a, v) => a + px(v.e), 0) / Math.max(1, labelRing.length);
+  const csy = labelRing.reduce((a, v) => a + py(v.n), 0) / Math.max(1, labelRing.length);
 
   return (
     <figure className={className}>
@@ -106,20 +112,24 @@ export function TraversePlot({
         viewBox={`0 0 ${W} ${H}`}
         className="h-auto w-full"
         role="img"
-        aria-label={`Closed-loop traverse plan: ${adjusted.length} adjusted stations, linear misclosure e = ${misclosure} ${unit}`}
+        aria-label={`Closed-loop traverse plan: ${adjusted ? `${adjusted.length} adjusted stations, ` : "adjustment withheld, "}linear misclosure e = ${misclosure} ${unit}`}
       >
         {/* legend */}
         <g>
-          <line x1={padL} x2={padL + 18} y1={12} y2={12} stroke="var(--primary)" strokeWidth={2} strokeLinecap="round" />
-          <text x={padL + 22} y={15} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-            adjusted
-          </text>
-          <line x1={padL + 92} x2={padL + 110} y1={12} y2={12} stroke="var(--text-faint)" strokeWidth={1.5} strokeDasharray="4 3" strokeLinecap="round" />
-          <text x={padL + 114} y={15} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+          {adjusted && (
+            <>
+              <line x1={padL} x2={padL + 18} y1={12} y2={12} stroke="var(--primary)" strokeWidth={2} strokeLinecap="round" />
+              <text x={padL + 22} y={15} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+                adjusted
+              </text>
+            </>
+          )}
+          <line x1={padL + (adjusted ? 92 : 0)} x2={padL + (adjusted ? 110 : 18)} y1={12} y2={12} stroke="var(--text-faint)" strokeWidth={1.5} strokeDasharray="4 3" strokeLinecap="round" />
+          <text x={padL + (adjusted ? 114 : 22)} y={15} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
             raw
           </text>
-          <line x1={padL + 156} x2={padL + 174} y1={12} y2={12} stroke="var(--warning)" strokeWidth={2} strokeLinecap="round" />
-          <text x={padL + 178} y={15} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+          <line x1={padL + (adjusted ? 156 : 64)} x2={padL + (adjusted ? 174 : 82)} y1={12} y2={12} stroke="var(--warning)" strokeWidth={2} strokeLinecap="round" />
+          <text x={padL + (adjusted ? 178 : 86)} y={15} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
             misclosure e
           </text>
         </g>
@@ -168,8 +178,9 @@ export function TraversePlot({
           <circle key={`r${i}`} cx={px(p.e)} cy={py(p.n)} r={2.2} fill="none" stroke="var(--text-faint)" strokeWidth={1} />
         ))}
 
-        {/* adjusted (closed) polygon — the enclosed area is the light fill */}
-        <path d={adjPath} fill="var(--primary)" fillOpacity={0.08} stroke="var(--primary)" strokeWidth={2} strokeLinejoin="round" />
+        {/* adjusted (closed) polygon — the enclosed area is the light fill.
+            Withheld runs draw no adjusted polygon: there is no closed ring. */}
+        {adjusted && <path d={adjPath} fill="var(--primary)" fillOpacity={0.08} stroke="var(--primary)" strokeWidth={2} strokeLinejoin="round" />}
 
         {/* misclosure gap: from the raw ring's non-closing end back to the start */}
         <line
@@ -191,8 +202,8 @@ export function TraversePlot({
           e = {fmtTick(misclosure)} {unit}
         </text>
 
-        {/* adjusted stations + outward labels */}
-        {adjusted.map((v, i) => {
+        {/* adjusted stations + outward labels (withheld runs show none) */}
+        {adjusted && adjusted.map((v, i) => {
           const vx = px(v.e);
           const vy = py(v.n);
           const dx = vx - csx;

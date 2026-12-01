@@ -94,6 +94,18 @@ export async function revokeApiKey(
   return { ok: true };
 }
 
+/** Delete a key row outright. The server stores only the hash, so deleting
+ *  the row fully retires the key — there is nothing left to authenticate
+ *  against. Only offered for revoked keys; active keys revoke first. */
+export async function deleteApiKey(
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { db } = await getDbContext();
+  const { error } = await db.from("api_keys").delete().eq("id", id);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
 /** Authenticate a Bearer key: hash lookup, revoked check, then stamp
  *  last_used_at. Never throws — an unauthenticated caller gets a plain
  *  "invalid key" instead of a stack trace. */

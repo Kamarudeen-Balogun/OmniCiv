@@ -1652,7 +1652,7 @@ export async function markReportReviewed(input: {
   if (!report) return { ok: false, error: "Report not found." };
   if (report.status !== "in_review")
     return { ok: false, error: "Only a report in review can be marked as reviewed." };
-  const gate = await reviewGate(db, workspaceId, userId, report);
+  const gate = await reviewGate(db, project.id, userId, report);
   if (!gate.ok) return gate;
   const res = await updateReportSignOff(report.id, project.id, {
     reviewed_by: userId,
@@ -1701,7 +1701,7 @@ export async function approveReport(input: {
     return { ok: false, error: "Only a report in review can be approved." };
   if (!report.reviewed_by)
     return { ok: false, error: "Mark the report as reviewed before approving it." };
-  const gate = await approveGate(db, workspaceId, userId, report);
+  const gate = await approveGate(db, project.id, userId, report);
   if (!gate.ok) return gate;
   const now = new Date().toISOString();
   const res = await updateReportSignOff(report.id, project.id, {

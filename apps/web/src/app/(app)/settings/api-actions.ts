@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createApiKey, revokeApiKey } from "@/lib/db/api-keys";
+import { createApiKey, deleteApiKey, revokeApiKey } from "@/lib/db/api-keys";
 import {
   createWebhookEndpoint,
   deleteWebhookEndpoint,
@@ -36,6 +36,14 @@ export async function revokeApiKeyAction(
   id: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const res = await revokeApiKey(id);
+  if (res.ok) revalidatePath("/settings");
+  return res;
+}
+
+export async function deleteApiKeyAction(
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await deleteApiKey(id);
   if (res.ok) revalidatePath("/settings");
   return res;
 }

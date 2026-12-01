@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { TESTING_INPUTS } from "@/lib/compute/testing-inputs";
 import { LEVELLING_CASES, levellingCaseBody } from "@/lib/compute/levelling-cases";
+import { TRAVERSE_CASES, traverseCaseBody } from "@/lib/compute/traverse-cases";
 import {
   getComputeModules,
   resolveModuleKey,
@@ -31,9 +32,16 @@ export function getTestingExamples(): TestingExample[] {
     );
   }
   const levelling = modules.find((m) => m.key === "svy.levelling")!;
-  return [...modules, ...LEVELLING_CASES.map((scenario) => ({
-    ...levelling, title: scenario.title, exampleId: scenario.id,
-  }))];
+  const traverse = modules.find((m) => m.key === "svy.traverse_bowditch")!;
+  return [
+    ...modules,
+    ...LEVELLING_CASES.map((scenario) => ({
+      ...levelling, title: scenario.title, exampleId: scenario.id,
+    })),
+    ...TRAVERSE_CASES.map((scenario) => ({
+      ...traverse, title: scenario.title, exampleId: scenario.id,
+    })),
+  ];
 }
 
 export function testingExampleKey(spec: TestingExample): string {
@@ -43,9 +51,15 @@ export function testingExampleKey(spec: TestingExample): string {
 /** An intentional failure example must fail exactly the expected check, never arbitrary checks. */
 export async function computeTestingExample(spec: TestingExample) {
   const scenario = spec.exampleId
-    ? LEVELLING_CASES.find((item) => spec.key === "svy.levelling" && item.id === spec.exampleId)
+    ? (spec.key === "svy.levelling"
+        ? LEVELLING_CASES.find((item) => item.id === spec.exampleId)
+        : spec.key === "svy.traverse_bowditch"
+          ? TRAVERSE_CASES.find((item) => item.id === spec.exampleId)
+          : undefined)
     : undefined;
-  const body = scenario ? levellingCaseBody(scenario.id) : TESTING_INPUTS.find(
+  const body = scenario
+    ? (spec.key === "svy.levelling" ? levellingCaseBody(scenario.id) : traverseCaseBody(scenario.id))
+    : TESTING_INPUTS.find(
     (item) => resolveModuleKey(item.module) === spec.key,
   );
   if (!body || (spec.exampleId && !scenario)) throw new Error("Unknown testing example.");
