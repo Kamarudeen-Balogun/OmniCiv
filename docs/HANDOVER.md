@@ -1972,3 +1972,37 @@ mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame
 Learn course → donation page → security hardening (final pass). REMOVED —
 WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude
 lanes stay blocked on paid keys.
+
+## Guard version carve-out (2026-12-01, this push)
+
+Evals finding: 12 of 33 answers fell back to the template, largely
+because a draft quoting the template header's module version ("run with
+… v0.3.0" / "v0.1.0") was rejected by the orchestrator's number guard
+as inventing 0.3 / 0.1. The evals runner already had the carve-out
+(strip `v\d+(\.\d+){1,2}` before any number check); the guard did not.
+
+Fix: `services/orchestrator/src/guard.py` gets the same carve-out —
+`_VERSION_RE` + `_strip_versions`, applied in `check_narrative_multi`
+and in the RAG twin `check_narrative_texts` (a standards answer quoting
+a module version must not be rejected either). Regression tests in
+`tests/test_orchestrator.py`: a draft quoting v0.3.0 / v0.1.0 passes
+clean, and a draft with a version AND a truly invented number (99.9)
+still flags the invented number only.
+
+**Tests:** orchestrator 114/114 (111 + 3 new). No web files touched.
+
+**Verify live:** nothing user-visible — fewer template fallbacks in
+narration/follow-up answers. The evals runner (`python evals/run.py`)
+should show the template-fallback count dropping on its next run.
+
+**Queue from here:** voice questions via Whisper → BOQ → Methods
+mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame
+Learn course → donation page → security hardening (final pass). REMOVED —
+WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude
+lanes stay blocked on paid keys.
+
+**Evals observations (noted, not blocking — do not rebuild now):**
+why-scaling is flaky (a draft teaching scaling with a hypothetical number
+is correctly guard-rejected — the explain path should teach scaling with
+engine numbers only, or run the engine on the hypothetical); vision
+extraction transiently flaky.

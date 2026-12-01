@@ -80,6 +80,32 @@ def test_guard_allows_small_counts_and_years():
     assert guard.check_narrative(text, BEAM_RESULT) == []
 
 
+def test_guard_allows_module_version_numbers():
+    # A draft quoting the template header's module version ("run with …
+    # v0.3.0") must NOT be rejected as inventing 0.3 / 0.1.
+    text = (
+        "Beam analysis — run with struct.beam_simply_supported v0.3.0. "
+        "Reactions are 30 kN at each support, maximum moment 45 kN·m."
+    )
+    assert guard.check_narrative(text, BEAM_RESULT) == []
+    assert 0.3 not in guard.check_narrative(text, BEAM_RESULT)
+    text_v01 = "Frame check with struct.frame_2d v0.1.0. Reactions are 30 kN."
+    assert guard.check_narrative(text_v01, BEAM_RESULT) == []
+    assert 0.1 not in guard.check_narrative(text_v01, BEAM_RESULT)
+
+
+def test_guard_version_carveout_still_flags_invented_numbers():
+    text = "Run with struct.beam_simply_supported v0.3.0. It needs 99.9 kN of steel."
+    bad = guard.check_narrative(text, BEAM_RESULT)
+    assert 99.9 in bad
+    assert 0.3 not in bad
+
+
+def test_guard_rag_texts_allows_module_version_numbers():
+    text = "From struct.beam_simply_supported v0.3.0: the moment is 45 kN·m."
+    assert guard.check_narrative_texts(text, ["maximum moment 45 kN·m"]) == []
+
+
 def test_template_narrative_contains_engine_values():
     text = guard.template_narrative(BEAM_RESULT)
     assert "30 kN" in text and "45 kN·m" in text and "0.791 mm" in text

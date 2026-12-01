@@ -19,6 +19,15 @@ _NUMBER_RE = re.compile(r"-?\d[\d,]*\.?\d*")
 # A number written with a decimal point, or a large integer, is a measurement
 # worth checking; bare small integers are counts/step numbers.
 _MEASUREMENT_RE = re.compile(r"-?\d[\d,]*\.\d+|-?\d[\d,]{3,}")
+# Module versions ("v0.3.0", "v0.1.0") are not measurements: the template
+# header quotes them ("run with … v0.3.0"), and a draft that quotes them
+# must not be rejected for "inventing" 0.3 / 0.1. Strip them before any
+# number check — same carve-out as the evals runner (evals/run.py).
+_VERSION_RE = re.compile(r"v\d+(?:\.\d+){1,2}")
+
+
+def _strip_versions(text: str) -> str:
+    return _VERSION_RE.sub("", text or "")
 
 
 def _floats_in(text: str) -> list[float]:
@@ -96,7 +105,7 @@ def check_narrative_multi(
         if isinstance(v, (int, float)):
             allowed.append(float(v))
     bad: list[float] = []
-    for m in _MEASUREMENT_RE.finditer(narrative or ""):
+    for m in _MEASUREMENT_RE.finditer(_strip_versions(narrative)):
         try:
             value = float(m.group(0).replace(",", ""))
         except ValueError:
@@ -189,7 +198,7 @@ def check_narrative_texts(narrative: str, texts: list[str]) -> list[float]:
     for t in texts:
         allowed.extend(_floats_in(t or ""))
     bad: list[float] = []
-    for m in _MEASUREMENT_RE.finditer(narrative or ""):
+    for m in _MEASUREMENT_RE.finditer(_strip_versions(narrative)):
         try:
             value = float(m.group(0).replace(",", ""))
         except ValueError:
