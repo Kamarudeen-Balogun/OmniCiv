@@ -10,7 +10,7 @@ import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 
 /**
- * Try-it demo — the landing page's one real calculation, no account needed.
+ * Try-it demo — the public try-it page's one real calculation, no account needed.
  *
  * A simply-supported beam, prefilled with the verified worked example's
  * inputs (8 m span, 10 kN/m UDL, 40 kN at midspan, E 200 GPa, 200×400 mm

@@ -272,8 +272,9 @@ export function VerifiablePanel({
           </div>
         ) : null}
 
-        {/* Results — the answer, open by default but collapsible. */}
-        <LandingSection label="results" defaultOpen>
+        {/* Results — the answer, closed by default but collapsible. The
+            header and the figure above stay visible either way. */}
+        <LandingSection label="results">
           {resultsGrid}
         </LandingSection>
 

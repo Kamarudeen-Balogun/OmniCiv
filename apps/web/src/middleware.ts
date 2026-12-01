@@ -21,11 +21,13 @@ import { AUTH_DISABLED } from "@/lib/flags";
 // "New question" control silently no-ops and an expired server-rendered
 // challenge can never be refreshed — for exactly the logged-out users signing up.
 // The marketing/docs/legal surface (`/`, `/docs`, `/terms`, `/privacy`) and
-// the public engine-verification page (`/verify`) are public and crawlable —
-// they must never redirect a logged-out visitor to /login.
+// the public engine-verification page (`/verify`) and try-it page (`/try`)
+// are public and crawlable — they must never redirect a logged-out visitor
+// to /login.
 const PUBLIC_PATHS = new Set<string>([
   "/",
   "/login",
+  "/try",
   "/verify",
   "/api/human-challenge",
   "/docs",
