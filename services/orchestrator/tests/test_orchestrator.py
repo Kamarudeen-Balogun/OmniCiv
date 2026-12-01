@@ -1553,3 +1553,122 @@ def test_health_reports_rag_config():
     assert "rag" in body
     assert isinstance(body["rag"]["db_configured"], bool)
     assert isinstance(body["rag"]["embedding_configured"], bool)
+
+
+# ── What-if geometry: a varied input re-derives the solve ────────────────
+# Live failure 2026-12-01: after a 6 m / 12 kN/m photo solve, "what if the
+# span were 8 m?" returned 42.667 kN·m / 40 kN — the engine had solved a
+# 6 m span with a 2 m overhang, because the vary rewrote `span` but left
+# the roller support (stored explicitly by the photo path) at 6 m. The
+# rule, in both tiers: a varied input re-derives every payload field
+# defined from it. The expected numbers for 8 m at 12 kN/m are 96 kN·m
+# / 48 kN (proven by the compute golden test below the line).
+
+BEAM_PAYLOAD = {
+    "span": {"value": 6, "unit": "m"},
+    "udl": {"value": 12, "unit": "kN/m"},
+    "supports": [
+        {"position": {"value": 0, "unit": "m"}, "kind": "pin"},
+        {"position": {"value": 6, "unit": "m"}, "kind": "roller"},
+    ],
+    "point_loads": [],
+    "distributed_loads": [],
+    "applied_moments": [],
+}
+
+
+def test_apply_change_moves_far_support_with_span():
+    out = followup.apply_change(BEAM_PAYLOAD, "span", 8)
+    assert out["span"] == {"value": 8, "unit": "m"}
+    assert out["supports"][0]["position"] == {"value": 0, "unit": "m"}
+    assert out["supports"][1]["position"] == {"value": 8, "unit": "m"}
+    assert out["udl"] == {"value": 12, "unit": "kN/m"}
+
+
+def test_apply_change_span_shrink_moves_support_back():
+    out = followup.apply_change(BEAM_PAYLOAD, "span", 4)
+    assert out["span"] == {"value": 4, "unit": "m"}
+    assert out["supports"][1]["position"] == {"value": 4, "unit": "m"}
+
+
+def test_apply_change_keeps_overhang_support_put():
+    # Supports at 0 and 5 with span 6: a 1 m overhang by design. Varying
+    # the span to 8 grows the overhang to 3 m — the support stays at 5.
+    payload = {
+        **BEAM_PAYLOAD,
+        "supports": [
+            {"position": {"value": 0, "unit": "m"}, "kind": "pin"},
+            {"position": {"value": 5, "unit": "m"}, "kind": "roller"},
+        ],
+    }
+    out = followup.apply_change(payload, "span", 8)
+    assert out["supports"][1]["position"] == {"value": 5, "unit": "m"}
+
+
+def test_apply_change_load_change_leaves_geometry_alone():
+    # A changed load re-derives the reactions (the engine re-runs), not
+    # the geometry: span and supports are untouched.
+    out = followup.apply_change(BEAM_PAYLOAD, "udl", 15)
+    assert out["udl"] == {"value": 15, "unit": "kN/m"}
+    assert out["span"] == {"value": 6, "unit": "m"}
+    assert out["supports"][1]["position"] == {"value": 6, "unit": "m"}
+
+
+def test_apply_change_point_load_stays_at_absolute_position():
+    # A what-if changes ONE input. A point load at x = 3 m is its own
+    # input — varying the span does not move it.
+    payload = {
+        **BEAM_PAYLOAD,
+        "point_loads": [
+            {"magnitude": {"value": 20, "unit": "kN"},
+             "position": {"value": 3, "unit": "m"}},
+        ],
+    }
+    out = followup.apply_change(payload, "span", 8)
+    assert out["point_loads"][0]["position"] == {"value": 3, "unit": "m"}
+    assert out["supports"][1]["position"] == {"value": 8, "unit": "m"}
+
+
+def test_apply_change_bare_numbers():
+    payload = {"span": 6, "udl": 12,
+               "supports": [{"position": 0, "kind": "pin"},
+                            {"position": 6, "kind": "roller"}]}
+    out = followup.apply_change(payload, "span", 8)
+    assert out["span"] == 8
+    assert out["supports"][1]["position"] == 8
+
+
+def test_apply_change_no_supports_is_a_plain_write():
+    out = followup.apply_change({"span": 6, "udl": 10}, "span", 8)
+    assert out == {"span": 8, "udl": 10}
+
+
+def test_followup_whatif_moves_support_with_span(monkeypatch):
+    # The live-failing case end to end (engine mocked): the photo solve's
+    # payload carries explicit supports, and the re-run must send the
+    # roller at 8 m — not leave it at 6 m as an overhang.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+        "With the span at 8 m instead of 6 m, reactions rise to 48 kN and the maximum moment to 96 kN·m, from 36 kN and 54 kN·m.",
+    ))
+    seen = {}
+
+    def _fake_compute(module_key, inputs, standard=None):
+        seen["inputs"] = inputs
+        return VARIANT_RESULT
+
+    monkeypatch.setattr(main.compute_client, "compute", _fake_compute)
+    res = client.post("/follow-up", json={
+        **FOLLOWUP_BODY,
+        "input_payload": BEAM_PAYLOAD,
+        "varyable": [
+            {"key": "span", "label": "Span", "value": 6, "quantity": True},
+            {"key": "udl", "label": "UDL", "value": 12, "quantity": True},
+        ],
+    })
+    body = res.json()
+    assert body["kind"] == "whatif"
+    assert body["change"] == {"key": "span", "label": "Span", "oldValue": 6, "newValue": 8}
+    assert seen["inputs"]["span"] == {"value": 8, "unit": "m"}
+    assert seen["inputs"]["supports"][1]["position"] == {"value": 8, "unit": "m"}
+    assert seen["inputs"]["supports"][0]["position"] == {"value": 0, "unit": "m"}

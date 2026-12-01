@@ -133,6 +133,67 @@ def classify(
     )
 
 
+def _quantity_value(v) -> float | None:
+    return v.get("value") if isinstance(v, dict) and isinstance(v.get("value"), (int, float)) else None
+
+
+# Length inputs whose dependents live elsewhere in the payload. A varied
+# input re-derives every field defined from it — see apply_change.
+SPAN_KEYS = ("span",)
+
+
+def apply_change(payload: dict, key: str, value: float) -> dict:
+    """Write a validated what-if change back into an engine payload.
+
+    Numbers keep the engine's quantity-object shape ({value, unit})
+    where the payload had one — a bare number in its place would fail
+    engine validation. And the geometry follows the varied input: a
+    beam's `span` is the overall length, and the photo path stores
+    explicit supports (pin @ 0, roller @ span). Varying span 6 → 8
+    without moving the roller left the supports at 0 and 6, so the
+    engine solved a 6 m span with a 2 m overhang (42.667 kN·m / 40 kN)
+    instead of an 8 m simply-supported beam (96 kN·m / 48 kN). Any
+    support positioned exactly at the old span therefore moves to the
+    new span. A support NOT at the end — an intentional overhang, or
+    the pin at 0 — stays where it is. Point loads and load bands are
+    absolute positions (their own inputs) and stay put: a what-if
+    changes one input, not two. The web tier's applyVaryValue mirrors
+    this rule; keep the two in step.
+    """
+    new_inputs = dict(payload)
+    current_raw = new_inputs.get(key)
+    old_value = _quantity_value(current_raw)
+    if old_value is None and isinstance(current_raw, (int, float)):
+        old_value = current_raw
+    if isinstance(current_raw, dict) and isinstance(current_raw.get("value"), (int, float)):
+        new_inputs[key] = {**current_raw, "value": value}
+    else:
+        new_inputs[key] = value
+    if old_value is None or key not in SPAN_KEYS:
+        return new_inputs
+    supports = new_inputs.get("supports")
+    if not isinstance(supports, list):
+        return new_inputs
+    moved = []
+    for s in supports:
+        if not isinstance(s, dict):
+            moved.append(s)
+            continue
+        pos = s.get("position")
+        pos_value = _quantity_value(pos)
+        if pos_value is None and isinstance(pos, (int, float)):
+            pos_value = pos
+        if pos_value is None or pos_value != old_value:
+            moved.append(s)
+            continue
+        if isinstance(pos, dict) and isinstance(pos.get("value"), (int, float)):
+            moved.append({**s, "position": {**pos, "value": value}})
+        else:
+            moved.append({**s, "position": value})
+    new_inputs["supports"] = moved
+    return new_inputs
+
+
 def validate_change(
     change: dict | None, varyable: list[dict], payload: dict
 ) -> tuple[dict | None, str]:

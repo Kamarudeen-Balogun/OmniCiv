@@ -1678,3 +1678,65 @@ cover — expect an honest decline, not an invented answer. Ask with no
 index built — expect "the index has not been built yet".
 
 **Queue from here:** what-if span/geometry fix (own push, generalized — see the quality-bar section) → orchestrator evals harness (breadth, per the bar) → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page → security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+## 2026-12-01 — What-if span fix: a varied input re-derives the geometry
+
+Live verification of push 711fb65b (2026-12-01 06:50–06:58 WAT, test
+account, real photo + real solve): 5 of 6 PASS. The one FAIL: after a
+6 m / 12 kN/m photo solve, "what if the span were 8 m?" returned
+42.667 kN·m / 40 kN instead of 96 kN·m / 48 kN.
+
+**Root cause:** the photo path stores EXPLICIT supports (pin @ 0,
+roller @ span) in the payload, and `span` in the engine is the OVERALL
+LENGTH, independent of the support positions. The vary rewrote only
+`span` 6 → 8 and left the roller at 6 m — so the engine solved a 6 m
+span with a 2 m overhang, UDL over the full 8 m. Hand-checked: that
+geometry really is 42.667 kN·m / 40 kN (R_A 32, R_B 64). The old
+tests never caught it because their payloads had no supports in them.
+
+**Fix (generalized, per the quality bar — not a one-off for 8 m):** a
+varied input re-derives every payload field defined from it. Any
+support positioned exactly at the old span moves to the new span; a
+support NOT at the end (an intentional overhang, or the pin at 0)
+stays, so the overhang grows with the beam. Point loads and load bands
+are absolute positions (their own inputs) and stay put — a what-if
+changes one input, not two. Implemented in BOTH tiers, same rule, kept
+in step: web `applyVaryValue` (`lib/compute/what-if.ts`, used by the
+saved-analysis vary action) and orchestrator `followup.apply_change`
+(used by `/follow-up`); the span key lives in one `SPAN_KEYS` list
+per tier, so the next length input with dependents gets one line.
+
+**Also fixed in this push — variation-page display glitch:** the
+comparison rendered `Span:[object Object]→[object Object]` because
+`WhatIfCompare` String()d quantity objects and `VersionHistory`
+JSON-stringified them. One shared formatter now: `fmtInputValue` in
+`what-if.ts` (quantity → "8 m"), used by both pages and by
+`summarizeInputs`.
+
+**Small cleanup in the same push — stored-thread sanitization:** the
+old "Photo question" thread still showed leaked raw provider error
+text in its stored turns. On load, `sanitizeStoredTurn` now replaces
+provider-internal messages in stored `assistant-error` /
+`assistant-text` turns with "Something went wrong while solving this
+— try again." and persists the cleaned copy. Threads are never
+deleted; only the leaked text is replaced. Current code already maps
+errors to plain text going forward.
+
+**Tests (all passing):** orchestrator 94/94 (86 + 8 new: span up /
+down / overhang-kept / load-change / point-load-stays / bare numbers /
+no-supports / the full /follow-up endpoint with supports in the
+payload, asserting the engine is called with the roller at 8 m).
+Compute beam goldens 22/22 (20 + 2 new: 8 m with the roller at 8 m →
+96/48; 8 m with the roller left at 6 m → 42.667/40, pinning the old
+wrong answer). Web `applyVaryValue` + `fmtInputValue` exercised
+directly (12 checks, /tmp throwaway script — no web test runner in
+the repo yet). Web typecheck + build exit 0.
+
+**Verify live (after the deploy, ~13 min):** in `/chat`, photo-solve
+the 6 m / 12 kN/m beam again, then "what if the span were 8 m?" —
+expect 96 kN·m / 48 kN. Save the variation and open its page — expect
+"Span: 6 m → 8 m", not "[object Object]". Open Recent chats → the old
+"Photo question" thread — expect the leaked provider error text gone,
+thread intact.
+
+**Queue from here:** orchestrator evals harness (breadth, per the bar) → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page → security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.

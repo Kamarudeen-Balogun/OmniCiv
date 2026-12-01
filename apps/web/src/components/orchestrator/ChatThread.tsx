@@ -228,13 +228,54 @@ function storedTurns(turns: Turn[], stripAllPhotos: boolean): Turn[] {
     .reverse();
 }
 
+/** Strip leaked provider internals from a stored turn. Before the error
+ *  messages were mapped to plain text, a failed solve could store the
+ *  raw provider error in the thread (e.g. a LiteLLM/Groq error body) —
+ *  the old "Photo question" thread still shows one. Current code never
+ *  stores them; this cleans the old threads on load instead of deleting
+ *  them. Only plain-message turns are touched (assistant-error and
+ *  assistant-text never legitimately name a provider — provider
+ *  attribution lives on the follow-up/narration turns), and only when
+ *  the text matches a provider-internal marker. */
+const PROVIDER_LEAK_RE =
+  /\b(litellm|groq|openai|anthropic|zhipu|nvidia|openrouter|gemini)\b|api[_ ]?error|status_code|traceback|error code:?\s*\d{3}|rate[_ ]?limit|"error"\s*:/i;
+
+const SANITIZED_ERROR_MESSAGE = "Something went wrong while solving this — try again.";
+
+function sanitizeStoredTurn(t: Turn): Turn {
+  if (t.kind === "assistant-error" && PROVIDER_LEAK_RE.test(t.message)) {
+    return { ...t, message: SANITIZED_ERROR_MESSAGE };
+  }
+  if (t.kind === "assistant-text" && PROVIDER_LEAK_RE.test(t.text)) {
+    return { ...t, text: SANITIZED_ERROR_MESSAGE };
+  }
+  return t;
+}
+
+/** Sanitize every stored thread, persisting the cleaned copy when
+ *  anything changed (so the leak is gone for good, not just hidden). */
+function sanitizeStoredChats(chats: StoredChats): StoredChats {
+  let changed = false;
+  const threads = chats.threads.map((thread) => {
+    const turns = thread.turns.map((t) => {
+      const clean = sanitizeStoredTurn(t);
+      if (clean !== t) changed = true;
+      return clean;
+    });
+    return { ...thread, turns };
+  });
+  const cleaned = { ...chats, threads };
+  if (changed) persistChats(cleaned);
+  return cleaned;
+}
+
 function loadStoredChats(): StoredChats {
   try {
     const raw = localStorage.getItem(CHATS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as StoredChats;
       if (Array.isArray(parsed.threads)) {
-        return { activeId: parsed.activeId ?? null, threads: parsed.threads };
+        return sanitizeStoredChats({ activeId: parsed.activeId ?? null, threads: parsed.threads });
       }
     }
     // Migrate the old single-thread key: the one thread becomes the first
@@ -260,7 +301,7 @@ function loadStoredChats(): StoredChats {
         };
         const chats: StoredChats = { activeId: thread.id, threads: [thread] };
         persistChats(chats);
-        return chats;
+        return sanitizeStoredChats(chats);
       }
     }
   } catch {

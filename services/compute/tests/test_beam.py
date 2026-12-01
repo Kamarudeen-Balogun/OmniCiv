@@ -387,3 +387,56 @@ def test_legacy_full_span_udl_still_populates_udl_field():
     assert math.isclose(plot["udl"]["w"], 12.0, abs_tol=1e-6)
     # And it is also expressed as a band for the general renderer.
     assert len(plot["distributed_loads"]) == 1
+
+
+# ── What-if span variation (live failure 2026-12-01) ────────────────────────
+# After a 6 m / 12 kN/m photo solve, "what if the span were 8 m?" returned
+# 42.667 kN·m / 40 kN: the vary rewrote `span` but left the roller support
+# (stored explicitly by the photo path) at 6 m, so the engine solved a 6 m
+# span with a 2 m overhang. The vary path now moves the far-end support
+# with the span; these two tests pin both geometries so a regression is
+# visible as a number, not a shape.
+
+def test_whatif_span_eight_metres_is_ninety_six():
+    # 8 m simply-supported, UDL 12 kN/m, roller moved to 8 m:
+    #   R = wL/2 = 48 kN,  M_max = wL²/8 = 96 kN·m.
+    out = _run(
+        {
+            "span": {"value": 8, "unit": "m"},
+            "udl": {"value": 12, "unit": "kN/m"},
+            "supports": [
+                {"position": {"value": 0, "unit": "m"}, "kind": "pin"},
+                {"position": {"value": 8, "unit": "m"}, "kind": "roller"},
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 48.0, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], 48.0, abs_tol=0.05)
+    assert math.isclose(vals["M_max"], 96.0, abs_tol=0.05)
+    assert math.isclose(vals["V_max"], 48.0, abs_tol=0.05)
+
+
+def test_span_eight_with_support_left_at_six_is_an_overhang():
+    # The geometry the vary used to produce by mistake: length 8 m, UDL
+    # 12 kN/m over the full length, supports at 0 and 6 m. Reactions
+    # R_A = 32 kN, R_B = 64 kN; the sagging peak (V = 0 at x = 8/3 m) is
+    # 128/3 = 42.667 kN·m and the largest shear magnitude is 40 kN
+    # (just left of B). This is the WRONG answer for "span 8 m".
+    out = _run(
+        {
+            "span": {"value": 8, "unit": "m"},
+            "udl": {"value": 12, "unit": "kN/m"},
+            "supports": [
+                {"position": {"value": 0, "unit": "m"}, "kind": "pin"},
+                {"position": {"value": 6, "unit": "m"}, "kind": "roller"},
+            ],
+        }
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["R_A"], 32.0, abs_tol=0.05)
+    assert math.isclose(vals["R_B"], 64.0, abs_tol=0.05)
+    assert math.isclose(vals["M_max"], 42.667, abs_tol=0.05)
+    assert math.isclose(vals["V_max"], 40.0, abs_tol=0.05)

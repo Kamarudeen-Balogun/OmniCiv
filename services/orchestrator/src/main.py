@@ -477,15 +477,7 @@ def follow_up(req: FollowUpRequest) -> dict:
         "oldValue": current,
         "newValue": new_value,
     }
-    new_inputs = dict(req.input_payload)
-    current_raw = new_inputs.get(key)
-    if isinstance(current_raw, dict) and isinstance(current_raw.get("value"), (int, float)):
-        # Engine payloads carry numbers as quantity objects ({value, unit})
-        # — write the new value back into the object, never a bare number,
-        # or the engine rejects the re-run.
-        new_inputs[key] = {**current_raw, "value": new_value}
-    else:
-        new_inputs[key] = new_value
+    new_inputs = followup.apply_change(req.input_payload, key, new_value)
     try:
         variant = _normalise_result(
             compute_client.compute(

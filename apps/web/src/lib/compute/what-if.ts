@@ -52,17 +52,76 @@ export function extractVaryableInputs(payload: Json | null | undefined): Varyabl
 
 /** Write a new value for a varyable input back into a payload, keeping the
  *  engine's quantity-object shape ({value, unit}) where the payload had
- *  one — a bare number in its place would fail engine validation. */
+ *  one — a bare number in its place would fail engine validation.
+ *
+ *  A varied input also re-derives every payload field that was defined
+ *  from it — a what-if changes ONE input, and the geometry must follow
+ *  it, not silently keep the old shape. The case that bit us: a beam's
+ *  `span` is the overall length, and the photo path stores explicit
+ *  supports (pin @ 0, roller @ span). Varying span 6 → 8 without moving
+ *  the roller left the supports at 0 and 6, so the engine solved a 6 m
+ *  span with a 2 m overhang (42.667 kN·m / 40 kN) instead of an 8 m
+ *  simply-supported beam (96 kN·m / 48 kN). Any support positioned
+ *  exactly at the old span therefore moves to the new span. A support
+ *  NOT at the end — an intentional overhang, or the pin at 0 — stays
+ *  where it is, so the overhang grows with the beam instead. Point
+ *  loads and load bands are absolute positions (their own inputs) and
+ *  stay put: a what-if changes one input, not two. When another
+ *  module grows a length input with dependents like this, add its
+ *  key to SPAN_KEYS — the rule itself is the same. */
+const SPAN_KEYS = ["span"];
+
+function quantityValue(v: unknown): number | null {
+  return isRecord(v) && typeof v.value === "number" && Number.isFinite(v.value)
+    ? v.value
+    : null;
+}
+
 export function applyVaryValue(
   payload: Record<string, unknown>,
   key: string,
   newValue: number,
 ): Record<string, unknown> {
   const current = payload[key];
-  if (isRecord(current) && typeof current.value === "number") {
-    return { ...payload, [key]: { ...current, value: newValue } };
+  const oldValue = quantityValue(current) ?? (typeof current === "number" ? current : null);
+  const next =
+    isRecord(current) && typeof current.value === "number"
+      ? { ...payload, [key]: { ...current, value: newValue } }
+      : { ...payload, [key]: newValue };
+  if (oldValue === null || !SPAN_KEYS.includes(key)) return next;
+  const supports = next.supports;
+  if (!Array.isArray(supports)) return next;
+  return {
+    ...next,
+    supports: supports.map((s) => {
+      if (!isRecord(s)) return s;
+      const pos = quantityValue(s.position) ?? (typeof s.position === "number" ? s.position : null);
+      if (pos === null || pos !== oldValue) return s;
+      return {
+        ...s,
+        position:
+          isRecord(s.position) && typeof s.position.value === "number"
+            ? { ...s.position, value: newValue }
+            : newValue,
+      };
+    }),
+  };
+}
+
+/** One stored input value, rendered for a human — engine quantity
+ *  objects ({value, unit}) render as "8 m", never "[object Object]". */
+export function fmtInputValue(v: unknown): string {
+  if (typeof v === "number") return fmtNum(v);
+  if (v === null || v === undefined) return "—";
+  if (typeof v === "string" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return `${v.length} entries`;
+  if (isRecord(v) && typeof v.value === "number")
+    return `${fmtNum(v.value)}${typeof v.unit === "string" && v.unit ? ` ${v.unit}` : ""}`;
+  try {
+    return JSON.stringify(v)?.slice(0, 80) ?? "—";
+  } catch {
+    return "—";
   }
-  return { ...payload, [key]: newValue };
 }
 
 /** A human echo of engine inputs — the variant's Inputs header, mirroring
@@ -71,16 +130,7 @@ export function applyVaryValue(
 export function summarizeInputs(inputs: Record<string, unknown>): { label: string; value: string }[] {
   return Object.entries(inputs).map(([key, v]) => ({
     label: prettifyInputKey(key),
-    value:
-      typeof v === "number" || typeof v === "string" || typeof v === "boolean"
-        ? String(v)
-        : Array.isArray(v)
-          ? `${v.length} entries`
-          : v === null
-            ? "—"
-            : isRecord(v) && typeof v.value === "number"
-              ? `${v.value}${typeof v.unit === "string" && v.unit ? ` ${v.unit}` : ""}`
-              : JSON.stringify(v).slice(0, 80),
+    value: fmtInputValue(v),
   }));
 }
 

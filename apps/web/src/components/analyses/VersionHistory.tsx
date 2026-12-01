@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { AnalysisVersion } from "@/lib/db/analyses";
 import type { Json } from "@/lib/db/database.types";
 import type { WorkedExample } from "@/lib/compute/types";
-import { diffInputPayloads, diffResults, fmtNum } from "@/lib/compute/what-if";
+import { diffInputPayloads, diffResults, fmtInputValue, fmtNum } from "@/lib/compute/what-if";
 import { restoreAnalysisVersionAction } from "@/app/(app)/projects/[id]/analyses/[analysisId]/actions";
 
 /**
@@ -121,12 +121,9 @@ export function VersionHistory({
   );
 }
 
-function fmtValue(v: unknown): string {
-  if (typeof v === "number") return fmtNum(v);
-  if (typeof v === "string") return v;
-  if (v === null || v === undefined) return "—";
-  return JSON.stringify(v).slice(0, 40);
-}
+// Shared with the what-if comparison: engine quantity objects
+// ({value, unit}) render as "8 m", never "[object Object]" or raw JSON.
+const fmtValue = fmtInputValue;
 
 /** Restore one version: re-run its stored inputs through the current engine
  *  and save the result as the current analysis (the outgoing row is archived

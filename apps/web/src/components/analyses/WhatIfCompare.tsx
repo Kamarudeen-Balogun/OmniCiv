@@ -3,6 +3,7 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import {
   diffResults,
+  fmtInputValue,
   fmtNum,
   type InputChange,
 } from "@/lib/compute/what-if";
@@ -31,8 +32,9 @@ export function WhatIfCompare({
   projectSlug: string;
 }) {
   const rows = diffResults(baseline.results, variant.results);
-  const fmtValue = (v: unknown): string =>
-    typeof v === "number" ? fmtNum(v) : v === null || v === undefined ? "—" : String(v);
+  // fmtInputValue renders engine quantity objects ({value, unit}) as
+  // "8 m" — a bare String() here used to print "[object Object]".
+  const fmtValue = fmtInputValue;
 
   return (
     <div className="space-y-3 rounded-lg border border-accent/40 bg-accent-soft/30 p-4">
