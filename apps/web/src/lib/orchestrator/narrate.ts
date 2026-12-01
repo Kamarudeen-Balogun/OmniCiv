@@ -30,7 +30,7 @@ function orchestratorBaseUrl(): string | undefined {
   return raw || undefined;
 }
 
-function toEngineResult(example: WorkedExample) {
+export function toEngineResult(example: WorkedExample) {
   return {
     title: example.title,
     summary: example.summary,
