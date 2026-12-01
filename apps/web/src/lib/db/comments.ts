@@ -4,20 +4,21 @@ import { getDbContext } from "@/lib/db/context";
 import { getAdminClient } from "@/lib/supabase/admin";
 import {
   notifyMembers,
-  fetchWorkspaceMemberList,
+  fetchProjectMemberList,
   fetchDisplayName,
   parseMentions,
   resolveCommentTarget,
 } from "@/lib/db/notifications";
+import { myProjectRole } from "@/lib/db/project-access";
 
 /**
  * Comments on analyses and reports — the review discussion.
  *
- * Any workspace member can comment on any analysis or report in the
- * workspace. A comment can reply to another (parent_id) and can be marked
- * resolved (reports in review: resolving a thread records that the point
- * was addressed). Only the author, or an owner/admin, can delete or
- * resolve a comment. Bodies are capped at 4000 characters by the table.
+ * Any project member can comment on any analysis or report in the project.
+ * A comment can reply to another (parent_id) and can be marked resolved
+ * (reports in review: resolving a thread records that the point was
+ * addressed). Only the author, or the project owner / an editor, can delete
+ * or resolve a comment. Bodies are capped at 4000 characters by the table.
  */
 
 export type CommentTarget = "analysis" | "report";
@@ -44,13 +45,14 @@ export async function fetchComments(
   targetType: CommentTarget,
   targetId: string,
 ): Promise<Comment[]> {
-  const { db, userId, workspaceId } = await getDbContext();
+  const { db, userId } = await getDbContext();
+  // Target id is a uuid — globally unique — so no workspace filter is
+  // needed; RLS (project access) decides visibility.
   const { data } = await db
     .from("comments")
     .select(
       "id, target_type, target_id, author_id, body, parent_id, resolved_at, resolved_by, created_at",
     )
-    .eq("workspace_id", workspaceId)
     .eq("target_type", targetType)
     .eq("target_id", targetId)
     .order("created_at", { ascending: true });
@@ -59,7 +61,7 @@ export async function fetchComments(
   const names = new Map<string, string>();
   if (ids.length) {
     const { data: profiles } = await db.from("profiles").select("id, full_name").in("id", ids);
-    for (const p of profiles ?? []) names.set(p.id, p.full_name ?? "A workspace member");
+    for (const p of profiles ?? []) names.set(p.id, p.full_name ?? "A project member");
   }
   return rows.map((r) => ({
     id: r.id,
@@ -88,12 +90,20 @@ export async function addComment(input: {
   if (body.length > MAX_BODY) {
     return { ok: false, error: `Comments are capped at ${MAX_BODY} characters.` };
   }
+  // The comment belongs to the target's project — resolve it first (also
+  // the access check: an unresolvable target is not one you can see).
+  const target = await resolveCommentTarget({
+    targetType: input.targetType,
+    targetId: input.targetId,
+  });
+  if (!target?.projectId) return { ok: false, error: "That analysis or report no longer exists." };
+  const role = await myProjectRole(db, userId, target.projectId);
+  if (!role) return { ok: false, error: "You do not have access to this project." };
   if (input.parentId) {
     const parent = await db
       .from("comments")
       .select("id")
       .eq("id", input.parentId)
-      .eq("workspace_id", workspaceId)
       .eq("target_type", input.targetType)
       .eq("target_id", input.targetId)
       .maybeSingle();
@@ -102,7 +112,8 @@ export async function addComment(input: {
   const { data, error } = await db
     .from("comments")
     .insert({
-      workspace_id: workspaceId,
+      workspace_id: target.workspaceId ?? workspaceId,
+      project_id: target.projectId,
       target_type: input.targetType,
       target_id: input.targetId,
       author_id: userId,
@@ -116,7 +127,6 @@ export async function addComment(input: {
   // parent author hears about a reply, and @mentioned members hear too.
   // The comment is already saved — a notification failure never fails it.
   await notifyComment({
-    workspaceId,
     authorId: userId,
     targetType: input.targetType,
     targetId: input.targetId,
@@ -134,23 +144,21 @@ export async function addComment(input: {
  * most one row per comment, the most specific kind wins.
  */
 async function notifyComment(input: {
-  workspaceId: string;
   authorId: string;
   targetType: CommentTarget;
   targetId: string;
   body: string;
   parentId: string | null;
 }): Promise<void> {
-  const [target, members, actorName] = await Promise.all([
+  const [target, actorName] = await Promise.all([
     resolveCommentTarget({
-      workspaceId: input.workspaceId,
       targetType: input.targetType,
       targetId: input.targetId,
     }),
-    fetchWorkspaceMemberList(input.workspaceId),
     fetchDisplayName(input.authorId),
   ]);
-  if (!target) return;
+  if (!target?.projectId) return;
+  const members = await fetchProjectMemberList(target.projectId);
   const mentioned = parseMentions(input.body, members);
   let parentAuthorId: string | null = null;
   if (input.parentId) {
@@ -167,7 +175,7 @@ async function notifyComment(input: {
     }
   }
   const base = {
-    workspaceId: input.workspaceId,
+    workspaceId: target.workspaceId ?? "",
     actorId: input.authorId,
     actorName,
     targetTitle: target.title,
@@ -196,29 +204,27 @@ async function notifyComment(input: {
 }
 
 export async function deleteComment(commentId: string): Promise<SimpleWriteResult> {
-  const { db, userId, workspaceId } = await getDbContext();
+  const { db, userId } = await getDbContext();
   const row = await db
     .from("comments")
-    .select("author_id")
+    .select("author_id, project_id, target_type, target_id")
     .eq("id", commentId)
-    .eq("workspace_id", workspaceId)
     .maybeSingle();
   if (!row.data) return { ok: false, error: "That comment no longer exists." };
-  const mine = await db
-    .from("memberships")
-    .select("role")
-    .eq("workspace_id", workspaceId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  const manager = mine.data?.role === "owner" || mine.data?.role === "admin";
-  if (row.data.author_id !== userId && !manager) {
-    return { ok: false, error: "Only the author, or an owner/admin, can delete a comment." };
+  let projectId = row.data.project_id as string | null;
+  if (!projectId) {
+    const target = await resolveCommentTarget({
+      targetType: row.data.target_type as CommentTarget,
+      targetId: row.data.target_id,
+    });
+    projectId = target?.projectId ?? null;
   }
-  const { error } = await db
-    .from("comments")
-    .delete()
-    .eq("id", commentId)
-    .eq("workspace_id", workspaceId);
+  const role = projectId ? await myProjectRole(db, userId, projectId) : null;
+  const manager = role === "owner" || role === "editor";
+  if (row.data.author_id !== userId && !manager) {
+    return { ok: false, error: "Only the author, or the project owner / an editor, can delete a comment." };
+  }
+  const { error } = await db.from("comments").delete().eq("id", commentId);
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
@@ -227,23 +233,25 @@ export async function resolveComment(
   commentId: string,
   resolved: boolean,
 ): Promise<SimpleWriteResult> {
-  const { db, userId, workspaceId } = await getDbContext();
+  const { db, userId } = await getDbContext();
   const row = await db
     .from("comments")
-    .select("author_id")
+    .select("author_id, project_id, target_type, target_id")
     .eq("id", commentId)
-    .eq("workspace_id", workspaceId)
     .maybeSingle();
   if (!row.data) return { ok: false, error: "That comment no longer exists." };
-  const mine = await db
-    .from("memberships")
-    .select("role")
-    .eq("workspace_id", workspaceId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  const manager = mine.data?.role === "owner" || mine.data?.role === "admin";
+  let projectId = row.data.project_id as string | null;
+  if (!projectId) {
+    const target = await resolveCommentTarget({
+      targetType: row.data.target_type as CommentTarget,
+      targetId: row.data.target_id,
+    });
+    projectId = target?.projectId ?? null;
+  }
+  const role = projectId ? await myProjectRole(db, userId, projectId) : null;
+  const manager = role === "owner" || role === "editor";
   if (row.data.author_id !== userId && !manager) {
-    return { ok: false, error: "Only the author, or an owner/admin, can resolve a comment." };
+    return { ok: false, error: "Only the author, or the project owner / an editor, can resolve a comment." };
   }
   const { error } = await db
     .from("comments")
@@ -252,8 +260,7 @@ export async function resolveComment(
       resolved_by: resolved ? userId : null,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", commentId)
-    .eq("workspace_id", workspaceId);
+    .eq("id", commentId);
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }

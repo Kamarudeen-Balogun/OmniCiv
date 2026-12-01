@@ -1,5 +1,10 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import {
+  resolveAccessibleProjectId,
+  requireProjectEditor,
+  myProjectRole,
+} from "@/lib/db/project-access";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Tables, TablesInsert } from "@/lib/db/database.types";
@@ -54,6 +59,7 @@ const ANALYSIS_STATUS: Record<string, AnalysisStatus> = {
 function toProject(
   r: Tables<"projects">,
   counts: { datasets: number; analyses: number; reports: number },
+  shared = false,
 ): Project {
   return {
     id: r.slug ?? r.id,
@@ -69,6 +75,7 @@ function toProject(
     reports: counts.reports,
     standards: r.standards ?? [],
     description: r.description ?? "",
+    shared,
   };
 }
 
@@ -125,33 +132,41 @@ function toAnalysis(
   };
 }
 
-/** Resolve a project slug → uuid within the current workspace. */
+/**
+ * Resolve a project slug to its id — own workspace first, then any project
+ * with that slug the caller can see (per-project invite). The workspace
+ * alone no longer decides access; RLS enforces it on the shared lookup.
+ */
 async function resolveProjectId(
   db: DbClient,
   workspaceId: string,
   slug: string,
 ): Promise<string | null> {
-  const { data, error } = await db
-    .from("projects")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("slug", slug)
-    .maybeSingle();
-  if (error) throw new Error(`resolveProjectId(${slug}): ${error.message}`);
-  return data?.id ?? null;
+  return resolveAccessibleProjectId(db, workspaceId, slug);
 }
 
-/** All projects for the workspace, most-recent first, with child counts.
- *  Four queries total regardless of project count (no N+1). */
+/** All projects the caller can see — their own workspace plus projects
+ *  shared with them — most-recent first, with child counts. */
 export async function fetchProjects(): Promise<Project[]> {
   const { db, workspaceId } = await getDbContext();
-  const { data: projects, error } = await db
-    .from("projects")
-    .select("*")
-    .eq("workspace_id", workspaceId)
-    .order("sort_order", { ascending: false });
-  if (error) throw new Error(`fetchProjects: ${error.message}`);
-  const rows = projects ?? [];
+  const [ownRes, sharedRes] = await Promise.all([
+    db
+      .from("projects")
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .order("sort_order", { ascending: false }),
+    db
+      .from("projects")
+      .select("*")
+      .neq("workspace_id", workspaceId)
+      .order("sort_order", { ascending: false }),
+  ]);
+  if (ownRes.error) throw new Error(`fetchProjects: ${ownRes.error.message}`);
+  // Pre-migration the shared query errors (old RLS has no such path) or
+  // returns nothing — either way the own list still stands.
+  const own = ownRes.data ?? [];
+  const shared = sharedRes.error ? [] : (sharedRes.data ?? []);
+  const rows = [...own, ...shared.filter((s) => !own.some((o) => o.id === s.id))];
   if (rows.length === 0) return [];
 
   const ids = rows.map((p) => p.id);
@@ -170,22 +185,27 @@ export async function fetchProjects(): Promise<Project[]> {
   const rpBy = tally(rp);
 
   return rows.map((p) =>
-    toProject(p, {
-      datasets: dsBy.get(p.id) ?? 0,
-      analyses: axBy.get(p.id) ?? 0,
-      reports: rpBy.get(p.id) ?? 0,
-    }),
+    toProject(
+      p,
+      {
+        datasets: dsBy.get(p.id) ?? 0,
+        analyses: axBy.get(p.id) ?? 0,
+        reports: rpBy.get(p.id) ?? 0,
+      },
+      p.workspace_id !== workspaceId,
+    ),
   );
 }
 
 /** One project by slug, with exact child counts. */
 export async function fetchProject(slug: string): Promise<Project | null> {
   const { db, workspaceId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, slug);
+  if (!projectId) return null;
   const { data: row, error } = await db
     .from("projects")
     .select("*")
-    .eq("workspace_id", workspaceId)
-    .eq("slug", slug)
+    .eq("id", projectId)
     .maybeSingle();
   if (error) throw new Error(`fetchProject(${slug}): ${error.message}`);
   if (!row) return null;
@@ -196,11 +216,15 @@ export async function fetchProject(slug: string): Promise<Project | null> {
     db.from("analyses").select("*", head).eq("project_id", row.id),
     db.from("reports").select("*", head).eq("project_id", row.id),
   ]);
-  return toProject(row, {
-    datasets: ds.count ?? 0,
-    analyses: ax.count ?? 0,
-    reports: rp.count ?? 0,
-  });
+  return toProject(
+    row,
+    {
+      datasets: ds.count ?? 0,
+      analyses: ax.count ?? 0,
+      reports: rp.count ?? 0,
+    },
+    row.workspace_id !== workspaceId,
+  );
 }
 
 export async function fetchDatasets(projectSlug: string): Promise<Dataset[]> {
@@ -647,7 +671,9 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
 
   const { db, workspaceId, userId } = await getDbContext();
   const projectId = await resolveProjectId(db, workspaceId, input.projectSlug);
-  if (!projectId) return { ok: false, error: "Project not found in this workspace." };
+  if (!projectId) return { ok: false, error: "Project not found." };
+  const editError = await requireProjectEditor(db, userId, projectId);
+  if (editError) return { ok: false, error: editError };
 
   // Unique slug within the project (append -2, -3, … on collision).
   const base = slugify(name) || "dataset";
@@ -718,17 +744,20 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
 
 /**
  * Move a project between lifecycle stages (Active / Draft / Archived). This is
- * the write behind the project's status control. Stage is presentation + a
- * filter bucket — it never deletes or hides content — so this is a plain,
- * reversible update scoped to the workspace.
+ * the write behind the project's status control. Owner only — a viewer or
+ * editor does not move the project's stage.
  */
 export async function setProjectStatus(input: {
   slug: string;
   status: ProjectStatus;
 }): Promise<SimpleWriteResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, workspaceId, userId } = await getDbContext();
   const projectId = await resolveProjectId(db, workspaceId, input.slug);
-  if (!projectId) return { ok: false, error: "Project not found in this workspace." };
+  if (!projectId) return { ok: false, error: "Project not found." };
+  const role = await myProjectRole(db, userId, projectId);
+  if (role !== "owner") {
+    return { ok: false, error: "Only the project owner can change the project's stage." };
+  }
   const dbStatus = PROJECT_STATUS_DB[input.status];
   if (!dbStatus) return { ok: false, error: `Unknown status "${input.status}".` };
 
@@ -744,13 +773,17 @@ export async function setProjectStatus(input: {
  * removes the whole tree. This is irreversible; the UI guards it behind a
  * type-the-name confirmation that shows the blast radius first.
  *
- * Scoped to the current workspace via `resolveProjectId`, so one workspace can
- * never delete another's project.
+ * Scoped to the project the caller can manage: only the project owner can
+ * delete it, so a shared project can never be deleted by a viewer or editor.
  */
 export async function deleteProject(input: { slug: string }): Promise<SimpleWriteResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, workspaceId, userId } = await getDbContext();
   const projectId = await resolveProjectId(db, workspaceId, input.slug);
-  if (!projectId) return { ok: false, error: "Project not found in this workspace." };
+  if (!projectId) return { ok: false, error: "Project not found." };
+  const role = await myProjectRole(db, userId, projectId);
+  if (role !== "owner") {
+    return { ok: false, error: "Only the project owner can delete the project." };
+  }
 
   const { error } = await db.from("projects").delete().eq("id", projectId);
   if (error) return { ok: false, error: `Could not delete project: ${error.message}` };

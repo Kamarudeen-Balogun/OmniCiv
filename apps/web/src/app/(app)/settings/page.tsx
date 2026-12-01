@@ -3,9 +3,7 @@ import { Chip } from "@/components/ui/Chip";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { ProfileCard } from "@/components/settings/ProfileCard";
 import { PracticeCategoryCard } from "@/components/settings/PracticeCategoryCard";
-import { MembersCard } from "@/components/settings/MembersCard";
 import { NotificationPreferencesCard } from "@/components/settings/NotificationPreferencesCard";
-import { fetchMembers } from "@/lib/db/members";
 import { fetchNotificationPreferences } from "@/lib/db/notifications";
 import { BrandingCard } from "@/components/settings/BrandingCard";
 import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
@@ -34,7 +32,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default async function SettingsPage() {
-  const [user, workspace, branding, ctx, stats, engine, category, collab, notifPrefs] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, engine, category, notifPrefs] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
@@ -42,7 +40,6 @@ export default async function SettingsPage() {
     fetchDashboardStats(),
     checkEngineHealth(),
     fetchMyPracticeCategory(),
-    fetchMembers().catch(() => ({ members: [], myRole: "member" as const, invites: [] })),
     fetchNotificationPreferences(),
   ]);
   const { data: profile } = await ctx.db
@@ -51,9 +48,6 @@ export default async function SettingsPage() {
     .eq("id", ctx.userId)
     .maybeSingle();
   const isAdmin = profile?.role_global === "admin";
-  const myRole = collab.myRole;
-  const canManageMembers = myRole === "owner" || myRole === "admin";
-  const isOwner = myRole === "owner";
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -85,22 +79,11 @@ export default async function SettingsPage() {
             label="Your role"
             value={<Chip variant="info">{titleCase(workspace.role)}</Chip>}
           />
-          <div className="border-t border-border" />
-          <Row
-            label="Members"
-            value={<span className="mono">{workspace.members}</span>}
-          />
         </section>
 
-        {/* Workspace members + invites — who is in the workspace, who can
-            join, and who can review/approve. */}
-        <MembersCard
-          members={collab.members}
-          invites={collab.invites}
-          currentUserId={ctx.userId}
-          canManage={canManageMembers}
-          isOwner={isOwner}
-        />
+        {/* Sharing lives on each project now — the People section on a
+            project page invites members, lists them and sets roles. The
+            workspace is just the account container. */}
 
         {/* Notifications — email is the only switch; the inbox is always on. */}
         <NotificationPreferencesCard initial={notifPrefs} />

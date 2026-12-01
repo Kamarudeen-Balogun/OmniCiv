@@ -21,6 +21,8 @@ export async function sendMail(input: {
   to: string;
   subject: string;
   text: string;
+  /** Branded HTML body; when present it is sent alongside the plain text. */
+  html?: string;
 }): Promise<boolean> {
   const key = process.env.RESEND_API_KEY?.trim();
   if (!key) return false;
@@ -36,6 +38,7 @@ export async function sendMail(input: {
         to: input.to,
         subject: input.subject,
         text: input.text,
+        ...(input.html ? { html: input.html } : {}),
       }),
       signal: AbortSignal.timeout(15_000),
     });

@@ -1869,3 +1869,106 @@ via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram
 views → the eleven → frame Learn course → donation page → security
 hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/Zapier
 webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+## Per-project collaboration rework (2026-12-01, this push)
+
+Owner decision 2026-12-01 ~07:35 WAT: the workspace-wide model "doesn't
+make sense" — projects are the real unit of work (different teams/clients
+per project, confidentiality per project). The workspace is just the
+account container now. This push replaces it end to end.
+
+**Model:** each project has its own member list. Viewer = see the project
+(analyses, reports, datasets) + comment. Editor = viewer + edit inputs, run
+analyses, create/edit reports, review. Only the project creator and the
+workspace owner can invite (both read as role "owner"); editors/viewers
+cannot invite. One pending invite per email per project; link valid 7 days;
+`/invite/<token>` accept flow stays; accepting adds the person to the
+project with the invited role. Comments stay on analyses/reports, scoped to
+project members (author, project owner or an editor can delete/resolve).
+Sign-off gates unchanged in spirit, scoped to project members: creator can
+never review/approve their own report (solo-project exception stays);
+reviewer must differ from creator; approver must differ from creator AND
+reviewer, preferring owner/editor; review/approve need owner/editor
+(viewers cannot). The Settings Members card is gone; the project overview
+page has a People section (invite, list, remove, change role viewer↔editor).
+
+**Files:** migration `supabase/migrations/20261201110000_project_collaboration.sql`
+(new `project_members` + `project_invites` tables; RLS helpers in the
+`private` schema redefined — `project_role`, `can_access/edit_project`,
+`can_access/edit_analysis/result/report`; `shares_workspace_with`
+extended to project sharing; `comments.project_id` backfilled from the
+commented analysis/report; `workspace_invites` dropped ONLY if empty,
+guarded `DO` block); `lib/mail/templates.ts` (new, branded HTML mail);
+`lib/mail/resend.ts` (html support); `lib/db/project-access.ts` (new);
+`lib/db/project-members.ts` (new); `lib/db/notifications.ts`,
+`lib/db/projects.ts`, `lib/data/projects.ts`, `lib/db/analyses.ts`,
+`lib/db/reports.ts`, `lib/db/comments.ts` (project-scoped resolution,
+editor checks on every report mutation, project-scoped sign-off gates,
+project member lists for notify/mentions); `lib/db/database.types.ts`
+(hand-edited — PAT 403 blocks regeneration: +`project_members`,
++`project_invites`, +`comments.project_id`, −`workspace_invites`);
+settings page + actions (Members card removed); invite page +
+`AcceptInviteButton` (project invite preview/accept, lands on the
+project); `components/collab/actions.ts` (accept → project page);
+`components/projects/ProjectPeopleCard.tsx` (new) + project overview page
+(People section) + `app/(app)/projects/[id]/actions.ts` (new);
+`components/collab/CommentsCard.tsx` (fallback wording). Deleted locally
+only (no delete-file tool — the owner deletes them on GitHub via the web
+UI): `lib/db/members.ts`, `components/settings/MembersCard.tsx`. Leaving
+them on remote is build-safe (nothing imports them after this push).
+
+**Facts established while building (do not re-derive):** there is NO
+workspace switcher — `getDbContext` resolves the user's own workspace
+(owner membership first). The old workspace-invite design could never
+actually let an invitee see the inviter's projects; the rework fixes this
+via RLS-filtered bare-slug lookups (`resolveAccessibleProjectId`: own
+workspace first, then any accessible project with that slug). Accepting a
+project invite does NOT create a `memberships` row — access is purely
+`project_members` + workspace ownership. `memberships` must NEVER be
+dropped (workspace-ownership record; signup trigger and all RLS helpers
+depend on it). Only `workspace_invites` is dropped, and only if empty.
+Invite mail was app-sent via Resend, PLAIN TEXT and unbranded — NOT a
+Supabase template; the branded HTML version ships in this push (wordmark,
+green #0e9f6e, blue #1f6feb button, footer noreply@send.codeflowx.dev,
+plain-text fallback kept), subject "You are invited to join {project} on
+OmniCiv". Notification mail gets the same HTML treatment (shares the
+sendMail path).
+
+**Migration — owner action, read first:** confirm `workspace_invites` is
+EMPTY in the Supabase Table Editor BEFORE applying
+`20261201110000_project_collaboration.sql` (the drop is guarded, but the
+check is the point — live row counts cannot be verified from here, the
+stored PAT returns 403). No real members/invites should exist
+(collaboration shipped 2026-11-30, live verification still owed) — verify
+by guard, never assume. Apply in short chunks; delete any stray `)` the
+phone paste appends. The code degrades gracefully if the migration is not
+applied yet: the People card shows "Project sharing needs the pending
+database update" and invites fail with the honest error; everything else
+works (pre-migration the project has one person — the owner).
+
+**Tests:** web typecheck + build exit 0. No orchestrator/compute changes.
+
+**Verify live (after the deploy, ~13 min, and the migration):** Settings
+no longer has a Members card; a project overview page shows a People
+section with just the owner; invite a second address (test account) as
+viewer — the invite mail arrives branded with the project name + role,
+the link opens /invite/<token>, accepting lands on the project as viewer
+(sees analyses/reports, can comment, cannot edit); change the role to
+editor, verify editing works; remove the member, verify access is gone.
+Sign-off: with two people on a project, the creator cannot review/approve
+their own report.
+
+**Evals observations (noted, not blocking — do not rebuild now):**
+why-scaling is flaky (a draft teaching scaling with a hypothetical number
+is correctly guard-rejected — the explain path should teach scaling with
+engine numbers only, or run the engine on the hypothetical); vision
+extraction transiently flaky.
+
+**Queue from here:** guard.py version carve-out (a draft quoting a module
+version v0.3.0 / v0.1.0 must NOT be rejected as inventing 0.3/0.1 — evals
+found 10/33 answers falling back to the template, largely on this trap;
+own push, pytest green) → voice questions via Whisper → BOQ → Methods
+mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame
+Learn course → donation page → security hardening (final pass). REMOVED —
+WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude
+lanes stay blocked on paid keys.

@@ -24,6 +24,9 @@ export type Project = {
   reports: number;
   standards: string[];
   description: string;
+  /** True when the project lives in someone else's workspace and was
+   *  shared with the viewer (per-project invite). */
+  shared?: boolean;
 };
 
 export type DatasetStatus = "Validated" | "Pending" | "Failed";

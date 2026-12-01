@@ -4,6 +4,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { getDbContext } from "@/lib/db/context";
 import { publicAppUrl } from "@/lib/app-url";
 import { sendMail } from "@/lib/mail/resend";
+import { brandedMail, mailParagraph } from "@/lib/mail/templates";
 import { relativeTime } from "@/lib/db/relative-time";
 import {
   DEFAULT_PREFERENCES,
@@ -135,7 +136,7 @@ export function notificationText(input: {
 }
 
 /**
- * @mentions in a comment body, matched against workspace member names.
+ * @mentions in a comment body, matched against project member names.
  * A mention is "@" followed by a member's full name (case-insensitive,
  * longest names first so "Mary Ann" wins over "Mary"). Pure — unit-tested.
  */
@@ -181,9 +182,9 @@ export async function fetchDisplayName(userId: string): Promise<string> {
       .select("full_name")
       .eq("id", userId)
       .maybeSingle();
-    return data?.full_name?.trim() || "A workspace member";
+    return data?.full_name?.trim() || "A project member";
   } catch {
-    return "A workspace member";
+    return "A project member";
   }
 }
 
@@ -300,6 +301,7 @@ export async function notifyMembers(input: {
   }
   // Email: same text, only for kinds that are emailed and recipients who
   // have it enabled. Fire-and-forget per recipient; a failed send is logged.
+  // Branded like the auth mail (see lib/mail/templates.ts).
   const group = kindEmailGroup(input.kind);
   if (group) {
     const [emails, prefs] = await Promise.all([
@@ -314,10 +316,20 @@ export async function notifyMembers(input: {
           pref.emailEnabled && (group === "comments" ? pref.emailOnComments : pref.emailOnSignoff);
         const to = emails.get(userId);
         if (!enabled || !to) return;
+        const text = `${title}\n\n${body}\n\nOpen it: ${url}\n\nTo stop these emails, open Settings → Notifications in OmniCiv.`;
+        const mail = brandedMail({
+          preheader: title,
+          heading: title,
+          bodyHtml: [mailParagraph(body), mailParagraph("To stop these emails, open Settings → Notifications in OmniCiv.")].join(""),
+          buttonLabel: "Open it",
+          buttonUrl: url,
+          text,
+        });
         const sent = await sendMail({
           to,
           subject: `[OmniCiv] ${title}`,
-          text: `${title}\n\n${body}\n\nOpen it: ${url}\n\nTo stop these emails, open Settings → Notifications in OmniCiv.`,
+          text: mail.text,
+          html: mail.html,
         });
         if (!sent) console.error(`notifyMembers(${input.kind}): mail to ${userId} failed`);
       }),
@@ -326,34 +338,63 @@ export async function notifyMembers(input: {
   return true;
 }
 
-/** Workspace member ids + names, for recipient resolution in the hooks. */
-export async function fetchWorkspaceMemberList(workspaceId: string): Promise<
+/** Project member ids + names, for recipient resolution in the hooks.
+ *  The workspace owner is listed first as 'owner'; project members follow
+ *  with their viewer/editor role. Empty (not an error) pre-migration. */
+export async function fetchProjectMemberList(projectId: string): Promise<
   { id: string; name: string | null; role: string }[]
 > {
   try {
     const admin = getAdminClient();
-    const { data } = await admin
-      .from("memberships")
-      .select("user_id, role")
-      .eq("workspace_id", workspaceId);
-    const rows = data ?? [];
-    const names = await memberNames(rows.map((m) => m.user_id));
-    return rows.map((m) => ({
-      id: m.user_id,
-      name: names.get(m.user_id) ?? null,
-      role: m.role ?? "member",
-    }));
+    const { data: project } = await admin
+      .from("projects")
+      .select("workspace_id")
+      .eq("id", projectId)
+      .maybeSingle();
+    const [membersRes, ownerRes] = await Promise.all([
+      admin
+        .from("project_members")
+        .select("user_id, role")
+        .eq("project_id", projectId),
+      project?.workspace_id
+        ? admin
+            .from("memberships")
+            .select("user_id")
+            .eq("workspace_id", project.workspace_id)
+            .eq("role", "owner")
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+    const rows = membersRes.data ?? [];
+    const ownerId = ownerRes.data?.user_id ?? null;
+    const ids = [...new Set([ownerId, ...rows.map((m) => m.user_id)].filter(Boolean))] as string[];
+    const names = await memberNames(ids);
+    const out: { id: string; name: string | null; role: string }[] = [];
+    if (ownerId) out.push({ id: ownerId, name: names.get(ownerId) ?? null, role: "owner" });
+    for (const m of rows) {
+      if (m.user_id === ownerId) continue;
+      out.push({ id: m.user_id, name: names.get(m.user_id) ?? null, role: m.role ?? "viewer" });
+    }
+    return out;
   } catch {
     return [];
   }
 }
 
-/** Resolve a comment target to its title, owner and inbox link. */
+/** Resolve a comment target to its title, owner and inbox link. The
+ *  target's project is the scope — the commenter's own workspace is not
+ *  the project's workspace when the project was shared with them. */
 export async function resolveCommentTarget(input: {
-  workspaceId: string;
   targetType: NotificationTarget;
   targetId: string;
-}): Promise<{ title: string; ownerId: string | null; projectId: string | null; link: string } | null> {
+}): Promise<{
+  title: string;
+  ownerId: string | null;
+  projectId: string | null;
+  projectSlug: string | null;
+  workspaceId: string | null;
+  link: string;
+} | null> {
   const admin = getAdminClient();
   try {
     if (input.targetType === "report") {
@@ -368,12 +409,14 @@ export async function resolveCommentTarget(input: {
         .select("slug, workspace_id")
         .eq("id", report.project_id)
         .maybeSingle();
-      // Reports carry no workspace_id — the project is the scope check.
-      if (!project?.slug || project.workspace_id !== input.workspaceId || !report.slug) return null;
+      // Reports carry no workspace_id — the project is the scope.
+      if (!project?.slug || !report.slug) return null;
       return {
         title: report.title ?? "Untitled report",
         ownerId: report.created_by,
         projectId: report.project_id,
+        projectSlug: project.slug,
+        workspaceId: project.workspace_id,
         link: `/projects/${project.slug}/reports/${report.slug}`,
       };
     }
@@ -388,11 +431,13 @@ export async function resolveCommentTarget(input: {
       .select("slug, workspace_id")
       .eq("id", row.project_id)
       .maybeSingle();
-    if (!project?.slug || project.workspace_id !== input.workspaceId || !row.slug) return null;
+    if (!project?.slug || !row.slug) return null;
     return {
       title: row.method_key ? `${row.method_key} analysis` : "Analysis",
       ownerId: row.created_by,
       projectId: row.project_id,
+      projectSlug: project.slug,
+      workspaceId: project.workspace_id,
       link: `/projects/${project.slug}/analyses/${row.slug}`,
     };
   } catch {

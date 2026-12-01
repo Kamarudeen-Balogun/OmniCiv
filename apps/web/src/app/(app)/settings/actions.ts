@@ -11,12 +11,6 @@ import {
 import type { PracticeCategoryId } from "@/lib/data/practice-categories";
 import { updateWorkspaceBranding } from "@/lib/db/branding";
 import type { ReportBranding } from "@/components/compute/report-doc";
-import {
-  inviteMember,
-  revokeInvite,
-  removeMember,
-  changeMemberRole,
-} from "@/lib/db/members";
 
 /**
  * Save the current user's display name from the Settings → Profile card. The
@@ -63,36 +57,7 @@ export async function updateWorkspaceBrandingAction(
   return res;
 }
 
-// --- Workspace members ---------------------------------------------------
-
-/**
- * Invite a person to this workspace by email. Owner/admin only (the server
- * re-checks). The invite link is returned so it can be copied when mail
- * cannot be delivered — mail is best-effort and never blocks the invite.
- */
-export async function inviteMemberAction(input: { email: string; role: "member" | "admin" }) {
-  const res = await inviteMember(input);
-  if (res.ok) revalidatePath("/settings");
-  return res;
-}
-
-/** Revoke a pending invite (owner/admin only). */
-export async function revokeInviteAction(inviteId: string) {
-  const res = await revokeInvite(inviteId);
-  if (res.ok) revalidatePath("/settings");
-  return res;
-}
-
-/** Remove a member from the workspace (owner/admin only; never yourself, never the last owner). */
-export async function removeMemberAction(userId: string) {
-  const res = await removeMember(userId);
-  if (res.ok) revalidatePath("/settings");
-  return res;
-}
-
-/** Change a member's role between member and admin (owner only; never yourself, never the last owner demoted). Owner transfer is not a role change — there is no self-service path for it yet. */
-export async function changeMemberRoleAction(userId: string, role: "member" | "admin") {
-  const res = await changeMemberRole({ targetUserId: userId, role });
-  if (res.ok) revalidatePath("/settings");
-  return res;
-}
+// --- Project members -----------------------------------------------------
+// Sharing moved to the project page (People section, actions in
+// app/(app)/projects/[slug]/actions.ts). The workspace is just the account
+// container now — there are no workspace members or invites to manage here.

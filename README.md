@@ -130,12 +130,13 @@ python -m pytest services/compute/tests -q
   the spreadsheet re-runs the analysis's stored inputs in the engine, so it
   always carries the real numbers with their formulas.
 - **OmniCiv Guides** — an in-app textbook (Knowledge tab).
-- **Live data** on Supabase (Postgres, **31 migrations**) with **auth on**
+- **Live data** on Supabase (Postgres, **54 migrations**) with **auth on**
   (email + password) and row-level security across all tables.
-- **Collaboration** — workspace member invites (email link, 7 days) and a
-  member list with roles in Settings; comments on analyses and reports; the
-  report sign-off flow now gates review and approval so the creator can
-  never approve their own report (solo workspaces excepted).
+- **Collaboration** — per-project invites (email link, 7 days) with viewer /
+  editor roles, managed from the People section on each project page;
+  comments on analyses and reports; the report sign-off flow gates review
+  and approval so the creator can never approve their own report (solo
+  projects excepted).
 - **Notifications** — an in-app inbox (bell) for review requests, approvals,
   send-backs, comments and mentions, with email via Resend and per-kind
   preferences in Settings.

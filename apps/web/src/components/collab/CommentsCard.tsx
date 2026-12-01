@@ -16,7 +16,7 @@ import {
 /**
  * Comments on an analysis or a report — the review discussion.
  *
- * Any workspace member can comment; replies thread under their parent.
+ * Any project member can comment; replies thread under their parent.
  * A thread can be marked resolved (on a report in review, resolving means
  * the point was addressed). Only the author, or an owner/admin, can delete
  * or resolve a comment — the server re-checks on every action.
@@ -192,7 +192,7 @@ function CommentRow({
     <li className="rounded-md border border-border px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm">
-          <span className="font-medium">{comment.authorName ?? "Workspace member"}</span>
+          <span className="font-medium">{comment.authorName ?? "Project member"}</span>
           <span className="ml-2 text-xs text-faint">{date}</span>
           {comment.resolvedAt ? (
             <Chip variant="verified">
@@ -227,7 +227,7 @@ function CommentRow({
           {replies.map((r) => (
             <li key={r.id}>
               <p className="text-sm">
-                <span className="font-medium">{r.authorName ?? "Workspace member"}</span>
+                <span className="font-medium">{r.authorName ?? "Project member"}</span>
                 <span className="ml-2 text-xs text-faint">
                   {new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                 </span>

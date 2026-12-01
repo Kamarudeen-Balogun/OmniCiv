@@ -10,16 +10,21 @@ import { ProjectStagesInfo } from "@/components/projects/ProjectStagesInfo";
 import { fetchProject, fetchAnalyses } from "@/lib/db/projects";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
 import { fetchAttention } from "@/lib/db/attention";
+import { fetchProjectMembers } from "@/lib/db/project-members";
+import { ProjectPeopleCard } from "@/components/projects/ProjectPeopleCard";
+import { getDbContext } from "@/lib/db/context";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProjectOverviewPage({ params }: { params: { id: string } }) {
   const project = await fetchProject(params.id);
   if (!project) notFound(); // layout also guards, but keep types honest
-  const [analyses, latest, attention] = await Promise.all([
+  const [analyses, latest, attention, people, ctx] = await Promise.all([
     fetchAnalyses(project.id),
     fetchLatestVerifiedResult(project.id),
     fetchAttention({ projectSlug: params.id }),
+    fetchProjectMembers(params.id),
+    getDbContext(),
   ]);
 
   const stats: { label: string; value: number; icon: IconName; href: Route }[] = [
@@ -166,6 +171,18 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
             <ProjectStagesInfo />
           </div>
         </div>
+
+        {/* People — who can see this project, invite, remove, change roles.
+            Sharing is per-project: the workspace is just the account
+            container, so there is no workspace member list any more. */}
+        <ProjectPeopleCard
+          projectSlug={params.id}
+          members={people.members}
+          invites={people.invites}
+          myRole={people.myRole}
+          sharingReady={people.sharingReady}
+          currentUserId={ctx.userId}
+        />
       </div>
     </div>
     </div>

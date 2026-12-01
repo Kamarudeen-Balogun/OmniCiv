@@ -8,7 +8,7 @@ import {
   resolveComment,
   type CommentTarget,
 } from "@/lib/db/comments";
-import { acceptInvite } from "@/lib/db/members";
+import { acceptProjectInvite } from "@/lib/db/project-members";
 
 export async function addCommentAction(input: {
   targetType: CommentTarget;
@@ -34,12 +34,12 @@ export async function resolveCommentAction(commentId: string, resolved: boolean)
 }
 
 /**
- * Accept a workspace invite (signed-in member). On success the member lands
- * on the dashboard; the invite is marked used and cannot be accepted twice.
+ * Accept a project invite (signed-in member). On success the member lands
+ * on the project; the invite is marked used and cannot be accepted twice.
  */
 export async function acceptInviteAction(token: string) {
-  const res = await acceptInvite(token);
+  const res = await acceptProjectInvite(token);
   if (!res.ok) return res;
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect(`/projects/${res.projectSlug}`);
 }

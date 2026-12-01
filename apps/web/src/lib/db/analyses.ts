@@ -1,5 +1,9 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import {
+  resolveAccessibleProjectId,
+  requireProjectEditor,
+} from "@/lib/db/project-access";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
@@ -196,24 +200,20 @@ export async function persistAnalysis(params: {
 
   // 1) Independent reads together: project resolve + the standard/formula FK
   // resolution. These used to run one at a time (five sequential awaits
-  // before any write happened); none depends on another.
-  const [projRes, standardId, resolveFormula] = await Promise.all([
-    db
-      .from("projects")
-      .select("id")
-      .eq("workspace_id", workspaceId)
-      .eq("slug", projectSlug)
-      .maybeSingle(),
+  // before any write happened); none depends on another. The project
+  // resolves own-workspace first, then any project the caller can see
+  // through a per-project invite (RLS enforces the shared lookup).
+  const [projectId, standardId, resolveFormula] = await Promise.all([
+    resolveAccessibleProjectId(db, workspaceId, projectSlug),
     resolveStandardId(db, ex.provenance.standard),
     makeFormulaResolver(db, [
       ex.provenance.formulaId ?? "",
       ...ex.steps.map((s) => s.formulaId ?? ""),
     ]),
   ]);
-  const { data: proj, error: pErr } = projRes;
-  if (pErr) return { ok: false, error: `resolve project: ${pErr.message}` };
-  if (!proj) return { ok: false, error: `Project "${projectSlug}" not found` };
-  const projectId = proj.id;
+  if (!projectId) return { ok: false, error: `Project "${projectSlug}" not found` };
+  const editError = await requireProjectEditor(db, userId, projectId);
+  if (editError) return { ok: false, error: editError };
 
   // 2) Deterministic slug → idempotent replace. Slug off `slugBasis` (run.ts's
   //    own hash of the canonical inputs), NOT `inputHash`: the latter is the

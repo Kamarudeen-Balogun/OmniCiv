@@ -3,8 +3,12 @@ import { randomUUID } from "node:crypto";
 import { getDbContext } from "@/lib/db/context";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { recordAudit } from "@/lib/db/audit";
-import { notifyMembers, fetchWorkspaceMemberList } from "@/lib/db/notifications";
+import { notifyMembers, fetchProjectMemberList } from "@/lib/db/notifications";
 import { fetchDisplayName } from "@/lib/db/notifications";
+import {
+  resolveAccessibleProjectId,
+  requireProjectEditor,
+} from "@/lib/db/project-access";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
@@ -85,16 +89,17 @@ async function resolveProject(
   db: DbClient,
   workspaceId: string,
   slug: string,
-): Promise<{ id: string; name: string; standards: string[]; slug: string } | null> {
+): Promise<{ id: string; name: string; standards: string[]; slug: string; workspaceId: string } | null> {
+  const projectId = await resolveAccessibleProjectId(db, workspaceId, slug);
+  if (!projectId) return null;
   const { data, error } = await db
     .from("projects")
-    .select("id,name,standards,slug")
-    .eq("workspace_id", workspaceId)
-    .eq("slug", slug)
+    .select("id,name,standards,slug,workspace_id")
+    .eq("id", projectId)
     .maybeSingle();
   if (error) throw new Error(`resolveProject(${slug}): ${error.message}`);
   if (!data) return null;
-  return { id: data.id, name: data.name, standards: data.standards ?? [], slug: data.slug ?? data.id };
+  return { id: data.id, name: data.name, standards: data.standards ?? [], slug: data.slug ?? data.id, workspaceId: data.workspace_id };
 }
 
 /** Resolve a report slug (uuid fallback) → its row, scoped to a project. */
@@ -484,6 +489,8 @@ export async function createReport(input: {
   const { db, workspaceId, userId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: `Project "${input.projectSlug}" not found.` };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
 
   const base = slugify(title) || "report";
   // Slug-uniqueness check + next sort order are independent (both need only
@@ -532,11 +539,14 @@ export async function addAnalysisSection(input: {
   analysisSlug: string;
   label?: string;
 }): Promise<SectionWriteResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
+
   const analysis = await resolveAnalysis(db, project.id, input.analysisSlug);
   if (!analysis) return { ok: false, error: "Analysis not found." };
 
@@ -580,11 +590,14 @@ export async function addAnalysisSections(input: {
   reportSlug: string;
   analysisSlugs: string[];
 }): Promise<BatchSectionWriteResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
+
 
   const slugs = [...new Set(input.analysisSlugs.filter(Boolean))];
   if (slugs.length === 0) return { ok: true, added: 0, skipped: 0 };
@@ -711,11 +724,13 @@ export async function renameReport(input: {
 }): Promise<SimpleWriteResult> {
   const title = input.title?.trim();
   if (!title) return { ok: false, error: "Give the report a name." };
-  const { db, workspaceId } = await getDbContext();
+  const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
   const { error } = await db.from("reports").update({ title }).eq("id", report.id);
   if (error) return { ok: false, error: `Could not rename: ${error.message}` };
   return { ok: true };
@@ -731,11 +746,13 @@ export async function setReportTemplate(input: {
   reportSlug: string;
   templateKey: ReportTemplateKey;
 }): Promise<SimpleWriteResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
   const templateKey = normalizeTemplateKey(input.templateKey);
   const { error } = await db.from("reports").update({ template_key: templateKey }).eq("id", report.id);
   if (error) return { ok: false, error: `Could not update template: ${error.message}` };
@@ -752,11 +769,13 @@ export async function deleteReport(input: {
   projectSlug: string;
   reportSlug: string;
 }): Promise<SimpleWriteResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
 
   const { error: secErr } = await db.from("report_sections").delete().eq("report_id", report.id);
   if (secErr) return { ok: false, error: `Could not delete report: ${secErr.message}` };
@@ -771,11 +790,13 @@ export async function removeReportSection(input: {
   reportSlug: string;
   sectionId: string;
 }): Promise<SimpleWriteResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
   const { error } = await db
     .from("report_sections")
     .delete()
@@ -811,6 +832,8 @@ export async function createShareLink(input: {
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
   if (report.share_token) return { ok: true, token: report.share_token };
 
   // 128 bits of random hex. A collision is astronomically unlikely; retry a few
@@ -822,7 +845,7 @@ export async function createShareLink(input: {
       // A fresh public link is shared work: the workspace hears about it.
       // An already-existing token is not a new share — no notification.
       await notifyReportEvent({
-        workspaceId,
+        workspaceId: project.workspaceId,
         actorId: userId,
         kind: "shared",
         reportTitle: report.title,
@@ -846,11 +869,13 @@ export async function revokeShareLink(input: {
   projectSlug: string;
   reportSlug: string;
 }): Promise<SimpleWriteResult> {
-  const { db, workspaceId } = await getDbContext();
+  const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
   const { error } = await db.from("reports").update({ share_token: null }).eq("id", report.id);
   if (error) return { ok: false, error: `Could not revoke share link: ${error.message}` };
   return { ok: true };
@@ -943,7 +968,7 @@ type ReportSignOffRow = {
 /**
  * Resolve the recorded sign-off for a report row: who prepared / reviewed /
  * approved it, and when. Names come from `profiles` in one query; a missing
- * profile (or a profile without a name) falls back to "Workspace member" —
+ * profile (or a profile without a name) falls back to "Project member" —
  * the step still shows as done, just unnamed. `reviewed_at` / `approved_at`
  * land with migration 20261130191500; until then the timestamp query fails
  * and the slots render names without dates (the audit log still carries the
@@ -974,7 +999,7 @@ async function resolveSignOff(db: DbClient, report: ReportSignOffRow): Promise<R
     for (const p of data ?? []) if (p.full_name) names.set(p.id, p.full_name);
   }
   const slot = (id: string | null, at: string | null): SignOffEntry | null =>
-    id ? { name: names.get(id) ?? "Workspace member", dateISO: at } : null;
+    id ? { name: names.get(id) ?? "Project member", dateISO: at } : null;
   return {
     prepared: slot(report.created_by, report.created_at),
     reviewed: slot(report.reviewed_by, reviewedAt),
@@ -1020,39 +1045,65 @@ async function updateReportSignOff(
  * Review + approval gates (collaboration rules, docs/HANDOVER.md).
  *
  * A report's author never reviews or approves their own work while another
- * member exists to do it. In a one-member workspace the author may do both,
- * or solo use would be impossible. Approval prefers an owner/admin: when
- * the workspace has an owner or admin who is not the author, a plain member
- * cannot approve. The approver also differs from the reviewer whenever
- * another eligible member exists.
+ * project member exists to do it. In a one-person project the author may do
+ * both, or solo use would be impossible. Review and approval need the
+ * editor role (or owner) — a viewer can see and comment, but never signs
+ * off. Approval prefers an owner/editor: the reviewer cannot also approve
+ * when another eligible owner/editor exists.
  */
 type GateReport = {
   created_by: string | null;
   reviewed_by: string | null;
 };
 
-async function workspaceMembers(
+/** The people on a project: workspace owner as 'owner', then the project
+ *  members with their viewer/editor role. Pre-migration the member list
+ *  reads as empty, so a solo owner still gates correctly. */
+async function projectPeople(
   db: Awaited<ReturnType<typeof import("@/lib/db/context").getDbContext>>["db"],
-  workspaceId: string,
+  projectId: string,
 ): Promise<{ user_id: string; role: string }[]> {
-  const { data } = await db
-    .from("memberships")
-    .select("user_id, role")
-    .eq("workspace_id", workspaceId);
-  return (data ?? []).map((m) => ({ user_id: m.user_id, role: m.role ?? "member" }));
+  const { data: project } = await db
+    .from("projects")
+    .select("workspace_id, created_by")
+    .eq("id", projectId)
+    .maybeSingle();
+  if (!project) return [];
+  const [ownerRes, membersRes] = await Promise.all([
+    db
+      .from("memberships")
+      .select("user_id")
+      .eq("workspace_id", project.workspace_id)
+      .eq("role", "owner"),
+    db.from("project_members").select("user_id, role").eq("project_id", projectId),
+  ]);
+  const people = new Map<string, string>();
+  for (const m of ownerRes.data ?? []) people.set(m.user_id, "owner");
+  if (project.created_by) people.set(project.created_by, "owner");
+  for (const m of membersRes.data ?? []) {
+    if (!people.has(m.user_id)) people.set(m.user_id, m.role ?? "viewer");
+  }
+  return [...people.entries()].map(([user_id, role]) => ({ user_id, role }));
 }
 
 async function reviewGate(
   db: Awaited<ReturnType<typeof import("@/lib/db/context").getDbContext>>["db"],
-  workspaceId: string,
+  projectId: string,
   userId: string,
   report: GateReport,
 ): Promise<SimpleWriteResult> {
-  const members = await workspaceMembers(db, workspaceId);
-  if (members.length > 1 && report.created_by === userId) {
+  const people = await projectPeople(db, projectId);
+  const me = people.find((m) => m.user_id === userId);
+  if (!me || (me.role !== "owner" && me.role !== "editor")) {
     return {
       ok: false,
-      error: "The report's author can't review it — ask another workspace member to review.",
+      error: "Only the project owner or an editor can review this report.",
+    };
+  }
+  if (people.length > 1 && report.created_by === userId) {
+    return {
+      ok: false,
+      error: "The report's author can't review it — ask another project member to review.",
     };
   }
   return { ok: true };
@@ -1060,37 +1111,35 @@ async function reviewGate(
 
 async function approveGate(
   db: Awaited<ReturnType<typeof import("@/lib/db/context").getDbContext>>["db"],
-  workspaceId: string,
+  projectId: string,
   userId: string,
   report: GateReport,
 ): Promise<SimpleWriteResult> {
-  const members = await workspaceMembers(db, workspaceId);
-  const me = members.find((m) => m.user_id === userId);
-  if (members.length > 1 && report.created_by === userId) {
+  const people = await projectPeople(db, projectId);
+  const me = people.find((m) => m.user_id === userId);
+  if (!me || (me.role !== "owner" && me.role !== "editor")) {
     return {
       ok: false,
-      error: "The report's author can't approve it — ask another workspace member to approve.",
+      error: "Only the project owner or an editor can approve this report.",
     };
   }
-  if (members.length > 1 && report.reviewed_by === userId) {
-    const others = members.filter(
-      (m) => m.user_id !== userId && m.user_id !== report.created_by,
+  if (people.length > 1 && report.created_by === userId) {
+    return {
+      ok: false,
+      error: "The report's author can't approve it — ask another project member to approve.",
+    };
+  }
+  if (people.length > 1 && report.reviewed_by === userId) {
+    const others = people.filter(
+      (m) =>
+        m.user_id !== userId &&
+        m.user_id !== report.created_by &&
+        (m.role === "owner" || m.role === "editor"),
     );
     if (others.length > 0) {
       return {
         ok: false,
-        error: "The reviewer can't also approve — ask another workspace member to approve.",
-      };
-    }
-  }
-  if (members.length > 1) {
-    const trustedOther = members.some(
-      (m) => m.user_id !== report.created_by && (m.role === "owner" || m.role === "admin"),
-    );
-    if (trustedOther && me?.role !== "owner" && me?.role !== "admin") {
-      return {
-        ok: false,
-        error: "Only the workspace owner or an admin can approve this report.",
+        error: "The reviewer can't also approve — ask another project member to approve.",
       };
     }
   }
@@ -1118,15 +1167,15 @@ export async function fetchSignOffPermissions(input: {
   if (!project) return null;
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return null;
-  const members = await workspaceMembers(db, workspaceId);
-  const review = await reviewGate(db, workspaceId, userId, report);
+  const people = await projectPeople(db, project.id);
+  const review = await reviewGate(db, project.id, userId, report);
   let approveOk = false;
   let approveHint: string | null = null;
   if (report.status === "in_review") {
     if (!report.reviewed_by) {
       approveHint = "Mark the report as reviewed before approving it.";
     } else {
-      const approve = await approveGate(db, workspaceId, userId, report);
+      const approve = await approveGate(db, project.id, userId, report);
       approveOk = approve.ok;
       approveHint = approve.ok ? null : approve.error;
     }
@@ -1136,7 +1185,7 @@ export async function fetchSignOffPermissions(input: {
     canApprove: report.status === "in_review" && Boolean(report.reviewed_by) && approveOk,
     reviewHint: report.status === "in_review" ? (review.ok ? null : review.error) : null,
     approveHint,
-    memberCount: members.length,
+    memberCount: people.length,
     isCreator: report.created_by === userId,
   };
 }
@@ -1145,7 +1194,7 @@ export async function fetchSignOffPermissions(input: {
  * Notify the right people about a sign-off step. Best-effort: a failed
  * notification is logged inside notifyMembers and never fails the step.
  * Recipients are always "everyone relevant except the actor" — the creator
- * hears about review/approval/send-back, the whole workspace hears when a
+ * hears about review/approval/send-back, the whole project hears when a
  * report is sent for review or shared.
  */
 async function notifyReportEvent(input: {
@@ -1161,12 +1210,12 @@ async function notifyReportEvent(input: {
 }): Promise<void> {
   const [actorName, members] = await Promise.all([
     fetchDisplayName(input.actorId),
-    fetchWorkspaceMemberList(input.workspaceId),
+    fetchProjectMemberList(input.projectId),
   ]);
   const others = members.map((m) => m.id).filter((id) => id !== input.actorId);
-  // Sent for review / shared: the whole workspace hears. Review, approval
+  // Sent for review / shared: the whole project hears. Review, approval
   // and send-back: only the people the step concerns (creator, reviewer) —
-  // the rest of the workspace is not interrupted.
+  // the rest of the project is not interrupted.
   const recipients =
     input.kind === "report_submitted" || input.kind === "shared"
       ? others
@@ -1186,7 +1235,7 @@ async function notifyReportEvent(input: {
   });
 }
 
-/** Draft → In review. Anyone on the workspace can submit; review is the gate. */
+/** Draft → In review. Anyone who can edit the project can submit; review is the gate. */
 export async function submitReportForReview(input: {
   projectSlug: string;
   reportSlug: string;
@@ -1196,6 +1245,8 @@ export async function submitReportForReview(input: {
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
   if (report.status !== "draft") return { ok: false, error: "Only a draft can be sent for review." };
   const res = await updateReportSignOff(report.id, project.id, { status: "in_review" });
   if (!res.ok) return res;
@@ -1203,13 +1254,13 @@ export async function submitReportForReview(input: {
     action: "report_submitted",
     targetType: "report",
     targetId: report.id,
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     before: { status: "draft" },
     after: { status: "in_review" },
   });
   await notifyReportEvent({
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     kind: "report_submitted",
     reportTitle: report.title,
@@ -1223,8 +1274,8 @@ export async function submitReportForReview(input: {
 
 /** In review → reviewed (stays In review until approved). Records who + when.
  *
- * The reviewer must not be the report's author — in a workspace with more
- * than one member, self-review is refused. A one-member workspace is the
+ * The reviewer must not be the report's author — in a project with more
+ * than one person, self-review is refused. A one-person project is the
  * exception: the author may review their own work, or solo use would be
  * impossible. */
 export async function markReportReviewed(input: {
@@ -1249,13 +1300,13 @@ export async function markReportReviewed(input: {
     action: "report_reviewed",
     targetType: "report",
     targetId: report.id,
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     before: { status: "in_review" },
     after: { status: "in_review", reviewed_by: userId },
   });
   await notifyReportEvent({
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     kind: "report_reviewed",
     reportTitle: report.title,
@@ -1271,10 +1322,9 @@ export async function markReportReviewed(input: {
 /** In review → Final (approved). Requires a recorded review first — approval
  *  without review is the one step the workflow refuses. The approver must
  *  not be the report's author, and must differ from the reviewer, whenever
- *  another eligible member exists; in a one-member workspace the author may
- *  approve their own work. Approval also prefers an owner/admin: when the
- *  workspace has an owner or admin who is not the author, a plain member
- *  cannot approve. */
+ *  another eligible person exists; in a one-person project the author may
+ *  approve their own work. Approval also prefers an owner/editor: a viewer
+ *  can never approve. */
 export async function approveReport(input: {
   projectSlug: string;
   reportSlug: string;
@@ -1302,13 +1352,13 @@ export async function approveReport(input: {
     action: "report_approved",
     targetType: "report",
     targetId: report.id,
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     before: { status: "in_review", reviewed_by: report.reviewed_by },
     after: { status: "approved", approved_by: userId },
   });
   await notifyReportEvent({
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     kind: "report_approved",
     reportTitle: report.title,
@@ -1332,6 +1382,8 @@ export async function sendReportBack(input: {
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
   if (report.status !== "in_review")
     return { ok: false, error: "Only a report in review can be sent back." };
   const res = await updateReportSignOff(report.id, project.id, {
@@ -1344,13 +1396,13 @@ export async function sendReportBack(input: {
     action: "report_sent_back",
     targetType: "report",
     targetId: report.id,
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     before: { status: "in_review", reviewed_by: report.reviewed_by },
     after: { status: "draft" },
   });
   await notifyReportEvent({
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     kind: "report_sent_back",
     reportTitle: report.title,
@@ -1374,6 +1426,8 @@ export async function reopenReport(input: {
   if (!project) return { ok: false, error: "Project not found." };
   const report = await resolveReport(db, project.id, input.reportSlug);
   if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
   if (report.status !== "approved" && report.status !== "sealed")
     return { ok: false, error: "Only a final report can be reopened." };
   const res = await updateReportSignOff(report.id, project.id, {
@@ -1389,7 +1443,7 @@ export async function reopenReport(input: {
     action: "report_reopened",
     targetType: "report",
     targetId: report.id,
-    workspaceId,
+    workspaceId: project.workspaceId,
     actorId: userId,
     before: { status: report.status, approved_by: report.approved_by },
     after: { status: "draft" },
