@@ -4275,14 +4275,13 @@ still current).
 - Files: `apps/web/src/components/custom-calcs/CustomCalcBuilder.tsx`, `CustomCalcActions.tsx`, `apps/web/src/app/(app)/custom-calcs/[id]/page.tsx` (passes projects to the builder; the "Edit the definition" heading moved into the builder so the visual order is unchanged).
 - Checks (parent, re-run alone after a concurrent-build collision with the preview build): typecheck 0, build 0, custom-calc save smoke 21/21 (new tests 5–6: Save as analysis receives the live L=10; cleared L blocks it), student-preview smoke 31/31, class-test-attempts 57/57.
 
-## 2026-12-01 — Student preview for lecturers (NOT PUSHED — push in progress)
+## 2026-12-01 — Student preview for lecturers (PUSHED as 075427cb)
 
 A lecturer can preview one of their students' exact view of a class,
 instead of joining the class as a student (joining is refused — see the
 V-1 rule). Owner-approved 2026-12-01 ~21:14 WAT; scope settled 21:15 WAT
 (preview as one of my students) and 21:16 WAT (limited to the scope of
-the class — the student's personal projects are not exposed). No push
-yet — parent pushes. No migration. No Publish/reseed run — the owner
+the class — the student's personal projects are not exposed). Pushed as 075427cb. No migration. No Publish/reseed run — the owner
 taps Publish himself after the push lands (content did not change, so
 Publish is not strictly needed for this batch, but the deploy still has
 to land before the live verification).
@@ -4464,6 +4463,212 @@ password himself; the only saved login for the site is mide's):
    no class the admin teaches… use a second account if available),
    open the same preview URL directly — it must refuse ("Only the
    lecturer can preview a student in this class."). As the admin,
+   open `/classes/{TEST}/preview/{mide-user-id}` — mide is not a
+   student of the TEST class, so it must refuse ("That student is
+   not in this class.").
+
+## 2026-12-01 — Student profile for lecturers (NOT PUSHED — push in progress)
+
+Redesign of the student preview (pushed as 075427cb) into a STUDENT
+PROFILE, on the owner's correction 2026-12-01 ~21:46 WAT (his words):
+"no, i want student preview should be like a profile where you see all
+the information of a student in respect to that lecturer class". No push
+yet — parent pushes. No migration. No Publish/reseed run — the owner
+taps Publish himself after the push lands (content did not change, so
+Publish is not strictly needed for this batch, but the deploy still has
+to land before the live verification).
+
+## What changed vs the pushed preview
+
+The pushed preview framed the page as "see the class as the student
+sees it": assignments + progress, the leaderboard with only the
+student's row, the members list, and the student-side "How progress is
+counted" copy. That framing is gone. The page is now a PROFILE — the
+lecturer's view of ONE student's full record in THAT class, all in one
+place. The route is unchanged (`/classes/[id]/preview/[studentId]`)
+and the Roster-section picker is unchanged in behaviour (select +
+link), so nothing else breaks.
+
+- **Loader renamed:** `fetchClassPreview` → `fetchStudentProfile`,
+  type `ClassPreview` → `StudentProfile` (+ new
+  `StudentProfileCourseRow`). No reference to `fetchClassPreview` /
+  `ClassPreview` remains in the tree.
+- **Page rewritten** (same file path): identity card, overall standing,
+  one row per assigned course. No members list, no "class as the
+  student sees it", no student-side copy, no course links into Learn.
+- **Picker renamed + reworded:** `StudentPreviewPicker` →
+  `StudentProfilePicker` — "Student profile" / "View profile", same
+  h-10 select + button, same route.
+- **Copy reworded everywhere** (join form, class page invite card,
+  both join-refusal checks in `lib/db/classes.ts`): "see their profile
+  from the class page instead". The two smoke assertions pinning the
+  refusal wording (`smoke-chunk1-fixes.mts`,
+  `what-if-compare-pct-smoke.mts`) are updated to match.
+
+## What the profile shows (class scope only)
+
+- **Header / identity:** full name, matric number, email, joined date,
+  Student chip. Email is included because the class roster already
+  shows it to the lecturer (class page roster row renders the email) —
+  nothing beyond what the roster shows.
+- **Overall standing in THIS class:** mean best class-test score across
+  attempted courses only (the same formula as the overall-best board,
+  1 decimal), overall rank among the class's students with a class
+  attempt (computed from the full list first via `buildOverallBoard`),
+  counts: courses attempted / passed / assigned. Formula stated on the
+  page ("a course never attempted does not count"). No attempts yet →
+  "No class attempts yet — overall standing appears after the first
+  class test."
+- **Per assigned course, one row each:** lessons done/total, best
+  class-test score, best trial (1–3), trials used (0–3), Passed chip,
+  and the student's rank on that course's board (from the full list via
+  `fetchLeaderboardBoards`, student as viewer). Unattempted → "no test
+  yet" + "not ranked yet".
+- **Read-only banner (reworded):** "Student profile — {name}'s record
+  in {class}. Read-only; nothing here can be changed." Exit profile in
+  the header, the banner and the footer, all returning to the
+  lecturer's class page.
+
+## Privacy boundary (owner's rule) — how it is enforced
+
+`fetchStudentProfile` reads ONLY class tables (`classes`,
+`class_members`, `class_assignments`, `class_test_attempts`) plus the
+roster's lessons-done counts — class-scoped data the lecturer's roster
+already shows. It never reads `learn_points`, `learn_activity`,
+`learn_certificates`, `projects`, `analyses`, `workspaces` or
+`certificates`, and returns only the target student's rows (progress
+filtered to the target; overall inputs built per student but only the
+target's aggregate is returned; per-course ranks from boards built
+with the student as viewer).
+
+**Best-score-column nuance — FIXED, not left as a nuance.** The
+preview build honestly noted that the shared roster builder selected
+the personal best-score column alongside lessons done but never used
+it. That is now gone: `fetchRosterProgress` selects only
+`user_id, path_id, completed_lessons` from `course_progress`, and the
+`best_score_pct` field is removed from `RosterProgressRow`
+(`lib/classes/progress.ts`). The class-test row's `best_score_pct`
+(`ClassTestRow`, from `class_test_attempts`) is untouched — that is
+the class score, the one that counts. The cleanup benefits the roster
+too: no personal score ever reaches the roster or a profile now. The
+smoke asserts both sides (roster select without the column;
+`RosterProgressRow` without the field; `ClassTestRow` still has it).
+
+## Read-only + non-enrolling — three layers (unchanged)
+
+1. **No answer UI:** the profile page never mounts `QuizRunner` and
+   renders no submit control. Course titles are plain text.
+2. **Loader writes nothing:** `fetchStudentProfile` performs only
+   SELECTs. Asserted in the smoke (no `.insert(`, `.update(`,
+   `.delete(`, `.upsert(`, `recordAttempt`, `recordActivity` in the
+   loader body).
+3. **Server backstop:** `recordAttemptAction` calls
+   `resolveClassTestContext`, which requires a student role — a
+   lecturer can never record a class attempt, in preview or out of it.
+
+## Server-side enforcement (unchanged, in order)
+
+`fetchStudentProfile` refuses before any data is returned: unknown
+class → "Class not found."; caller not a lecturer of this class →
+"Only the lecturer can view a student profile in this class."; target
+not an enrolled student of this class → "That student is not in this
+class." A student can never view another student's profile; a lecturer
+can never view a profile in a class they do not teach.
+
+## Files (push-ready, 6 files)
+
+- `apps/web/src/lib/db/classes.ts` — `fetchClassPreview` →
+  `fetchStudentProfile` + `StudentProfile`/`StudentProfileCourseRow`
+  types (overall standing via `buildOverallBoard`, per-course ranks via
+  `fetchLeaderboardBoards`); roster select no longer reads the personal
+  best-score column; join refusal now points at the profile (2 places).
+- `apps/web/src/lib/classes/progress.ts` — `RosterProgressRow`
+  `best_score_pct` field removed.
+- `apps/web/src/app/(app)/classes/[id]/preview/[studentId]/page.tsx`
+  (rewritten, same route) — the profile surface: identity, overall
+  standing, per-course rows, banner + exit.
+- `apps/web/src/components/classes/ClassDetailClient.tsx` — new
+  `StudentProfilePicker` (select + View profile link, h-10 controls,
+  stacked on phones); `JoinCodeCard` copy now points at the profile.
+- `apps/web/src/app/(app)/classes/[id]/page.tsx` — picker wired into
+  the Roster section (lecturer only) under its new name.
+- `apps/web/src/components/classes/JoinClassForm.tsx` — rule line now
+  points at the profile.
+
+(Not pushed: `~/workspace/omniciv-diagnosis/student-profile-smoke.mts`
+— renamed from `student-preview-smoke.mts` and rewritten for the
+profile design. Two existing smoke assertions updated to the new
+refusal wording: `smoke-chunk1-fixes.mts`,
+`what-if-compare-pct-smoke.mts`.)
+
+**Suggested commit message:** `feat(classes): student profile — one student's full record in the class`
+
+**No migration** — reads only; none needed and none created.
+
+## Checks actually run (all green)
+
+- `pnpm typecheck` (apps/web): exit 0.
+- `pnpm build` (apps/web, run alone): exit 0 (postbuild service
+  worker: 142 files precached, 0 warnings).
+- New smoke `student-profile-smoke.mts`: **44 passed, 0 failed**
+  (per-course ranking run for real: Ada #1, Ben #2, Cid #3, Dee never
+  ranked; overall math run for real: Ada 95 rank #1, Ben 90 rank #2,
+  Cid 80 rank #3 — mean over attempted courses only — Dee never
+  ranked; gates in order; zero writes; no personal tables; roster
+  select without the personal best-score column; banner + exit ×3;
+  identity + overall + per-course rows rendered; no members list, no
+  student-side copy, no boards on the page; no answer UI;
+  record-attempt backstop; picker + copy wiring).
+- Regressions: overall-best **72/72**, class-test-attempts **57/57**,
+  smoke-chunk1-fixes **87/87**, what-if-compare-pct **16/16**,
+  custom-calc-save **21/21** — **253 total, 0 failed**.
+
+## Deliberate boundaries (not built)
+
+- The profile shows the class-test STATE read-only; it does not render
+  the quiz questions — same boundary as the preview build. Question-
+  level preview would need a read-only mode in `QuizRunner`, a
+  separate build.
+- The route stays `/classes/[id]/preview/[studentId]` (URL unchanged)
+  even though the page is now a profile — renaming the route would
+  break the picker link and any bookmarked URL for no user benefit.
+- Track certificates (discipline tracks, approved 2026-12-01 ~21:46
+  WAT, exam design added ~21:50 WAT) are NOT in this batch — queued
+  after the profile redesign, per the parent.
+
+## Live-verification steps (for the parent, after the push + deploy)
+
+As the admin lecturer (kayb32851@gmail.com — the user types the
+password himself; the only saved login for the site is mide's):
+
+1. Open the TEST class (`/classes/2511880b-0a3f-4055-aaa2-70b50c3432bf`).
+   In the Roster section the "Student profile" picker lists Test
+   Student (TST/26/1202). Pick them → View profile.
+2. The banner reads "Student profile — Test Student's record in TEST
+   Verify 2026-12-01. Read-only; nothing here can be changed." The
+   header shows the Read-only chip and an Exit profile link.
+3. Identity card: Test Student · Matric: TST/26/1202 · email · joined
+   date · Student chip. No other identity data.
+4. Overall standing: 100% · Rank #1 (of the students with a class
+   attempt) · "1 of 1 courses attempted · 1 passed". Formula line
+   visible ("a course never attempted does not count").
+5. Courses in this class: beam-statics row shows 5/5 lessons, best
+   100%, best on trial 1, 3/3 trials, Passed chip, rank #1. Course
+   title is plain text — no link into Learn.
+6. No personal project, analysis, point total, badge or certificate
+   appears anywhere on the page. No members list, no "How progress is
+   counted" copy.
+7. There is no answer/submit control on the page — confirm no test
+   can be answered from the profile.
+8. Exit profile → back on the lecturer's class page (roster, assign
+   form, join code all present). Confirm nothing was recorded: the
+   TEST class record is unchanged (Test Student still 3/3 trials,
+   best 100%, Passed) and no new `class_test_attempts` row exists
+   for the lecturer.
+9. Negative checks (throwaway-safe, no writes): as mide (student in
+   no class the admin teaches… use a second account if available),
+   open the same profile URL directly — it must refuse ("Only the
+   lecturer can view a student profile in this class."). As the admin,
    open `/classes/{TEST}/preview/{mide-user-id}` — mide is not a
    student of the TEST class, so it must refuse ("That student is
    not in this class.").

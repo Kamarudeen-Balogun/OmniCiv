@@ -241,7 +241,7 @@ export async function fetchRosterProgress(
     admin.from("lessons").select("id, path_id").in("path_id", pathIds),
     db
       .from("course_progress")
-      .select("user_id, path_id, completed_lessons, best_score_pct")
+      .select("user_id, path_id, completed_lessons")
       .in("user_id", studentIds)
       .in("path_id", pathIds),
     fetchCheckpointsCompleteForUsers(db, studentIds, pathIds),
@@ -301,7 +301,6 @@ export async function fetchRosterProgress(
       user_id: r.user_id,
       path_id: r.path_id,
       completed_lessons: r.completed_lessons ?? [],
-      best_score_pct: r.best_score_pct,
     })),
     checkpoints,
   );
@@ -651,65 +650,103 @@ export async function fetchClassLeaderboard(
   };
 }
 
-export type ClassPreview = {
+/** One assigned course in a student profile: the student's full record on it. */
+export type StudentProfileCourseRow = {
+  courseSlug: string;
+  title: string;
+  lessonsDone: number;
+  lessonsTotal: number;
+  /** Best class-test score; null until the first class trial. */
+  bestScorePct: number | null;
+  /** The trial (1–3) that produced the best score; null when unknown. */
+  bestAttempt: number | null;
+  /** Class trials used (0–3). */
+  attempts: number;
+  passed: boolean;
+  /** Rank on this course's board, computed from the full list first;
+      null until the first class trial (unattempted students are never ranked). */
+  rank: number | null;
+};
+
+/**
+ * A student profile: the lecturer's view of ONE student's full record in
+ * THIS class, all in one place. Not the class as the student sees it —
+ * the lecturer's record of the student.
+ */
+export type StudentProfile = {
   classId: string;
   className: string;
   institution: string | null;
   term: string | null;
-  student: { userId: string; name: string; matricNumber: string | null };
-  assignments: ClassAssignmentView[];
-  members: ClassMemberView[];
-  /** ONLY the previewed student's rows — every other student's progress is dropped before anything leaves this function. */
-  progress: RosterStudentProgress[];
-  /** Boards with ONLY the previewed student's row — their rank is computed from the full list first, then the other rows are dropped (the same student-side visibility rule as the leaderboard page). */
-  boards: LeaderboardCourseBoard[];
+  /** Identity in this class: name, matric, email and joined date are what
+      the class roster already shows the lecturer — nothing more. */
+  student: {
+    userId: string;
+    name: string;
+    matricNumber: string | null;
+    email: string | null;
+    joinedAt: string;
+  };
+  /** Mean best class-test score across attempted courses only (same
+      formula as the overall-best board, 1 decimal); null until the first
+      class trial. */
+  overallScore: number | null;
+  /** Overall rank among the class's students with a class attempt,
+      computed from the full list first; null until the first trial. */
+  overallRank: number | null;
+  /** Students in this class with at least one class attempt. */
+  rankedStudents: number;
+  attemptedCourses: number;
+  passedCourses: number;
+  assignedCourses: number;
+  /** One row per assigned course. */
+  courses: StudentProfileCourseRow[];
 };
 
 /**
- * Student preview for the lecturer: the class exactly as one enrolled
- * student sees it — their assignments + progress, their leaderboard row,
- * their class-test state. The lecturer picks the student on the class
- * page; joining as a student is refused instead (see joinClass).
+ * Student profile for the lecturer: one student's full record in one
+ * class — identity, overall standing, and every assigned course. The
+ * lecturer picks the student on the class page; joining as a student is
+ * refused instead (see joinClass).
  *
- * PRIVACY BOUNDARY (owner's rule, 2026-12-01): the preview is limited
+ * PRIVACY BOUNDARY (owner's rule, 2026-12-01): the profile is limited
  * to the scope of the class ONLY. The student's personal projects,
  * analyses, personal points, personal progress and certificates are
  * never read here — this loader touches only class tables (classes,
  * class_members, class_assignments, class_test_attempts) plus the
  * roster's lessons-done counts, which are class-scoped data the
- * lecturer's roster already shows. Lessons done is the student's class
- * view; personal best scores, points, badges and certificates are never
- * read and never returned. (The shared roster builder selects the
- * personal best-score column alongside lessons done but never uses it
- * for scoring or display — see lib/classes/progress.ts.)
+ * lecturer's roster already shows. The roster no longer selects the
+ * personal best-score column at all (see fetchRosterProgress), so no
+ * personal score ever reaches the roster or a profile.
  *
  * READ-ONLY + NON-ENROLLING: this loader performs only SELECTs — no
  * class_members row, no class_test_attempts row, no learn_activity, no
- * points and no certificate is ever written by preview. The preview page
- * renders no answer/submit control, and the record-attempt action
+ * points and no certificate is ever written by a profile. The profile
+ * page renders no answer/submit control, and the record-attempt action
  * refuses lecturers server-side (resolveClassTestContext requires a
- * student role), so a preview can never record an attempt even by a
+ * student role), so a profile can never record an attempt even by a
  * hand-crafted request.
  *
  * Server-side enforcement: the caller must be a lecturer of this class
  * and the target must be an enrolled student of this class. A student
- * can never preview another student, and a lecturer can never preview a
- * class they do not teach — both are refused here, not just in the UI.
+ * can never view another student's profile, and a lecturer can never
+ * view a profile in a class they do not teach — both are refused here,
+ * not just in the UI.
  */
-export async function fetchClassPreview(
+export async function fetchStudentProfile(
   classId: string,
   studentUserId: string,
-): Promise<{ ok: true; preview: ClassPreview } | { ok: false; error: string }> {
+): Promise<{ ok: true; profile: StudentProfile } | { ok: false; error: string }> {
   let ctx;
   try {
     ctx = await getDbContext();
   } catch {
-    return { ok: false, error: "Sign in to preview a student." };
+    return { ok: false, error: "Sign in to view a student profile." };
   }
   const { detail } = await fetchClassDetail(classId);
   if (!detail) return { ok: false, error: "Class not found." };
   if (detail.myRole !== "lecturer") {
-    return { ok: false, error: "Only the lecturer can preview a student in this class." };
+    return { ok: false, error: "Only the lecturer can view a student profile in this class." };
   }
   const student = detail.members.find(
     (m) => m.userId === studentUserId && m.role === "student",
@@ -717,10 +754,46 @@ export async function fetchClassPreview(
   if (!student) {
     return { ok: false, error: "That student is not in this class." };
   }
+  const students = detail.members.filter((m) => m.role === "student");
+  const progressByKey = new Map(
+    detail.progress.map((p) => [`${p.userId}:${p.courseSlug}`, p]),
+  );
+  // Overall standing in THIS class: the same formula as the overall-best
+  // board (mean best score over attempted courses only), ranked from the
+  // full list of the class's students first.
+  const inputs: OverallStudentInput[] = students.map((s) => ({
+    userId: s.userId,
+    name: s.name ?? s.email ?? "Student",
+    matricNumber: s.matricNumber,
+    courses: detail.assignments.map((a) => {
+      const row = progressByKey.get(`${s.userId}:${a.courseSlug}`);
+      const course: OverallCourseResult = {
+        classId: detail.id,
+        className: detail.name,
+        courseSlug: a.courseSlug,
+        title: a.title,
+        bestScorePct: row?.bestScorePct ?? null,
+        bestAttempt: row?.bestAttempt ?? null,
+        attempts: row?.classAttempts ?? 0,
+        passed: row?.passed ?? false,
+        lessonsDone: row?.lessonsDone ?? 0,
+        lessonsTotal: row?.lessonsTotal ?? a.lessonsTotal,
+      };
+      return course;
+    }),
+  }));
+  const { ranked } = buildOverallBoard(inputs);
+  const overallRow = ranked.find((r) => r.userId === studentUserId) ?? null;
+  // Per-course ranks: the board is built from the full list, then only
+  // the target student's row is kept — the rank shown is their true rank.
   const boards = await fetchLeaderboardBoards(detail, studentUserId, false);
+  const rankByCourse = new Map(
+    boards.map((b) => [b.courseSlug, b.ranked[0]?.rank ?? null]),
+  );
+  const myRows = detail.progress.filter((p) => p.userId === studentUserId);
   return {
     ok: true,
-    preview: {
+    profile: {
       classId: detail.id,
       className: detail.name,
       institution: detail.institution,
@@ -729,11 +802,29 @@ export async function fetchClassPreview(
         userId: student.userId,
         name: student.name ?? student.email ?? "Student",
         matricNumber: student.matricNumber,
+        email: student.email,
+        joinedAt: student.joinedAt,
       },
-      assignments: detail.assignments,
-      members: detail.members,
-      progress: detail.progress.filter((p) => p.userId === studentUserId),
-      boards,
+      overallScore: overallRow?.overallScore ?? null,
+      overallRank: overallRow?.rank ?? null,
+      rankedStudents: ranked.length,
+      attemptedCourses: overallRow?.attemptedCourses ?? 0,
+      passedCourses: myRows.filter((p) => p.passed).length,
+      assignedCourses: detail.assignments.length,
+      courses: detail.assignments.map((a) => {
+        const row = progressByKey.get(`${studentUserId}:${a.courseSlug}`);
+        return {
+          courseSlug: a.courseSlug,
+          title: a.title,
+          lessonsDone: row?.lessonsDone ?? 0,
+          lessonsTotal: row?.lessonsTotal ?? a.lessonsTotal,
+          bestScorePct: row?.bestScorePct ?? null,
+          bestAttempt: row?.bestAttempt ?? null,
+          attempts: row?.classAttempts ?? 0,
+          passed: row?.passed ?? false,
+          rank: rankByCourse.get(a.courseSlug) ?? null,
+        };
+      }),
     },
   };
 }
@@ -1022,7 +1113,7 @@ export async function joinClass(
   if (klass.created_by === userId) {
     return {
       ok: false,
-      error: "You're the lecturer of this class — you can't join it as a student; preview it from the class page instead.",
+      error: "You're the lecturer of this class — you can't join it as a student; see their profile from the class page instead.",
     };
   }
   const { data: existing } = await admin
@@ -1038,7 +1129,7 @@ export async function joinClass(
     if (existing.role === "lecturer") {
       return {
         ok: false,
-        error: "You're the lecturer of this class — you can't join it as a student; preview it from the class page instead.",
+        error: "You're the lecturer of this class — you can't join it as a student; see their profile from the class page instead.",
       };
     }
     const storedMatric = existing.matric_number ?? null;

@@ -31,8 +31,9 @@ export type RosterCourse = {
 export type RosterProgressRow = {
   user_id: string;
   path_id: string;
+  /** Lessons done only — the personal best score is never selected here,
+      so no personal score ever reaches the roster or a student profile. */
   completed_lessons: string[];
-  best_score_pct: number | null;
 };
 
 /** One class attempt aggregate, as stored in class_test_attempts. */

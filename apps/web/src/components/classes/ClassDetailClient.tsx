@@ -47,7 +47,7 @@ export function JoinCodeCard({ joinCode }: { joinCode: string }) {
         Share the code or the link — students join themselves, no email invite needed.
       </p>
       <p className="text-sm text-muted">
-        Lecturers can&apos;t join their own class as a student — preview it from the class
+        Lecturers can&apos;t join their own class as a student — see their profile from the class
         page instead.
       </p>
       <div className="flex items-center gap-2">
@@ -73,8 +73,8 @@ export function JoinCodeCard({ joinCode }: { joinCode: string }) {
   );
 }
 
-/** Lecturer picks one enrolled student and opens the preview of that student's view of the class. */
-export function StudentPreviewPicker({
+/** Lecturer picks one enrolled student and opens that student's profile in this class. */
+export function StudentProfilePicker({
   classId,
   students,
 }: {
@@ -89,17 +89,17 @@ export function StudentPreviewPicker({
 
   return (
     <div className="rounded-lg border border-border p-3">
-      <p className="text-sm font-medium">Preview as a student</p>
+      <p className="text-sm font-medium">Student profile</p>
       <p className="mt-1 text-xs text-muted">
-        See this class exactly as one of your students sees it — their progress, their
-        leaderboard row, their test state. Nothing is recorded.
+        See one student's full record in this class — their standing, and every course:
+        lessons, best score, trials, rank. Read-only.
       </p>
       <div className="mt-3 flex flex-col gap-2 sm:flex-row">
         <select
           value={studentId}
           onChange={(e) => setStudentId(e.target.value)}
           className={`${field} sm:flex-1`}
-          aria-label="Student to preview"
+          aria-label="Student to view"
         >
           {students.map((s) => (
             <option key={s.userId} value={s.userId}>
@@ -112,7 +112,7 @@ export function StudentPreviewPicker({
           href={`/classes/${classId}/preview/${studentId}` as Route}
           className="btn btn-primary h-10 shrink-0"
         >
-          <Icon name="user" size={16} /> Preview
+          <Icon name="user" size={16} /> View profile
         </Link>
       </div>
     </div>

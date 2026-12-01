@@ -11,7 +11,7 @@ import {
   JoinCodeCard,
   LeaveClassButton,
   MemberRemoveButton,
-  StudentPreviewPicker,
+  StudentProfilePicker,
 } from "@/components/classes/ClassDetailClient";
 import { ClassReportExport } from "@/components/classes/ClassReportExport";
 import { fetchAssignableCourses, fetchClassDetail } from "@/lib/db/classes";
@@ -180,7 +180,7 @@ export default async function ClassDetailPage({
               ) : (
                 <>
                   <div className="mb-3">
-                    <StudentPreviewPicker
+                    <StudentProfilePicker
                       classId={detail.id}
                       students={students.map((s) => ({
                         userId: s.userId,
