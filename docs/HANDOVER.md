@@ -3330,3 +3330,61 @@ The owner opened `https://omniciv-compute.onrender.com` directly and got `{"deta
 **Owner sees now (after the Render deploy, ~13 min):** /try has a beam picker (Simply supported / Cantilever / Custom), a load builder (add/remove point + distributed loads), optional E/b/h (blank = statics only, said plainly on the result), and every run shows the 2D diagram followed by the 3D view; beam and truss results everywhere else also gain the 3D view. All controls are 44px and stacked on phones.
 
 **Live verification still owed after the deploy:** open /try logged-out → switch to Cantilever → run → result + 2D diagram + 3D view; clear E/b/h → run → statics-only note, no deflection; custom beam with 2 point loads + 1 trapezoidal band → run → 3D view shows the ribbons; wizard beam + truss analyses → 3D view present; 3D toolbar buttons tappable on a phone.
+
+## 2026-12-01 — Crypto donations on /donate (addresses only, no wallet connection)
+
+**Owner brief (2026-12-01 ~16:06 WAT):** "add crypto too, all chains and all" — crypto donations on all chains, any token.
+
+**What shipped:** a "Donate with crypto" section on the public `/donate` page (after Give, before the donor wall), in a new client component `components/site/CryptoDonations.tsx`. Addresses are defined once in `lib/donations.ts` (client-safe) and rendered from the constants, never re-typed:
+- **EVM — one address for all six chains:** `0xA5859e4e7eA0313E08dFE5CD8d1d964E948D362f` (the owner's Binance Agentic Wallet address) for Ethereum, BNB Smart Chain, Base, Arbitrum, Polygon and Robinhood Chain. Any token on those chains is accepted (USDT, USDC, ETH, BNB, and the rest).
+- **Solana:** `8dtFtN16zrhuEHR5PGWVvsXJFCnsgK593xWJLVdY7kkg` — SOL and any SPL token.
+- Each address is shown in full (`break-all`, never truncated) with a tap-to-copy button (`h-11`, full-width on phones, "Copied" feedback). The page says plainly: after sending, email the transaction hash and the amount to kamarudeen@codeflowx.dev so the gift can be listed on the donor wall — gifts appear on the wall only once received and recorded, same as card donations.
+- **Security shape:** addresses only. No wallet-connect button, no signing, no dApp connection, no private key or seed phrase anywhere; the page says so plainly and warns transfers cannot be undone, so the donor checks the address before sending.
+- **No Bitcoin address is on record** — none is listed, and none is invented (not even as "coming soon"). If the owner later provides one, it can be added then.
+- Admin side: `"crypto"` added to `DONATION_PROVIDERS` in `lib/donations.ts`, so the Settings Donations card's "How it arrived" list now offers crypto and the receipt reference holds the transaction hash. No migration — the `provider` column is plain text.
+
+**Files:** new `apps/web/src/components/site/CryptoDonations.tsx`; edited `apps/web/src/app/donate/page.tsx`, `apps/web/src/lib/donations.ts`, `docs/HANDOVER.md`. No migration. No symbols removed.
+
+**Checks run:** smoke `~/workspace/omniciv-diagnosis/crypto-donate-smoke.mts` **21/21** (exact addresses + formats, the six chains by name, no Bitcoin string anywhere in the crypto code, "crypto" recordable by the admin, page wiring/order, full-address display, clipboard copy + 44px buttons, tx-hash email + mailto, wall-only-once-received, no wallet-connect code, irreversibility warning). `tsc --noEmit` exit 0; `next build` exit 0.
+
+**Owner sees now (after the Render deploy, ~13 min):** /donate has a "Donate with crypto" section with both addresses and copy buttons; a crypto gift reaches the wall when the donor emails the transaction hash and the admin records it (provider crypto, receipt reference = hash).
+
+## 2026-12-01 — Publish reference content: admin exemption from the dev-seed rate limit + resume-on-retry
+
+**The bug (owner hit it twice):** Publish fires 1 plan GET + 21 batch POSTs back-to-back with no resume, but `/api/dev/seed` guarded GET+POST at 10/min on one bucket — a full publish needs 22 requests, so the first 9 synced and the same 12 always failed with 429s; retry restarted from batch 1 and re-did the same 9. The tail could never finish.
+
+**Fix, part 1 — admin exemption, not a raise (owner: "Can't we remove the rate limiting for my own admin account?").** `app/api/dev/seed/route.ts` now authenticates FIRST (`authorizedContext`) on both GET and POST, then skips `rateLimitGuard` entirely for a session admin or a valid ops token (`SEED_TOKEN`); everyone else keeps the 10/min guard, checked before the 403. This also fixes Refresh-my-calculations (one POST per testing example, also over 10). No limit was raised on any route. Auth now runs before the guard on this route only — acceptable here because the 403 path is a single indexed profiles lookup; the heavy sync work stays behind auth.
+
+**Fix, part 2 — resume + Retry-After wait (`components/settings/ReseedCatalog.tsx`).** The run keeps the previous run's successful entries for the same scope (tracked by `lastScope`) and only re-runs the batches that failed — a publish at 9 of 21 does not redo the 9; a previous run that fully succeeded starts fresh, so a deliberate re-publish still re-syncs everything. `request()` now throws a `SeedRequestError` carrying the HTTP status and the server's Retry-After (header first, message fallback); on a 429 the run waits that many seconds (capped at 60s, shown in the progress line) and then continues with the next batch instead of failing the rest immediately — the next retry resumes the waited-out batch. Summary counts still use the full job list; the failure toast says only the failed batches run again, and the Publish description says the same. Same Publish button, no new controls.
+
+**Files:** edited `apps/web/src/app/api/dev/seed/route.ts`, `apps/web/src/components/settings/ReseedCatalog.tsx`, `docs/HANDOVER.md`. No migration. No symbols removed.
+
+**Checks run:** smoke `~/workspace/omniciv-diagnosis/publish-resume-smoke.mts` **21/21** (live `checkRateLimit` behaviour: 10 allowed, 11th limited with a positive Retry-After, other keys unaffected; route source: auth before guard in both handlers, guard still 10/min in the 403 branch, no 30/min raise; catalog source: resume state, fresh-start after full success, full-list summary counts, Retry-After wait + cap + progress line, same Publish button). `tsc --noEmit` exit 0; `next build` exit 0.
+
+**Owner sees now (after the Render deploy, ~13 min):** Publish reference content runs all 21 batches through in one click; if any batch still fails, retrying picks up only the failed ones. **Live verification (parent):** run Publish as the admin and confirm 21/21, then confirm a stranger (signed-out) still gets 403/429, not the data.
+
+## 2026-12-01 — Donations go up as COMING SOON (launch flag)
+
+**Owner decision (2026-12-01 ~16:11 WAT):** the donation page goes up as coming soon — donations are not open yet.
+
+**What changed:** one launch flag, `DONATIONS_OPEN = false`, in `lib/donations.ts` (a constant on purpose — no env var, no admin UI). While false, `/donate` shows a "Donations coming soon" notice at the top ("We're setting up payment options — donations open soon"), and the Give section and the crypto section show only a short coming-soon note — no Donate button, no donate-by-email link, no crypto addresses displayed. The Give buttons and the full crypto section are built and gated behind the flag, so launch is a one-line flip (`DONATIONS_OPEN = true`) when the Paystack link arrives — no rebuild. The goal section, donor wall and "where the money goes" stay visible; the page stays linked from the footer and the More page.
+
+**Files:** edited `apps/web/src/app/donate/page.tsx`, `apps/web/src/lib/donations.ts`, `docs/HANDOVER.md`. Covered by the crypto smoke (29/29, incl. 8 coming-soon checks). `tsc` + `next build` exit 0 (same run as the publish fix above).
+
+**To launch (parent, when the owner sends the Paystack link):** flip `DONATIONS_OPEN` to `true` in `apps/web/src/lib/donations.ts`, set `NEXT_PUBLIC_DONATE_URL` in Render to the Paystack payment-page link, push, and verify /donate shows the Donate button + crypto addresses.
+
+## 2026-12-01 — Settings: lost API key bug fixed, cards collapsible, exact API/webhook usage on the card
+
+**Owner report (2026-12-01 ~16:14 WAT):** three Settings items; the key bug was confirmed in code.
+
+**TASK 3a — Lost API key bug (confirmed).** In `ApiAccessCard.tsx`, `createKey()` called `setNewKey(...)` and then `router.refresh()` in the same step (same for `createEndpoint()`/`setNewSecret(...)`), and the server stores only the key hash — so the refresh could wipe the one-time display before the owner copied it, and the key was gone forever. Fix: the create paths never refresh. The new key / signing secret stays on screen in its box with its Copy button until the user taps an explicit "Done — I've saved it" button; only then does the list refresh (the new row appears). Revoke, delete and pause/resume all refresh through a `refreshList()` guard that skips the refresh while a key or secret is on screen — so no flow can wipe a still-visible secret; the list syncs on dismiss instead.
+
+**TASK 3b — Compact Settings cards.** Every Settings card now uses the house `<details>` pattern (ReseedCatalog/BrandingCard), collapsed by default: Profile, Appearance, Practice category, Units, Notifications, Branding (already done), Donations, API access, ReseedCatalog (already done). The Workspace and System status sections are read-only rows, not cards — left open. Two details: the Notifications Save button cannot live inside a `<summary>` (clicking it would toggle the card), so it moved into the body (shown when dirty) and the summary shows "Unsaved changes" instead; the API access card auto-expands (ref + effect) the moment a new key or secret is shown, so the box is never hidden inside a collapsed card. Full-width tap targets, no horizontal scroll.
+
+**TASK 3c — Exact usage instructions on the card.** Verified against the code before writing (nothing guessed): API auth is `Authorization: Bearer oc_live_…` (`lib/api/keys.ts`, `^Bearer\s+(oc_live_\S+)$`), 60 requests/minute per key (`lib/api/auth.ts`), 401 missing/bad/revoked, 403 wrong scope, 429 with `Retry-After: 60`; scopes are `compute:run`, `analyses:read`, `projects:read` (`lib/api/scopes.ts`). The card's copyable curl is `curl https://omniciv-web.onrender.com/api/v1/projects -H "Authorization: Bearer oc_live_…"` — the real projects route, which requires the `projects:read` scope (verified in `app/api/v1/projects/route.ts`). Webhooks: headers `X-OmniCiv-Event`, `X-OmniCiv-Timestamp`, `X-OmniCiv-Signature: v1=<hex>` (verified in `lib/webhooks/sign.ts` + `deliver.ts` — HMAC-SHA256 over `<unix-timestamp>.<body>`, reject timestamps older than 5 minutes); the receiver must answer 2xx within 5 seconds (`DELIVERY_TIMEOUT_MS = 5_000`), there is no automatic retry (manual re-send from Settings), and an example `analysis.completed` payload is shown with the real field names from `lib/webhooks/events.ts`. The `/docs/api-webhooks` doc already said all of this except the 2xx/5s rule — one line added to its webhook callout so card and doc agree.
+
+**Files:** edited `apps/web/src/components/settings/ApiAccessCard.tsx`, `ProfileCard.tsx`, `AppearanceCard.tsx`, `PracticeCategoryCard.tsx`, `UnitPreferencesCard.tsx`, `NotificationPreferencesCard.tsx`, `DonationsCard.tsx`, `apps/web/src/lib/data/docs.ts`, `docs/HANDOVER.md`. No migration. No symbols removed.
+
+**Checks run:** smoke `~/workspace/omniciv-diagnosis/settings-cards-smoke.mts` **39/39** (create paths never refresh, guarded refresh in revoke/delete/pause, Done buttons, all 9 cards use the collapsed details pattern with chevron, Notifications summary holds no button, API auto-expand, every usage fact cross-checked against keys.ts/auth.ts/sign.ts/deliver.ts/the projects route/the doc). `tsc --noEmit` exit 0; `next build` exit 0.
+
+**Owner sees now (after the Render deploy, ~13 min):** Settings is compact — every card collapsed, tap to open. Creating a key or webhook secret shows it in a box that stays until "Done — I've saved it" is tapped; the API card opens itself when a secret appears. The API card now tells you exactly how to use a key and how to receive webhooks, with a copyable curl.

@@ -10,8 +10,30 @@
  *  month of always-on hosting for the whole platform. */
 export const MONTHLY_GOAL_USD_CENTS = 2100;
 
-export const DONATION_PROVIDERS = ["paystack", "stripe", "bank", "cash", "other"] as const;
+/** Launch flag for donations. While false, /donate says "coming soon"
+ *  and shows no way to give — no Donate button, no donate-by-email link,
+ *  no crypto addresses. Flip to true when the payment link is ready and
+ *  the Give buttons + crypto section appear as built; no rebuild needed.
+ *  One constant on purpose: no env var, no admin UI for it. */
+export const DONATIONS_OPEN = false;
+
+export const DONATION_PROVIDERS = ["paystack", "stripe", "bank", "cash", "crypto", "other"] as const;
 export type DonationProvider = (typeof DONATION_PROVIDERS)[number];
+
+/** Crypto donation addresses — the owner's own wallets. One EVM address
+ *  covers every EVM chain (the same address holds on all of them), so any
+ *  token on any of those chains is accepted. No address for any other
+ *  chain is on record — none is listed, and none is invented. */
+export const CRYPTO_EVM_ADDRESS = "0xA5859e4e7eA0313E08dFE5CD8d1d964E948D362f";
+export const CRYPTO_EVM_CHAINS = [
+  "Ethereum",
+  "BNB Smart Chain",
+  "Base",
+  "Arbitrum",
+  "Polygon",
+  "Robinhood Chain",
+] as const;
+export const CRYPTO_SOLANA_ADDRESS = "8dtFtN16zrhuEHR5PGWVvsXJFCnsgK593xWJLVdY7kkg";
 
 export type DonationRow = {
   id: string;

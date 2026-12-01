@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { CryptoDonations } from "@/components/site/CryptoDonations";
 import {
   DONATE_URL,
   fetchDonationSummary,
 } from "@/lib/db/donations";
 import {
+  DONATIONS_OPEN,
   MONTHLY_GOAL_USD_CENTS,
   formatDonationAmount,
   type DonationRow,
@@ -79,6 +81,16 @@ export default async function DonatePage() {
           everyone. Nothing on OmniCiv is paywalled, and donations change nothing about what you can use.
         </p>
 
+        {/* Coming soon — donations are not open yet (DONATIONS_OPEN). */}
+        {!DONATIONS_OPEN ? (
+          <div className="card mt-6 border-accent bg-accent-soft/50 p-5" role="status">
+            <h2 className="font-semibold">Donations coming soon</h2>
+            <p className="mt-2 text-sm text-muted">
+              We&apos;re setting up payment options — donations open soon.
+            </p>
+          </div>
+        ) : null}
+
         {/* Monthly goal */}
         <section className="card mt-8 p-5" aria-label="Monthly hosting goal">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -120,10 +132,16 @@ export default async function DonatePage() {
           </p>
         </section>
 
-        {/* Give */}
+        {/* Give — gated by DONATIONS_OPEN: while donations are closed this
+            section is only a short coming-soon note (no Donate button, no
+            donate-by-email link). */}
         <section className="card mt-6 p-5" aria-label="How to donate">
           <h2 className="font-semibold">Give</h2>
-          {DONATE_URL ? (
+          {!DONATIONS_OPEN ? (
+            <p className="mt-2 text-sm text-muted">
+              Donations are not open yet — check back soon.
+            </p>
+          ) : DONATE_URL ? (
             <>
               <p className="mt-2 text-sm text-muted">
                 Donations go through the payment link below. The gift is recorded on this page once it is
@@ -132,6 +150,13 @@ export default async function DonatePage() {
               <a href={DONATE_URL} target="_blank" rel="noreferrer" className="btn btn-primary mt-4 h-11 px-5">
                 Donate
               </a>
+              <p className="mt-3 text-xs text-faint">
+                Prices are Render&apos;s published rates, checked late November 2026. Questions about a
+                donation?{" "}
+                <a href="mailto:kamarudeen@codeflowx.dev" className="underline">
+                  kamarudeen@codeflowx.dev
+                </a>
+              </p>
             </>
           ) : (
             <>
@@ -146,15 +171,30 @@ export default async function DonatePage() {
               >
                 Donate by email
               </a>
+              <p className="mt-3 text-xs text-faint">
+                Prices are Render&apos;s published rates, checked late November 2026. Questions about a
+                donation?{" "}
+                <a href="mailto:kamarudeen@codeflowx.dev" className="underline">
+                  kamarudeen@codeflowx.dev
+                </a>
+              </p>
             </>
           )}
-          <p className="mt-3 text-xs text-faint">
-            Prices are Render&apos;s published rates, checked late November 2026. Questions about a donation?{" "}
-            <a href="mailto:kamarudeen@codeflowx.dev" className="underline">
-              kamarudeen@codeflowx.dev
-            </a>
-          </p>
         </section>
+
+        {/* Donate with crypto — gated by DONATIONS_OPEN: while donations
+            are closed this is only a short coming-soon note (no addresses
+            displayed). The full section is built and appears on the flip. */}
+        {DONATIONS_OPEN ? (
+          <CryptoDonations />
+        ) : (
+          <section className="card mt-6 p-5" aria-label="Donate with crypto">
+            <h2 className="font-semibold">Donate with crypto</h2>
+            <p className="mt-2 text-sm text-muted">
+              Crypto donations are not open yet — check back soon.
+            </p>
+          </section>
+        )}
 
         {/* Donor wall */}
         <section className="mt-10" aria-label="Donors">
