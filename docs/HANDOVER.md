@@ -3079,3 +3079,15 @@ The owner tested Classes live: joining already requires a signed-in account (the
 **Live verification still owed after the Render deploy (~13 min) + migration applied:** (a) join a class as mide with a name + matric number → the lecturer's roster shows both; (b) a second account joining with the same matric number is refused with the friendly error; (c) the student sees their own name + matric on the class page; (d) a member who joined before this change shows "No matric number yet", and re-joining with their details fills it in; (e) joining with a bad matric number (e.g. `!!`) is refused by the form.
 
 **Queue from here:** auth callback localhost redirect → signup + reset by 6-digit code.
+
+## 2026-12-01 — Auth callback localhost redirect (signup confirmation)
+
+The owner reported the signup confirmation email's link landing on localhost. Root cause (already known — same bug fixed earlier in the sign-out route): `/auth/callback` built its redirect from `new URL(request.url).origin`, and behind the Render proxy the request URL resolves to localhost. The email's own `redirect_to` was already correct (`confirmationRedirect(publicAppUrl())`) — only the callback's onward redirect was wrong.
+
+**Fix:** `app/auth/callback/route.ts` now builds both redirects from `publicAppUrl()` (NEXT_PUBLIC_APP_URL, default https://omniciv-web.onrender.com) — the same pattern as sign-out. Also tightened `next` while here: a `//host` value now falls back to the dashboard instead of being an open redirect. No migration. No symbols removed, so no remote orphan check applies.
+
+**Checks run:** smoke `/tmp/callback-redirect-smoke.mts` **9/9** (site-URL redirects on both paths, no `request.url` origin left, `next` must be internal, no other redirect in `app/auth/` built from `request.url`, sign-out parity). `tsc --noEmit` exit 0; `next build` exit 0.
+
+**Live verification still owed after the Render deploy (~13 min):** fresh signup → confirmation email → click the link → lands on the live dashboard (not localhost). The link flow stays until the OTP-code change below lands.
+
+**Queue from here:** signup + password reset by 6-digit code (both flows) → frame Learn course missing live → "Create class" busy state stuck → narration chip in chat → BOQ path check → sign-off control check.
