@@ -8,10 +8,13 @@ import type { AuthResponse } from "@supabase/supabase-js";
  * (smtp.resend.com, sender noreply@send.codeflowx.dev) — Supabase's own
  * free mail caps confirmations at 2/hour, so it is not used.
  *
- * The emails carry a 6-digit code when the dashboard template contains
+ * The emails carry a code when the dashboard template contains
  * `{{ .Token }}` (see docs/HANDOVER.md for the exact template text); the
  * app verifies it with `supabase.auth.verifyOtp` — type `signup` for
- * confirmation, type `recovery` for password reset. The template keeps the
+ * confirmation, type `recovery` for password reset. Supabase documents
+ * a 6-digit code, but a live confirmation mail on 2026-12-01 carried
+ * 8 digits — the code length is Supabase's, not ours to promise, so
+ * the app accepts 6 or 8 and the copy never states a length. The template keeps the
  * `{{ .ConfirmationURL }}` link as a fallback, and /auth/callback still
  * exchanges link codes, so a user with the old template (or who clicks the
  * link instead) still gets in. These redirect helpers build the link's
@@ -34,9 +37,13 @@ export function normaliseOtpCode(raw: string): string {
   return (raw ?? "").replace(/\D/g, "");
 }
 
-/** A Supabase email OTP is exactly six digits. */
+/**
+ * A Supabase email OTP is 6 digits by the docs — but a live confirmation
+ * mail on 2026-12-01 carried 8, so accept both. verifyOtp checks the code
+ * server-side either way; anything else is rejected here.
+ */
 export function isValidOtpCode(code: string): boolean {
-  return /^\d{6}$/.test(normaliseOtpCode(code));
+  return /^(\d{6}|\d{8})$/.test(normaliseOtpCode(code));
 }
 
 /**

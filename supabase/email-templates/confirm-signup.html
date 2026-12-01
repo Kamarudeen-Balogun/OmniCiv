@@ -9,10 +9,12 @@
     {{ .ConfirmationURL }} — the confirmation link (goes through the app's
                               /auth/callback, which signs the user in).
     {{ .Email }}            — the address this mail was sent to.
-    {{ .Token }}            — the 6-digit confirmation code; the sign-in
+    {{ .Token }}            — the confirmation code; the sign-in
                               page's code screen verifies it (verifyOtp
-                              type "signup"). The code is only sent once
-                              {{ .Token }} is in the template.
+                              type "signup"). Supabase sets the code's
+                              length (live mail has sent 8 digits); the
+                              sign-in page accepts 6 or 8. The code is
+                              only sent once {{ .Token }} is in the template.
 -->
 <html lang="en">
   <head>
@@ -41,7 +43,7 @@
             </tr>
             <tr>
               <td align="center" style="padding:24px 32px 8px 32px;">
-                <p style="margin:0;font-size:15px;line-height:1.6;">Enter this 6-digit code on the sign-in page to confirm your account:</p>
+                <p style="margin:0;font-size:15px;line-height:1.6;">Enter this code on the sign-in page to confirm your account:</p>
                 <p style="margin:16px 0 0 0;font-size:32px;font-weight:700;letter-spacing:8px;">{{ .Token }}</p>
                 <p style="margin:16px 0 0 0;font-size:13px;line-height:1.6;color:#64748b;">The code expires after about an hour.</p>
               </td>

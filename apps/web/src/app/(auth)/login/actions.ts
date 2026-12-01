@@ -35,7 +35,7 @@ import { isPracticeCategoryId, type PracticeCategoryId } from "@/lib/data/practi
  *   2. Calls `supabase.auth.signUp` with an emailRedirectTo back through
  *      /auth/callback. With confirmation on, Supabase creates the account,
  *      fires the DB signup triggers (profile + personal workspace + owner
- *      membership) and sends the confirmation email — a 6-digit code (the
+ *      membership) and sends the confirmation email — a code (the
  *      dashboard template carries `{{ .Token }}`) plus the link as a
  *      fallback; sign-in stays blocked until the code is entered or the
  *      link is clicked. With confirmation off, a session is returned at

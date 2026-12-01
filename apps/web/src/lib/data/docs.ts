@@ -597,7 +597,7 @@ export const DOCS: Doc[] = [
     blocks: [
       {
         kind: "prose",
-        text: "OmniCiv accounts are **email and password**. When you sign up, we email you a 6-digit confirmation code — enter it on the sign-in page to confirm your account (the email also carries a confirmation link if you prefer it). The mail arrives from noreply@send.codeflowx.dev; check spam if it doesn't show up in a few minutes. A lightweight human check keeps automated signups out, and your workspace is seeded with an example project so the app is useful immediately. Forgot your password? Use **Forgot your password?** on the sign-in page and we'll email you a 6-digit reset code.",
+        text: "OmniCiv accounts are **email and password**. When you sign up, we email you a confirmation code — enter it on the sign-in page to confirm your account (the email also carries a confirmation link if you prefer it). The mail arrives from noreply@send.codeflowx.dev; check spam if it doesn't show up in a few minutes. A lightweight human check keeps automated signups out, and your workspace is seeded with an example project so the app is useful immediately. Forgot your password? Use **Forgot your password?** on the sign-in page and we'll email you a reset code.",
       },
       { kind: "heading", text: "What OmniCiv stores" },
       {

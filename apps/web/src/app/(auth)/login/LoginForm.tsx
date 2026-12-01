@@ -57,7 +57,7 @@ export function LoginForm({
   // Forgot-password: the "sent" state shows the same message whether or not
   // the account exists, so the form never leaks which emails are registered.
   const [forgotSent, setForgotSent] = useState(false);
-  // Code entry (signup confirmation + password reset): the 6-digit code from
+  // Code entry (signup confirmation + password reset): the code from
   // the email, verified with verifyOtp — type "signup" / "recovery".
   const [confirmCode, setConfirmCode] = useState("");
   const [verifyingCode, setVerifyingCode] = useState(false);
@@ -203,12 +203,12 @@ export function LoginForm({
     }
   }
 
-  /** Verify the 6-digit signup code from the confirmation email. */
+  /** Verify the signup code from the confirmation email. */
   async function verifySignupCode(): Promise<void> {
     if (!pendingEmail) return;
     const code = normaliseOtpCode(confirmCode);
     if (!isValidOtpCode(code)) {
-      setError("Enter the 6-digit code from the email.");
+      setError("Enter the code from the email.");
       return;
     }
     const supabase = getSupabaseBrowserClient();
@@ -241,12 +241,12 @@ export function LoginForm({
     }
   }
 
-  /** Verify the 6-digit reset code, then set the new password on the
+  /** Verify the reset code, then set the new password on the
       recovery session it opens. */
   async function verifyRecoveryCode(): Promise<void> {
     const code = normaliseOtpCode(forgotCode);
     if (!isValidOtpCode(code)) {
-      setError("Enter the 6-digit code from the email.");
+      setError("Enter the code from the email.");
       return;
     }
     if (forgotPassword.length < 8) {
@@ -370,8 +370,8 @@ export function LoginForm({
           {mode === "signin"
             ? "Welcome back. Your verified work is waiting."
             : mode === "signup"
-              ? "We'll send a 6-digit confirmation code to your email — enter it here to start. The email also has a link, if you prefer."
-              : "Enter the email you signed up with — if an account exists, we'll send a 6-digit reset code."}
+              ? "We'll send a confirmation code to your email — enter it here to start. The email also has a link, if you prefer."
+              : "Enter the email you signed up with — if an account exists, we'll send a reset code."}
         </p>
       </div>
 
@@ -421,7 +421,7 @@ export function LoginForm({
         <div className="rounded-md border border-accent/40 bg-accent/10 p-4 text-sm">
           <p className="font-medium">Check your email</p>
           <p className="mt-1 text-muted">
-            We sent a 6-digit confirmation code to{" "}
+            We sent a confirmation code to{" "}
             <span className="font-medium text-text">{pendingEmail}</span>. Enter it below to
             start — it arrives from noreply@send.codeflowx.dev; check spam if it doesn&apos;t
             show up in a few minutes. The email also has a link you can use instead.
@@ -432,11 +432,11 @@ export function LoginForm({
               inputMode="numeric"
               pattern="[0-9]*"
               autoComplete="one-time-code"
-              maxLength={6}
+              maxLength={8}
               value={confirmCode}
               onChange={(e) => setConfirmCode(normaliseOtpCode(e.target.value))}
               placeholder="123456"
-              aria-label="6-digit confirmation code"
+              aria-label="Confirmation code"
               className="input h-11 min-w-0 flex-1 text-center font-mono text-lg tracking-[0.5em]"
             />
             <button
@@ -468,22 +468,22 @@ export function LoginForm({
         <div className="rounded-md border border-accent/40 bg-accent/10 p-4 text-sm">
           <p className="font-medium">Check your email</p>
           <p className="mt-1 text-muted">
-            We sent a 6-digit reset code to{" "}
+            We sent a reset code to{" "}
             <span className="font-medium text-text">{email}</span>. Enter it below, then choose
             your new password. The email also has a link you can use instead.
           </p>
           <label className="mt-3 block">
-            <span className="mb-1 block text-xs font-medium text-muted">6-digit code</span>
+            <span className="mb-1 block text-xs font-medium text-muted">Code</span>
             <input
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
               autoComplete="one-time-code"
-              maxLength={6}
+              maxLength={8}
               value={forgotCode}
               onChange={(e) => setForgotCode(normaliseOtpCode(e.target.value))}
               placeholder="123456"
-              aria-label="6-digit reset code"
+              aria-label="Reset code"
               className="input h-11 w-full text-center font-mono text-lg tracking-[0.5em]"
             />
           </label>
