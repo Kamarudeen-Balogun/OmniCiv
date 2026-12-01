@@ -7,12 +7,24 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { DOMAINS } from "@/lib/data/methods";
+import {
+  BLANK_TEMPLATE_KEY,
+  PROJECT_TEMPLATES,
+  getProjectTemplate,
+  resolveTemplateMethods,
+} from "@/lib/data/project-templates";
 import { createProjectAction } from "@/app/(app)/projects/actions";
 
 /**
  * Create-and-name a project. Only the name is required; client, location,
  * department and a short description are optional. On success we land on the
  * new project's hub so the user can immediately add datasets/analyses to it.
+ *
+ * A template is an optional starting point: picking one sets the lead
+ * department and a starter description, and the hub suggests the template's
+ * first analyses once the project exists. The description is only replaced
+ * when it is still empty or still holds a previous template's text — text
+ * the user typed themselves is never overwritten.
  */
 export function NewProjectForm() {
   const router = useRouter();
@@ -22,8 +34,23 @@ export function NewProjectForm() {
   const [location, setLocation] = useState("");
   const [domain, setDomain] = useState<string>(DOMAINS[0]?.name ?? "");
   const [description, setDescription] = useState("");
+  const [templateKey, setTemplateKey] = useState<string>(BLANK_TEMPLATE_KEY);
+  const [templateDescription, setTemplateDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+
+  const selectedTemplate = getProjectTemplate(templateKey);
+  const suggestedMethods = resolveTemplateMethods(selectedTemplate);
+
+  function pickTemplate(key: string) {
+    const t = getProjectTemplate(key);
+    setTemplateKey(t.key);
+    if (t.domain) setDomain(t.domain);
+    if (description === "" || description === templateDescription) {
+      setDescription(t.description);
+      setTemplateDescription(t.description);
+    }
+  }
 
   const canSubmit = name.trim().length > 0 && !pending;
 
@@ -31,7 +58,7 @@ export function NewProjectForm() {
     if (!canSubmit) return;
     setError(null);
     start(async () => {
-      const res = await createProjectAction({ name, client, location, domain, description });
+      const res = await createProjectAction({ name, client, location, domain, description, templateKey });
       if (res.ok) {
         toast.success("Project created", name.trim());
         router.push(`/projects/${res.slug}` as Route);
@@ -53,6 +80,40 @@ export function NewProjectForm() {
           submit();
         }}
       >
+        <div>
+          <span className="text-xs font-medium text-faint">Start from a template</span>
+          <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Project template">
+            {PROJECT_TEMPLATES.map((t) => {
+              const selected = t.key === templateKey;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => pickTemplate(t.key)}
+                  className={`rounded-md border p-3 text-left transition-colors ${
+                    selected
+                      ? "border-accent bg-accent-soft"
+                      : "border-border bg-surface hover:bg-surface-2"
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 text-sm font-medium">
+                    <Icon name={t.icon} size={15} className={selected ? "text-accent" : "text-muted"} />
+                    {t.name}
+                  </span>
+                  <span className="mt-1 block text-xs leading-snug text-muted">{t.blurb}</span>
+                </button>
+              );
+            })}
+          </div>
+          {suggestedMethods.length > 0 ? (
+            <p className="mt-2 text-xs text-muted">
+              Suggested first analyses: {suggestedMethods.map((m) => m.abbrev ?? m.name).join(" · ")}
+            </p>
+          ) : null}
+        </div>
+
         <label className="block">
           <span className="text-xs font-medium text-faint">
             Project name <span className="text-danger">*</span>

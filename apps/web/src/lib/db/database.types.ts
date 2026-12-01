@@ -1573,6 +1573,7 @@ export type Database = {
           sort_order: number
           standards: string[]
           status: string
+          template_key: string | null
           workspace_id: string
         }
         Insert: {
@@ -1588,6 +1589,7 @@ export type Database = {
           sort_order?: number
           standards?: string[]
           status?: string
+          template_key?: string | null
           workspace_id: string
         }
         Update: {
@@ -1603,6 +1605,7 @@ export type Database = {
           sort_order?: number
           standards?: string[]
           status?: string
+          template_key?: string | null
           workspace_id?: string
         }
         Relationships: [

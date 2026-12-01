@@ -2551,8 +2551,52 @@ demands, e.g. M_Ed 200 / V_Ed 300, and check the utilisations and verdict;
 try A_s′ = A_s and confirm the form blocks it). No symbols removed, so no
 remote orphan check applies.
 
-**Queue from here:** the eleven, 3 of 11 (project templates) → saved input
-templates/duplicate → units preference → public engine verification page →
-API+webhooks → custom-calc builder → uncertainty → live-formula Excel →
-student/lecturer programme → frame Learn course → donation page → security
-hardening (final pass).
+**Queue from here:** the eleven, 4 of 11 (saved input templates/duplicate) → units preference → public engine verification page → API+webhooks → custom-calc builder → uncertainty → live-formula Excel → student/lecturer programme → frame Learn course → donation page → security hardening (final pass).
+
+**Project templates — the eleven, 3 of 11 (pushed 2026-12-01).**
+
+**Web:** seven starting points on the New Project page (Blank, Residential
+building, Bridge & culvert, Road & drainage, Water & hydraulics,
+Geotechnical investigation, Structural frame). Picking one sets the lead
+department and a starter description — both still editable — and stores the
+template key on the project (`projects.template_key`). A user's own typed
+description is never overwritten: the template text replaces the field only
+while it is empty or still holds a previous template's text. The hub shows
+"Suggested first analyses" on a template project with no analyses yet: the
+template's methods resolved against the live catalog
+(`resolveTemplateMethods` — planned, renamed or removed methods drop out
+rather than link nowhere), each with a Start link that lands in the wizard
+with the project pre-selected (`/analyses/new?method=X&project=<slug>`).
+Once the first analysis exists the card is gone and the hub is unchanged.
+No engine work: templates suggest methods, they never compute — the trust
+rules hold by construction.
+
+**Data:** `lib/data/project-templates.ts` (7 templates; blank + 6; every
+suggested method is a live catalog entry with a wizard href — the smoke
+test fails the run if a template ever points at a planned/renamed method).
+`Project.templateKey` added; sample PROJECTS entries carry `templateKey:
+null`.
+
+**Migration (OWNER TO APPLY — before the template key is stored):**
+`supabase/migrations/20261201120002_project_templates.sql` adds nullable
+`projects.template_key` (no RLS change). The code degrades gracefully
+pre-migration: `createProject` retries the insert without the column when
+PostgREST reports it missing, so project creation keeps working — the
+project just has no template attached and the hub shows the generic empty
+state. Remove the fallback once the migration is live.
+
+**Checks run:** smoke test `/tmp/omniciv-project-templates-smoke/check.ts`
+86/86 assertions on the pure lib (shape, lookup fallback, template
+completeness, every method resolves live with a wizard href, unknown ids
+skipped); `tsc --noEmit`, `next build` exit 0. One slip on the way: node
+type-stripping needs explicit `.ts` extensions, which tsc forbids
+(TS5097) — the smoke script copies the two lib files and rewrites that
+one import specifier instead; the repo files keep the codebase's
+extensionless imports. No browser test — live verification still owed
+after the Render deploy (~13 min) and the migration: create a project
+from the Residential building template, check the department and
+description pre-fill, the hub's suggested analyses, and that a Start link
+opens the wizard with the project selected; create a blank project and
+confirm the generic empty state; type a custom description, switch
+templates, and confirm the typed text survives. No symbols removed, so no
+remote orphan check applies.

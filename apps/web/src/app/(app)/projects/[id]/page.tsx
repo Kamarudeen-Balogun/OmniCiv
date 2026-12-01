@@ -13,6 +13,7 @@ import { fetchAttention } from "@/lib/db/attention";
 import { fetchProjectMembers } from "@/lib/db/project-members";
 import { ProjectPeopleCard } from "@/components/projects/ProjectPeopleCard";
 import { getDbContext } from "@/lib/db/context";
+import { getProjectTemplate, resolveTemplateMethods } from "@/lib/data/project-templates";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,13 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
     { label: "Analyses", value: project.analyses, icon: "beaker", href: `/projects/${project.id}/analyses` as Route },
     { label: "Reports", value: project.reports, icon: "reports", href: `/projects/${project.id}/reports` as Route },
   ];
+
+  // Project templates: when the project was started from a template and has
+  // no analyses yet, the hub suggests the template's first analyses instead
+  // of the generic empty state. The links land in the wizard with this
+  // project pre-selected.
+  const template = getProjectTemplate(project.templateKey);
+  const suggestedMethods = resolveTemplateMethods(template);
 
   return (
     <div className="space-y-4">
@@ -106,6 +114,33 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
             <Link href={`/projects/${project.id}/analyses` as Route} className="btn btn-soft mt-2 h-9">
               <Icon name="beaker" size={15} /> View analyses
             </Link>
+          </div>
+        ) : suggestedMethods.length > 0 ? (
+          <div className="card p-4 sm:p-5">
+            <h2 className="text-sm font-semibold">Suggested first analyses</h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Started from the {template.name} template — these are the analyses it usually
+              begins with. Each one runs on the verified engine.
+            </p>
+            <ul className="mt-3 space-y-2">
+              {suggestedMethods.map((m) => (
+                <li
+                  key={m.id}
+                  className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{m.abbrev ?? m.name}</p>
+                    <p className="truncate text-xs text-muted">{m.standards.join(" · ")}</p>
+                  </div>
+                  <Link
+                    href={`${m.href}&project=${project.id}` as Route}
+                    className="btn btn-soft h-8 shrink-0 px-3 text-xs"
+                  >
+                    Start
+                  </Link>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : (
           <div className="card flex flex-col items-center gap-2 p-10 text-center">

@@ -24,6 +24,9 @@ export type Project = {
   reports: number;
   standards: string[];
   description: string;
+  /** Key of the template this project was started from, or null for blank /
+   *  pre-template projects. Drives the hub's suggested first analyses. */
+  templateKey: string | null;
   /** True when the project lives in someone else's workspace and was
    *  shared with the viewer (per-project invite). */
   shared?: boolean;
@@ -82,6 +85,7 @@ export const PROJECTS: Project[] = [
     standards: ["BS 1377", "Eurocode 7"],
     description:
       "Foundation and abutment assessment for a 4-span river crossing. Triaxial and SPT campaigns across six boreholes.",
+    templateKey: null,
   },
   {
     id: "harbor",
@@ -98,6 +102,7 @@ export const PROJECTS: Project[] = [
     standards: ["ASTM D2850", "Eurocode 7"],
     description:
       "Bearing capacity and settlement study for a new deep-water quay and container yard on reclaimed ground.",
+    templateKey: null,
   },
   {
     id: "ridgeline",
@@ -114,6 +119,7 @@ export const PROJECTS: Project[] = [
     standards: ["BS 1377"],
     description:
       "Slope stability and drained-shear characterization for a proposed cut adjacent to an active rail corridor.",
+    templateKey: null,
   },
   {
     id: "meridian",
@@ -130,6 +136,7 @@ export const PROJECTS: Project[] = [
     standards: ["Eurocode 7", "ASTM D2850"],
     description:
       "Completed pile-group capacity and consolidation study for a 32-storey mixed-use tower. Archived on handover.",
+    templateKey: null,
   },
 ];
 
