@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { EngineStatusPill } from "@/components/engine/EngineStatusPill";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { AUTH_DISABLED } from "@/lib/flags";
 
@@ -41,6 +42,18 @@ export default async function MorePage() {
             <Icon name="arrow-right" size={17} className="text-faint" />
           </Link>
         ))}
+      </div>
+
+      <div className="card mt-4 p-4">
+        <h2 className="text-sm font-semibold">Compute engine</h2>
+        <p className="mt-0.5 text-xs text-muted">
+          The engine sleeps after a while idle. Wake it here before you run a
+          calculation — it takes under a minute to start. The same control
+          lives in the sidebar on desktop.
+        </p>
+        <div className="mt-3">
+          <EngineStatusPill largeWake />
+        </div>
       </div>
 
       <div className="card mt-4 flex items-center gap-3 p-4">

@@ -7,7 +7,13 @@ import { Icon } from "@/components/ui/Icon";
 // "Compute engine ready" (which was always green regardless of the truth). It
 // probes /api/health on mount and every 60s, and — when the engine is asleep —
 // offers a one-tap Wake that boots Render's container with a live countdown.
-export function EngineStatusPill() {
+//
+// `largeWake` renders a thumb-sized (min 44px) Wake button for placements
+// outside the sidebar — the sidebar footer keeps the compact button. Used by
+// the More page, the only engine control reachable on phones: the sidebar
+// (and this pill with it) is desktop-only, so without it a phone had no way
+// to wake the engine.
+export function EngineStatusPill({ largeWake = false }: { largeWake?: boolean }) {
   const { state, version, directUrl, countdown, reason, wake } = useEngineStatus({
     autoCheck: true,
     refreshMs: 60_000,
@@ -68,7 +74,11 @@ export function EngineStatusPill() {
           <button
             type="button"
             onClick={wake}
-            className="shrink-0 rounded border border-border-strong px-1.5 py-0.5 text-[0.68rem] font-medium text-text transition-colors hover:bg-surface"
+            className={
+              largeWake
+                ? "min-h-11 shrink-0 rounded border border-border-strong px-3 py-2 text-xs font-medium text-text transition-colors hover:bg-surface"
+                : "shrink-0 rounded border border-border-strong px-1.5 py-0.5 text-[0.68rem] font-medium text-text transition-colors hover:bg-surface"
+            }
           >
             {unreachable ? "Retry" : "Wake"}
           </button>

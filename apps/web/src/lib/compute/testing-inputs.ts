@@ -1,6 +1,7 @@
 import type { ComputeBody } from "./run";
 import { defaultTrussInputs } from "./truss-inputs";
 import { defaultFrameInputs } from "./frame-inputs";
+import { SAMPLE_CUSTOM_DEFINITION } from "./custom-formula";
 
 /** Baseline inputs from the wizard examples. Results are always recomputed by Python.
  * Add a case here whenever a compute module is introduced; coverage is checked before seeding. */
@@ -520,3 +521,8 @@ export const TESTING_INPUTS: ComputeBody[] = [
 ];
 TESTING_INPUTS.push({ module: "struct.truss", ...defaultTrussInputs() });
 TESTING_INPUTS.push({ module: "struct.frame_2d", ...defaultFrameInputs() });
+// custom.formula — the sample definition (beam moment wL²/8) is the engine's
+// own golden example for this module (see lib/compute/custom-example.ts).
+// Without this entry the plan's coverage check throws and Publish reference
+// content fails before any batch runs.
+TESTING_INPUTS.push({ module: "custom.formula", customDefinition: SAMPLE_CUSTOM_DEFINITION });

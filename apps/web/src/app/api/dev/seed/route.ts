@@ -47,42 +47,57 @@ async function authorizedContext(req: Request): Promise<DbContext | null> {
   }
 }
 
-/** Read-only plan. Each catalog batch / example is a separate POST for real progress. */
+/** Read-only plan. Each catalog batch / example is a separate POST for real progress.
+ * The whole handler is guarded: an uncaught throw here used to surface as a
+ * bare 500 with no JSON body, which the Settings UI could only report as
+ * "Request failed (500)". Every failure now carries the real message. */
 export async function GET(req: Request) {
   const limited = rateLimitGuard(req, "dev-seed", 10, 60_000);
   if (limited) return limited;
-  if (!(await authorizedContext(req)))
+  try {
+    if (!(await authorizedContext(req)))
+      return NextResponse.json(
+        { ok: false, error: "Admin access required." },
+        { status: 403 },
+      );
+    return NextResponse.json({
+      ok: true,
+      examples: getTestingExamples(),
+      catalog: [
+        { part: "methods", title: "Methods" },
+        { part: "library", title: "Materials and standards" },
+        ...COURSES.map((course) => ({
+          part: "course",
+          id: course.id,
+          title: course.title,
+        })),
+      ],
+    });
+  } catch (err) {
     return NextResponse.json(
-      { ok: false, error: "Admin access required." },
-      { status: 403 },
+      {
+        ok: false,
+        error: err instanceof Error ? err.message : "Update failed.",
+      },
+      { status: 500 },
     );
-  return NextResponse.json({
-    ok: true,
-    examples: getTestingExamples(),
-    catalog: [
-      { part: "methods", title: "Methods" },
-      { part: "library", title: "Materials and standards" },
-      ...COURSES.map((course) => ({
-        part: "course",
-        id: course.id,
-        title: course.title,
-      })),
-    ],
-  });
+  }
 }
 
 export async function POST(req: Request) {
   const limited = rateLimitGuard(req, "dev-seed", 10, 60_000);
   if (limited) return limited;
-  const ctx = await authorizedContext(req);
-  if (!ctx)
-    return NextResponse.json(
-      { ok: false, error: "Admin access required." },
-      { status: 403 },
-    );
-  const url = new URL(req.url);
-  const scope = url.searchParams.get("scope") ?? "catalog";
   try {
+    // Auth runs inside the try block: a throw here used to escape as a bare
+    // 500 with no JSON body (same "Request failed (500)" as the plan GET).
+    const ctx = await authorizedContext(req);
+    if (!ctx)
+      return NextResponse.json(
+        { ok: false, error: "Admin access required." },
+        { status: 403 },
+      );
+    const url = new URL(req.url);
+    const scope = url.searchParams.get("scope") ?? "catalog";
     if (scope === "examples") {
       const key = url.searchParams.get("module") ?? "";
       const exampleId = url.searchParams.get("example") ?? undefined;

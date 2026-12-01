@@ -3252,3 +3252,43 @@ The parallel audit (`~/workspace/omniciv-quiz-audit-2026-12-01.md`) checked all 
 **Checks run:** smoke `/tmp/otp-code-smoke.mts` **46/46** (6- and 8-digit acceptance incl. the live 81291975, rejection of 5/7/9 digits and letters, spaced codes, both inputs maxLength 8, no "6-digit" copy left in the form/templates/docs, Token block + link fallback kept in both templates, verifyOtp types unchanged). `tsc --noEmit` exit 0; `next build` exit 0.
 
 **Owner steps still owed (two, in order):** (1) re-paste **both** updated templates into the Supabase dashboard (Authentication → Email Templates → "Confirm signup" and "Reset password") — the repo files changed, but the live mail still uses whatever is pasted in the dashboard; (2) after this push's deploy lands (~13 min), run a fresh signup test with balogunkamarudeen.a@gmail.com (same throwaway-password rules as before; the previous test account is unconfirmed, so a fresh signup re-sends the confirmation) and enter the code from the new mail — it should now accept an 8-digit code. The password-reset flow is still the owner's own test, not ours.
+
+## 2026-12-01 — Publish reference content 500: missing custom.formula testing input (root cause found + fixed)
+
+**The failure:** the owner clicked "Publish reference content" (Settings → Content & testing updates) and got "Request failed (500)". The publish never started — the live DB still held 18 `learning_paths` slugs with no `indeterminate-structures` after the attempt.
+
+**Root cause (verified, not guessed):** the publish flow first GETs a plan from `/api/dev/seed`, and the plan calls `getTestingExamples()`, which throws unless every module in the web's `MODULES` registry has a testing input: "Testing examples do not cover the compute registry. Update testing-inputs.ts." The custom-calc builder (the eleven, 6 of 11) added `custom.formula` as the 31st registry entry but never added its testing input — 31 modules, 30 inputs. The GET handler had no try/catch, so the throw surfaced as a bare 500 with no JSON body, which the Settings client can only report as "Request failed (500)". Every publish attempt since the custom-calc builder landed has failed at this same step, which is also why the frame course never published. A second latent gap: `compute_modules` had no `custom.formula` row, so the "Refresh my calculations" flow would have refused that module too; and the custom-calc migration `20261201120006_custom_calculations.sql` (the `custom_calculations` table) was never applied live — flagged for the parent, separate from this fix.
+
+**Fix (one commit):**
+- `lib/compute/testing-inputs.ts`: added the missing entry — `{ module: "custom.formula", customDefinition: SAMPLE_CUSTOM_DEFINITION }`, the sample definition (beam moment wL²/8, w = 10 kN/m, L = 8 m) the engine's own golden example (`CUSTOM_FORMULA_EXAMPLE`, M = 80 kN·m, V = 40 kN, check passes) was generated from. Its fallback version (0.1.0) matches the live engine's `custom.formula` version, checked against live `/modules`.
+- New migration `supabase/migrations/20261201153000_register_custom_formula_module.sql`: registers `custom.formula` v0.1.0 in `compute_modules` (idempotent, same pattern as the frame registration) so the examples refresh accepts it. **Parent applies this migration** — the publish itself does not need it (catalog sync never touches `compute_modules`), but the examples refresh does.
+- `app/api/dev/seed/route.ts`: the GET plan is now wrapped in try/catch returning `{ ok: false, error }` JSON on 500, and `authorizedContext()` in POST moved inside the try block — so any future failure surfaces its real message in the Settings UI instead of a bare "Request failed (500)". No behaviour change on success paths.
+- No symbols removed, so no remote orphan check applies.
+
+**Checks run:** smoke `~/workspace/omniciv-diagnosis/publish-wake-signup-smoke.mts` **28/28** (coverage invariant 31 = 31 incl. custom.formula, definition validates, fallback version matches live engine, route error-shape, migration file, wake + signup assertions below). Note: the smoke imports app code under plain tsx with `--conditions=react-server` — without it, `server-only` throws at import time (it resolves to the throwing stub outside RSC). `tsc --noEmit` exit 0; `next build` exit 0.
+
+**Owner step after the deploy lands (~13 min):** retry **Publish reference content** (admin account kayb32851@gmail.com) — it should now run all batches through, including `indeterminate-structures`. Then the frame-course live checks from the earlier section apply. If any batch still fails, the UI now shows the real error per batch instead of "Request failed (500)".
+
+## 2026-12-01 — Engine wake button unreachable on mobile (fixed)
+
+**The problem:** the owner could not find any way to wake the compute engine from his phone. Verified in code: the only always-visible wake control is `EngineStatusPill` in the sidebar footer, and the sidebar is `hidden lg:block` — it never renders below the desktop breakpoint. The other wake controls only appear in context: `EngineStatusInline` on the Settings page (two taps deep, tiny button) and `EngineWakePanel`/`EngineWakeInline` in the wizard (only after a run fails). No wake control existed on the mobile nav at all.
+
+**Fix (same commit):** the More page (`/more` — the TabBar's "More" tab, the mobile nav drawer equivalent) now has a "Compute engine" card rendering `EngineStatusPill` with a new `largeWake` prop: the Wake/Retry button is `min-h-11` (44px tap target) instead of the sidebar's compact `px-1.5 py-0.5`. Desktop behaviour unchanged — the sidebar pill keeps the compact button (default `largeWake = false`), and the Settings inline status stays as the second mobile path. The pill's "Open engine directly" link still points at `${directUrl}/health`.
+
+**Checks run:** covered by the same 28/28 smoke (pill prop + 44px class + compact default kept + `/health` link + More page wiring + sidebar still desktop-only + TabBar still mobile-only). `tsc` + `next build` exit 0 (same run as above).
+
+**Owner step:** on his phone, TabBar → **More** → "Compute engine" → **Wake** when the engine shows asleep. No Settings dive needed.
+
+## 2026-12-01 — Compute root 404 is not a bug; /health verified live
+
+The owner opened `https://omniciv-compute.onrender.com` directly and got `{"detail":"Not Found"}`. That is normal FastAPI behaviour — the service has no homepage route. Verified live: `GET /health` answers **200 `{"status":"ok","engine_version":"0.1.0"}`** (and `/modules` lists 31 modules incl. `custom.formula` v0.1.0), so the sidebar pill's "Open engine directly" link (`${directUrl}/health`) is correct and was left as-is. No code change for this item.
+
+## 2026-12-01 — Practice question moved off the signup page
+
+**The change:** the signup form asked "Which practice are you most familiar with? (optional)" alongside Full name, Email, Password. The owner wants signup to ask only for the account itself. Removed the practice fieldset, its state and its imports from `LoginForm.tsx` — the form no longer sends a practice category. `signUpAction` keeps its optional `practiceCategory` parameter (untouched), so anything else passing it still works.
+
+**The question is still asked — after signup:** a fresh account with no category gets it from the dashboard's "Your first steps" checklist (item 1 shows the same inline `PracticeCategoryPicker` until a choice is saved, via `updatePracticeCategoryAction` → `profiles.practice_category`); verified in code that `fetchOnboardingProgress` reads the category from the profile and the checklist renders the picker when it is null. Settings → Practice category card and the catalog pack ordering are unchanged.
+
+**Checks run:** covered by the same 28/28 smoke (no picker/state/copy left in the form, name/email/password kept, `signUpAction` param kept, checklist + progress paths intact). `tsc` + `next build` exit 0 (same run as above).
+
+**Owner sees now:** signup asks for Full name, Email, Password only; after signing in, the dashboard checklist asks the practice question as step 1 of 5.
