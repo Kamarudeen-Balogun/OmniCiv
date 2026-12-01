@@ -997,7 +997,7 @@ const BEAM_STATICS: Course = {
           kind: "callout",
           tone: "note",
           title: "Mechanism, determinate, indeterminate",
-          text: "r < 2 is a **mechanism** — too few restraints, the beam is unstable. r = 2 is **statically determinate** — solvable by equilibrium alone (a cantilever's fixed end supplies both, r = 2). r > 2 is **statically indeterminate** — equilibrium is not enough; you need compatibility (moment distribution, slope-deflection), which continuous and fixed-fixed beams require.",
+          text: "For transverse loading — no horizontal loads, so the two equations are ΣF_y = 0 and ΣM = 0 — r < 2 is a **mechanism** — too few restraints, the beam is unstable. r = 2 is **statically determinate** — solvable by equilibrium alone (a cantilever's fixed end supplies both, r = 2). r > 2 is **statically indeterminate** — equilibrium is not enough; you need compatibility (moment distribution, slope-deflection), which continuous and fixed-fixed beams require.",
         },
         {
           kind: "prose",
@@ -1031,7 +1031,7 @@ const BEAM_STATICS: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "Add one restraint too many — a third support under a **continuous** beam, a prop on a **cantilever**, or a second built-in end for a **fixed-fixed** span — and equilibrium runs out of equations. The surplus is the **degree of static indeterminacy**, r − 2. What supplies the missing equations is **compatibility**: the beam is one continuous elastic member, so its deflection must be zero at every support and its slope must be zero at every built-in end.",
+          text: "Add one restraint too many — a third support under a **continuous** beam, a prop on a **cantilever**, or a second built-in end for a **fixed-fixed** span — and equilibrium runs out of equations. The surplus is the **degree of static indeterminacy**, r − 2 (transverse loading only — the two equations ΣF_y and ΣM; in full 2-D it is r − 3 against the three equations). What supplies the missing equations is **compatibility**: the beam is one continuous elastic member, so its deflection must be zero at every support and its slope must be zero at every built-in end.",
         },
         {
           kind: "math",
@@ -1102,7 +1102,7 @@ const BEAM_STATICS: Course = {
       choices: ["Three: ΣF_x, ΣF_y, ΣM", "Two: ΣF_y, ΣM", "Six", "One: ΣM"],
       answer: 0,
       points: 20,
-      explanation: "In-plane statics gives three: ΣF_x = 0, ΣF_y = 0 and ΣM = 0.",
+      explanation: "In-plane statics gives three: ΣF_x = 0, ΣF_y = 0 and ΣM = 0. For transverse loading only — no horizontal loads — ΣF_x = 0 is already satisfied, so the two remaining equations, ΣF_y and ΣM, decide the beam; that is the counting the indeterminacy questions use.",
     },
     {
       id: "se-sign",
@@ -1226,14 +1226,14 @@ const BEAM_STATICS: Course = {
       prompt: "A cantilever is built in (fixed) at one end and free at the other. Is it statically determinate?",
       choices: [
         "No — a fixed end makes it indeterminate",
-        "Yes — the fixed end supplies two restraints (r = 2), matched by the two equations",
+        "Yes — for transverse loading, the fixed end supplies two restraints (r = 2), matched by the two equations",
         "Only if it also carries a UDL",
         "No — it is a mechanism",
       ],
       answer: 1,
       points: 20,
       explanation:
-        "A fixed support gives a vertical reaction and a fixing moment (r = 2); with ΣF_y = 0 and ΣM = 0 that is exactly determinate.",
+        "A fixed support gives a vertical reaction and a fixing moment (r = 2); with ΣF_y = 0 and ΣM = 0 that is exactly determinate — for transverse loading only. In full 2-D a fixed end supplies a third, horizontal restraint and there are three equations, so it is still determinate.",
     },
     {
       id: "gb-restraint-count",
@@ -1247,7 +1247,7 @@ const BEAM_STATICS: Course = {
     {
       id: "gb-indeterminate",
       topic: "general-beams",
-      prompt: "A beam has a total restraint count r = 4 against the two equilibrium equations. It is:",
+      prompt: "A beam has a total restraint count r = 4 against the two transverse equilibrium equations (ΣF_y, ΣM). It is:",
       choices: [
         "A mechanism",
         "Statically determinate",
@@ -1256,7 +1256,7 @@ const BEAM_STATICS: Course = {
       ],
       answer: 2,
       points: 20,
-      explanation: "Degree of indeterminacy = r − 2 = 4 − 2 = 2; it needs compatibility, not equilibrium alone.",
+      explanation: "Degree of indeterminacy = r − 2 = 4 − 2 = 2; it needs compatibility, not equilibrium alone. Transverse loading only — in full 2-D the count is r − 3 against the three equations.",
     },
     {
       id: "gb-cantilever-mmax",
@@ -1264,7 +1264,6 @@ const BEAM_STATICS: Course = {
       core: true,
       prompt:
         "A cantilever of length L carries a full-length UDL w. What is the magnitude of the maximum (hogging) moment at the wall?",
-      promptMath: "M = \\dfrac{wL^2}{2}",
       choices: ["wL²/8", "wL²/2", "wL²/4", "wL"],
       answer: 1,
       points: 20,
@@ -1308,7 +1307,7 @@ const BEAM_STATICS: Course = {
       choices: ["0 — it is determinate", "1", "2", "3"],
       answer: 1,
       points: 20,
-      explanation: "Restraints r = 2 (fixed) + 1 (roller) = 3; degree of indeterminacy = r − 2 = 1.",
+      explanation: "Restraints r = 2 (fixed) + 1 (roller) = 3; degree of indeterminacy = r − 2 = 1 — for transverse loading only, the two equations ΣF_y and ΣM. In full 2-D the fixed end adds a horizontal restraint (r = 4) and the count is r − 3, still 1.",
     },
     {
       id: "id-compatibility",
@@ -1323,7 +1322,7 @@ const BEAM_STATICS: Course = {
       ],
       answer: 0,
       points: 20,
-      explanation: "Compatibility conditions — zero deflection at each support, zero slope at each fixed end — close the gap the two equilibrium equations leave.",
+      explanation: "Compatibility conditions — zero deflection at each support, zero slope at each fixed end — close the gap the two transverse equilibrium equations (ΣF_y, ΣM) leave.",
     },
     {
       id: "id-ei-reactions",

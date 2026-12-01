@@ -80,8 +80,12 @@ export function questionKind(q: QuizQuestion): "mcq" | "order-steps" | "read-gra
 
 /** One submitted answer, as the client sends it to recordAttemptAction. MCQ
  *  answers are a choice index; order-steps answers are the student's ordering
- *  as canonical step indices; read-graph answers are the typed number. */
-export type SubmittedAnswer = { questionId: string; answer: number | number[] };
+ *  as canonical step indices; read-graph answers are the typed number. MCQ
+ *  answers also carry the picked choice's TEXT: the client answers against a
+ *  shuffled attempt, so a display index is meaningless against the
+ *  unshuffled bank — the server maps the text back to the bank's canonical
+ *  index before grading (see gradeAttempt). */
+export type SubmittedAnswer = { questionId: string; answer: number | number[]; text?: string };
 
 /**
  * Grade one answer against the bank's fixed key. Order-steps answers are
@@ -105,16 +109,31 @@ export function gradeAnswer(q: QuizQuestion, answer: number | number[]): boolean
 /** Grade a whole attempt: per-question correctness + earned points. Missing
  *  or unknown answers count as wrong — an attempt is only ever graded on
  *  what was sent. Shared by the client preview and the server re-grade, so
- *  both grade from the same key. */
+ *  both grade from the same key.
+ *
+ *  MCQ answers that carry the picked choice's text are graded BY THE TEXT:
+ *  the client answers a shuffled attempt, so its display index only ever
+ *  matched the bank key by luck (that was the 1/10 bug — a right answer
+ *  scored wrong whenever the shuffle moved it). The text is mapped to the
+ *  bank's canonical choice index here; a text matching no bank choice is
+ *  wrong, never silently re-graded by index. Order-steps and read-graph
+ *  answers are already canonical values and never carry text. Answers with
+ *  no text grade by index as before — that is the client preview path,
+ *  which grades the shuffled attempt itself. */
 export function gradeAttempt(
   bank: QuizQuestion[],
   answers: SubmittedAnswer[],
 ): { questionId: string; correct: boolean; points: number }[] {
   const byId = new Map(bank.map((q) => [q.id, q]));
-  return answers.map(({ questionId, answer }) => {
+  return answers.map(({ questionId, answer, text }) => {
     const q = byId.get(questionId);
     if (!q) return { questionId, correct: false, points: 0 };
-    const correct = gradeAnswer(q, answer);
+    let canonical = answer;
+    if (q.kind !== "order-steps" && q.kind !== "read-graph" && typeof text === "string" && text !== "") {
+      const idx = q.choices.indexOf(text);
+      canonical = idx === -1 ? -1 : idx;
+    }
+    const correct = gradeAnswer(q, canonical);
     return { questionId, correct, points: correct ? q.points : 0 };
   });
 }

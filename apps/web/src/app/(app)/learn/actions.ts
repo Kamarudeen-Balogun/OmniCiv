@@ -454,7 +454,10 @@ export async function recordAttemptAction(
         question_type: q ? questionKind(q) : "mcq",
         correct: g.correct,
         points_earned: g.points,
-        answer: (submitted?.answer ?? null) as unknown as Json,
+        // The whole submitted answer, not just the index: an MCQ display
+        // index is meaningless without the shuffled attempt, but the picked
+        // text lets any later audit re-grade the attempt from the bank.
+        answer: (submitted ?? null) as unknown as Json,
       };
     });
     const { error } = await db.from("quiz_attempt_answers").insert(rows);

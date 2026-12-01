@@ -137,10 +137,17 @@ export function QuizRunner({
     if (submitting) return;
     // Send only the answers — the server re-grades from the bank's fixed key
     // and returns the grade, so a client-reported score is never trusted.
-    const submitted: SubmittedAnswer[] = questionList.map((q) => ({
-      questionId: q.id,
-      answer: answers[q.id] as number | number[],
-    }));
+    // MCQ answers also carry the picked choice's TEXT: this attempt's
+    // options are shuffled, so the display index is meaningless against the
+    // unshuffled bank — the server maps the text to the canonical index.
+    // Order-steps and read-graph answers are already canonical values.
+    const submitted: SubmittedAnswer[] = questionList.map((q) => {
+      const answer = answers[q.id] as number | number[];
+      if (q.kind !== "order-steps" && q.kind !== "read-graph" && typeof answer === "number" && q.choices[answer] !== undefined) {
+        return { questionId: q.id, answer, text: q.choices[answer] };
+      }
+      return { questionId: q.id, answer };
+    });
     setSubmitting(true);
     try {
       const res = await recordAttemptAction(courseId, submitted);
