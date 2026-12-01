@@ -24,7 +24,7 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from . import compute_client, extract, guard, llm
+from . import compute_client, extract, guard, llm, pick
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -72,6 +72,27 @@ class ExtractRequest(BaseModel):
 
     image: str
     methods: list[dict] = Field(default_factory=list)
+
+
+class PickMethodRequest(BaseModel):
+    """A plain-words problem + the method vocabulary it may be.
+
+    Turn 1 (classify): `methodKey` omitted — the orchestrator picks the
+    method and extracts any parameters the description already states.
+    Turn N (answer): `methodKey` + `known` + the current `questionParam`
+    and the user's `answer` — the orchestrator parses the answer and asks
+    the next missing parameter, or completes. The orchestrator never
+    guesses a value: a missing parameter is always asked for, and a problem
+    that matches no method comes back as methodKey "unknown".
+    """
+
+    problem: str
+    methods: list[dict] = Field(default_factory=list)
+    methodKey: str | None = None
+    known: dict = Field(default_factory=dict)
+    questionParam: str | None = None
+    answer: str | None = None
+    asked: list[str] = Field(default_factory=list)
 
 
 def _citations(result: dict) -> list[str]:
@@ -192,6 +213,65 @@ def extract_photo(req: ExtractRequest) -> dict:
             ),
         }
     return {"extraction": extraction, "extracted_by": extracted_by, "unavailable": None}
+
+
+@app.post("/pick-method")
+def pick_method(req: PickMethodRequest) -> dict:
+    """Pick the method for a plain-words problem, one question at a time.
+
+    Turn 1 classifies the problem and extracts stated parameters; later
+    turns parse each answer and ask the next missing parameter. Nothing is
+    ever guessed — a missing parameter is asked for, an unclear answer is
+    asked again, and a problem that matches no listed method comes back as
+    methodKey "unknown" with the reason why.
+    """
+    if not req.problem.strip():
+        return {
+            "methodKey": None,
+            "known": {},
+            "nextQuestion": None,
+            "complete": False,
+            "reason": "",
+            "unclear": "",
+            "blocked": False,
+            "unavailable": "Describe the problem first.",
+        }
+    if not req.methods or len(req.methods) > 12:
+        return {
+            "methodKey": None,
+            "known": {},
+            "nextQuestion": None,
+            "complete": False,
+            "reason": "",
+            "unclear": "",
+            "blocked": False,
+            "unavailable": "No supported methods were given for the pick.",
+        }
+    try:
+        response, _picked_by = pick.pick(
+            req.problem,
+            req.methods,
+            method_key=req.methodKey,
+            known=req.known,
+            question_param=req.questionParam,
+            answer_text=req.answer,
+            asked=req.asked,
+        )
+    except pick.PickFailed as exc:
+        return {
+            "methodKey": req.methodKey,
+            "known": req.known,
+            "nextQuestion": None,
+            "complete": False,
+            "reason": "",
+            "unclear": "",
+            "blocked": False,
+            "unavailable": (
+                "The problem couldn't be read. Try describing it again in "
+                f"plain words. ({exc})"
+            ),
+        }
+    return {**response, "unavailable": None}
 
 
 @app.post("/orchestrate")

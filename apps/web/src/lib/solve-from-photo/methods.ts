@@ -50,6 +50,9 @@ export type PhotoMethodSpec = {
   buildBody: (values: Record<string, number | string>, standard: string) => ComputeBody | null;
   /** Extra validity rule beyond required params (e.g. "at least one load"). */
   extraCheck?: (values: Record<string, number | string>) => string | null;
+  /** Groups where at least one parameter must be known (the method picker
+   * asks them in order; answering "none" moves to the next, never loops). */
+  needsOneOf?: string[][];
 };
 
 /** The standard each method's engine module cites — the wizard's default. */
@@ -119,6 +122,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       num(v.udl) > 0 || num(v.pointLoad) > 0
         ? null
         : "The beam needs at least one load — a uniform load or a point load.",
+    needsOneOf: [["udl", "pointLoad"]],
   },
   {
     key: "rc-beam-flexure",
@@ -271,6 +275,28 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
 export function photoMethod(key: string | null | undefined): PhotoMethodSpec | null {
   if (!key) return null;
   return PHOTO_METHODS.find((m) => m.key === key) ?? null;
+}
+
+/** The method list as the orchestrator's /pick-method endpoint expects it. */
+export function photoMethodsForPick(): {
+  key: string;
+  name: string;
+  blurb: string;
+  parameters: { name: string; label: string; unit: string; required: boolean }[];
+  needsOneOf?: string[][];
+}[] {
+  return PHOTO_METHODS.map((m) => ({
+    key: m.key,
+    name: m.name,
+    blurb: m.blurb,
+    parameters: m.params.map((p) => ({
+      name: p.name,
+      label: p.label,
+      unit: p.unit,
+      required: p.required,
+    })),
+    ...(m.needsOneOf ? { needsOneOf: m.needsOneOf } : {}),
+  }));
 }
 
 /** The method list as the orchestrator's /extract endpoint expects it. */

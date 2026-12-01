@@ -459,3 +459,229 @@ def test_system_prompt_forbids_questions():
     assert "A question instead of a narrative is a failure" in system
     user = prompts.build_user_message(BEAM_RESULT, "Explain this result.")
     assert "Do not answer with a question" in user
+
+
+# --- Method picker ("describe the problem in plain words") ------------------
+
+PICK_METHODS = [
+    {
+        "key": "beam",
+        "name": "Simply-supported beam",
+        "blurb": "Reactions, shear & moment diagrams, deflection.",
+        "parameters": [
+            {"name": "span", "label": "Span L", "unit": "m", "required": True},
+            {"name": "udl", "label": "Uniform load w", "unit": "kN/m", "required": False},
+            {"name": "pointLoad", "label": "Point load P", "unit": "kN", "required": False},
+        ],
+        # A beam needs a load — a uniform load or a point load — before it can
+        # be solved, even though neither one alone is required.
+        "needsOneOf": [["udl", "pointLoad"]],
+    }
+]
+
+
+def test_pick_classifies_and_extracts(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"methodKey": "beam", "known": {"span": 6}, '
+            '"reason": "A span with a load is a beam problem."}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={"problem": "size a beam for a 6 m span carrying a wall", "methods": PICK_METHODS},
+    )
+    body = res.json()
+    assert body["unavailable"] is None
+    assert body["methodKey"] == "beam"
+    assert body["known"] == {"span": 6}
+    # Span is known, but the beam still needs a load (needsOneOf) — so the
+    # next question asks for the uniform load, not a completion.
+    assert body["complete"] is False
+    assert body["nextQuestion"]["param"] == "udl"
+
+
+def test_pick_unknown_when_no_method_fits(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"methodKey": "unknown", "known": {}, '
+            '"reason": "This is about soil settlement, which is not listed."}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={"problem": "how much will this clay settle", "methods": PICK_METHODS},
+    )
+    body = res.json()
+    assert body["methodKey"] == "unknown"
+    assert body["complete"] is False
+    assert "settle" in body["reason"]
+
+
+def test_pick_never_guesses_a_missing_value(monkeypatch):
+    # The description states no span: the classifier must not invent one.
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"methodKey": "beam", "known": {}, "reason": "A beam problem."}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={"problem": "size a beam carrying a wall", "methods": PICK_METHODS},
+    )
+    body = res.json()
+    assert body["methodKey"] == "beam"
+    assert body["known"] == {}
+    assert body["complete"] is False
+    assert body["nextQuestion"]["param"] == "span"
+
+
+def test_pick_answer_parses_words_and_asks_next(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"value": 8, "unclear": "", '
+            '"nextQuestion": {"param": "udl", "question": "What is the uniform load in kN/m?"}, '
+            '"complete": false}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={
+            "problem": "size a beam carrying a wall",
+            "methods": PICK_METHODS,
+            "methodKey": "beam",
+            "known": {},
+            "questionParam": "span",
+            "answer": "eight metres",
+        },
+    )
+    body = res.json()
+    assert body["known"] == {"span": 8}
+    assert body["complete"] is False
+    assert body["nextQuestion"]["param"] == "udl"
+
+
+def test_pick_unclear_answer_reasks(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"value": null, "unclear": "The answer gives no number.", '
+            '"nextQuestion": {"param": "span", "question": "What is the span in metres?"}, '
+            '"complete": false}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={
+            "problem": "size a beam carrying a wall",
+            "methods": PICK_METHODS,
+            "methodKey": "beam",
+            "known": {},
+            "questionParam": "span",
+            "answer": "not sure, fairly long",
+        },
+    )
+    body = res.json()
+    assert body["known"] == {}
+    assert body["complete"] is False
+    assert body["nextQuestion"]["param"] == "span"
+    assert body["unclear"] != ""
+
+
+def test_pick_none_moves_to_next_load_option(monkeypatch):
+    # "No uniform load" must move the picker to the point load — not loop on
+    # the UDL, and not record a 0 as if the beam had a load.
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"value": 0, "unclear": "", '
+            '"nextQuestion": {"param": "pointLoad", "question": "What is the point load in kN?"}, '
+            '"complete": false}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={
+            "problem": "size a beam for a 6 m span",
+            "methods": PICK_METHODS,
+            "methodKey": "beam",
+            "known": {"span": 6},
+            "questionParam": "udl",
+            "answer": "none",
+            "asked": ["udl"],
+        },
+    )
+    body = res.json()
+    assert body["known"] == {"span": 6}
+    assert body["complete"] is False
+    assert body["nextQuestion"]["param"] == "pointLoad"
+
+
+def test_pick_blocked_when_no_load_at_all(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"value": 0, "unclear": "", "nextQuestion": null, "complete": false}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={
+            "problem": "size a beam for a 6 m span",
+            "methods": PICK_METHODS,
+            "methodKey": "beam",
+            "known": {"span": 6},
+            "questionParam": "pointLoad",
+            "answer": "none",
+            "asked": ["udl", "pointLoad"],
+        },
+    )
+    body = res.json()
+    assert body["complete"] is False
+    assert body["blocked"] is True
+    assert "at least one" in body["unclear"]
+
+
+def test_pick_empty_problem_declines():
+    res = client.post("/pick-method", json={"problem": "   ", "methods": PICK_METHODS})
+    assert res.json()["unavailable"] is not None
+
+
+def test_pick_no_provider_declines(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (_ for _ in ()).throw(llm.AllProvidersFailed("none configured")),
+    )
+    res = client.post(
+        "/pick-method",
+        json={"problem": "size a beam for a 6 m span", "methods": PICK_METHODS},
+    )
+    body = res.json()
+    assert body["unavailable"] is not None
+    assert body["methodKey"] is None

@@ -1,0 +1,56 @@
+import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/supabase/server";
+import { pickMethod } from "@/lib/orchestrator/pick";
+
+/**
+ * Method picker proxy. Accepts a plain-words problem (turn 1) or an answer
+ * to the current question (later turns) from a signed-in user, forwards it
+ * to the orchestrator's /pick-method endpoint, and returns the pick — the
+ * method, the parameters known so far, the next question, or a completion.
+ *
+ * The orchestrator never guesses a missing parameter and never computes:
+ * the completed inputs are solved by the engine on the normal path, after
+ * the user reviews them.
+ */
+export const runtime = "nodejs";
+
+export async function POST(req: Request) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Sign in to describe a problem." }, { status: 401 });
+  }
+  const body = (await req.json().catch(() => ({}))) as {
+    problem?: unknown;
+    methodKey?: unknown;
+    known?: unknown;
+    questionParam?: unknown;
+    answer?: unknown;
+    asked?: unknown;
+  };
+  const problem = typeof body.problem === "string" ? body.problem : "";
+  if (!problem.trim()) {
+    return NextResponse.json({ error: "Describe the problem first." }, { status: 400 });
+  }
+  try {
+    const result = await pickMethod({
+      problem,
+      methodKey: typeof body.methodKey === "string" ? body.methodKey : null,
+      known:
+        body.known && typeof body.known === "object" && !Array.isArray(body.known)
+          ? (body.known as Record<string, number | string>)
+          : {},
+      questionParam: typeof body.questionParam === "string" ? body.questionParam : null,
+      answer: typeof body.answer === "string" ? body.answer : null,
+      asked: Array.isArray(body.asked)
+        ? body.asked.filter((a): a is string => typeof a === "string")
+        : [],
+    });
+    return NextResponse.json(result);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "The problem couldn't be read.";
+    const status = msg.includes("not set up yet") || msg.includes("couldn't be reached")
+      ? 503
+      : 502;
+    return NextResponse.json({ error: msg }, { status });
+  }
+}

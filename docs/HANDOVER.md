@@ -1277,3 +1277,81 @@ the parent's cloud-browser check with a sample question image): upload a
 beam question photo, confirm the extraction names the beam + span/loads,
 edit a value, solve, and confirm the result matches the engine's own
 numbers (reactions, M_max) with the worked steps and SFD/BMD showing.
+
+## 2026-11-30 — Method picker ("Describe a problem")
+
+The user describes a real-life problem in plain words and the orchestrator
+picks the right calculation, then asks for the missing inputs one question
+at a time — never guessing a missing parameter. Flow: describe → classify
+(method + any parameters already stated) → one question at a time →
+confirm (editable inputs, same pattern as "Solve from a photo") → solve
+through the engine on the normal path → (optionally) save. Entry: a
+"Describe a problem" card on /analyses/new next to the photo card, and a
+link in the More menu.
+
+**Orchestrator:** new `POST /pick-method` on the orchestrator service
+(`services/orchestrator/src/pick.py`, one `pick()` entry point for both
+turns). Turn 1 `classify()` picks the method and extracts stated
+parameters (methodKey must be in the provided list or "unknown"; `known`
+values filtered to listed parameter names, numbers or short words ≤40
+chars). Later turns `answer()` parses the latest answer for the current
+question, then asks the next missing parameter or completes. The model's
+next question is validated against the real next missing parameter — if it
+names the wrong one, the code asks the real one in plain words instead.
+`needsOneOf` groups: a beam needs a uniform load OR a point load (neither
+alone required) — a value of 0 for a group parameter means "none", not a
+recorded value; answering "none" to every option in a group returns
+`blocked: true` with a plain explanation and the client offers a restart,
+instead of looping forever. A value of 0 or "" never counts as a known
+value. The orchestrator never computes; the completed inputs go to the
+engine, and the number guard applies to any narration of the result.
+
+**Vocabulary:** the same 6 flat-input methods as photo-solve (beam, RC beam
+in flexure, Manning channel, circular curve, hydraulic jump, DO sag), via
+`photoMethodsForPick()` in
+`apps/web/src/lib/solve-from-photo/methods.ts` (labels, required flags,
+blurb, and `needsOneOf: [["udl", "pointLoad"]]` on the beam spec — the
+`PhotoMethodSpec` type gained an optional `needsOneOf?: string[][]`). A
+problem that needs a method outside those six comes back "unknown" with the
+reason, and the client points at the wizard. The confirm → solve → save tail
+in `MethodPicker.tsx` deliberately duplicates the photo-solve tail (same
+server actions, same wording); a shared component is a tidy-up for later,
+not a behaviour change to risk now.
+
+**Files:** orchestrator `services/orchestrator/src/{pick,main}.py`
+(`PickMethodRequest` gains the `asked` list; decline responses carry
+`blocked: false` for a uniform shape),
+`services/orchestrator/tests/test_orchestrator.py`; web
+`apps/web/src/lib/solve-from-photo/methods.ts` (`needsOneOf` +
+`photoMethodsForPick()`), `apps/web/src/lib/orchestrator/pick.ts`
+(server-only, mirrors `narrate.ts`/`extract.ts`),
+`apps/web/src/app/api/method-picker/route.ts` (signed-in only, 90 s
+timeout, plain 503/502 on orchestrator unreachable/not configured),
+`apps/web/src/components/method-picker/MethodPicker.tsx`,
+`apps/web/src/app/(app)/analyses/method-picker/page.tsx`,
+`apps/web/src/app/(app)/analyses/new/page.tsx` (entry card),
+`apps/web/src/app/(app)/more/page.tsx` (entry link), README.md,
+docs/HANDOVER.md. **No migration, no engine change, no maths changed.**
+
+**Checks run:** orchestrator pytest **38/38** (36 + 2 new: "none" moves to
+the next load option without recording a 0; "none" to both loads → blocked
+with the "at least one" message). `pnpm typecheck` exit 0 (one real bug
+caught and fixed: the "unknown" path never left the `problem` stage, so its
+message would never have shown). `next build` exit 0
+(`/analyses/method-picker` in the route table; SW 120 files). No browser
+test — live verification still owed after the Render deploy (~13 min):
+describe "size a beam for a 6 m span carrying a wall", answer the questions
+one at a time (try answering "none" to the uniform load — it must ask for
+the point load next, not loop), confirm the inputs, solve, and check the
+result matches the engine's own numbers; try a problem with no matching
+calculation and confirm it says so plainly.
+
+**Queue, corrected 2026-11-30 ~23:01 WAT (owner refinement to the
+CareerBuddy-skills queue):** after the next two orchestrator features
+(conversational follow-ups, then report narration) come RAG "Ask the
+standards" (LangChain + pgvector) and the orchestrator evals harness, then
+BOQ. REMOVED entirely — WhatsApp notification channel and n8n / Make /
+Zapier webhook templates (owner does not want them). PARKED — voice
+questions via Whisper (owner unsure it is needed; revivable with one word).
+OpenAI + Claude orchestrator lanes stay blocked on paid keys (no free
+tier), noted here, nothing built.

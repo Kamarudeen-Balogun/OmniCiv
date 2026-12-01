@@ -155,6 +155,13 @@ python -m pytest services/compute/tests -q
   calculation. The photo is never stored; only confirmed parameters are
   saved. Six calculations in v1: beam, RC beam in flexure, Manning channel,
   circular curve, hydraulic jump, DO sag.
+- **Describe a problem (method picker)** — describe a real-life problem in
+  plain words ("size a beam for a 6 m span carrying a wall"); the
+  orchestrator picks the right calculation from the same six, takes the
+  numbers you already gave, and asks for the rest one question at a time.
+  It never guesses a missing parameter — it asks. A problem that matches no
+  calculation is declined honestly. The completed inputs are reviewed and
+  edited, then solved by the engine on the normal path.
 
 The **AI orchestrator** is wired: `services/orchestrator` narrates engine
 results in plain language on the saved-analysis page ("Explained in plain
