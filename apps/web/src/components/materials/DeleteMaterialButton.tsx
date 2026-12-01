@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -17,23 +17,28 @@ import { deleteMaterialAction } from "@/app/(app)/materials/actions";
 export function DeleteMaterialButton({ slug }: { slug: string }) {
   const router = useRouter();
   const toast = useToast();
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition — a transition's pending flag only
+  // clears once the navigation's server render settles (see CreateClassForm).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function remove() {
+  async function remove() {
+    if (status !== "idle") return;
     setError(null);
-    start(async () => {
-      const res = await deleteMaterialAction(slug);
-      if (res.ok) {
-        setOpen(false);
-        toast.success("Material deleted");
-        router.push("/materials");
-        router.refresh();
-      } else {
-        setError(res.error);
-      }
-    });
+    setStatus("busy");
+    const res = await deleteMaterialAction(slug);
+    if (res.ok) {
+      setOpen(false);
+      toast.success("Material deleted");
+      setStatus("done");
+      router.push("/materials");
+      router.refresh();
+    } else {
+      setError(res.error);
+      setStatus("idle");
+    }
   }
 
   return (
@@ -56,7 +61,7 @@ export function DeleteMaterialButton({ slug }: { slug: string }) {
         error={error}
         title="Delete this material?"
         confirmLabel="Delete material"
-        busyLabel="Deleting…"
+        busyLabel={status === "done" ? "Deleted — going back…" : "Deleting…"}
         description="This permanently removes the material and its spec sheet from your workspace library. Analyses that already used it keep their saved inputs — a report never recomputes."
       />
     </>

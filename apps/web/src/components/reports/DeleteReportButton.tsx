@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
@@ -23,23 +23,28 @@ export function DeleteReportButton({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition — a transition's pending flag only
+  // clears once the navigation's server render settles (see CreateClassForm).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function remove() {
+  async function remove() {
+    if (status !== "idle") return;
     setError(null);
-    start(async () => {
-      const res = await deleteReportAction({ projectSlug, reportSlug });
-      if (res.ok) {
-        setOpen(false);
-        toast.success("Report deleted");
-        router.push(`/projects/${projectSlug}/reports` as Route);
-        router.refresh();
-      } else {
-        setError(res.error);
-      }
-    });
+    setStatus("busy");
+    const res = await deleteReportAction({ projectSlug, reportSlug });
+    if (res.ok) {
+      setOpen(false);
+      toast.success("Report deleted");
+      setStatus("done");
+      router.push(`/projects/${projectSlug}/reports` as Route);
+      router.refresh();
+    } else {
+      setError(res.error);
+      setStatus("idle");
+    }
   }
 
   return (
@@ -63,7 +68,7 @@ export function DeleteReportButton({
         error={error}
         title="Delete this report?"
         confirmLabel="Delete report"
-        busyLabel="Deleting…"
+        busyLabel={status === "done" ? "Deleted — going back…" : "Deleting…"}
         description="This permanently removes the report and all of its sections. The source analyses are not affected — only this compiled document."
       />
     </>

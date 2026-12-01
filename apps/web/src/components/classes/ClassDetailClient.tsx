@@ -235,19 +235,24 @@ export function LeaveClassButton({ classId }: { classId: string }) {
   const router = useRouter();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition — a transition's pending flag only
+  // clears once the navigation's server render settles (see CreateClassForm).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
 
-  function leave() {
+  async function leave() {
+    if (status !== "idle") return;
     setConfirming(false);
-    start(async () => {
-      const res = await leaveClassAction(classId);
-      if (res.ok) {
-        toast.success("You left the class");
-        router.push("/classes" as Route);
-      } else {
-        toast.error("Could not leave the class", res.error);
-      }
-    });
+    setStatus("busy");
+    const res = await leaveClassAction(classId);
+    if (res.ok) {
+      toast.success("You left the class");
+      setStatus("done");
+      router.push("/classes" as Route);
+    } else {
+      toast.error("Could not leave the class", res.error);
+      setStatus("idle");
+    }
   }
 
   return (
@@ -258,7 +263,7 @@ export function LeaveClassButton({ classId }: { classId: string }) {
         disabled={pending}
         className="btn btn-ghost h-10 disabled:opacity-60"
       >
-        {pending ? "Leaving…" : "Leave class"}
+        {status === "done" ? "Left — going back…" : status === "busy" ? "Leaving…" : "Leave class"}
       </button>
       <ConfirmDialog
         open={confirming}
@@ -278,19 +283,23 @@ export function DeleteClassButton({ classId }: { classId: string }) {
   const router = useRouter();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition (see LeaveClassButton above).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
 
-  function remove() {
+  async function remove() {
+    if (status !== "idle") return;
     setConfirming(false);
-    start(async () => {
-      const res = await deleteClassAction(classId);
-      if (res.ok) {
-        toast.success("Class deleted");
-        router.push("/classes" as Route);
-      } else {
-        toast.error("Could not delete the class", res.error);
-      }
-    });
+    setStatus("busy");
+    const res = await deleteClassAction(classId);
+    if (res.ok) {
+      toast.success("Class deleted");
+      setStatus("done");
+      router.push("/classes" as Route);
+    } else {
+      toast.error("Could not delete the class", res.error);
+      setStatus("idle");
+    }
   }
 
   return (
@@ -301,7 +310,7 @@ export function DeleteClassButton({ classId }: { classId: string }) {
         disabled={pending}
         className="btn btn-ghost h-10 text-danger disabled:opacity-60"
       >
-        {pending ? "Deleting…" : "Delete class"}
+        {status === "done" ? "Deleted — going back…" : status === "busy" ? "Deleting…" : "Delete class"}
       </button>
       <ConfirmDialog
         open={confirming}

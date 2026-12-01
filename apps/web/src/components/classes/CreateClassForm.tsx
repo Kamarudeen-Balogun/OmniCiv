@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
@@ -21,22 +21,29 @@ export function CreateClassForm() {
   const [institution, setInstitution] = useState("");
   const [term, setTerm] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  // Busy state is plain useState, not useTransition: a transition's pending
+  // flag only clears once the navigation's server render settles, so on a
+  // slow backend the button sat on "Creating…" long after the class
+  // existed. "done" keeps the button disabled with an honest label while
+  // the navigation lands.
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
 
   const canSubmit = name.trim().length > 0 && !pending;
 
-  function submit() {
+  async function submit() {
     if (!canSubmit) return;
     setError(null);
-    start(async () => {
-      const res = await createClassAction({ name, institution, term });
-      if (res.ok) {
-        toast.success("Class created", name.trim());
-        router.push(`/classes/${res.classId}` as Route);
-      } else {
-        setError(res.error);
-      }
-    });
+    setStatus("busy");
+    const res = await createClassAction({ name, institution, term });
+    if (res.ok) {
+      toast.success("Class created", name.trim());
+      setStatus("done");
+      router.push(`/classes/${res.classId}` as Route);
+    } else {
+      setError(res.error);
+      setStatus("idle");
+    }
   }
 
   const field =
@@ -97,7 +104,7 @@ export function CreateClassForm() {
           </Link>
           <button type="submit" disabled={!canSubmit} className="btn btn-primary h-10 px-5 disabled:opacity-60">
             <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
-            {pending ? "Creating…" : "Create class"}
+            {status === "done" ? "Created — opening…" : status === "busy" ? "Creating…" : "Create class"}
           </button>
         </div>
       </form>

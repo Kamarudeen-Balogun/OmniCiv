@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
@@ -28,31 +28,36 @@ export function CompileReportButton({
   const [name, setName] = useState("");
   const [includeAll, setIncludeAll] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition — a transition's pending flag only
+  // clears once the navigation's server render settles (see CreateClassForm).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
 
   const defaultName = `${projectName} — combined report`;
   const seed = includeAll && analysisCount > 0;
 
-  function compile() {
+  async function compile() {
+    if (status !== "idle") return;
     setError(null);
-    start(async () => {
-      const title = name.trim() || defaultName;
-      const res = seed
-        ? await createCombinedReportAction({ projectSlug, title })
-        : await createReportAction({ projectSlug, title });
-      if (res.ok) {
-        setOpen(false);
-        toast.success(
-          seed ? "Report compiled" : "Report created",
-          seed
-            ? `${title} · ${analysisCount} ${analysisCount === 1 ? "section" : "sections"}`
-            : title,
-        );
-        router.push(`/projects/${res.projectSlug}/reports/${res.reportSlug}`);
-      } else {
-        setError(res.error);
-      }
-    });
+    setStatus("busy");
+    const title = name.trim() || defaultName;
+    const res = seed
+      ? await createCombinedReportAction({ projectSlug, title })
+      : await createReportAction({ projectSlug, title });
+    if (res.ok) {
+      setOpen(false);
+      toast.success(
+        seed ? "Report compiled" : "Report created",
+        seed
+          ? `${title} · ${analysisCount} ${analysisCount === 1 ? "section" : "sections"}`
+          : title,
+      );
+      setStatus("done");
+      router.push(`/projects/${res.projectSlug}/reports/${res.reportSlug}`);
+    } else {
+      setError(res.error);
+      setStatus("idle");
+    }
   }
 
   return (
@@ -107,7 +112,7 @@ export function CompileReportButton({
               disabled={pending}
               className="btn btn-primary mt-3 h-9 w-full"
             >
-              {pending ? "Compiling…" : "Compile report"}
+              {status === "done" ? "Compiled — opening…" : status === "busy" ? "Compiling…" : "Compile report"}
             </button>
           </div>
         </>

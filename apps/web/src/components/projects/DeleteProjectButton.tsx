@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -32,7 +32,10 @@ export function DeleteProjectButton({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition — a transition's pending flag only
+  // clears once the navigation's server render settles (see CreateClassForm).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -47,21 +50,22 @@ export function DeleteProjectButton({
     setError(null);
   }
 
-  function remove() {
-    if (!confirmed) return;
+  async function remove() {
+    if (!confirmed || status !== "idle") return;
     setError(null);
-    start(async () => {
-      const res = await deleteProjectAction({ slug });
-      if (res.ok) {
-        setOpen(false);
-        setTyped("");
-        toast.success("Project deleted", `"${name}" and all of its contents were removed.`);
-        router.push("/projects");
-        router.refresh();
-      } else {
-        setError(res.error);
-      }
-    });
+    setStatus("busy");
+    const res = await deleteProjectAction({ slug });
+    if (res.ok) {
+      setOpen(false);
+      setTyped("");
+      toast.success("Project deleted", `"${name}" and all of its contents were removed.`);
+      setStatus("done");
+      router.push("/projects");
+      router.refresh();
+    } else {
+      setError(res.error);
+      setStatus("idle");
+    }
   }
 
   const parts = [
@@ -93,7 +97,7 @@ export function DeleteProjectButton({
         error={error}
         title="Delete this project?"
         confirmLabel="Delete project"
-        busyLabel="Deleting…"
+        busyLabel={status === "done" ? "Deleted — going back…" : "Deleting…"}
         description={
           <div className="space-y-3">
             <p>

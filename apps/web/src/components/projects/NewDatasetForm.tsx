@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
@@ -38,24 +38,28 @@ export function NewDatasetForm({ projectSlug }: { projectSlug: string }) {
   const [standard, setStandard] = useState("");
   const [data, setData] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition — a transition's pending flag only
+  // clears once the navigation's server render settles (see CreateClassForm).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
 
   const preview = useMemo(() => summarize(data), [data]);
   const canSubmit = name.trim().length > 0 && !pending;
 
-  function submit() {
+  async function submit() {
     if (!canSubmit) return;
     setError(null);
-    start(async () => {
-      const res = await createDatasetAction({ projectSlug, name, kind, standard, data });
-      if (res.ok) {
-        toast.success("Dataset registered", name.trim());
-        router.push(`/projects/${projectSlug}/data` as Route);
-        router.refresh();
-      } else {
-        setError(res.error);
-      }
-    });
+    setStatus("busy");
+    const res = await createDatasetAction({ projectSlug, name, kind, standard, data });
+    if (res.ok) {
+      toast.success("Dataset registered", name.trim());
+      setStatus("done");
+      router.push(`/projects/${projectSlug}/data` as Route);
+      router.refresh();
+    } else {
+      setError(res.error);
+      setStatus("idle");
+    }
   }
 
   const field =
@@ -139,7 +143,7 @@ export function NewDatasetForm({ projectSlug }: { projectSlug: string }) {
           </Link>
           <button type="submit" disabled={!canSubmit} className="btn btn-primary h-10 px-5 disabled:opacity-60">
             <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
-            {pending ? "Saving…" : "Register dataset"}
+            {status === "done" ? "Saved — opening…" : status === "busy" ? "Saving…" : "Register dataset"}
           </button>
         </div>
       </form>

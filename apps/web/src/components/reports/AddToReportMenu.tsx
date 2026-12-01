@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
@@ -43,11 +43,14 @@ export function AddToReportMenu({
   const [reports, setReports] = useState<ExistingReport[] | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
-  // Which write is running — the transition's `pending` is shared across
-  // create + add-to, so each button names its own action.
+  // Which write is running — one flag per action, plain useState. This used
+  // to be a shared useTransition, whose pending flag only clears once the
+  // navigation's server render settles (see CreateClassForm): after a
+  // successful create the whole menu stayed disabled on "Creating…" long
+  // after the report existed.
   const [creating, setCreating] = useState(false);
   const [addingSlug, setAddingSlug] = useState<string | null>(null);
+  const pending = creating || addingSlug !== null;
   const loadedFor = useRef<string | null>(null);
 
   // Load the project's existing reports the first time the menu opens.
@@ -64,49 +67,45 @@ export function AddToReportMenu({
     router.push(`/projects/${projectSlug}/reports/${reportSlug}`);
   }
 
-  function createNew() {
+  async function createNew() {
     if (creating) return;
     setError(null);
     setCreating(true);
-    start(async () => {
-      try {
-        const res = await createReportFromAnalysisAction({
-          projectSlug,
-          analysisSlug,
-          title: name.trim() || undefined,
-        });
-        if (res.ok) {
-          toast.success("Report created", "Seeded with this analysis.");
-          goTo(res.reportSlug);
-        } else {
-          setError(res.error);
-          toast.error("Couldn’t create report", res.error);
-        }
-      } finally {
-        setCreating(false);
+    try {
+      const res = await createReportFromAnalysisAction({
+        projectSlug,
+        analysisSlug,
+        title: name.trim() || undefined,
+      });
+      if (res.ok) {
+        toast.success("Report created", "Seeded with this analysis.");
+        goTo(res.reportSlug);
+      } else {
+        setError(res.error);
+        toast.error("Couldn’t create report", res.error);
       }
-    });
+    } finally {
+      setCreating(false);
+    }
   }
 
-  function addTo(reportSlug: string, reportTitle: string) {
+  async function addTo(reportSlug: string, reportTitle: string) {
     if (addingSlug) return;
     setError(null);
     setAddingSlug(reportSlug);
-    start(async () => {
-      try {
-        const res = await addAnalysisSectionAction({ projectSlug, reportSlug, analysisSlug, label });
-        if (res.ok) {
-          if (res.already) toast.info("Already in this report", reportTitle);
-          else toast.success("Added to report", reportTitle);
-          goTo(reportSlug);
-        } else {
-          setError(res.error);
-          toast.error("Couldn’t add analysis", res.error);
-        }
-      } finally {
-        setAddingSlug(null);
+    try {
+      const res = await addAnalysisSectionAction({ projectSlug, reportSlug, analysisSlug, label });
+      if (res.ok) {
+        if (res.already) toast.info("Already in this report", reportTitle);
+        else toast.success("Added to report", reportTitle);
+        goTo(reportSlug);
+      } else {
+        setError(res.error);
+        toast.error("Couldn’t add analysis", res.error);
       }
-    });
+    } finally {
+      setAddingSlug(null);
+    }
   }
 
   const h = size === "sm" ? "h-9 text-xs" : "h-10 text-sm";

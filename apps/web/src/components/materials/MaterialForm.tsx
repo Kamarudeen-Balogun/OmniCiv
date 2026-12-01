@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { Route } from "next";
@@ -41,7 +41,10 @@ export function MaterialForm({ initial, editSlug }: { initial?: Material; editSl
     initial?.params.length ? initial.params.map((p) => ({ ...p })) : [{ label: "", value: "", unit: "" }],
   );
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition — a transition's pending flag only
+  // clears once the navigation's server render settles (see CreateClassForm).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
 
   const canSubmit = name.trim().length > 0 && !pending;
 
@@ -55,22 +58,23 @@ export function MaterialForm({ initial, editSlug }: { initial?: Material; editSl
     setParams((rows) => (rows.length === 1 ? rows : rows.filter((_, idx) => idx !== i)));
   }
 
-  function submit() {
+  async function submit() {
     if (!canSubmit) return;
     setError(null);
     const input = { name, key, category, source, standard, summary, params };
-    start(async () => {
-      const res = editMode
-        ? await updateMaterialAction(editSlug, input)
-        : await createMaterialAction(input);
-      if (res.ok) {
-        toast.success(editMode ? "Material saved" : "Material created", name.trim());
-        router.push(`/materials/${res.slug}` as Route);
-        router.refresh();
-      } else {
-        setError(res.error);
-      }
-    });
+    setStatus("busy");
+    const res = editMode
+      ? await updateMaterialAction(editSlug, input)
+      : await createMaterialAction(input);
+    if (res.ok) {
+      toast.success(editMode ? "Material saved" : "Material created", name.trim());
+      setStatus("done");
+      router.push(`/materials/${res.slug}` as Route);
+      router.refresh();
+    } else {
+      setError(res.error);
+      setStatus("idle");
+    }
   }
 
   const field =
@@ -227,7 +231,15 @@ export function MaterialForm({ initial, editSlug }: { initial?: Material; editSl
               size={16}
               className={pending ? "animate-spin" : ""}
             />
-            {pending ? "Saving…" : editMode ? "Save changes" : "Create material"}
+            {status === "done"
+              ? editMode
+                ? "Saved — opening…"
+                : "Created — opening…"
+              : pending
+                ? "Saving…"
+                : editMode
+                  ? "Save changes"
+                  : "Create material"}
           </button>
         </div>
       </form>

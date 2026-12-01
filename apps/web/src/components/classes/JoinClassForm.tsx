@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
@@ -16,22 +16,26 @@ export function JoinClassForm({ initialCode = "" }: { initialCode?: string }) {
   const [fullName, setFullName] = useState("");
   const [matricNumber, setMatricNumber] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  // Plain useState, not useTransition — a transition's pending flag only
+  // clears once the navigation's server render settles (see CreateClassForm).
+  const [status, setStatus] = useState<"idle" | "busy" | "done">("idle");
+  const pending = status !== "idle";
 
   const canSubmit = code.trim().length > 0 && fullName.trim().length > 0 && matricNumber.trim().length > 0 && !pending;
 
-  function submit() {
+  async function submit() {
     if (!canSubmit) return;
     setError(null);
-    start(async () => {
-      const res = await joinClassAction(code, { fullName, matricNumber });
-      if (res.ok) {
-        toast.success("Joined class", res.className);
-        router.push(`/classes/${res.classId}` as Route);
-      } else {
-        setError(res.error);
-      }
-    });
+    setStatus("busy");
+    const res = await joinClassAction(code, { fullName, matricNumber });
+    if (res.ok) {
+      toast.success("Joined class", res.className);
+      setStatus("done");
+      router.push(`/classes/${res.classId}` as Route);
+    } else {
+      setError(res.error);
+      setStatus("idle");
+    }
   }
 
   const field =
@@ -91,7 +95,7 @@ export function JoinClassForm({ initialCode = "" }: { initialCode?: string }) {
         className="btn btn-primary h-10 w-full disabled:opacity-60"
       >
         <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
-        {pending ? "Joining…" : "Join"}
+        {status === "done" ? "Joined — opening…" : status === "busy" ? "Joining…" : "Join"}
       </button>
       {error ? (
         <p className="flex items-start gap-2 text-sm text-danger">
