@@ -11,6 +11,7 @@ import {
   JoinCodeCard,
   LeaveClassButton,
   MemberRemoveButton,
+  StudentPreviewPicker,
 } from "@/components/classes/ClassDetailClient";
 import { ClassReportExport } from "@/components/classes/ClassReportExport";
 import { fetchAssignableCourses, fetchClassDetail } from "@/lib/db/classes";
@@ -177,7 +178,18 @@ export default async function ClassDetailPage({
                   progress.
                 </p>
               ) : (
-                <ul className="space-y-3">
+                <>
+                  <div className="mb-3">
+                    <StudentPreviewPicker
+                      classId={detail.id}
+                      students={students.map((s) => ({
+                        userId: s.userId,
+                        name: s.name ?? s.email ?? "Student",
+                        matricNumber: s.matricNumber,
+                      }))}
+                    />
+                  </div>
+                  <ul className="space-y-3">
                   {students.map((s) => {
                     const rows = progressByStudent.get(s.userId) ?? [];
                     return (
@@ -230,6 +242,7 @@ export default async function ClassDetailPage({
                     );
                   })}
                 </ul>
+                  </>
               )
             ) : (
               <ul className="space-y-2">

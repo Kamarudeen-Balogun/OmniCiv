@@ -4267,10 +4267,203 @@ still current).
 - No Publish tap, no migration, no deletion, no `docs/HANDOVER.md` edit (this
   section is the handover; parent merges it).
 
-## 2026-12-01 — Custom-calc follow-ups: Save as analysis uses live edits + copy fix (NOT PUSHED — push in progress)
+## 2026-12-01 — Custom-calc follow-ups: Save as analysis uses live edits + copy fix (PUSHED as d0e2b65e)
 
 **Follow-ups to the custom-calc fix (677b5b06), ordered by the owner 2026-12-01 ~21:30 WAT ("just fix everything that needs fixing"):**
 - "Save as analysis" saved the last SAVED definition, not unsaved builder edits — the actions card was a sibling rendered by the page with the saved definition. The builder now renders the actions itself and hands it the live definition (`getLiveDefinition`, validated first), so what is saved as an analysis is what is on screen.
 - Copy: "Saved — the result below…" → "…the result above…" (the result panel sits above the builder).
 - Files: `apps/web/src/components/custom-calcs/CustomCalcBuilder.tsx`, `CustomCalcActions.tsx`, `apps/web/src/app/(app)/custom-calcs/[id]/page.tsx` (passes projects to the builder; the "Edit the definition" heading moved into the builder so the visual order is unchanged).
 - Checks (parent, re-run alone after a concurrent-build collision with the preview build): typecheck 0, build 0, custom-calc save smoke 21/21 (new tests 5–6: Save as analysis receives the live L=10; cleared L blocks it), student-preview smoke 31/31, class-test-attempts 57/57.
+
+## 2026-12-01 — Student preview for lecturers (NOT PUSHED — push in progress)
+
+A lecturer can preview one of their students' exact view of a class,
+instead of joining the class as a student (joining is refused — see the
+V-1 rule). Owner-approved 2026-12-01 ~21:14 WAT; scope settled 21:15 WAT
+(preview as one of my students) and 21:16 WAT (limited to the scope of
+the class — the student's personal projects are not exposed). No push
+yet — parent pushes. No migration. No Publish/reseed run — the owner
+taps Publish himself after the push lands (content did not change, so
+Publish is not strictly needed for this batch, but the deploy still has
+to land before the live verification).
+
+## What it is
+
+- **Entry:** on the class page (lecturer view), in the Roster section, a
+  "Preview as a student" picker: a select of the enrolled students
+  (name — matric number) + a Preview button. It is a plain link to
+  `/classes/[id]/preview/[studentId]` — no server action, no write.
+- **The preview page** (`/classes/[id]/preview/[studentId]`) renders the
+  class exactly as that student sees it:
+  - Assigned courses with the student's progress lines (lessons done,
+    best class-test score, trials used, Passed) — course titles are
+    plain text, not links, so preview never leaves the page into the
+    real Learn flow.
+  - The leaderboard with ONLY that student's row per course — their rank
+    is computed from the full list first, then the other rows are
+    dropped (the same student-side visibility rule as the leaderboard
+    page). A student who has not attempted sees the "hasn't taken the
+    class test yet" state.
+  - The members list as the student sees it (names + role chips), the
+    student's identity in the class (name · matric), and the "How
+    progress is counted" student copy.
+  - The class-test state is shown read-only with the banner; there is
+    NO answer/submit control anywhere on the page.
+- **Banner + exit:** a prominent banner at the top — "Preview — you're
+  seeing this class as {name} sees it. Nothing you do here is recorded.
+  Class tests are read-only in preview — they can't be answered here,
+  and no attempt, point or certificate is ever written." — plus a
+  visible "Exit preview" control in the header, the banner and the
+  footer, all returning to the lecturer's class page.
+- **Copy:** the join form and the class page's invite card now say
+  "Lecturers can't join their own class as a student — preview it from
+  the class page instead." The join refusal in `joinClass` (both
+  checks) now reads "You're the lecturer of this class — you can't join
+  it as a student; preview it from the class page instead." The copy
+  only references preview where it actually lives (the class page).
+
+## Privacy boundary (owner's rule) — how it is enforced
+
+- `fetchClassPreview` (new, `lib/db/classes.ts`) reads ONLY class
+  tables: `classes`, `class_members`, `class_assignments`,
+  `class_test_attempts`, plus the roster's lessons-done counts
+  (class-scoped data the lecturer's roster already shows). It never
+  reads `learn_points`, `learn_activity`, `learn_certificates`,
+  `projects`, `analyses`, `workspaces` or `certificates` — asserted in
+  the smoke by checking the loader body for those table reads.
+- The student's personal projects, analyses, personal points, personal
+  progress and certificates are never returned: the preview object
+  carries only class header, the student's identity, assignments,
+  members, the student's own progress rows and the student's
+  leaderboard rows. No other student's data leaves the loader either —
+  progress is filtered to the target (`detail.progress.filter((p) =>
+  p.userId === studentUserId)`) and the boards are filtered to the
+  target's row.
+- One honest nuance: the shared roster builder selects the personal
+  best-score column alongside lessons done, but never uses it for
+  scoring or display (see `lib/classes/progress.ts` — lessons done
+  only). Lessons done is the student's *class* view, not personal
+  progress: it is the same data the lecturer's roster already shows
+  for every student.
+
+## Read-only + non-enrolling — three layers
+
+1. **No answer UI:** the preview page never mounts `QuizRunner` and
+   renders no submit control. Course titles are plain text, so there is
+   no path from preview into the real test flow.
+2. **Loader writes nothing:** `fetchClassPreview` performs only
+   SELECTs. Asserted in the smoke (no `.insert(`, `.update(`,
+   `.delete(`, `.upsert(`, `recordAttempt`, `recordActivity` in the
+   loader body). No `class_members` row, no `class_test_attempts` row,
+   no `learn_activity`, no points and no certificate is ever written
+   by preview.
+3. **Server backstop:** even a hand-crafted attempt submission is
+   refused — `recordAttemptAction` calls `resolveClassTestContext`,
+   which requires a student role in the class ("Class tests are for
+   students in the class."). A lecturer can never record a class
+   attempt, in preview or out of it.
+
+## Server-side enforcement
+
+- `fetchClassPreview` refuses before any data is returned, in this
+  order: unknown class → "Class not found."; caller not a lecturer of
+  this class → "Only the lecturer can preview a student in this
+  class."; target not an enrolled student of this class →
+  "That student is not in this class." A student can never preview
+  another student; a lecturer can never preview a class they do not
+  teach (their `fetchClassDetail` returns null for a class they are
+  not in, so the loader refuses with "Class not found.").
+- The ranking math is shared, not duplicated: the board-building code
+  was extracted from `fetchClassLeaderboard` into the internal helper
+  `fetchLeaderboardBoards(detail, viewerUserId, viewerIsLecturer)`,
+  used by both the leaderboard page (viewer = caller) and the preview
+  (viewer = target student, lecturer flag false). The leaderboard
+  page's behaviour is unchanged — verified by the 72/72 overall-best,
+  57/57 class-test-attempts and 87/87 chunk1-fixes regression smokes.
+
+## Deliberate boundary (not built)
+
+- The preview shows the class-test STATE read-only; it does not render
+  the quiz questions. The questions live on the Learn test page, not
+  in the class view, and mounting the test runner in preview would
+  have been a second answer surface to secure. If the owner wants
+  question-level preview later, it needs a read-only mode in
+  `QuizRunner` — a separate build.
+
+## Files (push-ready, 5 files)
+
+- `apps/web/src/lib/db/classes.ts` — `fetchLeaderboardBoards` helper
+  extracted from `fetchClassLeaderboard` (same ranking + visibility,
+  one code path); new `fetchClassPreview` + `ClassPreview` type; join
+  refusal now points at preview (2 places).
+- `apps/web/src/app/(app)/classes/[id]/preview/[studentId]/page.tsx`
+  (new) — the preview surface: banner + exit, assignments +
+  progress, leaderboard (target row only), members, identity, "How
+  progress is counted".
+- `apps/web/src/components/classes/ClassDetailClient.tsx` — new
+  `StudentPreviewPicker` (select + Preview link, h-10 controls,
+  stacked on phones); `JoinCodeCard` copy now points at preview.
+- `apps/web/src/app/(app)/classes/[id]/page.tsx` — renders the picker
+  in the Roster section (lecturer only, when students exist).
+- `apps/web/src/components/classes/JoinClassForm.tsx` — rule line now
+  points at preview.
+
+(Not pushed: `~/workspace/omniciv-diagnosis/student-preview-smoke.mts`
+— new smoke, lives in the diagnosis folder like the others. Two
+existing smoke assertions updated to the new refusal wording:
+`smoke-chunk1-fixes.mts`, `what-if-compare-pct-smoke.mts`.)
+
+**Suggested commit message:** `feat(classes): lecturer student preview — see the class as one of your students`
+
+**No migration** — reads only; none needed and none created.
+
+## Checks actually run (all green)
+
+- `pnpm typecheck` (apps/web): exit 0.
+- `pnpm build` (apps/web): exit 0 (postbuild service worker: 142
+  files precached — the new preview page included — 0 warnings).
+- New smoke `student-preview-smoke.mts`: **31 passed, 0 failed**
+  (ranking run for real: Ada #1, Ben #2, Cid #3, Dee never ranked;
+  preview-of-Ben shows only Ben's row still ranked #2; loader gates
+  in order; zero writes; no personal tables; banner + exit ×3; no
+  answer UI; record-attempt backstop; picker + copy wiring).
+- Regressions: overall-best **72/72**, class-test-attempts **57/57**,
+  smoke-chunk1-fixes **87/87**, what-if-compare-pct **16/16** —
+  **263 total, 0 failed**.
+
+## Live-verification steps (for the parent, after the push + deploy)
+
+As the admin lecturer (kayb32851@gmail.com — the user types the
+password himself; the only saved login for the site is mide's):
+
+1. Open the TEST class (`/classes/2511880b-0a3f-4055-aaa2-70b50c3432bf`).
+   In the Roster section the "Preview as a student" picker lists Test
+   Student (TST/26/1202). Pick them → Preview.
+2. The banner reads "Preview — you're seeing this class as Test
+   Student sees it. Nothing you do here is recorded." The header
+   shows the Preview chip and an Exit preview link.
+3. Assigned courses show Test Student's progress (beam-statics:
+   5/5 lessons, best 100%, 3/3 trials, Passed). No course title is a
+   link — nothing leads into the real Learn flow.
+4. The leaderboard shows ONLY Test Student's row (#1, 100%, "Best on
+   trial 1", 3/3 trials, Passed) on the beam-statics board. No other
+   student's row, no "Not yet attempted" list.
+5. No personal project, analysis, point total, badge or certificate
+   appears anywhere on the page. The members list shows names + roles
+   only.
+6. There is no answer/submit control on the page — confirm no test
+   can be answered from preview. (Backstop check, optional: opening
+   the real class-test URL as the lecturer is refused server-side —
+   "Class tests are for students in the class.")
+7. Exit preview → back on the lecturer's class page (roster, assign
+   form, join code all present). Confirm nothing was recorded: the
+   TEST class record is unchanged (Test Student still 3/3 trials,
+   best 100%, Passed) and no new `class_test_attempts` row exists
+   for the lecturer.
+8. Negative checks (throwaway-safe, no writes): as mide (student in
+   no class the admin teaches… use a second account if available),
+   open the same preview URL directly — it must refuse ("Only the
+   lecturer can preview a student in this class."). As the admin,
+   open `/classes/{TEST}/preview/{mide-user-id}` — mide is not a
+   student of the TEST class, so it must refuse ("That student is
+   not in this class.").

@@ -537,41 +537,31 @@ export type ClassLeaderboard = {
 };
 
 /**
- * Leaderboard data for one class — one board per assigned course.
+ * One board per assigned course for a given viewer — shared by the
+ * leaderboard page and the student preview, so the ranking math and the
+ * visibility rule live in exactly one place.
  *
  * VISIBILITY (enforced here, server-side, not just in the UI): the full
- * board is for the lecturer only. A student gets only their own ranked
- * row — their rank is computed from the full list (which needs every
- * score) and then the other rows are dropped before anything leaves this
- * function, per the class rule "Only your lecturer sees your progress.
- * Other students see your name, not your scores." The read goes through
- * the admin client because RLS lets a student select only their own
- * class_test_attempts rows; the filter here is the enforcement.
+ * board is for the lecturer only (viewerIsLecturer). Anyone else gets
+ * only their own ranked row — their rank is computed from the full list
+ * (which needs every score) and then the other rows are dropped before
+ * anything leaves this function, per the class rule "Only your lecturer
+ * sees your progress. Other students see your name, not your scores."
+ * The read goes through the admin client because RLS lets a student
+ * select only their own class_test_attempts rows; the filter here is
+ * the enforcement.
  *
  * Pre-migration (best_attempt column not created yet): the read retries
  * without the column (42703) and those rows show "best trial unknown";
  * a missing table (42P01) just reads as no attempts.
  */
-export async function fetchClassLeaderboard(
-  classId: string,
-): Promise<{ ok: true; board: ClassLeaderboard } | { ok: false; error: string }> {
-  let ctx;
-  try {
-    ctx = await getDbContext();
-  } catch {
-    return { ok: false, error: "Sign in to see the leaderboard." };
-  }
-  const { detail } = await fetchClassDetail(classId);
-  if (!detail) return { ok: false, error: "Class not found." };
-  const { userId } = ctx;
-  const isLecturer = detail.myRole === "lecturer";
+async function fetchLeaderboardBoards(
+  detail: ClassDetail,
+  viewerUserId: string,
+  viewerIsLecturer: boolean,
+): Promise<LeaderboardCourseBoard[]> {
   const slugs = detail.assignments.map((a) => a.courseSlug);
-  if (slugs.length === 0) {
-    return {
-      ok: true,
-      board: { classId, className: detail.name, myRole: detail.myRole, boards: [] },
-    };
-  }
+  if (slugs.length === 0) return [];
   const admin = getAdminClient();
   type AttemptRow = {
     user_id: string;
@@ -587,20 +577,20 @@ export async function fetchClassLeaderboard(
   const first = await admin
     .from("class_test_attempts")
     .select("user_id, course_slug, attempts, best_score_pct, best_attempt, passed")
-    .eq("class_id", classId)
+    .eq("class_id", detail.id)
     .in("course_slug", slugs);
   if (first.error && first.error.code === "42703") {
     const retry = await admin
       .from("class_test_attempts")
       .select("user_id, course_slug, attempts, best_score_pct, passed")
-      .eq("class_id", classId)
+      .eq("class_id", detail.id)
       .in("course_slug", slugs);
     if (!retry.error) attemptRows = (retry.data ?? []) as AttemptRow[];
   } else if (!first.error) {
     attemptRows = (first.data ?? []) as AttemptRow[];
   }
   const students = detail.members.filter((m) => m.role === "student");
-  const boards: LeaderboardCourseBoard[] = detail.assignments.map((a) => {
+  return detail.assignments.map((a) => {
     const rowByUser = new Map(
       attemptRows
         .filter((r) => r.course_slug === a.courseSlug)
@@ -622,18 +612,132 @@ export async function fetchClassLeaderboard(
       courseSlug: a.courseSlug,
       title: a.title,
       passPct: a.passPct,
-      ranked: isLecturer ? ranked : ranked.filter((e) => e.userId === userId),
-      notAttempted: isLecturer
+      ranked: viewerIsLecturer
+        ? ranked
+        : ranked.filter((e) => e.userId === viewerUserId),
+      notAttempted: viewerIsLecturer
         ? notAttempted.map((e) => ({ userId: e.userId, name: e.name }))
         : [],
-      viewerNotAttempted: !isLecturer && !rowByUser.has(userId),
+      viewerNotAttempted: !viewerIsLecturer && !rowByUser.has(viewerUserId),
     };
   });
+}
+
+/**
+ * Leaderboard data for one class — one board per assigned course.
+ *
+ * Owner's rules (2026-12-01): each student's ranking point is their
+ * HIGHEST class-test pass (best score across their 3 trials), and the
+ * board shows WHICH trial gave them that point. Ties: fewer trials used,
+ * then the earliest best trial, then name.
+ */
+export async function fetchClassLeaderboard(
+  classId: string,
+): Promise<{ ok: true; board: ClassLeaderboard } | { ok: false; error: string }> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in to see the leaderboard." };
+  }
+  const { detail } = await fetchClassDetail(classId);
+  if (!detail) return { ok: false, error: "Class not found." };
+  const { userId } = ctx;
+  const isLecturer = detail.myRole === "lecturer";
+  const boards = await fetchLeaderboardBoards(detail, userId, isLecturer);
   return {
     ok: true,
     board: { classId, className: detail.name, myRole: detail.myRole, boards },
   };
 }
+
+export type ClassPreview = {
+  classId: string;
+  className: string;
+  institution: string | null;
+  term: string | null;
+  student: { userId: string; name: string; matricNumber: string | null };
+  assignments: ClassAssignmentView[];
+  members: ClassMemberView[];
+  /** ONLY the previewed student's rows — every other student's progress is dropped before anything leaves this function. */
+  progress: RosterStudentProgress[];
+  /** Boards with ONLY the previewed student's row — their rank is computed from the full list first, then the other rows are dropped (the same student-side visibility rule as the leaderboard page). */
+  boards: LeaderboardCourseBoard[];
+};
+
+/**
+ * Student preview for the lecturer: the class exactly as one enrolled
+ * student sees it — their assignments + progress, their leaderboard row,
+ * their class-test state. The lecturer picks the student on the class
+ * page; joining as a student is refused instead (see joinClass).
+ *
+ * PRIVACY BOUNDARY (owner's rule, 2026-12-01): the preview is limited
+ * to the scope of the class ONLY. The student's personal projects,
+ * analyses, personal points, personal progress and certificates are
+ * never read here — this loader touches only class tables (classes,
+ * class_members, class_assignments, class_test_attempts) plus the
+ * roster's lessons-done counts, which are class-scoped data the
+ * lecturer's roster already shows. Lessons done is the student's class
+ * view; personal best scores, points, badges and certificates are never
+ * read and never returned. (The shared roster builder selects the
+ * personal best-score column alongside lessons done but never uses it
+ * for scoring or display — see lib/classes/progress.ts.)
+ *
+ * READ-ONLY + NON-ENROLLING: this loader performs only SELECTs — no
+ * class_members row, no class_test_attempts row, no learn_activity, no
+ * points and no certificate is ever written by preview. The preview page
+ * renders no answer/submit control, and the record-attempt action
+ * refuses lecturers server-side (resolveClassTestContext requires a
+ * student role), so a preview can never record an attempt even by a
+ * hand-crafted request.
+ *
+ * Server-side enforcement: the caller must be a lecturer of this class
+ * and the target must be an enrolled student of this class. A student
+ * can never preview another student, and a lecturer can never preview a
+ * class they do not teach — both are refused here, not just in the UI.
+ */
+export async function fetchClassPreview(
+  classId: string,
+  studentUserId: string,
+): Promise<{ ok: true; preview: ClassPreview } | { ok: false; error: string }> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in to preview a student." };
+  }
+  const { detail } = await fetchClassDetail(classId);
+  if (!detail) return { ok: false, error: "Class not found." };
+  if (detail.myRole !== "lecturer") {
+    return { ok: false, error: "Only the lecturer can preview a student in this class." };
+  }
+  const student = detail.members.find(
+    (m) => m.userId === studentUserId && m.role === "student",
+  );
+  if (!student) {
+    return { ok: false, error: "That student is not in this class." };
+  }
+  const boards = await fetchLeaderboardBoards(detail, studentUserId, false);
+  return {
+    ok: true,
+    preview: {
+      classId: detail.id,
+      className: detail.name,
+      institution: detail.institution,
+      term: detail.term,
+      student: {
+        userId: student.userId,
+        name: student.name ?? student.email ?? "Student",
+        matricNumber: student.matricNumber,
+      },
+      assignments: detail.assignments,
+      members: detail.members,
+      progress: detail.progress.filter((p) => p.userId === studentUserId),
+      boards,
+    },
+  };
+}
+
 
 export type OverallBoard = {
   viewerKind: "lecturer" | "student";
@@ -918,7 +1022,7 @@ export async function joinClass(
   if (klass.created_by === userId) {
     return {
       ok: false,
-      error: "You're the lecturer of this class — you can't join it as a student.",
+      error: "You're the lecturer of this class — you can't join it as a student; preview it from the class page instead.",
     };
   }
   const { data: existing } = await admin
@@ -934,7 +1038,7 @@ export async function joinClass(
     if (existing.role === "lecturer") {
       return {
         ok: false,
-        error: "You're the lecturer of this class — you can't join it as a student.",
+        error: "You're the lecturer of this class — you can't join it as a student; preview it from the class page instead.",
       };
     }
     const storedMatric = existing.matric_number ?? null;

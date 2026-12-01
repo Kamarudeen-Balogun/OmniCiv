@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
@@ -46,7 +47,8 @@ export function JoinCodeCard({ joinCode }: { joinCode: string }) {
         Share the code or the link — students join themselves, no email invite needed.
       </p>
       <p className="text-sm text-muted">
-        Lecturers can&apos;t join their own class as a student.
+        Lecturers can&apos;t join their own class as a student — preview it from the class
+        page instead.
       </p>
       <div className="flex items-center gap-2">
         <code className="rounded-md bg-surface-2 px-3 py-2 font-mono text-lg font-bold tracking-[0.3em]">
@@ -67,6 +69,52 @@ export function JoinCodeCard({ joinCode }: { joinCode: string }) {
       >
         <Icon name="copy" size={16} /> Copy join link
       </button>
+    </div>
+  );
+}
+
+/** Lecturer picks one enrolled student and opens the preview of that student's view of the class. */
+export function StudentPreviewPicker({
+  classId,
+  students,
+}: {
+  classId: string;
+  students: { userId: string; name: string; matricNumber: string | null }[];
+}) {
+  const [studentId, setStudentId] = useState(students[0]?.userId ?? "");
+  if (students.length === 0) return null;
+
+  const field =
+    "h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
+
+  return (
+    <div className="rounded-lg border border-border p-3">
+      <p className="text-sm font-medium">Preview as a student</p>
+      <p className="mt-1 text-xs text-muted">
+        See this class exactly as one of your students sees it — their progress, their
+        leaderboard row, their test state. Nothing is recorded.
+      </p>
+      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+        <select
+          value={studentId}
+          onChange={(e) => setStudentId(e.target.value)}
+          className={`${field} sm:flex-1`}
+          aria-label="Student to preview"
+        >
+          {students.map((s) => (
+            <option key={s.userId} value={s.userId}>
+              {s.name}
+              {s.matricNumber ? ` — ${s.matricNumber}` : ""}
+            </option>
+          ))}
+        </select>
+        <Link
+          href={`/classes/${classId}/preview/${studentId}` as Route}
+          className="btn btn-primary h-10 shrink-0"
+        >
+          <Icon name="user" size={16} /> Preview
+        </Link>
+      </div>
     </div>
   );
 }

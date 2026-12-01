@@ -55,7 +55,8 @@ export function JoinClassForm({ initialCode = "" }: { initialCode?: string }) {
         that is how your lecturer recognises you, and one matric number can only join once.
       </p>
       <p className="text-sm text-muted">
-        Lecturers can&apos;t join their own class as a student.
+        Lecturers can&apos;t join their own class as a student — preview it from the class
+        page instead.
       </p>
       <label className="block">
         <span className="mb-1 block text-xs font-medium text-muted">Join code</span>
