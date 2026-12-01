@@ -13,6 +13,7 @@ import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-examp
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import { LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
+import { RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
@@ -1359,6 +1360,21 @@ export type ComputeBody = {
   lcEffectUnit?: string;
   lcCategory?: string; // EC0 imposed category "A" | "B" | "C" | "D" | "E" | "H"
   lcCases?: { name: string; type: string; value: number; linkLabel?: string }[];
+  // RC section analysis (struct.rc_section) — one rectangular section for
+  // flexure + shear + N–M together. Links (Asw + s) are required: the shear
+  // part cannot run in capacity mode without them. Uses the shared `rcCode`
+  // field above for the design code ("EC2" | "ACI").
+  rcSecB?: number;
+  rcSecH?: number;
+  rcSecD?: number;
+  rcSecCover?: number;
+  rcSecAs?: number;
+  rcSecAs2?: number;
+  rcSecAsw?: number;
+  rcSecS?: number;
+  rcSecNEd?: number;
+  rcSecMEd?: number;
+  rcSecVEd?: number;
   // RC column N–M interaction (struct.rc_column) — any section, EC2/ACI, solve
   // for moment capacity at a given axial load or check a demand pair. The engine
   // builds the interaction diagram from strain compatibility and reports anchors.
@@ -2794,6 +2810,76 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "struct.rc_section": {
+    engineKey: "struct.rc_section",
+    domain: "structural",
+    fallback: RC_SECTION_EXAMPLE,
+    defaultStandard: RC_SECTION_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const width = Number(b.rcSecB);
+      const height = Number(b.rcSecH);
+      const depth = Number(b.rcSecD);
+      const cover = Number(b.rcSecCover);
+      const as = Number(b.rcSecAs);
+      const as2 = Number(b.rcSecAs2 ?? 0);
+      const asw = Number(b.rcSecAsw);
+      const spacing = Number(b.rcSecS);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // Geometry + materials are always required and must be positive, with
+      // room for the steel (mirrors the engine schema guards).
+      if (!(width > 0 && height > 0 && depth > 0 && depth < height)) return null;
+      if (!(cover > 0 && cover * 2 < height)) return null;
+      if (!(as > 0 && asw > 0 && spacing > 0 && fck > 0 && fyk > 0)) return null;
+      // The flexure part needs tension steel to exceed compression steel
+      // whenever compression steel is given (A_s' ≥ A_s is an anomaly).
+      if (as2 > 0 && !(as > as2)) return null;
+      // Demands are optional (0 = not checked); N_Ed may be tensile
+      // (negative), M_Ed and V_Ed must be non-negative when given.
+      const nEd = Number(b.rcSecNEd ?? 0);
+      const mEd = Number(b.rcSecMEd ?? 0);
+      const vEd = Number(b.rcSecVEd ?? 0);
+      if (!Number.isFinite(nEd) || !(mEd >= 0 && Number.isFinite(mEd)) || !(vEd >= 0 && Number.isFinite(vEd))) return null;
+      const code = b.rcCode === "ACI" ? "ACI" : "EC2";
+      return {
+        code,
+        b: width,
+        h: height,
+        d: depth,
+        cover,
+        As: as,
+        As2: as2,
+        Asw: asw,
+        s: spacing,
+        fck,
+        fyk,
+        N_Ed: nEd,
+        M_Ed: mEd,
+        V_Ed: vEd,
+      };
+    },
+    inputsSummary: (b) => {
+      const code = b.rcCode === "ACI" ? "ACI 318" : "EC2";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Section", value: `rectangular · b ${b.rcSecB ?? "?"} × h ${b.rcSecH ?? "?"} mm · d ${b.rcSecD ?? "?"} mm · cover ${b.rcSecCover ?? "?"} mm` },
+        { label: "Reinforcement", value: `A_s ${b.rcSecAs ?? "?"} mm² · A_s′ ${b.rcSecAs2 ?? 0} mm² · links A_sw ${b.rcSecAsw ?? "?"} mm² @ ${b.rcSecS ?? "?"} mm` },
+        {
+          label: b.rcCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck",
+          value: `${b.fck ?? "?"} MPa`,
+        },
+        {
+          label: b.rcCode === "ACI" ? "Steel strength f_y" : "Steel strength f_yk",
+          value: `${b.fyk ?? "?"} MPa`,
+        },
+        {
+          label: "Demands",
+          value: `N_Ed ${b.rcSecNEd ?? 0} kN · M_Ed ${b.rcSecMEd ?? 0} kN·m · V_Ed ${b.rcSecVEd ?? 0} kN`,
+        },
+      ];
+      return rows;
+    },
+  },
   "hyd.manning": {
     engineKey: "hyd.manning",
     domain: "hydraulics",
@@ -3870,6 +3956,9 @@ const ALIASES: Record<string, string> = {
   "load-combination": "struct.load_combinations",
   "load-combos": "struct.load_combinations",
   combinations: "struct.load_combinations",
+  "rc-section": "struct.rc_section",
+  "rc-section-analysis": "struct.rc_section",
+  "section-analysis": "struct.rc_section",
   "rc-column": "struct.rc_column",
   "rc-column-interaction": "struct.rc_column",
   "column-interaction": "struct.rc_column",

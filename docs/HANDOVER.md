@@ -2477,3 +2477,82 @@ templates → saved input templates/duplicate → units preference → public
 engine verification page → API+webhooks → custom-calc builder →
 uncertainty → live-formula Excel → student/lecturer programme → frame
 Learn course → donation page → security hardening (final pass).
+
+## 2026-12-01 — RC section analysis: struct.rc_section (the eleven, 2 of 11)
+
+One rectangular RC section, entered once, analysed for flexure, shear and
+axial–moment together — with a combined utilisation verdict.
+
+**Engine (new module `struct.rc_section` v0.1.0):**
+`schemas/structural/rc_section.py` (RcSectionInput: code EC2/ACI, b, h, d,
+cover default 50, As, As2 default 0, Asw + s required, fck, fyk, N_Ed/M_Ed/V_Ed
+default 0, γ_c 1.5, γ_s 1.15, α_cc 0.85; validators: d < h, 2·cover < h,
+cover < d when As2 > 0) and `modules/structural/rc_section.py`, registered in
+`modules/structural/__init__.py`. It composes the three live sub-modules
+in-process — flexure `solve_for="moment"` (As′ = As2, d′ = cover), shear
+`solve_for="capacity"` (Asl = As, N_Ed), column `solve_for="moment"`
+(As1 = As, As2 = As2; the column "check" mode is deliberately not used) — and
+merges their prefixed steps/checks, adds utilisations only for demands > 0,
+the governing utilisation and a verdict result (1 adequate / 0 inadequate,
+status "anomaly" when 0). Golden tests 17/17
+(`tests/test_rc_section.py`): composition-consistency pinned by exact
+equality against direct sub-module runs — flexure flagship 300×500, d 450,
+As 1470, fck 30, fyk 500 → M_Rd 247.561 kN·m, x 156.65 mm, x/d 0.348; shear
+Asw/s 0.8178, d 500 → V_Rd 400.04 kN, θ 21.8°; column adapted section
+(As2 1000, N_Ed 500) → M_Rd 340.71 kN·m, N_bal 911.2 kN, M_bal 368.8 kN·m —
+plus utilisation hand-checks, verdict failure, no-demands, validation,
+registry lookup v0.1.0 and reproducibility. Rectangular sections only,
+links required, one fyk for longitudinal + link steel, short-column N–M
+envelope only (no slenderness / second-order effects).
+
+**Known limitation (follow-up decision owed):** a symmetric column-style
+section (A_s′ = A_s, e.g. the rc-column flagship As1 = As2 = 1470) cannot be
+composed — the flexure sub-module rejects A_s′ ≥ A_s
+("compression steel exceeds tension steel", check
+`flexure:valid_doubly_section`) and the composition returns an anomaly with
+no results rather than a capacity. The wizard guards this up front
+(validation rejects A_s′ ≥ A_s when A_s′ > 0, with a hint under the field),
+so a user gets a clear form error instead of an engine anomaly. If symmetric
+sections must be supported, the flexure part (or the composition) needs a
+follow-up decision.
+
+**Web:** method "RC section analysis" live in the catalog
+(`lib/data/methods.ts`); wizard form in `NewAnalysisWizard.tsx` (code
+picker, geometry, reinforcement, materials, demands with 0 = not checked),
+validation branch, buildBody and review-summary branch; fallback example
+(`lib/compute/rc-section-example.ts`) copies a live composed run of the
+wizard defaults (300×500, d 450, cover 50, As 1470, As2 0, Asw 157 @ 200,
+fck 30, fyk 500, no demands): M_Rd 247.561 kN·m, V_Rd 345.6 kN (links govern
+over V_Rd,max 376.04 kN), column M_Rd at N_Ed 247.56 kN·m, balanced
+(493.4 kN, 285.2 kN·m), verdict 1, 21 worked steps, 11 checks;
+`run.ts` (module entry, aliases `rc-section`, `rc-section-analysis`,
+`section-analysis`), `result-meta.ts` (flex_/shear_/col_ labels + verdict)
+and `testing-inputs.ts` wired. No plot — the module returns none. One fix on
+the way: `run.ts` had a duplicate `rcCode` declaration (the shared field
+already serves rc-section) — caught by typecheck.
+
+**Migration (OWNER TO APPLY — before the next reference publish):**
+`supabase/migrations/20261201120001_register_rc_section_module.sql`
+registers the module row only (no new formulas — the three sub-modules'
+formulas are already registered by their own migrations). It MUST be applied
+before the method is published from Settings: `method_catalog.module_key`
+FKs `compute_modules.key`, so the publish upsert fails until the module row
+exists. After applying it, publish the reference content from Settings
+(method filter rc-section) so the catalog row lands.
+
+**Checks run:** compute pytest `test_rc_section.py` 17 passed (full suite
+453 passed, 3 pre-existing `test_frame.py` failures — steel-profile/blueprints
+tests, verified failing identically with the rc_section `__init__` line
+removed; `test_export_xlsx.py` still fails at collection on the pre-existing
+httpx2/TestClient env issue); `tsc --noEmit`, `next build` exit 0. No browser
+test — live verification still owed (run the wizard defaults, check
+M_Rd 247.561 / V_Rd 345.6 / column M_Rd 247.56 and verdict 1; then give
+demands, e.g. M_Ed 200 / V_Ed 300, and check the utilisations and verdict;
+try A_s′ = A_s and confirm the form blocks it). No symbols removed, so no
+remote orphan check applies.
+
+**Queue from here:** the eleven, 3 of 11 (project templates) → saved input
+templates/duplicate → units preference → public engine verification page →
+API+webhooks → custom-calc builder → uncertainty → live-formula Excel →
+student/lecturer programme → frame Learn course → donation page → security
+hardening (final pass).

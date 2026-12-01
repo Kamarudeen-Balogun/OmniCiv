@@ -111,6 +111,22 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   sls_quasi_permanent: { symbol: "E_{d,qp}", label: "SLS quasi-permanent effect" },
   governing_lrfd: { symbol: "R_u", label: "Governing LRFD design effect" },
   governing_asd: { symbol: "R_a", label: "Governing ASD design effect" },
+  // struct.rc_section (one section: flexure + shear + N–M, combined verdict)
+  flex_M_Rd: { symbol: "M_Rd", label: "Flexural capacity" },
+  flex_x: { symbol: "x", label: "Neutral-axis depth" },
+  flex_x_d: { symbol: "x/d", label: "Neutral-axis depth ratio" },
+  flex_rho: { symbol: "ρ", label: "Tension steel ratio" },
+  shear_V_Rd: { symbol: "V_Rd", label: "Shear resistance" },
+  shear_V_Rd_c: { symbol: "V_Rd,c", label: "Concrete shear term" },
+  shear_theta: { symbol: "θ", label: "Strut angle" },
+  col_M_Rd: { symbol: "M_Rd", label: "Moment capacity at N_Ed" },
+  col_N_bal: { symbol: "N_bal", label: "Balanced axial load" },
+  col_M_bal: { symbol: "M_bal", label: "Balanced moment" },
+  util_M: { symbol: "U_M", label: "Moment utilisation" },
+  util_V: { symbol: "U_V", label: "Shear utilisation" },
+  util_NM: { symbol: "U_NM", label: "Axial–moment utilisation" },
+  governing_utilisation: { symbol: "U", label: "Governing utilisation" },
+  verdict: { symbol: "✓", label: "Section verdict" },
   // svy.traverse_bowditch
   misclosure: { symbol: "e", label: "Linear misclosure" },
   precision: { symbol: "1:x", label: "Relative precision (1 : x)" },
@@ -302,6 +318,8 @@ export const MODULE_NAMES: Record<string, string> = {
   "struct.column_buckling": "Column buckling (any section, Euler / EC3 / AISC, capacity or max length)",
   "struct.load_combinations":
     "Load combinations (EN 1990 Eq. 6.10 ULS + SLS, or ASCE 7 LRFD/ASD — load cases typed in or linked from saved analyses)",
+  "struct.rc_section":
+    "RC section analysis (one rectangular section: flexure + shear + N–M together, combined utilisation verdict)",
   "struct.truss":
     "Truss analysis (planar pin-jointed, method of joints & sections; reactions, member forces, zero-force members)",
   "struct.frame_2d":

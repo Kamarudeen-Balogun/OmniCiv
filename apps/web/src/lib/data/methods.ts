@@ -368,6 +368,17 @@ export const METHODS: Method[] = [
     href: "/analyses/new?method=beam",
   },
   {
+    id: "rc-section",
+    domain: "structural",
+    category: "RC design",
+    name: "RC section analysis",
+    standards: ["BS EN 1992-1-1", "ACI 318"],
+    summary:
+      "One reinforced-concrete section, entered once, analysed for flexure, shear and axial–moment together: moment capacity M_Rd, shear resistance V_Rd with the links, and the N–M capacity at the axial load — with a combined utilisation verdict for the stated demands. Rectangular sections with links, to EC2 or ACI 318.",
+    outputs: ["M_Rd", "V_Rd", "M_Rd at N_Ed", "Utilisation", "Verdict"],
+    status: "live", moduleKey: "struct.rc_section", href: "/analyses/new?method=rc-section",
+  },
+  {
     id: "rc-beam-flexure",
     domain: "structural",
     category: "RC design",

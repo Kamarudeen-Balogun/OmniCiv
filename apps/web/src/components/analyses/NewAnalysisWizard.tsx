@@ -31,6 +31,7 @@ import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import { LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
+import { RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
 import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
@@ -135,6 +136,7 @@ type MethodKey =
   | "rc-beam-shear"
   | "column-buckling"
   | "load-combinations"
+  | "rc-section"
   | "rc-column";
 
 type MethodConfig = {
@@ -374,6 +376,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS EN 1990 (Eurocode — Basis of structural design) §6.4.3.2 Eq. 6.10 and §6.5.3, with ψ factors from Table A1.1; ASCE/SEI 7-16 §2.3 (LRFD) and §2.4 (ASD) for the American sets. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: LOAD_COMBINATIONS_EXAMPLE,
+  },
+  "rc-section": {
+    alias: "rc-section",
+    moduleKey: "struct.rc_section",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "RC section analysis",
+    summary:
+      "One reinforced-concrete section, entered once, analysed for flexure, shear and axial–moment together: moment capacity M_Rd, shear resistance V_Rd with the links, and the N–M capacity at the axial load — with a combined utilisation verdict for the stated demands. Rectangular sections with links, to EC2 or ACI 318.",
+    outputs: "M_Rd, V_Rd, M_Rd at N_Ed, utilisation, verdict",
+    standardHeader: "Governing standard",
+    standard: RC_SECTION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1992-1-1 (Eurocode 2) §6.1/§6.2/§5.8 — flexure, shear and combined axial force and bending of RC sections; ACI 318 for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: RC_SECTION_EXAMPLE,
   },
   "rc-column": {
     alias: "rc-column",
@@ -1007,6 +1026,26 @@ export function NewAnalysisWizard({
   const [rcolMEd, setRcolMEd] = useState<number>(300); // factored moment (kN·m, check mode)
   const [rcolFck, setRcolFck] = useState<number>(30); // concrete strength f_ck / f'_c (MPa)
   const [rcolFyk, setRcolFyk] = useState<number>(500); // steel yield f_yk / f_y (MPa)
+
+  // RC section analysis (struct.rc_section) — one rectangular section for
+  // flexure + shear + N–M together. Defaults use the flexure flagship section
+  // (300×500, d 450, As 1470, fck 30, fyk 500; M_Rd = 247.56 kN·m) with
+  // 2-leg R10 links at 200 mm (Asw 157 mm²) and no demands, so the run reports
+  // capacities and a verdict of adequate with no utilisations.
+  const [rcSecCode, setRcSecCode] = useState<"EC2" | "ACI">("EC2");
+  const [rcSecB, setRcSecB] = useState<number>(300);
+  const [rcSecH, setRcSecH] = useState<number>(500);
+  const [rcSecD, setRcSecD] = useState<number>(450);
+  const [rcSecCover, setRcSecCover] = useState<number>(50);
+  const [rcSecAs, setRcSecAs] = useState<number>(1470);
+  const [rcSecAs2, setRcSecAs2] = useState<number>(0);
+  const [rcSecAsw, setRcSecAsw] = useState<number>(157);
+  const [rcSecS, setRcSecS] = useState<number>(200);
+  const [rcSecFck, setRcSecFck] = useState<number>(30);
+  const [rcSecFyk, setRcSecFyk] = useState<number>(500);
+  const [rcSecNEd, setRcSecNEd] = useState<number>(0);
+  const [rcSecMEd, setRcSecMEd] = useState<number>(0);
+  const [rcSecVEd, setRcSecVEd] = useState<number>(0);
 
   // Bearing capacity (geotech.bearing_capacity) inputs — a shallow footing.
   // Defaults reproduce the flagship example (Meyerhof strip, q_ult = 666.4 kPa).
@@ -1824,6 +1863,23 @@ export function NewAnalysisWizard({
       const demandOk = rcolSolveFor === "check" ? rcolNEd !== 0 && rcolMEd >= 0 : Number.isFinite(rcolNEd);
       return demandOk;
     }
+    if (method === "rc-section") {
+      // One rectangular section: positive geometry with room for the steel,
+      // positive materials, tension steel, and links (the shear part cannot
+      // run in capacity mode without Asw + s). Demands are optional (0 = not
+      // checked) but must be finite and non-negative when given.
+      if (!(rcSecB > 0 && rcSecH > 0 && rcSecD > 0 && rcSecD < rcSecH)) return false;
+      if (!(rcSecCover > 0 && rcSecCover < rcSecH / 2)) return false;
+      if (!(rcSecAs > 0 && rcSecAs2 >= 0 && rcSecAsw > 0 && rcSecS > 0)) return false;
+      // The flexure part needs tension steel to exceed compression steel
+      // whenever compression steel is given (A_s' ≥ A_s is an engine anomaly).
+      if (rcSecAs2 > 0 && !(rcSecAs > rcSecAs2)) return false;
+      if (!(rcSecFck > 0 && rcSecFyk > 0)) return false;
+      return (
+        Number.isFinite(rcSecNEd) && rcSecMEd >= 0 && rcSecVEd >= 0 &&
+        Number.isFinite(rcSecMEd) && Number.isFinite(rcSecVEd)
+      );
+    }
     if (method === "bearing-capacity") {
       if (!(bcGamma > 0)) return false;
       // Strength must be meaningful for the drainage condition (mirrors the schema).
@@ -1981,7 +2037,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -2167,6 +2223,27 @@ export function NewAnalysisWizard({
       }
       // Check mode also carries the demand moment.
       if (rcolSolveFor === "check") body.rcolMEd = rcolMEd;
+      return body;
+    }
+    if (method === "rc-section") {
+      const body: ComputeBody = {
+        module: "rc-section",
+        rcCode: rcSecCode,
+        rcSecB,
+        rcSecH,
+        rcSecD,
+        rcSecCover,
+        rcSecAs,
+        rcSecAs2,
+        rcSecAsw,
+        rcSecS,
+        fck: rcSecFck,
+        fyk: rcSecFyk,
+        rcSecNEd,
+        rcSecMEd,
+        rcSecVEd,
+        standard,
+      };
       return body;
     }
     if (method === "bearing-capacity") {
@@ -5692,6 +5769,248 @@ export function NewAnalysisWizard({
                   ? "The interaction anchors (squash N₀, balanced point, pure bending M₀, pure tension N_t) and the moment capacity M_Rd at N_Ed — plus the N–M interaction diagram with this column's point marked"
                   : "The interaction envelope and the utilisation of the demand pair (N_Ed, M_Ed) against it — plus the N–M diagram with the demand point marked"}{" "}
                 are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "rc-section" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                One rectangular section, analysed for flexure, shear and axial–moment together under a single
+                code — <strong className="font-semibold text-text">EC2</strong> (BS EN 1992-1-1 §6.1/§6.2/§5.8) or{" "}
+                <strong className="font-semibold text-text">ACI 318</strong>. The engine runs the three live RC
+                modules on this section and combines them into one utilisation verdict. Short-column N–M
+                envelope only — no slenderness or second-order effects.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC2", "EC2 (BS EN 1992-1-1)"],
+                    ["ACI", "ACI 318"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setRcSecCode(c)}
+                    className={`h-7 rounded px-2.5 ${rcSecCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Section geometry */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Section geometry (rectangular)</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Width b (mm)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcSecB}
+                    min={0}
+                    onChange={(e) => setRcSecB(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcSecH}
+                    min={0}
+                    onChange={(e) => setRcSecH(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcSecD}
+                    min={0}
+                    onChange={(e) => setRcSecD(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    Depth to the tension-steel centroid — must be less than h.
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Cover to bar centroid (mm)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={rcSecCover}
+                    min={0}
+                    onChange={(e) => setRcSecCover(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    Compression steel sits at d′ = cover.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {/* Reinforcement */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Reinforcement</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Tension steel A_s (mm²)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcSecAs}
+                    min={0}
+                    onChange={(e) => setRcSecAs(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Compression steel A_s′ (mm², 0 = singly reinforced)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcSecAs2}
+                    min={0}
+                    onChange={(e) => setRcSecAs2(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    When given, must be less than A_s — the flexure part needs tension steel to exceed compression
+                    steel.
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Link area per set A_sw (mm², all legs)</span>
+                  <input
+                    type="number"
+                    step="1"
+                    value={rcSecAsw}
+                    min={0}
+                    onChange={(e) => setRcSecAsw(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    Required: the shear part cannot run in capacity mode without links (e.g. 2-leg R10 = 157 mm²).
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Link spacing s (mm)</span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={rcSecS}
+                    min={0}
+                    onChange={(e) => setRcSecS(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Materials */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Materials</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Concrete strength {rcSecCode === "ACI" ? "f′_c" : "f_ck"} (MPa)
+                  </span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={rcSecFck}
+                    min={0}
+                    onChange={(e) => setRcSecFck(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Steel yield {rcSecCode === "ACI" ? "f_y" : "f_yk"} (MPa)
+                  </span>
+                  <input
+                    type="number"
+                    step="5"
+                    value={rcSecFyk}
+                    min={0}
+                    onChange={(e) => setRcSecFyk(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    One yield strength for longitudinal and link steel.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {/* Demands */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Factored demands (0 = not checked)</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Already-factored design values — this module does not apply load factors (that is the load
+                combinations method&apos;s job). Each demand over its capacity gives a utilisation; the largest
+                governs the verdict.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Axial load N_Ed (kN, + compression)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcSecNEd}
+                    onChange={(e) => setRcSecNEd(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Moment M_Ed (kN·m)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcSecMEd}
+                    min={0}
+                    onChange={(e) => setRcSecMEd(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Shear V_Ed (kN)</span>
+                  <input
+                    type="number"
+                    step="10"
+                    value={rcSecVEd}
+                    min={0}
+                    onChange={(e) => setRcSecVEd(Number(e.target.value))}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a valid rectangular section (b, h, d &lt; h, cover &lt; h/2), tension steel, links (A_sw
+                and spacing), and positive material strengths.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The flexural capacity M_Rd, shear resistance V_Rd, N–M capacity at N_Ed, and the combined
+                utilisation verdict are computed inside the sandboxed engine — not here in the browser.
               </p>
             )}
           </div>
@@ -9587,6 +9906,34 @@ export function NewAnalysisWizard({
                                           rcolSolveFor === "check"
                                             ? "utilisation of (N_Ed, M_Ed) against the N–M envelope"
                                             : "moment capacity M_Rd at N_Ed + interaction anchors (N₀, balanced, M₀, N_t)",
+                                        ],
+                                      ]
+                                    : method === "rc-section"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", rcSecCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
+                                        [
+                                          "Section",
+                                          `rectangular · b ${rcSecB} × h ${rcSecH} mm · d ${rcSecD} mm · cover ${rcSecCover} mm`,
+                                        ],
+                                        [
+                                          "Reinforcement",
+                                          `A_s ${rcSecAs} mm² · A_s′ ${rcSecAs2} mm² · links A_sw ${rcSecAsw} mm² @ ${rcSecS} mm`,
+                                        ],
+                                        [
+                                          "Materials",
+                                          rcSecCode === "ACI"
+                                            ? `f′_c ${rcSecFck} MPa · f_y ${rcSecFyk} MPa`
+                                            : `f_ck ${rcSecFck} MPa · f_yk ${rcSecFyk} MPa`,
+                                        ],
+                                        [
+                                          "Demands",
+                                          `N_Ed ${rcSecNEd} kN · M_Ed ${rcSecMEd} kN·m · V_Ed ${rcSecVEd} kN${rcSecMEd === 0 && rcSecVEd === 0 ? " (capacities only — no utilisation check)" : ""}`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "flexural capacity M_Rd, shear resistance V_Rd, N–M capacity at N_Ed, combined utilisation verdict",
                                         ],
                                       ]
                                     : method === "bearing-capacity"

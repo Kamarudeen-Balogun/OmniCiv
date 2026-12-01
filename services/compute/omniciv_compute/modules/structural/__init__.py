@@ -4,6 +4,7 @@ from . import beam  # noqa: F401  self-registers struct.beam_simply_supported
 from . import rc_beam_flexure  # noqa: F401  self-registers struct.rc_beam_flexure
 from . import rc_beam_shear  # noqa: F401  self-registers struct.rc_beam_shear
 from . import rc_column  # noqa: F401  self-registers struct.rc_column
+from . import rc_section  # noqa: F401  self-registers struct.rc_section
 from . import column_buckling  # noqa: F401  self-registers struct.column_buckling
 from . import load_combinations  # noqa: F401  self-registers struct.load_combinations
 from . import truss  # noqa: F401  self-registers struct.truss
