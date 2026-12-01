@@ -6,11 +6,17 @@ import { Icon } from "@/components/ui/Icon";
 import { CertificateView } from "@/components/learn/CertificateView";
 import { VerifyActions } from "@/components/learn/VerifyActions";
 import { fetchCertificateByCode } from "@/lib/db/certificates";
-import { buildAssertion, assertionContentIntact } from "@/lib/learn/assertion";
+import { fetchTrackCertificateByCode } from "@/lib/db/track-certificates";
+import {
+  buildAssertion,
+  buildTrackAssertion,
+  assertionContentIntact,
+} from "@/lib/learn/assertion";
 import {
   assertionUrl,
   formatIssuedDate,
   masteryEvidence,
+  trackMasteryEvidence,
 } from "@/lib/learn/certificates";
 
 /**
@@ -39,20 +45,30 @@ export async function generateMetadata({
   // indexes all the same, so certificates are only found via their link.
   const base: Metadata = { robots: { index: false, follow: false } };
   const cert = await fetchCertificateByCode(params.code);
-  if (!cert) return { ...base, title: "Certificate — OmniCiv" };
+  if (cert) {
+    return {
+      ...base,
+      title: `Certificate of completion — ${cert.courseTitle} · OmniCiv`,
+      description: `${cert.recipientName} completed ${cert.courseTitle} on OmniCiv. Verify the certificate at its hosted record.`,
+    };
+  }
+  const trackCert = await fetchTrackCertificateByCode(params.code);
+  if (!trackCert) return { ...base, title: "Certificate — OmniCiv" };
   return {
     ...base,
-    title: `Certificate of completion — ${cert.courseTitle} · OmniCiv`,
-    description: `${cert.recipientName} completed ${cert.courseTitle} on OmniCiv. Verify the certificate at its hosted record.`,
+    title: `Certificate of completion — ${trackCert.trackTitle} · OmniCiv`,
+    description: `${trackCert.recipientName} completed the ${trackCert.trackTitle} track on OmniCiv. Verify the certificate at its hosted record.`,
   };
 }
 
 export default async function VerifyCertificatePage({ params }: { params: { code: string } }) {
   const cert = await fetchCertificateByCode(params.code);
-  if (!cert) notFound();
+  const trackCert = cert ? null : await fetchTrackCertificateByCode(params.code);
+  if (!cert && !trackCert) notFound();
 
-  const assertion = buildAssertion(cert);
+  const assertion = cert ? buildAssertion(cert) : buildTrackAssertion(trackCert!);
   const intact = assertionContentIntact(assertion);
+  const code = cert ? cert.code : trackCert!.code;
 
   return (
     <div className="min-h-screen bg-bg">
@@ -68,29 +84,51 @@ export default async function VerifyCertificatePage({ params }: { params: { code
       </header>
 
       <main className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6">
-        <CertificateView cert={cert} />
-        <VerifyActions cert={cert} />
+        <CertificateView cert={cert ?? trackCert!} />
+        <VerifyActions cert={cert ?? trackCert!} />
 
         {/* Mastery evidence — what the certificate actually rests on */}
         <div className="card p-5">
           <h2 className="text-sm font-semibold">What was demonstrated</h2>
-          <p className="mt-2 text-sm text-muted">{masteryEvidence(cert)}</p>
-          <ul className="mt-3 space-y-2 text-sm">
-            <li className="flex items-start gap-2">
-              <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-              Passed the end-of-course test with {cert.scorePct}% (pass mark {cert.passPct}%).
-            </li>
-            <li className="flex items-start gap-2">
-              <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-              Completed every checkpoint in the course — {cert.checkpointsTotal} of{" "}
-              {cert.checkpointsTotal} checks on the worked calculations.
-            </li>
-            <li className="flex items-start gap-2">
-              <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-              Finished all {cert.lessonsTotal} {cert.lessonsTotal === 1 ? "lesson" : "lessons"} of the
-              course, issued {formatIssuedDate(cert.issuedAt)}.
-            </li>
-          </ul>
+          <p className="mt-2 text-sm text-muted">
+            {cert ? masteryEvidence(cert) : trackMasteryEvidence(trackCert!)}
+          </p>
+          {cert ? (
+            <ul className="mt-3 space-y-2 text-sm">
+              <li className="flex items-start gap-2">
+                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
+                Passed the end-of-course test with {cert.scorePct}% (pass mark {cert.passPct}%).
+              </li>
+              <li className="flex items-start gap-2">
+                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
+                Completed every checkpoint in the course — {cert.checkpointsTotal} of{" "}
+                {cert.checkpointsTotal} checks on the worked calculations.
+              </li>
+              <li className="flex items-start gap-2">
+                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
+                Finished all {cert.lessonsTotal} {cert.lessonsTotal === 1 ? "lesson" : "lessons"} of the
+                course, issued {formatIssuedDate(cert.issuedAt)}.
+              </li>
+            </ul>
+          ) : (
+            <ul className="mt-3 space-y-2 text-sm">
+              <li className="flex items-start gap-2">
+                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
+                Passed every course test in the {trackCert!.trackTitle} track —{" "}
+                {trackCert!.courses.map((c) => c.title).join(", ")}.
+              </li>
+              <li className="flex items-start gap-2">
+                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
+                Passed the track exam with {trackCert!.examScorePct}% (pass mark {trackCert!.passPct}%)
+                — written answers were marked against the questions&apos; marking guides, not
+                engine-verified.
+              </li>
+              <li className="flex items-start gap-2">
+                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
+                Issued {formatIssuedDate(trackCert!.issuedAt)}.
+              </li>
+            </ul>
+          )}
         </div>
 
         {/* How to verify — the hosted record is the authority */}
@@ -107,7 +145,7 @@ export default async function VerifyCertificatePage({ params }: { params: { code
             yet sign credentials with a cryptographic key; the hosted record is the authority.
           </p>
           <Link
-            href={assertionUrl(cert.code) as Route}
+            href={assertionUrl(code) as Route}
             className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
           >
             <Icon name="file-text" size={15} /> View the machine-readable assertion (JSON)

@@ -270,20 +270,26 @@ export async function persistAnalysis(params: {
   const datasetId =
     params.datasetId === undefined ? (priorSource?.dataset_id ?? null) : (params.datasetId ?? null);
 
-  // 3) Replace + next sort order together: both need only the project id.
-  // (Reusing the deleted row's sort slot is fine — sort_order is a sort key,
-  // not a unique sequence.)
-  const [delRes, topRes] = await Promise.all([
-    db.from("analyses").delete().eq("project_id", projectId).eq("slug", slug),
-    db
-      .from("analyses")
-      .select("sort_order")
-      .eq("project_id", projectId)
-      .order("sort_order", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-  ]);
+  // 3) Replace, then take the next sort order — SEQUENTIALLY, not in
+  // parallel. These two used to run in one Promise.all: the max-read could
+  // run before the delete landed, so a re-save of the top row read its own
+  // (about-to-be-deleted) slot and the new row took max + 1, while a
+  // concurrent save of a different analysis read the same max and took the
+  // SAME sort_order — and `ORDER BY sort_order DESC` with tied rows is
+  // nondeterministic, so the list could order the tied rows differently on
+  // two loads. The delete first makes a re-save deterministically reuse its
+  // own slot (sort_order is a sort key, not a unique sequence); the list
+  // queries now also carry created_at/id tiebreaks, so even a residual
+  // concurrent-save tie orders the same way every load.
+  const delRes = await db.from("analyses").delete().eq("project_id", projectId).eq("slug", slug);
   if (delRes.error) return { ok: false, error: `clear prior analysis: ${delRes.error.message}` };
+  const topRes = await db
+    .from("analyses")
+    .select("sort_order")
+    .eq("project_id", projectId)
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   const sortOrder = (topRes.data?.sort_order ?? 0) + 1;
 
   // 6) Parent analyses row (+ the render-ready snapshot).
@@ -484,11 +490,19 @@ export async function fetchAnalysisBySlug(
 ): Promise<AnalysisDetail | null> {
   const { db, workspaceId } = await getDbContext();
 
+  // Shared-aware lookup: the project may live in another workspace, shared
+  // with the caller by per-project invite (the Bamboo project belongs to the
+  // admin's workspace; an invited member's own workspace does not contain
+  // it, so the old workspace-only lookup returned null and the detail page
+  // 404'd even though the analyses list — which already resolves this way
+  // — rendered the row and linked here). RLS still enforces access on both
+  // queries; an unshared project stays invisible.
+  const projectId = await resolveAccessibleProjectId(db, workspaceId, projectSlug);
+  if (!projectId) return null;
   const { data: proj, error: pErr } = await db
     .from("projects")
     .select("id,name,slug")
-    .eq("workspace_id", workspaceId)
-    .eq("slug", projectSlug)
+    .eq("id", projectId)
     .maybeSingle();
   if (pErr) throw new Error(`fetchAnalysisBySlug.project(${projectSlug}): ${pErr.message}`);
   if (!proj) return null;
@@ -601,39 +615,40 @@ async function fetchAnalysisSource(
 }
 
 /**
- * One saved analysis by its id, scoped to the current workspace (any project
- * in it). Same shape as `fetchAnalysisBySlug` — the what-if compare panel
- * loads the baseline this way. The baseline's own baseline link is not
- * resolved (the comparison is always variant vs its immediate baseline).
+ * One saved analysis by its id, in any project the caller can access —
+ * including one shared from another workspace. Same shape as
+ * `fetchAnalysisBySlug` — the what-if compare panel loads the baseline
+ * this way. The baseline's own baseline link is not resolved (the
+ * comparison is always variant vs its immediate baseline).
  */
 export async function fetchAnalysisById(analysisId: string): Promise<AnalysisDetail | null> {
   if (!UUID_RE.test(analysisId)) return null;
-  const { db, workspaceId } = await getDbContext();
+  const { db } = await getDbContext();
 
-  const { data: projectRows } = await db
-    .from("projects")
-    .select("id,name,slug")
-    .eq("workspace_id", workspaceId);
-  const projectById = new Map(
-    (projectRows ?? []).map((p) => [p.id, { name: p.name, slug: p.slug ?? p.id }]),
-  );
-  if (projectById.size === 0) return null;
-
+  // No workspace scoping here: the baseline may live in a project shared
+  // with the caller from another workspace (same member-blindness as
+  // fetchAnalysisBySlug had). The analysis read is RLS-enforced
+  // (`can_access_analysis`), and the project row is re-read by id under the
+  // same policy, so an analysis the caller cannot access still resolves to
+  // nothing.
   const { data: row, error } = await db
     .from("analyses")
     .select("slug,id,method_key,status,created_at,result_payload,input_payload,project_id")
     .eq("id", analysisId)
-    .in("project_id", [...projectById.keys()])
     .maybeSingle();
   if (error) throw new Error(`fetchAnalysisById(${analysisId}): ${error.message}`);
   if (!row || !row.result_payload) return null;
-  const p = projectById.get(row.project_id);
+  const { data: p } = await db
+    .from("projects")
+    .select("id,name,slug")
+    .eq("id", row.project_id)
+    .maybeSingle();
   if (!p) return null;
   const source = await fetchAnalysisSource(db, row.id);
   return {
     id: row.id,
     example: row.result_payload as unknown as WorkedExample,
-    projectSlug: p.slug,
+    projectSlug: p.slug ?? p.id,
     projectName: p.name,
     analysisSlug: row.slug ?? row.id,
     methodKey: row.method_key,
@@ -663,21 +678,24 @@ export async function fetchAnalysisVariants(
     inputPayload: Json | null;
   }[]
 > {
-  const { db, workspaceId } = await getDbContext();
+  const { db } = await getDbContext();
   try {
-    const { data: projectRows } = await db
-      .from("projects")
-      .select("id,slug")
-      .eq("workspace_id", workspaceId);
-    const projectById = new Map((projectRows ?? []).map((p) => [p.id, p.slug ?? p.id]));
-    if (projectById.size === 0) return [];
+    // No workspace scoping: variants may live in a project shared with the
+    // caller from another workspace. The variants read is RLS-enforced
+    // (`can_access_analysis` via the project), and project slugs are
+    // resolved only for the project ids the query actually returned.
     const { data: rows, error } = await db
       .from("analyses")
       .select("id,slug,created_at,method_key,project_id,input_payload")
       .eq("baseline_analysis_id", baselineId)
-      .in("project_id", [...projectById.keys()])
       .order("created_at", { ascending: false });
     if (error || !rows) return [];
+    const projectIds = [...new Set(rows.map((r) => r.project_id))];
+    const { data: projectRows } = await db
+      .from("projects")
+      .select("id,slug")
+      .in("id", projectIds);
+    const projectById = new Map((projectRows ?? []).map((p) => [p.id, p.slug ?? p.id]));
     return rows.map((r) => ({
       id: r.id,
       slug: r.slug ?? r.id,
@@ -768,9 +786,21 @@ export async function fetchLatestVerifiedResult(projectSlug?: string): Promise<L
 
   let projectIds: string[];
   if (projectSlug) {
-    const match = [...projectById.entries()].find(([, v]) => v.slug === projectSlug);
-    if (!match) return null;
-    projectIds = [match[0]];
+    // Shared-aware: the named project may live in another workspace,
+    // shared with the caller by invite (the Bamboo project is the admin's).
+    // The old workspace-only list returned null for an invited member, so
+    // the overview showed no latest result even though the Analyses tab
+    // listed five — a mixed render on the same project page.
+    const projectId = await resolveAccessibleProjectId(db, workspaceId, projectSlug);
+    if (!projectId) return null;
+    const { data: proj } = await db
+      .from("projects")
+      .select("id,name,slug")
+      .eq("id", projectId)
+      .maybeSingle();
+    if (!proj) return null;
+    projectById.set(proj.id, { name: proj.name, slug: proj.slug ?? proj.id });
+    projectIds = [proj.id];
   } else {
     projectIds = [...projectById.keys()];
   }
@@ -826,17 +856,14 @@ export async function fetchAnalysisVersions(
 ): Promise<AnalysisVersion[]> {
   const { db, workspaceId } = await getDbContext();
   try {
-    const { data: proj } = await db
-      .from("projects")
-      .select("id")
-      .eq("workspace_id", workspaceId)
-      .eq("slug", projectSlug)
-      .maybeSingle();
-    if (!proj) return [];
+    // Shared-aware lookup (same member-blindness as fetchAnalysisBySlug
+    // had): the project may live in another workspace, shared by invite.
+    const projectId = await resolveAccessibleProjectId(db, workspaceId, projectSlug);
+    if (!projectId) return [];
     const { data, error } = await db
       .from("analysis_versions")
       .select("version,method_key,domain,status,input_payload,result_payload,engine_version,created_at,note")
-      .eq("project_id", proj.id)
+      .eq("project_id", projectId)
       .eq("slug", analysisSlug)
       .order("version", { ascending: false });
     if (error || !data) return [];

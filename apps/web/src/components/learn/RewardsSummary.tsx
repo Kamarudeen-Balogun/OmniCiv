@@ -77,10 +77,10 @@ export function RewardsSummary({
         <div className="mt-3 border-t border-border pt-3">
           <p className="text-xs text-muted">
             {summary.certificates === 0
-              ? "No certificates yet — pass a course to earn one."
+              ? "No certificates yet — complete a track to earn one."
               : `${summary.certificates} ${summary.certificates === 1 ? "certificate" : "certificates"} earned — `}
             {summary.certificates > 0 ? (
-              <Link href="/learn#certificates" className="font-medium text-primary hover:underline">
+              <Link href="/certificates" className="font-medium text-primary hover:underline">
                 view them
               </Link>
             ) : null}
@@ -123,7 +123,7 @@ export function RewardsSummary({
       </p>
       <p className="mt-3 text-xs text-muted">
         {summary.certificates === 0
-          ? "No certificates yet — pass a course to earn one; the list is just below."
+          ? "No certificates yet — complete a track to earn one; the list is just below."
           : `${summary.certificates} ${summary.certificates === 1 ? "certificate" : "certificates"} earned — see the list below.`}
       </p>
       <div className="mt-4 border-t border-border pt-4">

@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { getDbContext } from "@/lib/db/context";
-import { getCurrentUserView } from "@/lib/auth-server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/db/database.types";
 import type { Course, CourseProgress } from "@/lib/data/learn";
@@ -16,7 +15,6 @@ import {
 } from "@/lib/classes/class-test";
 import { nextBestAttempt } from "@/lib/classes/leaderboard";
 import { courseCheckpointsComplete } from "@/lib/db/learn-progress";
-import { issueCertificate } from "@/lib/db/certificates";
 import {
   awardPoints,
   recordActivityForAward,
@@ -161,34 +159,13 @@ function revalidateLearn(courseSlug: string): void {
 }
 
 /**
- * Learn step 4 — issue the certificate for a newly-mastered course. The
- * recipient name is the account's display name at issue time; the score and
- * the checkpoint/lesson counts are snapshotted, so the certificate never
- * changes afterwards. Best-effort: when the certificate table is absent
- * (migration not applied) this returns null and the learner claims the
- * certificate later from the course page — the pass itself is already
- * recorded, so nothing is lost.
+ * Per-course certificates are RETIRED (2026-12-01, track certificates):
+ * a course pass now counts toward its discipline track, and the
+ * certificate comes from passing the track exam. Already-issued course
+ * certificates stay valid (their rows are untouched); no new ones are
+ * issued anywhere — the mastery branches below flip the pass flag and
+ * stop there, and claimCertificateAction refuses new course claims.
  */
-async function issueCertificateForPass(
-  db: DbClient,
-  userId: string,
-  pathId: string,
-  course: Course,
-  scorePct: number,
-): Promise<string | null> {
-  const view = await getCurrentUserView();
-  const checkpointsTotal = course.lessons
-    .flatMap((l) => l.blocks)
-    .filter((b) => b.kind === "checkpoint").length;
-  return issueCertificate(db, userId, pathId, {
-    recipientName: view?.name?.trim() || "OmniCiv Learner",
-    courseTitle: course.title,
-    courseSlug: course.id,
-    scorePct,
-    checkpointsTotal,
-    lessonsTotal: course.lessons.length,
-  });
-}
 
 /**
  * Mark one lesson complete. Adds it to the course's completed set (deduped) and
@@ -242,8 +219,8 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
       if (checkpointsDone) {
         next.passed = true;
         await writeProgress(db, userId, pathId, next);
-        // Learn step 4 — the pass earns the certificate now.
-        await issueCertificateForPass(db, userId, pathId, course, next.bestScorePct);
+        // No certificate here any more: the pass counts toward the
+        // course's track (see the note above).
       }
     }
   }
@@ -293,12 +270,12 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
 
 /**
  * Learn step 4 — claim the certificate for a course the learner already
- * passed. This is the path for passes earned before the certificate table
- * existed (the migration is applied after the pass): mastery is re-checked
- * server-side — test at or above the pass mark AND every checkpoint done —
- * and a course that isn't passed cannot be claimed. Idempotent: a
- * certificate already issued for the course is handed back, and a stale
- * stored pass flag is corrected to match the mastery the claim verified.
+ * passed. RETIRED 2026-12-01 (track certificates): per-course certificates
+ * are no longer issued, so this now refuses — the pass itself is still
+ * verified and the stored pass flag corrected (the pass counts toward the
+ * course's track), but the certificate comes from the track exam. A
+ * certificate already issued for the course stays valid and is listed on
+ * the certificates hub; nothing here revokes it.
  */
 export async function claimCertificateAction(
   courseSlug: string,
@@ -329,15 +306,11 @@ export async function claimCertificateAction(
   if (!current.passed) {
     await writeProgress(db, userId, pathId, { ...current, passed: true });
   }
-  const code = await issueCertificateForPass(db, userId, pathId, course, current.bestScorePct!);
-  if (!code) {
-    return {
-      ok: false,
-      error: "The certificate store isn't ready yet — apply the database update, then claim again.",
-    };
-  }
-  revalidateLearn(courseSlug);
-  return { ok: true, code };
+  return {
+    ok: false,
+    error:
+      "Course certificates are no longer issued — pass every course in the track and the track exam to earn the track certificate. See your certificates for the track.",
+  };
 }
 
 /**
@@ -741,12 +714,9 @@ export async function recordAttemptAction(
   };
   await writeProgress(db, userId, pathId, next);
 
-  // Learn step 4 — a new mastery pass earns the certificate now. A retake
-  // that re-passes an already-passed course changes nothing: one certificate
-  // per course, issued once, and the row is never rewritten.
-  if (mastered && !current.passed) {
-    await issueCertificateForPass(db, userId, pathId, course, pct);
-  }
+  // No certificate is issued on a mastery pass any more (track
+  // certificates, 2026-12-01): the pass counts toward the course's track,
+  // and the certificate comes from passing the track exam.
 
   // Learn step 3 — the attempt pays its earned points (best attempt per
   // course only) and counts as an active day. Best-effort: skipped until

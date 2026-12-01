@@ -17,8 +17,10 @@ import {
   CERTIFICATE_DISCLAIMER,
   certificateStatement,
   formatIssuedDate,
+  trackCertificateStatement,
   verificationUrl,
   type CertificateRecord,
+  type TrackCertificateRecord,
 } from "@/lib/learn/certificates";
 
 // ── palette (concrete colors — the print window resolves no CSS variables) ──
@@ -42,11 +44,24 @@ const PRINT_SCRIPT = `
   })();
 `;
 
-/** Standalone landscape certificate HTML, ready for the print window. */
-export function buildCertificateHtml(cert: CertificateRecord): string {
+/** Standalone landscape certificate HTML, ready for the print window.
+ *  Renders both kinds: a course certificate and a track certificate. */
+export function buildCertificateHtml(cert: CertificateRecord | TrackCertificateRecord): string {
   const verify = verificationUrl(cert.code);
+  const isTrack = "trackSlug" in cert;
+  const title = isTrack ? cert.trackTitle : cert.courseTitle;
+  const statement = isTrack ? trackCertificateStatement(cert) : certificateStatement(cert);
+  const evidence = isTrack
+    ? `<td><span class="v">${cert.examScorePct}%</span><span class="k">Exam score</span></td>
+    <td><span class="v">${cert.courses.length}</span><span class="k">Courses</span></td>
+    <td><span class="v">${cert.passPct}%</span><span class="k">Pass mark</span></td>
+    <td><span class="v">${esc(formatIssuedDate(cert.issuedAt))}</span><span class="k">Issued</span></td>`
+    : `<td><span class="v">${cert.scorePct}%</span><span class="k">Test score</span></td>
+    <td><span class="v">${cert.checkpointsTotal} / ${cert.checkpointsTotal}</span><span class="k">Checkpoints</span></td>
+    <td><span class="v">${cert.lessonsTotal}</span><span class="k">Lessons</span></td>
+    <td><span class="v">${esc(formatIssuedDate(cert.issuedAt))}</span><span class="k">Issued</span></td>`;
   return `<html lang="en"><head><meta charset="utf-8" />
-<title>Certificate of completion — ${esc(cert.courseTitle)}</title>
+<title>Certificate of completion — ${esc(title)}</title>
 <style>
   @page { size: A4 landscape; margin: 14mm; }
   * { box-sizing: border-box; }
@@ -74,12 +89,9 @@ export function buildCertificateHtml(cert: CertificateRecord): string {
   <h1>Certificate of Completion</h1>
   <p class="sub">This records that</p>
   <p class="earner">${esc(cert.recipientName)}</p>
-  <p class="statement">${esc(certificateStatement(cert))}</p>
+  <p class="statement">${esc(statement)}</p>
   <table class="evidence"><tr>
-    <td><span class="v">${cert.scorePct}%</span><span class="k">Test score</span></td>
-    <td><span class="v">${cert.checkpointsTotal} / ${cert.checkpointsTotal}</span><span class="k">Checkpoints</span></td>
-    <td><span class="v">${cert.lessonsTotal}</span><span class="k">Lessons</span></td>
-    <td><span class="v">${esc(formatIssuedDate(cert.issuedAt))}</span><span class="k">Issued</span></td>
+    ${evidence}
   </tr></table>
   <div class="foot">
     <p>${esc(CERTIFICATE_DISCLAIMER)}</p>
@@ -91,6 +103,6 @@ export function buildCertificateHtml(cert: CertificateRecord): string {
 }
 
 /** Open the print window for a certificate; false when the popup is blocked. */
-export function openCertificatePrintWindow(cert: CertificateRecord): boolean {
+export function openCertificatePrintWindow(cert: CertificateRecord | TrackCertificateRecord): boolean {
   return openPrintWindow(buildCertificateHtml(cert));
 }

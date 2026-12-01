@@ -78,6 +78,15 @@ class PageBuilder {
     opts: { fontSize: number; lineHeight?: number; color?: string },
   ): void {
     if (textValue === "") return;
+    // Schema names are keys into the page's flat input map — two schemas
+    // sharing a name silently overwrite each other's value, and pdfme then
+    // lays out the wrong type (a table's rows fed to a text schema throws
+    // deep inside fontkit). Fail loudly here instead: that is what the
+    // class-report leaderboard did (heading + table both named `board${i}`),
+    // which broke every class PDF that had a ranked board.
+    if (`${this.prefix}_${name}` in this.input) {
+      throw new Error(`class-report-pdf: duplicate schema name "${this.prefix}_${name}" on one page`);
+    }
     const lineHeight = opts.lineHeight ?? 1.45;
     const height = Math.max(
       opts.fontSize * lineHeight * 0.3528 + 1,
@@ -118,6 +127,10 @@ class PageBuilder {
     const headH = 8;
     const rowH = fontSize * 1.35 * 0.3528 + 3.5;
     const height = headH + Math.max(1, rows.length) * rowH + 2;
+    // See addText: schema names are keys into the flat input map.
+    if (`${this.prefix}_${name}` in this.input) {
+      throw new Error(`class-report-pdf: duplicate schema name "${this.prefix}_${name}" on one page`);
+    }
     const cell = (fontColor: string, backgroundColor: string): Record<string, unknown> => ({
       alignment: "left",
       verticalAlignment: "middle",
@@ -263,7 +276,11 @@ function buildLeaderboardPage(report: ClassReportData): Page {
     return { schemas: b.schemas, input: b.input };
   }
   report.boards.forEach((board, i) => {
-    b.addHeading(`board${i}`, `${board.title} (pass mark ${board.passPct}%)`, 12);
+    // NOTE: the heading is `board${i}h`, NOT `board${i}` — the table below
+    // is named `board${i}`, and sharing the name overwrote the heading's
+    // text with the table rows in the input map, which made pdfme throw
+    // inside fontkit for every class with a ranked board (FAIL 3, 2026-12-01).
+    b.addHeading(`board${i}h`, `${board.title} (pass mark ${board.passPct}%)`, 12);
     if (board.ranked.length === 0) {
       b.addText(`board${i}empty`, "No class attempts yet.", { fontSize: 10.5, lineHeight: 1.5, color: INK });
     } else {

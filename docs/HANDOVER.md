@@ -3762,7 +3762,7 @@ Owner's idea (20:03 WAT): lecturers need flexible control over a class and its p
 **Checks run:** new smoke `~/workspace/omniciv-diagnosis/overall-best-smoke.mts` **72 passed, 0 failed** (formula incl. unattempted-excluded, 1-decimal rounding, failed-but-attempted counts; multi-class ranking incl. both tiebreaks, shared rank 1,2,2,4, no-attempt exclusion, first-try passes, lessons/trials totals across classes; the Excel bytes unzipped and read for real — ZIP signature, both sheets, merged title row, Cid 100 / Ada 90, unattempted row "No test yet", Dan absent; server visibility + controls and pages/wiring by source read). The smoke caught two real bugs during the build: the ranked rows were missing their per-course list (the page read `row.perCourse` but the row type carries `courses` — fixed in the page, not the type), and the Per course sheet filtered unattempted courses out entirely (now included as "No test yet"). Regressions: `leaderboard-smoke.mts` 38/38, `streak-multiplier-smoke.mts` 61/61, `learn-points-fix-smoke.mts` 42/42, `class-test-attempts-smoke.mts` 57/57, `fix-batch-2026-12-01-smoke.mts` 49/49, `polish-batch-2026-12-01-smoke.mts` 22/22, `smoke-chunk1-fixes.mts` 87/87. `pnpm typecheck` exit 0 (caught one real error during the build: `ClassReportExport` was imported from `ClassDetailClient` but lives in its own file — fixed). `pnpm build` exit 0 (service worker written, 141 files precached, 0 warnings; `/classes/overall` in the app-path-routes manifest). No exports/symbols removed — `buildLeaderboard` only had its ranking loop extracted into the exported `assignCompetitionRanks` helper with identical behaviour (leaderboard smoke green); `fetchRosterProgress` only gained an export and a column — no repo-scoped orphan search needed. Mtime scan confirms exactly this batch's files changed on top of `619659c0`. No migration applied by me; no Publish tapped; no password reset tested; donations flag untouched; nothing deleted; the custom-calc edit defect was NOT touched (separate fix queued after this batch).
 
 **Live verification owed (parent, after the push):**
-1. Overall board (as mide, the lecturer): /classes shows the "Overall best" button; the board shows Test Student #1, 100% overall (best 100% on beam-statics, trial 1), 5/5 lessons, 1 first-try pass, class "TEST Verify 2026-12-01"; the formula line is visible above the rows; "Not yet attempted" is empty (he is the only student).
+1. Overall board (as mide, the lecturer): /classes shows the "Overall best" button; the board shows Test Student #1, 100% overall (best 100% on beam-statics, trial 1), 1/5 lessons, 1 first-try pass, class "TEST Verify 2026-12-01"; the formula line is visible above the rows; "Not yet attempted" is empty (he is the only student).
 2. Student view (as the admin account, the TEST class student): the board shows ONLY their own overall row (#1, 100%) — no other student's score anywhere.
 3. Excel download (as mide): the "Excel" button downloads a .xlsx that opens in Excel/Sheets with the Overall sheet (Test Student, 100%) and the Per course sheet (beam-statics, 100%, Trial 1, 3 trials, Passed).
 4. Class report (as mide, on the TEST class page): the sidebar "Class report (PDF)" downloads a PDF with the roster, beam results, the leaderboard and the overall standing; "Word" downloads a .doc that opens in Word.
@@ -4442,7 +4442,7 @@ password himself; the only saved login for the site is mide's):
    Student sees it. Nothing you do here is recorded." The header
    shows the Preview chip and an Exit preview link.
 3. Assigned courses show Test Student's progress (beam-statics:
-   5/5 lessons, best 100%, 3/3 trials, Passed). No course title is a
+   1/5 lessons, best 100%, 3/3 trials, Passed). No course title is a
    link — nothing leads into the real Learn flow.
 4. The leaderboard shows ONLY Test Student's row (#1, 100%, "Best on
    trial 1", 3/3 trials, Passed) on the beam-statics board. No other
@@ -4467,7 +4467,7 @@ password himself; the only saved login for the site is mide's):
    student of the TEST class, so it must refuse ("That student is
    not in this class.").
 
-## 2026-12-01 — Student profile for lecturers (NOT PUSHED — push in progress)
+## 2026-12-01 — Student profile for lecturers (PUSHED as 942bf42c)
 
 Redesign of the student preview (pushed as 075427cb) into a STUDENT
 PROFILE, on the owner's correction 2026-12-01 ~21:46 WAT (his words):
@@ -4652,7 +4652,7 @@ password himself; the only saved login for the site is mide's):
 4. Overall standing: 100% · Rank #1 (of the students with a class
    attempt) · "1 of 1 courses attempted · 1 passed". Formula line
    visible ("a course never attempted does not count").
-5. Courses in this class: beam-statics row shows 5/5 lessons, best
+5. Courses in this class: beam-statics row shows 1/5 lessons, best
    100%, best on trial 1, 3/3 trials, Passed chip, rank #1. Course
    title is plain text — no link into Learn.
 6. No personal project, analysis, point total, badge or certificate
@@ -4672,3 +4672,604 @@ password himself; the only saved login for the site is mide's):
    open `/classes/{TEST}/preview/{mide-user-id}` — mide is not a
    student of the TEST class, so it must refuse ("That student is
    not in this class.").
+
+## 2026-12-01 — Track certificates + track exam + certificates hub (PUSH HELD — desktop browser verification running; push after it finishes)
+
+**Parent verification + migration (2026-12-01 ~22:20 WAT):** typecheck 0, build 0 (145 files precached), track-certificates smoke 213/213, regressions 297/297 (overall-best 72, class-test-attempts 57, chunk1 87, what-if 16, student-profile 44, custom-calc 21). Migration `20261201210000_track_certificates_exam.sql` APPLIED by the parent (HTTP 201, pgrst notified; 3 tables + 2 columns verified live). `database.types.ts` NOT regenerated — no Supabase CLI in this environment; the hand-added stand-ins were verified against the live schema (all 3 tables + both columns present) and typecheck is clean.
+
+Coordinator report. Parent merges into docs/HANDOVER.md and pushes. Do NOT
+push from here. Migration is written, NOT applied — the parent applies it.
+
+## What was built
+
+Certificates move from one per course to ONE PER COMPLETED DISCIPLINE TRACK.
+Per-course keeps points, badges and the completed record; no NEW per-course
+certificate is issued. Already-issued course certificates stay valid and
+visible. Every certificate keeps accomplishment-only wording + the "not an
+accredited institution" disclaimer. Open Badges 3.0 assertion + public
+verification (`/c/<code>` + `/c/<code>/assertion`) work for track
+certificates exactly as for course ones.
+
+### The 4 tracks (from the 18 existing courses, prerequisite order)
+
+- **Structures & Concrete** (7): concrete-strength-quality, beam-statics,
+  truss-analysis, reinforced-concrete-beam, column-buckling, rc-beam-shear,
+  rc-column. Order corrected against prerequisites: column-buckling is 5th,
+  BEFORE rc-beam-shear and rc-column (rc-column requires column-buckling).
+  The owner's first draft listed it last.
+- **Geotechnical** (5): mohr-coulomb, slope-stability, bearing-capacity,
+  lateral-earth-pressure, consolidation.
+- **Water & Hydraulics** (3): open-channel, pressure-pipe-flow,
+  sedimentation-settling.
+- **Surveying & Highways** (3): levelling-reduction, traverse-surveying,
+  horizontal-vertical-alignment.
+- indeterminate-structures (19th live course) belongs to NO track yet; it
+  joins Structures when the gap courses land, or the owner places it.
+  The 12 planned gap courses are NOT this batch; tracks grow when they land.
+
+### Track exam (the certificate gate)
+
+- Unlocks after mastery-passing ALL course tests in the track (same test ≥
+  pass mark + all checkpoints rule as now), checked server-side in
+  `startTrackExamAction`.
+- Draw: 5 questions per course (Structures 35, Geotechnical 25, Water 15,
+  Surveying 15), mixed types, random order: 2 multiple-choice + 1 written/
+  theory + 2 calculation per course. MCQ from the existing per-course quiz
+  banks; theory/calculation authored new (see below). Fresh draw per attempt,
+  preferring questions not seen in earlier attempts; MCQ choices shuffled.
+- Score out of 100 (every question equal), pass mark 70%.
+- Max 3 attempts. On failure the result shows WHICH COURSES the failed
+  questions came from (per-course breakdown + revise list). An expired
+  attempt counts as one of the 3.
+- TIMING (owner correction 2026-12-01 ~21:57 WAT, supersedes 1 min/question):
+  maximum 2 hours 30 minutes for any track exam; duration computed from the
+  actual drawn question mix by type — multiple-choice 1 minute, written/
+  theory 4 minutes, calculation 5 minutes — capped at 2h30m. Computed from
+  the real mix, never hard-coded per track. Durations: Structures 112 min
+  (1h52m), Geotechnical 80 min (1h20m), Water 48 min, Surveying 48 min.
+  Shown on the start screen; the runner counts down and auto-submits at
+  zero, grading what was answered.
+- No Learn points for the exam — the certificate is the reward.
+- Written answers are marked against the question's marking guide — judged,
+  not engine-verified — and the UI + result screen say so plainly.
+  Calculation answers are engine-checked against the worked values.
+
+### Certificates hub
+
+- `/certificates` — one card per track (path summary, requirements, progress
+  X of N courses passed, exam status, attempts left) + the grandfathered
+  course certificates below. Linked from the desktop sidebar (Classroom
+  group), the Learn hub Certificates section, and RewardsSummary.
+- `/certificates/[trackSlug]` — the path (courses in order, passed or not),
+  the requirements, exam status (attempts used, best score, attempts left,
+  revise list per past attempt), start/resume exam link, and the earned
+  certificate with its verification link.
+- `/learn/exam/[trackSlug]` — start screen (requirements, question count,
+  time limit, attempts left) → ExamRunner (one question at a time, jump-to
+  grid, countdown, ConfirmDialog submit, auto-submit at zero) → result
+  screen (score /100, pass/fail, per-course breakdown, revise list,
+  certificate claim/view).
+- Course page CertificateCard: passed-but-no-cert now points at the track
+  instead of a claim button. Grandfathered certs still render with Download
+  PDF / copy link / verification page.
+- Learn hub CertificatesSection: track rows with progress + hub link, then
+  the grandfathered course list. RewardsSummary certificate count is now
+  course + track combined, linking to `/certificates`.
+
+### Reference data / Publish
+
+- `TRACKS` in `lib/data/learn.ts`; `discipline_tracks` upsert in
+  `syncReferenceCatalog` (new `trackIds` filter) + `exam_theory` /
+  `exam_calc` written on the `learning_paths` upsert. A track-only publish
+  also carries its courses' exam banks.
+- Seed route: `part=track&track=<slug>`; the plan GET lists the 4 track
+  batches (full Publish is now 1 plan GET + 25 batch POSTs).
+- Publish reference content after the deploy lands (owner taps Publish in
+  Settings) so tracks + exam banks reach the live DB.
+
+## Migration (parent applies — NOT applied here)
+
+`supabase/migrations/20261201210000_track_certificates_exam.sql` — new
+tables `discipline_tracks`, `track_exam_attempts` (one row per user/track/
+attempt 1..3; questions/answers/per_course JSONB; expires_at),
+`track_certificates` (one row per user/track; exam_score_pct; courses
+JSONB); new `learning_paths.exam_theory` / `exam_calc` JSONB columns; RLS
+(own-row for attempts/certs, authenticated read for tracks). After
+applying, regenerate `database.types.ts`
+(`supabase gen types typescript --project-id fdphksquwusmblpiumwp`) — the
+current file carries hand-added stand-ins for these tables/columns (marked
+in the file; regeneration confirms them).
+
+## Honest check 1 — per-course quiz-bank depth
+
+Verified by direct Supabase read 2026-12-01 (code = live DB except
+traverse, noted). ALL banks are MCQ-only except mohr-coulomb (14 MCQ +
+2 order-steps + 2 read-graph). ZERO written/theory and ZERO calculation
+questions existed in any bank — all 90 exam theory/calc questions were
+authored new (36 theory + 54 calc: 2 theory + 3 calc per course).
+
+MCQ bank sizes: beam-statics 25; mohr-coulomb 18; levelling-reduction 12;
+column-buckling 10; truss-analysis / reinforced-concrete-beam / rc-column /
+bearing-capacity / lateral-earth-pressure / open-channel / traverse-surveying
+(code 9, live DB 6 — unpublished drift, live bank is 6) /
+horizontal-vertical-alignment 9 each; sedimentation-settling 8;
+rc-beam-shear / pressure-pipe-flow 7; concrete-strength-quality /
+slope-stability / consolidation 6 each.
+
+Draw need: 2 MCQ per course per attempt × 3 attempts = 6 draws. Every bank
+supports FULLY FRESH MCQ draws across all 3 attempts (thinnest banks are
+exactly 6) — verified by the smoke simulating 3 sequential attempts per
+track (0 MCQ repeats anywhere).
+
+Theory/calc freshness is PARTIAL, and this is the honest shortfall: 2 theory
+authored per course at 1 drawn per attempt means attempt 3 repeats one
+theory question per course; 3 calc authored at 2 drawn per attempt means
+attempt 2 repeats 1 calc per course and attempt 3 repeats 2 per course.
+The draw prefers unseen, so repeats happen ONLY once a course's bank is
+exhausted, and the question order + MCQ choice shuffle still differ — but
+"fresh questions each attempt" does not fully hold for theory/calc. See
+"Follow-up idea" below; nothing was silently shrunk (the attempt still asks
+5 per course; the score denominator is the drawn count).
+
+Spot-checks (by hand, this session): concrete-strength calc-1 (675 kN /
+22 500 mm² = 30 MPa ✓), calc-2 (33 − 1.64×3 = 28.08 ✓), beam-statics
+calc-1 (8 m, 10 kN/m + 40 kN central → R_A 60 kN ✓ — the standard 8 m beam),
+mohr-coulomb calc-1 (377.72 − 60 = 317.72 ✓), calc-2 (450 / 2066.84 =
+217.72 kPa ✓), calc-3 (arcsin 0.4110 = 24.27° ✓ — sin φ′ = tan α),
+slope-stability calc-1 (25.71 kPa ✓) + calc-2 (FS 1.094 ✓),
+open-channel calc-1 (Manning trapezoidal → 30.723 m³/s ✓), calc-3
+(hydraulic jump → y2 1.682 m ✓). Cited worked examples exist in
+`lib/compute/*-example.ts` (e.g. concrete-strength-example.ts carries the
+675.0/742.5/810.0 kN → 30/33/36 MPa example). No invented expected values
+found in the spot-checks.
+
+Authoring caveats from the content authors (recorded, not hidden): each
+course has only ONE worked-example object, so the 3 calc questions spread
+across that example's distinct outputs/lessons rather than across separate
+examples — most visibly beam-statics, truss-analysis and rc-column
+(Structures) and pressure-pipe-flow and traverse-surveying
+(Water+Surveying). Two lessons carry no numeric engine value at all, so
+their questions draw a further verified value from the same example:
+slope-stability method-of-slices (no Fellenius/Bishop FS numbers — calc-3
+uses the driving shear τ = 23.51 kPa from the factor-of-safety lesson) and
+consolidation time-rate (no T_v / U / c_v numbers, and the stress-history
+lesson has no worked block — calc-3 uses vertical strain ε_v = 5.41% from
+the compression-law example). If a genuine time-rate or Bishop/Fellenius
+calc question is wanted later, the corresponding engine example needs
+those numbers added first. Sedimentation E: the results array says 77.7%,
+the step text 77.64%, the lesson prose 77.66% — the 77.7% value is used;
+all three agree well within the 2% tolerance, not a correctness risk.
+
+## Honest check 2 — written/theory marking mechanism
+
+- New orchestrator endpoint `POST /judge` (`services/orchestrator/src/
+  judge.py` + endpoint in `src/main.py`): the LLM scores a written answer
+  against the question's marking guide ONLY and returns the matched
+  guide-point indices; the FRACTION is computed server-side
+  (matched/total) — the model never invents a number. Blank answer =
+  deterministic 0 without a model call. Any failure raises JudgeFailed →
+  the caller retries; a mark is never faked.
+- Web client `lib/orchestrator/judge.ts`: POST `${ORCHESTRATOR_URL}/judge`,
+  90 s timeout, validates the fraction is 0..1, throws JudgeUnavailable on
+  any failure. A submit whose judge call fails records NOTHING — the attempt
+  stays open and the student retries within the remaining time (the clock
+  never stops for a marking outage).
+- No judge mode existed before: `/orchestrate` refuses non-provenance
+  narration, and no LLM keys exist in `apps/web` — all LLM access goes
+  through the orchestrator (Groq → Gemini → OpenRouter → NVIDIA → Z.ai).
+  Same auth posture as the other orchestrator endpoints (none — the web app
+  is the only caller in practice).
+- Theory counts as failed below 0.6 (a half-credit written answer still
+  fails that question for the revise list); the result screen states the
+  theory marks were judged, not engine-verified.
+
+## Files changed
+
+New (this batch): `apps/web/src/app/(app)/certificates/page.tsx` (hub),
+`apps/web/src/app/(app)/certificates/[trackSlug]/page.tsx` (detail),
+`apps/web/src/app/(app)/learn/exam/[trackSlug]/page.tsx` (start screen),
+`apps/web/src/components/learn/ExamRunner.tsx`,
+`apps/web/src/components/learn/ExamStartClient.tsx`,
+`apps/web/src/app/(app)/learn/exam-actions.ts` (start/submit/claim),
+`apps/web/src/lib/db/track-exam.ts` (+ `fetchAllTrackAttempts`),
+`apps/web/src/lib/db/track-certificates.ts`,
+`apps/web/src/lib/learn/certificates.ts` (TrackCertificateRecord +
+track helpers), `apps/web/src/lib/learn/assertion.ts` (+
+`buildTrackAssertion`), `apps/web/src/lib/data/exam-questions.ts` (merge)
++ `exam-questions-structures.ts` (14 theory + 21 calc),
+`exam-questions-geotechnical.ts` (10 + 15),
+`exam-questions-water-surveying.ts` (12 + 18),
+`apps/web/src/lib/orchestrator/judge.ts`,
+`services/orchestrator/src/judge.py` + endpoint in `src/main.py`,
+`supabase/migrations/20261201210000_track_certificates_exam.sql`,
+`~/workspace/omniciv-diagnosis/track-certificates-smoke.mts` (+ the three
+content validators: `exam-questions-structures-smoke.mts`,
+`validate-exam-geotechnical.mts`, `validate-exam-water-surveying.mts`).
+
+Modified: `apps/web/src/lib/data/learn.ts` (TRACKS, Theory/Calculation
+types, examTheory/examCalc on Course), `apps/web/src/lib/learn/
+track-exam.ts` (draw/duration/scoring + `formatDuration`),
+`apps/web/src/lib/db/courses.ts` (fetchCourse parses exam banks),
+`apps/web/src/lib/db/database.types.ts` (hand-added stand-ins — regenerate
+after the migration), `apps/web/src/app/(app)/learn/actions.ts`
+(`issueCertificateForPass` deleted; `claimCertificateAction` refuses new
+course claims), `apps/web/src/lib/db/catalog-sync.ts` (trackIds filter,
+discipline_tracks upsert, exam banks on learning_paths),
+`apps/web/src/app/api/dev/seed/route.ts` (part=track + plan entries),
+`apps/web/src/components/layout/SideNav.tsx` (Certificates link, Classroom
+group — the 2026-12-01 ~22:04 WAT entries kept),
+`apps/web/src/components/learn/CertificateView.tsx` +
+`certificate-doc.ts` + `VerifyActions.tsx` (render track certs),
+`apps/web/src/app/c/[code]/page.tsx` + `assertion/route.ts` (track
+fallback), `apps/web/src/components/learn/CertificateCard.tsx` (track
+pointer, no claim button), `apps/web/src/components/learn/
+CertificatesSection.tsx` (track block + hub link),
+`apps/web/src/app/(app)/learn/page.tsx` (track data),
+`apps/web/src/components/learn/RewardsSummary.tsx` (combined count, hub
+link), `apps/web/src/lib/db/learn-rewards.ts` (count = course + track).
+
+## Checks run (all 0 failed)
+
+- `pnpm typecheck` exit 0 (after the build regenerated route types; the
+  first run flagged 3 real errors in the new detail page — fixed — plus
+  stale `/certificates` route types, resolved by the build).
+- `pnpm build` exit 0, run alone (routes `/certificates`,
+  `/certificates/[trackSlug]`, `/learn/exam/[trackSlug]` compiled).
+- `track-certificates-smoke.mts` — **213 passed, 0 failed** (run with
+  `npx tsx --conditions=react-server`). Covers: track definitions +
+  prerequisite/CURRICULUM_PATH order, MCQ bank depth per course, draw
+  counts/mix/prefer-unseen across 3 attempts per track, scoring /100 +
+  70% boundary + revise list, durations per track (112/80/48/48), unlock +
+  3-attempt cap + resume (source), no new per-course certs, assertion
+  round-trips (course + track), judge honesty, hub/detail/exam UI +
+  nav, migration + catalog sync + seed route.
+- Content validators: structures **256 passed, 0 failed** (theory 14,
+  calc 21); geotechnical **ALL CHECKS PASSED** (theory 10, calc 15);
+  water+surveying **VALIDATION PASSED** (theory 12, calc 18).
+- Regressions, all 0 failed: overall-best **72/72**,
+  class-test-attempts **57/57**, chunk1-fixes **87/87**,
+  what-if-compare-pct **16/16**, custom-calc-save **21/21** (run WITHOUT
+  `--conditions=react-server` — the flag breaks its jsdom React setup),
+  student-profile **44/44**.
+- Note: `track-order.mts` in the diagnosis folder is STALE — it hard-codes
+  the owner's first-draft Structures order (column-buckling last) and never
+  reads TRACKS. The live `TRACKS` constant is correct (column-buckling 5th)
+  and the new smoke asserts it from the constant. The stale script was left
+  in place (no deletes in this batch); it should be ignored or updated, not
+  trusted.
+
+## Deliberately left out
+
+- Gap courses (12 planned) — NOT this batch; tracks grow when they land.
+- No new per-course certificates — by design; `claimCertificateAction`
+  refuses. A student who passed a course before the move but never claimed
+  gets the track pointer, not a course certificate.
+- No exam points, no leaderboard change, no donations change, no Publish
+  tap, no migration applied, no `docs/HANDOVER.md` edit (this file is the
+  section for the parent to merge).
+- The exam auto-submit on expiry is smoke-verified in code (countdown →
+  submit at zero) but NOT live-verified (needs a real expiry; see below).
+- The `/judge` endpoint needs the orchestrator redeployed with it — the
+  web deploy alone does not carry it.
+
+## Follow-up idea (for the owner's yes/no — NOT built)
+
+The freshness gap above is the concrete improvement: **author 1 more
+written question + 3 more calculation questions per course (18 theory +
+54 calc across the 18 courses)** so that all 3 exam attempts draw fully
+fresh questions in every type, not just MCQ. Same authorship rules as this
+batch (theory grounded in the course's own lessons; calc expected values
+copied from worked examples, cited by lesson + example ref, never
+invented). A student retaking the Surveying exam for the third time today
+sees the same calculation questions she already failed — with the extra
+bank she would get a genuinely fresh paper. Report back his yes/no before
+building.
+
+## Live verification (for the parent, after the deploy lands + Publish)
+
+Prerequisites: apply migration `20261201210000_track_certificates_exam.sql`,
+regenerate `database.types.ts`, deploy (web + orchestrator with `/judge`),
+then Publish reference content (owner taps Publish in Settings — the 4 new
+track batches + course exam banks).
+
+As mide, smallest track Surveying & Highways (3 courses, 15 questions,
+48 min). Passing all 3 course tests live is too long — seed a deletable
+test state instead: a test account (or mide) with all 3 Surveying course
+tests mastery-passed (direct learn-progress seed, deletable afterwards),
+then verify, in order:
+
+1. Hub `/certificates` shows Surveying 3 of 3 passed, "Exam unlocked — 3
+   attempts left"; the other tracks show their real progress.
+2. Detail `/certificates/surveying-highways` lists the 3 courses in order
+   (levelling → traverse → alignment), all Passed, requirements stated,
+   Start exam button present.
+3. Start screen `/learn/exam/surveying-highways` shows 15 questions,
+   48-minute limit, 3 attempts left. Start: the runner counts down from
+   48:00, shows 15 questions (2 MCQ + 1 theory + 2 calc per course),
+   theory textarea + calculation input present.
+4. Answer everything wrong and submit (ConfirmDialog): result shows a low
+   score, "Not passed", and the revise list naming the courses whose
+   questions failed. Attempt 2 draws different questions (check at least
+   the MCQ differ).
+5. Answer everything right on a later attempt (use the worked values — the
+   calc answers are the engine values): result shows the score /100,
+   "You passed", and the certificate (View your certificate → `/c/<code>`
+   renders the track certificate, assertion JSON at `/c/<code>/assertion`
+   names the track + exam + courses, content hash intact).
+6. Hub now shows the track Earned; Learn hub + RewardsSummary count it.
+7. Grandfathered course cert still verifies: mide's beam cert
+   `/c/d5b2ddd2a0b64585ba4170c0dd503f7e` renders + asserts as before.
+8. Theory judging: answer one written question properly and one blank —
+   the answered one scores (judged fraction) and the blank scores 0; the
+   result notes theory marks are judged, not engine-verified.
+9. Exam auto-submit on expiry: NOT practically verifiable at 48 min — the
+   countdown + submit path are smoke-verified; a short-timer test would
+   need a temporary duration, which was not built. State as unverified
+   live, not assumed.
+10. Negative checks: a track whose courses are NOT all passed shows the
+    exam Locked (e.g. Structures as mide); starting via direct URL refuses
+    with the "pass every course test first" message; a 4th attempt is
+    refused after 3 used.
+
+If the seeded progress cannot be created deletably, state exactly that and
+verify what the hub/detail pages show for the real (unpassed) state
+instead — do not claim the exam flow verified without a passed track.
+
+## 2026-12-01 — Track-exam bank top-up (PUSH HELD — rides with the track batch; push after the desktop browser verification finishes)
+
+**Parent verification (2026-12-01 ~22:35 WAT):** typecheck 0, build 0, track-certificates smoke 213/213, structures validator 493/493, geotechnical ALL CHECKS PASSED, water+surveying VALIDATION PASSED. 18 theory + 53 calc authored (rc-column 2 calc, not 3 — its worked example has no third distinct hand-computable output; the single remaining repeat anywhere is one rc-column calc on attempt 3).
+
+Coordinator report. Parent merges into docs/HANDOVER.md and pushes with the
+held track batch. Do NOT push from here. No migration, no Publish tap, no
+docs/HANDOVER.md edit in this batch.
+
+## What was done
+
+Owner-approved 2026-12-01 ~22:25 WAT: author 1 more written/theory question
++ 3 more calculation questions per course so all 3 track-exam attempts draw
+fully fresh in every type. Three content authors worked in parallel (one per
+track group); the coordinator verified everything itself before reporting.
+
+**Authored: 18 theory + 53 calc** (one short of the 54-calc target — see the
+rc-column shortfall below). Every course now holds 3 theory + 6 calc, except
+rc-column with 3 theory + 5 calc.
+
+## Per-course counts authored
+
+Structures & Concrete (`exam-questions-structures.ts`) — 7 theory + 20 calc:
+- concrete-strength-quality: +1 theory (batch variability / QC), +3 calc → 3 / 6
+- beam-statics: +1 (reading SFD/BMD, dM/dx = V), +3 → 3 / 6
+- truss-analysis: +1 (method of joints + zero-force rules), +3 → 3 / 6
+- reinforced-concrete-beam: +1 (stirrups / spacing limits), +3 → 3 / 6
+- column-buckling: +1 (slenderness ratio + practical limits), +3 → 3 / 6
+- rc-beam-shear: +1 (ACI 318 shear + capacity check), +3 → 3 / 6
+- rc-column: +1 (EC2 vs ACI column modelling + utilisation), **+2 calc** → 3 / **5**
+
+Geotechnical (`exam-questions-geotechnical.ts`) — 5 theory + 15 calc, full quota:
+- mohr-coulomb: +1 (Mohr circle of stress), +3 → 3 / 6
+- slope-stability: +1 (infinite slope, dry limit tan φ′/tan β), +3 → 3 / 6
+- bearing-capacity: +1 (allowable capacity, EC7 vs global FS, footing sizing), +3 → 3 / 6
+- lateral-earth-pressure: +1 (gravity-wall stability: overturning/sliding/bearing), +3 → 3 / 6
+- consolidation: +1 (time-rate: T_v, drainage path, c_v from oedometer), +3 → 3 / 6
+
+Water & Hydraulics + Surveying & Highways (`exam-questions-water-surveying.ts`)
+— 6 theory + 18 calc, full quota:
+- open-channel: +1 (critical flow / specific energy), +3 → 3 / 6
+- pressure-pipe-flow: +1 (Hazen–Williams, minor losses, solving for the unknown), +3 → 3 / 6
+- sedimentation-settling: +1 (drag regimes Stokes/transitional/Newton), +3 → 3 / 6
+- levelling-reduction: +1 (misclosure, tolerance, adjustment), +3 → 3 / 6
+- traverse-surveying: +1 (coordinates & shoelace area), +3 → 3 / 6
+- horizontal-vertical-alignment: +1 (spiral transitions & superelevation runoff), +3 → 3 / 6
+
+Every theory-3 is on a different lesson from that course's theory-1/2
+(verified against the lesson lists in `learn.ts`). Every new calc's expected
+value was copied from a worked example in `lib/compute/*-example.ts`, cited
+by lesson + example ref in `source`; no value was invented.
+
+## Honest shortfall — rc-column: 2 calc, not 3
+
+Its single worked example (`RC_COLUMN_EXAMPLE`, EC2, one 300×500 section)
+has no third distinct hand-computable output left. Already asked: N₀ 3778.3,
+c_bal 277.59, M₀ 261.7. New: N_t −1278.3 and e 368.4 mm (both verified in
+the example object — see spot-checks). The remaining outputs cannot be a
+third honest question:
+- M_Rd 408.04 would just restate the given balanced moment M_bal 408.0 (the
+  two agree within the 2% tolerance, so the prompt would hand the student
+  the answer);
+- N_bal 1107.6 and the pure-bending c = 76.16 mm need strain-compatibility
+  component forces the example does not publish, so they are not computable
+  from the prompt.
+
+Effect: on a 3rd rc-column attempt, 1 of its 2 drawn calc questions repeats
+(theory stays fresh). Fixing it properly needs the engine example to publish
+the balanced-point component forces or an ACI column example — not an
+authoring fix. Nothing was invented to fill the quota.
+
+## Two curve-point values, verified by the coordinator (not just the authors)
+
+- **slope-stability calc-6** — FS = 1.453 at β = 14°. Not a Bishop/Fellenius
+  FS (the example bundles none); it is a point on the example's bundled
+  FS-vs-angle curve, confirmed in the file: `{ angleDeg: 14, FS: 1.453 }`
+  in `slope-stability-example.ts`. Computable from the same closed form
+  with the angle changed in the prompt.
+- **consolidation calc-4/5/6** — void ratios e = 0.8472 / 0.7569 / 0.6541 at
+  σ′ = 150 / 300 / 660 kPa. Not T_v/U/c_v values (the example bundles
+  none); they are points on the example's bundled e–log σ′ compression
+  curve, confirmed in the file: `{ sigma: 150, e: 0.8472 }`,
+  `{ sigma: 300, e: 0.7569 }`, `{ sigma: 660, e: 0.6541 }` in
+  `consolidation-example.ts`. A genuine time-rate or Bishop/Fellenius calc
+  question still needs those numbers added to the engine example first.
+
+## Hand spot-checks (authors', recomputed independently; coordinator re-verified the two curve points above against the example files)
+
+- concrete-strength: mean 33.0 MPa; s = 3.0 MPa; f_rk 4.21 MPa (recomputed 4.212, 0.05% — inside tolerance).
+- beam-statics: M(2) = 100 kN·m; V(2) = 40 kN; V just right of the 40 kN load = −20 kN (plot values).
+- truss-analysis: F_BC = 6.0 kN; F_AD = −4.5 kN; F_EC = −7.5 kN.
+- reinforced-concrete-beam: f_yd = 434.783 MPa; K = 0.1358; ACI z = 401.961 mm.
+- column-buckling: σ_cr = 182.77 MPa; χ = 0.4213; φ_c·P_n = 1318.48 kN.
+- rc-beam-shear: V_Rd,c = 86.31 kN (recomputed 86.36, 0.05% — example's rounded k/ρ_l inputs); (A_sw/s)_min = 0.2629 mm²/mm; ACI V_c = 125.7 kN.
+- rc-column: N_t = −1278.3 kN; e = 368.4 mm.
+- mohr-coulomb: q₂ = 357.27 kPa; c′ = 25.26 kPa; φ_cu = 19.43°.
+- slope-stability: σ_n = 72.36 kPa; u = 24 kPa; FS(14°) = 1.453 (curve point, verified above).
+- bearing-capacity: N_c = 30.14; q_net = 648.38 kPa; Q_all = 444.25 kN/m.
+- lateral-earth-pressure: σ_h(base) = 30 kPa; FS_sl = 2.31; q_toe = 240 kPa (240.10 with the rounded e = 0.417 given in the prompt — inside the 2% tolerance).
+- consolidation: e(150) = 0.8472; e(300) = 0.7569; e(660) = 0.6541 (curve points, verified above).
+- open-channel: V = 1.536 m/s; ΔE = 0.491 m; y_c = 0.972 m.
+- pressure-pipe-flow: A = 0.070686 m²; Re = 422724 (recomputing from the prompt's rounded V = 1.4147 gives 422719, 0.001% off — inside tolerance); ε/D = 0.00015.
+- sedimentation-settling: Re_p = 0.0072 (recomputed 0.00716, 0.5% off — inside tolerance, same results-array precedent as E = 77.7%); t_d = 1.8 h; d* = 0.0227 mm.
+- levelling-reduction: ΣBS = 3.8 m; HPC₂ = 103 m; adjusted RL of C = 101.7844 m.
+- traverse-surveying: Bowditch latitude correction leg 1 = 0.334 m; adjusted N of station 3 = 900.501 m; station 4 = 900.835 m.
+- horizontal-vertical-alignment: arc length L = 314.159 m; R_nc = 335.958 m; high-point elevation = 98 m.
+
+All 53 new calc values were recomputed independently by the authors and
+matched to their cited worked examples; no two calc questions in any course
+share an expected value (checked by the validators).
+
+## Checks (coordinator re-ran everything itself, all 0 failed)
+
+- `pnpm typecheck` exit 0; `pnpm build` exit 0, run alone.
+- `exam-questions-structures-smoke.mts` — **493 passed, 0 failed** (theory 21, calc 41).
+- `validate-exam-geotechnical.mts` — **ALL CHECKS PASSED** (theory 15, calc 30; 485 checks).
+- `validate-exam-water-surveying.mts` — **92 checks passed, 0 failed** (VALIDATION PASSED).
+- `track-certificates-smoke.mts` — **213 passed, 0 failed** (same count as before; the bank-count and freshness assertions were updated — see below).
+
+## Honest freshness result
+
+- **MCQ:** fully fresh across 3 attempts (unchanged — thinnest banks exactly 6).
+- **Theory:** fully fresh across 3 attempts for all 18 courses (3 authored, 1/attempt).
+- **Calc:** fully fresh across 3 attempts for 17 of 18 courses (6 authored, 2/attempt). **rc-column is the one exception:** 5 authored, so exactly 1 of its 2 drawn calc questions repeats on attempt 3. The track smoke now asserts this exactly (Structures calc repeats === 1, all other tracks === 0) and it holds.
+
+## Files changed
+
+- `apps/web/src/lib/data/exam-questions-structures.ts` (+7 theory, +20 calc)
+- `apps/web/src/lib/data/exam-questions-geotechnical.ts` (+5 theory, +15 calc)
+- `apps/web/src/lib/data/exam-questions-water-surveying.ts` (+6 theory, +18 calc)
+- `~/workspace/omniciv-diagnosis/exam-questions-structures-smoke.mts` (extended: new counts, per-course calc distinctness, 3-attempt freshness simulation, worked-example evidence check on all new calc)
+- `~/workspace/omniciv-diagnosis/validate-exam-geotechnical.mts` (extended: new counts, every calc expected bundled in its course's worked example, all 6 calc values distinct per course)
+- `~/workspace/omniciv-diagnosis/validate-exam-water-surveying.mts` (extended: counts 3/6, sequential ids, no duplicate calc expected values, every calc expected matches a number in its cited worked example within 2%)
+- `~/workspace/omniciv-diagnosis/track-certificates-smoke.mts` (coordinator: bank counts 3 theory / 6 calc with rc-column 5; freshness assertions now assert full freshness in every type, with Structures calc repeats === 1 for rc-column)
+
+## Deliberately left out
+
+- No push, no migration, no Publish tap, no docs/HANDOVER.md edit — the
+  parent merges this handover and pushes with the held track batch.
+- No engine-example changes (the rc-column / slope-stability /
+  consolidation gaps need engine numbers added first if a genuine
+  third rc-column calc, Bishop/Fellenius FS, or time-rate calc question is
+  wanted later — that is a separate build, not authoring).
+
+---
+
+## 2026-12-01 — FAIL 1 fix: RC shear wizard now sends α_cc, defaults match the worked example
+
+Desktop live verification (2026-12-01 ~22:43 WAT, deploy 942bf42c) found the
+EC2 shear design slightly off — θ 23.51° vs 23.59°, A_sw/s 0.9882 vs 0.9921,
+V_Rd,max 377.07 vs 376.06 kN (capacity 377.05 vs 376.04; V_Rd,s 345.60, ACI
+V_c 125.70, A_v/s 1.8117 all EXACT) — plus the wizard's "Typical values"
+table saying d 450 while the pre-filled field was 500, and /verify listing
+"Effective depth d 500 mm" while its prose said "(d = 450 mm)".
+
+### Root cause (engine-verified, no constant fudged)
+
+The engine is correct in both cases — the live run and the expectation were
+**different input sets**, not a wrong formula:
+
+| Number set | Inputs (b_w 300, V_Ed 400, f_ywk 500) | θ | A_sw/s | V_Rd,max (flattest strut) |
+|---|---|---|---|---|
+| Live run | d = 450, **f_ck = 25, α_cc = 1.0** (engine default) | 23.51° | 0.9882 | 377.07 kN |
+| Audit-expected | d = 450, **f_ck = 30, α_cc = 0.85** (UK NA) | 23.59° | 0.9921 | 376.06 kN |
+| Engine golden (unchanged) | d = 500, f_ck = 30, α_cc = 1.0 | 21.8° | 0.8178 | 491.59 kN |
+
+Verified by running the local engine with each input set
+(`/tmp/rc-shear-probe.py`): set B reproduces the live numbers exactly
+(θ 23.51, 0.9882; capacity V_Rd,max 377.05, V_Rd,s 345.60), set A
+reproduces the audit numbers exactly (θ 23.59, 0.9921; capacity 376.04),
+set C reproduces the golden (0.8178, 491.59). The live ACI numbers were
+exact because that run used f′_c = 30, d = 450. Why the live EC2 run used
+f_ck = 25 is not in the code — no shear teaching content, material, or
+default anywhere uses 25; the verifier's own typed input is the only
+source. The wizard never sent α_cc at all, so every EC2 wizard run silently
+used the engine's 1.0 default while the worked example, lessons and guides
+all quote the UK NA 0.85 — that silent default is the code defect, and it
+is what this fix removes: the wizard now sends α_cc = 0.85 (EC2 only) and
+shows it in the form, the review summary, and every run's input list.
+
+### What changed (code only; no migration, no push)
+
+- `apps/web/src/components/analyses/NewAnalysisWizard.tsx` — shear defaults
+  rsD 500 → **450**; new `rsAlphaCc` state (default **0.85**); body sends
+  `rsAlphaCc` for EC2 only; new α_cc field in the EC2 form ("0.85 is the UK
+  National Annex value (the worked example); EC2 recommends 1.0"); validity
+  requires 0 < α_cc ≤ 1 for EC2; review summary shows `α_cc = …`; prefill
+  defaults 450 / 0.85. The defaults comment still names the engine golden
+  (d = 500, α_cc = 1.0 → A_sw/s = 0.8178) so the golden reference is not
+  lost; `ShearTruss.tsx` golden defaults (d = 500, A_sw/s = 0.8178) are
+  untouched, as is the engine (schema default α_cc = 1.0 stays — EC2
+  recommended — and the golden tests still pin it).
+- `apps/web/src/lib/compute/run.ts` — shear `inputsSummary` now lists
+  "Long-term coefficient α_cc" (EC2 only), so every run's displayed inputs
+  show the α_cc actually used. `buildInputs` already mapped `rsAlphaCc` →
+  `alpha_cc`; it was just never sent.
+- `apps/web/src/lib/compute/testing-inputs.ts` — rc-beam-shear entry rsD
+  500 → 450, added `rsAlphaCc: 0.85`.
+- `apps/web/src/lib/compute/verified-testing-examples.json` — regenerated
+  from the local engine (37 examples, `--check` passes). **Only
+  `struct.rc_beam_shear` changed**: payload now d = 450, alpha_cc = 0.85;
+  inputs list now "Effective depth d 450 mm" + "Long-term coefficient α_cc
+  0.85" (prose already said d = 450 mm — the /verify split is closed);
+  results A_sw/s 0.9921, θ 23.59°, V_Rd 400, V_Rd_c 86.31, bounds step
+  V_Rd,max 376.06. The published /verify example is now the worked example,
+  not the engine golden under the worked example's title.
+- `~/workspace/omniciv-diagnosis/rc-shear-fail1-smoke.mts` (new) — **28/28**.
+
+### Checks actually run
+
+- Engine probe (`/tmp/rc-shear-probe.py`, local venv): sets A–H — live,
+  expected, golden, d-changed-only, both capacities, both ACIs — all match
+  the table above exactly.
+- Live local-engine POST of the exact wizard payload
+  (d 450, f_ck 30, α_cc 0.85): design θ 23.59°, A_sw/s 0.9921, V_Rd 400,
+  V_Rd,c 86.31, bounds step 376.06; capacity V_Rd 345.60, V_Rd,max 376.04.
+- `pnpm typecheck` exit 0. `pnpm build` NOT run (coordinator runs the final
+  build alone). Engine `pytest tests/test_rc_beam_shear.py` **19 passed**.
+- Fallback `--check` passes; diff vs pre-change file shows exactly one
+  changed key (`struct.rc_beam_shear`).
+
+### Known nuance, deliberately left as-is
+
+In design mode the engine's V_Rd_max **result** is the governing limit after
+steepening (= V_Ed = 400 when the strut steepened); the flattest-strut limit
+(376.06) is the value of the "Web-crushing limits" **step**. The authored
+fixture lists 376.06 in its results, so the asleep-fallback display and the
+live display differ on that one intermediate result. Both are correct under
+their own definition and the learn notes quote the flattest-strut meaning
+explicitly; changing the engine's result semantics or the fixture was out
+of scope for this fail. The smoke pins both values with this explanation.
+
+### Still owed (parent, after the push + deploy)
+
+- Live verification: fresh wizard run on rc-beam-shear with defaults must
+  return θ 23.59°, A_sw/s 0.9921, bounds-step V_Rd,max 376.06; the Typical
+  values table (d 450) and the pre-filled field (d 450, α_cc 0.85) must
+  agree; /verify on the shear example must list d 450 mm + α_cc 0.85 and
+  pass; capacity mode with defaults must give V_Rd 345.60 / V_Rd,max 376.04.
+- Testing-account refresh (Calculation checks project) will pick up the new
+  shear testing inputs on the next refresh — no manual step needed beyond
+  the normal refresh after deploy.
+- No migration. No Publish/reseed needed for this fix (lessons, guides and
+  worked examples are unchanged; the fallback asset rides with the code
+  push, and /verify reads it from the deployed bundle).
+
+## 2026-12-01 — Desktop verification FAILs fix, coordinator section (PUSH HELD — rides with the sidebar + track batch)
+
+**Coordinator verification (2026-12-01 ~22:55 WAT):** typecheck 0, build 0, smokes 562/562 (overall-best 72, class-test-attempts 57, student-profile 44, chunk1 87, what-if 16, custom-calc 21, track-certificates 213, rc-shear-fail1 28, bamboo 18, class-report-pdf 6). Full detail: `~/workspace/omniciv-diagnosis/verification-fails-fix-handover-2026-12-01.md`. No migration, no Publish tap, nothing deleted.
+
+**FAIL 1 — RC shear (FIXED; full section already appended above at line ~5163 by the FAIL 1 agent):** the engine was right — the live run (d 450, f_ck 25, α_cc 1.0) and the audit expectation (d 450, f_ck 30, α_cc 0.85) were different input sets. Real defect: the wizard never sent α_cc (silently defaulting to 1.0) and defaulted d to 500 while its table showed 450. Fix: wizard defaults d 450 + visible α_cc field 0.85, sent for EC2; inputs summary lists α_cc; testing-inputs + verified-examples fixture regenerated (one changed key: `struct.rc_beam_shear`, θ 23.59°, A_sw/s 0.9921, bounds step 376.06). Nuance left as-is: design-mode V_Rd,max *result* is the governing limit after steepening (400); the flattest-strut limit (376.06) lives in the "Web-crushing limits" step. Live check owed: fresh wizard run with defaults + /verify numbers.
+
+**FAIL 2 — Lessons 1/5, not 5/5 (DISPLAY CORRECT, expectation wrong — no code change):** live record genuinely has Test Student at 1 of 5 beam-statics lessons (`course_progress` `6ddcf949-…`, `completed_lessons: ["supports-equilibrium"]`, 2026-12-01 18:44:25 UTC; 5 lesson rows exist, so 1/5 is arithmetically correct). All three surfaces share `fetchRosterProgress`, so the consistent 1/5 is expected. The 5/5 expectation was an assumption, never grounded in a record. Stale expectations corrected to 1/5 in this file (3 spots) and in the student-preview/profile handovers. If a 5/5 fixture is wanted, Test Student opens lessons 2–5 in Learn — an owner action, no build.
+
+**FAIL 3 — PDF class report downloads nothing (FIXED, 1 file):** duplicate pdfme schema name in `buildLeaderboardPage` (`class-report-pdf.ts`): every board's heading and its table were both named `board${i}`, so the table's `string[][]` overwrote the heading text in the flat input map and pdfme threw deep inside fontkit (`glyph.codePoints is not iterable`) — any class with ≥1 ranked board could never produce a PDF. Fix: heading renamed to `board${i}h` (the `_h` convention from `branded-pdf.ts`) + a duplicate-schema-name guard in `PageBuilder.addText`/`addTable`. New smoke `class-report-pdf-smoke.mts` 6/6 (live-shaped fixture builds a valid 9-page `%PDF-1.7`). Corrections to the report: the button lives on the class detail page `/classes/[id]`, not `/classes/overall`; the "no notification" was most plausibly a 6 s auto-dismissed error toast missed in the wait. Live check owed: real browser PDF download on `/classes/[id]`.
+
+**Bamboo analyses list, different rows on two loads (INVESTIGATED, 3 defects fixed):** no server-side cause reproduces — list query is deterministic (5 analyses, sort_order 1–5 unique, static since 2026-09-08; RLS consistent; pagination, filters, slug, server caching all ruled out). Most plausible cause: the old service worker served a stale cached document on one load (NetworkFirst, 30 s timeout); current `public/sw.js` is NetworkOnly-first for app navigations. Fixed anyway: deterministic tiebreaks on all 9 `sort_order` orderings (`projects.ts`), sequential delete-then-read-max in `persistAnalysis` (was a `Promise.all` race that could create ties), and — the big one — `fetchAnalysisBySlug`, `fetchAnalysisVersions`, `fetchLatestVerifiedResult`, `fetchAnalysisById`, `fetchAnalysisVariants` were workspace-only, so as mide every Bamboo row link 404'd (that's why V-2 "needed the admin"); all five are now shared-aware via `resolveAccessibleProjectId`, RLS still enforcing. New smoke `bamboo-analyses-list-smoke.mts` 18/18. Live check owed (as mide, hard reload first): same 5 rows twice, top row opens (no 404), overview shows "Latest verified result", then re-run the V-2 exact cases as mide.
+
+**V-2 exact cases — NOW PASS (closed outside this batch):** 2026-12-01 ~22:52 WAT, admin signed in himself on his phone browser: +352.865 → +214.9427%, −24.531 → −14.9427%. Rounding note: the page shows +214.94% to 2 dp — the exact computation 352.865 ÷ 164.1667 = 214.9427%, so the live value is right and the expected +214.93% was 0.01 pp low. Desktop verification is now COMPLETE.

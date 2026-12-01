@@ -4,11 +4,13 @@ import {
   CERTIFICATE_BASE_URL,
   CERTIFICATE_DISCLAIMER,
   assertionUrl,
-  certificateStatement,
   certificateTitle,
   courseUrl,
+  trackCertificateTitle,
+  trackCertificateUrl,
   verificationUrl,
   type CertificateRecord,
+  type TrackCertificateRecord,
 } from "@/lib/learn/certificates";
 
 /**
@@ -93,14 +95,27 @@ export function contentHashOf(assertionWithoutProof: unknown): string {
   return `sha256:${createHash("sha256").update(canonicalJson(assertionWithoutProof)).digest("hex")}`;
 }
 
-/** The full assertion for a stored certificate, proof included. */
-export function buildAssertion(cert: CertificateRecord): OpenBadgeAssertion {
-  const issued = new Date(cert.issuedAt).toISOString();
-  const body = {
+/** The full assertion for a stored certificate, proof included. Shared by
+ *  course and track certificates — only the achievement (what was earned)
+ *  and the criteria narrative differ. */
+function buildAssertionBody(args: {
+  code: string;
+  userId: string;
+  recipientName: string;
+  issuedAt: string;
+  name: string;
+  achievementId: string;
+  achievementName: string;
+  achievementDescription: string;
+  criteriaId: string;
+  criteriaNarrative: string;
+}): Omit<OpenBadgeAssertion, "proof"> {
+  const issued = new Date(args.issuedAt).toISOString();
+  return {
     "@context": [...OB_CONTEXT],
-    id: assertionUrl(cert.code),
+    id: assertionUrl(args.code),
     type: ["VerifiableCredential", "OpenBadgeCredential"],
-    name: certificateTitle(cert),
+    name: args.name,
     issuer: {
       id: `${CERTIFICATE_BASE_URL}/`,
       type: "Profile",
@@ -112,37 +127,84 @@ export function buildAssertion(cert: CertificateRecord): OpenBadgeAssertion {
     credentialSubject: {
       // No DID infrastructure: the recipient is identified by their stable
       // internal id as a URN — never an email, which would publish it.
-      id: `urn:uuid:${cert.userId}`,
+      id: `urn:uuid:${args.userId}`,
       type: ["AchievementSubject"],
-      name: cert.recipientName,
+      name: args.recipientName,
       achievement: {
-        id: courseUrl(cert.courseSlug),
+        id: args.achievementId,
         type: ["Achievement"],
-        name: cert.courseTitle,
-        description:
-          `Completed the ${cert.courseTitle} course on OmniCiv: passed the end-of-course test ` +
-          `and completed every checkpoint on the worked calculations. ${CERTIFICATE_DISCLAIMER}`,
-        criteria: {
-          id: `${courseUrl(cert.courseSlug)}#criteria`,
-          narrative:
-            `To earn this record the learner passed the end-of-course test with ${cert.scorePct}% ` +
-            `(pass mark ${cert.passPct}%) and completed every checkpoint in the course ` +
-            `(${cert.checkpointsTotal} of ${cert.checkpointsTotal} checks).`,
-        },
+        name: args.achievementName,
+        description: args.achievementDescription,
+        criteria: { id: args.criteriaId, narrative: args.criteriaNarrative },
       },
     },
     credentialSchema: [{ ...OB_CREDENTIAL_SCHEMA }],
   };
+}
+
+function withProof(
+  body: Omit<OpenBadgeAssertion, "proof">,
+  issuedAt: string,
+  code: string,
+): OpenBadgeAssertion {
+  const issued = new Date(issuedAt).toISOString();
   return {
     ...body,
     proof: {
       type: "OmniCivHostedProof",
       created: issued,
-      verificationMethod: verificationUrl(cert.code),
+      verificationMethod: verificationUrl(code),
       proofPurpose: "assertionMethod",
       contentHash: contentHashOf(body),
     },
   };
+}
+
+/** The full assertion for a stored course certificate, proof included. */
+export function buildAssertion(cert: CertificateRecord): OpenBadgeAssertion {
+  const body = buildAssertionBody({
+    code: cert.code,
+    userId: cert.userId,
+    recipientName: cert.recipientName,
+    issuedAt: cert.issuedAt,
+    name: certificateTitle(cert),
+    achievementId: courseUrl(cert.courseSlug),
+    achievementName: cert.courseTitle,
+    achievementDescription:
+      `Completed the ${cert.courseTitle} course on OmniCiv: passed the end-of-course test ` +
+      `and completed every checkpoint on the worked calculations. ${CERTIFICATE_DISCLAIMER}`,
+    criteriaId: `${courseUrl(cert.courseSlug)}#criteria`,
+    criteriaNarrative:
+      `To earn this record the learner passed the end-of-course test with ${cert.scorePct}% ` +
+      `(pass mark ${cert.passPct}%) and completed every checkpoint in the course ` +
+      `(${cert.checkpointsTotal} of ${cert.checkpointsTotal} checks).`,
+  });
+  return withProof(body, cert.issuedAt, cert.code);
+}
+
+/** The full assertion for a stored TRACK certificate, proof included.
+ *  Same Open Badges 3.0 shape and hosted-record verification as a course
+ *  certificate; the achievement is the track, and the criteria name the
+ *  track exam (the gate) and the courses in the track. */
+export function buildTrackAssertion(cert: TrackCertificateRecord): OpenBadgeAssertion {
+  const courseNames = cert.courses.map((c) => c.title).join(", ");
+  const body = buildAssertionBody({
+    code: cert.code,
+    userId: cert.userId,
+    recipientName: cert.recipientName,
+    issuedAt: cert.issuedAt,
+    name: trackCertificateTitle(cert),
+    achievementId: trackCertificateUrl(cert.trackSlug),
+    achievementName: cert.trackTitle,
+    achievementDescription:
+      `Completed the ${cert.trackTitle} track on OmniCiv: passed every course test in the track ` +
+      `(${courseNames}) and the track exam. ${CERTIFICATE_DISCLAIMER}`,
+    criteriaId: `${trackCertificateUrl(cert.trackSlug)}#criteria`,
+    criteriaNarrative:
+      `To earn this record the learner passed every course test in the ${cert.trackTitle} track ` +
+      `(${courseNames}) and the track exam with ${cert.examScorePct}% (pass mark ${cert.passPct}%).`,
+  });
+  return withProof(body, cert.issuedAt, cert.code);
 }
 
 /** Recompute the content hash of a presented assertion (proof excluded) and

@@ -3,23 +3,22 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
-import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { CertificateView } from "./CertificateView";
 import { openCertificatePrintWindow } from "./certificate-doc";
 import { verificationUrl, type CertificateRecord } from "@/lib/learn/certificates";
-import { claimCertificateAction } from "@/app/(app)/learn/actions";
+import { trackOfCourse } from "@/lib/data/learn";
 
 /**
  * CertificateCard — the certificate on a passed course's page.
  *
- * - Certificate issued: the certificate itself, with Download PDF (print
- *   window → "Save as PDF", the report pattern), a copyable verification
- *   link, and the public verification page.
- * - Passed but no certificate yet (passed before the migration was applied):
- *   a "ready to claim" card — one tap verifies mastery server-side and
- *   issues it, then opens the verification page.
+ * - Grandfathered certificate issued: the certificate itself, with Download
+ *   PDF (print window → "Save as PDF", the report pattern), a copyable
+ *   verification link, and the public verification page.
+ * - Passed but no certificate (course certificates are no longer issued):
+ *   a pointer to the track certificate — pass every course in the track
+ *   and the track exam to earn it. No claim button here by design.
  * - Not passed: nothing. The certificate is earned by passing, and the test
  *   gateway on this page already says what passing takes.
  */
@@ -33,13 +32,12 @@ export function CertificateCard({
   passed: boolean;
 }) {
   const toast = useToast();
-  const router = useRouter();
-  const [claiming, setClaiming] = useState(false);
   const [copied, setCopied] = useState(false);
 
   if (!passed) return null;
 
   if (!cert) {
+    const track = trackOfCourse(courseId);
     return (
       <div className="card p-5">
         <div className="flex items-start gap-3">
@@ -47,32 +45,19 @@ export function CertificateCard({
             <Icon name="award" size={21} />
           </span>
           <div>
-            <h3 className="font-semibold">Your certificate is ready</h3>
+            <h3 className="font-semibold">Course passed — certificate lives at the track</h3>
             <p className="mt-0.5 text-sm text-muted">
-              You passed this course — test at or above the pass mark with every checkpoint done.
-              Claim your certificate to get its shareable verification link.
+              Course certificates are no longer issued. Pass every course in the{" "}
+              {track ? track.title : "track"} and its exam (70% or better) to earn the track
+              certificate.
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary mt-4 h-11 w-full"
-          disabled={claiming}
-          onClick={async () => {
-            setClaiming(true);
-            const res = await claimCertificateAction(courseId);
-            setClaiming(false);
-            if (!res.ok) {
-              toast.error("Could not issue the certificate", res.error);
-              return;
-            }
-            toast.success("Certificate issued", "Opening its verification page.");
-            router.push(`/c/${res.code}` as Route);
-          }}
-        >
-          <Icon name="award" size={17} />
-          {claiming ? "Issuing…" : "Claim your certificate"}
-        </button>
+        {track ? (
+          <Link href={`/certificates/${track.slug}` as Route} className="btn btn-primary mt-4 h-11 w-full">
+            <Icon name="award" size={17} /> See the {track.title} track
+          </Link>
+        ) : null}
       </div>
     );
   }

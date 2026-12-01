@@ -12,6 +12,7 @@ import {
   type StreakState,
 } from "@/lib/learn/rewards";
 import { countCertificates } from "@/lib/db/certificates";
+import { countTrackCertificates } from "@/lib/db/track-certificates";
 
 /**
  * Learn step 3 — lifetime points, daily streak and badges, read side.
@@ -121,7 +122,8 @@ export async function fetchLearnSummary(): Promise<LearnSummary> {
     readPointsTotal(db, userId),
     readActivitySets(db, userId),
     readCorrectCheckpointCount(db, userId),
-    countCertificates(),
+    // Certificate count is course (grandfathered) + track certificates.
+    Promise.all([countCertificates(), countTrackCertificates()]).then(([a, b]) => a + b),
   ]);
 
   // Pass marks for the test-passed count (the progress map carries the

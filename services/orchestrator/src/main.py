@@ -29,6 +29,12 @@ Endpoints:
                        transcription only. The text goes back to the user
                        for review in the chat composer; the normal
                        text-solve path handles everything after that.
+  POST /judge         — mark a written track-exam answer against its
+                       marking guide. Judging only: the model picks which
+                       guide points the answer states; the fraction is
+                       computed server-side from those indices. A mark is
+                       never faked — any failure returns `unavailable`
+                       and the caller retries.
 """
 from __future__ import annotations
 
@@ -37,7 +43,7 @@ import os
 from fastapi import FastAPI, File, UploadFile
 from pydantic import BaseModel, Field
 
-from . import compute_client, extract, followup, guard, llm, pick, rag, report, transcribe
+from . import compute_client, extract, followup, guard, judge, llm, pick, rag, report, transcribe
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -339,6 +345,42 @@ def extract_photo(req: ExtractRequest) -> dict:
             ),
         }
     return {"extraction": extraction, "extracted_by": extracted_by, "unavailable": None}
+
+
+class JudgeRequest(BaseModel):
+    """A written track-exam answer + the question's marking guide.
+
+    The guide is the marking authority: each entry is one point the answer
+    must state. The model picks which points are present; the fraction is
+    computed server-side from those indices.
+    """
+
+    question: str
+    guide: list[str]
+    answer: str
+
+
+@app.post("/judge")
+def judge_written_answer(req: JudgeRequest) -> dict:
+    """Mark a written track-exam answer against its marking guide.
+
+    Judging only — never computing. The fraction is server-side arithmetic
+    from the matched guide-point indices, so the model never invents a
+    number. Any failure (no provider, unreadable reply, marks outside the
+    guide) returns `unavailable` and the caller retries the submit — a
+    mark is never faked, and a failed judge never consumes the attempt.
+    """
+    try:
+        result = judge.judge_answer(req.question, req.guide, req.answer)
+    except judge.JudgeFailed as exc:
+        return {
+            "fraction": None,
+            "matched": [],
+            "feedback": "",
+            "judged_by": {"provider": "none", "model": None},
+            "unavailable": str(exc),
+        }
+    return {**result, "unavailable": None}
 
 
 @app.post("/transcribe")

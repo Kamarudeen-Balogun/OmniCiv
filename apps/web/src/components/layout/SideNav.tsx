@@ -22,6 +22,16 @@ const GROUPS: Group[] = [
       { href: "/methods", label: "Methods & tests", icon: "beaker" },
       { href: "/projects", label: "Projects", icon: "projects" },
       { href: "/materials", label: "Materials", icon: "layers" },
+      { href: "/custom-calcs", label: "Custom calculations", icon: "table" },
+      { href: "/reports", label: "Reports", icon: "reports" },
+    ],
+  },
+  {
+    label: "Classroom",
+    items: [
+      { href: "/classes", label: "Classes", icon: "users" },
+      { href: "/classes/overall", label: "Overall best", icon: "award" },
+      { href: "/certificates", label: "Certificates", icon: "award" },
     ],
   },
   {

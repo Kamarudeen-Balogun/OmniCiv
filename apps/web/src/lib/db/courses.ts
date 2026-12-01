@@ -9,6 +9,7 @@ import type { Database, Tables } from "@/lib/db/database.types";
 import type { Parameter, PlotSpec, WorkedExample } from "@/lib/compute/types";
 import type { IconName } from "@/components/ui/Icon";
 import type {
+  CalculationQuestion,
   Course,
   CourseMeta,
   CurriculumLevel,
@@ -16,6 +17,7 @@ import type {
   LessonBlock,
   Level,
   QuizQuestion,
+  TheoryQuestion,
 } from "@/lib/data/learn";
 import { getCourse, quizAskCount, quizAskPoints } from "@/lib/data/learn";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
@@ -134,6 +136,17 @@ function publicLessonId(lessonSlug: string | null, courseSlug: string, fallbackI
 
 function parseQuiz(quiz: Tables<"learning_paths">["quiz"]): QuizQuestion[] {
   return Array.isArray(quiz) ? (quiz as unknown as QuizQuestion[]) : [];
+}
+
+/** Track-exam banks, synced from code like `quiz` (learning_paths.exam_theory
+ *  / exam_calc). Empty until the migration is applied and the content is
+ *  re-published — the exam draw treats a missing bank as empty. */
+function parseExamTheory(value: unknown): TheoryQuestion[] {
+  return Array.isArray(value) ? (value as unknown as TheoryQuestion[]) : [];
+}
+
+function parseExamCalc(value: unknown): CalculationQuestion[] {
+  return Array.isArray(value) ? (value as unknown as CalculationQuestion[]) : [];
 }
 
 /** Curriculum metadata lives in the code catalog (lib/data/learn.ts) — the
@@ -335,6 +348,8 @@ export async function fetchCourse(slug: string): Promise<Course | null> {
     outcomes: path.outcomes ?? [],
     lessons: builtLessons,
     quiz: parseQuiz(path.quiz),
+    examTheory: parseExamTheory(path.exam_theory),
+    examCalc: parseExamCalc(path.exam_calc),
     passPct: path.pass_pct,
     status: (path.status as "available" | "soon") ?? "soon",
     curriculumLevel,

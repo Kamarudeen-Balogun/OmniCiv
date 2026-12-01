@@ -137,6 +137,40 @@ export type QuizQuestion = {
     }
 );
 
+/**
+ * A written/theory track-exam question. `guide` is the marking guide —
+ * the points the answer must make to earn full marks. It is NEVER sent to
+ * the client and never stored in a client-visible attempt: the server-side
+ * judge scores the student's written answer against it, and the result
+ * page states the mark was judged against the guide, not engine-verified.
+ * `points` is always 1: the exam scores every question equally (see
+ * lib/learn/track-exam.ts), and the judge returns a 0..1 fraction.
+ */
+export type TheoryQuestion = {
+  id: string;
+  prompt: string;
+  guide: string[]; // expected points, each a short checkable statement
+  points: number;
+};
+
+/**
+ * A calculation track-exam question. `expected` is the ENGINE value for the
+ * inputs given in the prompt — taken from a worked example in this course's
+ * lessons (see `source`), never invented. The student's typed answer is
+ * checked within `tolerance` (default 2% — a calculation, not a graph
+ * read). `source` names the lesson + worked example the value comes from,
+ * so any reviewer can verify it.
+ */
+export type CalculationQuestion = {
+  id: string;
+  prompt: string; // includes the given inputs
+  expected: number; // engine value behind the prompt
+  unit: string | null;
+  tolerance?: number; // relative tolerance, default 0.02
+  points: number;
+  source: string; // lesson id + worked-example reference, e.g. "beam-statics:beam"
+};
+
 export type Course = {
   id: string;
   title: string;
@@ -156,6 +190,11 @@ export type Course = {
   /** Course ids whose ideas this course builds on, in dependency order. The
    *  student follows the path — nothing is hard-locked behind a prerequisite. */
   prerequisites: string[];
+  /** Track-exam questions for this course (authored in lib/data/exam-questions-*.ts,
+   *  synced to learning_paths.exam_theory / exam_calc). Optional: absent means
+   *  none authored yet; the exam draw treats a missing bank as empty. */
+  examTheory?: TheoryQuestion[];
+  examCalc?: CalculationQuestion[];
 };
 
 /* ── Curriculum: the NUC BMAS B.Eng Civil Engineering progression ────────
@@ -353,6 +392,79 @@ export function curriculumIndex(id: string): number {
 /** Title of a course or a planned gap, for "Requires: …" / "Builds on: …" labels. */
 export function curriculumTitle(id: string): string | undefined {
   return getCourse(id)?.title ?? CURRICULUM_GAPS.find((g) => g.id === id)?.title;
+}
+
+/* ── Discipline tracks: certificates are earned per TRACK, not per course ──
+   One certificate per completed track (owner, 2026-12-01): a student earns
+   it by mastery-passing every course test in the track and then passing the
+   track exam (random questions from all the track's courses, /100, pass
+   70% — see lib/learn/track-exam.ts). Per-course certificates are no longer
+   issued; already-issued ones stay valid. The 12 planned gap courses join
+   these tracks when they land (the tracks grow; the exam pools grow with
+   them, no rework). `courseIds` are in prerequisite order — the same order
+   as CURRICULUM_PATH (note: rc-column requires column-buckling, so
+   column-buckling sits before rc-beam-shear and rc-column here, even though
+   the first draft listed it last). indeterminate-structures is a live course
+   but belongs to no track yet — it joins Structures when the gap courses
+   land, or the owner places it. Synced to the discipline_tracks table by
+   Publish reference content, like COURSES → learning_paths. */
+
+export type DisciplineTrack = {
+  slug: string;
+  title: string;
+  blurb: string;
+  /** Course ids in prerequisite order. */
+  courseIds: string[];
+};
+
+export const TRACKS: DisciplineTrack[] = [
+  {
+    slug: "structures-concrete",
+    title: "Structures & Concrete",
+    blurb: "From beam reactions to reinforced concrete design — the structure, analysed and designed to a code.",
+    courseIds: [
+      "concrete-strength-quality",
+      "beam-statics",
+      "truss-analysis",
+      "reinforced-concrete-beam",
+      "column-buckling",
+      "rc-beam-shear",
+      "rc-column",
+    ],
+  },
+  {
+    slug: "geotechnical",
+    title: "Geotechnical",
+    blurb: "Soil behaviour, stability and foundations — what the ground will carry, and for how long.",
+    courseIds: [
+      "mohr-coulomb",
+      "slope-stability",
+      "bearing-capacity",
+      "lateral-earth-pressure",
+      "consolidation",
+    ],
+  },
+  {
+    slug: "water-hydraulics",
+    title: "Water & Hydraulics",
+    blurb: "Water moving and settling — channels, pipes and what drops out of suspension.",
+    courseIds: ["open-channel", "pressure-pipe-flow", "sedimentation-settling"],
+  },
+  {
+    slug: "surveying-highways",
+    title: "Surveying & Highways",
+    blurb: "Measuring the ground and setting out the road — levels, traverses and alignment.",
+    courseIds: ["levelling-reduction", "traverse-surveying", "horizontal-vertical-alignment"],
+  },
+];
+
+export function getTrack(slug: string): DisciplineTrack | undefined {
+  return TRACKS.find((t) => t.slug === slug);
+}
+
+/** Every course in exactly one track (indeterminate-structures excepted — see above). */
+export function trackOfCourse(courseId: string): DisciplineTrack | undefined {
+  return TRACKS.find((t) => t.courseIds.includes(courseId));
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

@@ -10,7 +10,7 @@ import {
   refreshTestingExample,
 } from "@/lib/db/testing-seed";
 import { METHODS } from "@/lib/data/methods";
-import { COURSES } from "@/lib/data/learn";
+import { COURSES, TRACKS } from "@/lib/data/learn";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -76,6 +76,11 @@ export async function GET(req: Request) {
       catalog: [
         { part: "methods", title: "Methods" },
         { part: "library", title: "Materials and standards" },
+        ...TRACKS.map((track) => ({
+          part: "track",
+          id: track.slug,
+          title: track.title,
+        })),
         ...COURSES.map((course) => ({
           part: "course",
           id: course.id,
@@ -133,7 +138,8 @@ export async function POST(req: Request) {
       );
     const part = url.searchParams.get("part");
     const course = url.searchParams.get("course");
-    if (part && !["methods", "library", "course"].includes(part)) {
+    const track = url.searchParams.get("track");
+    if (part && !["methods", "library", "course", "track"].includes(part)) {
       return NextResponse.json(
         { ok: false, error: "Unknown catalog batch." },
         { status: 400 },
@@ -145,6 +151,12 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     }
+    if (part === "track" && !TRACKS.some((t) => t.slug === track)) {
+      return NextResponse.json(
+        { ok: false, error: "Unknown track." },
+        { status: 400 },
+      );
+    }
     const seeded = await syncReferenceCatalog(
       part === "methods"
         ? { methodIds: METHODS.map((m) => m.id) }
@@ -152,7 +164,9 @@ export async function POST(req: Request) {
           ? { methodIds: [], courseIds: [], includeLibrary: true }
           : part === "course"
             ? { courseIds: [course!] }
-            : {},
+            : part === "track"
+              ? { trackIds: [track!] }
+              : {},
     );
     return NextResponse.json({ ok: true, scope, seeded });
   } catch (err) {

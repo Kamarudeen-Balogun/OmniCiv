@@ -917,6 +917,30 @@ export type Database = {
           },
         ]
       }
+      discipline_tracks: {
+        Row: {
+          blurb: string
+          course_slugs: string[]
+          position: number
+          slug: string
+          title: string
+        }
+        Insert: {
+          blurb?: string
+          course_slugs?: string[]
+          position?: number
+          slug: string
+          title: string
+        }
+        Update: {
+          blurb?: string
+          course_slugs?: string[]
+          position?: number
+          slug?: string
+          title?: string
+        }
+        Relationships: []
+      }
       formulas: {
         Row: {
           clause_id: string | null
@@ -1155,6 +1179,8 @@ export type Database = {
           id: string
           level: string | null
           outcomes: string[]
+          exam_calc: Json
+          exam_theory: Json
           pass_pct: number
           quiz: Json
           slug: string | null
@@ -1172,6 +1198,8 @@ export type Database = {
           id?: string
           level?: string | null
           outcomes?: string[]
+          exam_calc?: Json
+          exam_theory?: Json
           pass_pct?: number
           quiz?: Json
           slug?: string | null
@@ -1189,6 +1217,8 @@ export type Database = {
           id?: string
           level?: string | null
           outcomes?: string[]
+          exam_calc?: Json
+          exam_theory?: Json
           pass_pct?: number
           quiz?: Json
           slug?: string | null
@@ -2235,6 +2265,104 @@ export type Database = {
           sort_order?: number
           source_url?: string | null
           title?: string | null
+        }
+        Relationships: []
+      }
+      track_certificates: {
+        Row: {
+          courses: Json
+          exam_score_pct: number
+          id: string
+          issued_at: string
+          recipient_name: string
+          track_slug: string
+          track_title: string
+          user_id: string
+          verification_code: string
+        }
+        Insert: {
+          courses?: Json
+          exam_score_pct: number
+          id?: string
+          issued_at?: string
+          recipient_name: string
+          track_slug: string
+          track_title: string
+          user_id: string
+          verification_code: string
+        }
+        Update: {
+          courses?: Json
+          exam_score_pct?: number
+          id?: string
+          issued_at?: string
+          recipient_name?: string
+          track_slug?: string
+          track_title?: string
+          user_id?: string
+          verification_code?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "track_certificates_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      track_exam_attempts: {
+        Row: {
+          answers: Json
+          attempt_no: number
+          created_at: string
+          expires_at: string
+          id: string
+          passed: boolean
+          per_course: Json
+          questions: Json
+          score_pct: number | null
+          started_at: string
+          status: string
+          submitted_at: string | null
+          track_slug: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          answers?: Json
+          attempt_no: number
+          created_at?: string
+          expires_at: string
+          id?: string
+          passed?: boolean
+          per_course?: Json
+          questions?: Json
+          score_pct?: number | null
+          started_at?: string
+          status?: string
+          submitted_at?: string | null
+          track_slug: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          answers?: Json
+          attempt_no?: number
+          created_at?: string
+          expires_at?: string
+          id?: string
+          passed?: boolean
+          per_course?: Json
+          questions?: Json
+          score_pct?: number | null
+          started_at?: string
+          status?: string
+          submitted_at?: string | null
+          track_slug?: string
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }

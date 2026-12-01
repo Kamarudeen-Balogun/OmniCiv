@@ -994,14 +994,19 @@ export function NewAnalysisWizard({
   const [rcMEd, setRcMEd] = useState<number>(247.56);
 
   // RC beam shear (struct.rc_beam_shear) inputs — a single section (scalars).
-  // Defaults reproduce the EC2 golden example: b_w = 300, d = 500, V_Ed = 400 kN,
-  // f_ck = 30, f_ywk = 500, A_sl = 1470 → θ = 21.8°, A_sw/s = 0.8178 mm²/mm,
-  // V_Rd = 400 kN (design mode).
+  // Defaults reproduce the worked example: b_w = 300, d = 450 (500 mm total
+  // depth less 50 mm cover), V_Ed = 400 kN, f_ck = 30, f_ywk = 500,
+  // A_sl = 1470, α_cc = 0.85 (UK National Annex) → θ = 23.59°,
+  // A_sw/s = 0.9921 mm²/mm, V_Rd = 400 kN (design mode). The engine's own
+  // golden example instead uses d = 500 with the α_cc = 1.0 default
+  // (EC2 recommended) → θ = 21.8°, A_sw/s = 0.8178 mm²/mm; that golden is
+  // pinned by the engine tests and the ShearTruss defaults, not by this form.
   const [rsCode, setRsCode] = useState<"EC2" | "ACI">("EC2");
   const [rsShape, setRsShape] = useState<"rectangular" | "T" | "L">("rectangular");
   const [rsSolveFor, setRsSolveFor] = useState<"links" | "capacity">("links");
   const [rsBw, setRsBw] = useState<number>(300);
-  const [rsD, setRsD] = useState<number>(500);
+  const [rsD, setRsD] = useState<number>(450);
+  const [rsAlphaCc, setRsAlphaCc] = useState<number>(0.85); // EC2 α_cc (UK NA); engine default is 1.0
   const [rsFck, setRsFck] = useState<number>(30);
   const [rsFywk, setRsFywk] = useState<number>(500);
   const [rsVEd, setRsVEd] = useState<number>(400);
@@ -2053,7 +2058,8 @@ export function NewAnalysisWizard({
       const shape = oneOf(pick("shape", "rsShape"), ["rectangular", "T", "L"] as const, "rectangular");
       if (shape === "rectangular") setRsBw(num(pick("b", "b"), 300));
       else setRsBw(num(pick("bw", "rsBw"), 300));
-      setRsD(num(pick("d", "rsD"), 500));
+      setRsD(num(pick("d", "rsD"), 450));
+      setRsAlphaCc(num(pick("alpha_cc", "rsAlphaCc"), 0.85));
       setRsFck(num(pick("fck", "fck"), 30));
       setRsFywk(num(pick("fyk", "fyk"), 500));
       setRsVEd(num(pick("V_Ed", "rsVEd"), 400));
@@ -2691,7 +2697,8 @@ export function NewAnalysisWizard({
       return matOk && geomOk && demandOk && compOk;
     }
     if (method === "rc-beam-shear") {
-      const matOk = rsBw > 0 && rsD > 0 && rsFck > 0 && rsFywk > 0;
+      const matOk =
+        rsBw > 0 && rsD > 0 && rsFck > 0 && rsFywk > 0 && (rsCode === "ACI" || (rsAlphaCc > 0 && rsAlphaCc <= 1));
       // Design (links) needs the demand shear; analysis (capacity) needs the links.
       const demandOk = rsSolveFor === "links" ? rsVEd > 0 : rsAsw > 0 && rsS > 0;
       return matOk && demandOk;
@@ -3033,6 +3040,10 @@ export function NewAnalysisWizard({
         b: rsBw,
         rsBw,
         rsD,
+        // EC2 only: the worked example uses the UK National Annex α_cc = 0.85;
+        // without it the engine falls back to its 1.0 default and the run no
+        // longer reproduces the worked example. ACI ignores α_cc.
+        ...(rsCode === "EC2" ? { rsAlphaCc } : {}),
         fck: rsFck,
         fyk: rsFywk,
         standard,
@@ -5848,6 +5859,21 @@ export function NewAnalysisWizard({
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Drives the concrete-alone check V_Rd,c only; the truss resistance ignores it.</span>
                   </label>
                 )}
+                {rsCode === "EC2" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Long-term coefficient α_cc</span>
+                    <input
+                      type="number"
+                      step="0.05"
+                      value={rsAlphaCc}
+                      min={0}
+                      max={1}
+                      onChange={(e) => setRsAlphaCc(Number(e.target.value))}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">0.85 is the UK National Annex value (the worked example); EC2 recommends 1.0. Scales f_cd = α_cc·f_ck/γ_c.</span>
+                  </label>
+                )}
               </div>
             </div>
 
@@ -5856,6 +5882,7 @@ export function NewAnalysisWizard({
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
                 Give a positive web width b_w, effective depth d, both material strengths, and{" "}
                 {rsSolveFor === "links" ? "a positive design shear V_Ed." : "positive links (A_sw at spacing s)."}
+                {rsCode === "EC2" ? " α_cc must be between 0 and 1." : ""}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
@@ -10680,7 +10707,7 @@ export function NewAnalysisWizard({
                                   "Materials",
                                   rsCode === "ACI"
                                     ? `f′_c = ${rsFck} MPa · f_yt = ${rsFywk} MPa`
-                                    : `f_ck = ${rsFck} MPa · f_ywk = ${rsFywk} MPa${rsAsl > 0 ? ` · A_sl = ${rsAsl} mm²` : ""}`,
+                                    : `f_ck = ${rsFck} MPa · f_ywk = ${rsFywk} MPa · α_cc = ${rsAlphaCc}${rsAsl > 0 ? ` · A_sl = ${rsAsl} mm²` : ""}`,
                                 ],
                               ]
                             : method === "concrete-strength"

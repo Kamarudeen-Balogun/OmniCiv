@@ -2085,6 +2085,13 @@ const MODULES: Record<string, ModuleSpec> = {
       }
       rows.push({ label: b.rsCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.rsCode === "ACI" ? "Stirrup yield f_yt" : "Link yield f_ywk", value: `${b.fyk ?? "?"} MPa` });
+      // EC2 only: α_cc is a real input to the run (the engine defaults to 1.0
+      // when it is not sent), so the summary must show the value actually
+      // used — otherwise a d = 450 run reads as the worked example while
+      // computing with the EC2-recommended default.
+      if (code === "EC2" && b.rsAlphaCc != null && Number(b.rsAlphaCc) > 0) {
+        rows.push({ label: "Long-term coefficient α_cc", value: `${b.rsAlphaCc}` });
+      }
       if (code === "EC2" && b.rsAsl != null && Number(b.rsAsl) > 0) {
         rows.push({ label: "Longitudinal steel A_sl", value: `${b.rsAsl} mm²` });
       }

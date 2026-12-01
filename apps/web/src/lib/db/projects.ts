@@ -170,12 +170,16 @@ export async function fetchProjects(): Promise<Project[]> {
       .from("projects")
       .select("*")
       .eq("workspace_id", workspaceId)
-      .order("sort_order", { ascending: false }),
+      .order("sort_order", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false }),
     db
       .from("projects")
       .select("*")
       .neq("workspace_id", workspaceId)
-      .order("sort_order", { ascending: false }),
+      .order("sort_order", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false }),
   ]);
   if (ownRes.error) throw new Error(`fetchProjects: ${ownRes.error.message}`);
   // Pre-migration the shared query errors (old RLS has no such path) or
@@ -251,7 +255,9 @@ export async function fetchDatasets(projectSlug: string): Promise<Dataset[]> {
     .from("datasets")
     .select("*")
     .eq("project_id", projectId)
-    .order("sort_order", { ascending: false });
+    .order("sort_order", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
   if (error) throw new Error(`fetchDatasets(${projectSlug}): ${error.message}`);
   return (data ?? []).map(toDataset);
 }
@@ -308,11 +314,17 @@ export async function fetchAnalyses(projectSlug: string): Promise<Analysis[]> {
   // for a list that never renders it — the summary comes from the
   // `analysis_results` query below. On a throttled free tier that payload
   // dominated the list's cost.
+  // `sort_order` alone is not a total order: two concurrent saves can
+  // share a slot (see persistAnalysis), and Postgres orders tied rows
+  // arbitrarily — the list could then order them differently on two loads.
+  // created_at + id make the order deterministic on every load.
   const { data, error } = await db
     .from("analyses")
     .select("slug,id,method_key,status,created_at,sort_order,baseline_analysis_id")
     .eq("project_id", projectId)
-    .order("sort_order", { ascending: false });
+    .order("sort_order", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
   if (error) throw new Error(`fetchAnalyses(${projectSlug}): ${error.message}`);
   const rows = data ?? [];
   if (rows.length === 0) return [];
@@ -326,7 +338,8 @@ export async function fetchAnalyses(projectSlug: string): Promise<Analysis[]> {
     .in(
       "analysis_id",
       rows.map((r) => r.id),
-    );
+    )
+    .order("display_order", { ascending: true });
   type ResRow = NonNullable<typeof resultRows>[number];
   const byAnalysis = new Map<string, ResRow[]>();
   for (const rr of resultRows ?? []) {
@@ -369,7 +382,9 @@ export async function fetchWorkspaceReports(): Promise<WorkspaceReport[]> {
     .from("reports")
     .select("*")
     .in("project_id", projects.map((p) => p.id))
-    .order("sort_order", { ascending: false });
+    .order("sort_order", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
   if (rErr) throw new Error(`fetchWorkspaceReports.reports: ${rErr.message}`);
   const reports = reportRows ?? [];
   if (reports.length === 0) return [];
@@ -433,7 +448,9 @@ export async function fetchWorkspaceAnalyses(): Promise<WorkspaceAnalysis[]> {
       "project_id",
       projects.map((p) => p.id),
     )
-    .order("sort_order", { ascending: false });
+    .order("sort_order", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
   if (error) throw new Error(`fetchWorkspaceAnalyses.analyses: ${error.message}`);
   const rows = data ?? [];
   if (rows.length === 0) return [];
@@ -444,7 +461,8 @@ export async function fetchWorkspaceAnalyses(): Promise<WorkspaceAnalysis[]> {
     .in(
       "analysis_id",
       rows.map((r) => r.id),
-    );
+    )
+    .order("display_order", { ascending: true });
   type ResRow = NonNullable<typeof resultRows>[number];
   const byAnalysis = new Map<string, ResRow[]>();
   for (const rr of resultRows ?? []) {
@@ -496,7 +514,9 @@ export async function fetchLinkableAnalyses(): Promise<LinkableAnalysis[]> {
       "project_id",
       projects.map((p) => p.id),
     )
-    .order("sort_order", { ascending: false });
+    .order("sort_order", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
   if (error) throw new Error(`fetchLinkableAnalyses.analyses: ${error.message}`);
   const rows = data ?? [];
   if (rows.length === 0) return [];
@@ -568,7 +588,9 @@ export async function fetchWorkspaceDatasets(): Promise<WorkspaceDataset[]> {
       "project_id",
       projects.map((p) => p.id),
     )
-    .order("sort_order", { ascending: false });
+    .order("sort_order", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
   if (error) throw new Error(`fetchWorkspaceDatasets.datasets: ${error.message}`);
   return (data ?? []).map((r) => {
     const project = projectById.get(r.project_id);
@@ -590,7 +612,9 @@ export async function fetchReports(projectSlug: string): Promise<Report[]> {
     .from("reports")
     .select("*")
     .eq("project_id", projectId)
-    .order("sort_order", { ascending: false });
+    .order("sort_order", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false });
   if (error) throw new Error(`fetchReports(${projectSlug}): ${error.message}`);
   const rows = reports ?? [];
   if (rows.length === 0) return [];

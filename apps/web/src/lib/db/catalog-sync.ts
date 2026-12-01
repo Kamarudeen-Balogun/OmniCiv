@@ -1,7 +1,8 @@
 import "server-only";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
-import { COURSES } from "@/lib/data/learn";
+import { COURSES, TRACKS } from "@/lib/data/learn";
+import { EXAM_CALC, EXAM_THEORY } from "@/lib/data/exam-questions";
 import { REFERENCES } from "@/lib/data/references";
 import { MATERIALS } from "@/lib/data/materials";
 import { DEMO_USER_ID } from "@/lib/demo";
@@ -14,18 +15,22 @@ export async function syncReferenceCatalog(
   options: {
     methodIds?: string[];
     courseIds?: string[];
+    trackIds?: string[];
     includeLibrary?: boolean;
   } = {},
 ): Promise<SeedReport> {
   const db = getAdminClient();
   const report: SeedReport = {};
   const targeted =
-    options.methodIds !== undefined || options.courseIds !== undefined;
+    options.methodIds !== undefined ||
+    options.courseIds !== undefined ||
+    options.trackIds !== undefined;
   if (
     options.methodIds?.some((id) => !METHODS.some((m) => m.id === id)) ||
-    options.courseIds?.some((id) => !COURSES.some((c) => c.id === id))
+    options.courseIds?.some((id) => !COURSES.some((c) => c.id === id)) ||
+    options.trackIds?.some((id) => !TRACKS.some((t) => t.slug === id))
   ) {
-    throw new Error("Unknown method or course in the catalog update.");
+    throw new Error("Unknown method, course or track in the catalog update.");
   }
   const methods = METHODS.map((m, i) => ({
     id: m.id,
@@ -92,6 +97,8 @@ export async function syncReferenceCatalog(
           outcomes: course.outcomes,
           pass_pct: course.passPct,
           quiz: course.quiz as unknown as Json,
+          exam_theory: (EXAM_THEORY[course.id] ?? []) as unknown as Json,
+          exam_calc: (EXAM_CALC[course.id] ?? []) as unknown as Json,
           status: course.status,
           sort_order: i,
         },
@@ -158,6 +165,40 @@ export async function syncReferenceCatalog(
       report.lesson_blocks += blocks.length;
     }
   }
+
+  // Discipline tracks: the certificate unit. A track-only publish also
+  // carries the exam banks of the track's courses (their learning_paths
+  // exam_theory / exam_calc), so a track's exam is complete without a
+  // full re-publish.
+  const tracks = TRACKS.map((t, i) => ({
+    slug: t.slug,
+    title: t.title,
+    blurb: t.blurb,
+    course_slugs: t.courseIds,
+    position: i,
+  })).filter((t) => !targeted || options.trackIds?.includes(t.slug));
+  if (tracks.length) {
+    const { error } = await db
+      .from("discipline_tracks")
+      .upsert(tracks, { onConflict: "slug" });
+    if (error) throw new Error(error.message);
+    report.discipline_tracks = tracks.length;
+    if (targeted && options.trackIds !== undefined) {
+      for (const t of tracks) {
+        for (const courseId of t.course_slugs) {
+          const { error: bankError } = await db
+            .from("learning_paths")
+            .update({
+              exam_theory: (EXAM_THEORY[courseId] ?? []) as unknown as Json,
+              exam_calc: (EXAM_CALC[courseId] ?? []) as unknown as Json,
+            })
+            .eq("slug", courseId);
+          if (bankError) throw new Error(bankError.message);
+        }
+      }
+    }
+  }
+
   if (options.includeLibrary ?? !targeted) {
     const standards = REFERENCES.map((r, i) => ({
       code: r.code,

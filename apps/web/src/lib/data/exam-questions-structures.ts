@@ -1,0 +1,705 @@
+import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
+
+/**
+ * Track-exam question bank — Structures & Concrete track.
+ *
+ * Theory questions are grounded in each course's own lessons. Calculation
+ * questions use ONLY engine values from the worked examples in each
+ * course's lessons (see `source`: course id + worked-example reference);
+ * no value here was computed by hand or invented for the exam.
+ */
+export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
+  "concrete-strength-quality": [
+    {
+      id: "concrete-strength-quality-theory-1",
+      prompt:
+        "A 150 mm cube and a 150 mm diameter × 300 mm cylinder are cast from the same concrete and crushed at 28 days. Explain why the two tests give different strengths, which one is higher, and what the approximate conversion between them is.",
+      guide: [
+        "States that the cube result is typically 20–25% higher than the cylinder result for the same concrete",
+        "Explains the shape effect: platen restraint confines the squat 1:1 cube far more than the slender 2:1 cylinder",
+        "Gives the approximate conversion f′c ≈ 0.8–0.85 × f_cube",
+        "Notes that 28 days is the standard test age for acceptance",
+      ],
+      points: 1,
+    },
+    {
+      id: "concrete-strength-quality-theory-2",
+      prompt:
+        "Explain what characteristic strength means, how it is calculated from a batch of cube results, and why a single test result is not the characteristic strength. Include the two BS EN 206 conformity checks applied to a batch.",
+      guide: [
+        "Defines characteristic strength as the value below which no more than 5% of future results are expected to fall",
+        "States f_ck = mean − 1.64 × standard deviation (the 5% exclusion level)",
+        "Explains that a single result is not the characteristic strength — batch acceptance needs a defined sample set and a statistical derivation",
+        "States the EN 206 criteria: the group mean must meet f_ck + margin and every individual result must meet f_ck − 4 MPa",
+      ],
+      points: 1,
+    },
+    {
+      id: "concrete-strength-quality-theory-3",
+      prompt:
+        "Cube results from one batch scatter: the same mix can give noticeably different strengths from sample to sample. Explain what causes this variability, how good quality control changes it, and what must happen when a batch result falls below the required characteristic strength.",
+      guide: [
+        "Names causes of scatter: cement content, water/cement ratio, curing temperature and workmanship",
+        "Explains that good quality control reduces scatter while poor control produces large variability and a lower characteristic strength",
+        "States that a batch result below the characteristic strength requirement means the concrete is rejected",
+        "States that wide scatter must be investigated — curing, water content or material issues may be to blame",
+      ],
+      points: 1,
+    },
+  ],
+  "beam-statics": [
+    {
+      id: "beam-statics-theory-1",
+      prompt:
+        "A simply-supported beam rests on a pin at one end and a roller at the other and carries only vertical loads. Explain how many reactions there are, which equilibrium equations determine them, and why the beam is statically determinate.",
+      guide: [
+        "States that a pin provides two reactions and a roller one (vertical), with the horizontal reaction zero under vertical loads only",
+        "States the three planar equilibrium equations ΣFx = 0, ΣFy = 0 and ΣM = 0",
+        "Explains that the number of unknown reactions equals the number of equilibrium equations, so the beam is solvable by equilibrium alone",
+        "Notes that no material properties are needed for the reactions of a determinate beam",
+      ],
+      points: 1,
+    },
+    {
+      id: "beam-statics-theory-2",
+      prompt:
+        "A beam has more support restraints than the equilibrium equations can solve (for example a continuous beam, a propped cantilever or a fixed-fixed beam). Explain why equilibrium alone is not enough, what supplies the missing equations, and how the engine solves such a beam.",
+      guide: [
+        "States the degree of static indeterminacy as restraints minus equations (r − 2 for transverse loading)",
+        "Explains that compatibility supplies the missing equations: deflection zero at every support and slope zero at every built-in end",
+        "Names the direct-stiffness (matrix displacement) method: nodes at supports and load breaks, two freedoms per node, one linear system K·d = F",
+        "Notes that for a prismatic beam the reactions are independent of EI unless there is support settlement, temperature change or fabrication misfit",
+      ],
+      points: 1,
+    },
+    {
+      id: "beam-statics-theory-3",
+      prompt:
+        "Explain how the shear-force and bending-moment diagrams of a beam are read and linked: what V(x) and M(x) each mean, where the bending moment is largest, and how the sign convention works.",
+      guide: [
+        "States that V(x) is the net vertical force to one side of a section and M(x) is the net moment about that section",
+        "States the link dM/dx = V: shear is the slope of the moment diagram",
+        "States that the bending moment is stationary where the shear is zero — or at a point load, where the shear jumps through zero — and must be evaluated there exactly, never read off the curve",
+        "States the sign convention: upward forces and sagging moments are positive, and a sagging moment puts the bottom fibre in tension",
+      ],
+      points: 1,
+    },
+  ],
+  "truss-analysis": [
+    {
+      id: "truss-analysis-theory-1",
+      prompt:
+        "State the assumptions of the ideal pin-jointed truss model and explain what the determinacy count m + r = 2j does and does not prove about a truss.",
+      guide: [
+        "States that members are straight, connected by frictionless pins, loads act only at joints, and each member is a two-force member with forces along its axis",
+        "States that a pin supplies two reaction components and a roller one along its surface normal",
+        "States the count m + r = 2j matches unknown member forces and reactions to the two equilibrium equations per joint",
+        "Explains that the count is necessary but not sufficient: a collinear layout or unsuitable supports can still leave the truss unstable",
+      ],
+      points: 1,
+    },
+    {
+      id: "truss-analysis-theory-2",
+      prompt:
+        "Explain how the method of sections checks a member force, including how to choose the moment centre for a three-member cut, and what to do with the result.",
+      guide: [
+        "Describes an imaginary cut exposing the axial forces in the crossed members, with either portion drawn as a free body",
+        "Explains taking moments about the intersection of two cut members so their forces have no moment about that point, isolating the target member",
+        "Notes that if the cut members are parallel, resolving perpendicular to them may isolate the target instead",
+        "States that the section result must be compared with the force from the joint solution",
+      ],
+      points: 1,
+    },
+    {
+      id: "truss-analysis-theory-3",
+      prompt:
+        "Explain the method of joints for solving a determinate truss: where to start, what sign convention to use for the unknown member forces, how the solution moves from joint to joint, and how zero-force members are recognised.",
+      guide: [
+        "States that you start at a joint with no more than two independent unknown member forces and carry the solved forces to neighbouring joints",
+        "States that unknown member forces are assumed to pull away from the joint, so a positive result confirms tension and a negative result means compression",
+        "States the zero-force rules: at an unloaded joint with only two non-collinear members both forces are zero, and at an unloaded joint with three members, two collinear, the third is zero",
+        "Notes that a member can also be zero because of the wider load balance, and that a zero result in one load case does not mean the member never carries force",
+      ],
+      points: 1,
+    },
+  ],
+  "reinforced-concrete-beam": [
+    {
+      id: "reinforced-concrete-beam-theory-1",
+      prompt:
+        "Explain how a reinforced-concrete beam resists bending moment: what carries compression, what carries tension, what the lever arm is, and how the moment of resistance is formed from them.",
+      guide: [
+        "States that concrete carries compression near the top and steel reinforcement carries tension near the bottom in a sagging beam",
+        "Defines the lever arm z as the distance between the resultants of the compression and tension forces",
+        "States M_R = A_s · f_y · z (steel area × yield strength × lever arm)",
+        "Explains that the neutral-axis depth follows from force equilibrium between the steel force and the concrete compression",
+      ],
+      points: 1,
+    },
+    {
+      id: "reinforced-concrete-beam-theory-2",
+      prompt:
+        "In the K-method for designing a singly-reinforced section, explain what K and K′ are, what K ≤ K′ tells you, and what must happen when K > K′. Also state how the ACI 318 design strength on the same section differs in format from the Eurocode 2 capacity.",
+      guide: [
+        "Defines K = M_Ed / (b·d²·f_ck) as the dimensionless demand ratio and K′ as the balanced limit (0.167 in the worked design)",
+        "States that K ≤ K′ means a singly-reinforced section is adequate and A_s = M_Ed / (f_yd·z)",
+        "States that K > K′ requires compression steel A′_s so the section can carry more moment while staying ductile",
+        "States that ACI 318 uses the Whitney block (0.85 f′_c over a = β₁c) and reduces the nominal strength by φ = 0.90 for a tension-controlled section, versus the EC2 M_Rd",
+      ],
+      points: 1,
+    },
+    {
+      id: "reinforced-concrete-beam-theory-3",
+      prompt:
+        "Explain what shear reinforcement (stirrups) does in a reinforced-concrete beam, why its spacing is tighter near the supports, and what limits how far apart stirrups may be placed.",
+      guide: [
+        "States that stirrups — small-diameter vertical bars around the beam perimeter — carry the shear force that concrete alone cannot resist",
+        "States that spacing is tighter near the supports, where shear is highest",
+        "States the spacing limits: ACI 318 limits spacing to d/2 (and 600 mm) when V_s is low, tightening to d/4 above that, while EC2 allows 0.75d for vertical links",
+        "States that spacing must be small enough that a diagonal crack is crossed by a stirrup",
+      ],
+      points: 1,
+    },
+  ],
+  "column-buckling": [
+    {
+      id: "column-buckling-theory-1",
+      prompt:
+        "Explain why column buckling is a stability problem rather than a crushing failure, state Euler's formula for the critical load, and explain how the end conditions enter it through the effective length factor K.",
+      guide: [
+        "Explains that a slender column suddenly bows sideways at the critical load instead of crushing like a short stocky column",
+        "States P_cr = π²·E·I / (K·L)², depending on bending stiffness E·I and effective length K·L",
+        "Gives the K values from the course: fixed–fixed 0.5, pin–pin 1.0, cantilever 2.0",
+        "Notes that a larger effective length sharply reduces P_cr because the length is squared",
+      ],
+      points: 1,
+    },
+    {
+      id: "column-buckling-theory-2",
+      prompt:
+        "Real columns never reach the Euler load. Explain why, and how Eurocode 3 and AISC 360 each turn the ideal load into a real design resistance.",
+      guide: [
+        "Names initial crookedness, residual stresses and eccentric loading as reasons real columns buckle below the Euler load",
+        "Explains the EC3 reduction: non-dimensional slenderness λ̄ = √(A·f_y/N_cr), buckling-curve factor χ ≤ 1, and N_b,Rd = χ·A·f_y/γ_M1",
+        "Explains the AISC approach: the elastic stress F_e is compared with 4.71√(E/F_y) to choose the inelastic or elastic branch for F_cr, and the LRFD strength is φ_c·P_n with φ_c = 0.90",
+        "States that the design resistance, not P_cr, is what the applied load is checked against in practice",
+      ],
+      points: 1,
+    },
+    {
+      id: "column-buckling-theory-3",
+      prompt:
+        "Explain what the slenderness ratio λ = (K·L)/r tells you about a column, when buckling governs instead of crushing, what practical slenderness limits the codes give, and what to do when buckling governs a design.",
+      guide: [
+        "Defines the slenderness ratio λ = (K·L)/r with r = √(I/A), comparing effective length to radius of gyration",
+        "States that a large λ means the column is slender and buckling governs, while a small λ means crushing governs, with the transition a continuum",
+        "States the practical limits: AISC 360 recommends KL/r preferably ≤ 200 for steel compression members, and EC2 treats a column as slender when λ exceeds λ_lim = 20·A·B·C/√n, so second-order effects must then be checked",
+        "States the remedies when buckling governs: increase the section size (larger I), reduce the effective length (better end conditions), or switch to a material with higher E, then recalculate",
+      ],
+      points: 1,
+    },
+  ],
+  "rc-beam-shear": [
+    {
+      id: "rc-beam-shear-theory-1",
+      prompt:
+        "Once a beam cracks diagonally it carries shear as an internal truss. Identify the chords, struts and ties of that truss, and explain why vertical links are needed and where their spacing is tightest.",
+      guide: [
+        "Identifies the concrete near the top as the compression chord and the longitudinal tension steel as the bottom chord",
+        "Identifies the concrete between diagonal cracks as inclined struts and the vertical shear links as the ties",
+        "Explains that the links hang the load between the chords once the concrete has cracked diagonally",
+        "States that spacing is tighter near the supports, where shear is highest, and must be small enough that a diagonal crack is crossed by a link",
+      ],
+      points: 1,
+    },
+    {
+      id: "rc-beam-shear-theory-2",
+      prompt:
+        "In the Eurocode 2 variable-strut method, explain why a flatter strut needs fewer links, what limits how flat the strut can be, and what must be done if the design shear exceeds the web-crushing limit even at θ = 45°.",
+      guide: [
+        "States that θ may be chosen between 21.8° and 45° (1.0 ≤ cot θ ≤ 2.5) and that a flatter strut crosses more links, so each set shares less shear",
+        "States the web-crushing limit V_Rd,max and that the strut must be steepened when V_Ed approaches it",
+        "States that if V_Ed exceeds V_Rd,max even at θ = 45° the concrete struts crush before the links yield, so no amount of shear reinforcement helps",
+        "Gives the correct remedy: enlarge the section or strengthen the concrete",
+      ],
+      points: 1,
+    },
+    {
+      id: "rc-beam-shear-theory-3",
+      prompt:
+        "Explain the ACI 318 approach to beam shear and how it differs from the Eurocode 2 variable-strut method, including how a section with links already provided is checked.",
+      guide: [
+        "States that ACI 318 fixes the strut at 45° and splits the resistance into a concrete contribution V_c and a stirrup contribution V_s, with V_n = V_c + V_s reduced by φ = 0.75",
+        "States V_c = 0.17·λ·√f′_c·b_w·d and that the stirrups make up the balance V_s = V_u/φ − V_c, giving A_v/s = V_s/(f_yt·d)",
+        "States that V_s is capped at 0.66√f′_c·b_w·d, ACI's equivalent of the web-crushing limit",
+        "States that in a capacity check the shear resistance is the smaller of the link resistance V_Rd,s and the web-crushing limit V_Rd,max, and that whichever governs decides whether the section can be strengthened or is at its concrete ceiling",
+      ],
+      points: 1,
+    },
+  ],
+  "rc-column": [
+    {
+      id: "rc-column-theory-1",
+      prompt:
+        "Explain why a short reinforced-concrete column's strength is an interaction diagram rather than a single axial capacity or a single moment capacity, and how a demand point is judged against it.",
+      guide: [
+        "States that axial load and moment cannot be checked separately because they are coupled",
+        "Explains that moderate axial compression first increases the moment capacity (it closes the tension crack) and then reduces it past the balanced point",
+        "States that every point on the envelope is a different neutral-axis depth c, found from plane sections, concrete crushing at ε_cu and elastic–perfectly-plastic steel",
+        "States that a demand point (N_Ed, M_Ed) is safe only when it falls inside the (N, M) envelope",
+      ],
+      points: 1,
+    },
+    {
+      id: "rc-column-theory-2",
+      prompt:
+        "Name the four anchor points of the N–M interaction diagram, define the balanced point, and explain the difference between compression-controlled and tension-controlled failure.",
+      guide: [
+        "Names the squash load N₀, the pure-tension capacity N_t, the balanced point and the pure-bending capacity M₀",
+        "Defines the balanced point as the state where the extreme tension steel just reaches yield as the concrete crushes",
+        "States that above the balanced point (N > N_bal) the concrete crushes before the steel yields — a brittle, compression-controlled failure",
+        "States that below it the steel yields first, giving warning by deflection and cracking, and that codes reward this ductile region (ACI 318 raising φ from 0.65 toward 0.90)",
+      ],
+      points: 1,
+    },
+    {
+      id: "rc-column-theory-3",
+      prompt:
+        "Compare how Eurocode 2 and ACI 318 model the compression zone of a reinforced-concrete column, state the two questions the column engine answers, and explain what the utilisation from a demand check means.",
+      guide: [
+        "States that EC2 uses a rectangular block of depth λ·c at uniform stress η·f_cd with f_cd = α_cc·f_ck/γ_c and ε_cu = 0.0035 up to C50/60",
+        "States that ACI 318 uses the Whitney block (0.85·f′_c over a = β₁·c, β₁ = 0.85 for f′_c ≤ 28 MPa reducing by 0.05 per 7 MPa above, floor 0.65) with ε_cu = 0.003, φ rising from 0.65 to 0.90, and a tied column's axial strength capped at 0.80·φ·P₀",
+        "States that the engine answers two questions: the moment capacity M_Rd at a given N_Ed, or a check of a demand pair (N_Ed, M_Ed)",
+        "States that a demand check reports utilisation util = M_Ed/M_Rd and the demand is safe only when util ≤ 1",
+      ],
+      points: 1,
+    },
+  ],
+};
+
+export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
+  "concrete-strength-quality": [
+    {
+      id: "concrete-strength-quality-calc-1",
+      prompt:
+        "Three 150 mm cubes are crushed at 28 days. The first cube fails at a maximum load of 675.0 kN. The cube plan area is A = 150² = 22 500 mm². Calculate the compressive strength of the first specimen in MPa.",
+      expected: 30,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "concrete-strength-quality:concrete-strength",
+    },
+    {
+      id: "concrete-strength-quality-calc-2",
+      prompt:
+        "Three 150 mm cubes fail at 675.0 kN, 742.5 kN and 810.0 kN, giving strengths of 30, 33 and 36 MPa. The mean strength is 33.00 MPa and the sample standard deviation is 3.000 MPa. Using the lower-fractile factor k = 1.64, calculate the estimated characteristic strength f_ck = f_cm − k·s in MPa.",
+      expected: 28.08,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "concrete-strength-quality:concrete-strength",
+    },
+    {
+      id: "concrete-strength-quality-calc-3",
+      prompt:
+        "Three 100 mm × 100 mm prisms are tested in third-point (four-point) bending over a 300 mm span and fail at 15.0 kN, 16.5 kN and 18.0 kN, giving moduli of rupture of 4.50, 4.95 and 5.40 MPa. Calculate the mean modulus of rupture f_rm in MPa.",
+      expected: 4.95,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "concrete-strength-quality:flexural-strength",
+    },
+    {
+      id: "concrete-strength-quality-calc-4",
+      prompt:
+        "Three 150 mm cubes fail at 675.0 kN, 742.5 kN and 810.0 kN, giving strengths of 30, 33 and 36 MPa. Calculate the mean compressive strength f_cm in MPa.",
+      expected: 33,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "concrete-strength-quality:concrete-strength",
+    },
+    {
+      id: "concrete-strength-quality-calc-5",
+      prompt:
+        "Three 150 mm cubes give strengths of 30, 33 and 36 MPa, and the mean strength is f_cm = 33.00 MPa. Calculate the sample standard deviation s = √[Σ(f_c,i − f_cm)² / (n − 1)] in MPa.",
+      expected: 3,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "concrete-strength-quality:concrete-strength",
+    },
+    {
+      id: "concrete-strength-quality-calc-6",
+      prompt:
+        "Three 100 mm × 100 mm prisms tested in third-point bending give moduli of rupture of 4.50, 4.95 and 5.40 MPa. The mean modulus of rupture is f_rm = 4.95 MPa and the sample standard deviation is s = 0.450 MPa. Using the lower-fractile factor k = 1.64, calculate the estimated characteristic modulus of rupture f_rk = f_rm − k·s in MPa.",
+      expected: 4.21,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "concrete-strength-quality:flexural-strength",
+    },
+  ],
+  "beam-statics": [
+    {
+      id: "beam-statics-calc-1",
+      prompt:
+        "A simply-supported beam spans L = 8 m (pin at A, roller at B) and carries a full-span uniformly distributed load w = 10 kN/m plus a central point load P = 40 kN at x = 4 m. Calculate the left support reaction R_A in kN.",
+      expected: 60,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "beam-statics:beam",
+    },
+    {
+      id: "beam-statics-calc-2",
+      prompt:
+        "A simply-supported beam spans L = 8 m (pin at A, roller at B) and carries a full-span uniformly distributed load w = 10 kN/m plus a central point load P = 40 kN at x = 4 m. The reactions are 60 kN each. Calculate the maximum sagging bending moment M_max in kN·m.",
+      expected: 160,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "beam-statics:beam",
+    },
+    {
+      id: "beam-statics-calc-3",
+      prompt:
+        "A simply-supported beam spans L = 8 m and carries a full-span uniformly distributed load w = 10 kN/m plus a central point load P = 40 kN at mid-span. Calculate the total applied load W = P + w·L in kN.",
+      expected: 120,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "beam-statics:beam",
+    },
+    {
+      id: "beam-statics-calc-4",
+      prompt:
+        "A simply-supported beam spans L = 8 m (pin at A, roller at B) and carries a full-span uniformly distributed load w = 10 kN/m plus a central point load P = 40 kN at x = 4 m. The left reaction is R_A = 60 kN. Calculate the bending moment M at x = 2 m from the left support in kN·m, using M(x) = R_A·x − w·x²/2.",
+      expected: 100,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "beam-statics:beam",
+    },
+    {
+      id: "beam-statics-calc-5",
+      prompt:
+        "A simply-supported beam spans L = 8 m (pin at A, roller at B) and carries a full-span uniformly distributed load w = 10 kN/m plus a central point load P = 40 kN at x = 4 m. The left reaction is R_A = 60 kN. Calculate the shear force V at x = 2 m from the left support in kN, using V(x) = R_A − w·x.",
+      expected: 40,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "beam-statics:beam",
+    },
+    {
+      id: "beam-statics-calc-6",
+      prompt:
+        "A simply-supported beam spans L = 8 m (pin at A, roller at B) and carries a full-span uniformly distributed load w = 10 kN/m plus a central point load P = 40 kN at x = 4 m. The left reaction is R_A = 60 kN. Calculate the shear force V immediately to the right of the 40 kN point load (just past x = 4 m) in kN: the shear just left of the load is V = R_A − w·4, and the point load drops it by a further 40 kN.",
+      expected: -20,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "beam-statics:beam",
+    },
+  ],
+  "truss-analysis": [
+    {
+      id: "truss-analysis-calc-1",
+      prompt:
+        "A pin-jointed truss has joints A(0,0), B(4,0), C(8,0), D(0,3) and E(4,3) m, a pin at A, a vertical roller at C, and a single load of 9 kN downward at joint E. Calculate the vertical reaction at the pin, R_Ay, in kN.",
+      expected: 4.5,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "truss-analysis:truss",
+    },
+    {
+      id: "truss-analysis-calc-2",
+      prompt:
+        "A pin-jointed truss has joints A(0,0), B(4,0), C(8,0), D(0,3) and E(4,3) m, a pin at A, a vertical roller at C, and a single load of 9 kN downward at joint E. Using the tension-positive sign convention (a positive force is tension), calculate the force in diagonal member DB in kN.",
+      expected: 7.5,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "truss-analysis:truss",
+    },
+    {
+      id: "truss-analysis-calc-3",
+      prompt:
+        "A pin-jointed truss has joints A(0,0), B(4,0), C(8,0), D(0,3) and E(4,3) m, a pin at A, a vertical roller at C, and a single load of 9 kN downward at joint E. A section cut isolates top-chord member DE. Using the tension-positive sign convention (a positive force is tension, a negative force is compression), calculate the signed force in member DE in kN.",
+      expected: -6,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "truss-analysis:truss",
+    },
+    {
+      id: "truss-analysis-calc-4",
+      prompt:
+        "A pin-jointed truss has joints A(0,0), B(4,0), C(8,0), D(0,3) and E(4,3) m, a pin at A, a vertical roller at C, and a single load of 9 kN downward at joint E. The diagonal DB carries 7.5 kN in tension and runs from D(0,3) to B(4,0), so its direction cosines are (0.8, −0.6). Using the tension-positive sign convention, calculate the force in bottom-chord member BC in kN.",
+      expected: 6,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "truss-analysis:truss",
+    },
+    {
+      id: "truss-analysis-calc-5",
+      prompt:
+        "A pin-jointed truss has joints A(0,0), B(4,0), C(8,0), D(0,3) and E(4,3) m, a pin at A, a vertical roller at C, and a single load of 9 kN downward at joint E. The vertical reaction at the pin is R_Ay = 4.5 kN upward. Using the tension-positive sign convention (a positive force is tension, a negative force is compression), calculate the force in vertical member AD in kN.",
+      expected: -4.5,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "truss-analysis:truss",
+    },
+    {
+      id: "truss-analysis-calc-6",
+      prompt:
+        "A pin-jointed truss has joints A(0,0), B(4,0), C(8,0), D(0,3) and E(4,3) m, a pin at A, a vertical roller at C, and a single load of 9 kN downward at joint E. The vertical reaction at the roller is R_C = 4.5 kN upward. Member EC runs from E(4,3) to C(8,0), so its direction cosines from joint C are (−0.8, +0.6). Using the tension-positive sign convention (a positive force is tension, a negative force is compression), calculate the force in diagonal member EC in kN.",
+      expected: -7.5,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "truss-analysis:truss",
+    },
+  ],
+  "reinforced-concrete-beam": [
+    {
+      id: "reinforced-concrete-beam-calc-1",
+      prompt:
+        "A singly-reinforced rectangular beam section has b = 300 mm, effective depth d = 450 mm, tension steel A_s = 1470 mm², concrete f_ck = 30 MPa and steel f_yk = 500 MPa, designed to Eurocode 2 with α_cc = 0.85 (so f_cd = 17 MPa). Calculate the design moment of resistance M_Rd in kN·m.",
+      expected: 247.561,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-beam-flexure",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-2",
+      prompt:
+        "A singly-reinforced rectangular beam section has b = 300 mm, effective depth d = 450 mm, tension steel A_s = 1470 mm², concrete f_ck = 30 MPa and steel f_yk = 500 MPa, designed to Eurocode 2 with α_cc = 0.85. The neutral-axis depth is x = 156.65 mm. Calculate the lever arm z of the internal stress couple in mm.",
+      expected: 387.34,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-beam-flexure",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-3",
+      prompt:
+        "The identical section (b = 300 mm, d = 450 mm, A_s = 1470 mm², f′_c = 30 MPa, f_y = 500 MPa) is analysed to ACI 318, with β₁ = 0.836 and the section tension-controlled so φ = 0.90. Calculate the design flexural strength φM_n in kN·m.",
+      expected: 265.897,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-beam-flexure-aci",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-4",
+      prompt:
+        "A singly-reinforced rectangular beam section has concrete f_ck = 30 MPa and steel f_yk = 500 MPa, designed to Eurocode 2 with γ_s = 1.15. Calculate the design yield strength of the reinforcement f_yd = f_yk / γ_s in MPa.",
+      expected: 434.783,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-beam-flexure",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-5",
+      prompt:
+        "A singly-reinforced rectangular beam section has b = 300 mm, effective depth d = 450 mm and concrete f_ck = 30 MPa, and must resist a design moment M_Ed = 247.561 kN·m. Calculate the demand ratio K = M_Ed / (b·d²·f_ck). Give the value as a plain number.",
+      expected: 0.1358,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-beam-flexure-design",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-6",
+      prompt:
+        "The section (b = 300 mm, d = 450 mm, A_s = 1470 mm², f′_c = 30 MPa, f_y = 500 MPa) is analysed to ACI 318. The Whitney stress-block depth is a = 96.078 mm. Calculate the lever arm z = d − a/2 in mm.",
+      expected: 401.961,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-beam-flexure-aci",
+    },
+  ],
+  "column-buckling": [
+    {
+      id: "column-buckling-calc-1",
+      prompt:
+        "A 100 mm × 100 mm solid steel column has E = 200 GPa, second moment of area I = 8 333 333.33 mm⁴, cross-sectional area A = 10 000 mm² and unbraced length L = 3000 mm, pinned at both ends (K = 1.0). Calculate the Euler critical buckling load P_cr in kN.",
+      expected: 1827.7,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "column-buckling:column-buckling",
+    },
+    {
+      id: "column-buckling-calc-2",
+      prompt:
+        "A 100 mm × 100 mm solid steel column has second moment of area I = 8 333 333.33 mm⁴, cross-sectional area A = 10 000 mm² and effective length L_e = 3000 mm (pinned–pinned, K = 1.0). Calculate the slenderness ratio λ = L_e / r, where r = √(I/A). Give the value as a plain number.",
+      expected: 103.92,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "column-buckling:column-buckling",
+    },
+    {
+      id: "column-buckling-calc-3",
+      prompt:
+        "The same 100 mm × 100 mm steel column (E = 200 GPa, A = 10 000 mm², L = 3000 mm, pinned–pinned, f_y = 275 MPa) is checked to Eurocode 3 §6.3.1 using buckling curve c (α = 0.49) with γ_M1 = 1.0. The non-dimensional slenderness is λ̄ = 1.227 and the reduction factor is χ = 0.4213. Calculate the design buckling resistance N_b,Rd in kN.",
+      expected: 1158.46,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "column-buckling:column-buckling-ec3",
+    },
+    {
+      id: "column-buckling-calc-4",
+      prompt:
+        "A 100 mm × 100 mm solid steel column has E = 200 GPa, cross-sectional area A = 10 000 mm² and unbraced length L = 3000 mm, pinned at both ends (K = 1.0). The Euler critical buckling load is P_cr = 1827.70 kN. Calculate the critical (Euler) stress σ_cr = P_cr / A in MPa.",
+      expected: 182.77,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "column-buckling:column-buckling",
+    },
+    {
+      id: "column-buckling-calc-5",
+      prompt:
+        "The same 100 mm × 100 mm steel column (A = 10 000 mm², f_y = 275 MPa) is checked to Eurocode 3 §6.3.1 using buckling curve c (α = 0.49) with γ_M1 = 1.0. The non-dimensional slenderness is λ̄ = 1.227 and the imperfection factor is Φ = 1.5038. Calculate the reduction factor χ = 1 / (Φ + √(Φ² − λ̄²)). Give the value as a plain number.",
+      expected: 0.4213,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "column-buckling:column-buckling-ec3",
+    },
+    {
+      id: "column-buckling-calc-6",
+      prompt:
+        "The same 100 mm × 100 mm steel column (A = 10 000 mm², f_y = 275 MPa) is checked to AISC 360 §E3 (LRFD). The nominal compressive strength is P_n = 1464.98 kN and the resistance factor is φ_c = 0.90. Calculate the design compressive strength φ_c·P_n in kN.",
+      expected: 1318.48,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "column-buckling:column-buckling-aisc",
+    },
+  ],
+  "rc-beam-shear": [
+    {
+      id: "rc-beam-shear-calc-1",
+      prompt:
+        "A 300 × 500 mm beam section (b_w = 300 mm, d = 450 mm, C30, link yield f_ywk = 500 MPa) must resist a design shear V_Ed = 400 kN to Eurocode 2 with α_cc = 0.85 (f_cd = 17 MPa). The strut steepens to θ = 23.59° (cot θ = 2.290) so the web-crushing limit just reaches V_Ed. Calculate the required link intensity A_sw/s in mm²/mm.",
+      expected: 0.9921,
+      unit: "mm²/mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-beam-shear:rc-beam-shear",
+    },
+    {
+      id: "rc-beam-shear-calc-2",
+      prompt:
+        "A 300 × 500 mm beam section (b_w = 300 mm, d = 450 mm, C30, α_cc = 0.85 so f_cd = 17 MPa) is checked to Eurocode 2 at the flattest permitted strut angle θ = 21.8° (cot θ = 2.5). Calculate the web-crushing limit V_Rd,max at that angle in kN.",
+      expected: 376.06,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-beam-shear:rc-beam-shear",
+    },
+    {
+      id: "rc-beam-shear-calc-3",
+      prompt:
+        "The same 300 × 500 mm C30 section is checked for shear to Eurocode 2 with links already provided: A_sw = 157 mm² at a spacing s = 200 mm (f_ywk = 500 MPa). The link resistance is V_Rd,s = 345.60 kN and the web-crushing limit is V_Rd,max = 376.04 kN. Calculate the shear resistance V_Rd = min(V_Rd,s, V_Rd,max) in kN.",
+      expected: 345.6,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-beam-shear:rc-beam-shear-capacity",
+    },
+    {
+      id: "rc-beam-shear-calc-4",
+      prompt:
+        "A 300 × 500 mm beam section (b_w = 300 mm, d = 450 mm, C30) is checked to Eurocode 2 for the concrete-alone shear resistance. The size-effect factor is k = 1.667, the longitudinal reinforcement ratio is ρ_l = 0.0109, C_Rd,c = 0.12 and there is no axial stress (σ_cp = 0). Calculate V_Rd,c = [C_Rd,c·k·(100·ρ_l·f_ck)^(1/3)]·b_w·d in kN.",
+      expected: 86.31,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-beam-shear:rc-beam-shear",
+    },
+    {
+      id: "rc-beam-shear-calc-5",
+      prompt:
+        "A 300 × 500 mm beam section (b_w = 300 mm, C30, link yield f_ywk = 500 MPa) is designed to Eurocode 2. Calculate the minimum link intensity (A_sw/s)_min = (0.08·√f_ck / f_ywk)·b_w in mm²/mm.",
+      expected: 0.2629,
+      unit: "mm²/mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-beam-shear:rc-beam-shear",
+    },
+    {
+      id: "rc-beam-shear-calc-6",
+      prompt:
+        "The same 300 × 500 mm section (b_w = 300 mm, d = 450 mm, f′_c = 30 MPa) is designed to ACI 318 (§22.5) for a design shear V_u = 400 kN, with λ = 1.0 for normal-weight concrete. Calculate the concrete shear contribution V_c = 0.17·λ·√f′_c·b_w·d in kN.",
+      expected: 125.7,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-beam-shear:rc-beam-shear-aci",
+    },
+  ],
+  "rc-column": [
+    {
+      id: "rc-column-calc-1",
+      prompt:
+        "A rectangular column section is 300 × 500 mm (A_g = 150 000 mm²) with total steel A_st = 2940 mm², concrete C30 and steel f_yk = 500 MPa, designed to Eurocode 2 with α_cc = 0.85 (f_cd = 17 MPa, f_yd = 434.783 MPa). Calculate the squash load N₀, the pure axial capacity with all concrete and steel in compression, in kN.",
+      expected: 3778.3,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-column:rc-column",
+    },
+    {
+      id: "rc-column-calc-2",
+      prompt:
+        "A rectangular column section is 300 × 500 mm with effective depth d = 450 mm, concrete C30 and steel f_yk = 500 MPa to Eurocode 2 (ε_cu = 0.0035, ε_y = 0.00217). Calculate the balanced-point neutral-axis depth c_bal = ε_cu / (ε_cu + ε_y) × d in mm.",
+      expected: 277.59,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-column:rc-column",
+    },
+    {
+      id: "rc-column-calc-3",
+      prompt:
+        "A rectangular column section is 300 × 500 mm with total steel A_st = 2940 mm², concrete C30 and steel f_yk = 500 MPa to Eurocode 2. With no axial load (N = 0), the neutral-axis depth is c = 76.16 mm. Calculate the pure-bending moment capacity M₀ in kN·m.",
+      expected: 261.7,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-column:rc-column",
+    },
+    {
+      id: "rc-column-calc-4",
+      prompt:
+        "A rectangular column section is 300 × 500 mm with total steel A_st = 2940 mm², concrete C30 and steel f_yk = 500 MPa to Eurocode 2 (f_yd = 434.783 MPa). With the concrete cracked out and all the steel yielding in tension, calculate the pure-tension capacity N_t = −f_yd·A_st in kN.",
+      expected: -1278.3,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-column:rc-column",
+    },
+    {
+      id: "rc-column-calc-5",
+      prompt:
+        "A rectangular column section is 300 × 500 mm with total steel A_st = 2940 mm², concrete C30 and steel f_yk = 500 MPa to Eurocode 2. At the factored axial load N_Ed = 1107.57 kN the section sits exactly on the balanced point and the moment capacity there is M_Rd = 408.04 kN·m. Calculate the load eccentricity e = M_Rd / N_Ed in mm.",
+      expected: 368.4,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-column:rc-column",
+    },
+  ],
+};

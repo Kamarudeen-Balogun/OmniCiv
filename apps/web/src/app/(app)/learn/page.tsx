@@ -9,6 +9,8 @@ import { fetchCourseMetas } from "@/lib/db/courses";
 import { fetchCourseProgressMap } from "@/lib/db/learn-progress";
 import { fetchLearnSummary } from "@/lib/db/learn-rewards";
 import { fetchCertificates } from "@/lib/db/certificates";
+import { fetchTrackCertificates } from "@/lib/db/track-certificates";
+import { TRACKS } from "@/lib/data/learn";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +20,19 @@ export const dynamic = "force-dynamic";
  * declare the nomenclature, derive with proper diagrams, then get tested.
  */
 export default async function LearnPage() {
-  const [courses, progressMap, rewards, certificates] = await Promise.all([
+  const [courses, progressMap, rewards, certificates, trackCertificates] = await Promise.all([
     fetchCourseMetas(),
     fetchCourseProgressMap(),
     fetchLearnSummary(),
     fetchCertificates(),
+    fetchTrackCertificates(),
   ]);
+  const trackProgress = TRACKS.map((t) => ({
+    slug: t.slug,
+    title: t.title,
+    passed: t.courseIds.filter((id) => progressMap[id]?.passed).length,
+    total: t.courseIds.length,
+  }));
   return (
     <>
       <PageHeader
@@ -32,7 +41,11 @@ export default async function LearnPage() {
         subtitle="Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design — in interactive courses built on the very same verified engine you use for real work. Learn the concept, see the live worked calculation, then take the test to earn your points."
       />
       <RewardsSummary summary={rewards} />
-      <CertificatesSection certificates={certificates} />
+      <CertificatesSection
+        certificates={certificates}
+        trackCertificates={trackCertificates}
+        trackProgress={trackProgress}
+      />
       <Link
         href={"/classes" as Route}
         className="card card-hover mb-4 flex items-center gap-3 p-4"

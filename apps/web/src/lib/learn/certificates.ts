@@ -51,6 +51,45 @@ export function courseUrl(courseSlug: string): string {
   return `${CERTIFICATE_BASE_URL}/learn/${courseSlug}`;
 }
 
+/** The track's page on the certificates hub. */
+export function trackCertificateUrl(trackSlug: string): string {
+  return `${CERTIFICATE_BASE_URL}/certificates/${trackSlug}`;
+}
+
+/** One issued TRACK certificate, as the UI renders it. Like a course
+ *  certificate, all fields are snapshots taken at issue time. */
+export type TrackCertificateRecord = {
+  id: string;
+  userId: string;
+  code: string;
+  recipientName: string;
+  trackTitle: string;
+  trackSlug: string;
+  examScorePct: number;
+  courses: { slug: string; title: string }[];
+  issuedAt: string;
+  /** Track exam pass mark (a constant — the rule is the exam's own). */
+  passPct: number;
+};
+
+export function trackCertificateTitle(cert: TrackCertificateRecord): string {
+  return `Certificate of completion — ${cert.trackTitle}`;
+}
+
+/** The accomplishment statement for a track certificate, in plain words. */
+export function trackCertificateStatement(cert: TrackCertificateRecord): string {
+  const courseNames = cert.courses.map((c) => c.title).join(", ");
+  return (
+    `This records that ${cert.recipientName} completed the ${cert.trackTitle} track on OmniCiv, ` +
+    `passing every course test in the track (${courseNames}) and the track exam with ${cert.examScorePct}%.`
+  );
+}
+
+/** Short mastery evidence for a track certificate, for the verification page and the hub list. */
+export function trackMasteryEvidence(cert: TrackCertificateRecord): string {
+  return `Track exam ${cert.examScorePct}% (pass mark ${cert.passPct}%) · ${cert.courses.length} courses passed`;
+}
+
 export function certificateTitle(cert: CertificateRecord): string {
   return `Certificate of completion — ${cert.courseTitle}`;
 }

@@ -10,6 +10,7 @@ import {
   assertionUrl,
   verificationUrl,
   type CertificateRecord,
+  type TrackCertificateRecord,
 } from "@/lib/learn/certificates";
 
 /**
@@ -18,7 +19,7 @@ import {
  * link, and open the machine-readable Open Badges 3.0 assertion. Public by
  * design: the certificate is meant to be shared and checked by anyone.
  */
-export function VerifyActions({ cert }: { cert: CertificateRecord }) {
+export function VerifyActions({ cert }: { cert: CertificateRecord | TrackCertificateRecord }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
 
