@@ -2732,3 +2732,13 @@ Owner report (screenshot of /analyses/new): the three cards at the top all feel 
 **Sweep:** the only other in-app links were the two entries on the More page — both removed (the More page already lists "Chat with OmniCiv" first). No other links anywhere (repo-wide grep for both routes + both labels). The standalone routes (/analyses/solve-from-photo, /analyses/method-picker) are kept but unlinked — no in-app flow depends on them (the chat runs the same flows internally via /api/solve-from-photo and /api/method-picker, which are untouched); they still work for direct links/bookmarks. The stale /chat doc comment claiming the standalone pages "keep working as the same flows outside the thread" is corrected.
 
 **Checks run:** `tsc --noEmit` exit 0, `next build` exit 0. No browser test — live verification still owed after the Render deploy (~13 min): /analyses/new shows only the Chat card; the More page has no photo/picker entries; /chat still offers photo + describe flows inside the thread. No symbols removed, so no remote orphan check applies.
+
+## 2026-12-01 — People list: invited member now sees the project owner
+
+Owner report: the invite flow works, but an invited member viewing the project sees only themselves in the People list, not the owner. Data was fine (the invitee's viewer row exists in project_members).
+
+**Cause (verified in code):** `fetchProjectMembers` synthesised the owner row by querying the `memberships` table for role='owner' — but the memberships select policy (0002_rls.sql) requires workspace membership, and an invited member is a project member only. The query returned nothing for them, so no owner row was ever added. The owner viewing saw everyone because they can read memberships.
+
+**Fix (`lib/db/project-members.ts`, no migration):** the owner is now derived from the project row's creator (`projects.created_by`, added to the `resolveProject` select) — the same source `myProjectRole` in `lib/db/project-access.ts` already uses (workspace owner OR project creator manages the project). The memberships lookup stays only as a fallback for old projects with no creator recorded. Checked: `fetchProjectMemberList` in `lib/db/notifications.ts` uses the admin client, so its memberships lookup bypasses RLS and has no such bug.
+
+**Checks run:** `tsc --noEmit` exit 0, `next build` exit 0. No browser test — live verification still owed after the Render deploy (~13 min): sign in as the invited member, open the "Bamboo Fiber..." project, People list shows the owner first plus the invitee. No symbols removed, so no remote orphan check applies.

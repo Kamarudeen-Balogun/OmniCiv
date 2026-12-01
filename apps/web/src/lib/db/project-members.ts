@@ -72,7 +72,7 @@ function titleCase(role: string): string {
   return role ? role[0].toUpperCase() + role.slice(1) : role;
 }
 
-type ProjectRow = { id: string; slug: string | null; name: string; workspace_id: string };
+type ProjectRow = { id: string; slug: string | null; name: string; workspace_id: string; created_by: string | null };
 
 async function resolveProject(
   db: Awaited<ReturnType<typeof getDbContext>>["db"],
@@ -83,7 +83,7 @@ async function resolveProject(
   if (!projectId) return null;
   const { data, error } = await db
     .from("projects")
-    .select("id, slug, name, workspace_id")
+    .select("id, slug, name, workspace_id, created_by")
     .eq("id", projectId)
     .maybeSingle();
   if (error || !data) return null;
@@ -163,15 +163,23 @@ export async function fetchProjectMembers(projectSlug: string): Promise<{
     sharingReady = false;
   }
   if (!sharingReady) return { ...empty, myRole, sharingReady: false };
-  // The workspace owner is the project's owner — listed first, not a
-  // project_members row.
-  const { data: ownerRow } = await db
-    .from("memberships")
-    .select("user_id")
-    .eq("workspace_id", project.workspace_id)
-    .eq("role", "owner")
-    .maybeSingle();
-  const ownerId = ownerRow?.user_id ?? null;
+  // The project creator is the project's owner — listed first, not a
+  // project_members row. The creator comes from the project row itself:
+  // an invited project-only member cannot read the memberships table
+  // (its select policy requires workspace membership), so looking the
+  // owner up there returns nothing for them and the owner vanishes
+  // from their People list. The memberships lookup stays only as a
+  // fallback for old projects with no creator recorded.
+  let ownerId: string | null = project.created_by ?? null;
+  if (!ownerId) {
+    const { data: ownerRow } = await db
+      .from("memberships")
+      .select("user_id")
+      .eq("workspace_id", project.workspace_id)
+      .eq("role", "owner")
+      .maybeSingle();
+    ownerId = ownerRow?.user_id ?? null;
+  }
   const userIds = [...new Set([ownerId, ...memberRows.map((m) => m.user_id)].filter(Boolean))] as string[];
   const [emails, profiles] = await Promise.all([
     memberEmails(userIds),
