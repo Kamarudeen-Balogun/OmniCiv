@@ -2166,3 +2166,23 @@ description.
 **Queue from here:** rebuild-button feedback fix → footer work → stale-buttons
 pass → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven
 → frame Learn course → donation page → security hardening (final pass).
+
+## 2026-12-01 — "Rebuild standards search" button shows it is working
+
+The owner could not tell the rebuild was running: `runIngest` disabled the
+button but never set progress, so the status area sat blank while the ingest
+ran (the publish/examples path sets per-job progress). Fixed in
+`components/settings/ReseedCatalog.tsx` only.
+
+**What changed:** while the ingest runs, the button itself shows a spinner +
+"Rebuilding…", and the status line shows "Rebuilding standards search…"
+with an indeterminate progress bar and a ticking elapsed time (so a long
+embed phase visibly stays alive). The ingest is one POST with no staged
+server progress, so no per-item progress is invented — spinner + honest
+"rebuilding" state + elapsed time only. On completion the existing counts
+summary and toast are unchanged; on failure the existing error toast/line
+are unchanged. The publish/examples path is untouched.
+
+**Checks run:** `pnpm typecheck`, `next build` exit 0. No browser test — live
+verification still owed (tap Rebuild, watch the button and status while it
+runs, then the counts land). No migration.

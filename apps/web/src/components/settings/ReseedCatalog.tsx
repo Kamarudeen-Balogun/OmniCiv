@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
@@ -22,6 +22,15 @@ async function request(url: string, method: "GET" | "POST") {
   return data;
 }
 
+/** Elapsed seconds as a short human label ("12s", "1m 05s") — the tick that
+ *  proves a long ingest is still alive while the server gives no staged
+ *  progress of its own. */
+function fmtElapsed(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return m > 0 ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+}
+
 export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
   const toast = useToast();
   const router = useRouter();
@@ -30,6 +39,14 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [summary, setSummary] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Seconds since the ingest started — ticks while it runs, so a long embed
+  // phase visibly stays alive. Reset on every run; never shown for other scopes.
+  const [ingestElapsed, setIngestElapsed] = useState(0);
+  useEffect(() => {
+    if (running !== "ingest") return;
+    const t = window.setInterval(() => setIngestElapsed((s) => s + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [running]);
 
   async function run(scope: Scope) {
     if (running) return;
@@ -103,13 +120,18 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
   /** Rebuild the standards search index: one POST, the orchestrator
    *  does the work (chunk + embed + upsert) and reports honest counts.
    *  Embeddings need a Gemini key; without one the content rows still
-   *  land and keyword search answers instead. */
+   *  land and keyword search answers instead. The ingest is a single
+   *  request with no staged server progress, so the UI shows an honest
+   *  "rebuilding" state — spinner + elapsed time — and never invents
+   *  per-item progress. */
   async function runIngest() {
     if (running) return;
     setRunning("ingest");
     setEntries([]);
     setError(null);
     setSummary("");
+    setIngestElapsed(0);
+    setProgress({ done: 0, total: 0, title: "Rebuilding standards search…" });
     try {
       const data = await request("/api/admin/ingest-knowledge", "POST");
       const counts = data.counts as {
@@ -199,7 +221,15 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
               disabled={running !== null}
               className="btn btn-ghost min-h-10 disabled:opacity-60"
             >
-              <Icon name="search" size={15} /> Rebuild standards search
+              {running === "ingest" ? (
+                <>
+                  <Icon name="activity" size={15} className="animate-spin" /> Rebuilding…
+                </>
+              ) : (
+                <>
+                  <Icon name="search" size={15} /> Rebuild standards search
+                </>
+              )}
             </button>
             <p className="text-xs leading-relaxed text-muted">
               Re-index the standards, formulas, lessons and methods so the chat can answer
@@ -208,7 +238,24 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
           </div>
         </div>
         <div role="status" aria-live="polite" className="text-sm text-muted">
-          {running ? (
+          {running === "ingest" ? (
+            <div className="space-y-2">
+              <p className="flex items-center gap-2">
+                <Icon name="activity" size={15} className="animate-spin" />
+                <span>
+                  {progress.title} {fmtElapsed(ingestElapsed)} elapsed
+                </span>
+              </p>
+              <progress
+                className="h-2 w-full accent-[var(--accent)]"
+                aria-label="Rebuilding standards search"
+              />
+              <p className="text-xs">
+                Chunking and embedding the standards library — this can take
+                a minute or two.
+              </p>
+            </div>
+          ) : running ? (
             <div className="space-y-2">
               <p>
                 {progress.total
