@@ -1477,17 +1477,19 @@
     {
       "id": "rag-bs8110-cover",
       "group": "rag",
-      "title": "Ask the standards: BS 8110 minimum cover \u2014 cited answer",
+      "title": "Ask the standards: BS 8110 minimum cover \u2014 honest decline (BS 8110 is not in the library)",
       "endpoint": "/ask-standards",
       "request": {
         "question": "What does BS 8110 say about minimum cover?"
       },
       "expect": {
         "status": 200,
-        "kind": "answered",
-        "citations_contain": [
-          "BS 8110"
-        ]
+        "kind": "declined",
+        "narrative_contains": [
+          "BS 8110",
+          "does not cover"
+        ],
+        "citations_empty": true
       },
       "skip_on_unavailable": [
         "not set up yet",

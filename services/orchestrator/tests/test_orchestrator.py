@@ -1539,6 +1539,264 @@ def test_ask_standards_unavailable_when_not_configured(monkeypatch):
     assert "not set up" in body["unavailable"]
 
 
+# ── RAG relevance gate (live failure 2026-12-01) ─────────────────────────
+# "What does BS 8110 say about concrete cover to reinforcement?" came back
+# "answered" with five passages — BS EN 1994-1-1, BS 8500-1, an EC2 lesson,
+# BS EN 1996-1-1, Mosley — none from BS 8110 and none about cover. The
+# library holds no BS 8110 record at all (96 standards, none matching 8110;
+# zero chunks mention cover + reinforcement), so the question was
+# unanswerable from the library — and the answer still presented the five
+# unrelated passages as "From the standards library" sources.
+
+def _rag_chunk(code, title, content):
+    return {
+        "id": f"chunk-{code or 'no-code'}",
+        "content": content,
+        "metadata": {
+            "standard_code": code,
+            "title": title,
+            "href": f"/knowledge/{(code or 'ref').lower().replace(' ', '-')}",
+        },
+        "standard_id": "std-1",
+        "domain": "structures",
+        "source_type": "standard",
+        "similarity": 0.8,
+        "retrieval": "vector",
+    }
+
+
+# The five passages the live retrieval returned for the BS 8110 question.
+IRRELEVANT_CHUNKS = [
+    _rag_chunk(
+        "BS EN 1994-1-1", "Eurocode 4: Design of composite steel and concrete structures",
+        "BS EN 1994-1-1 — Eurocode 4: Design of composite steel and concrete structures. "
+        "Family: Eurocode. Domain: structural. Publisher: CEN / BSI.",
+    ),
+    _rag_chunk(
+        "BS 8500-1", "Concrete — Complementary British Standard to BS EN 206 (specifying)",
+        "BS 8500-1 — Concrete — Complementary British Standard to BS EN 206 (specifying). "
+        "Family: British Standards. Domain: materials. Publisher: BSI.",
+    ),
+    _rag_chunk(
+        "", "EC2, ACI 318 and any section",
+        "Lesson: EC2, ACI 318 and any section. Design a reinforced concrete "
+        "section to any of the three codes.",
+    ),
+    _rag_chunk(
+        "BS EN 1996-1-1", "Eurocode 6: Design of masonry structures",
+        "BS EN 1996-1-1 — Eurocode 6: Design of masonry structures. "
+        "Family: Eurocode. Domain: structural. Publisher: CEN / BSI.",
+    ),
+    _rag_chunk(
+        "Mosley — RC Design", "Mosley — RC Design",
+        "Mosley — RC Design — Reinforced Concrete Design to Eurocode 2. "
+        "Family: Textbook. Domain: structural.",
+    ),
+]
+
+BS8110_QUESTION = "What does BS 8110 say about concrete cover to reinforcement?"
+
+
+def test_asked_codes_eurocode_alias():
+    assert rag._asked_codes("What does Eurocode 2 say about cover?") == ["BS EN 1992"]
+    assert rag._asked_codes("What does BS 8110 say about minimum cover?") == ["BS 8110"]
+    assert rag._asked_codes("What is the airspeed velocity?") == []
+
+
+def test_codes_match_prefix_tolerant():
+    assert rag._codes_match("BS 8110", "BS 8110-1")
+    assert rag._codes_match("BS 8110-1", "BS 8110")
+    assert rag._codes_match("BS EN 1992", "BS EN 1992-1-1")
+    assert not rag._codes_match("BS 8110", "BS 8500-1")
+    assert not rag._codes_match("BS 8110", "BS EN 1994-1-1")
+    assert not rag._codes_match("BS 8110", "")
+
+
+def test_filter_relevant_named_code_drops_strangers():
+    assert rag._filter_relevant(BS8110_QUESTION, IRRELEVANT_CHUNKS) == []
+    kept = rag._filter_relevant(
+        BS8110_QUESTION, IRRELEVANT_CHUNKS + [RAG_CHUNK])
+    assert kept == [RAG_CHUNK]
+    # No code named: every retrieved passage stays — the draft judges
+    # coverage there (see _draft_declines).
+    assert rag._filter_relevant(
+        "What is the airspeed velocity?", IRRELEVANT_CHUNKS) == IRRELEVANT_CHUNKS
+
+
+def test_ask_standards_declines_named_code_not_held(monkeypatch):
+    monkeypatch.setattr(
+        rag, "retrieve",
+        _mock_retrieve([], {
+            "retrieval": "vector", "no_relevant": True,
+            "named_codes": [{"asked": "BS 8110", "held": None}],
+        }),
+    )
+    res = client.post("/ask-standards", json={"question": BS8110_QUESTION})
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "BS 8110" in body["answer"]
+    assert "does not cover" in body["answer"]
+    assert body["retrieved"] == 0
+    assert body["citations"] == []
+
+
+def test_ask_standards_declines_named_code_held_but_uncovered(monkeypatch):
+    monkeypatch.setattr(
+        rag, "retrieve",
+        _mock_retrieve([], {
+            "retrieval": "vector", "no_relevant": True,
+            "named_codes": [{"asked": "BS EN 1992-1-1", "held": "BS EN 1992-1-1"}],
+        }),
+    )
+    res = client.post(
+        "/ask-standards",
+        json={"question": "What does BS EN 1992-1-1 say about Martian concrete?"},
+    )
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "BS EN 1992-1-1" in body["answer"]
+    assert "does not cover" in body["answer"]
+    assert body["citations"] == []
+
+
+def test_draft_declines_anchored_to_opening():
+    assert rag._draft_declines(
+        "The supplied passages contain no information about a Martian "
+        "building code or any requirements for regolith foundations."
+    )
+    assert rag._draft_declines(
+        "The passages do not cover this question, so I cannot answer it."
+    )
+    # A real answer that merely notes a gap later is not a refusal.
+    assert not rag._draft_declines(
+        "The minimum cover is 30 mm for moderate exposure [BS 8110-1]."
+    )
+    # A real answer that merely notes a gap in a LATER paragraph is not
+    # a refusal — the anchoring is what separates the two.
+    assert not rag._draft_declines(
+        "The minimum cover is 30 mm.\n\nThe passages do not cover fire "
+        "resistance, so that part is not answered here."
+    )
+
+
+def test_ask_standards_declines_when_draft_declines(monkeypatch):
+    monkeypatch.setattr(rag, "retrieve", _mock_retrieve(IRRELEVANT_CHUNKS))
+    monkeypatch.setattr(
+        llm, "complete_with_fallback",
+        _mock_draft(
+            "The supplied passages contain no information about a Martian "
+            "building code or any requirements for regolith foundations. "
+            "Consequently, I cannot provide an answer based on the given "
+            "sources.\n\nSources used: none."
+        ),
+    )
+    res = client.post(
+        "/ask-standards",
+        json={"question": "What does the Martian building code say about regolith foundations?"},
+    )
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "does not cover" in body["answer"]
+    assert body["citations"] == []
+
+
+def test_resolve_named_codes_held_and_missing():
+    conn = _KeywordFakeConn(
+        [("BS EN 1992-1-1",), ("BS 8500-1",), ("ACI 318",)])
+    out = rag._resolve_named_codes(conn, ["BS 8110", "BS EN 1992-1-1"])
+    assert out == [
+        {"asked": "BS 8110", "held": None},
+        {"asked": "BS EN 1992-1-1", "held": "BS EN 1992-1-1"},
+    ]
+
+
+class _RetrieveFakeCursor:
+    """Dispatches canned rows by what the SQL asks for."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.sql = ""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.sql = sql
+
+    def fetchall(self):
+        if "match_knowledge_chunks" in self.sql:
+            return list(self.rows["vector"])
+        if "from standards" in self.sql:
+            return list(self.rows["codes"])
+        return []
+
+    def fetchone(self):
+        if "count(*)" in self.sql:
+            return (496,)
+        return None
+
+
+class _RetrieveFakeConn:
+    def __init__(self, rows):
+        self.cur = _RetrieveFakeCursor(rows)
+
+    def cursor(self, row_factory=None):
+        return self.cur
+
+    def close(self):
+        pass
+
+
+def test_retrieve_filters_named_code_and_names_missing_standard(monkeypatch):
+    rows = {
+        "vector": [dict(c, similarity=0.8) for c in IRRELEVANT_CHUNKS],
+        "codes": [("BS EN 1992-1-1",), ("BS 8500-1",), ("ACI 318",)],
+    }
+    monkeypatch.setattr(rag, "_connect", lambda: _RetrieveFakeConn(rows))
+    monkeypatch.setattr(
+        rag, "embed_texts", lambda texts, retries=0: [[0.0] * 768])
+    chunks, meta = rag.retrieve(BS8110_QUESTION)
+    assert chunks == []
+    assert meta["retrieval"] == "vector"
+    assert meta["no_relevant"] is True
+    assert meta["named_codes"] == [{"asked": "BS 8110", "held": None}]
+
+
+def test_retrieve_keeps_relevant_named_code_chunks(monkeypatch):
+    rows = {
+        "vector": list(IRRELEVANT_CHUNKS + [RAG_CHUNK]),
+        "codes": [("BS 8110-1",), ("BS EN 1992-1-1",)],
+    }
+    monkeypatch.setattr(rag, "_connect", lambda: _RetrieveFakeConn(rows))
+    monkeypatch.setattr(
+        rag, "embed_texts", lambda texts, retries=0: [[0.0] * 768])
+    chunks, meta = rag.retrieve(RAG_QUESTION)
+    assert chunks == [RAG_CHUNK]
+    assert "no_relevant" not in meta
+
+
+def test_ask_standards_end_to_end_declines_bs8110(monkeypatch):
+    # The live failure, replayed through the real chain with a fake DB:
+    # vector search returns the five unrelated passages, the catalogue
+    # holds no BS 8110, and the endpoint must decline with no sources.
+    rows = {
+        "vector": list(IRRELEVANT_CHUNKS),
+        "codes": [("BS EN 1992-1-1",), ("BS 8500-1",), ("ACI 318",)],
+    }
+    monkeypatch.setattr(rag, "_connect", lambda: _RetrieveFakeConn(rows))
+    monkeypatch.setattr(
+        rag, "embed_texts", lambda texts, retries=0: [[0.0] * 768])
+    res = client.post("/ask-standards", json={"question": BS8110_QUESTION})
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "BS 8110" in body["answer"]
+    assert "does not cover" in body["answer"]
+    assert body["citations"] == []
+
+
 class _FakeCursor:
     def __init__(self, conn):
         self.conn = conn

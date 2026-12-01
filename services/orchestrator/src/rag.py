@@ -18,7 +18,12 @@ passages. A question the passages do not cover is declined, never
 answered from general knowledge; a clause number, value or standard the
 passages do not name is never invented (the number guard checks numbers,
 and a citation naming a source outside the retrieved set fails the
-answer and falls back to the template).
+answer and falls back to the template). A question naming a standard code
+is answered only from that standard's passages — retrieval filters to
+them, and when none is relevant the run declines and says whether the
+standard itself is missing from the catalogue. A draft that itself opens
+by refusing is honoured as a decline with no sources attached, instead
+of being presented as "answered" with unrelated passages listed.
 
 When embeddings are unavailable (no Gemini key) retrieval falls back to
 a keyword search over the same chunks, so the feature still answers
@@ -80,6 +85,88 @@ _CODE_RE = re.compile(
     r"\b(?:BS(?:\s+EN)?|ACI|ASTM|AASHTO|IS|NIS|SON)\s*\d[\w.\-:]*"
     r"|\bEurocode\s*\d\b",
 )
+
+_EUROCODE_RE = re.compile(r"^EUROCODE\s*(\d)$")
+
+# Phrases a draft opens with when it refuses — the model itself judging
+# the passages do not cover the question (live example 2026-12-01: the
+# Martian-building-code draft opened "The supplied passages contain no
+# information about a Martian building code…"). Anchored to the opening
+# by _draft_declines, so a partial answer that merely notes a gap later
+# is not mistaken for a refusal.
+_REFUSAL_PHRASES = (
+    "no information about",
+    "no relevant information",
+    "do not cover",
+    "does not cover",
+    "don't cover",
+    "doesn't cover",
+    "not covered",
+    "cannot answer",
+    "cannot provide an answer",
+    "can't answer",
+    "unable to answer",
+    "none of the passages",
+)
+
+
+def _asked_codes(question: str) -> list[str]:
+    """Standard codes the question names, normalised for matching.
+
+    "Eurocode 2" is rewritten to "BS EN 1992": the library catalogues
+    Eurocodes under their BS EN numbers, and a question naming "Eurocode 2"
+    means BS EN 1992-1-1. The code pattern is case-SENSITIVE (see _CODE_RE).
+    """
+    codes: list[str] = []
+    for m in _CODE_RE.finditer(question or ""):
+        code = _norm_code(m.group(0))
+        eu = _EUROCODE_RE.match(code)
+        if eu:
+            code = f"BS EN 199{eu.group(1)}"
+        if code not in codes:
+            codes.append(code)
+    return codes
+
+
+def _codes_match(asked: str, held: str) -> bool:
+    """Prefix-tolerant code match — the same rule the invented-citation
+    check uses: "BS 8110" matches the held "BS 8110-1", and vice versa."""
+    if not asked or not held:
+        return False
+    a = _norm_code(asked)
+    h = _norm_code(held)
+    return a == h or a.startswith(h) or h.startswith(a)
+
+
+def _chunk_matches_codes(chunk: dict, asked: list[str]) -> bool:
+    code = ((chunk.get("metadata") or {}).get("standard_code") or "")
+    return any(_codes_match(a, code) for a in asked)
+
+
+def _filter_relevant(question: str, chunks: list[dict]) -> list[dict]:
+    """Keep only the retrieved passages that can answer the question.
+
+    A question naming a standard code (BS 8110, ACI 318, Eurocode 2, …)
+    is answered only from passages of that standard — standard
+    separation (GUARDRAILS §6): Eurocode passages must never stand in
+    for a BS 8110 question. A question naming no code keeps every
+    retrieved passage; the draft itself judges coverage there
+    (see _draft_declines).
+    """
+    asked = _asked_codes(question)
+    if not asked:
+        return list(chunks)
+    return [c for c in chunks if _chunk_matches_codes(c, asked)]
+
+
+def _draft_declines(draft: str) -> bool:
+    """True when the draft itself opens by refusing: its first paragraph
+    says the passages do not cover the question. Anchored to the opening
+    so a partial answer that merely notes a gap later is not mistaken
+    for a refusal — a real answer leads with the answer, a refusal
+    leads with the refusal."""
+    head = (draft or "").strip().split("\n\n", 1)[0].lower()
+    return any(p in head for p in _REFUSAL_PHRASES)
 
 
 class EmbeddingFailed(Exception):
@@ -251,6 +338,25 @@ def _resolve_standard_id(conn, code: str) -> str | None:
         return str(row[0]) if row else None
 
 
+def _held_standard_codes(conn) -> list[str]:
+    with conn.cursor() as cur:
+        cur.execute("select code from standards")
+        return [str(r[0]) for r in cur.fetchall()]
+
+
+def _resolve_named_codes(conn, asked: list[str]) -> list[dict]:
+    """For each code the question names, the catalogue code that matches
+    it (prefix-tolerant), or None when the library holds no such standard
+    — so a decline can say plainly whether the standard itself is
+    missing, or only a passage on the question is."""
+    held = _held_standard_codes(conn)
+    return [
+        {"asked": code,
+         "held": next((h for h in held if _codes_match(code, h)), None)}
+        for code in asked
+    ]
+
+
 def _vector_search(conn, embedding: list[float], k: int,
                    standard_id: str | None, domain: str | None) -> list[dict]:
     with conn.cursor(row_factory=dict_row) as cur:
@@ -315,7 +421,12 @@ def retrieve(question: str, standard_code: str | None = None,
     Returns (chunks, meta). meta carries the retrieval kind ("vector" /
     "keyword" / "none"), and — when a standard code was named but the
     library has no such standard — "standard_not_found" plus the code, so
-    the answer can say so plainly instead of guessing.
+    the answer can say so plainly instead of guessing. When the question
+    names a standard code, only passages from that standard are returned
+    (the relevance gate): if none is relevant, meta carries "no_relevant"
+    plus "named_codes" (each asked code with the held catalogue code, or
+    None), and chunks is empty, so the run declines instead of listing
+    unrelated passages as sources.
     """
     q = (question or "").strip()
     if not q:
@@ -336,6 +447,22 @@ def retrieve(question: str, standard_code: str | None = None,
             chunks = _keyword_search(conn, q, k, standard_id, domain)
             retrieval = "keyword"
         meta: dict = {"retrieval": retrieval}
+        # Relevance gate (live failure 2026-12-01): "What does BS 8110 say
+        # about concrete cover?" retrieved five passages — BS EN 1994-1-1,
+        # BS 8500-1, an EC2 lesson, BS EN 1996-1-1, Mosley — none from
+        # BS 8110 and none about cover, yet the answer presented them as
+        # "From the standards library" sources. A question naming a
+        # standard is answered only from that standard's passages; when
+        # none is relevant the run declines instead of listing strangers
+        # as sources. The held check runs even when nothing was retrieved
+        # at all, so the decline can name the missing standard.
+        asked = _asked_codes(q)
+        if asked:
+            relevant = _filter_relevant(q, chunks)
+            if not relevant:
+                meta["no_relevant"] = True
+                meta["named_codes"] = _resolve_named_codes(conn, asked)
+            chunks = relevant
         if not chunks and _chunk_count(conn) == 0:
             meta["index_empty"] = True
         return chunks, meta
@@ -431,9 +558,13 @@ def _verify_step(payload: dict) -> dict:
     """Guard the draft, then shape the final answer dict.
 
     Declines: a named standard the library does not hold; an empty index;
-    no passage covering the question. A draft that quotes a number no
+    no passage from the named standard covering the question; no passage
+    covering the question at all. A draft that quotes a number no
     passage states, or cites a source outside the retrieved set, is
-    replaced by the template answer built only from the passages.
+    replaced by the template answer built only from the passages. A draft
+    that itself opens by refusing — the passages do not cover the question
+    — is honoured as a decline with no sources attached, instead of being
+    presented as "answered" with the unrelated passages listed.
     """
     question = payload["question"]
     chunks = payload["chunks"]
@@ -465,6 +596,36 @@ def _verify_step(payload: dict) -> dict:
                 "the workspace admin to rebuild it from Settings, then ask "
                 "again."
             )
+        elif meta.get("no_relevant"):
+            # The question named a standard, but no passage from it covers
+            # the question. Say which: a standard the library does not
+            # hold at all is named as missing; a held standard is named
+            # as held-but-uncovering, so the user can rephrase or ask
+            # about a standard the library does hold.
+            named = meta.get("named_codes") or []
+            missing = [n["asked"] for n in named if not n.get("held")]
+            held = [n["held"] for n in named if n.get("held")]
+            if missing:
+                answer = (
+                    f"The library does not cover {missing[0]} — there is "
+                    "no standard matching that code in the catalogue. "
+                    "Check the code, or browse the Knowledge library for "
+                    "what is catalogued."
+                )
+            elif held:
+                answer = (
+                    f"The library holds {held[0]}, but it does not cover "
+                    "this question. Try rephrasing, or describe it as a "
+                    "problem to solve instead."
+                )
+            else:
+                answer = (
+                    "The reference library does not cover that yet — it holds "
+                    "the standards catalogue, formulas, lessons and method "
+                    "summaries, not the full text of the standards themselves. "
+                    "Try rephrasing, or describe it as a problem to solve "
+                    "instead."
+                )
         else:
             answer = (
                 "The reference library does not cover that yet — it holds "
@@ -485,6 +646,28 @@ def _verify_step(payload: dict) -> dict:
     provider = payload.get("provider", "none")
     model = payload.get("model")
     guarded = False
+    if draft is not None and _draft_declines(draft):
+        # The model itself judged the passages do not cover the question:
+        # honour that as a decline with no sources, instead of presenting
+        # the answer as "answered" with the unrelated passages attached
+        # (live failure 2026-12-01: the Martian-building-code question
+        # came back "answered" with five unrelated citations, while its
+        # own draft said the passages contain no information about it).
+        return {
+            **base,
+            "citations": [],
+            "kind": "declined",
+            "answer": (
+                "The reference library does not cover that yet — it holds "
+                "the standards catalogue, formulas, lessons and method "
+                "summaries, not the full text of the standards themselves. "
+                "Try rephrasing, or describe it as a problem to solve "
+                "instead."
+            ),
+            "answered_by": {"provider": provider, "model": model},
+            "guarded": False,
+            "unavailable": None,
+        }
     if draft is None:
         answer = guard.template_rag_answer(question, chunks)
     else:
