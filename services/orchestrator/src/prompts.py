@@ -36,8 +36,15 @@ def load_system_prompt() -> str:
         return _FALLBACK_SYSTEM
 
 
-def build_user_message(result: dict, goal: str) -> str:
-    """Engine data as the LLM's only source of numbers."""
+def build_user_message(result: dict, goal: str, explain: bool = False) -> str:
+    """Engine data as the LLM's only source of numbers.
+
+    explain=True is the follow-up "why/how" path: the goal is a question
+    about the result, and the model must TEACH the relationship behind it
+    (which input drives the result, how it scales) instead of restating
+    the headline numbers — the shallow answer a plain narration prompt
+    produced for "why is the moment so high?" (live failure 2026-12-01).
+    """
     provenance = result.get("provenance") or {}
     lines = [
         f"Goal: {goal}",
@@ -81,12 +88,24 @@ def build_user_message(result: dict, goal: str) -> str:
         lines.append("")
         lines.append("Assumptions: " + "; ".join(assumptions))
     lines.append("")
-    lines.append(
-        "Write a short narrative (3-6 sentences): what was computed, the "
-        "headline results with their citations, what the checks say, and the "
-        "assumptions and limits a reader must know before relying on it. "
-        "Plain, precise language. No number outside this block. Do not answer "
-        "with a question — narrate the result with the citations supplied, "
-        "even when no standard is named."
-    )
+    if explain:
+        lines.append(
+            "The goal above is a why/how question about this result — answer it "
+            "by TEACHING the relationship, not by restating the headline "
+            "numbers. Name the formula from the worked calculation, show how "
+            "each input drives the result, and state how the result scales when "
+            "an input changes — which inputs it grows with, and whether the "
+            "growth is linear, squared, or otherwise — but only where the "
+            "formula in this block shows it. Plain, precise language. No "
+            "number outside this block."
+        )
+    else:
+        lines.append(
+            "Write a short narrative (3-6 sentences): what was computed, the "
+            "headline results with their citations, what the checks say, and the "
+            "assumptions and limits a reader must know before relying on it. "
+            "Plain, precise language. No number outside this block. Do not answer "
+            "with a question — narrate the result with the citations supplied, "
+            "even when no standard is named."
+        )
     return "\n".join(lines)

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { runComputeInputs } from "@/lib/compute/run";
-import { summarizeInputs } from "@/lib/compute/what-if";
+import { applyVaryValue, extractVaryableInputs, summarizeInputs } from "@/lib/compute/what-if";
 import { getDbContext } from "@/lib/db/context";
 import { recordAudit } from "@/lib/db/audit";
 import {
@@ -54,18 +54,21 @@ export async function varyAndRerunAction(input: {
     return { ok: false, error: "This analysis has no stored inputs to vary." };
   }
   const record = payload as Record<string, unknown>;
-  const oldValue = record[inputKey];
-  if (typeof oldValue !== "number") {
+  // Engine payloads carry numbers as quantity objects ({value, unit}) —
+  // a bare-number check here used to refuse every beam vary outright.
+  const varyable = extractVaryableInputs(payload);
+  const current = varyable.find((v) => v.key === inputKey);
+  if (!current) {
     return { ok: false, error: "That input can't be varied — pick a numeric input." };
   }
-  if (newValue === oldValue) {
+  if (newValue === current.value) {
     return {
       ok: false,
       error: "The new value is the same as the baseline — change it to re-run.",
     };
   }
 
-  const newInputs = { ...record, [inputKey]: newValue };
+  const newInputs = applyVaryValue(record, inputKey, newValue);
   const outcome = await runComputeInputs({
     moduleKey: baseline.methodKey,
     inputs: newInputs,

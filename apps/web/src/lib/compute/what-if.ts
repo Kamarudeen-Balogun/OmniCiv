@@ -22,28 +22,52 @@ export function prettifyInputKey(key: string): string {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-/** One input a what-if can vary: a top-level numeric scalar of the payload. */
-export type VaryableInput = { key: string; label: string; value: number };
+/** One input a what-if can vary: a top-level numeric scalar of the payload.
+ *  `quantity` is true when the payload carries it as an engine quantity
+ *  object ({value, unit}) rather than a bare number — the value is the same
+ *  either way, but writing a new value back must keep the object's shape
+ *  (see applyVaryValue), or the engine rejects the re-run. */
+export type VaryableInput = { key: string; label: string; value: number; quantity: boolean };
 
 /**
  * The inputs a saved analysis can vary, one at a time. Only top-level
  * numeric scalars qualify — arrays (specimen rows, load lists) and nested
- * objects need the wizard's full input UI, not a single-value edit. Returns
- * [] for payloads that carry none (e.g. a legacy `{raw}` fallback payload).
+ * objects need the wizard's full input UI, not a single-value edit. Engine
+ * quantity objects ({value, unit}) count: their .value is the number.
+ * Returns [] for payloads that carry none (e.g. a legacy `{raw}` fallback
+ * payload).
  */
 export function extractVaryableInputs(payload: Json | null | undefined): VaryableInput[] {
   if (!isRecord(payload)) return [];
   const out: VaryableInput[] = [];
   for (const [key, v] of Object.entries(payload)) {
     if (typeof v === "number" && Number.isFinite(v)) {
-      out.push({ key, label: prettifyInputKey(key), value: v });
+      out.push({ key, label: prettifyInputKey(key), value: v, quantity: false });
+    } else if (isRecord(v) && typeof v.value === "number" && Number.isFinite(v.value)) {
+      out.push({ key, label: prettifyInputKey(key), value: v.value, quantity: true });
     }
   }
   return out;
 }
 
+/** Write a new value for a varyable input back into a payload, keeping the
+ *  engine's quantity-object shape ({value, unit}) where the payload had
+ *  one — a bare number in its place would fail engine validation. */
+export function applyVaryValue(
+  payload: Record<string, unknown>,
+  key: string,
+  newValue: number,
+): Record<string, unknown> {
+  const current = payload[key];
+  if (isRecord(current) && typeof current.value === "number") {
+    return { ...payload, [key]: { ...current, value: newValue } };
+  }
+  return { ...payload, [key]: newValue };
+}
+
 /** A human echo of engine inputs — the variant's Inputs header, mirroring
- *  the wizard's per-method summaries but generic over any module. */
+ *  the wizard's per-method summaries but generic over any module. Engine
+ *  quantity objects ({value, unit}) render as "8 m", not as JSON. */
 export function summarizeInputs(inputs: Record<string, unknown>): { label: string; value: string }[] {
   return Object.entries(inputs).map(([key, v]) => ({
     label: prettifyInputKey(key),
@@ -54,7 +78,9 @@ export function summarizeInputs(inputs: Record<string, unknown>): { label: strin
           ? `${v.length} entries`
           : v === null
             ? "—"
-            : JSON.stringify(v).slice(0, 80),
+            : isRecord(v) && typeof v.value === "number"
+              ? `${v.value}${typeof v.unit === "string" && v.unit ? ` ${v.unit}` : ""}`
+              : JSON.stringify(v).slice(0, 80),
   }));
 }
 

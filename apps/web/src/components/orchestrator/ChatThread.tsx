@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
+import { relativeTime } from "@/lib/db/relative-time";
 import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -49,21 +50,25 @@ import type { ComputeBody } from "@/lib/compute/run";
  * narrating a whole compiled report IS a chat turn: ask in words (or tap
  * the chip), pick the report, and the explanation lands in the thread.
  *
- * The thread is kept in this browser only (localStorage
- * `omniciv:orchestrator-chat:v1`, photos stripped to the most recent two
- * so the 5 MB quota is never hit). Saved analyses are the durable record;
- * the chat is the working conversation. A result turn offers to save into
- * a project, and follow-ups on a saved result go through the
- * saved-analysis route; on an unsaved one they go through the direct
- * route with the thread's own engine result + the body it solved with.
+ * The threads are kept in this browser only (localStorage
+ * `omniciv:orchestrator-chats:v1`: every thread archived with its title and
+ * last-updated time, "New chat" starts a fresh thread instead of deleting
+ * the old one, photos stripped to the most recent two so the 5 MB quota is
+ * never hit). Saved analyses are the durable record; the chat is the
+ * working conversation. A result turn offers to save into a project, and
+ * follow-ups on a saved result go through the saved-analysis route; on an
+ * unsaved one they go through the direct route with the thread's own
+ * engine result + the body it solved with.
  *
  * Mobile-first: the composer (attach + input + send) is fixed above the
  * TabBar, thumb-reachable; the thread never overflows on a narrow phone
  * (long results scroll inside their own card, tables scroll sideways).
  */
 
-const STORAGE_KEY = "omniciv:orchestrator-chat:v1";
+const LEGACY_STORAGE_KEY = "omniciv:orchestrator-chat:v1";
+const CHATS_KEY = "omniciv:orchestrator-chats:v1";
 const MAX_STORED_TURNS = 40;
+const MAX_THREADS = 20;
 
 const EXAMPLE_PROMPTS = [
   "Size a beam for a 6 m span carrying a wall",
@@ -72,7 +77,7 @@ const EXAMPLE_PROMPTS = [
   "How big is the jump when water 0.5 m deep flows at 4 m²/s?",
 ];
 
-type SavedRef = { projectSlug: string; analysisSlug: string };
+type SavedRef = { projectSlug: string; projectName: string; analysisSlug: string };
 
 /** One compiled report the chat can narrate, as the server lists it. */
 export type ChatReportRef = {
@@ -172,42 +177,108 @@ function uid(): string {
   return `t-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function loadStored(): { turns: Turn[]; picker: PickerSession | null } {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { turns: [], picker: null };
-    const parsed = JSON.parse(raw) as { turns?: unknown; picker?: unknown };
-    const turns = Array.isArray(parsed.turns) ? (parsed.turns as Turn[]) : [];
-    const picker =
-      parsed.picker && typeof parsed.picker === "object" ? (parsed.picker as PickerSession) : null;
-    return { turns, picker };
-  } catch {
-    return { turns: [], picker: null };
+type StoredThread = {
+  id: string;
+  title: string;
+  updatedAt: number;
+  turns: Turn[];
+  picker: PickerSession | null;
+};
+
+type StoredChats = { activeId: string | null; threads: StoredThread[] };
+
+/** A thread's title, from its first user message (or the photo, if it started there). */
+function threadTitle(turns: Turn[]): string {
+  const first = turns.find((t) => t.kind === "user-text");
+  if (first && first.kind === "user-text") {
+    const text = first.text.trim();
+    return text.length > 48 ? `${text.slice(0, 48)}…` : text;
   }
+  if (turns.some((t) => t.kind === "user-image")) return "Photo question";
+  return "New chat";
 }
 
-function persist(turns: Turn[], picker: PickerSession | null) {
-  try {
-    const trimmed = turns.slice(-MAX_STORED_TURNS);
-    // Keep photo data only for the most recent two images — a downscaled
-    // photo is a few hundred KB and localStorage is ~5 MB.
-    let imagesKept = 0;
-    const stored = [...trimmed].reverse().map((t) => {
+/** Keep photo data only for the most recent two images — a downscaled photo
+ *  is a few hundred KB and localStorage is ~5 MB. */
+function storedTurns(turns: Turn[], stripAllPhotos: boolean): Turn[] {
+  const trimmed = turns.slice(-MAX_STORED_TURNS);
+  if (stripAllPhotos) {
+    return trimmed.map((t) => (t.kind === "user-image" ? { ...t, image: null } : t));
+  }
+  let imagesKept = 0;
+  return [...trimmed]
+    .reverse()
+    .map((t) => {
       if (t.kind !== "user-image") return t;
       if (t.image && imagesKept < 2) {
         imagesKept += 1;
         return t;
       }
       return { ...t, image: null };
-    }).reverse();
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ turns: stored, picker }));
+    })
+    .reverse();
+}
+
+function loadStoredChats(): StoredChats {
+  try {
+    const raw = localStorage.getItem(CHATS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as StoredChats;
+      if (Array.isArray(parsed.threads)) {
+        return { activeId: parsed.activeId ?? null, threads: parsed.threads };
+      }
+    }
+    // Migrate the old single-thread key: the one thread becomes the first
+    // entry, and the old key is removed so it is never read twice.
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw) as { turns?: unknown; picker?: unknown };
+      const turns = Array.isArray(parsed.turns) ? (parsed.turns as Turn[]) : [];
+      const picker =
+        parsed.picker && typeof parsed.picker === "object" ? (parsed.picker as PickerSession) : null;
+      try {
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+      } catch {
+        // Non-fatal.
+      }
+      if (turns.length > 0 || picker) {
+        const thread: StoredThread = {
+          id: uid(),
+          title: threadTitle(turns),
+          updatedAt: Date.now(),
+          turns,
+          picker,
+        };
+        const chats: StoredChats = { activeId: thread.id, threads: [thread] };
+        persistChats(chats);
+        return chats;
+      }
+    }
+  } catch {
+    // Corrupt storage: start clean rather than breaking the chat.
+  }
+  return { activeId: null, threads: [] };
+}
+
+function persistChats(chats: StoredChats) {
+  const write = (stripAllPhotos: boolean) => {
+    localStorage.setItem(
+      CHATS_KEY,
+      JSON.stringify({
+        activeId: chats.activeId,
+        threads: chats.threads.slice(0, MAX_THREADS).map((t) => ({
+          ...t,
+          turns: storedTurns(t.turns, stripAllPhotos),
+        })),
+      }),
+    );
+  };
+  try {
+    write(false);
   } catch {
     // Quota or private mode: retry with every photo stripped.
     try {
-      const stripped = turns.slice(-MAX_STORED_TURNS).map((t) =>
-        t.kind === "user-image" ? { ...t, image: null } : t,
-      );
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ turns: stripped, picker }));
+      write(true);
     } catch {
       // The thread still works in memory; it just won't survive a reload.
     }
@@ -260,7 +331,12 @@ export function ChatThread({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState<{ label: string } | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [confirmNewChat, setConfirmNewChat] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [threads, setThreads] = useState<StoredThread[]>([]);
+  const [showRecent, setShowRecent] = useState(false);
+  const [confirm, setConfirm] = useState<
+    { kind: "new-chat" } | { kind: "delete-thread"; id: string; title: string } | null
+  >(null);
   const [saveProject, setSaveProject] = useState(projects[0]?.slug ?? "");
   const [newProjectName, setNewProjectName] = useState("");
   const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
@@ -268,19 +344,43 @@ export function ChatThread({
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Load the thread from this browser once, on mount.
+  // Load all threads from this browser once, on mount; resume the active one.
+  // A first visit (or a fresh device) starts with a new active id — the
+  // persist effect below only archives threads that have content, so the
+  // blank starter never leaves an empty "New chat" entry behind.
   useEffect(() => {
-    const stored = loadStored();
-    setTurns(stored.turns);
-    setPicker(stored.picker);
+    const stored = loadStoredChats();
+    setThreads(stored.threads);
+    const active =
+      stored.threads.find((t) => t.id === stored.activeId) ?? stored.threads[0] ?? null;
+    const id = active?.id ?? uid();
+    setActiveId(id);
+    setTurns(active?.turns ?? []);
+    setPicker(active?.picker ?? null);
+    setShowRecent((active?.turns.length ?? 0) === 0 && stored.threads.length > 0);
     setLoaded(true);
   }, []);
 
-  // Persist every change (photos stripped to the recent two).
+  // Upsert the active thread into the list on every change (most recent
+  // first, title refreshed). Empty threads are never archived.
+  useEffect(() => {
+    if (!loaded || !activeId) return;
+    if (turns.length === 0 && !picker) return;
+    const entry: StoredThread = {
+      id: activeId,
+      title: threadTitle(turns),
+      updatedAt: Date.now(),
+      turns,
+      picker,
+    };
+    setThreads((prev) => [entry, ...prev.filter((t) => t.id !== activeId)].slice(0, MAX_THREADS));
+  }, [turns, picker, loaded, activeId]);
+
+  // Write the list to storage whenever it changes.
   useEffect(() => {
     if (!loaded) return;
-    persist(turns, picker);
-  }, [turns, picker, loaded]);
+    persistChats({ activeId, threads });
+  }, [threads, activeId, loaded]);
 
   // Keep the latest turn in view.
   useEffect(() => {
@@ -294,17 +394,39 @@ export function ChatThread({
   const updateTurn = (id: string, patch: Partial<Turn>) =>
     setTurns((ts) => ts.map((t) => (t.id === id ? ({ ...t, ...patch } as Turn) : t)));
 
+  // "New chat" archives instead of deleting: the current thread is already
+  // in the list (upserted on its last change), so starting fresh only needs
+  // a new active id and an empty thread.
   const newChat = () => {
+    setConfirm(null);
+    setActiveId(uid());
     setTurns([]);
     setPicker(null);
-    setConfirmNewChat(false);
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Non-fatal.
-    }
+    setShowRecent(false);
     inputRef.current?.focus();
   };
+
+  const switchThread = (id: string) => {
+    const target = threads.find((t) => t.id === id);
+    if (!target || id === activeId) return;
+    setActiveId(id);
+    setTurns(target.turns);
+    setPicker(target.picker);
+    setShowRecent(false);
+    inputRef.current?.focus();
+  };
+
+  const deleteThread = (id: string) => {
+    setConfirm(null);
+    setThreads((prev) => prev.filter((t) => t.id !== id));
+    if (id === activeId) {
+      setActiveId(uid());
+      setTurns([]);
+      setPicker(null);
+    }
+  };
+
+  const recent = threads.filter((t) => t.id !== activeId);
 
   /* ---- photo flow: attach → extract → confirm turn ---- */
 
@@ -543,6 +665,13 @@ export function ChatThread({
       return;
     }
     setBusy({ label: "Solving with the engine…" });
+    // A warm engine answers in under a second; if this is still running
+    // after 5 s the engine was asleep and is booting — say so, so the user
+    // waits instead of tapping Try again. The server retries the call
+    // itself (see runComputeInputs); this is only the label.
+    const wakeTimer = setTimeout(() => {
+      setBusy({ label: "Waking the engine — it sleeps when idle, this can take up to a minute…" });
+    }, 5000);
     try {
       const res = await fetch("/api/compute", {
         method: "POST",
@@ -586,6 +715,7 @@ export function ChatThread({
         retry: { type: "solve", confirmTurnId: turnId },
       });
     } finally {
+      clearTimeout(wakeTimer);
       setBusy(null);
     }
   };
@@ -760,7 +890,14 @@ export function ChatThread({
         ? await saveAnalysisAction({ projectSlug: saveProject, body: turn.body })
         : await saveAnalysisToNewProjectAction({ name: newProjectName.trim(), body: turn.body });
     if (res.ok) {
-      updateTurn(turnId, { saved: { projectSlug: res.projectSlug, analysisSlug: res.slug }, saveError: undefined });
+      // Name the project in the saved state: the save defaults to the
+      // first project in the list, which is not necessarily the one the
+      // user is working in — a bare "Saved." left them hunting through
+      // the wrong project's list for an analysis that was never there.
+      const projectName =
+        projects.find((p) => p.slug === res.projectSlug)?.name ??
+        (projects.length === 0 ? newProjectName.trim() : res.projectSlug);
+      updateTurn(turnId, { saved: { projectSlug: res.projectSlug, projectName, analysisSlug: res.slug }, saveError: undefined });
       setSaveStates((s) => ({ ...s, [turnId]: { kind: "idle" } }));
     } else {
       updateTurn(turnId, { saveError: res.error });
@@ -856,7 +993,7 @@ export function ChatThread({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6">
-      <header className="mb-5 flex items-start justify-between gap-3">
+      <header className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-faint">Chat with OmniCiv</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight">Talk it through, then solve it.</h1>
@@ -865,24 +1002,77 @@ export function ChatThread({
             The engine does every calculation; the chat just talks.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setConfirmNewChat(true)}
-          disabled={turns.length === 0 || busy !== null}
-          className="btn btn-ghost h-10 shrink-0 disabled:opacity-40"
-        >
-          New chat
-        </button>
+        <div className="flex shrink-0 gap-2">
+          <button
+            type="button"
+            onClick={() => setShowRecent((s) => !s)}
+            disabled={busy !== null}
+            className="btn btn-ghost h-10 disabled:opacity-40"
+            aria-expanded={showRecent}
+          >
+            <Icon name="clock" size={16} />
+            Recent chats{recent.length > 0 ? ` (${recent.length})` : ""}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirm({ kind: "new-chat" })}
+            disabled={turns.length === 0 || busy !== null}
+            className="btn btn-ghost h-10 shrink-0 disabled:opacity-40"
+          >
+            New chat
+          </button>
+        </div>
       </header>
+      {showRecent ? (
+        <div className="card mb-5 p-4">
+          <p className="text-sm font-medium">Recent chats</p>
+          {recent.length === 0 ? (
+            <p className="mt-1 text-sm text-muted">No previous chats on this device yet.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-border">
+              {recent.map((t) => (
+                <li key={t.id} className="flex items-center gap-2 py-2">
+                  <button
+                    type="button"
+                    onClick={() => switchThread(t.id)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <span className="block truncate text-sm font-medium">{t.title}</span>
+                    <span className="block text-xs text-faint">
+                      {relativeTime(t.updatedAt)} · {t.turns.length}{" "}
+                      {t.turns.length === 1 ? "message" : "messages"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirm({ kind: "delete-thread", id: t.id, title: t.title })}
+                    aria-label={`Delete chat “${t.title}”`}
+                    className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
+                  >
+                    <Icon name="x" size={15} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
       <ConfirmDialog
-        open={confirmNewChat}
-        onClose={() => setConfirmNewChat(false)}
-        onConfirm={newChat}
-        title="Start a new chat?"
-        description="This clears the thread on this device. Saved analyses are kept."
-        confirmLabel="Start new chat"
-        busyLabel="Clearing…"
-        tone="primary"
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => {
+          if (confirm?.kind === "new-chat") newChat();
+          else if (confirm?.kind === "delete-thread") deleteThread(confirm.id);
+        }}
+        title={confirm?.kind === "delete-thread" ? "Delete this chat?" : "Start a new chat?"}
+        description={
+          confirm?.kind === "delete-thread"
+            ? `“${confirm.title}” will be removed from this device. Saved analyses are kept.`
+            : "Your current thread is kept under Recent chats. Saved analyses are kept."
+        }
+        confirmLabel={confirm?.kind === "delete-thread" ? "Delete chat" : "Start new chat"}
+        busyLabel={confirm?.kind === "delete-thread" ? "Deleting…" : "Starting…"}
+        tone={confirm?.kind === "delete-thread" ? "danger" : "primary"}
       />
 
       {/* The thread — pb clears the fixed composer + TabBar below. */}
@@ -1313,7 +1503,7 @@ function ThreadTurn({
           </p>
           {turn.saved ? (
             <p className="mt-3 text-sm">
-              Saved.{" "}
+              Saved to {turn.saved.projectName ?? projects.find((p) => p.slug === turn.saved?.projectSlug)?.name ?? "the project"}.{" "}
               <Link
                 href={`/projects/${turn.saved.projectSlug}/analyses/${turn.saved.analysisSlug}`}
                 className="font-medium text-primary underline"

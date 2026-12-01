@@ -4107,7 +4107,11 @@ export async function runComputeInputs(params: {
   // the engine wasn't configured, the inputs were incomplete, or the request
   // failed. Each branch records WHY so the UI can be honest about it rather than
   // presenting the bundled example as the user's computed result.
-  let unavailable: ComputeUnavailable;
+  let unavailable: ComputeUnavailable = {
+    reason: "unreachable",
+    message:
+      "The compute engine couldn't be reached after several attempts — it may be offline. Try again in a minute.",
+  };
   if (!engineInputs) {
     unavailable = {
       reason: "insufficient-inputs",
@@ -4121,44 +4125,70 @@ export async function runComputeInputs(params: {
         "No compute engine is configured in this environment, so your inputs weren't calculated.",
     };
   } else {
-    try {
-      const res = await fetch(`${computeUrl}/compute/${spec.engineKey}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ inputs: engineInputs, standard_citation: standard }),
-        signal: AbortSignal.timeout(3000),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as EngineResponse;
-        if (data.status === "validation_error") {
-          unavailable = {
-            reason: "engine-error",
-            message: "The engine rejected these inputs. Review the details and try again.",
-            detail: data.errors?.map((e) => e.msg).filter(Boolean).join("; ").slice(0, 600),
-          };
-        } else {
-          return {
-            source: "engine",
-            unavailable: null,
-            example: mapEngine(
-              data,
-              spec.engineKey === "struct.truss" ? "Planar truss — reactions and member forces" : spec.engineKey === "struct.frame_2d" ? "Planar frame — reactions, member forces & deflection" : spec.fallback.title,
-              spec.engineKey === "struct.truss"
-                ? "Support reactions and axial member forces for the entered truss. Positive forces indicate tension; negative forces indicate compression. Review the worked steps and checks below."
-                : spec.engineKey === "struct.frame_2d"
-                  ? "Support reactions, member forces and deflections for the entered frame. Axial force is tension +ve; bending moment is sagging +ve. Review the worked steps and checks below."
-                  : spec.fallback.summary,
-              inputsSummary,
-            ),
-            moduleKey: spec.engineKey,
-            domain: spec.domain,
-            inputPayload,
-            inputHash: data.provenance?.input_hash || localHash,
-            slugBasis: localHash,
-            engineVersion: data.provenance?.engine_version ?? null,
-          };
+    // The engine sleeps on Render's free tier (~15 min idle) and takes
+    // 30–60 s to boot — a single 3 s fetch used to fail every first solve
+    // of a session and make the user click "Try again". Retry the call with
+    // escalating timeouts before failing the user: a warm engine answers in
+    // under a second, so the retries cost nothing when it is already up.
+    // Only reachability failures retry (network error, timeout, or
+    // 502/503/504 from a sleeping service) — a 4xx or a real engine error
+    // is an answer, not a reason to ask again.
+    const attemptTimeoutsMs = [3_000, 30_000, 60_000];
+    for (let attempt = 0; attempt < attemptTimeoutsMs.length; attempt++) {
+      const isLast = attempt === attemptTimeoutsMs.length - 1;
+      try {
+        const res = await fetch(`${computeUrl}/compute/${spec.engineKey}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ inputs: engineInputs, standard_citation: standard }),
+          signal: AbortSignal.timeout(attemptTimeoutsMs[attempt]),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as EngineResponse;
+          if (data.status === "validation_error") {
+            unavailable = {
+              reason: "engine-error",
+              message: "The engine rejected these inputs. Review the details and try again.",
+              detail: data.errors?.map((e) => e.msg).filter(Boolean).join("; ").slice(0, 600),
+            };
+          } else {
+            return {
+              source: "engine",
+              unavailable: null,
+              example: mapEngine(
+                data,
+                spec.engineKey === "struct.truss" ? "Planar truss — reactions and member forces" : spec.engineKey === "struct.frame_2d" ? "Planar frame — reactions, member forces & deflection" : spec.fallback.title,
+                spec.engineKey === "struct.truss"
+                  ? "Support reactions and axial member forces for the entered truss. Positive forces indicate tension; negative forces indicate compression. Review the worked steps and checks below."
+                  : spec.engineKey === "struct.frame_2d"
+                    ? "Support reactions, member forces and deflections for the entered frame. Axial force is tension +ve; bending moment is sagging +ve. Review the worked steps and checks below."
+                    : spec.fallback.summary,
+                inputsSummary,
+              ),
+              moduleKey: spec.engineKey,
+              domain: spec.domain,
+              inputPayload,
+              inputHash: data.provenance?.input_hash || localHash,
+              slugBasis: localHash,
+              engineVersion: data.provenance?.engine_version ?? null,
+            };
+          }
+          break;
         }
-      } else {
+        if (res.status === 502 || res.status === 503 || res.status === 504) {
+          // Sleeping service — the request itself wakes it; try again with
+          // a longer window. On the last attempt, say so honestly.
+          await res.text().catch(() => "");
+          if (isLast) {
+            unavailable = {
+              reason: "unreachable",
+              message:
+                "The compute engine couldn't be reached after several attempts — it may be offline. Try again in a minute.",
+              status: res.status,
+            };
+          }
+          continue;
+        }
         // The engine answered but rejected the request (bad inputs, module error…).
         const body = await res.text().catch(() => "");
         unavailable = {
@@ -4167,15 +4197,20 @@ export async function runComputeInputs(params: {
           status: res.status,
           detail: body.trim().slice(0, 600) || undefined,
         };
+        break;
+      } catch (err) {
+        // Couldn't reach the engine at all (offline, still starting, timed out).
+        if (isLast) {
+          unavailable = {
+            reason: "unreachable",
+            message:
+              "The compute engine couldn't be reached after several attempts — it may be offline. Try again in a minute.",
+            detail: err instanceof Error ? err.message : undefined,
+          };
+        }
+        // Otherwise the next attempt waits longer — the first request is
+        // what wakes a sleeping service, and it needs time to boot.
       }
-    } catch (err) {
-      // Couldn't reach the engine at all (offline, still starting, timed out).
-      unavailable = {
-        reason: "unreachable",
-        message:
-          "The compute engine couldn't be reached — it may be offline or still starting. Rerun once it's available.",
-        detail: err instanceof Error ? err.message : undefined,
-      };
     }
   }
 

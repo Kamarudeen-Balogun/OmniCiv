@@ -157,7 +157,7 @@ class FollowUpRequest(BaseModel):
     varyable: list[dict] = Field(default_factory=list)
 
 
-def _narrate(result: dict, goal: str) -> tuple[str, dict, bool, list[float]]:
+def _narrate(result: dict, goal: str, explain: bool = False) -> tuple[str, dict, bool, list[float]]:
     """Draft the narrative. Returns (narrative, narrated_by, guarded, rejected).
 
     guarded=True means the LLM draft failed the number guard and was
@@ -165,11 +165,12 @@ def _narrate(result: dict, goal: str) -> tuple[str, dict, bool, list[float]]:
     list of numbers the guard found in the draft that the engine did not
     produce; it is returned in the response so a repeated rejection is
     diagnosable instead of a black box (the draft text itself is never
-    returned).
+    returned). explain=True is the follow-up why/how path (see
+    build_user_message): teach the relationship, don't restate numbers.
     """
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {"role": "user", "content": build_user_message(result, goal)},
+        {"role": "user", "content": build_user_message(result, goal, explain=explain)},
     ]
     try:
         provider, model, text = llm.complete_with_fallback(messages)
@@ -318,13 +319,15 @@ def extract_photo(req: ExtractRequest) -> dict:
         }
     try:
         extraction, extracted_by = extract.extract_from_image(req.image, req.methods)
-    except extract.ExtractionFailed as exc:
+    except extract.ExtractionFailed:
+        # Plain message only: the exception carries provider internals
+        # (model names, LiteLLM errors) that must never reach the user.
         return {
             "extraction": None,
             "extracted_by": {"provider": "none", "model": None},
             "unavailable": (
                 "The photo couldn't be read. Try a clearer photo, or type the "
-                f"question in instead. ({exc})"
+                "question in instead."
             ),
         }
     return {"extraction": extraction, "extracted_by": extracted_by, "unavailable": None}
@@ -372,7 +375,7 @@ def pick_method(req: PickMethodRequest) -> dict:
             answer_text=req.answer,
             asked=req.asked,
         )
-    except pick.PickFailed as exc:
+    except pick.PickFailed:
         return {
             "methodKey": req.methodKey,
             "known": req.known,
@@ -383,7 +386,7 @@ def pick_method(req: PickMethodRequest) -> dict:
             "blocked": False,
             "unavailable": (
                 "The problem couldn't be read. Try describing it again in "
-                f"plain words. ({exc})"
+                "plain words."
             ),
         }
     return {**response, "unavailable": None}
@@ -432,8 +435,9 @@ def follow_up(req: FollowUpRequest) -> dict:
     ]
     try:
         classified, classified_by = followup.classify(question, headline, varyable)
-    except followup.FollowUpFailed as exc:
-        return {**empty, "unavailable": f"The question couldn't be read. Try asking it again in plain words. ({exc})"}
+    except followup.FollowUpFailed:
+        # Plain message only — the exception carries provider internals.
+        return {**empty, "unavailable": "The question couldn't be read. Try asking it again in plain words."}
     kind = classified["kind"]
     if kind == "declined":
         return {
@@ -444,7 +448,7 @@ def follow_up(req: FollowUpRequest) -> dict:
             "answered_by": classified_by,
         }
     if kind == "explain":
-        narrative, narrated_by, guarded, rejected = _narrate(baseline, question)
+        narrative, narrated_by, guarded, rejected = _narrate(baseline, question, explain=True)
         return {
             **empty,
             "kind": "explain",
@@ -469,7 +473,15 @@ def follow_up(req: FollowUpRequest) -> dict:
         "oldValue": current,
         "newValue": new_value,
     }
-    new_inputs = {**req.input_payload, key: new_value}
+    new_inputs = dict(req.input_payload)
+    current_raw = new_inputs.get(key)
+    if isinstance(current_raw, dict) and isinstance(current_raw.get("value"), (int, float)):
+        # Engine payloads carry numbers as quantity objects ({value, unit})
+        # — write the new value back into the object, never a bare number,
+        # or the engine rejects the re-run.
+        new_inputs[key] = {**current_raw, "value": new_value}
+    else:
+        new_inputs[key] = new_value
     try:
         variant = _normalise_result(
             compute_client.compute(

@@ -198,7 +198,7 @@ def test_litellm_model_names():
     assert llm._litellm_model(by_name["gemini"], "gemini-3.5-flash-lite") == "gemini/gemini-3.5-flash-lite"
     assert llm._litellm_model(by_name["openrouter"], "openai/gpt-oss-120b") == "openrouter/openai/gpt-oss-120b"
     assert llm._litellm_model(by_name["nvidia"], "meta/llama-3.3-70b-instruct") == "nvidia_nim/meta/llama-3.3-70b-instruct"
-    assert llm._litellm_model(by_name["zai"], "glm-4.7-flash") == "zhipu/glm-4.7-flash"
+    assert llm._litellm_model(by_name["zai"], "glm-4.7-flash") == "openai/glm-4.7-flash"
     # An override that already carries the prefix is used as-is.
     assert llm._litellm_model(by_name["groq"], "groq/llama-3.3-70b-versatile") == "groq/llama-3.3-70b-versatile"
 
@@ -210,6 +210,92 @@ def test_zai_provider_configured(monkeypatch):
     providers = llm.configured_providers()
     assert providers == [{"name": "zai", "model": "glm-4.7-flash"}]
     assert llm.PROVIDERS[-1]["name"] == "zai"  # fifth fallback, after NVIDIA
+
+
+class _FakeCompletion:
+    """Stand-in for a litellm.completion reply."""
+
+    def __init__(self, text: str):
+        self.choices = [type("C", (), {"message": type("M", (), {"content": text})()})()]
+
+
+def _record_completion(monkeypatch):
+    """Replace litellm.completion with a recorder; returns (calls, fake)."""
+    calls: list[dict] = []
+
+    def fake(**kwargs):
+        calls.append(kwargs)
+        return _FakeCompletion("ok")
+
+    monkeypatch.setattr(llm.litellm, "completion", fake)
+    return calls
+
+
+def test_gemini_call_omits_temperature(monkeypatch):
+    # Gemini via LiteLLM rejects `temperature` for gemini-3.5-flash-lite
+    # (live failure 2026-12-01: UnsupportedParamsError) — it must never
+    # be sent to that provider, text or vision.
+    calls = _record_completion(monkeypatch)
+    by_name = {p["name"]: p for p in llm.PROVIDERS}
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini")
+    assert llm._complete_one(by_name["gemini"], [{"role": "user", "content": "hi"}]) == "ok"
+    assert "temperature" not in calls[0]
+    assert calls[0]["model"] == "gemini/gemini-3.5-flash-lite"
+
+
+def test_other_providers_keep_temperature(monkeypatch):
+    calls = _record_completion(monkeypatch)
+    by_name = {p["name"]: p for p in llm.PROVIDERS}
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    assert llm._complete_one(by_name["groq"], [{"role": "user", "content": "hi"}]) == "ok"
+    assert calls[0]["temperature"] == 0.2
+
+
+def test_zai_routes_via_openai_compatible(monkeypatch):
+    # LiteLLM 1.111.1 has no "zhipu" provider, so the Z.ai lane must go
+    # through the generic OpenAI provider with api_base — the model id
+    # Z.ai sees is the bare id.
+    calls = _record_completion(monkeypatch)
+    by_name = {p["name"]: p for p in llm.PROVIDERS}
+    monkeypatch.setenv("ZAI_API_KEY", "test-zai")
+    assert llm._complete_one(by_name["zai"], [{"role": "user", "content": "hi"}]) == "ok"
+    assert calls[0]["model"] == "openai/glm-4.7-flash"
+    assert calls[0]["api_base"] == "https://api.z.ai/api/paas/v4"
+
+
+def test_zai_vision_model_routes(monkeypatch):
+    # Vision via Z.ai: glm-4.6v-flash (a real Z.ai vision model id) over
+    # the same OpenAI-compatible route, with no temperature problem.
+    for env in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY", "NVIDIA_API_KEY"):
+        monkeypatch.delenv(env, raising=False)
+    monkeypatch.setenv("ZAI_API_KEY", "test-zai")
+    calls = _record_completion(monkeypatch)
+    provider, model, text = llm.complete_vision([{"role": "user", "content": "photo"}])
+    assert (provider, model, text) == ("zai", "glm-4.6v-flash", "ok")
+    assert calls[0]["model"] == "openai/glm-4.6v-flash"
+    assert calls[0]["api_base"] == "https://api.z.ai/api/paas/v4"
+
+
+def test_extract_failure_hides_provider_internals(monkeypatch):
+    # A vision failure must never show raw provider errors (model names,
+    # LiteLLM exception classes) to the user — plain message only.
+    monkeypatch.setattr(
+        llm, "complete_vision",
+        lambda messages: (_ for _ in ()).throw(
+            llm.AllProvidersFailed(
+                "All vision providers failed: gemini: litellm.UnsupportedParamsError: "
+                "gemini does not support parameters: ['temperature']; zai: "
+                "litellm.BadRequestError: LLM Provider NOT provided"
+            )
+        ),
+    )
+    res = client.post("/extract", json={"image": TINY_PNG, "methods": BEAM_METHODS})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["extraction"] is None
+    assert "couldn't be read" in body["unavailable"]
+    for leaked in ("litellm", "UnsupportedParamsError", "BadRequestError", "zhipu", "temperature"):
+        assert leaked not in body["unavailable"]
 
 
 def test_health_lists_providers_without_secrets(monkeypatch):
@@ -793,6 +879,12 @@ def test_followup_classify_whatif_without_change_declines(monkeypatch):
 def test_followup_validate_change():
     ok, err = followup.validate_change({"key": "span", "value": 8}, VARYABLE, {"span": 6, "udl": 10})
     assert err == "" and ok == {"key": "span", "value": 8}
+    # The real engine payload carries quantity objects — the key is still
+    # present and varyable, so validation must pass the same way.
+    ok, err = followup.validate_change(
+        {"key": "span", "value": 8}, VARYABLE, {"span": {"value": 6, "unit": "m"}}
+    )
+    assert err == "" and ok == {"key": "span", "value": 8}
     _ok, err = followup.validate_change({"key": "span", "value": 6}, VARYABLE, {"span": 6})
     assert "already has" in err
     _ok, err = followup.validate_change({"key": "depth", "value": 8}, VARYABLE, {"span": 6})
@@ -832,6 +924,53 @@ def test_followup_explain_endpoint(monkeypatch):
     assert body["variant"] is None
 
 
+def test_followup_explain_prompt_teaches_scaling(monkeypatch):
+    # 2f (live failure 2026-12-01): "why is the moment so high?" only
+    # restated the result. The explain prompt must instruct the model to
+    # TEACH the relationship — formula + how the result scales — instead.
+    seen: dict = {}
+    calls = {"n": 0}
+
+    def fake(messages):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return ("groq", "openai/gpt-oss-120b",
+                    '{"kind": "explain", "change": null, "reason": "Asks why."}')
+        seen["messages"] = messages
+        return ("groq", "openai/gpt-oss-120b",
+                "The moment is 45 kN·m because M = wL²/8 — it grows with the square of the span.")
+
+    monkeypatch.setattr(llm, "complete_with_fallback", fake)
+    res = client.post("/follow-up", json={**FOLLOWUP_BODY, "question": "Why is the moment so high?"})
+    body = res.json()
+    assert body["kind"] == "explain"
+    user_msg = seen["messages"][1]["content"]
+    assert "Why is the moment so high?" in user_msg
+    assert "TEACHING" in user_msg
+    assert "scales" in user_msg
+    # The worked step carries the formula in substituted form.
+    assert "6² / 8" in user_msg
+
+
+def test_explain_prompt_vs_plain_narration():
+    from src import prompts
+
+    msg = prompts.build_user_message(BEAM_RESULT, "Why is the moment so high?", explain=True)
+    assert "TEACHING" in msg and "scales" in msg
+    plain = prompts.build_user_message(BEAM_RESULT, "Explain this result")
+    assert "TEACHING" not in plain and "short narrative" in plain
+
+
+def test_comparison_prompt_asks_for_scaling():
+    msg = followup.build_comparison_message(
+        BEAM_RESULT, VARIANT_RESULT,
+        {"key": "span", "label": "Span", "oldValue": 6, "newValue": 8},
+        "What if the span were 8 m?",
+    )
+    assert "scales" in msg
+    assert "squared" in msg
+
+
 def test_followup_whatif_endpoint(monkeypatch):
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
         '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
@@ -852,6 +991,38 @@ def test_followup_whatif_endpoint(monkeypatch):
     assert seen["inputs"] == {"span": 8, "udl": 10}
     assert body["variant"]["results"][2]["value"] == 80
     assert "80 kN·m" in body["answer"]
+
+
+def test_followup_whatif_preserves_quantity_shape(monkeypatch):
+    # The real engine payload carries numbers as quantity objects
+    # ({value, unit}) — the chat's "what if the span were 8 m?" used to
+    # be refused because varyable extraction saw no bare numbers, and
+    # the re-run then wrote a bare 8 over the object. The variant must
+    # keep the object's shape, and the guard must still see both runs.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+        "With the span at 8 m instead of 6 m, reactions rise to 40 kN and the maximum moment to 80 kN·m, from 30 kN and 45 kN·m.",
+    ))
+    seen = {}
+
+    def _fake_compute(module_key, inputs, standard=None):
+        seen["inputs"] = inputs
+        return VARIANT_RESULT
+
+    monkeypatch.setattr(main.compute_client, "compute", _fake_compute)
+    res = client.post("/follow-up", json={
+        **FOLLOWUP_BODY,
+        "input_payload": {"span": {"value": 6, "unit": "m"}, "udl": {"value": 10, "unit": "kN/m"}},
+        "varyable": [
+            {"key": "span", "label": "Span", "value": 6, "quantity": True},
+            {"key": "udl", "label": "UDL", "value": 10, "quantity": True},
+        ],
+    })
+    body = res.json()
+    assert body["kind"] == "whatif"
+    assert seen["inputs"] == {"span": {"value": 8, "unit": "m"}, "udl": {"value": 10, "unit": "kN/m"}}
+    assert body["change"] == {"key": "span", "label": "Span", "oldValue": 6, "newValue": 8}
+    assert body["variant"]["results"][2]["value"] == 80
 
 
 def test_followup_whatif_same_value_declines_without_engine_call(monkeypatch):

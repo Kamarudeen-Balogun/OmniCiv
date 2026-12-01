@@ -101,7 +101,13 @@ PROVIDERS = (
     {
         "name": "zai",
         "key_env": "ZAI_API_KEY",
-        "litellm_prefix": "zhipu",
+        # LiteLLM 1.111.1 has NO "zhipu" provider (verified 2026-12-01:
+        # get_llm_provider("zhipu/...") raises "LLM Provider NOT
+        # provided", so the whole Z.ai lane was dead — text and vision).
+        # Z.ai's API is OpenAI-compatible, so route it through LiteLLM's
+        # generic OpenAI provider with api_base: the model id sent to
+        # Z.ai is the bare id (glm-4.7-flash / glm-4.6v-flash).
+        "litellm_prefix": "openai",
         "base_url": "https://api.z.ai/api/paas/v4",
         "base_url_env": "ZAI_BASE_URL",
         "model_env": "ZAI_MODEL",
@@ -163,12 +169,17 @@ def _complete_one(
     kwargs: dict = {
         "model": _litellm_model(provider, model),
         "messages": messages,
-        "temperature": 0.2,
         "max_tokens": 1200,
         "timeout": LLM_TIMEOUT_S,
         "api_key": key,
         "extra_headers": headers,
     }
+    # Gemini via LiteLLM rejects `temperature` for gemini-3.5-flash-lite
+    # (verified 2026-12-01: litellm.UnsupportedParamsError, and the param
+    # is absent from its supported-params list) — omit it there; the
+    # other lanes accept it.
+    if provider["name"] != "gemini":
+        kwargs["temperature"] = 0.2
     # base_url_env lets tests point a provider at a local mock; Z.ai also
     # carries its own default (the international endpoint, not LiteLLM's
     # open.bigmodel.cn default). In production the default public

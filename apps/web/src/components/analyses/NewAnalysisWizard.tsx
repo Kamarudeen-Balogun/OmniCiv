@@ -1194,6 +1194,20 @@ export function NewAnalysisWizard({
 
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
+  // A warm engine answers in under a second; if a run is still going after
+  // 5 s the engine was asleep and is booting (Render free tier, 30–60 s) —
+  // the run screen says "Waking the engine…" instead of a bare spinner, so
+  // the user waits instead of re-running. The server retries the call
+  // itself (see runComputeInputs); this is only the label.
+  const [waking, setWaking] = useState(false);
+  useEffect(() => {
+    if (!loading) {
+      setWaking(false);
+      return;
+    }
+    const t = setTimeout(() => setWaking(true), 5000);
+    return () => clearTimeout(t);
+  }, [loading]);
   const [result, setResult] = useState<WorkedExample | null>(null);
   // Guided-solve mode: instead of the full worked calculation, the user walks
   // the engine's steps one at a time, answering each one. Opt-in, and the
@@ -9736,11 +9750,15 @@ export function NewAnalysisWizard({
                   <Icon name={loading ? "activity" : "cpu"} size={26} className={loading ? "animate-spin" : ""} />
                 </span>
                 <h2 className="mt-4 text-lg font-semibold">
-                  {loading ? "Computing…" : "Ready to compute"}
+                  {loading ? (waking ? "Waking the engine…" : "Computing…") : "Ready to compute"}
                 </h2>
                 <p className="mt-1 max-w-md text-sm text-muted">
                   {loading ? (
-                    <>Running <span className="mono">{cfg.moduleKey}</span> in the sandboxed engine and building the Worked Calculation.</>
+                    waking ? (
+                      <>The engine sleeps when idle — it takes up to a minute to wake. Your inputs are queued; nothing to click.</>
+                    ) : (
+                      <>Running <span className="mono">{cfg.moduleKey}</span> in the sandboxed engine and building the Worked Calculation.</>
+                    )
                   ) : (
                     <>Runs <span className="mono">{cfg.moduleKey}</span> against your inputs. The result is deterministic and fully cited to {standard}.</>
                   )}

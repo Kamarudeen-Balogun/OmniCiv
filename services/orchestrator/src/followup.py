@@ -198,6 +198,10 @@ def build_comparison_message(
         "",
         "Explain what changed between the two runs and why, in plain "
         "language, using only the numbers above. Say plainly if a result "
-        "did not move. Never state a number that is not in this block.",
+        "did not move. Where the formula shows it, say how the change "
+        "scales — which input the result grows with, and whether that "
+        "growth is linear, squared, or otherwise — so the reader learns "
+        "the relationship, not just the two numbers. Never state a number "
+        "that is not in this block.",
     ]
     return "\n".join(lines)
