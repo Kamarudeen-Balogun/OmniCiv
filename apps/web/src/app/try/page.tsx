@@ -6,12 +6,12 @@ import { TryItDemo } from "@/components/landing/TryItDemo";
 export const metadata: Metadata = {
   title: "Try it — run one real calculation",
   description:
-    "A simply-supported beam, prefilled with the verified worked example. Change the numbers, run it live on the OmniCiv engine — no account needed.",
+    "A beam of your choice — simply supported, cantilever or custom supports, with your own loads. Change the numbers, run it live on the OmniCiv engine — no account needed.",
   alternates: { canonical: "/try" },
   openGraph: {
     title: "Try OmniCiv — run one real calculation",
     description:
-      "Change the numbers, run a simply-supported beam live on the engine, and check the full working — no account needed.",
+      "Build a beam — pick the supports, add your own loads — run it live on the engine, and check the full working, 2D diagrams and 3D view — no account needed.",
     url: "/try",
     type: "website",
   },
@@ -37,10 +37,11 @@ export default function TryItPage() {
                 Run one real calculation — no account needed
               </h2>
               <p className="mx-auto mt-2 max-w-xl text-sm text-muted">
-                A simply-supported beam, prefilled with the verified worked example. Change the
-                numbers, run it, and check the full working — computed live by the engine, not a
-                screenshot.
-              </p>
+              A beam of your choice — simply supported, cantilever or custom supports, with your own
+              loads — prefilled with the verified worked example. Change the numbers, run it, and
+              check the full working, 2D diagrams and 3D view — computed live by the engine, not a
+              screenshot.
+            </p>
             </div>
             <TryItDemo />
           </div>

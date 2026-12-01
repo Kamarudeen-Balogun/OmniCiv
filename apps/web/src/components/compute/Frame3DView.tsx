@@ -424,13 +424,14 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
 
   return (
     <div className={className}>
-      {/* Controls — on-screen buttons only, so they work identically on phone and desktop. */}
+      {/* Controls — on-screen buttons only, so they work identically on phone and desktop.
+          Every control is at least 44px tall (h-11) so it is tappable on a phone. */}
       <div className="mb-2 flex flex-wrap items-center gap-2">
         {VIEW_PRESETS.map((v) => (
           <button
             key={v.label}
             type="button"
-            className="btn btn-sm"
+            className="btn h-11"
             aria-pressed={yawDeg === v.yaw && pitchDeg === v.pitch}
             onClick={() => {
               setYawDeg(v.yaw);
@@ -440,10 +441,10 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
             {v.label}
           </button>
         ))}
-        <button type="button" className="btn btn-sm" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.6, z / 1.2))}>
+        <button type="button" className="btn h-11 min-w-11 px-3" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.6, z / 1.2))}>
           −
         </button>
-        <button type="button" className="btn btn-sm" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(2.5, z * 1.2))}>
+        <button type="button" className="btn h-11 min-w-11 px-3" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(2.5, z * 1.2))}>
           +
         </button>
         <label className="flex items-center gap-1 text-sm">
@@ -469,7 +470,7 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
               <button
                 key={s}
                 type="button"
-                className="btn btn-sm"
+                className="btn h-11"
                 aria-pressed={deflScale === s}
                 onClick={() => setDeflScale(s)}
               >
@@ -485,7 +486,7 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
               <button
                 key={s}
                 type="button"
-                className="btn btn-sm"
+                className="btn h-11"
                 aria-pressed={diagramScale === s}
                 onClick={() => setDiagramScale(s)}
               >
@@ -495,7 +496,7 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
           </span>
         )}
         {isolated !== null && (
-          <button type="button" className="btn btn-sm" onClick={() => setIsolated(null)}>
+          <button type="button" className="btn h-11" onClick={() => setIsolated(null)}>
             Show all members
           </button>
         )}
@@ -509,8 +510,8 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
             ["Labels", showLabels, setShowLabels],
           ] as [string, boolean, (v: boolean) => void][]
         ).map(([label, value, set]) => (
-          <label key={label} className="flex items-center gap-1">
-            <input type="checkbox" checked={value} onChange={(e) => set(e.target.checked)} />
+          <label key={label} className="flex min-h-11 items-center gap-2">
+            <input type="checkbox" className="h-5 w-5" checked={value} onChange={(e) => set(e.target.checked)} />
             {label}
           </label>
         ))}

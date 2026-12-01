@@ -32,6 +32,7 @@ import { LevelProfileChart } from "./LevelProfileChart";
 import { TrussDiagram } from "./TrussDiagram";
 import { FrameDiagram } from "./FrameDiagram";
 import { Frame3DView } from "./Frame3DView";
+import { beamPlotToFramePlot, trussPlotToFramePlot } from "@/lib/compute/plot-to-frame";
 import { Sci } from "./Sci";
 
 /**
@@ -111,7 +112,13 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
       return figures;
     }
 
-    case "beam_diagram":
+    case "beam_diagram": {
+      // Two figures: the 2D loading/SFD/BMD/deflection diagram, then the same
+      // beam in 3D — a single beam is a single-member frame, so it gets the
+      // same interactive 3D view as frame results (Task 3: 2D + 3D everywhere
+      // a member diagram exists). The 3D figure maps the engine's own sampled
+      // V(x)/M(x)/δ(x) onto frame members; see plot-to-frame.ts.
+      const beamFrame = beamPlotToFramePlot(plot);
       return [
         {
           id: "beam-diagram",
@@ -149,7 +156,29 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             />
           ),
         },
+        ...(beamFrame
+          ? [
+              {
+                id: "beam-3d",
+                title: "Beam — 3D view",
+                wide: true,
+                caption: (
+                  <>
+                    The same beam in 3D, as a single-member frame: drag to orbit, or use Front / Iso /
+                    Top / Side. Colour by moment, shear, axial or deflection — the ribbons are the same
+                    SFD/BMD as the 2D diagram above, and the label at each peak is the exact engine
+                    value. A beam carries no axial force, so that mode reads zero; deflection colours
+                    only when EI was given. Distributed loads are drawn in the 2D diagram above — their
+                    effect is in the ribbons here. Every value is the engine&apos;s; the view computes
+                    nothing.
+                  </>
+                ),
+                node: <Frame3DView plot={beamFrame} />,
+              },
+            ]
+          : []),
       ];
+    }
 
     case "plasticity_chart":
       // Two distinct figures — each framed, enlarged and downloaded on its own.
@@ -1147,10 +1176,11 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
     }
 
     case "truss_diagram": {
-      // Planar pin-jointed truss. One figure: the truss to scale, every member
-      // colour-coded (tension red / compression blue / zero-force faint dashed)
-      // and weighted by |force|, with the supports, the applied joint loads and the
-      // solved reactions drawn as arrows, plus the method-of-sections cut when used.
+      // Planar pin-jointed truss. Two figures: the 2D truss to scale, then the
+      // same truss in 3D — each member carries axial force only, so the 3D
+      // view's axial colour mode is the meaningful one (Task 3: 2D + 3D
+      // everywhere a member diagram exists). See plot-to-frame.ts.
+      const trussFrame = trussPlotToFramePlot(plot);
       const zero = plot.members.filter((m) => m.state === "zero");
       const tens = plot.members.filter((m) => m.state === "tension");
       const comp = plot.members.filter((m) => m.state === "compression");
@@ -1206,6 +1236,24 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             />
           ),
         },
+        ...(trussFrame
+          ? [
+              {
+                id: "truss-3d",
+                title: "Truss — 3D view",
+                wide: true,
+                caption: (
+                  <>
+                    The same truss in 3D: drag to orbit, or use Front / Iso / Top / Side. Colour by
+                    axial force — red tension, blue compression — the same member forces as the 2D
+                    diagram above. Moment, shear and deflection read zero: a pin-jointed truss carries
+                    axial force only. Every value is the engine&apos;s; the view computes nothing.
+                  </>
+                ),
+                node: <Frame3DView plot={trussFrame} />,
+              },
+            ]
+          : []),
       ];
     }
 

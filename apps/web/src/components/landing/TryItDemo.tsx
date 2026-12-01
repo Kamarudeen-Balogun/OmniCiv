@@ -8,92 +8,156 @@ import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
+import {
+  TRY_BEAM_PREFILL,
+  TRY_BEAM_TYPES,
+  buildTryBeamBody,
+  tryBeamDeterminacy,
+  tryBeamStiffness,
+  tryBeamSupports,
+  validateTryBeam,
+  type TryBandRow,
+  type TryBeamInput,
+  type TryBeamType,
+  type TryPointRow,
+  type TrySupportRow,
+} from "@/lib/compute/try-beam";
 
 /**
- * Try-it demo — the public try-it page's one real calculation, no account needed.
+ * The public Try It demo (no account, nothing saved): a beam the visitor
+ * builds themselves — beam type, supports, as many point and distributed
+ * loads as they want — run live on the engine through the public
+ * `/api/compute` route. E and the section are optional: blank means statics
+ * only (reactions, shear, moment); given, the run also returns the deflected
+ * shape. Never invents a default E or section.
  *
- * A simply-supported beam, prefilled with the verified worked example's
- * inputs (8 m span, 10 kN/m UDL, 40 kN at midspan, E 200 GPa, 200×400 mm
- * section). The visitor can change any value and run it: the run goes to
- * the same public `/api/compute` route the wizard uses, and the result is
- * the engine's own — rendered with its full worked calculation, SFD/BMD
- * and citations. Nothing is saved and no account is created; after a run
- * the sign-up prompt is the only next step.
+ * Layout is one numbered flow, top to bottom, so it is findable at a glance:
+ * 1 beam → 2 loads → 3 stiffness (optional) → run. Every input and button is
+ * at least 44px tall, rows are stacked cards on phones (no horizontal scroll,
+ * nothing clipped), and the result shows the 2D diagram first and the 3D view
+ * right after it — both always visible, nothing hidden behind a toggle.
  *
  * Honesty rules, same as the wizard: when the engine can't compute, the
  * bundled worked example is NEVER shown as the visitor's result — the
  * failure reason is shown with a retry. The demo runs the beam method
  * only; everything else needs an account.
  */
-const PREFILL = {
-  span: 8,
-  udl: 10,
-  pointLoad: 40,
-  pointAt: 4,
-  e: 200,
-  b: 0.2,
-  h: 0.4,
-};
+function freshPrefill(): TryBeamInput {
+  return {
+    ...TRY_BEAM_PREFILL,
+    supports: TRY_BEAM_PREFILL.supports.map((s) => ({ ...s })),
+    points: TRY_BEAM_PREFILL.points.map((p) => ({ ...p })),
+    bands: TRY_BEAM_PREFILL.bands.map((b) => ({ ...b })),
+  };
+}
 
-type Field = keyof typeof PREFILL;
+function NumField({
+  label,
+  value,
+  onChange,
+  min,
+  step = "any",
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  min?: number;
+  step?: string;
+}) {
+  return (
+    <label className="block">
+      <span className="text-sm text-muted">{label}</span>
+      <input
+        type="number"
+        className="input mt-1"
+        value={value}
+        min={min}
+        step={step}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (Number.isFinite(n)) onChange(n);
+        }}
+      />
+    </label>
+  );
+}
 
-const FIELD_META: { key: Field; label: string; unit: string; step: string }[] = [
-  { key: "span", label: "Span L", unit: "m", step: "0.5" },
-  { key: "udl", label: "Uniform load w", unit: "kN/m", step: "1" },
-  { key: "pointLoad", label: "Point load P", unit: "kN", step: "5" },
-  { key: "pointAt", label: "Point load at x", unit: "m", step: "0.5" },
-  { key: "e", label: "Elastic modulus E", unit: "GPa", step: "5" },
-  { key: "b", label: "Section width b", unit: "m", step: "0.05" },
-  { key: "h", label: "Section depth h", unit: "m", step: "0.05" },
-];
-
-function validate(v: typeof PREFILL): string | null {
-  if (!(v.span > 0)) return "Span must be greater than 0.";
-  if (v.udl < 0 || v.pointLoad < 0) return "Loads can't be negative.";
-  if (v.udl === 0 && v.pointLoad === 0) return "Give the beam at least one load.";
-  if (v.pointAt < 0 || v.pointAt > v.span) return "The point load must sit on the span (0 – L).";
-  if (!(v.e > 0)) return "E must be greater than 0.";
-  if (!(v.b > 0) || !(v.h > 0)) return "Section width and depth must be greater than 0.";
-  return null;
+function fmtNum(n: number): string {
+  return Math.abs(n) >= 10000
+    ? Math.round(n).toLocaleString("en-US")
+    : Number(n.toPrecision(4)).toString();
 }
 
 export function TryItDemo() {
-  const [values, setValues] = useState({ ...PREFILL });
+  const [input, setInput] = useState<TryBeamInput>(freshPrefill);
+  const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [hasRun, setHasRun] = useState(false);
   const [result, setResult] = useState<WorkedExample | null>(null);
   const [unavailable, setUnavailable] = useState<ComputeUnavailable | null>(null);
+  /** Whether the run that produced the shown result had no stiffness. */
+  const [lastRunStaticsOnly, setLastRunStaticsOnly] = useState(false);
 
-  const error = validate(values);
+  const supports = tryBeamSupports(input);
+  const det = tryBeamDeterminacy(supports);
+  const stiffness = tryBeamStiffness(input);
+  const hasInteriorFixed = supports.some(
+    (s) => s.kind === "fixed" && s.position > 1e-6 && s.position < input.span - 1e-6,
+  );
 
-  const set = (key: Field, raw: string) => {
-    const n = Number(raw);
-    setValues((v) => ({ ...v, [key]: Number.isFinite(n) ? n : v[key] }));
-  };
+  function chooseType(t: TryBeamType) {
+    setInput((prev) => ({
+      ...prev,
+      beamType: t,
+      // Custom opens with a sensible simply-supported pair to adjust, not a blank.
+      supports:
+        t === "custom" && prev.supports.length === 0
+          ? [
+              { position: 0, kind: "pin" as const },
+              { position: prev.span, kind: "roller" as const },
+            ]
+          : prev.supports,
+    }));
+  }
+
+  function setSupport(i: number, patch: Partial<TrySupportRow>) {
+    setInput((prev) => ({
+      ...prev,
+      supports: prev.supports.map((s, idx) => (idx === i ? { ...s, ...patch } : s)),
+    }));
+  }
+  function setPoint(i: number, patch: Partial<TryPointRow>) {
+    setInput((prev) => ({
+      ...prev,
+      points: prev.points.map((p, idx) => (idx === i ? { ...p, ...patch } : p)),
+    }));
+  }
+  function setBand(i: number, patch: Partial<TryBandRow>) {
+    setInput((prev) => ({
+      ...prev,
+      bands: prev.bands.map((b, idx) => (idx === i ? { ...b, ...patch } : b)),
+    }));
+  }
+
+  function reset() {
+    setInput(freshPrefill());
+    setError(null);
+    setResult(null);
+    setUnavailable(null);
+    setLastRunStaticsOnly(false);
+  }
 
   const run = async () => {
-    if (error || running) return;
+    const problem = validateTryBeam(input);
+    if (problem || running) {
+      if (problem) setError(problem);
+      return;
+    }
+    setError(null);
     setRunning(true);
     setUnavailable(null);
     setResult(null);
-    const body: ComputeBody = {
-      module: "beam",
-      span: values.span,
-      udl: values.udl > 0 ? values.udl : null,
-      pointLoads:
-        values.pointLoad > 0
-          ? [{ magnitude: values.pointLoad, position: values.pointAt }]
-          : [],
-      supports: [
-        { position: 0, kind: "pin" },
-        { position: values.span, kind: "roller" },
-      ],
-      distributedLoads: [],
-      appliedMoments: [],
-      standard: BEAM_EXAMPLE.provenance.standard,
-      beamE: values.e,
-      beamSection: { shape: "rectangular", b: values.b, h: values.h },
-    };
+    const body: ComputeBody = buildTryBeamBody(input);
     try {
       const res = await fetch("/api/compute", {
         method: "POST",
@@ -104,6 +168,7 @@ export function TryItDemo() {
       const data = await res.json();
       if (data.source === "engine" && data.example) {
         setResult(data.example as WorkedExample);
+        setLastRunStaticsOnly(!stiffness.complete);
       } else {
         setUnavailable(
           (data.unavailable as ComputeUnavailable | null) ?? {
@@ -124,98 +189,322 @@ export function TryItDemo() {
   };
 
   return (
-    <div id="try-it" className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {FIELD_META.map((f) => (
-          <label key={f.key} className="block">
-            <span className="text-xs font-medium text-muted">
-              {f.label} <span className="text-faint">({f.unit})</span>
-            </span>
+    <div className="mx-auto max-w-3xl">
+      <div className="rounded-lg border border-border bg-surface p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Chip variant="info">Computed live</Chip>
+          <Chip variant="neutral">Nothing is saved</Chip>
+          <Chip variant="neutral">No account needed</Chip>
+        </div>
+        <p className="mt-3 text-sm text-muted">
+          Prefilled with the verified worked example — a simply-supported beam, pin + roller, 10 kN/m
+          over 8 m and a 40 kN point load at midspan. Pick a different beam, add your own loads, and
+          run it. E and the section are optional: leave them blank for reactions, shear and moment
+          only.
+        </p>
+
+        {/* 1 — Beam */}
+        <h3 className="mt-6 text-sm font-semibold">1 · Beam</h3>
+        <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3" role="group" aria-label="Beam type">
+          {TRY_BEAM_TYPES.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              aria-pressed={input.beamType === t.value}
+              onClick={() => chooseType(t.value)}
+              className={`min-h-11 rounded-md border p-3 text-left ${
+                input.beamType === t.value
+                  ? "border-primary bg-primary-soft"
+                  : "border-border bg-surface hover:border-border-strong"
+              }`}
+            >
+              <span className="block text-sm font-semibold">{t.label}</span>
+              <span className="block text-xs text-muted">{t.hint}</span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 max-w-xs">
+          <NumField label="Span (m)" value={input.span} min={0.01} onChange={(n) => setInput((p) => ({ ...p, span: n }))} />
+        </div>
+        {input.beamType === "custom" && (
+          <div className="mt-3 space-y-2">
+            {input.supports.map((s, i) => (
+              <div key={i} className="rounded-md border border-border p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold">Support {String.fromCharCode(65 + i)}</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost h-11 px-3"
+                    onClick={() =>
+                      setInput((prev) => ({ ...prev, supports: prev.supports.filter((_, idx) => idx !== i) }))
+                    }
+                  >
+                    Remove
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <NumField label="Position (m)" value={s.position} onChange={(n) => setSupport(i, { position: n })} />
+                  <label className="block">
+                    <span className="text-sm text-muted">Type</span>
+                    <select
+                      className="input mt-1"
+                      value={s.kind}
+                      onChange={(e) => setSupport(i, { kind: e.target.value as TrySupportRow["kind"] })}
+                    >
+                      <option value="pin">Pin</option>
+                      <option value="roller">Roller</option>
+                      <option value="fixed">Fixed</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn btn-soft h-11 w-full sm:w-auto"
+              onClick={() =>
+                setInput((prev) => ({
+                  ...prev,
+                  supports: [...prev.supports, { position: prev.span / 2, kind: "roller" as const }],
+                }))
+              }
+            >
+              <Icon name="plus" size={16} /> Add support
+            </button>
+          </div>
+        )}
+        <p className={`mt-2 text-sm ${det.state === "mechanism" ? "text-danger" : "text-muted"}`}>
+          {det.state === "determinate"
+            ? `Statically determinate (r = ${det.r}) — reactions come from equilibrium alone.`
+            : det.state === "indeterminate"
+              ? `Statically indeterminate (r = ${det.r}) — the engine solves it by direct stiffness; reactions are not from equilibrium alone.`
+              : `A mechanism (r = ${det.r}) — it would collapse. Add a support.`}
+        </p>
+        {hasInteriorFixed && (
+          <p className="mt-1 text-sm text-muted">
+            A fixed support away from an end clamps the rotation there and splits the beam into
+            independent spans.
+          </p>
+        )}
+
+        {/* 2 — Loads */}
+        <h3 className="mt-6 text-sm font-semibold">2 · Loads</h3>
+        <p className="mt-1 text-sm text-muted">
+          Add as many as you want. Positions are measured from the left end (0 to L); downward loads
+          are positive.
+        </p>
+        <div className="mt-3 space-y-2">
+          {input.points.map((p, i) => (
+            <div key={i} className="rounded-md border border-border p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold">Point load {i + 1}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost h-11 px-3"
+                  onClick={() =>
+                    setInput((prev) => ({ ...prev, points: prev.points.filter((_, idx) => idx !== i) }))
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <NumField label="Magnitude (kN)" value={p.magnitude} min={0} onChange={(n) => setPoint(i, { magnitude: n })} />
+                <NumField label="Position (m)" value={p.position} onChange={(n) => setPoint(i, { position: n })} />
+              </div>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-soft h-11 w-full sm:w-auto"
+            onClick={() =>
+              setInput((prev) => ({
+                ...prev,
+                points: [...prev.points, { magnitude: 20, position: prev.span / 2 }],
+              }))
+            }
+          >
+            <Icon name="plus" size={16} /> Add point load
+          </button>
+        </div>
+        <div className="mt-3 space-y-2">
+          {input.bands.map((b, i) => (
+            <div key={i} className="rounded-md border border-border p-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold">Distributed load {i + 1}</span>
+                <button
+                  type="button"
+                  className="btn btn-ghost h-11 px-3"
+                  onClick={() =>
+                    setInput((prev) => ({ ...prev, bands: prev.bands.filter((_, idx) => idx !== i) }))
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <NumField label="Start (m)" value={b.start} onChange={(n) => setBand(i, { start: n })} />
+                <NumField label="End (m)" value={b.end} onChange={(n) => setBand(i, { end: n })} />
+                <NumField label="w at start (kN/m)" value={b.wStart} min={0} onChange={(n) => setBand(i, { wStart: n })} />
+                <label className="block">
+                  <span className="text-sm text-muted">w at end (kN/m)</span>
+                  <input
+                    type="number"
+                    className="input mt-1"
+                    value={b.wEnd ?? ""}
+                    min={0}
+                    step="any"
+                    placeholder="Uniform"
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      if (raw === "") return setBand(i, { wEnd: null });
+                      const n = Number(raw);
+                      if (Number.isFinite(n)) setBand(i, { wEnd: n });
+                    }}
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-xs text-faint">Leave “w at end” blank for a uniform load.</p>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-soft h-11 w-full sm:w-auto"
+            onClick={() =>
+              setInput((prev) => ({
+                ...prev,
+                bands: [...prev.bands, { start: 0, end: prev.span / 2, wStart: 10, wEnd: null }],
+              }))
+            }
+          >
+            <Icon name="plus" size={16} /> Add distributed load
+          </button>
+        </div>
+
+        {/* 3 — Stiffness, optional */}
+        <h3 className="mt-6 text-sm font-semibold">3 · Stiffness — optional</h3>
+        <p className="mt-1 text-sm text-muted">
+          Leave all three blank and the run gives reactions, shear and moment only. Fill all three
+          to also see the deflected shape — nothing is assumed for you.
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <label className="block">
+            <span className="text-sm text-muted">E (GPa)</span>
             <input
               type="number"
-              inputMode="decimal"
-              step={f.step}
+              className="input mt-1"
+              value={input.e}
               min={0}
-              value={values[f.key]}
-              onChange={(e) => set(f.key, e.target.value)}
-              className="mt-1 h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+              step="any"
+              placeholder="e.g. 200"
+              onChange={(e) => setInput((p) => ({ ...p, e: e.target.value }))}
             />
           </label>
-        ))}
-        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-1">
-          <button
-            type="button"
-            onClick={run}
-            disabled={running || error !== null}
-            className="btn btn-primary h-10 flex-1 disabled:opacity-40"
-          >
-            <Icon name="activity" size={16} className={running ? "animate-spin" : ""} />
-            {running ? "Running…" : "Run this beam"}
+          <label className="block">
+            <span className="text-sm text-muted">b (m)</span>
+            <input
+              type="number"
+              className="input mt-1"
+              value={input.b}
+              min={0}
+              step="any"
+              placeholder="e.g. 0.2"
+              onChange={(e) => setInput((p) => ({ ...p, b: e.target.value }))}
+            />
+          </label>
+          <label className="block">
+            <span className="text-sm text-muted">h (m)</span>
+            <input
+              type="number"
+              className="input mt-1"
+              value={input.h}
+              min={0}
+              step="any"
+              placeholder="e.g. 0.4"
+              onChange={(e) => setInput((p) => ({ ...p, h: e.target.value }))}
+            />
+          </label>
+        </div>
+        {stiffness.complete && stiffness.e != null && stiffness.b != null && stiffness.h != null && (
+          <p className="mt-2 text-sm text-muted">
+            I = bh³/12 = {fmtNum((stiffness.b * stiffness.h ** 3) / 12)} m⁴ · EI ={" "}
+            {fmtNum(stiffness.e * 1e6 * ((stiffness.b * stiffness.h ** 3) / 12))} kN·m² — sent to the
+            engine with the run.
+          </p>
+        )}
+
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+          <button type="button" className="btn btn-primary h-11 px-6 disabled:opacity-60" onClick={run} disabled={running}>
+            <Icon name="activity" size={18} /> {running ? "Running…" : "Run the calculation"}
           </button>
-          <button
-            type="button"
-            onClick={() => setValues({ ...PREFILL })}
-            className="btn btn-ghost h-10"
-          >
-            Reset
+          <button type="button" className="btn btn-soft h-11 px-6" onClick={reset} disabled={running}>
+            Reset to the worked example
           </button>
         </div>
-      </div>
 
-      <p className="text-xs text-faint">
-        Prefilled with the verified worked example — a simply-supported beam, pin + roller. The
-        result below is computed live by the Python engine, with the full working shown. Nothing
-        you enter here is saved.
-      </p>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
-      {running ? (
-        <p className="text-sm text-muted">
-          Running the engine… on the free tier the engine may be waking up, which can take about a
-          minute the first time.
-        </p>
-      ) : null}
+        {error && (
+          <p role="alert" className="mt-3 rounded-md border border-danger bg-danger-soft p-3 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        {running && (
+          <p className="mt-3 text-sm text-muted">
+            Running the engine… on the free tier the engine may be waking up, which can take about a
+            minute the first time.
+          </p>
+        )}
 
-      {hasRun && result ? (
-        <div className="space-y-4 fade-in">
-          <Chip variant="verified" icon="cpu">
-            Computed live by the Python engine
-          </Chip>
-          <VerifiablePanel example={result} />
-          <div className="flex flex-col gap-3 rounded-lg border border-accent bg-accent-soft/50 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm">
-              <span className="font-medium">Want to keep results like this?</span>{" "}
-              <span className="text-muted">
-                Create a free account to save analyses into projects, compile reports, and keep the
-                full worked calculation.
-              </span>
-            </p>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <Link href="/login" className="btn btn-primary h-10">
-                Create a free account <Icon name="arrow-right" size={16} />
-              </Link>
-              <Link href="/learn" className="btn btn-soft h-10">
-                <Icon name="learn" size={16} /> Explore Learn
-              </Link>
+        {hasRun && result ? (
+          <div className="mt-4 space-y-4 fade-in">
+            <Chip variant="verified" icon="cpu">
+              Computed live by the Python engine
+            </Chip>
+            {lastRunStaticsOnly && (
+              <p className="rounded-md border border-border bg-surface-2 p-3 text-sm text-muted">
+                Reactions, shear and moment only — no deflection is shown because E and the section
+                were left blank. Add E, b and h and run again to see the deflected shape.
+              </p>
+            )}
+            <VerifiablePanel example={result} />
+            <div className="flex flex-col gap-3 rounded-lg border border-accent bg-accent-soft/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm">
+                <span className="font-medium">Want to keep results like this?</span>{" "}
+                <span className="text-muted">
+                  Create a free account to save analyses into projects, compile reports, and keep the
+                  full worked calculation.
+                </span>
+              </p>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Link href="/login" className="btn btn-primary h-11">
+                  Create a free account <Icon name="arrow-right" size={16} />
+                </Link>
+                <Link href="/learn" className="btn btn-soft h-11">
+                  <Icon name="learn" size={16} /> Explore Learn
+                </Link>
+              </div>
             </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {hasRun && !running && !result && unavailable ? (
-        <div className="rounded-lg border border-danger bg-danger-soft/50 p-4">
-          <p className="text-sm font-medium">This run didn&apos;t compute</p>
-          <p className="mt-1 text-sm text-muted">{unavailable.message}</p>
-          <button
-            type="button"
-            onClick={run}
-            disabled={running}
-            className="btn btn-primary mt-3 h-10 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Icon name="activity" size={16} className={running ? "animate-spin" : ""} />
-            {running ? "Running…" : "Try again"}
-          </button>
-        </div>
-      ) : null}
+        {hasRun && !running && !result && unavailable ? (
+          <div className="mt-4 rounded-lg border border-danger bg-danger-soft/50 p-4">
+            <p className="text-sm font-medium">This run didn&apos;t compute</p>
+            <p className="mt-1 text-sm text-muted">{unavailable.message}</p>
+            <p className="mt-2 text-sm text-muted">
+              No result is shown from the example — the worked example above is only the prefill.
+            </p>
+            <button
+              type="button"
+              onClick={run}
+              disabled={running}
+              className="btn btn-primary mt-3 h-11 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Icon name="activity" size={16} className={running ? "animate-spin" : ""} />
+              {running ? "Running…" : "Try again"}
+            </button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
