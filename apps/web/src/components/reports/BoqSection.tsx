@@ -51,19 +51,27 @@ export function BoqSection({
               {lines.map((line, i) => {
                 const unit = line.currentUnit ?? line.quantityUnit;
                 const qty = line.currentValue ?? line.quantityValue;
+                // The description defaults to the result's own label when
+                // the line is added, and quantityLabel IS that label — so
+                // printing both reads the same words twice ("Left reaction
+                // Left reaction"). Show the label only when it adds
+                // information; the frozen / re-run note always shows.
+                const subParts = [
+                  line.quantityLabel !== line.description ? line.quantityLabel : null,
+                  line.currentValue === null
+                    ? "source analysis deleted — quantity frozen"
+                    : line.changed
+                      ? `was ${formatQty(line.quantityValue, line.quantityUnit)} — source re-run`
+                      : null,
+                ].filter((p): p is string => p !== null);
                 return (
                   <tr key={line.id} className="border-b border-border/60 align-top">
                     <td className="mono py-2 pr-2 text-faint">{i + 1}</td>
                     <td className="py-2 pr-2">
                       <span className="font-medium">{line.description}</span>
-                      <span className="block text-xs text-faint">
-                        {line.quantityLabel}
-                        {line.currentValue === null
-                          ? " · source analysis deleted — quantity frozen"
-                          : line.changed
-                            ? ` · was ${formatQty(line.quantityValue, line.quantityUnit)} — source re-run`
-                            : ""}
-                      </span>
+                      {subParts.length > 0 ? (
+                        <span className="block text-xs text-faint">{subParts.join(" · ")}</span>
+                      ) : null}
                       {line.cheaper ? (
                         <span className="mt-1 block text-xs text-muted">
                           Cheaper option: {line.cheaper.variantLabel} —{" "}

@@ -76,6 +76,29 @@ export function BoqEditor({
   const [resultKey, setResultKey] = useState("");
   const [description, setDescription] = useState("");
   const [rate, setRate] = useState("");
+  // The quantity picker is a button + listbox, not a native <select>:
+  // the native popup is rendered by the OS, so a mouse click on an
+  // option never reaches the page in some environments (the 2026-12-01
+  // live check saw the options greyed and unclickable, while keyboard
+  // selection worked). Real buttons are clickable everywhere — mouse,
+  // touch, keyboard — with 44px tap targets.
+  const [qtyOpen, setQtyOpen] = useState(false);
+  const qtyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!qtyOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setQtyOpen(false);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (qtyRef.current && !qtyRef.current.contains(e.target as Node)) setQtyOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClick);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClick);
+    };
+  }, [qtyOpen]);
 
   const source = useMemo(
     () => sources.find((s) => s.analysisSlug === sourceSlug) ?? null,
@@ -110,6 +133,7 @@ export function BoqEditor({
     setSourceSlug(slug);
     setResultKey("");
     setDescription("");
+    setQtyOpen(false);
   }
 
   function pickResult(key: string) {
@@ -305,22 +329,50 @@ export function BoqEditor({
                 ))}
               </select>
             </label>
-            <label className="block text-xs text-muted">
-              Quantity (engine result)
-              <select
-                value={resultKey}
-                onChange={(e) => pickResult(e.target.value)}
+            <div className="relative" ref={qtyRef}>
+              <span className="block text-xs text-muted">Quantity (engine result)</span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (source) setQtyOpen((o) => !o);
+                }}
                 disabled={!source}
-                className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2 text-sm text-text disabled:opacity-50"
+                aria-expanded={qtyOpen}
+                aria-haspopup="listbox"
+                title={source ? "Choose an engine result" : "Choose an analysis first"}
+                className="mt-1 flex h-9 w-full items-center justify-between gap-2 rounded-md border border-border bg-surface px-2 text-sm text-text disabled:opacity-50"
               >
-                <option value="">Choose a result…</option>
-                {(source?.results ?? []).map((r) => (
-                  <option key={r.key} value={r.key}>
-                    {r.symbol} — {r.label} ({formatQty(r.value, r.unit)})
-                  </option>
-                ))}
-              </select>
-            </label>
+                <span className="min-w-0 truncate text-left">
+                  {result
+                    ? `${result.symbol} — ${result.label} (${formatQty(result.value, result.unit)})`
+                    : "Choose a result…"}
+                </span>
+                <Icon name="chevron-down" size={14} className="shrink-0 text-faint" />
+              </button>
+              {qtyOpen && source ? (
+                <div
+                  role="listbox"
+                  aria-label="Engine result"
+                  className="absolute inset-x-0 top-full z-20 mt-1 max-h-56 overflow-auto rounded-md border border-border bg-surface shadow-lg"
+                >
+                  {source.results.map((r) => (
+                    <button
+                      key={r.key}
+                      type="button"
+                      role="option"
+                      aria-selected={r.key === resultKey}
+                      onClick={() => {
+                        pickResult(r.key);
+                        setQtyOpen(false);
+                      }}
+                      className="flex min-h-11 w-full items-center px-3 py-2 text-left text-sm hover:bg-surface-muted"
+                    >
+                      {r.symbol} — {r.label} ({formatQty(r.value, r.unit)})
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             <label className="block text-xs text-muted">
               Description
               <input

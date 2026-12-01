@@ -15,6 +15,7 @@ import {
   reopenReportAction,
   type SignOffWriteResult,
 } from "@/app/(app)/reports/actions";
+import { notifyReportStatus, reportStatusLabel } from "@/lib/reports/report-status";
 
 export type DbReportStatus = "draft" | "in_review" | "approved" | "sealed";
 
@@ -93,9 +94,14 @@ export function SignOffControl({
           return;
         }
         // Apply the action's fresh answer at once — the card shows the
-        // new state now, not after the refresh settles.
+        // new state now, not after the refresh settles. The header badge
+        // is a sibling server render, so it gets the same answer via the
+        // report-status event and moves together with this card.
         if (res.signOff) setLiveSignOff(res.signOff);
-        if (res.status) setLiveStatus(res.status);
+        if (res.status) {
+          setLiveStatus(res.status);
+          notifyReportStatus(res.status);
+        }
         setConfirm(null);
         toast.success(done);
         router.refresh();
@@ -112,7 +118,9 @@ export function SignOffControl({
     });
   };
 
-  const stateLabel = liveStatus === "approved" || liveStatus === "sealed" ? "Final" : liveStatus === "in_review" ? "In review" : "Draft";
+  // One wording for the status, shared with the header badge — the two
+  // can never disagree about what a state is called.
+  const stateLabel = reportStatusLabel(liveStatus);
 
   return (
     <div className="card p-4 sm:p-5">

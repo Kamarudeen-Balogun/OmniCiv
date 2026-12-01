@@ -2,7 +2,6 @@ import Link from "next/link";
 import type { Route } from "next";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
-import { Chip } from "@/components/ui/Chip";
 import { fetchReportDetail, fetchSignOffPermissions, listBoqSources } from "@/lib/db/reports";
 import { fetchComments } from "@/lib/db/comments";
 import { publicAppUrl } from "@/lib/app-url";
@@ -17,6 +16,7 @@ import { BoqBlock } from "@/components/reports/BoqBlock";
 import { TemplatePickerControl } from "@/components/reports/TemplatePickerControl";
 import { ShareReportControl } from "@/components/reports/ShareReportControl";
 import { SignOffControl } from "@/components/reports/SignOffControl";
+import { ReportStatusChip } from "@/components/reports/ReportStatusChip";
 import { CommentsCard } from "@/components/collab/CommentsCard";
 import { RemoveSectionButton } from "@/components/reports/RemoveSectionButton";
 import { DeleteReportButton } from "@/components/reports/DeleteReportButton";
@@ -87,9 +87,11 @@ export default async function ReportDetailPage({
               <span className="inline-flex items-center gap-1.5">
                 <Icon name="projects" size={13} className="text-faint" /> {report.projectName}
               </span>
-              <Chip variant={report.status === "Final" ? "verified" : "assumption"}>
-                {report.status}
-              </Chip>
+              {/* The badge is a live chip, not a plain server render: it
+                  listens for the sign-off event so it moves together with
+                  the Sign-off card the moment a step lands, instead of
+                  sitting one render behind until the refresh settles. */}
+              <ReportStatusChip status={report.dbStatus} />
               <span className="mono">
                 {orderedSections.length} {orderedSections.length === 1 ? "section" : "sections"}
               </span>

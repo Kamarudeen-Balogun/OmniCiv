@@ -57,6 +57,12 @@ export function DeleteReportButton({
         onClick={() => {
           setError(null);
           setOpen(true);
+          // Warm the reports list while the member reads the warning —
+          // same cold-push lag as the project delete (see
+          // DeleteProjectButton): the push after delete fetches the
+          // force-dynamic list's RSC payload, and the prefetch lets it
+          // land at once instead of fetching cold.
+          router.prefetch(`/projects/${projectSlug}/reports` as Route);
         }}
         className="btn btn-ghost h-9 text-danger hover:bg-danger/10"
         title="Delete this report"

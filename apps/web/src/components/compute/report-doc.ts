@@ -305,9 +305,18 @@ function boqSectionHtml(boq: BoqResolved, label: string, index: number): string 
           `Cheaper option: ${line.cheaper.variantLabel} — ${formatQty(line.cheaper.quantityValue, line.cheaper.quantityUnit)}, saves ${formatMoney(line.cheaper.saving, currency)} at this rate. The variant passed all engine checks.`,
         );
       }
+      // The description defaults to the result's own label, and
+      // quantityLabel IS that label — print it only when it adds
+      // information, or the export reads the same words twice.
+      const sub = [
+        line.quantityLabel !== line.description ? line.quantityLabel : null,
+        notes.length ? notes.join(" ") : null,
+      ]
+        .filter((p): p is string => p !== null)
+        .join(" — ");
       return `<tr>
         <td>${i + 1}</td>
-        <td>${esc(line.description)}<br><span class="faint">${esc(line.quantityLabel)}${notes.length ? ` — ${esc(notes.join(" "))}` : ""}</span></td>
+        <td>${esc(line.description)}${sub ? `<br><span class="faint">${esc(sub)}</span>` : ""}</td>
         <td class="num">${esc(formatQty(qty, unit))}</td>
         <td class="num">${esc(formatMoney(line.rate, currency))}${unit ? ` / ${esc(unit)}` : ""}</td>
         <td class="num"><strong>${esc(formatMoney(line.amount, currency))}</strong></td>

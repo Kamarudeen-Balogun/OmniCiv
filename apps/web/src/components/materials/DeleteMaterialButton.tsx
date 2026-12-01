@@ -51,6 +51,9 @@ export function DeleteMaterialButton({ slug }: { slug: string }) {
         onClick={() => {
           setError(null);
           setOpen(true);
+          // Warm the library while the member reads the warning — same
+          // cold-push lag as the project delete (see DeleteProjectButton).
+          router.prefetch("/materials");
         }}
         className="btn btn-ghost h-9 px-3 text-xs text-danger hover:bg-danger/10"
       >

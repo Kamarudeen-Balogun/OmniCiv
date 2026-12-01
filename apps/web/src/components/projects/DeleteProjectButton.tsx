@@ -85,6 +85,14 @@ export function DeleteProjectButton({
           setError(null);
           setTyped("");
           setOpen(true);
+          // Warm the list route while the member types the name to
+          // confirm: the push after delete fetches the force-dynamic
+          // /projects RSC payload on the free tier (the 2026-12-01 live
+          // check waited ~8 s between the toast and the landing), and
+          // Next 14 keeps a dynamic prefetch for 30 s — so the push
+          // reuses it instead of fetching cold. Confirming faster than
+          // the fetch only reuses the in-flight prefetch; never slower.
+          router.prefetch("/projects");
         }}
         className="btn btn-ghost h-9 w-full justify-center text-danger hover:bg-danger/10"
         title="Delete this project"
