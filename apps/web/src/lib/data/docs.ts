@@ -297,6 +297,51 @@ export const DOCS: Doc[] = [
   }),
 
   defineDoc({
+    slug: "custom-calculations",
+    title: "Custom calculations",
+    summary:
+      "Define your own formula — named inputs with units, a step for each expression, optional checks — and let the engine run it with the units checked at every step.",
+    section: "Using OmniCiv",
+    icon: "table",
+    blocks: [
+      {
+        kind: "prose",
+        text: "Not every calculation you need is one of OmniCiv's built-in methods. A custom calculation is a formula you define yourself: named inputs (a value with a unit), a sequence of steps (each one expression over the inputs and earlier steps, with a declared result unit) and optional checks (true/false comparisons on the results). It lives in your workspace under [Custom calculations](/custom-calcs), reusable across projects.",
+      },
+      { kind: "heading", text: "What the engine checks" },
+      {
+        kind: "prose",
+        text: "The engine evaluates your formula with a small allowlist of operations — arithmetic, powers, parentheses and sqrt, log, sin, cos, abs, min, max — and pint dimensional checking. A step whose units don't work is refused, not answered wrong: adding a load to a length, or declaring a moment in kN, comes back as a named error. A bare number in a check is read in the compared quantity's units, so `M <= 100` means 100 kN·m when M is in kN·m — and the worked step renders it that way, so the unit is never left implicit.",
+      },
+      {
+        kind: "callout",
+        tone: "note",
+        text: "The engine checks arithmetic and dimensions only. Whether the formula is the right engineering stays with you — the author — and every result says so. Don't use a custom calculation for a check a built-in method already covers.",
+      },
+      { kind: "heading", text: "Writing a formula" },
+      {
+        kind: "list",
+        items: [
+          "Keys start with a letter and use only letters, digits and `_` — `w`, `L`, `M`, `eta`.",
+          "A step can use the inputs and any earlier step, never a later one — so a circular definition is impossible.",
+          "Declare each step's result unit, or leave it blank for a plain number (a ratio, an efficiency).",
+          "Keep expressions short and readable: `w * L ** 2 / 8`, `sqrt(a ** 2 + b ** 2)`, `P_out / P_in`.",
+          "A check must be a comparison, e.g. `M <= 100`, with a message that says what it means when it fails.",
+        ],
+      },
+      { kind: "heading", text: "Running and saving" },
+      {
+        kind: "prose",
+        text: "Saving a calculation runs it through the engine immediately, and the result is the same worked panel as any built-in method: headline results, substituted steps, checks and provenance. From the calculation's page you can save the run as a project analysis — the server re-runs the definition, so nothing stored is ever trusted as a result. Deleting a calculation never deletes the analyses already saved from it.",
+      },
+      {
+        kind: "prose",
+        text: "Start from the sample — a simply-supported beam moment, `M = wL²/8` with w = 10 kN/m and L = 8 m, giving M = 80 kN·m and V = 40 kN — then change the inputs, the expressions and the checks to make it yours.",
+      },
+    ],
+  }),
+
+  defineDoc({
     slug: "projects-analyses-reports",
     title: "Projects, analyses & reports",
     summary:

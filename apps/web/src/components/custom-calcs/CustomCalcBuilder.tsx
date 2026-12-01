@@ -1,0 +1,317 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  SAMPLE_CUSTOM_DEFINITION,
+  validateDefinition,
+  type CustomCheck,
+  type CustomDefinition,
+  type CustomInput,
+  type CustomStep,
+} from "@/lib/compute/custom-formula";
+import { saveCustomCalcAction } from "@/app/(app)/custom-calcs/actions";
+import { Icon } from "@/components/ui/Icon";
+
+/**
+ * CustomCalcBuilder — the form for a user-defined formula. Named inputs
+ * (value + unit), steps (one expression each, over the inputs and earlier
+ * steps, with a declared result unit) and optional boolean checks.
+ *
+ * Nothing here computes: Save validates the shape, stores the definition,
+ * and the detail page runs it through the Python engine. A bad formula
+ * (wrong units, unknown name, division by zero) is refused by the engine
+ * with a named error — never answered wrong.
+ *
+ * Mobile-first: every row stacks, inputs are full-width, add/remove are
+ * thumb-sized buttons.
+ */
+
+function newInput(n: number): CustomInput {
+  return { key: `x${n}`, label: "", value: 0, unit: "" };
+}
+function newStep(n: number): CustomStep {
+  return { key: `y${n}`, label: "", expression: "", unit: "" };
+}
+function newCheck(): CustomCheck {
+  return { name: "", expression: "", message: "" };
+}
+
+export function CustomCalcBuilder({
+  calcId,
+  initialName,
+  initialDescription,
+  initialDefinition,
+}: {
+  calcId?: string;
+  initialName: string;
+  initialDescription: string;
+  initialDefinition: CustomDefinition;
+}) {
+  const router = useRouter();
+  const [name, setName] = useState(initialName);
+  const [description, setDescription] = useState(initialDescription);
+  const [definition, setDefinition] = useState<CustomDefinition>(initialDefinition);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const setInputs = (inputs: CustomInput[]) => setDefinition((d) => ({ ...d, inputs }));
+  const setSteps = (steps: CustomStep[]) => setDefinition((d) => ({ ...d, steps }));
+  const setChecks = (checks: CustomCheck[]) => setDefinition((d) => ({ ...d, checks }));
+
+  async function save() {
+    setError(null);
+    setSaved(false);
+    const problems = validateDefinition(definition);
+    if (!name.trim()) problems.unshift("Give the calculation a name.");
+    if (problems.length > 0) {
+      setError(problems[0]);
+      return;
+    }
+    setSaving(true);
+    const res = await saveCustomCalcAction({
+      id: calcId,
+      name: name.trim(),
+      description: description.trim(),
+      definition,
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setSaved(true);
+    if (!calcId) router.push(`/custom-calcs/${res.id}`);
+    else router.refresh();
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="card space-y-3 p-4">
+        <div>
+          <label htmlFor="cc-name" className="mb-1 block text-sm font-medium">Name</label>
+          <input
+            id="cc-name"
+            className="input h-10 w-full"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="e.g. Retaining wall — overturning check"
+          />
+        </div>
+        <div>
+          <label htmlFor="cc-desc" className="mb-1 block text-sm font-medium">Description <span className="text-muted">(optional)</span></label>
+          <input
+            id="cc-desc"
+            className="input h-10 w-full"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="What this formula is for"
+          />
+        </div>
+        <div>
+          <label htmlFor="cc-title" className="mb-1 block text-sm font-medium">Calculation title</label>
+          <input
+            id="cc-title"
+            className="input h-10 w-full"
+            value={definition.title}
+            onChange={(e) => setDefinition((d) => ({ ...d, title: e.target.value }))}
+            placeholder="e.g. Beam moment — wL²/8"
+          />
+        </div>
+      </div>
+
+      <section className="card space-y-3 p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-medium">Inputs</h2>
+          <p className="text-xs text-muted">Named values with units — the only names a step can use.</p>
+        </div>
+        {definition.inputs.map((inp, i) => (
+          <div key={i} className="grid gap-2 rounded-lg border border-subtle p-3 sm:grid-cols-[1fr_2fr_1fr_1fr_auto]">
+            <input
+              className="input h-10 w-full font-mono"
+              value={inp.key}
+              aria-label={`Input ${i + 1} key`}
+              placeholder="key"
+              onChange={(e) => setInputs(definition.inputs.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))}
+            />
+            <input
+              className="input h-10 w-full"
+              value={inp.label}
+              aria-label={`Input ${i + 1} label`}
+              placeholder="Label"
+              onChange={(e) => setInputs(definition.inputs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
+            />
+            <input
+              className="input h-10 w-full"
+              type="number"
+              step="any"
+              value={Number.isFinite(inp.value) ? inp.value : ""}
+              aria-label={`Input ${i + 1} value`}
+              placeholder="Value"
+              onChange={(e) =>
+                setInputs(
+                  definition.inputs.map((x, j) =>
+                    j === i ? { ...x, value: e.target.value === "" ? NaN : Number(e.target.value) } : x,
+                  ),
+                )
+              }
+            />
+            <input
+              className="input h-10 w-full font-mono"
+              value={inp.unit}
+              aria-label={`Input ${i + 1} unit`}
+              placeholder="Unit, e.g. kN/m"
+              onChange={(e) => setInputs(definition.inputs.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost h-10 text-danger disabled:opacity-40"
+              disabled={definition.inputs.length <= 1}
+              onClick={() => setInputs(definition.inputs.filter((_, j) => j !== i))}
+              aria-label={`Remove input ${i + 1}`}
+            >
+              <Icon name="x" size={17} />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="btn btn-ghost h-10"
+          onClick={() => setInputs([...definition.inputs, newInput(definition.inputs.length + 1)])}
+        >
+          <Icon name="plus" size={16} /> Add input
+        </button>
+      </section>
+
+      <section className="card space-y-3 p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-medium">Steps</h2>
+          <p className="text-xs text-muted">One expression each — inputs and earlier steps only.</p>
+        </div>
+        <p className="text-xs text-muted">
+          Use + − × ÷, powers (L ** 2), parentheses and sqrt, log, sin, cos, abs, min, max. A bare number in a
+          check is read in the compared quantity&apos;s units. The engine refuses a step whose units don&apos;t
+          work — it never guesses.
+        </p>
+        {definition.steps.map((step, i) => (
+          <div key={i} className="grid gap-2 rounded-lg border border-subtle p-3 sm:grid-cols-[1fr_2fr_2fr_1fr_auto]">
+            <input
+              className="input h-10 w-full font-mono"
+              value={step.key}
+              aria-label={`Step ${i + 1} key`}
+              placeholder="key"
+              onChange={(e) => setSteps(definition.steps.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))}
+            />
+            <input
+              className="input h-10 w-full"
+              value={step.label}
+              aria-label={`Step ${i + 1} label`}
+              placeholder="Label"
+              onChange={(e) => setSteps(definition.steps.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
+            />
+            <input
+              className="input h-10 w-full font-mono"
+              value={step.expression}
+              aria-label={`Step ${i + 1} expression`}
+              placeholder="e.g. w * L ** 2 / 8"
+              onChange={(e) => setSteps(definition.steps.map((x, j) => (j === i ? { ...x, expression: e.target.value } : x)))}
+            />
+            <input
+              className="input h-10 w-full font-mono"
+              value={step.unit}
+              aria-label={`Step ${i + 1} result unit`}
+              placeholder="Result unit"
+              onChange={(e) => setSteps(definition.steps.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost h-10 text-danger disabled:opacity-40"
+              disabled={definition.steps.length <= 1}
+              onClick={() => setSteps(definition.steps.filter((_, j) => j !== i))}
+              aria-label={`Remove step ${i + 1}`}
+            >
+              <Icon name="x" size={17} />
+            </button>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="btn btn-ghost h-10"
+          onClick={() => setSteps([...definition.steps, newStep(definition.steps.length + 1)])}
+        >
+          <Icon name="plus" size={16} /> Add step
+        </button>
+      </section>
+
+      <section className="card space-y-3 p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="font-medium">Checks <span className="text-muted">(optional)</span></h2>
+          <p className="text-xs text-muted">True/false comparisons on the results.</p>
+        </div>
+        {definition.checks.map((check, i) => (
+          <div key={i} className="grid gap-2 rounded-lg border border-subtle p-3 sm:grid-cols-[2fr_2fr_2fr_auto]">
+            <input
+              className="input h-10 w-full"
+              value={check.name}
+              aria-label={`Check ${i + 1} name`}
+              placeholder="Name"
+              onChange={(e) => setChecks(definition.checks.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+            />
+            <input
+              className="input h-10 w-full font-mono"
+              value={check.expression}
+              aria-label={`Check ${i + 1} expression`}
+              placeholder="e.g. M <= 100"
+              onChange={(e) => setChecks(definition.checks.map((x, j) => (j === i ? { ...x, expression: e.target.value } : x)))}
+            />
+            <input
+              className="input h-10 w-full"
+              value={check.message}
+              aria-label={`Check ${i + 1} message`}
+              placeholder="What it means when it fails"
+              onChange={(e) => setChecks(definition.checks.map((x, j) => (j === i ? { ...x, message: e.target.value } : x)))}
+            />
+            <button
+              type="button"
+              className="btn btn-ghost h-10 text-danger"
+              onClick={() => setChecks(definition.checks.filter((_, j) => j !== i))}
+              aria-label={`Remove check ${i + 1}`}
+            >
+              <Icon name="x" size={17} />
+            </button>
+          </div>
+        ))}
+        <button type="button" className="btn btn-ghost h-10" onClick={() => setChecks([...definition.checks, newCheck()])}>
+          <Icon name="plus" size={16} /> Add check
+        </button>
+      </section>
+
+      {error && (
+        <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
+      {saved && (
+        <p role="status" className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm">
+          Saved — the result below is the engine&apos;s fresh run of this definition.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn btn-primary min-h-10 disabled:opacity-60" disabled={saving} onClick={save}>
+          {saving ? "Saving…" : calcId ? "Save & re-run" : "Save & run"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost min-h-10"
+          onClick={() => {
+            setDefinition(SAMPLE_CUSTOM_DEFINITION);
+            setError(null);
+          }}
+        >
+          Try the sample
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -28,6 +28,11 @@ import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
+import { CUSTOM_FORMULA_EXAMPLE } from "@/lib/compute/custom-example";
+import {
+  validateDefinition,
+  type CustomDefinition,
+} from "@/lib/compute/custom-formula";
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
 import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
 import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
@@ -1590,6 +1595,13 @@ export type ComputeBody = {
   trussSectionMember?: [string, string] | null; // member to isolate by sections
   trussLengthUnit?: string; // coordinate / length unit (default "m")
   trussForceUnit?: string; // load / force unit (default "kN")
+  // custom formula (custom.formula) — an author-defined calculation: named
+  // inputs (value + unit), steps (one expression each, over the inputs and
+  // earlier steps, with a declared result unit) and optional boolean checks.
+  // The engine evaluates it with a whitelisted AST walker + pint units; the
+  // web never computes. Not in the wizard (no method_catalog entry) — it is
+  // built on the Custom calculations pages.
+  customDefinition?: CustomDefinition;
   standard?: string;
 };
 
@@ -3896,6 +3908,40 @@ const MODULES: Record<string, ModuleSpec> = {
       return out;
     },
   },
+  "custom.formula": {
+    engineKey: "custom.formula",
+    domain: "general",
+    fallback: CUSTOM_FORMULA_EXAMPLE,
+    defaultStandard: "Custom formula (author-defined)",
+    buildInputs: (b) => {
+      const def = b.customDefinition;
+      if (!def || validateDefinition(def).length > 0) return null;
+      // The definition IS the engine payload (snake_case field names match
+      // the engine schema); the engine re-validates names, units and
+      // dimensions before it runs.
+      return {
+        title: def.title,
+        inputs: def.inputs.map((i) => ({ key: i.key, label: i.label, value: i.value, unit: i.unit })),
+        steps: def.steps.map((s) => ({ key: s.key, label: s.label, expression: s.expression, unit: s.unit })),
+        checks: def.checks.map((c) => ({ name: c.name, expression: c.expression, message: c.message })),
+      };
+    },
+    inputsSummary: (b) => {
+      const def = b.customDefinition;
+      if (!def) return [];
+      return [
+        { label: "Calculation", value: def.title },
+        {
+          label: "Inputs",
+          value: def.inputs.map((i) => `${i.key} = ${i.value}${i.unit ? ` ${i.unit}` : ""}`).join("; "),
+        },
+        {
+          label: "Steps",
+          value: def.steps.map((s) => `${s.key} = ${s.expression}`).join("; "),
+        },
+      ];
+    },
+  },
 };
 
 /** Human-readable labels for the concrete specimen geometry keys. */
@@ -4118,6 +4164,9 @@ const ALIASES: Record<string, string> = {
   "direct-stiffness": "struct.frame_2d",
   "moment-distribution": "struct.frame_2d",
   "frame-deflection": "struct.frame_2d",
+  "custom-formula": "custom.formula",
+  "custom-calculation": "custom.formula",
+  "custom-calc": "custom.formula",
 };
 
 export function resolveModuleKey(module?: string): string {
@@ -4310,12 +4359,20 @@ export async function runComputeInputs(params: {
               unavailable: null,
               example: mapEngine(
                 data,
-                spec.engineKey === "struct.truss" ? "Planar truss — reactions and member forces" : spec.engineKey === "struct.frame_2d" ? "Planar frame — reactions, member forces & deflection" : spec.fallback.title,
+                spec.engineKey === "struct.truss"
+                  ? "Planar truss — reactions and member forces"
+                  : spec.engineKey === "struct.frame_2d"
+                    ? "Planar frame — reactions, member forces & deflection"
+                    : spec.engineKey === "custom.formula"
+                      ? `Custom calculation — ${(params.raw as ComputeBody | undefined)?.customDefinition?.title ?? spec.fallback.title}`
+                      : spec.fallback.title,
                 spec.engineKey === "struct.truss"
                   ? "Support reactions and axial member forces for the entered truss. Positive forces indicate tension; negative forces indicate compression. Review the worked steps and checks below."
                   : spec.engineKey === "struct.frame_2d"
                     ? "Support reactions, member forces and deflections for the entered frame. Axial force is tension +ve; bending moment is sagging +ve. Review the worked steps and checks below."
-                    : spec.fallback.summary,
+                    : spec.engineKey === "custom.formula"
+                      ? "Your own formula, evaluated by the engine with the units checked at every step. The expressions and units are yours — the engine checks arithmetic and dimensions only."
+                      : spec.fallback.summary,
                 inputsSummary,
               ),
               moduleKey: spec.engineKey,
