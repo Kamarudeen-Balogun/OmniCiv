@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
@@ -34,13 +34,17 @@ import {
  *
  * Keys: a name + scopes create a key shown ONCE (copy it now — the
  * server stores only its hash and never returns the full key again).
- * Revoking is a ConfirmDialog; a revoked key answers 401 from then on.
+ * The one-time display is never refreshed away: it stays on screen
+ * until the user taps "Done — I've saved it", and only then does the
+ * list refresh. Revoking is a ConfirmDialog; a revoked key answers 401
+ * from then on.
  *
  * Webhooks: a URL + events create an endpoint whose signing secret is
- * also shown once. Deliveries are listed per endpoint (latest 10) with
- * their HTTP status, so a dead endpoint is visible; a failed delivery
- * can be re-sent from here. Pausing an endpoint stops new deliveries
- * without deleting the subscription.
+ * also shown once, under the same never-refresh rule. Deliveries are
+ * listed per endpoint (latest 10) with their HTTP status, so a dead
+ * endpoint is visible; a failed delivery can be re-sent from here.
+ * Pausing an endpoint stops new deliveries without deleting the
+ * subscription.
  *
  * v1 scope, stated on the card: keys are personal (your projects only),
  * 60 requests/minute per key, and webhooks fire for your own projects.
@@ -94,6 +98,37 @@ export function ApiAccessCard({
   const [deliveriesOpen, setDeliveriesOpen] = useState<Record<string, boolean>>({});
   const [deliveriesLoading, setDeliveriesLoading] = useState<string | null>(null);
 
+  // Collapsible card (house <details> pattern, collapsed by default).
+  // Auto-expands the moment a one-time key or secret is shown, so the
+  // box is never hidden inside a collapsed card.
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if ((newKey || newSecret) && detailsRef.current) {
+      detailsRef.current.open = true;
+    }
+  }, [newKey, newSecret]);
+
+  /** Refresh the server-rendered list — but never while a one-time key
+   *  or secret is on screen: the server stores only the hash, so a
+   *  refresh that wiped the display would lose it forever. Callers
+   *  refresh through here; the dismiss buttons refresh unconditionally. */
+  function refreshList() {
+    if (!newKey && !newSecret) router.refresh();
+  }
+
+  /** Dismiss a shown key: the user has saved it, so it is safe to
+   *  refresh the list now (the new row appears). */
+  function dismissKey() {
+    setNewKey(null);
+    router.refresh();
+  }
+
+  /** Dismiss a shown signing secret: same rule as dismissKey. */
+  function dismissSecret() {
+    setNewSecret(null);
+    router.refresh();
+  }
+
   function toggle<T>(list: T[], value: T): T[] {
     return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
   }
@@ -105,10 +140,11 @@ export function ApiAccessCard({
     start(async () => {
       const res = await createApiKeyAction(keyName.trim(), keyScopes);
       if (res.ok) {
+        // No router.refresh() here — the one-time key stays on screen
+        // until the user dismisses it (dismissKey refreshes the list).
         setNewKey({ key: res.key, name: res.name });
         setKeyName("");
         toast.success("API key created", "Copy it now — it won't be shown again.");
-        router.refresh();
       } else {
         setKeyError(res.error);
       }
@@ -123,7 +159,7 @@ export function ApiAccessCard({
       if (res.ok) {
         toast.success("API key revoked", revokeTarget.name);
         setRevokeTarget(null);
-        router.refresh();
+        refreshList();
       } else {
         setRevokeError(res.error);
       }
@@ -137,10 +173,10 @@ export function ApiAccessCard({
     start(async () => {
       const res = await createWebhookEndpointAction(hookUrl.trim(), hookEvents);
       if (res.ok) {
+        // No router.refresh() here either — same one-time rule as keys.
         setNewSecret({ secret: res.secret, url: res.url });
         setHookUrl("");
         toast.success("Webhook endpoint added", "Copy the signing secret now.");
-        router.refresh();
       } else {
         setHookError(res.error);
       }
@@ -155,7 +191,7 @@ export function ApiAccessCard({
       if (res.ok) {
         toast.success("Webhook endpoint deleted", deleteTarget.url);
         setDeleteTarget(null);
-        router.refresh();
+        refreshList();
       } else {
         setDeleteError(res.error);
       }
@@ -185,10 +221,14 @@ export function ApiAccessCard({
   }
 
   return (
-    <section className="card" aria-label="API access">
-      <header className="border-b border-border px-4 py-3">
+    <details ref={detailsRef} className="card group" aria-label="API access">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
         <h2 className="text-sm font-semibold">API access</h2>
-        <p className="mt-1 text-xs leading-relaxed text-muted">
+        <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
+      </summary>
+
+      <div className="border-t border-border px-4 py-3">
+        <p className="text-xs leading-relaxed text-muted">
           Personal keys for the public API (<span className="mono">/api/v1</span>) and
           outbound webhooks for your projects. Keys are personal — they see only
           your projects — and limited to 60 requests a minute.{" "}
@@ -196,10 +236,10 @@ export function ApiAccessCard({
             API &amp; webhooks docs
           </Link>
         </p>
-      </header>
+      </div>
 
       {/* ── API keys ─────────────────────────────────────────────────── */}
-      <div className="space-y-3 px-4 py-4">
+      <div className="space-y-3 border-t border-border px-4 py-4">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-faint">API keys</h3>
 
         {initialKeys.length === 0 && !newKey && (
@@ -246,6 +286,16 @@ export function ApiAccessCard({
               <code className="mono break-all rounded bg-surface px-2 py-1 text-xs">{newKey.key}</code>
               <CopyButton text={newKey.key} label="Copy key" />
             </p>
+            <button
+              type="button"
+              onClick={dismissKey}
+              className="btn btn-primary mt-3 min-h-11 w-full sm:w-auto"
+            >
+              Done — I&apos;ve saved it
+            </button>
+            <p className="mt-2 text-xs text-faint">
+              The list refreshes once you dismiss this — the new key appears there.
+            </p>
           </div>
         )}
 
@@ -287,6 +337,39 @@ export function ApiAccessCard({
           >
             <Icon name="plus" size={15} /> Create key
           </button>
+        </div>
+
+        <div className="space-y-2 border-t border-border pt-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-faint">How to use a key</h4>
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-muted">
+            <li>
+              Create a key above with the scopes the call needs — <span className="mono">compute:run</span>{" "}
+              to run a computation, <span className="mono">analyses:read</span> to read a saved analysis,{" "}
+              <span className="mono">projects:read</span> to list projects.
+            </li>
+            <li>
+              Send it as the <span className="mono">Authorization: Bearer oc_live_…</span> header on every
+              call.
+            </li>
+            <li>
+              Try it — list your projects (needs the <span className="mono">projects:read</span> scope):
+            </li>
+          </ol>
+          <p className="flex flex-wrap items-center gap-2">
+            <code className="mono break-all rounded bg-surface px-2 py-1 text-xs">
+              curl https://omniciv-web.onrender.com/api/v1/projects -H &quot;Authorization: Bearer
+              oc_live_…&quot;
+            </code>
+            <CopyButton
+              text='curl https://omniciv-web.onrender.com/api/v1/projects -H "Authorization: Bearer oc_live_…"'
+              label="Copy"
+            />
+          </p>
+          <p className="text-xs leading-relaxed text-muted">
+            Each key is limited to 60 requests a minute. A missing, wrong or revoked key answers 401; a key
+            without the scope the route needs answers 403; an exhausted minute answers 429 — wait a minute
+            and try again.
+          </p>
         </div>
       </div>
 
@@ -331,7 +414,7 @@ export function ApiAccessCard({
                     onClick={() =>
                       start(async () => {
                         await setWebhookEndpointActiveAction(e.id, !e.active);
-                        router.refresh();
+                        refreshList();
                       })
                     }
                     disabled={pending}
@@ -399,6 +482,16 @@ export function ApiAccessCard({
               <code className="mono break-all rounded bg-surface px-2 py-1 text-xs">{newSecret.secret}</code>
               <CopyButton text={newSecret.secret} label="Copy secret" />
             </p>
+            <button
+              type="button"
+              onClick={dismissSecret}
+              className="btn btn-primary mt-3 min-h-11 w-full sm:w-auto"
+            >
+              Done — I&apos;ve saved it
+            </button>
+            <p className="mt-2 text-xs text-faint">
+              The list refreshes once you dismiss this — the new endpoint appears there.
+            </p>
           </div>
         )}
 
@@ -440,6 +533,46 @@ export function ApiAccessCard({
             <Icon name="plus" size={15} /> Add endpoint
           </button>
         </div>
+
+        <div className="space-y-2 border-t border-border pt-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-faint">
+            How to receive events
+          </h4>
+          <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-muted">
+            <li>
+              Your server must answer 2xx within 5 seconds, or the delivery is marked failed. There is no
+              automatic retry — re-send a failed delivery from its endpoint above.
+            </li>
+            <li>
+              Every delivery carries three headers: <span className="mono">X-OmniCiv-Event</span>,{" "}
+              <span className="mono">X-OmniCiv-Timestamp</span> (unix seconds) and{" "}
+              <span className="mono">X-OmniCiv-Signature</span>.
+            </li>
+            <li>
+              Verify it: recompute HMAC-SHA256 over <span className="mono">&lt;timestamp&gt;.&lt;body&gt;</span>{" "}
+              with your signing secret and compare it with the signature (<span className="mono">v1=&lt;hex&gt;</span>).
+              Reject timestamps older than 5 minutes as possible replays.
+            </li>
+          </ol>
+          <p className="text-xs leading-relaxed text-muted">
+            An event looks like this (<span className="mono">analysis.completed</span>):
+          </p>
+          <pre className="overflow-x-auto rounded bg-surface px-3 py-2 text-xs">
+            <code className="mono">{`{
+  "event": "analysis.completed",
+  "delivered_at": "2026-12-01T15:00:00.000Z",
+  "data": {
+    "analysis_slug": "my-analysis",
+    "project_slug": "my-project",
+    "module_key": "struct.beam_simply_supported",
+    "title": "Beam analysis",
+    "input_hash": "…",
+    "engine_version": "0.1.0",
+    "url": "/projects/my-project/analyses/my-analysis"
+  }
+}`}</code>
+          </pre>
+        </div>
       </div>
 
       <ConfirmDialog
@@ -472,6 +605,6 @@ export function ApiAccessCard({
         pending={pending}
         error={deleteError}
       />
-    </section>
+    </details>
   );
 }

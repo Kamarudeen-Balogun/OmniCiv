@@ -44,17 +44,20 @@ export function PracticeCategoryCard({ category }: { category: PracticeCategoryI
   }
 
   return (
-    <section className="card">
-      <header className="flex items-center justify-between border-b border-border px-4 py-3">
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
         <h2 className="text-sm font-semibold">Practice category</h2>
-        {saved ? (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent">
-            <Icon name="globe" size={14} />
-            {saved.name}
-          </span>
-        ) : null}
-      </header>
-      <div className="p-4">
+        <span className="flex items-center gap-2">
+          {saved ? (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent">
+              <Icon name="globe" size={14} />
+              {saved.name}
+            </span>
+          ) : null}
+          <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
+        </span>
+      </summary>
+      <div className="border-t border-border p-4">
         <p className="text-sm text-muted">
           The region and standards you work with most. The Methods catalog puts your pack first — everything
           else stays reachable, and Learn keeps the NUC BMAS path either way.
@@ -83,6 +86,6 @@ export function PracticeCategoryCard({ category }: { category: PracticeCategoryI
           ) : null}
         </div>
       </div>
-    </section>
+    </details>
   );
 }

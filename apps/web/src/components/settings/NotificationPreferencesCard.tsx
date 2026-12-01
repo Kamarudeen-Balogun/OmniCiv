@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import {
   DEFAULT_PREFERENCES,
@@ -66,16 +67,15 @@ export function NotificationPreferencesCard({ initial }: { initial: Notification
   );
 
   return (
-    <section className="card">
-      <header className="flex items-center justify-between border-b border-border px-4 py-3">
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
         <h2 className="text-sm font-semibold">Notifications</h2>
-        {dirty ? (
-          <button type="button" className="btn btn-primary h-8 px-3 text-sm" onClick={save} disabled={pending}>
-            {pending ? "Saving…" : "Save"}
-          </button>
-        ) : null}
-      </header>
-      <div className="divide-y divide-border">
+        <span className="flex items-center gap-2">
+          {dirty ? <span className="text-xs font-medium text-accent">Unsaved changes</span> : null}
+          <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
+        </span>
+      </summary>
+      <div className="divide-y divide-border border-t border-border">
         {row(
           "emailEnabled",
           "Email notifications",
@@ -94,12 +94,19 @@ export function NotificationPreferencesCard({ initial }: { initial: Notification
           !value.emailEnabled,
         )}
       </div>
+      {dirty ? (
+        <div className="px-4 pt-3">
+          <button type="button" className="btn btn-primary h-9" onClick={save} disabled={pending}>
+            {pending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      ) : null}
       {error ? <p className="px-4 py-3 text-sm text-danger">{error}</p> : null}
       <p className="border-t border-border px-4 py-3 text-xs text-muted">
         In-app notifications cannot be turned off. Invite and share events are inbox-only and are
         never emailed. Defaults: {DEFAULT_PREFERENCES.emailEnabled ? "email on" : "email off"} for
         everything.
       </p>
-    </section>
+    </details>
   );
 }

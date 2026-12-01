@@ -73,15 +73,18 @@ export function UnitPreferencesCard({ initial }: { initial: UnitPreferences }) {
   }
 
   return (
-    <section className="card">
-      <header className="flex items-center justify-between border-b border-border px-4 py-3">
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
         <h2 className="text-sm font-semibold">Units</h2>
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent">
-          <Icon name="ruler" size={14} />
-          {system === "metric" ? "Metric (SI)" : "Imperial (US)"}
+        <span className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-accent">
+            <Icon name="ruler" size={14} />
+            {system === "metric" ? "Metric (SI)" : "Imperial (US)"}
+          </span>
+          <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
         </span>
-      </header>
-      <div className="p-4">
+      </summary>
+      <div className="border-t border-border p-4">
         <p className="text-sm text-muted">
           How headline results and report documents show units. The worked calculation keeps the
           engine&apos;s units so every number stays checkable by hand, and wizard inputs that
@@ -152,6 +155,6 @@ export function UnitPreferencesCard({ initial }: { initial: UnitPreferences }) {
           )}
         </div>
       </div>
-    </section>
+    </details>
   );
 }

@@ -286,7 +286,7 @@ export const DOCS: Doc[] = [
       {
         kind: "callout",
         tone: "note",
-        text: "Delivery is best-effort: the action that triggers an event never waits on your server, and a failed attempt never fails the save. Every attempt is logged in Settings with its HTTP status, so a dead endpoint is visible — and a failed delivery can be re-sent from there. Pausing an endpoint stops new deliveries without deleting the subscription.",
+        text: "Delivery is best-effort: the action that triggers an event never waits on your server, and a failed attempt never fails the save. Your endpoint must answer 2xx within 5 seconds, or the attempt is marked failed. Every attempt is logged in Settings with its HTTP status, so a dead endpoint is visible — and a failed delivery can be re-sent from there. Pausing an endpoint stops new deliveries without deleting the subscription.",
       },
       { kind: "heading", text: "What v1 does not do" },
       {

@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
@@ -81,16 +82,19 @@ export function DonationsCard({ initial }: { initial: DonationRow[] }) {
   }
 
   return (
-    <section className="card">
-      <div className="border-b border-border px-4 py-3">
-        <h2 className="font-semibold">Donations</h2>
-        <p className="mt-1 text-sm text-muted">
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <h2 className="text-sm font-semibold">Donations</h2>
+        <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="border-t border-border px-4 py-3">
+        <p className="text-sm text-muted">
           Record a gift you have received, so /donate shows a real total and wall. The public page reads
           confirmed donations only.
         </p>
       </div>
 
-      <div className="space-y-3 px-4 py-4">
+      <div className="space-y-3 border-t border-border px-4 py-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block text-sm">
             <span className="text-muted">Amount</span>
@@ -209,6 +213,6 @@ export function DonationsCard({ initial }: { initial: DonationRow[] }) {
         onClose={() => setRefundTarget(null)}
         onConfirm={confirmRefund}
       />
-    </section>
+    </details>
   );
 }

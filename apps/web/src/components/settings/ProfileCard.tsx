@@ -44,11 +44,12 @@ export function ProfileCard({ user }: { user: UserView | null }) {
   }
 
   return (
-    <section className="card">
-      <header className="border-b border-border px-4 py-3">
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
         <h2 className="text-sm font-semibold">Profile</h2>
-      </header>
-      <div className="flex items-center gap-4 p-4">
+        <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="flex items-center gap-4 border-t border-border p-4">
         <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-primary text-lg font-bold text-primary-fg">
           {user?.initials ?? "OC"}
         </span>
@@ -110,6 +111,6 @@ export function ProfileCard({ user }: { user: UserView | null }) {
           </button>
         )}
       </div>
-    </section>
+    </details>
   );
 }

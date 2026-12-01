@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/ui/Icon";
 import { useTheme, type ThemePreference } from "@/lib/use-theme";
 
 export function AppearanceCard() {
@@ -10,11 +11,12 @@ export function AppearanceCard() {
     { value: "system", label: "Use device setting" },
   ];
   return (
-    <section className="card">
-      <header className="border-b border-border px-4 py-3">
+    <details className="card group">
+      <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 [&::-webkit-details-marker]:hidden">
         <h2 className="text-sm font-semibold">Appearance</h2>
-      </header>
-      <fieldset className="p-4">
+        <Icon name="chevron-down" size={16} className="text-faint transition-transform group-open:rotate-180" />
+      </summary>
+      <fieldset className="border-t border-border p-4">
         <legend className="sr-only">Color theme</legend>
         <div className="flex flex-wrap gap-2">
           {choices.map((choice) => (
@@ -34,6 +36,6 @@ export function AppearanceCard() {
           ))}
         </div>
       </fieldset>
-    </section>
+    </details>
   );
 }
