@@ -147,7 +147,7 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
         `${total} passages indexed · ${embedded} embedded` +
         (stale ? ` · ${stale} stale removed` : "") +
         (typeof counts?.embedding_error === "string" && counts.embedding_error
-          ? " · embeddings failed — keyword search still works"
+          ? ` · embeddings failed: ${counts.embedding_error} — keyword search still works`
           : "");
       setEntries([{ title: "Standards search", detail }]);
       setSummary("Standards search rebuilt.");

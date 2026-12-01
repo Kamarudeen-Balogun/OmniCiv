@@ -204,10 +204,13 @@ POST /ingest-knowledge
 Request: {}
   Rebuild the standards search index from the reference library: one
   chunk per standard / formula / lesson / method, embedded with Gemini
-  text-embedding-004 (768 dims) and upserted by a stable chunk key.
-  Content rows are stored even when embedding fails, so keyword search
-  keeps working; the counts say so honestly. The web tier gates this
-  by admin; the orchestrator trusts the caller as it does everywhere.
+  gemini-embedding-001 (768 dims via outputDimensionality) and upserted
+  by a stable chunk key. Content rows are stored even when embedding
+  fails, so keyword search keeps working; the counts say so honestly —
+  including a sanitised `embedding_error` naming the cause (a provider
+  error is redacted before it leaves the service, so it never carries a
+  key). The web tier gates this by admin; the orchestrator trusts the
+  caller as it does everywhere.
 Response: { "ok": true,
             "counts": { "standards": 42, "formulas": 96, "lessons": 104,
                         "methods": 120, "total": 362, "embedded": 362,

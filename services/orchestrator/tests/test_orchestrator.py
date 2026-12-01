@@ -1630,6 +1630,88 @@ def test_ingest_upserts_with_embeddings(monkeypatch):
     assert len(updates) == 2
 
 
+# ── RAG embeddings: gemini-embedding-001 at 768 dims ──────────────────
+# Live failure 2026-12-01: the Rebuild indexed 496 passages but embedded
+# 0 — Google retired text-embedding-004 (the model list no longer offers
+# it; the API answers 404 "not found for API version v1main"), so every
+# batch failed and only keyword search ran. The replacement is
+# gemini-embedding-001, truncated to 768 dims — the knowledge_chunks
+# column is vector(768) and there is no migration for a wider column,
+# so the dimension ask is part of the call, not a hope.
+
+def test_embed_texts_uses_gemini_embedding_001_at_768_dims(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    seen = {}
+
+    class _Resp:
+        data = [{"embedding": [0.01] * 768}]
+
+    def fake_embedding(**kwargs):
+        seen.update(kwargs)
+        return _Resp()
+
+    monkeypatch.setattr(rag.litellm, "embedding", fake_embedding)
+    vectors = rag.embed_texts(["concrete cover to reinforcement"])
+    assert seen["model"] == "gemini/gemini-embedding-001"
+    assert seen["dimensions"] == 768
+    assert seen["input"] == ["concrete cover to reinforcement"]
+    assert len(vectors) == 1 and len(vectors[0]) == 768
+
+
+def test_embed_texts_rejects_wrong_dimensions(monkeypatch):
+    # A model change that silently drops the dimension ask must fail
+    # loudly here, not write 3072-dim vectors at a vector(768) column.
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+
+    class _Resp:
+        data = [{"embedding": [0.01] * 3072}]
+
+    monkeypatch.setattr(rag.litellm, "embedding", lambda **kwargs: _Resp())
+    with pytest.raises(rag.EmbeddingFailed, match="wrong shape"):
+        rag.embed_texts(["concrete cover to reinforcement"])
+
+
+def test_sanitise_embedding_error_keeps_diagnosis_redacts_key():
+    leaked = (
+        "Embedding failed: GeminiException - 404 models/text-embedding-004 "
+        "is not found .../embedContent?key=AIzaFakeKey1234567890 "
+        "x-goog-api-key: sk-fake-key-abcdef123456"
+    )
+    cleaned = rag.sanitise_embedding_error(leaked)
+    assert "AIzaFakeKey1234567890" not in cleaned
+    assert "sk-fake-key-abcdef123456" not in cleaned
+    assert "<redacted>" in cleaned
+    assert "text-embedding-004 is not found" in cleaned
+    assert rag.sanitise_embedding_error(
+        "API key not valid. Please pass a valid API key."
+    ) == "API key not valid. Please pass a valid API key."
+    assert len(rag.sanitise_embedding_error("x" * 500)) == 300
+
+
+def test_ingest_embedding_error_is_sanitised(monkeypatch):
+    conn = _FakeConn()
+    monkeypatch.setattr(rag, "_connect", lambda: conn)
+    monkeypatch.setattr(rag, "_build_chunks", lambda c: _fake_chunks())
+    monkeypatch.setattr(
+        rag, "embed_texts",
+        lambda texts: (_ for _ in ()).throw(
+            rag.EmbeddingFailed(
+                "Embedding failed: GeminiException - 404 "
+                "models/text-embedding-004 is not found "
+                "?key=AIzaFakeKey1234567890"
+            )
+        ),
+    )
+    res = client.post("/ingest-knowledge", json={})
+    body = res.json()
+    assert body["ok"] is True
+    counts = body["counts"]
+    assert counts["embedded"] == 0
+    assert counts["total"] == 2
+    assert "AIzaFakeKey1234567890" not in counts["embedding_error"]
+    assert "text-embedding-004 is not found" in counts["embedding_error"]
+
+
 def test_ingest_unavailable_when_not_configured(monkeypatch):
     monkeypatch.setattr(
         rag, "_connect",

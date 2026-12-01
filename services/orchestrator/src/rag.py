@@ -2,8 +2,11 @@
 
 The corpus is OmniCiv's own reference library — the standards, formulas,
 lessons and methods already in Supabase — chunked into knowledge_chunks
-and embedded with Gemini text-embedding-004 (768 dims, the free lane the
-orchestrator already keys). Retrieval is a LangChain chain
+and embedded with Gemini gemini-embedding-001, truncated to 768 dims via
+outputDimensionality (the free lane the orchestrator already keys; the
+previous model, text-embedding-004, was retired by Google — the model list
+no longer offers it and the API answers 404 — so ingest embedded 0 rows
+until this switch). Retrieval is a LangChain chain
 (langchain-core RunnableSequence): retrieve -> draft -> verify. The vector
 store is Supabase pgvector, reached over the pooler connection
 (SUPABASE_DB_URL); the match_knowledge_chunks RPC does the cosine search.
@@ -37,7 +40,7 @@ from psycopg.rows import dict_row
 from . import guard, llm  # noqa: F401  (llm import normalises no_proxy for LiteLLM)
 from .prompts import load_system_prompt
 
-EMBEDDING_MODEL = "text-embedding-004"
+EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIMS = 768
 EMBED_BATCH = 50
 TOP_K = 5
@@ -76,14 +79,38 @@ class RetrievalFailed(Exception):
     """The reference library could not be reached or the query was empty."""
 
 
+# A provider error can echo the request back — URL query, header dump —
+# key included. The ingest response carries the embedding error to the
+# admin UI so a failure is diagnosable, so anything credential-shaped is
+# redacted before it leaves the service. "API key not valid" stays: it
+# names no value, and it is exactly the diagnosis an admin needs.
+_CREDENTIAL_RE = re.compile(
+    r"(?i)(api[_-]?key|x-goog-api-key|authorization|key)\s*[:=]\s*"
+    r"(?:bearer\s+)?[\"']?[A-Za-z0-9_\-.]{8,}[\"']?"
+)
+_TOKEN_RE = re.compile(r"\b(?:sk-[A-Za-z0-9_\-]{8,}|hsurr:[A-Za-z0-9_\-]+)\b")
+
+
+def sanitise_embedding_error(text: str, limit: int = 300) -> str:
+    """Redact credential-shaped fragments from a provider error, then trim."""
+    cleaned = _CREDENTIAL_RE.sub(r"\1=<redacted>", text)
+    cleaned = _TOKEN_RE.sub("<redacted>", cleaned)
+    cleaned = " ".join(cleaned.split())
+    return cleaned[:limit].rstrip()
+
+
 # ── embeddings ──────────────────────────────────────────────────────────
 
 def embed_texts(texts: list[str]) -> list[list[float]]:
-    """Embed texts with Gemini text-embedding-004 via LiteLLM.
+    """Embed texts with Gemini gemini-embedding-001 via LiteLLM.
 
-    No temperature — embeddings are deterministic by definition. Raises
-    EmbeddingFailed when no key is set, the reply is unreadable, or the
-    dimensions are not the documented 768.
+    The model returns 3072 dims by default, so the call asks for 768 —
+    the knowledge_chunks column is vector(768) and there is no migration
+    for a wider column. LiteLLM maps `dimensions` to the Gemini
+    `outputDimensionality` parameter. No temperature — embeddings are
+    deterministic by definition. Raises EmbeddingFailed when no key is
+    set, the reply is unreadable, or the dimensions are not the
+    documented 768.
     """
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -96,6 +123,7 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
             model=f"gemini/{EMBEDDING_MODEL}",
             input=clean,
             api_key=key,
+            dimensions=EMBEDDING_DIMS,
             timeout=60,
         )
     except Exception as exc:  # noqa: BLE001 — LiteLLM wraps provider errors
@@ -693,7 +721,9 @@ def ingest() -> dict:
                 conn.commit()
                 counts["embedded"] += len(batch)
         except EmbeddingFailed as exc:
-            counts["embedding_error"] = str(exc)
+            # Sanitised: the counts travel to the admin UI, so the error
+            # must diagnose the failure without ever carrying a key.
+            counts["embedding_error"] = sanitise_embedding_error(str(exc))
         return counts
     except (RetrievalUnavailable, RetrievalFailed):
         raise

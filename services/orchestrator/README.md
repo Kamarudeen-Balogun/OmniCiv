@@ -106,9 +106,12 @@ of the standards themselves, and the answers say so: a question the
 passages do not cover is declined, never answered from general
 knowledge.
 
-- Embeddings: Gemini `text-embedding-004`, 768 dims, via LiteLLM
+- Embeddings: Gemini `gemini-embedding-001`, truncated to 768 dims via
+  `outputDimensionality` (LiteLLM `dimensions`), via LiteLLM
   (`litellm.embedding`, same `GEMINI_API_KEY` as narration/vision).
-  The `knowledge_chunks.embedding` column was `vector(1536)` for an
+  `text-embedding-004` was retired by Google (API answers 404) — that is
+  why ingest embedded 0 rows until this switch. The
+  `knowledge_chunks.embedding` column was `vector(1536)` for an
   OpenAI model never wired and never stored — migration
   `20261201070000_knowledge_rag.sql` moves it to `vector(768)` (USING
   NULL: nothing was stored), adds the stable `chunk_key` and the

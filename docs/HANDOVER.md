@@ -2678,3 +2678,49 @@ orphan check applies.
 **Note:** the project-templates fallback in `createProject` (retry without
 `template_key` when the column is missing) can be removed once migration
 `20261201120002` is confirmed live.
+
+## 2026-12-01 — RAG embeddings fixed: text-embedding-004 retired, gemini-embedding-001 at 768 dims
+
+Live failure: the owner retried the Rebuild at ~09:55 WAT — 496 passages
+indexed, 0 embedded, UI "embeddings failed — keyword search still works".
+`/health` said `embedding_configured: true`, so the key was present and the
+call itself was failing.
+
+**Cause (verified live, not guessed):** Google retired `text-embedding-004`
+— it is absent from the key's 65-model list (`gemini.py models`), and the
+native API answers 404: "models/text-embedding-004 is not found for API
+version v1main, or is not supported for embedContent". Every ingest batch
+failed with that 404, so `embedded` stayed 0 and only keyword search ran.
+The replacement, `gemini-embedding-001`, was verified live the same way:
+HTTP 200, and with `dimensions: 768` it returns exactly 768 dims (default
+is 3072, which would not fit the `vector(768)` column). LiteLLM 1.111.1
+(the deployed version) maps its `dimensions` argument to Gemini
+`outputDimensionality` for the `gemini/` provider
+(`VertexAITextEmbeddingConfig.map_openai_params`), so the fix stays on the
+existing transport.
+
+**Fix (`services/orchestrator/src/rag.py`, no migration):**
+`EMBEDDING_MODEL = "gemini-embedding-001"` and `embed_texts` now passes
+`dimensions=EMBEDDING_DIMS` (768). The existing shape check (exactly 768
+dims or `EmbeddingFailed`) now also guards a future model change that
+silently drops the dimension ask — it fails loudly instead of writing
+wrong-width vectors at the column.
+
+**Diagnosability:** `/ingest-knowledge` already returned
+`counts.embedding_error`, but the UI showed only the bare "embeddings
+failed". Now `ingest()` runs the error through `sanitise_embedding_error`
+(redacts `key=` / `api-key` / `x-goog-api-key` / `Authorization` values and
+`sk-…` / `hsurr:` tokens, truncates to 300 chars; "API key not valid"
+stays — it names no value) and the Settings UI (`ReseedCatalog.tsx`)
+shows the sanitised reason: "embeddings failed: <reason> — keyword
+search still works". The web route passes `counts` through untouched.
+
+**Checks run:** orchestrator pytest 129/129 (4 new: model + dimensions
+asserted on the LiteLLM call, wrong dims rejected, sanitiser keeps the
+diagnosis while redacting a leaked key, ingest end-to-end sanitised);
+`tsc --noEmit` exit 0. One test slip on the way: the first sanitiser
+regex only matched `api-key`, not a bare `?key=` — the failing test
+caught it before the push. Live verification still owed after the
+orchestrator deploy (~13 min): owner re-runs the Rebuild and expects
+embedded > 0 (496 passages → 496 embedded). No symbols removed, so no
+remote orphan check applies.
