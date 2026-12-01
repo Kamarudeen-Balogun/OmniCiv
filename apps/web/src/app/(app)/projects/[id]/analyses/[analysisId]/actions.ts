@@ -1,7 +1,15 @@
 "use server";
 
+import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { runComputeInputs } from "@/lib/compute/run";
+import { engineBaseUrl } from "@/lib/compute/engine-url";
+import {
+  drawSamples,
+  UNCERTAINTY_SAMPLES,
+  type UncertaintyOutcome,
+  type UncertaintySpec,
+} from "@/lib/compute/uncertainty";
 import { applyVaryValue, extractVaryableInputs, summarizeInputs } from "@/lib/compute/what-if";
 import { getDbContext } from "@/lib/db/context";
 import { recordAudit } from "@/lib/db/audit";
@@ -198,4 +206,165 @@ export async function saveInputTemplateAction(input: {
     revalidatePath(`/projects/${input.projectSlug}/analyses/${input.analysisSlug}`);
   }
   return res;
+}
+
+/**
+ * Uncertainty propagation for a saved analysis.
+ *
+ * The browser sends only WHICH inputs are uncertain and by how much
+ * (± with a distribution) — never a result. The server takes the
+ * baseline's stored `input_payload`, draws 1,000 seeded sample payloads
+ * (`drawSamples` — the span → support rule travels with each sample, so
+ * a sampled beam stays simply-supported), and posts the batch to the
+ * engine's /uncertainty endpoint, which runs the module on every sample
+ * and returns the spread + drivers. Nothing is persisted: this is an
+ * exploration of the saved run, not a new analysis — the panel says so.
+ *
+ * Same honesty contract as the other runs: the engine refusing (too many
+ * failed samples, nominal failure, unreachable) comes back as the
+ * engine's own reason, never a substituted example.
+ */
+export type UncertaintyActionResult =
+  | { ok: true; outcome: UncertaintyOutcome }
+  | { ok: false; error: string; reason?: "engine-unavailable" };
+
+export async function runUncertaintyAction(input: {
+  projectSlug: string;
+  analysisSlug: string;
+  uncertainties: Record<string, UncertaintySpec>;
+}): Promise<UncertaintyActionResult> {
+  const { projectSlug, analysisSlug, uncertainties } = input;
+  if (!projectSlug || !analysisSlug) {
+    return { ok: false, error: "That analysis couldn't be found." };
+  }
+  const specs = Object.entries(uncertainties ?? {});
+  if (specs.length === 0) {
+    return { ok: false, error: "Give at least one input an uncertainty (±) first." };
+  }
+  for (const [key, spec] of specs) {
+    if (
+      !spec ||
+      typeof spec.plusminus !== "number" ||
+      !Number.isFinite(spec.plusminus) ||
+      spec.plusminus <= 0 ||
+      (spec.distribution !== "normal" && spec.distribution !== "uniform")
+    ) {
+      return { ok: false, error: `Uncertainty for ${key} needs a positive ± and a distribution.` };
+    }
+  }
+
+  const baseline = await fetchAnalysisBySlug(projectSlug, analysisSlug);
+  if (!baseline) return { ok: false, error: "Baseline analysis not found." };
+  const payload = baseline.inputPayload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return { ok: false, error: "This analysis has no stored inputs to propagate." };
+  }
+  const record = payload as Record<string, unknown>;
+  const varyable = extractVaryableInputs(payload);
+  for (const key of Object.keys(uncertainties)) {
+    if (!varyable.some((v) => v.key === key)) {
+      return { ok: false, error: `Input ${key} can't carry an uncertainty — pick a numeric input.` };
+    }
+  }
+
+  const methodKey = baseline.methodKey;
+  const seed = uncertaintySeed(methodKey, record, uncertainties);
+  const samples = drawSamples(record, uncertainties, UNCERTAINTY_SAMPLES, seed);
+
+  const computeUrl = engineBaseUrl();
+  if (!computeUrl) {
+    return {
+      ok: false,
+      error: "No compute engine is configured in this environment, so the uncertainty can't be propagated.",
+    };
+  }
+  // 1,000 module runs take seconds even warm; the engine may also be
+  // asleep on the free tier (30–60 s to boot). Escalating timeouts,
+  // same shape as runComputeInputs — only reachability failures retry.
+  const attemptTimeoutsMs = [10_000, 30_000, 90_000];
+  for (let attempt = 0; attempt < attemptTimeoutsMs.length; attempt++) {
+    const isLast = attempt === attemptTimeoutsMs.length - 1;
+    try {
+      const res = await fetch(`${computeUrl}/uncertainty/${methodKey}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ nominal: record, samples, seed }),
+        signal: AbortSignal.timeout(attemptTimeoutsMs[attempt]),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as UncertaintyOutcome & { status?: string };
+        if (data.status !== "ok") {
+          return { ok: false, error: "The engine couldn't propagate this uncertainty." };
+        }
+        return {
+          ok: true,
+          outcome: {
+            moduleKey: data.moduleKey,
+            results: data.results,
+            drivers: data.drivers,
+            overallDrivers: data.overallDrivers,
+            samplesRequested: data.samplesRequested,
+            samplesSucceeded: data.samplesSucceeded,
+            samplesFailed: data.samplesFailed,
+            seed: data.seed,
+          },
+        };
+      }
+      if (res.status === 502 || res.status === 503 || res.status === 504) {
+        if (isLast) {
+          return {
+            ok: false,
+            error:
+              "The compute engine couldn't be reached after several attempts — it may be offline. Try again in a minute.",
+            reason: "engine-unavailable",
+          };
+        }
+        continue;
+      }
+      const detail = await res.text().catch(() => "");
+      return {
+        ok: false,
+        error: engineUncertaintyError(res.status, detail),
+      };
+    } catch {
+      if (isLast) {
+        return {
+          ok: false,
+          error:
+            "The compute engine couldn't be reached after several attempts — it may be offline. Try again in a minute.",
+          reason: "engine-unavailable",
+        };
+      }
+    }
+  }
+  return { ok: false, error: "The compute engine couldn't be reached.", reason: "engine-unavailable" };
+}
+
+/** Deterministic seed for a request — the same uncertainties always draw the same samples. */
+function uncertaintySeed(
+  methodKey: string,
+  nominal: Record<string, unknown>,
+  uncertainties: Record<string, UncertaintySpec>,
+): number {
+  const canonical = JSON.stringify({ methodKey, nominal, uncertainties, samples: UNCERTAINTY_SAMPLES });
+  const hash = createHash("sha256").update(canonical).digest("hex");
+  return parseInt(hash.slice(0, 8), 16);
+}
+
+/** The engine's 422 carries the honest reason in its detail — surface it, not a generic line. */
+function engineUncertaintyError(status: number, detail: string): string {
+  try {
+    const parsed = JSON.parse(detail) as { detail?: unknown };
+    const d = parsed.detail;
+    if (typeof d === "string" && d) return d;
+    if (d && typeof d === "object" && Array.isArray((d as { errors?: unknown }).errors)) {
+      const msgs = ((d as { errors: { msg?: string }[] }).errors ?? [])
+        .map((e) => e.msg)
+        .filter(Boolean);
+      if (msgs.length > 0) return msgs.join("; ");
+    }
+  } catch {
+    // Not JSON — fall through to the status line.
+  }
+  return `The compute engine couldn't propagate this uncertainty (error ${status}). Review the ± values and try again.`;
 }

@@ -342,6 +342,48 @@ export const DOCS: Doc[] = [
   }),
 
   defineDoc({
+    slug: "uncertainty",
+    title: "Uncertainty propagation",
+    summary:
+      "How much can a result be trusted, given how precisely the inputs were measured? State ± for the inputs and the engine re-runs the method 1,000 times to show each result as a range — and which input drives it most.",
+    section: "Using OmniCiv",
+    icon: "target",
+    blocks: [
+      {
+        kind: "prose",
+        text: "Every real measurement carries uncertainty — a span taped to ±20 mm, a load estimated ±10%, a strength from three cubes that didn't agree. A result computed from exact inputs hides that. On any saved analysis, **How certain is this result?** (below Vary & re-run) lets you state ± for the inputs you measured, and the engine re-runs the method 1,000 times with sampled inputs. Each result comes back as nominal, mean ± standard deviation and a p5–p95 range, plus which input drives it most.",
+      },
+      { kind: "heading", text: "What ± means" },
+      {
+        kind: "list",
+        items: [
+          "**95% range (default):** ± is the 95% expanded uncertainty — the true value is inside ± with about 95% confidence. The engine samples a normal distribution with σ = ±/2. Use this for a stated measurement tolerance.",
+          "**Anywhere in the range:** ± is the half-width of a uniform distribution — the value is equally likely anywhere in [nominal − ±, nominal + ±]. Use this for a reading taken to the nearest unit (± is half the last digit) or a bound you only know the ends of.",
+        ],
+      },
+      { kind: "heading", text: "Reading the answer" },
+      {
+        kind: "list",
+        items: [
+          "**Mean ± sd** is the spread of the result across the 1,000 runs; the % beside it is the relative standard deviation (sd ÷ |mean|). A 2% spread on a moment is a tight result; a 25% spread is a result that needs better measurements, not more decimals.",
+          "**p5 – p95** is the central 90% of the runs — the range the result falls in most of the time. The nominal value sits inside it when the method is near-linear over the sampled range.",
+          "**Driven most by** names the input whose variation moves that result most (Spearman rank correlation, ρ from −1 to 1). Tighten that measurement first if the spread is too wide — improving the other inputs barely moves the answer.",
+        ],
+      },
+      {
+        kind: "callout",
+        tone: "note",
+        text: "The run is seeded, so the same ± always draws the same 1,000 samples — a run reproduces exactly. It is also exploratory: nothing is saved, and the original analysis is never changed. A sampled span moves the beam's supports with it, so a sampled beam stays simply-supported at the sampled length. Only top-level numeric inputs can carry an uncertainty — specimen rows and load lists need the wizard's full input form, same as what-if.",
+      },
+      { kind: "heading", text: "When the engine refuses" },
+      {
+        kind: "prose",
+        text: "If the uncertainty pushes inputs outside the method's valid range too often — more than 1 in 10 samples failing — the run is refused with the count, not summarised from the survivors that happened to work. Narrow the ± values and try again. A few failed samples (under 1 in 10) are reported in the footnote and excluded from the statistics.",
+      },
+    ],
+  }),
+
+  defineDoc({
     slug: "projects-analyses-reports",
     title: "Projects, analyses & reports",
     summary:

@@ -15,6 +15,7 @@ import { NarrationCard } from "@/components/analyses/NarrationCard";
 import { CommentsCard } from "@/components/collab/CommentsCard";
 import { fetchComments } from "@/lib/db/comments";
 import { WhatIfPanel } from "@/components/analyses/WhatIfPanel";
+import { UncertaintyPanel } from "@/components/analyses/UncertaintyPanel";
 import { WhatIfCompare } from "@/components/analyses/WhatIfCompare";
 import { VersionHistory, RestoreVersionButton } from "@/components/analyses/VersionHistory";
 import { fetchMaterial } from "@/lib/db/materials";
@@ -294,6 +295,12 @@ export default async function AnalysisDetailPage({
       />
 
       <WhatIfPanel
+        projectSlug={detail.projectSlug}
+        analysisSlug={detail.analysisSlug}
+        inputs={varyable}
+      />
+
+      <UncertaintyPanel
         projectSlug={detail.projectSlug}
         analysisSlug={detail.analysisSlug}
         inputs={varyable}
