@@ -11,6 +11,7 @@ const LINKS: { href: Route; label: string; icon: IconName; desc: string }[] = [
   { href: "/chat" as Route, label: "Chat with OmniCiv", icon: "chat", desc: "Talk it through — photos, questions, answers in one thread" },
   { href: "/analyses/solve-from-photo" as Route, label: "Solve from a photo", icon: "upload", desc: "Snap a question, check the numbers, solve it" },
   { href: "/analyses/method-picker" as Route, label: "Describe a problem", icon: "sparkle", desc: "Plain words in, the right calculation out" },
+  { href: "/methods" as Route, label: "Methods & tests", icon: "beaker", desc: "Every standard test and analysis, by department" },
   { href: "/materials", label: "Materials", icon: "layers", desc: "Material library & properties" },
   { href: "/reports", label: "Reports", icon: "reports", desc: "Compiled, cited deliverables" },
   { href: "/knowledge", label: "Knowledge base", icon: "knowledge", desc: "Grounded, cited answers" },

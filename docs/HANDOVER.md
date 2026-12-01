@@ -2289,3 +2289,21 @@ migration. No symbols removed, so no remote orphan check applies (per the
 **Queue from here:** Methods mobile-nav fix → 3D frame → 2D/3D diagram
 views → the eleven → frame Learn course → donation page → security
 hardening (final pass).
+
+## 2026-12-01 — Methods mobile-nav fix
+
+The /methods page had no entry point on phones: the desktop SideNav lists
+"Methods & tests" but the mobile More page did not. Fixed with one link.
+
+**What changed:** `app/(app)/more/page.tsx` gains a "Methods & tests" link
+(`/methods`, `beaker` icon — the same label and icon as the SideNav entry),
+placed after "Describe a problem" in the Analyze group, with the
+description "Every standard test and analysis, by department". No other
+file touched; no symbols removed, so no remote orphan check applies.
+
+**Checks run:** `pnpm typecheck`, `next build` exit 0. No browser test —
+live verification still owed (open More on a phone, tap "Methods & tests",
+the catalog opens). No migration.
+
+**Queue from here:** 3D frame → 2D/3D diagram views → the eleven → frame
+Learn course → donation page → security hardening (final pass).
