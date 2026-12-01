@@ -493,19 +493,25 @@ export type Database = {
       class_members: {
         Row: {
           class_id: string
+          full_name: string | null
           joined_at: string
+          matric_number: string | null
           role: string
           user_id: string
         }
         Insert: {
           class_id: string
+          full_name?: string | null
           joined_at?: string
+          matric_number?: string | null
           role: string
           user_id: string
         }
         Update: {
           class_id?: string
+          full_name?: string | null
           joined_at?: string
+          matric_number?: string | null
           role?: string
           user_id?: string
         }

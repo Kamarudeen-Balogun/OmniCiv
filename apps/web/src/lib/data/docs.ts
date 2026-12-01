@@ -393,17 +393,17 @@ export const DOCS: Doc[] = [
     blocks: [
       {
         kind: "prose",
-        text: "A class is a group learning together — a university course, a training cohort, a study group with a lead. The lecturer creates the class in [Classes](/classes) and shares its six-character join code (or the join link on the class page). Students join with the code — no email invite, no waiting. The lecturer then assigns Learn courses to the class, optionally with a due date, and watches the roster.",
+        text: "A class is a group learning together — a university course, a training cohort, a study group with a lead. The lecturer creates the class in [Classes](/classes) and shares its six-character join code (or the join link on the class page). Students join with the code — no email invite, no waiting — and give their full name and matric number when they join, so the lecturer can recognise every student. One matric number can only join a class once, so two accounts cannot claim the same identity. The lecturer then assigns Learn courses to the class, optionally with a due date, and watches the roster.",
       },
       { kind: "heading", text: "What the lecturer sees" },
       {
         kind: "prose",
-        text: "For every student and every assigned course: lessons done out of the course total, best test score, and whether the course counts as passed. A course counts as passed only when the score meets the course pass mark **and** every checkpoint in it is passed — the same mastery rule Learn uses for the student themselves. A certificate earned on a course shows on the roster too. A student who never opened a course shows as not started, never as an error.",
+        text: "For every student and every assigned course: name and matric number, lessons done out of the course total, best test score, and whether the course counts as passed. A course counts as passed only when the score meets the course pass mark **and** every checkpoint in it is passed — the same mastery rule Learn uses for the student themselves. A certificate earned on a course shows on the roster too. A student who never opened a course shows as not started, never as an error.",
       },
       { kind: "heading", text: "What a student sees" },
       {
         kind: "prose",
-        text: "Students see the class, its assigned courses with their due dates, and their own progress on each — nothing about anyone else's scores. Other students' names appear on the member list; their progress never does. Joining, leaving or being removed from a class never touches anyone's Learn progress: the class reads the progress Learn already records, it keeps no copy of its own.",
+        text: "Students see the class, its assigned courses with their due dates, and their own progress on each — nothing about anyone else's scores. Other students' names appear on the member list; their progress and matric numbers never do. Your own name and matric number show on the class page, so you can see exactly what your lecturer sees. Joining, leaving or being removed from a class never touches anyone's Learn progress: the class reads the progress Learn already records, it keeps no copy of its own.",
       },
       { kind: "heading", text: "Leaving, removing, deleting" },
       {

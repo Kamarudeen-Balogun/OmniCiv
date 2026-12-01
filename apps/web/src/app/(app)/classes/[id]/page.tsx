@@ -162,6 +162,15 @@ export default async function ClassDetailPage({
                               {s.name ?? s.email ?? "Student"}
                               {s.isYou ? " (you)" : ""}
                             </p>
+                            {s.matricNumber ? (
+                              <p className="truncate text-xs text-muted">
+                                Matric: {s.matricNumber}
+                              </p>
+                            ) : (
+                              <p className="text-xs text-muted">
+                                No matric number yet — they joined before identity was collected.
+                              </p>
+                            )}
                             {s.name && s.email ? (
                               <p className="truncate text-xs text-muted">{s.email}</p>
                             ) : null}
@@ -222,6 +231,11 @@ export default async function ClassDetailPage({
 
         <div className="space-y-4">
           {isLecturer ? <JoinCodeCard joinCode={detail.joinCode} /> : null}
+          {!isLecturer ? (
+            <YourIdentityCard
+              member={detail.members.find((m) => m.isYou) ?? null}
+            />
+          ) : null}
           <div className="card space-y-2 p-4 text-sm text-muted">
             <p className="font-medium text-foreground">How progress is counted</p>
             <p>
@@ -249,6 +263,30 @@ export default async function ClassDetailPage({
         </div>
       </div>
     </>
+  );
+}
+
+/** What the lecturer sees for this student — their own name + matric number,
+    so they can check it matches. Other students never see it. */
+function YourIdentityCard({
+  member,
+}: {
+  member: { name: string | null; matricNumber: string | null } | null;
+}) {
+  return (
+    <div className="card space-y-1 p-4 text-sm">
+      <p className="font-medium">Your identity in this class</p>
+      <p className="text-muted">
+        {member?.name ?? "No name set"}
+        {member?.matricNumber ? ` · Matric: ${member.matricNumber}` : ""}
+      </p>
+      {!member?.matricNumber ? (
+        <p className="text-xs text-muted">
+          No matric number on your record yet — join the class again with your name and
+          matric number and it will be added.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

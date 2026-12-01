@@ -8,21 +8,23 @@ import { useToast } from "@/components/ui/Toast";
 import { joinClassAction } from "@/app/(app)/classes/actions";
 import { normaliseJoinCode } from "@/lib/classes/code";
 
-/** Join a class with the code your lecturer shared. */
+/** Join a class with the code your lecturer shared — plus your name and matric number, so your lecturer recognises you. */
 export function JoinClassForm({ initialCode = "" }: { initialCode?: string }) {
   const router = useRouter();
   const toast = useToast();
   const [code, setCode] = useState(normaliseJoinCode(initialCode));
+  const [fullName, setFullName] = useState("");
+  const [matricNumber, setMatricNumber] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
-  const canSubmit = code.trim().length > 0 && !pending;
+  const canSubmit = code.trim().length > 0 && fullName.trim().length > 0 && matricNumber.trim().length > 0 && !pending;
 
   function submit() {
     if (!canSubmit) return;
     setError(null);
     start(async () => {
-      const res = await joinClassAction(code);
+      const res = await joinClassAction(code, { fullName, matricNumber });
       if (res.ok) {
         toast.success("Joined class", res.className);
         router.push(`/classes/${res.classId}` as Route);
@@ -31,6 +33,9 @@ export function JoinClassForm({ initialCode = "" }: { initialCode?: string }) {
       }
     });
   }
+
+  const field =
+    "h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
 
   return (
     <form
@@ -42,9 +47,11 @@ export function JoinClassForm({ initialCode = "" }: { initialCode?: string }) {
     >
       <p className="font-medium">Join a class</p>
       <p className="text-sm text-muted">
-        Enter the six-character code your lecturer shared — no email invite needed.
+        Enter the six-character code your lecturer shared, plus your full name and matric number —
+        that is how your lecturer recognises you, and one matric number can only join once.
       </p>
-      <div className="flex gap-2">
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted">Join code</span>
         <input
           value={code}
           onChange={(e) => setCode(normaliseJoinCode(e.target.value))}
@@ -52,17 +59,40 @@ export function JoinClassForm({ initialCode = "" }: { initialCode?: string }) {
           autoCapitalize="characters"
           autoComplete="off"
           maxLength={6}
-          className="h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 font-mono text-sm uppercase tracking-widest outline-none focus:border-primary"
+          className={`${field} font-mono uppercase tracking-widest`}
         />
-        <button
-          type="submit"
-          disabled={!canSubmit}
-          className="btn btn-primary h-10 shrink-0 disabled:opacity-60"
-        >
-          <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
-          {pending ? "Joining…" : "Join"}
-        </button>
-      </div>
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted">Full name</span>
+        <input
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          placeholder="e.g. Ada Lovelace"
+          autoComplete="name"
+          maxLength={120}
+          className={field}
+        />
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted">Matric number</span>
+        <input
+          value={matricNumber}
+          onChange={(e) => setMatricNumber(e.target.value)}
+          placeholder="e.g. CVE/22/9918"
+          autoComplete="off"
+          autoCapitalize="characters"
+          maxLength={32}
+          className={`${field} uppercase`}
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={!canSubmit}
+        className="btn btn-primary h-10 w-full disabled:opacity-60"
+      >
+        <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
+        {pending ? "Joining…" : "Join"}
+      </button>
       {error ? (
         <p className="flex items-start gap-2 text-sm text-danger">
           <Icon name="shield" size={15} className="mt-px shrink-0" /> {error}

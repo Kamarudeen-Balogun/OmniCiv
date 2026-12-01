@@ -25,9 +25,12 @@ export async function createClassAction(input: {
   return res;
 }
 
-/** Join a class with its code, from the /classes list or /classes/join. */
-export async function joinClassAction(code: string): Promise<JoinClassResult> {
-  const res = await joinClass(code);
+/** Join a class with its code + identity, from the /classes list or /classes/join. */
+export async function joinClassAction(
+  code: string,
+  identity: { fullName: string; matricNumber: string },
+): Promise<JoinClassResult> {
+  const res = await joinClass(code, identity);
   if (res.ok) revalidatePath("/classes", "layout");
   return res;
 }

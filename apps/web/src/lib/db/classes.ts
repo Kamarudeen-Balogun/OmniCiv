@@ -8,6 +8,7 @@ import {
   isValidJoinCode,
   normaliseJoinCode,
 } from "@/lib/classes/code";
+import { validateMemberIdentity } from "@/lib/classes/identity";
 import { buildRosterProgress, type RosterStudentProgress } from "@/lib/classes/progress";
 import { fetchCheckpointsCompleteForUsers } from "@/lib/db/learn-progress";
 import { fetchCourseMetas } from "@/lib/db/courses";
@@ -32,6 +33,9 @@ export type ClassMemberView = {
   userId: string;
   name: string | null;
   email: string | null;
+  /** Matric number given at join time (students only; null for lecturers and
+      for members who joined before identity was collected). */
+  matricNumber: string | null;
   role: ClassRole;
   joinedAt: string;
   isYou: boolean;
@@ -288,7 +292,7 @@ export async function fetchClassDetail(classId: string): Promise<{
     const [membersRes, assignmentsRes] = await Promise.all([
       db
         .from("class_members")
-        .select("user_id, role, joined_at")
+        .select("user_id, role, joined_at, full_name, matric_number")
         .eq("class_id", classId)
         .order("joined_at", { ascending: true }),
       db
@@ -299,6 +303,12 @@ export async function fetchClassDetail(classId: string): Promise<{
     ]);
     const memberRows = membersRes.data ?? [];
     const assignmentRows = assignmentsRes.data ?? [];
+    // Pre-migration (identity columns not added yet): the class still
+    // renders its banner instead of a silently empty roster — 42703 is a
+    // missing column, 42P01 a missing table.
+    if (membersRes.error && (membersRes.error.code === "42P01" || membersRes.error.code === "42703")) {
+      return { detail: null, sharingReady: false };
+    }
     const userIds = memberRows.map((m) => m.user_id);
     const [names, emails, metas] = await Promise.all([
       memberNames(db, userIds),
@@ -308,8 +318,12 @@ export async function fetchClassDetail(classId: string): Promise<{
     const metaBySlug = new Map(metas.map((m) => [m.id, m]));
     const members: ClassMemberView[] = memberRows.map((m) => ({
       userId: m.user_id,
-      name: names.get(m.user_id) ?? null,
+      // The name given at join time wins — it is what the student chose to
+      // be recognised by; the profile name is only a fallback for lecturer
+      // rows and members who joined before identity was collected.
+      name: m.full_name ?? names.get(m.user_id) ?? null,
       email: emails.get(m.user_id) ?? null,
+      matricNumber: m.matric_number ?? null,
       role: m.role as ClassRole,
       joinedAt: m.joined_at,
       isYou: m.user_id === userId,
@@ -432,15 +446,26 @@ export type JoinClassResult =
   | { ok: false; error: string };
 
 /**
- * Join with a code. Idempotent: joining a class you are already in just
- * lands you there. The code is the only gate — it is a shared secret, so
- * anyone who knows it can join as a student.
+ * Join with a code + identity. Idempotent: joining a class you are already
+ * in just lands you there — and if your member row still has no identity
+ * (you joined before identity was collected), joining again with your name
+ * and matric number fills the blanks in. The code is the only gate — it is
+ * a shared secret, so anyone who knows it can join as a student — but the
+ * name + matric number on the row is what the lecturer recognises you by,
+ * and a matric number already claimed in this class is refused, so two
+ * accounts cannot claim the same identity.
  */
-export async function joinClass(rawCode: string): Promise<JoinClassResult> {
+export async function joinClass(
+  rawCode: string,
+  rawIdentity: { fullName: string; matricNumber: string },
+): Promise<JoinClassResult> {
   const code = normaliseJoinCode(rawCode);
   if (!isValidJoinCode(code)) {
     return { ok: false, error: "That code doesn't look right — six letters and numbers." };
   }
+  const checked = validateMemberIdentity(rawIdentity);
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const { fullName, matricNumber } = checked.identity;
   let ctx;
   try {
     ctx = await getDbContext();
@@ -457,18 +482,49 @@ export async function joinClass(rawCode: string): Promise<JoinClassResult> {
   if (!klass) return { ok: false, error: "That code doesn't match a class. Check it and try again." };
   const { data: existing } = await admin
     .from("class_members")
-    .select("role")
+    .select("role, full_name, matric_number")
     .eq("class_id", klass.id)
     .eq("user_id", userId)
     .maybeSingle();
-  if (existing) return { ok: true, classId: klass.id, className: klass.name };
+  if (existing) {
+    const storedMatric = existing.matric_number ?? null;
+    if (storedMatric && storedMatric !== matricNumber) {
+      return {
+        ok: false,
+        error: "This account already joined with a different matric number — ask your lecturer to remove it first.",
+      };
+    }
+    // Fill in blanks only — never overwrite an identity already on the row.
+    if (!existing.full_name || !storedMatric) {
+      await admin
+        .from("class_members")
+        .update({
+          full_name: existing.full_name ?? fullName,
+          matric_number: storedMatric ?? matricNumber,
+        })
+        .eq("class_id", klass.id)
+        .eq("user_id", userId);
+    }
+    return { ok: true, classId: klass.id, className: klass.name };
+  }
   const { error } = await admin.from("class_members").insert({
     class_id: klass.id,
     user_id: userId,
     role: "student",
+    full_name: fullName,
+    matric_number: matricNumber,
   });
   if (error) {
     if (isMissingTable(error)) return { ok: false, error: MIGRATION_ERROR };
+    // 42703: the identity columns are not there yet — same honest message.
+    if (error.code === "42703") return { ok: false, error: MIGRATION_ERROR };
+    // The matric-unique index: someone in this class already has it.
+    if (error.message?.includes("class_members_matric_unique_idx")) {
+      return {
+        ok: false,
+        error: "That matric number is already used in this class — check it, or ask your lecturer.",
+      };
+    }
     return { ok: false, error: error.message };
   }
   return { ok: true, classId: klass.id, className: klass.name };
