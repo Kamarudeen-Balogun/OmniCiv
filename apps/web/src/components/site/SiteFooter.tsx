@@ -26,6 +26,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
       { label: "Open the app", href: "/dashboard" },
       { label: "New analysis", href: "/analyses/new" },
       { label: "Methods catalog", href: "/methods" },
+      { label: "Verify the engine", href: "/verify" },
       { label: "Learn mode", href: "/learn" },
     ],
   },

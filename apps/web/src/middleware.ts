@@ -20,11 +20,13 @@ import { AUTH_DISABLED } from "@/lib/flags";
 // fetched client-side from the public login page. It must stay open, or the
 // "New question" control silently no-ops and an expired server-rendered
 // challenge can never be refreshed — for exactly the logged-out users signing up.
-// The marketing/docs/legal surface (`/`, `/docs`, `/terms`, `/privacy`) is public
-// and crawlable — it must never redirect a logged-out visitor to /login.
+// The marketing/docs/legal surface (`/`, `/docs`, `/terms`, `/privacy`) and
+// the public engine-verification page (`/verify`) are public and crawlable —
+// they must never redirect a logged-out visitor to /login.
 const PUBLIC_PATHS = new Set<string>([
   "/",
   "/login",
+  "/verify",
   "/api/human-challenge",
   "/docs",
   "/terms",
@@ -33,8 +35,9 @@ const PUBLIC_PATHS = new Set<string>([
 // Prefixes that must always pass (auth exchange, framework internals, public
 // docs pages at /docs/<slug>, public read-only shared reports at /r/<token> and
 // public certificate verification at /c/<code> — the unguessable token/code
-// is the auth).
-const PUBLIC_PREFIXES = ["/auth/", "/invite/", "/_next/", "/api/compute", "/r/", "/c/", "/docs/"];
+// is the auth; the public engine-verification page at /verify and its
+// canned-run endpoint at /api/verify).
+const PUBLIC_PREFIXES = ["/auth/", "/invite/", "/_next/", "/api/compute", "/api/verify", "/r/", "/c/", "/docs/"];
 
 // Next's generated metadata routes must be fetchable with NO session — crawlers,
 // search engines and social unfurlers hit them logged-out. The matcher below
