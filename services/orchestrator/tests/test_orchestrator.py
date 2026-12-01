@@ -1595,7 +1595,7 @@ def test_ingest_stores_content_without_embedding(monkeypatch):
     monkeypatch.setattr(rag, "_build_chunks", lambda c: _fake_chunks())
     monkeypatch.setattr(
         rag, "embed_texts",
-        lambda texts: (_ for _ in ()).throw(
+        lambda texts, retries=0: (_ for _ in ()).throw(
             rag.EmbeddingFailed("No embedding provider is configured.")
         ),
     )
@@ -1619,7 +1619,7 @@ def test_ingest_upserts_with_embeddings(monkeypatch):
     monkeypatch.setattr(rag, "_build_chunks", lambda c: _fake_chunks())
     monkeypatch.setattr(
         rag, "embed_texts",
-        lambda texts: [[0.01] * rag.EMBEDDING_DIMS for _ in texts],
+        lambda texts, retries=0: [[0.01] * rag.EMBEDDING_DIMS for _ in texts],
     )
     res = client.post("/ingest-knowledge", json={})
     body = res.json()
@@ -1694,7 +1694,7 @@ def test_ingest_embedding_error_is_sanitised(monkeypatch):
     monkeypatch.setattr(rag, "_build_chunks", lambda c: _fake_chunks())
     monkeypatch.setattr(
         rag, "embed_texts",
-        lambda texts: (_ for _ in ()).throw(
+        lambda texts, retries=0: (_ for _ in ()).throw(
             rag.EmbeddingFailed(
                 "Embedding failed: GeminiException - 404 "
                 "models/text-embedding-004 is not found "
@@ -1710,6 +1710,151 @@ def test_ingest_embedding_error_is_sanitised(monkeypatch):
     assert counts["total"] == 2
     assert "AIzaFakeKey1234567890" not in counts["embedding_error"]
     assert "text-embedding-004 is not found" in counts["embedding_error"]
+
+
+# ── RAG ingest: resume + retry + pacing after the 429 quota failure ───
+# Live failure 2026-12-01: the Rebuild indexed 496 passages, embedded
+# 100, then stopped on a Gemini 429 quota error ("You exceeded your
+# current quota") — and a re-run restarted from batch 0, re-embedding
+# the 100 already done (the old upsert had NULLed them) and hitting
+# the same wall. The owner must not re-run until this lands: the run
+# now resumes, retries a rate-limited batch with backoff, and paces
+# batches apart.
+
+def test_embed_texts_retries_rate_limit_then_succeeds(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    sleeps = []
+    monkeypatch.setattr(rag, "_sleep", lambda s: sleeps.append(s))
+    calls = {"n": 0}
+
+    class _Resp:
+        data = [{"embedding": [0.01] * 768}]
+
+    def flaky_embedding(**kwargs):
+        calls["n"] += 1
+        if calls["n"] <= 2:
+            raise Exception(
+                "429 You exceeded your current quota for this model"
+            )
+        return _Resp()
+
+    monkeypatch.setattr(rag.litellm, "embedding", flaky_embedding)
+    vectors = rag.embed_texts(["concrete cover to reinforcement"], retries=3)
+    assert calls["n"] == 3
+    assert sleeps == [10.0, 20.0]
+    assert len(vectors) == 1 and len(vectors[0]) == 768
+
+
+def test_embed_texts_does_not_retry_other_errors(monkeypatch):
+    # A 404 (retired model) or a bad key fails the same way every time —
+    # retrying it would only burn 70 s of backoff before failing anyway.
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    sleeps = []
+    monkeypatch.setattr(rag, "_sleep", lambda s: sleeps.append(s))
+    calls = {"n": 0}
+
+    def failing_embedding(**kwargs):
+        calls["n"] += 1
+        raise Exception("404 models/text-embedding-004 is not found")
+
+    monkeypatch.setattr(rag.litellm, "embedding", failing_embedding)
+    with pytest.raises(rag.EmbeddingFailed, match="404"):
+        rag.embed_texts(["concrete cover to reinforcement"], retries=3)
+    assert calls["n"] == 1
+    assert sleeps == []
+
+
+def test_embed_texts_rate_limit_exhausted_raises(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    sleeps = []
+    monkeypatch.setattr(rag, "_sleep", lambda s: sleeps.append(s))
+    calls = {"n": 0}
+
+    def always_limited(**kwargs):
+        calls["n"] += 1
+        raise Exception("429 You exceeded your current quota")
+
+    monkeypatch.setattr(rag.litellm, "embedding", always_limited)
+    with pytest.raises(rag.EmbeddingFailed, match="429"):
+        rag.embed_texts(["concrete cover to reinforcement"], retries=3)
+    assert calls["n"] == 4
+    assert sleeps == [10.0, 20.0, 40.0]
+
+
+def test_upsert_preserves_embedding_when_content_unchanged():
+    # The fake DB cannot run SQL, so guard the clause text: a plain
+    # `embedding = excluded.embedding` wipes every vector on re-run
+    # (the upsert always passes NULL), which is what destroyed the 100
+    # already embedded on 2026-12-01.
+    assert "is not distinct from" in rag._UPSERT
+    assert "knowledge_chunks.embedding" in rag._UPSERT
+
+
+class _ResumeCursor(_FakeCursor):
+    def fetchall(self):
+        sql = self.conn.executed[-1][0] if self.conn.executed else ""
+        if "embedding is not null" in sql:
+            return [("standard:s1",)]
+        return []
+
+
+class _ResumeConn(_FakeConn):
+    def cursor(self, *args, **kwargs):
+        return _ResumeCursor(self)
+
+
+def test_ingest_resumes_from_already_embedded(monkeypatch):
+    # One chunk already has a vector: it must not be re-embedded, and
+    # `embedded` counts it — the UI shows the total embedded in the
+    # index, so a resumed run reports 2/2 here (496/496 live).
+    conn = _ResumeConn()
+    monkeypatch.setattr(rag, "_connect", lambda: conn)
+    monkeypatch.setattr(rag, "_build_chunks", lambda c: _fake_chunks())
+    seen = {}
+
+    def fake_embed(texts, retries=0):
+        seen["texts"] = texts
+        return [[0.01] * rag.EMBEDDING_DIMS for _ in texts]
+
+    monkeypatch.setattr(rag, "embed_texts", fake_embed)
+    res = client.post("/ingest-knowledge", json={})
+    body = res.json()
+    assert body["ok"] is True
+    assert body["counts"]["total"] == 2
+    assert body["counts"]["embedded"] == 2
+    assert body["counts"]["embedding_error"] is None
+    assert seen["texts"] == ["Method: Beam analysis."]
+    updates = [s for s, _ in conn.executed if s.strip().lower().startswith("update")]
+    assert len(updates) == 1
+
+
+def test_ingest_paces_batches(monkeypatch):
+    # 51 chunks = 2 batches: exactly one pacing pause between them.
+    chunks = [
+        {
+            "chunk_key": f"standard:s{i}", "source_type": "standard",
+            "source_id": f"s{i}", "standard_id": f"s{i}",
+            "domain": "structures",
+            "content": f"Passage {i} about concrete.",
+            "metadata": {"standard_code": "BS 8110-1", "title": "Concrete", "href": None},
+        }
+        for i in range(51)
+    ]
+    conn = _FakeConn()
+    monkeypatch.setattr(rag, "_connect", lambda: conn)
+    monkeypatch.setattr(rag, "_build_chunks", lambda c: chunks)
+    monkeypatch.setattr(
+        rag, "embed_texts",
+        lambda texts, retries=0: [[0.01] * rag.EMBEDDING_DIMS for _ in texts],
+    )
+    sleeps = []
+    monkeypatch.setattr(rag, "_sleep", lambda s: sleeps.append(s))
+    res = client.post("/ingest-knowledge", json={})
+    body = res.json()
+    assert body["ok"] is True
+    assert body["counts"]["total"] == 51
+    assert body["counts"]["embedded"] == 51
+    assert sleeps == [rag.EMBED_PACING_S]
 
 
 def test_ingest_unavailable_when_not_configured(monkeypatch):
@@ -2026,7 +2171,7 @@ def test_ingest_stores_null_source_id_for_text_ids(monkeypatch):
     monkeypatch.setattr(rag, "_connect", lambda: conn)
     monkeypatch.setattr(
         rag, "embed_texts",
-        lambda texts: (_ for _ in ()).throw(
+        lambda texts, retries=0: (_ for _ in ()).throw(
             rag.EmbeddingFailed("No embedding provider is configured.")
         ),
     )

@@ -31,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 
 import litellm
 import psycopg
@@ -43,7 +44,21 @@ from .prompts import load_system_prompt
 EMBEDDING_MODEL = "gemini-embedding-001"
 EMBEDDING_DIMS = 768
 EMBED_BATCH = 50
+# Pause between embed batches: the free embedding lane rate-limits
+# bursts (live failure 2026-12-01: 2 batches in, the 3rd hit a 429
+# quota error). Ten batches spaced 5 s apart spread the run over
+# ~1 minute of request time instead of firing them back-to-back.
+EMBED_PACING_S = 5.0
+# Retry waits for a rate-limited batch, in seconds (10 + 20 + 40 = 70 s
+# worst case per batch). Only used by ingest, which passes
+# retries=len(EMBED_RETRY_BACKOFF_S); the question path calls
+# embed_texts() with retries=0 so a quota error falls back to keyword
+# search at once instead of hanging the answer for 70 s.
+EMBED_RETRY_BACKOFF_S = (10.0, 20.0, 40.0)
 TOP_K = 5
+
+# Indirection so tests can record sleeps instead of waiting them out.
+_sleep = time.sleep
 
 SYSTEM_PROMPT = load_system_prompt()
 
@@ -101,7 +116,30 @@ def sanitise_embedding_error(text: str, limit: int = 300) -> str:
 
 # ── embeddings ──────────────────────────────────────────────────────────
 
-def embed_texts(texts: list[str]) -> list[list[float]]:
+def _is_rate_limit(exc: Exception) -> bool:
+    """True when an embedding failure is a quota / rate limit (429).
+
+    LiteLLM surfaces these as RateLimitError (status_code 429) or as a
+    wrapped provider error whose message carries the 429 / quota text
+    ("You exceeded your current quota"). Only these are worth retrying:
+    a 404 (retired model) or a bad key will fail the same way every
+    time, so retrying them would only burn 70 s of backoff.
+    """
+    if getattr(exc, "status_code", None) == 429:
+        return True
+    text = f"{type(exc).__name__} {exc}".lower()
+    return (
+        "429" in text
+        or "rate limit" in text
+        or "rate_limit" in text
+        or "ratelimit" in text
+        or "quota" in text
+        or "resource exhausted" in text
+        or "resourceexhausted" in text
+    )
+
+
+def embed_texts(texts: list[str], retries: int = 0) -> list[list[float]]:
     """Embed texts with Gemini gemini-embedding-001 via LiteLLM.
 
     The model returns 3072 dims by default, so the call asks for 768 —
@@ -111,6 +149,11 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     deterministic by definition. Raises EmbeddingFailed when no key is
     set, the reply is unreadable, or the dimensions are not the
     documented 768.
+
+    `retries` is the number of extra attempts on a rate-limit error
+    only, with EMBED_RETRY_BACKOFF_S waits between them; any other
+    failure raises at once. Ingest passes retries=3; the question path
+    passes 0, so a quota error falls back to keyword search immediately.
     """
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -118,16 +161,24 @@ def embed_texts(texts: list[str]) -> list[list[float]]:
     clean = [t.strip() for t in texts]
     if any(not t for t in clean):
         raise EmbeddingFailed("Cannot embed an empty passage.")
-    try:
-        resp = litellm.embedding(
-            model=f"gemini/{EMBEDDING_MODEL}",
-            input=clean,
-            api_key=key,
-            dimensions=EMBEDDING_DIMS,
-            timeout=60,
-        )
-    except Exception as exc:  # noqa: BLE001 — LiteLLM wraps provider errors
-        raise EmbeddingFailed(f"Embedding failed: {exc}") from exc
+    resp = None
+    for attempt in range(retries + 1):
+        try:
+            resp = litellm.embedding(
+                model=f"gemini/{EMBEDDING_MODEL}",
+                input=clean,
+                api_key=key,
+                dimensions=EMBEDDING_DIMS,
+                timeout=60,
+            )
+            break
+        except Exception as exc:  # noqa: BLE001 — LiteLLM wraps provider errors
+            if attempt < retries and _is_rate_limit(exc):
+                _sleep(EMBED_RETRY_BACKOFF_S[
+                    min(attempt, len(EMBED_RETRY_BACKOFF_S) - 1)
+                ])
+                continue
+            raise EmbeddingFailed(f"Embedding failed: {exc}") from exc
     try:
         vectors = [list(item["embedding"]) for item in resp.data]
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
@@ -662,7 +713,16 @@ on conflict (chunk_key) do update set
   standard_id = excluded.standard_id,
   domain = excluded.domain,
   content = excluded.content,
-  embedding = excluded.embedding,
+  -- Keep the existing embedding when the content did not change, so a
+  -- re-run resumes instead of re-embedding everything: the ingest
+  -- upserts every row with embedding NULL, and a plain
+  -- `embedding = excluded.embedding` used to wipe all vectors first —
+  -- the 2026-12-01 re-run destroyed the 100 already embedded, then
+  -- hit the same 429 wall from batch 0. Only genuinely changed
+  -- content (stale vector) is reset to NULL for re-embedding.
+  embedding = case when knowledge_chunks.content is not distinct from
+    excluded.content then knowledge_chunks.embedding
+    else excluded.embedding end,
   metadata = excluded.metadata
 """
 
@@ -670,11 +730,35 @@ on conflict (chunk_key) do update set
 def ingest() -> dict:
     """Rebuild the standards search index from the library.
 
-    Content rows are stored FIRST (embedding NULL), so keyword search
-    works immediately; embeddings are then filled in batches. If
+    Content rows are stored FIRST (embedding kept when the content is
+    unchanged — see _UPSERT — so a re-run resumes from the vectors it
+    already has), so keyword search works immediately; embeddings are
+    then filled in batches for the chunks that still lack one. If
     embedding fails, the rows stay and the counts say so honestly —
     the index still answers, by keyword, instead of dying. Stale
     chunks (a standard / lesson / method since removed) are deleted.
+
+    Live failure 2026-12-01: the Rebuild indexed 496 passages, embedded
+    100, then stopped on a Gemini 429 quota error — and a re-run
+    restarted from batch 0, re-embedding the 100 already done (the old
+    upsert had NULLed them) and hitting the same wall. This run now:
+    (1) skips chunks that already have an embedding — `embedded` in the
+    counts is the TOTAL embedded in the index after the run, not just
+    this run's batches, so a resumed run reports 496/496 when it
+    finishes; (2) retries a rate-limited batch up to 3 times with
+    10/20/40 s backoff instead of aborting; (3) pauses EMBED_PACING_S
+    between batches. Progress is committed per batch, so even a run
+    that still fails keeps what it embedded and the next re-run picks
+    up where it stopped.
+
+    Timeout bound (the Settings call aborts at 280 s — see the web
+    route's AbortSignal, maxDuration 300): a cold full run is 10
+    batches × (one LiteLLM call, ~2–8 s, + 5 s pacing) ≈ 70–130 s;
+    a batch that rate-limits burns at most 70 s of backoff, and the
+    run aborts honestly on the first batch that exhausts its retries,
+    so the realistic worst case stays inside 280 s. No backgrounding
+    needed — and if the quota is exhausted for the day, no schedule
+    saves the run; resume is what saves the NEXT one.
     """
     conn = _connect()
     try:
@@ -706,11 +790,27 @@ def ingest() -> dict:
                 )
             counts["removed_stale"] = len(stale)
         conn.commit()
-        # Embed in batches; a failure leaves the rows for keyword search.
+        # Resume: chunks whose vectors survived the upsert (content
+        # unchanged) are already embedded — count them and skip them.
+        with conn.cursor() as cur:
+            cur.execute(
+                "select chunk_key from knowledge_chunks "
+                "where embedding is not null"
+            )
+            already = {r[0] for r in cur.fetchall()}
+        todo = [c for c in chunks if c["chunk_key"] not in already]
+        counts["embedded"] = len(chunks) - len(todo)
+        # Embed in batches; a failure leaves the rows for keyword search,
+        # and the completed batches stay committed for the next re-run.
         try:
-            for i in range(0, len(chunks), EMBED_BATCH):
-                batch = chunks[i:i + EMBED_BATCH]
-                vectors = embed_texts([c["content"] for c in batch])
+            for bi in range(0, len(todo), EMBED_BATCH):
+                if bi:
+                    _sleep(EMBED_PACING_S)
+                batch = todo[bi:bi + EMBED_BATCH]
+                vectors = embed_texts(
+                    [c["content"] for c in batch],
+                    retries=len(EMBED_RETRY_BACKOFF_S),
+                )
                 with conn.cursor() as cur:
                     for c, vec in zip(batch, vectors):
                         cur.execute(
