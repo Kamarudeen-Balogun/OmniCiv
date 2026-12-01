@@ -1829,3 +1829,43 @@ Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven →
 frame Learn course → donation page → security hardening (final pass).
 REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI +
 Claude lanes stay blocked on paid keys.
+
+## RAG keyword-search fix (2026-12-01, this push)
+
+Live breakage found by the owner's RAG test (~07:50 WAT, `SUPABASE_DB_URL`
+set and working — `/health` shows `rag.db_configured: true`): every
+unfiltered standards question failed on the keyword path with Postgres
+"could not determine data type of parameter $7". Cause: `_keyword_search`
+(`services/orchestrator/src/rag.py`) built `(%s is null or standard_id =
+%s)` and `(%s is null or domain = %s)`; with no filter both NULLs are
+untyped and Postgres cannot infer the type. The vector path was never
+affected — it passes the filters into the `match_knowledge_chunks` RPC,
+whose parameters are already typed. This blocked ALL unfiltered questions
+on the keyword path, which is the live path right now (no embeddings
+exist until "Rebuild standards search" runs).
+
+Fix (two casts, nothing else): `(%s::uuid is null or standard_id = %s)`
+and `(%s::text is null or domain = %s)` — the casts match the column
+types in `20261201070000_knowledge_rag.sql` (`standard_id uuid`, `domain
+text`). Regression tests added (`test_keyword_search_unfiltered_casts_nulls`,
+`test_keyword_search_filtered_casts_too`): a fake cursor records the SQL +
+params and asserts the casts are present and the params land in order,
+with and without a filter. No migration, no new env.
+
+**Tests (all passing):** orchestrator 111/111 (109 + 2 new). No web
+files touched (typecheck + build already exit 0 on this tree state).
+
+**Verify live (after the deploy, ~13 min):** the owner runs "Rebuild
+standards search" in Settings, then the RAG live test is re-run — "What
+does BS 8110 say about minimum cover?" must return a cited answer, and
+an uncovered question must decline with "does not cover". The evals
+runner covers both (`python evals/run.py --only rag-bs8110-cover
+rag-uncovered`); expect 2/2 once the fix + rebuild land.
+
+**Queue from here:** per-project collaboration rework (owner decision
+2026-12-01 ~07:35 WAT — workspace-wide invites become per-project
+viewer/editor invites; branded invite mail folded in) → voice questions
+via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram
+views → the eleven → frame Learn course → donation page → security
+hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/Zapier
+webhook templates. OpenAI + Claude lanes stay blocked on paid keys.

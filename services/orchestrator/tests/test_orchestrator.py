@@ -1423,6 +1423,76 @@ def test_ask_standards_declines_empty_index(monkeypatch):
     assert "has not been built yet" in body["answer"]
 
 
+class _KeywordFakeCursor:
+    """Records the SQL + params a query ran with; returns canned rows."""
+
+    def __init__(self, rows):
+        self.rows = rows
+        self.sql = None
+        self.params = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.sql = sql
+        self.params = list(params or [])
+
+    def fetchall(self):
+        return list(self.rows)
+
+
+class _KeywordFakeConn:
+    def __init__(self, rows):
+        self.cur = _KeywordFakeCursor(rows)
+
+    def cursor(self, row_factory=None):
+        return self.cur
+
+
+def _keyword_row():
+    return {
+        "id": "chunk-1",
+        "content": "BS 8110-1 — Structural use of concrete. Minimum cover to reinforcement is 30 mm for moderate exposure.",
+        "metadata": {"standard_code": "BS 8110-1", "title": "Structural use of concrete", "href": "/knowledge/bs-8110-1"},
+        "standard_id": "00000000-0000-0000-0000-000000000001",
+        "domain": "structures",
+        "source_type": "standard",
+        "similarity": 3,
+    }
+
+
+def test_keyword_search_unfiltered_casts_nulls():
+    # Live breakage 2026-12-01: with no standard/domain filter the query
+    # sent untyped NULLs ("(%s is null or standard_id = %s)") and Postgres
+    # refused with "could not determine data type of parameter $7". The
+    # null-check parameters must be cast to the column types.
+    conn = _KeywordFakeConn([_keyword_row()])
+    out = rag._keyword_search(conn, RAG_QUESTION, 5, None, None)
+    assert len(out) == 1 and out[0]["retrieval"] == "keyword"
+    assert "%s::uuid is null or standard_id = %s" in conn.cur.sql
+    assert "%s::text is null or domain = %s" in conn.cur.sql
+    # patterns, patterns, standard_id x2, domain x2, limit.
+    assert conn.cur.params[-5:] == [None, None, None, None, 5]
+
+
+def test_keyword_search_filtered_casts_too():
+    conn = _KeywordFakeConn([_keyword_row()])
+    out = rag._keyword_search(
+        conn, RAG_QUESTION, 5, "00000000-0000-0000-0000-000000000001", "structures")
+    assert len(out) == 1
+    assert "%s::uuid is null or standard_id = %s" in conn.cur.sql
+    assert "%s::text is null or domain = %s" in conn.cur.sql
+    assert conn.cur.params[-5:] == [
+        "00000000-0000-0000-0000-000000000001",
+        "00000000-0000-0000-0000-000000000001",
+        "structures", "structures", 5,
+    ]
+
+
 def test_ask_standards_empty_question():
     res = client.post("/ask-standards", json={"question": "   "})
     body = res.json()

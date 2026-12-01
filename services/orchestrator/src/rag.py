@@ -201,8 +201,8 @@ def _keyword_search(conn, question: str, k: int,
         f"({scored}) as similarity "
         "from knowledge_chunks "
         f"where ({matched}) "
-        "and (%s is null or standard_id = %s) "
-        "and (%s is null or domain = %s) "
+        "and (%s::uuid is null or standard_id = %s) "
+        "and (%s::text is null or domain = %s) "
         "order by similarity desc limit %s"
     )
     params: list = patterns + patterns + [
