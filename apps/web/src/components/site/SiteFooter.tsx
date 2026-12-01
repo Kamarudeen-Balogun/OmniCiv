@@ -3,9 +3,10 @@ import type { Route } from "next";
 import { Logo } from "@/components/ui/Icon";
 
 /**
- * SiteFooter — the shared footer for the whole site (landing, /docs, /terms,
- * /privacy, and the app shell via AppShell). One place to keep the site nav,
- * legal links, and the OmniCiv promise line, so every page ends the same way.
+ * SiteFooter — the shared footer for the public pages (landing, /docs,
+ * /terms, /privacy). One place to keep the site nav, legal links, and the
+ * OmniCiv promise line, so every public page ends the same way. The app
+ * shell has its own slim one-line footer instead (see AppShell).
  * App-surface links (Dashboard, Methods, …) are fine here: a logged-out click
  * just lands on /login via middleware.
  *
@@ -52,9 +53,9 @@ export function SiteFooter() {
   const year = new Date().getFullYear();
   return (
     <footer className="border-t border-border bg-surface-2/30">
-      <div className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {/* Brand */}
+      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
+        <div className="grid gap-6 sm:grid-cols-2 sm:gap-8 lg:grid-cols-4">
+          {/* Brand — full width on mobile, first column on desktop */}
           <div className="lg:col-span-1">
             <Link href="/" className="flex items-center gap-2">
               <Logo size={24} />
@@ -66,34 +67,40 @@ export function SiteFooter() {
             </p>
           </div>
 
-          {/* Nav columns */}
-          {COLUMNS.map((col) => (
-            <nav key={col.title} aria-label={col.title}>
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">{col.title}</h2>
-              <ul className="mt-3 space-y-2">
-                {col.links.map((l) => (
-                  <li key={l.href}>
-                    {l.external ? (
-                      <a
-                        href={l.href}
-                        {...(l.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}
-                        className="text-sm text-muted transition-colors hover:text-text"
-                      >
-                        {l.label}
-                      </a>
-                    ) : (
-                      <Link href={l.href} className="text-sm text-muted transition-colors hover:text-text">
-                        {l.label}
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ))}
+          {/* Nav columns — a wrapping row on mobile (each column at least
+              9rem wide, so all three sit side by side when they fit and
+              one drops below when they don't), grid cells on desktop.
+              lg:contents makes this wrapper vanish at the desktop
+              breakpoint, so the desktop layout is unchanged. */}
+          <div className="col-span-1 flex flex-wrap gap-x-8 gap-y-6 sm:col-span-2 lg:contents">
+            {COLUMNS.map((col) => (
+              <nav key={col.title} aria-label={col.title} className="min-w-36 flex-1">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-faint">{col.title}</h2>
+                <ul className="mt-3 space-y-2">
+                  {col.links.map((l) => (
+                    <li key={l.href}>
+                      {l.external ? (
+                        <a
+                          href={l.href}
+                          {...(l.href.startsWith("http") ? { target: "_blank", rel: "noreferrer" } : {})}
+                          className="text-sm text-muted transition-colors hover:text-text"
+                        >
+                          {l.label}
+                        </a>
+                      ) : (
+                        <Link href={l.href} className="text-sm text-muted transition-colors hover:text-text">
+                          {l.label}
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            ))}
+          </div>
         </div>
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5 sm:mt-8 sm:pt-6">
           <p className="text-xs text-faint">© {year} OmniCiv · verifiable engineering · Built by <a href="https://codeflowx.dev" target="_blank" rel="noreferrer" className="text-muted transition-colors hover:text-text">Balogun Kamarudeen</a> · <a href="https://github.com/Kamarudeen-Balogun" target="_blank" rel="noreferrer" className="text-muted transition-colors hover:text-text">GitHub</a></p>
           <p className="text-xs text-faint">Python computes · cited to standards · you verify.</p>
         </div>

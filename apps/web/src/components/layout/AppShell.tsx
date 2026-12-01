@@ -23,7 +23,6 @@ import { OfflineSyncer } from "@/components/offline/OfflineSyncer";
 import { OfflineBanner } from "@/components/offline/OfflineBanner";
 import { CommandPalette } from "@/components/command/CommandPalette";
 import { GuidedTour } from "@/components/onboarding/GuidedTour";
-import { SiteFooter } from "@/components/site/SiteFooter";
 
 export function AppShell({
   children,
@@ -37,6 +36,7 @@ export function AppShell({
   /** Unread inbox count for the bell badge (0 pre-migration). */
   unreadCount?: number;
 }) {
+  const year = new Date().getFullYear();
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-text">
       {/* Command palette (mounts hidden; ⌘K opens) */}
@@ -99,11 +99,29 @@ export function AppShell({
         ) : null}
       </div>
 
-      {/* Site footer — every app page ends the same way as the public pages.
-          The mobile bottom padding clears the fixed TabBar; desktop needs
-          none. On short pages flex-1 above pins the footer to the bottom. */}
+      {/* Slim app footer — one line only. The full SiteFooter lives on the
+          public pages; inside the app the legal links just need to stay one
+          tap away. The mobile bottom padding clears the fixed TabBar;
+          desktop needs none. On short pages flex-1 above pins the footer
+          to the bottom. */}
       <div className="pb-24 lg:pb-0">
-        <SiteFooter />
+        <footer className="border-t border-border">
+          <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-6">
+            <p className="text-xs text-faint">© {year} OmniCiv</p>
+            <Link href={"/terms" as Route} className="text-xs text-muted transition-colors hover:text-text">
+              Terms
+            </Link>
+            <Link href={"/privacy" as Route} className="text-xs text-muted transition-colors hover:text-text">
+              Privacy
+            </Link>
+            <a
+              href="mailto:kamarudeen@codeflowx.dev"
+              className="text-xs text-muted transition-colors hover:text-text"
+            >
+              Contact
+            </a>
+          </div>
+        </footer>
       </div>
 
       <TabBar />

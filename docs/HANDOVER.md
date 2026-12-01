@@ -2186,3 +2186,33 @@ are unchanged. The publish/examples path is untouched.
 **Checks run:** `pnpm typecheck`, `next build` exit 0. No browser test — live
 verification still owed (tap Rebuild, watch the button and status while it
 runs, then the counts land). No migration.
+
+## 2026-12-01 — Footer: slim one-line footer in the app, compact public footer on mobile
+
+The owner asked whether the full footer belongs on every app page. It does
+not — it repeated on every page, ate vertical space (worst on phones) and
+duplicated navigation the app already has. The full footer stays on the
+public pages, compacted on mobile.
+
+**What changed:** `components/layout/AppShell.tsx` no longer renders
+`<SiteFooter />`. In its place a slim one-line footer: "© {year} OmniCiv ·
+Terms · Privacy · Contact" (real links to /terms, /privacy and
+mailto:kamarudeen@codeflowx.dev), same bottom pinning on short pages and
+same mobile TabBar clearance as before. `components/site/SiteFooter.tsx`
+(public pages only now — landing, /docs, legal) is compact on mobile: the
+brand block sits full-width on top, then the three nav columns (Product /
+Resources / Legal) sit in a wrapping flex row (each at least 9rem wide, so
+all three sit side by side when they fit and one drops below when they
+don't); mobile padding/gaps tightened (py-10 → py-6, gap-8 → gap-6). The
+desktop layout is unchanged — the columns wrapper uses `lg:contents`, so
+at the desktop breakpoint it vanishes and the columns are grid cells
+exactly as before. No link destination changed anywhere.
+
+**Checks run:** `pnpm typecheck`, `next build` exit 0. No browser test — live
+verification still owed (an app page shows only the slim one-line footer;
+the landing page at phone width shows the compact wrapping footer with all
+links intact). No migration.
+
+**Queue from here:** stale-buttons pass → Methods mobile-nav fix → 3D frame
+→ 2D/3D diagram views → the eleven → frame Learn course → donation page →
+security hardening (final pass).
