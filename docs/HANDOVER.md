@@ -3181,4 +3181,62 @@ The 13:40 verification pass found no narration chip in /chat ("Explain this resu
 
 **Live verification still owed after the Render deploy (~13 min):** solve a beam in /chat → the "Explain this result" chip shows under the result → tap it → a plain-language explanation lands as its own turn with the provider line; with the orchestrator asleep, the error turn offers the wake panel and retry, and the explanation lands after the wake.
 
-**Queue from here:** BOQ path check → sign-off control check.
+**Queue from here:** BOQ path check → sign-off control check → frame course (owner publish) → live signup test → quiz-content audit fixes.
+
+## 2026-12-01 — BOQ correct-path check (verified, not broken)
+
+The 13:40 verification pass reported BOQ "not found" — but it looked in the wrong places (the download menu, which offers export formats, and site search). BOQ is a **report section**, not a page or an export format, so neither place should list it.
+
+**Correct path, verified in code:** open any report → the header toolbar has an **"Add bill of quantities"** button (next to "Add analysis", template picker, share, download) → one bill per report (the button disables with "This report already has a bill of quantities" once one exists) → the bill renders in section order with its table (`BoqSection`) and its editor (`BoqEditor`) under it → lines are added from the project's saved analyses (`listBoqSources`, numeric engine results only) → the bill also renders on the public share page and exports to PDF/Word/branded PDF. The empty-report state names the button ("Use 'Add analysis' … or 'Add bill of quantities' to price one from saved analyses"), and the editor says so honestly when the project has no saved analysis yet ("run and save one first"). The add control uses a local `busy` state for its "Adding…" label (clears when the action resolves), so it does not share the stuck-button bug. No BOQ logic change was needed — nothing was broken.
+
+**The one real gap was discoverability:** site search "BOQ" returned nothing because no docs page described the bill. Fixed with a docs-only addition — a "Bill of Quantities (BOQ)" section on the "Projects, analyses & reports" docs page (`lib/data/docs.ts`), stating the path (report page → "Add bill of quantities"), the rules (quantities are engine results, rates author-entered, amounts re-derived, no price database, cheaper options only from passing what-if variants). Docs are code-served, so this goes live with the deploy, no publish needed. Same edit also corrected the accounts-and-data signup line, which still said "we send a confirmation link" after the OTP change — it now says a 6-digit code is emailed first, with the link as the alternative.
+
+**Live verification still owed (browser pass):** open a report → "Add bill of quantities" → add a line from a saved beam analysis, check the amount + total; re-run the analysis and check the "was" note; vary the analysis and check the cheaper option; export PDF + Word with the bill; search "BOQ" and land on the docs page.
+
+## 2026-12-01 — Sign-off control check (verified, not broken)
+
+The 13:40 verification pass reported "no 'Mark reviewed' control found". The control exists and works — the pass looked for it in the wrong state. Sign-off is a state machine on the report detail page (`SignOffControl`, always rendered under the report header with the Prepared/Reviewed/Approved slots): **Draft** shows only "Send for review"; **In review** shows "Mark as reviewed" + "Approve" (disabled until a review is recorded) + "Send back to draft"; **Final** shows "Reopen for changes". Approval requires a recorded review first — the one step the workflow refuses, enforced server-side (`markReportReviewed` / `approveReport` in `lib/db/reports.ts`, with per-member `canReview`/`canApprove` permissions and hints). The buttons use the fixed local-state busy pattern (labels clear when the action resolves), and every step writes to the audit trail. No sign-off logic change was needed.
+
+**The one real gap was discoverability:** on a Draft report nothing said the review step appears later. Added one line under the Draft buttons: "Send the report for review first — the review and approval steps appear once it is in review." Copy only, no behaviour change.
+
+**Live verification still owed (browser pass):** open a Draft report → "Send for review" → "Mark as reviewed" appears → approve → Final with names + dates → reopen → Draft with the sign-off cleared.
+
+## 2026-12-01 — Frame Learn course (still unpublished — owner publish owed)
+
+Re-checked the live DB 2026-12-01 ~14:40 WAT: `learning_paths` still holds **18 slugs** and `indeterminate-structures` is **not among them**. The diagnosis stands — the course is complete in code (`FRAME_COURSE`, shipped 86ec551f) but was never published to the DB. Nothing to fix in code.
+
+**Owner step (unchanged):** sign in as the admin account (kayb32851@gmail.com — the only `role_global = 'admin'` profile) → Settings → "Content & testing updates" card → **Publish reference content** → wait for the batches to finish. The same publish also carries the beam-statics content fixes (scoring-fix commit 00b11caa) and the quiz-audit fixes below — one publish covers all three. The new test account balogunkamarudeen.a@gmail.com is NOT an admin, so its session cannot publish.
+
+**Live verification after the publish:** (a) Learn hub → 300 level shows "Frame analysis — indeterminate structures" as available; (b) open the course → 3 lessons, prerequisites name beam-statics + truss-analysis; (c) lesson 1 → both checkpoints work; (d) lesson 2 → figure renders the portal; (e) lesson 3 → worked example panel shows the engine trace; (f) take the test → 7 questions incl. order-steps and read-graph (type −23.94); pass at ≥70%; (g) Classes → assign "indeterminate-structures" to a class.
+
+## 2026-12-01 — Quiz-content audit fixes (all 10 defects + 4 clear-cut minors)
+
+The parallel audit (`~/workspace/omniciv-quiz-audit-2026-12-01.md`) checked all 185 questions across 19 courses and found 10 defects. All 10 are fixed here, plus the 5 lesson texts that taught the same errors, plus 4 of the 11 minor notes where the fix is a clear-cut correctness change. No numeric answer changes except the one inverted key (`ts-transit`); `gb-indeterminate` was deliberately NOT switched to full counting (its prompt stipulates r = 4, so full counting would change its answer from 2 to 1) — labelling only, as the audit directs.
+
+**Critical — wrong keys (2):**
+- `ts-transit` (traverse-surveying): key inverted — was 1 ("Angles are suspect"), now **0 ("Distances are suspect")**; explanation rewritten (transit corrects latitude/departure in proportion to |lat|/|dep|, leaving bearings nearly unaltered; Bowditch when angles and distances are comparably precise). The lesson callout taught the same error ("assumes systematic directional bias") — rewritten to "assumes the angles are markedly more precise than the distances".
+- `cs-shape` (concrete-strength-quality): key stays index 1 but the choice was wrong — "5–15% higher than" → **"20–25% higher than"** (f′c ≈ 0.8 × f_cube; C30/37 → 23.3%); explanation rewritten with the real mechanism (platen restraint, squat 1:1 cube vs slender 2:1 cylinder). The lesson prose taught the same error — rewritten (150 mm reference cube, not 100 mm; 20–25%; platen-restraint mechanism).
+
+**High — leaked answer (1):**
+- `mc-maxshear` (mohr-coulomb): the prompt printed σ₃ = 100 kPa, the correct option. Re-numbered to σ₁ = 360, σ₃ = 140 → **110 kPa**; distractors 220 (deviator), 500 (sum), 180 (σ₁/2). The key (index 1) and the explanation's form are unchanged.
+
+**High — wrong explanations (6):**
+- `ts-bowditch`: explanation now carries the minus sign — correction = −(leg/total) × misclosure.
+- `hva-ssd`: superelevation no longer credited with sight distance — horizontal check is lateral sight clearance; superelevation governs stability.
+- `sed-dragregimes`: C_D → **0.34**, not ≈0.4 (the formula's own constant); the lesson prose said 0.4 too — fixed to 0.34.
+- `rc-spacing`: "d/2 or 300 mm" matched neither code — explanation now gives **ACI 318 d/2 (250 mm here); EC2 0.75d (375 mm here)**; the lesson "Spacing limits" callout fixed the same way.
+- `rcc-squash`: the undefined σ is now **f_cd** — explanation ("here f_cd = 17 MPa, giving N₀ = 3778.3 kN"), the lesson math block, and the engine example `rc-column-example.ts:117` (the substituted step already wrote 17.000, only the symbolic formula was wrong).
+- `rcc-blocks`: choice now reads "each chosen to match the resultant force and lever arm of the true parabolic stress distribution" — the blocks agree with the true distribution, not with each other.
+
+**Medium — transverse-counting inconsistency (1):**
+- `id-degree` and `gb-cantilever-det` prompts now say "For transverse loading only"; `se-determinate` explanation notes the pin's horizontal component is zero under vertical loads only; the beam-statics lesson summary carries the same qualifier. No keys change.
+
+**Minors applied (4):** `lep-water` "undrained wall" → "wall with no drainage"; `cb-chi` "always below the ideal capacity" → "at or below" (χ = 1 equals it); `lvl-collcheck` prompt names "the height-of-collimation reduction"; `rcc-phi` prompt says "tied column" (0.65→0.90 is the tied-column range; spirals start at 0.75). **Minors left, as the audit directs:** c′ rounding (0.01 kPa, inside tolerance), `ss-fellenius` "always-conservative", `cb-pcr` stiffness wording, `hva-rnc` adverse-crown convention, the α_cc 0.85-vs-1.0 engine difference (no key affected — recommend stating the annex once per course, a separate content decision), the HVA crest-curve K formula (lesson-only, separate check), the rc-beam shear-formula attribution (no quiz tests it).
+
+**Files:** `lib/data/learn.ts` (25 replacements, each verified exactly-once), `lib/compute/rc-column-example.ts` (1). No migration. No symbols removed, so no remote orphan check applies.
+
+**Checks run:** smoke `/tmp/quiz-audit-smoke.mts` **36/36** (every corrected key/explanation/lesson, the N₀ recomputation 3778.3 kN, gb-indeterminate untouched, promptMath scan — only sb-mmax remains). `tsc --noEmit` exit 0; `next build` exit 0.
+
+**Goes live in two steps:** the code lands with the Render deploy (~13 min), but the quiz and lesson text are served from the DB — so after the deploy, re-publish reference content (Settings → Publish reference content, the same publish owed for the frame course) or the old questions keep serving.
+
+**Live verification still owed after deploy + publish:** retake one affected test per course (traverse, concrete-strength, mohr-coulomb, HVA, sedimentation, RC beam, RC column, beam-statics) and confirm the corrected keys/explanations show; the old 1/10-style poisoned scores are unaffected (these are content fixes, not grading fixes).

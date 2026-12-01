@@ -114,7 +114,7 @@ export const RC_COLUMN_EXAMPLE: WorkedExample = {
     },
     {
       label: "Squash load and pure-tension anchors",
-      expression: "N_0 = \\sigma(A_g-A_{st}) + f_{yd}A_{st},\\quad N_t = -f_{yd}A_{st}",
+      expression: "N_0 = f_{cd}(A_g-A_{st}) + f_{yd}A_{st},\\quad N_t = -f_{yd}A_{st}",
       substituted: "N₀ = 17.000(150000−2940) + 434.783·2940 = 3778.3 kN;  N_t = −434.783·2940 = -1278.3 kN;  max design axial ≈ 3778.3 kN",
       value: 3778.3,
       unit: "kN",

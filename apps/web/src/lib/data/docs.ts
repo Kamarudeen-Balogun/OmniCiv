@@ -524,6 +524,11 @@ export const DOCS: Doc[] = [
         kind: "prose",
         text: "Anyone with a share link can press **Verify** to re-run the report's sections against the engine and see whether the stored numbers still match — the check never changes the report. Reports also move through sign-off: **Draft → In review → Final**, with who reviewed and approved each step recorded on the report, so a Final report is a reviewed one.",
       },
+      { kind: "heading", text: "Bill of Quantities (BOQ)" },
+      {
+        kind: "prose",
+        text: "A report can carry one **Bill of Quantities**, added from the report page with **Add bill of quantities**. Every quantity is one numeric result of a saved analysis in the project — you pick the analysis and the result, never type a number in. Rates are entered by you, per line; each amount is quantity × rate, re-derived every time the bill is shown, and the total is the sum of the lines. There is no price database. If a re-run moves a quantity, the bill shows the old value beside the new one; cheaper options are suggested only from the analysis's own what-if variants whose engine checks still pass.",
+      },
       { kind: "heading", text: "Insights across a project" },
       {
         kind: "prose",
@@ -592,7 +597,7 @@ export const DOCS: Doc[] = [
     blocks: [
       {
         kind: "prose",
-        text: "OmniCiv accounts are **email and password**. When you sign up, we send a confirmation link to your email — click it to start. The link arrives from noreply@send.codeflowx.dev; check spam if it doesn't show up in a few minutes. A lightweight human check keeps automated signups out, and your workspace is seeded with an example project so the app is useful immediately. Forgot your password? Use **Forgot your password?** on the sign-in page and we'll email you a reset link.",
+        text: "OmniCiv accounts are **email and password**. When you sign up, we email you a 6-digit confirmation code — enter it on the sign-in page to confirm your account (the email also carries a confirmation link if you prefer it). The mail arrives from noreply@send.codeflowx.dev; check spam if it doesn't show up in a few minutes. A lightweight human check keeps automated signups out, and your workspace is seeded with an example project so the app is useful immediately. Forgot your password? Use **Forgot your password?** on the sign-in page and we'll email you a 6-digit reset code.",
       },
       { kind: "heading", text: "What OmniCiv stores" },
       {

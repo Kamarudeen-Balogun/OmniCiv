@@ -176,6 +176,12 @@ export function SignOffControl({
         ) : null}
       </div>
 
+      {dbStatus === "draft" ? (
+        <p className="mt-2 text-xs text-faint">
+          Send the report for review first — the review and approval steps appear once it is in
+          review.
+        </p>
+      ) : null}
       {dbStatus === "in_review" && !signOff.reviewed ? (
         <p className="mt-2 text-xs text-faint">Approval needs a recorded review first — mark the report as reviewed, then approve.</p>
       ) : null}
