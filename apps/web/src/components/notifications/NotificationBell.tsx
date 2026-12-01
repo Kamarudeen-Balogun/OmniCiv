@@ -106,7 +106,7 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
                   onClick={markAll}
                   disabled={markingAll}
                 >
-                  Mark all read
+                  {markingAll ? "Marking…" : "Mark all read"}
                 </button>
               ) : null}
               <Link href={"/notifications" as Route} className="text-sm text-accent hover:underline" onClick={() => setOpen(false)}>

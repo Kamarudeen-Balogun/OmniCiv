@@ -1094,6 +1094,10 @@ export function ChatThread({
   };
 
   const runRetry = (retry: Retry) => {
+    // No busy guard here meant a double-click could double-fire the retry
+    // (two /api/method-picker calls, duplicate assistant turns) — every
+    // other chat path already returns early while busy.
+    if (busy) return;
     if (retry.type === "photo") {
       void extractPhoto(retry.image, retry.name, false);
     } else if (retry.type === "solve") {
@@ -2117,9 +2121,16 @@ function ThreadTurn({
           <button
             type="button"
             onClick={() => onRetry(turn.retry!)}
-            className="btn btn-soft mt-2 h-8 px-3 text-xs"
+            disabled={busy}
+            className="btn btn-soft mt-2 h-8 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Try again
+            {busy ? (
+              <>
+                <Icon name="activity" size={13} className="animate-spin" /> Retrying…
+              </>
+            ) : (
+              "Try again"
+            )}
           </button>
         ) : null}
       </div>

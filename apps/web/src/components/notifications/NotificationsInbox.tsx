@@ -71,7 +71,7 @@ export function NotificationsInbox({ items: initial }: { items: Notification[] }
             onClick={markAll}
             disabled={markingAll}
           >
-            Mark all read
+            {markingAll ? "Marking…" : "Mark all read"}
           </button>
         ) : null}
       </div>

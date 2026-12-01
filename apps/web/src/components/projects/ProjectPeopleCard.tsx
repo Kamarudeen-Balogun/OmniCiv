@@ -48,6 +48,11 @@ export function ProjectPeopleCard({
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [inviteNote, setInviteNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // The transition's `pending` is shared across invite/remove/revoke/role,
+  // so the invite button and the role row each track their own action for
+  // an honest label — otherwise "Sending…" could show during a revoke.
+  const [inviting, setInviting] = useState(false);
+  const [roleChangingId, setRoleChangingId] = useState<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const [revokeId, setRevokeId] = useState<string | null>(null);
 
@@ -55,21 +60,26 @@ export function ProjectPeopleCard({
 
   function invite() {
     const trimmed = email.trim();
-    if (!trimmed) return;
+    if (!trimmed || inviting) return;
+    setInviting(true);
     startTransition(async () => {
-      const res = await inviteProjectMemberAction({ projectSlug, email: trimmed, role });
-      if (!res.ok) {
-        toast.error("Could not send the invite", res.error);
-        return;
+      try {
+        const res = await inviteProjectMemberAction({ projectSlug, email: trimmed, role });
+        if (!res.ok) {
+          toast.error("Could not send the invite", res.error);
+          return;
+        }
+        setEmail("");
+        setInviteLink(res.link);
+        setInviteNote(
+          res.emailed
+            ? "Invite email sent."
+            : "No invite email could be sent — share the link below instead.",
+        );
+        toast.success("Invite created", res.emailed ? undefined : "Share the link — mail did not go out.");
+      } finally {
+        setInviting(false);
       }
-      setEmail("");
-      setInviteLink(res.link);
-      setInviteNote(
-        res.emailed
-          ? "Invite email sent."
-          : "No invite email could be sent — share the link below instead.",
-      );
-      toast.success("Invite created", res.emailed ? undefined : "Share the link — mail did not go out.");
     });
   }
 
@@ -83,10 +93,16 @@ export function ProjectPeopleCard({
   }
 
   function changeRole(userId: string, next: ProjectMemberRole) {
+    if (roleChangingId) return;
+    setRoleChangingId(userId);
     startTransition(async () => {
-      const res = await changeProjectMemberRoleAction({ projectSlug, targetUserId: userId, role: next });
-      if (!res.ok) toast.error("Could not change the role", res.error);
-      else toast.success("Role updated");
+      try {
+        const res = await changeProjectMemberRoleAction({ projectSlug, targetUserId: userId, role: next });
+        if (!res.ok) toast.error("Could not change the role", res.error);
+        else toast.success("Role updated");
+      } finally {
+        setRoleChangingId(null);
+      }
     });
   }
 
@@ -147,16 +163,23 @@ export function ProjectPeopleCard({
               </div>
               <div className="flex items-center gap-2">
                 {canManage && !isSelf && m.role !== "owner" ? (
-                  <select
-                    value={m.role}
-                    disabled={pending}
-                    onChange={(e) => changeRole(m.userId, e.target.value as ProjectMemberRole)}
-                    className="h-8 rounded-md border border-border bg-surface px-2 text-xs outline-none focus:border-primary disabled:opacity-50"
-                    aria-label={`Role for ${m.name ?? m.email ?? "member"}`}
-                  >
-                    <option value="viewer">Viewer</option>
-                    <option value="editor">Editor</option>
-                  </select>
+                  <>
+                    <select
+                      value={m.role}
+                      disabled={pending}
+                      onChange={(e) => changeRole(m.userId, e.target.value as ProjectMemberRole)}
+                      className="h-8 rounded-md border border-border bg-surface px-2 text-xs outline-none focus:border-primary disabled:opacity-50"
+                      aria-label={`Role for ${m.name ?? m.email ?? "member"}`}
+                    >
+                      <option value="viewer">Viewer</option>
+                      <option value="editor">Editor</option>
+                    </select>
+                    {roleChangingId === m.userId ? (
+                      <span className="inline-flex items-center gap-1 text-xs text-muted">
+                        <Icon name="activity" size={13} className="animate-spin" /> Updating…
+                      </span>
+                    ) : null}
+                  </>
                 ) : (
                   <Chip variant={m.role === "owner" ? "verified" : m.role === "editor" ? "info" : "neutral"}>
                     {m.role}
@@ -244,11 +267,17 @@ export function ProjectPeopleCard({
               </select>
               <button
                 type="button"
-                disabled={pending || !email.trim()}
+                disabled={pending || inviting || !email.trim()}
                 onClick={invite}
-                className="btn btn-primary h-9 flex-1 px-3 text-sm disabled:opacity-50"
+                className="btn btn-primary h-9 flex-1 px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Send invite
+                {inviting ? (
+                  <>
+                    <Icon name="activity" size={15} className="animate-spin" /> Sending…
+                  </>
+                ) : (
+                  "Send invite"
+                )}
               </button>
             </div>
           </div>

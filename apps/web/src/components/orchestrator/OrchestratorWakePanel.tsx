@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useOrchestratorStatus } from "./useOrchestratorStatus";
 import { WAKE_WINDOW_S } from "@/components/engine/useEngineStatus";
 import { Icon } from "@/components/ui/Icon";
@@ -31,6 +32,15 @@ export function OrchestratorWakePanel({
   const online = state === "online";
   const unreachable = timedOut && reason === "unreachable";
   const progress = Math.min(100, Math.max(0, ((WAKE_WINDOW_S - countdown) / WAKE_WINDOW_S) * 100));
+
+  // A manual retry is one shot per panel: without this a double-click fires
+  // onRetry twice (and the panel stays mounted in the error turn, unlike in
+  // NarrationCard where it unmounts on click). A new error message — i.e. a
+  // fresh failure — resets the button.
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    setRetrying(false);
+  }, [message]);
 
   return (
     <div
@@ -122,11 +132,27 @@ export function OrchestratorWakePanel({
 
         <button
           type="button"
-          onClick={onRetry}
-          className={timedOut ? "btn btn-soft h-10" : "btn btn-primary h-10"}
+          onClick={() => {
+            if (retrying) return;
+            setRetrying(true);
+            onRetry();
+          }}
+          disabled={retrying}
+          className={
+            (timedOut ? "btn btn-soft h-10" : "btn btn-primary h-10") +
+            " disabled:cursor-not-allowed disabled:opacity-50"
+          }
         >
-          <Icon name="refresh" size={16} />
-          Try again
+          {retrying ? (
+            <>
+              <Icon name="activity" size={16} className="animate-spin" /> Retrying…
+            </>
+          ) : (
+            <>
+              <Icon name="refresh" size={16} />
+              Try again
+            </>
+          )}
         </button>
 
         {directUrl ? (

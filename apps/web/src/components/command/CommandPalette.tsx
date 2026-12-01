@@ -66,8 +66,15 @@ function flipTheme() {
   }
 }
 
+// Set once the sign-out POST is sent — the palette closes on run, so the
+// only real risk is a double-submit (two rapid Enter/clicks queuing two
+// POSTs). Navigation follows immediately; nothing needs resetting.
+let signOutSent = false;
+
 function signOut() {
   // Real POST navigation so the 303 → /login redirect is followed.
+  if (signOutSent) return;
+  signOutSent = true;
   const form = document.createElement("form");
   form.method = "POST";
   form.action = "/auth/signout";

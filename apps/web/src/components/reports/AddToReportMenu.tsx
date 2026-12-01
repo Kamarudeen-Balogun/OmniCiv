@@ -44,6 +44,10 @@ export function AddToReportMenu({
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // Which write is running — the transition's `pending` is shared across
+  // create + add-to, so each button names its own action.
+  const [creating, setCreating] = useState(false);
+  const [addingSlug, setAddingSlug] = useState<string | null>(null);
   const loadedFor = useRef<string | null>(null);
 
   // Load the project's existing reports the first time the menu opens.
@@ -61,34 +65,46 @@ export function AddToReportMenu({
   }
 
   function createNew() {
+    if (creating) return;
     setError(null);
+    setCreating(true);
     start(async () => {
-      const res = await createReportFromAnalysisAction({
-        projectSlug,
-        analysisSlug,
-        title: name.trim() || undefined,
-      });
-      if (res.ok) {
-        toast.success("Report created", "Seeded with this analysis.");
-        goTo(res.reportSlug);
-      } else {
-        setError(res.error);
-        toast.error("Couldn’t create report", res.error);
+      try {
+        const res = await createReportFromAnalysisAction({
+          projectSlug,
+          analysisSlug,
+          title: name.trim() || undefined,
+        });
+        if (res.ok) {
+          toast.success("Report created", "Seeded with this analysis.");
+          goTo(res.reportSlug);
+        } else {
+          setError(res.error);
+          toast.error("Couldn’t create report", res.error);
+        }
+      } finally {
+        setCreating(false);
       }
     });
   }
 
   function addTo(reportSlug: string, reportTitle: string) {
+    if (addingSlug) return;
     setError(null);
+    setAddingSlug(reportSlug);
     start(async () => {
-      const res = await addAnalysisSectionAction({ projectSlug, reportSlug, analysisSlug, label });
-      if (res.ok) {
-        if (res.already) toast.info("Already in this report", reportTitle);
-        else toast.success("Added to report", reportTitle);
-        goTo(reportSlug);
-      } else {
-        setError(res.error);
-        toast.error("Couldn’t add analysis", res.error);
+      try {
+        const res = await addAnalysisSectionAction({ projectSlug, reportSlug, analysisSlug, label });
+        if (res.ok) {
+          if (res.already) toast.info("Already in this report", reportTitle);
+          else toast.success("Added to report", reportTitle);
+          goTo(reportSlug);
+        } else {
+          setError(res.error);
+          toast.error("Couldn’t add analysis", res.error);
+        }
+      } finally {
+        setAddingSlug(null);
       }
     });
   }
@@ -135,9 +151,17 @@ export function AddToReportMenu({
                   type="button"
                   onClick={createNew}
                   disabled={pending}
-                  className="btn btn-primary h-9 shrink-0 px-3"
+                  className="btn btn-primary h-9 shrink-0 px-3 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Icon name="plus" size={15} /> Create
+                  {creating ? (
+                    <>
+                      <Icon name="activity" size={15} className="animate-spin" /> Creating…
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="plus" size={15} /> Create
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -167,7 +191,13 @@ export function AddToReportMenu({
                         {r.sections} {r.sections === 1 ? "section" : "sections"}
                       </span>
                     </span>
-                    <Icon name="plus" size={14} className="shrink-0 text-faint" />
+                    {addingSlug === r.slug ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted">
+                        <Icon name="activity" size={14} className="animate-spin" /> Adding…
+                      </span>
+                    ) : (
+                      <Icon name="plus" size={14} className="shrink-0 text-faint" />
+                    )}
                   </button>
                 ))
               )}

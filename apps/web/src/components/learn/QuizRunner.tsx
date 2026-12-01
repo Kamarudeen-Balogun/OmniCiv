@@ -75,6 +75,7 @@ export function QuizRunner({
   const [interacted, setInteracted] = useState<Record<string, boolean>>({});
   const [result, setResult] = useState<Graded | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [retaking, setRetaking] = useState(false);
   const [attempt, setAttempt] = useState<QuizQuestion[] | null>(null);
   const [nonce, setNonce] = useState(0);
   const topRef = useRef<HTMLDivElement>(null);
@@ -199,9 +200,16 @@ export function QuizRunner({
   };
 
   const retakeAndReview = async () => {
-    await retakeCourseAction(courseId);
-    toast.info("Course reset", "Progress cleared — starting from the first lesson.");
-    router.push(`/learn/${courseId}/lessons/${firstLessonId}` as Route);
+    // Destructive course reset — guard against a double-tap firing it twice.
+    if (retaking) return;
+    setRetaking(true);
+    try {
+      await retakeCourseAction(courseId);
+      toast.info("Course reset", "Progress cleared — starting from the first lesson.");
+      router.push(`/learn/${courseId}/lessons/${firstLessonId}` as Route);
+    } finally {
+      setRetaking(false);
+    }
   };
 
   return (
@@ -214,6 +222,7 @@ export function QuizRunner({
           courseId={courseId}
           courseTitle={courseTitle}
           onRetakeCourse={retakeAndReview}
+          retaking={retaking}
           onTryAgain={tryAgain}
         />
       ) : (
@@ -422,6 +431,7 @@ function ResultBanner({
   courseId,
   courseTitle,
   onRetakeCourse,
+  retaking,
   onTryAgain,
 }: {
   result: Graded;
@@ -429,6 +439,8 @@ function ResultBanner({
   courseId: string;
   courseTitle: string;
   onRetakeCourse: () => void;
+  /** A course reset is running — the button stays disabled until it lands. */
+  retaking: boolean;
   onTryAgain: () => void;
 }) {
   const { passed, testPassed, checkpointsComplete, pendingLessons, saved, correct, earned, total, pct } =
@@ -552,8 +564,21 @@ function ResultBanner({
           </>
         ) : (
           <>
-            <button type="button" onClick={onRetakeCourse} className="btn btn-primary h-10">
-              <Icon name="refresh" size={16} /> Retake the course
+            <button
+              type="button"
+              onClick={onRetakeCourse}
+              disabled={retaking}
+              className="btn btn-primary h-10 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {retaking ? (
+                <>
+                  <Icon name="activity" size={16} className="animate-spin" /> Resetting…
+                </>
+              ) : (
+                <>
+                  <Icon name="refresh" size={16} /> Retake the course
+                </>
+              )}
             </button>
             <button type="button" onClick={onTryAgain} className="btn btn-ghost h-10">
               Try the test again

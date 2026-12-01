@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { photoToDataUrl } from "@/lib/solve-from-photo/photo";
 
@@ -46,6 +46,11 @@ export function PhotoPicker({
   // rendered conditionally and never re-created on a state change.
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  // Reading (downscaling) runs here, inside this component — the parent
+  // only hears about the photo once it is read. Without this flag the
+  // buttons gave no sign anything was happening between choosing the file
+  // and the preview/status appearing.
+  const [reading, setReading] = useState(false);
 
   const onFile = async (file: File | undefined | null) => {
     if (!file) return;
@@ -53,10 +58,13 @@ export function PhotoPicker({
       onError("That file is not a photo — send a JPEG, PNG or WebP image.");
       return;
     }
+    setReading(true);
     try {
       onPhoto(await photoToDataUrl(file), file.name);
     } catch {
       onError("Could not read that photo. Try another one.");
+    } finally {
+      setReading(false);
     }
   };
 
@@ -99,18 +107,34 @@ export function PhotoPicker({
         <button
           type="button"
           onClick={() => cameraRef.current?.click()}
-          disabled={disabled}
-          className="btn btn-primary h-11 disabled:opacity-40"
+          disabled={disabled || reading}
+          className="btn btn-primary h-11 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Icon name="upload" size={17} /> {photoChosen ? "Take another photo" : "Take a photo"}
+          {reading ? (
+            <>
+              <Icon name="activity" size={17} className="animate-spin" /> Reading photo…
+            </>
+          ) : (
+            <>
+              <Icon name="upload" size={17} /> {photoChosen ? "Take another photo" : "Take a photo"}
+            </>
+          )}
         </button>
         <button
           type="button"
           onClick={() => galleryRef.current?.click()}
-          disabled={disabled}
-          className="btn btn-soft h-11 disabled:opacity-40"
+          disabled={disabled || reading}
+          className="btn btn-soft h-11 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Icon name="folder" size={16} /> Choose from gallery
+          {reading ? (
+            <>
+              <Icon name="activity" size={16} className="animate-spin" /> Reading photo…
+            </>
+          ) : (
+            <>
+              <Icon name="folder" size={16} /> Choose from gallery
+            </>
+          )}
         </button>
       </div>
     </div>

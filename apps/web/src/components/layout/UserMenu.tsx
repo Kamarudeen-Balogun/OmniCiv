@@ -15,6 +15,9 @@ import { useTour } from "@/lib/stores/tour";
  */
 export function UserMenu({ user }: { user: UserView | null }) {
   const [open, setOpen] = useState(false);
+  // Set on submit — the POST navigates away, but the button must not
+  // double-submit or sit silent in the gap before navigation starts.
+  const [signingOut, setSigningOut] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const startTour = useTour((s) => s.start);
 
@@ -87,16 +90,29 @@ export function UserMenu({ user }: { user: UserView | null }) {
             </button>
           </div>
 
-          <form action="/auth/signout" method="post" className="border-t border-border pt-1">
+          <form
+            action="/auth/signout"
+            method="post"
+            className="border-t border-border pt-1"
+            onSubmit={() => setSigningOut(true)}
+          >
             {AUTH_DISABLED ? (
               <p className="flex items-center gap-2 px-3 py-2 text-xs text-muted">
                 <Icon name="shield" size={15} className="shrink-0 text-info" />
                 Demo mode — auth disabled
               </p>
             ) : (
-              <button type="submit" className="menu-item text-danger">
-                <Icon name="logout" size={16} />
-                Sign out
+              <button type="submit" disabled={signingOut} className="menu-item text-danger disabled:cursor-not-allowed disabled:opacity-50">
+                {signingOut ? (
+                  <>
+                    <Icon name="activity" size={16} className="animate-spin" /> Signing out…
+                  </>
+                ) : (
+                  <>
+                    <Icon name="logout" size={16} />
+                    Sign out
+                  </>
+                )}
               </button>
             )}
           </form>

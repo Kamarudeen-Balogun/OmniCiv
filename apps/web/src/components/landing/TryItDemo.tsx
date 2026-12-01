@@ -205,8 +205,14 @@ export function TryItDemo() {
         <div className="rounded-lg border border-danger bg-danger-soft/50 p-4">
           <p className="text-sm font-medium">This run didn&apos;t compute</p>
           <p className="mt-1 text-sm text-muted">{unavailable.message}</p>
-          <button type="button" onClick={run} className="btn btn-primary mt-3 h-10">
-            <Icon name="refresh" size={16} /> Try again
+          <button
+            type="button"
+            onClick={run}
+            disabled={running}
+            className="btn btn-primary mt-3 h-10 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Icon name="activity" size={16} className={running ? "animate-spin" : ""} />
+            {running ? "Running…" : "Try again"}
           </button>
         </div>
       ) : null}

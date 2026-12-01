@@ -2216,3 +2216,76 @@ links intact). No migration.
 **Queue from here:** stale-buttons pass → Methods mobile-nav fix → 3D frame
 → 2D/3D diagram views → the eleven → frame Learn course → donation page →
 security hardening (final pass).
+
+## 2026-12-01 — Stale-buttons feedback pass (audit of 111 async buttons)
+
+Every async button in the app now gives visible feedback while its work
+runs: disabled + spinner + a "…ing" label, and a busy guard so a double-tap
+cannot fire the action twice. The audit found 84 GOOD, 19 PARTIAL (disabled
+but silent) and 8 STALE; all of them are fixed in this push.
+
+**Highest risk, fixed first:** `components/learn/QuizRunner.tsx` "Retake the
+course" (was STALE — a destructive course-reset server action with no
+pending state; double-tap could fire the reset twice): now disabled +
+spinner + "Resetting…" with a `retaking` guard. `components/orchestrator/
+ChatThread.tsx` "Try again" on an assistant-error turn (was PARTIAL —
+double-click could double-fire the resend retry path, two
+/api/method-picker calls and duplicate assistant turns): now disabled +
+busy guard in `runRetry` + "Retrying…". `components/orchestrator/
+OrchestratorWakePanel.tsx` "Try again": same treatment, local `retrying`
+state reset when the message changes. `components/offline/
+OfflineQueuePage.tsx` "Retry" per failed queued item (was STALE): per-item
+`retrying` state, disabled + spinner + "Retrying…"; `retryItem` now awaits
+`syncNow` so the button stays busy until the retry actually lands. Also
+there: "Clear synced (N)" gets a `clearing` state + "Clearing…" + toast, and
+"Discard" gets a per-item `deleting` state + "Discarding…" + toast.
+
+**PARTIALs (disabled but silent) — label or spinner added:**
+`components/projects/ProjectPeopleCard.tsx` "Send invite" (spinner +
+"Sending…") and the member role `<select>` now shows a per-row "Updating…"
+indicator while the role change runs. `app/(auth)/login/LoginForm.tsx`
+"New question" → "Loading…". `components/settings/
+NotificationPreferencesCard.tsx` "Save" → "Saving…". `components/
+notifications/NotificationBell.tsx` and `NotificationsInbox.tsx` "Mark all
+read" → "Marking…". `components/collab/CommentsCard.tsx`: "Post comment"
+("Posting…"), "Resolve"/"Reopen" and "Reply" (per-comment `busyKind`:
+posting / resolving / replying, so only the touched comment shows the
+state). `components/projects/ProjectStatusControl.tsx` stage buttons
+(choosing state, spinner + "Updating…"). `components/reports/
+AddToReportMenu.tsx`: "Create" ("Creating…") and per-report rows (per-row
+"Adding…" via `addingSlug`). `components/reports/SignOffControl.tsx`:
+"Send for review" ("Sending…") and "Mark as reviewed" ("Saving…") via a
+running key. `components/reports/TemplatePickerControl.tsx`: the menu now
+stays open until the apply lands and the chosen row shows its own spinner
++ "Applying…" (the trigger already showed "Applying…").
+
+**Other buttons:** `components/solve-from-photo/PhotoPicker.tsx` "Take a
+photo" / "Choose from gallery" now show "Reading photo…" with a spinner
+while the downscale runs (the read happens inside this component — the
+parent only hears about the photo once it is read). `components/landing/
+TryItDemo.tsx` "Try again" mirrors the GOOD "Run this beam" button
+(disabled + spinner + "Running…"). `components/layout/UserMenu.tsx` "Sign
+out" (form POST) is disabled + "Signing out…" once submitted.
+`components/command/CommandPalette.tsx` "Sign out" gets a module-level
+double-submit guard (the palette closes on run, so the POST navigation is
+the feedback — there is no surface to show a spinner on). `components/
+compute/PlotFrame.tsx`: both "Download figure as PNG" buttons (inline icon
+and lightbox) are disabled + spinner ("Downloading…" in the lightbox) while
+the async rasterization runs. `components/onboarding/
+OnboardingChecklist.tsx` practice-category picker shows a visible
+"Saving…" line while `savingCategory` runs.
+
+**Deliberately untouched:** ReseedCatalog `runIngest` (already fixed in
+a94b70a2) and the shared ConfirmDialog (verified GOOD in the audit).
+
+**Checks run:** `pnpm typecheck`, `next build` exit 0 (one self-inflicted
+syntax slip in PhotoPicker — a duplicated `};` — caught by typecheck and
+fixed before the build). No browser test — live verification still owed
+(double-tap "Retake the course" / chat "Try again" / invite / sign-out and
+the rest each show their busy state once, no duplicate action). No
+migration. No symbols removed, so no remote orphan check applies (per the
+2026-12-01 deploy-failure rule — that check is for removed exports).
+
+**Queue from here:** Methods mobile-nav fix → 3D frame → 2D/3D diagram
+views → the eleven → frame Learn course → donation page → security
+hardening (final pass).

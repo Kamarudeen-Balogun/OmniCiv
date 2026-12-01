@@ -144,6 +144,11 @@ export function OnboardingChecklist({ progress }: { progress: OnboardingProgress
                     onChange={saveCategory}
                     disabled={savingCategory}
                   />
+                  {savingCategory ? (
+                    <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted">
+                      <Icon name="activity" size={13} className="animate-spin" /> Saving…
+                    </p>
+                  ) : null}
                   {categoryError ? (
                     <p className="mt-2 text-xs text-danger">{categoryError}</p>
                   ) : null}

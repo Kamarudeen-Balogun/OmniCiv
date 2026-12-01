@@ -58,21 +58,30 @@ export function SignOffControl({
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  // Which direct step is running — the transition's `pending` is shared
+  // with the ConfirmDialog steps, so the two direct buttons name their own
+  // action instead of sharing a bare "Sending…".
+  const [running, setRunning] = useState<"send" | "review" | null>(null);
   const [confirm, setConfirm] = useState<null | "approve" | "send-back" | "reopen">(null);
 
   const input = { projectSlug, reportSlug };
-  const run = (label: string, fn: () => Promise<SimpleWriteResult>, done: string) => {
+  const run = (label: string, fn: () => Promise<SimpleWriteResult>, done: string, busyKey?: "send" | "review") => {
     setError(null);
+    if (busyKey) setRunning(busyKey);
     startTransition(async () => {
-      const res = await fn();
-      if (!res.ok) {
-        setError(res.error);
-        toast.error(label, res.error);
-        return;
+      try {
+        const res = await fn();
+        if (!res.ok) {
+          setError(res.error);
+          toast.error(label, res.error);
+          return;
+        }
+        setConfirm(null);
+        toast.success(done);
+        router.refresh();
+      } finally {
+        if (busyKey) setRunning(null);
       }
-      setConfirm(null);
-      toast.success(done);
-      router.refresh();
     });
   };
 
@@ -100,10 +109,18 @@ export function SignOffControl({
           <button
             type="button"
             disabled={pending}
-            onClick={() => run("Could not send for review", () => submitReportForReviewAction(input), "Sent for review")}
-            className="btn btn-primary h-9 text-xs disabled:opacity-50"
+            onClick={() => run("Could not send for review", () => submitReportForReviewAction(input), "Sent for review", "send")}
+            className="btn btn-primary h-9 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <Icon name="arrow-right" size={14} /> Send for review
+            {running === "send" ? (
+              <>
+                <Icon name="activity" size={14} className="animate-spin" /> Sending…
+              </>
+            ) : (
+              <>
+                <Icon name="arrow-right" size={14} /> Send for review
+              </>
+            )}
           </button>
         ) : null}
         {dbStatus === "in_review" ? (
@@ -112,10 +129,18 @@ export function SignOffControl({
               type="button"
               disabled={pending || (permissions && !permissions.canReview)}
               title={permissions?.reviewHint ?? "Mark this report as reviewed"}
-              onClick={() => run("Could not mark as reviewed", () => markReportReviewedAction(input), "Marked as reviewed")}
-              className="btn btn-primary h-9 text-xs disabled:opacity-50"
+              onClick={() => run("Could not mark as reviewed", () => markReportReviewedAction(input), "Marked as reviewed", "review")}
+              className="btn btn-primary h-9 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Icon name="check" size={14} /> Mark as reviewed
+              {running === "review" ? (
+                <>
+                  <Icon name="activity" size={14} className="animate-spin" /> Saving…
+                </>
+              ) : (
+                <>
+                  <Icon name="check" size={14} /> Mark as reviewed
+                </>
+              )}
             </button>
             <button
               type="button"

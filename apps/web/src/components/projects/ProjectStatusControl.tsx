@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
@@ -23,16 +23,24 @@ export function ProjectStatusControl({ slug, status }: { slug: string; status: P
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
+  // Which stage is being switched to — the transition's `pending` is shared
+  // across all three buttons, so the chosen one shows the spinner itself.
+  const [choosing, setChoosing] = useState<ProjectStatus | null>(null);
 
   function choose(next: ProjectStatus) {
     if (next === status || pending) return;
+    setChoosing(next);
     start(async () => {
-      const res = await setProjectStatusAction({ slug, status: next });
-      if (res.ok) {
-        toast.success("Stage updated", `Project moved to ${next}.`);
-        router.refresh();
-      } else {
-        toast.error("Could not update stage", res.error);
+      try {
+        const res = await setProjectStatusAction({ slug, status: next });
+        if (res.ok) {
+          toast.success("Stage updated", `Project moved to ${next}.`);
+          router.refresh();
+        } else {
+          toast.error("Could not update stage", res.error);
+        }
+      } finally {
+        setChoosing(null);
       }
     });
   }
@@ -57,13 +65,17 @@ export function ProjectStatusControl({ slug, status }: { slug: string; status: P
                   : "border-border bg-surface text-muted hover:border-border-strong hover:bg-surface-2"
               }`}
             >
-              <Icon name={s.icon} size={16} />
-              <span className="text-xs font-medium">{s.status}</span>
+              <Icon
+                name={choosing === s.status ? "activity" : s.icon}
+                size={16}
+                className={choosing === s.status ? "animate-spin" : ""}
+              />
+              <span className="text-xs font-medium">{choosing === s.status ? "Updating…" : s.status}</span>
             </button>
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-muted">{activeHint}.</p>
+      <p className="mt-2 text-xs text-muted">{choosing ? "Updating…" : `${activeHint}.`}</p>
     </div>
   );
 }

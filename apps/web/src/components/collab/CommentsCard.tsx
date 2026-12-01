@@ -41,6 +41,11 @@ export function CommentsCard({
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState("");
   const [pending, startTransition] = useTransition();
+  // Which write is running — the transition's `pending` is shared across
+  // post/reply/resolve/delete, so a bare `pending ? "Posting…"` would lie
+  // on the Post button while a resolve runs. Track the kind (+ comment)
+  // so each button names its own action.
+  const [busy, setBusy] = useState<{ kind: "post" | "reply" | "resolve"; id?: string } | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   function refresh() {
@@ -49,14 +54,19 @@ export function CommentsCard({
 
   function post(parentId: string | null, text: string, clear: () => void) {
     if (!text.trim()) return;
+    setBusy({ kind: parentId ? "reply" : "post", id: parentId ?? undefined });
     startTransition(async () => {
-      const res = await addCommentAction({ targetType, targetId, body: text, parentId });
-      if (!res.ok) {
-        toast.error("Could not post the comment", res.error);
-        return;
+      try {
+        const res = await addCommentAction({ targetType, targetId, body: text, parentId });
+        if (!res.ok) {
+          toast.error("Could not post the comment", res.error);
+          return;
+        }
+        clear();
+        refresh();
+      } finally {
+        setBusy(null);
       }
-      clear();
-      refresh();
     });
   }
 
@@ -73,13 +83,18 @@ export function CommentsCard({
   }
 
   function toggleResolved(id: string, resolved: boolean) {
+    setBusy({ kind: "resolve", id });
     startTransition(async () => {
-      const res = await resolveCommentAction(id, resolved);
-      if (!res.ok) {
-        toast.error("Could not update the comment", res.error);
-        return;
+      try {
+        const res = await resolveCommentAction(id, resolved);
+        if (!res.ok) {
+          toast.error("Could not update the comment", res.error);
+          return;
+        }
+        refresh();
+      } finally {
+        setBusy(null);
       }
-      refresh();
     });
   }
 
@@ -106,6 +121,7 @@ export function CommentsCard({
               comment={c}
               replies={replies(c.id)}
               pending={pending}
+              busy={busy}
               replyTo={replyTo}
               replyBody={replyBody}
               setReplyTo={setReplyTo}
@@ -137,9 +153,15 @@ export function CommentsCard({
             type="button"
             disabled={pending || !body.trim()}
             onClick={() => post(null, body, () => setBody(""))}
-            className="btn btn-primary h-8 px-3 text-xs disabled:opacity-50"
+            className="btn btn-primary h-8 px-3 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Post comment
+            {busy?.kind === "post" ? (
+              <>
+                <Icon name="activity" size={13} className="animate-spin" /> Posting…
+              </>
+            ) : (
+              "Post comment"
+            )}
           </button>
         </div>
       </div>
@@ -164,6 +186,7 @@ function CommentRow({
   comment,
   replies,
   pending,
+  busy,
   replyTo,
   replyBody,
   setReplyTo,
@@ -175,6 +198,8 @@ function CommentRow({
   comment: Comment;
   replies: Comment[];
   pending: boolean;
+  /** Which write is running, so this row names its own action. */
+  busy: { kind: "post" | "reply" | "resolve"; id?: string } | null;
   replyTo: string | null;
   replyBody: string;
   setReplyTo: (id: string | null) => void;
@@ -205,9 +230,18 @@ function CommentRow({
             type="button"
             disabled={pending}
             onClick={() => onResolve(!comment.resolvedAt)}
-            className="btn btn-soft h-7 px-2 text-xs disabled:opacity-50"
+            className="btn btn-soft h-7 px-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {comment.resolvedAt ? "Reopen" : "Resolve"}
+            {busy?.kind === "resolve" && busy.id === comment.id ? (
+              <>
+                <Icon name="activity" size={13} className="animate-spin" />
+                {comment.resolvedAt ? "Reopening…" : "Resolving…"}
+              </>
+            ) : comment.resolvedAt ? (
+              "Reopen"
+            ) : (
+              "Resolve"
+            )}
           </button>
           <button
             type="button"
@@ -260,9 +294,15 @@ function CommentRow({
               type="button"
               disabled={pending || !replyBody.trim()}
               onClick={() => onReply(replyBody)}
-              className="btn btn-primary h-7 px-2 text-xs disabled:opacity-50"
+              className="btn btn-primary h-7 px-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Reply
+              {busy?.kind === "reply" && busy.id === comment.id ? (
+                <>
+                  <Icon name="activity" size={13} className="animate-spin" /> Posting…
+                </>
+              ) : (
+                "Reply"
+              )}
             </button>
           </div>
         </div>

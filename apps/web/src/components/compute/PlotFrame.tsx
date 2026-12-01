@@ -35,7 +35,19 @@ export function PlotFrame({
 }) {
   const [open, setOpen] = useState(false);
   const inlineRef = useRef<HTMLDivElement>(null);
+  // PNG export rasterizes the SVGs — async, usually 1–2 s. Without this
+  // the icon button gave no sign anything was happening and stayed
+  // clickable for a second download of the same figure.
+  const [downloading, setDownloading] = useState(false);
   const base = safeFilename(`omniciv-${title}`);
+
+  const downloadPng = () => {
+    if (downloading) return;
+    const svgs = svgsIn(inlineRef.current);
+    if (!svgs.length) return;
+    setDownloading(true);
+    void downloadPlotPng(svgs, base).finally(() => setDownloading(false));
+  };
 
   const svgsIn = (host: HTMLElement | null): SVGSVGElement[] =>
     host ? Array.from(host.querySelectorAll("svg")) : [];
@@ -65,15 +77,17 @@ export function PlotFrame({
         <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
-            onClick={() => {
-              const svgs = svgsIn(inlineRef.current);
-              if (svgs.length) void downloadPlotPng(svgs, base);
-            }}
-            className="grid h-7 w-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-2 hover:text-text"
-            title="Download figure as PNG"
-            aria-label="Download figure as PNG"
+            onClick={downloadPng}
+            disabled={downloading}
+            className="grid h-7 w-7 place-items-center rounded-md text-faint transition-colors hover:bg-surface-2 hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
+            title={downloading ? "Downloading figure…" : "Download figure as PNG"}
+            aria-label={downloading ? "Downloading figure…" : "Download figure as PNG"}
           >
-            <Icon name="download" size={14} />
+            {downloading ? (
+              <Icon name="activity" size={14} className="animate-spin" />
+            ) : (
+              <Icon name="download" size={14} />
+            )}
           </button>
           <button
             type="button"
@@ -125,6 +139,8 @@ function PlotLightbox({
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(false);
+  // Same as the inline button: PNG export is async rasterization.
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => setMounted(true), []);
 
@@ -166,12 +182,24 @@ function PlotLightbox({
             <button
               type="button"
               onClick={() => {
+                if (downloading) return;
                 const svgs = grabSvgs();
-                if (svgs.length) void downloadPlotPng(svgs, base);
+                if (!svgs.length) return;
+                setDownloading(true);
+                void downloadPlotPng(svgs, base).finally(() => setDownloading(false));
               }}
-              className="btn btn-ghost h-8 px-2.5 text-xs"
+              disabled={downloading}
+              className="btn btn-ghost h-8 px-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Icon name="download" size={14} /> PNG
+              {downloading ? (
+                <>
+                  <Icon name="activity" size={14} className="animate-spin" /> Downloading…
+                </>
+              ) : (
+                <>
+                  <Icon name="download" size={14} /> PNG
+                </>
+              )}
             </button>
             <button
               type="button"

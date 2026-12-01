@@ -71,7 +71,7 @@ export function NotificationPreferencesCard({ initial }: { initial: Notification
         <h2 className="text-sm font-semibold">Notifications</h2>
         {dirty ? (
           <button type="button" className="btn btn-primary h-8 px-3 text-sm" onClick={save} disabled={pending}>
-            Save
+            {pending ? "Saving…" : "Save"}
           </button>
         ) : null}
       </header>

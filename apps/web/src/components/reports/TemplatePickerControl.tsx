@@ -31,21 +31,31 @@ export function TemplatePickerControl({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  // Which template is being applied — the menu used to close on click, so
+  // the chosen row never showed anything while the server call ran (the
+  // trigger's "Applying…" was the only sign). The menu now stays open
+  // until the apply lands, with the chosen row showing its own state.
+  const [applying, setApplying] = useState<ReportTemplateKey | null>(null);
 
   const current = REPORT_TEMPLATES.find((t) => t.key === templateKey) ?? REPORT_TEMPLATES[0];
 
   function choose(next: ReportTemplateKey) {
-    setOpen(false);
-    if (next === templateKey) return;
+    if (next === templateKey || pending) return;
     setError(null);
+    setApplying(next);
     const label = REPORT_TEMPLATES.find((t) => t.key === next)?.label ?? next;
     start(async () => {
-      const res = await setReportTemplateAction({ projectSlug, reportSlug, templateKey: next });
-      if (res.ok) {
-        toast.success("Template applied", `${label} — layout only, the numbers are unchanged.`);
-        router.refresh();
-      } else {
-        setError(res.error);
+      try {
+        const res = await setReportTemplateAction({ projectSlug, reportSlug, templateKey: next });
+        if (res.ok) {
+          toast.success("Template applied", `${label} — layout only, the numbers are unchanged.`);
+          router.refresh();
+        } else {
+          setError(res.error);
+        }
+      } finally {
+        setApplying(null);
+        setOpen(false);
       }
     });
   }
@@ -83,7 +93,8 @@ export function TemplatePickerControl({
                   key={t.key}
                   type="button"
                   onClick={() => choose(t.key)}
-                  className="flex w-full items-start gap-2.5 border-b border-border px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-surface-2"
+                  disabled={pending}
+                  className="flex w-full items-start gap-2.5 border-b border-border px-3 py-2.5 text-left transition-colors last:border-b-0 hover:bg-surface-2 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <span
                     className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${
@@ -92,10 +103,15 @@ export function TemplatePickerControl({
                   >
                     <Icon name="check" size={13} />
                   </span>
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium">{t.label}</span>
                     <span className="block text-xs text-muted">{t.blurb}</span>
                   </span>
+                  {applying === t.key ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-xs text-muted">
+                      <Icon name="activity" size={13} className="animate-spin" /> Applying…
+                    </span>
+                  ) : null}
                 </button>
               );
             })}

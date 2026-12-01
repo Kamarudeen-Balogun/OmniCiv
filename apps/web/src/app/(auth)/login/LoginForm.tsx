@@ -412,7 +412,7 @@ export function LoginForm({
                   className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
                   tabIndex={-1}
                 >
-                  New question
+                  {refreshing ? "Loading…" : "New question"}
                 </button>
               }
             >

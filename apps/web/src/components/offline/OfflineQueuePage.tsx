@@ -37,6 +37,12 @@ export function OfflineQueuePage() {
   const [items, setItems] = useState<OutboxItem[]>([]);
   const [cached, setCached] = useState<CachedAnalysis[]>([]);
   const [syncing, setSyncing] = useState(false);
+  // Per-item busy flags — without them a retry/discard tap gives no sign
+  // anything is happening while the engine sync (5 s+) or the IndexedDB
+  // write runs, and a second tap re-fires the same action.
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   const [supported] = useState(() => indexedDbAvailable());
 
   const refresh = useCallback(async () => {
@@ -80,19 +86,39 @@ export function OfflineQueuePage() {
   };
 
   const retryItem = async (id: string) => {
-    await offlineDb.outbox.update(id, { status: "queued", lastError: null });
-    await refresh();
-    void syncNow();
+    if (retryingId) return;
+    setRetryingId(id);
+    try {
+      await offlineDb.outbox.update(id, { status: "queued", lastError: null });
+      await refresh();
+      // Awaited (was fire-and-forget): the button stays in its Retrying…
+      // state for the whole engine sync, not just the IndexedDB write.
+      await syncNow();
+    } finally {
+      setRetryingId(null);
+    }
   };
 
   const deleteItem = async (id: string) => {
-    await offlineDb.outbox.delete(id);
-    await refresh();
+    if (deletingId) return;
+    setDeletingId(id);
+    try {
+      await offlineDb.outbox.delete(id);
+      await refresh();
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const clearSynced = async () => {
-    await offlineDb.outbox.where("status").equals("synced").delete();
-    await refresh();
+    if (clearing) return;
+    setClearing(true);
+    try {
+      await offlineDb.outbox.where("status").equals("synced").delete();
+      await refresh();
+    } finally {
+      setClearing(false);
+    }
   };
 
   if (!supported) {
@@ -131,8 +157,19 @@ export function OfflineQueuePage() {
           {syncing ? "Syncing…" : "Sync now"}
         </button>
         {summary.synced > 0 ? (
-          <button type="button" onClick={clearSynced} className="btn btn-ghost h-10">
-            Clear synced ({summary.synced})
+          <button
+            type="button"
+            onClick={clearSynced}
+            disabled={clearing}
+            className="btn btn-ghost h-10 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {clearing ? (
+              <>
+                <Icon name="activity" size={16} className="animate-spin" /> Clearing…
+              </>
+            ) : (
+              <>Clear synced ({summary.synced})</>
+            )}
           </button>
         ) : null}
         <span className="text-sm text-muted">
@@ -184,19 +221,33 @@ export function OfflineQueuePage() {
                       <button
                         type="button"
                         onClick={() => retryItem(item.id)}
-                        disabled={!online}
-                        className="btn btn-soft h-9 disabled:opacity-40"
+                        disabled={!online || retryingId !== null}
+                        className="btn btn-soft h-9 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        <Icon name="refresh" size={15} /> Retry
+                        {retryingId === item.id ? (
+                          <>
+                            <Icon name="activity" size={15} className="animate-spin" /> Retrying…
+                          </>
+                        ) : (
+                          <>
+                            <Icon name="refresh" size={15} /> Retry
+                          </>
+                        )}
                       </button>
                     ) : null}
                     <button
                       type="button"
                       onClick={() => deleteItem(item.id)}
-                      disabled={item.status === "syncing"}
-                      className="btn btn-ghost h-9 disabled:opacity-40"
+                      disabled={item.status === "syncing" || deletingId !== null}
+                      className="btn btn-ghost h-9 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Discard
+                      {deletingId === item.id ? (
+                        <>
+                          <Icon name="activity" size={15} className="animate-spin" /> Discarding…
+                        </>
+                      ) : (
+                        "Discard"
+                      )}
                     </button>
                   </div>
                 </li>
