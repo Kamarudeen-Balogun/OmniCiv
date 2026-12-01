@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { saveAnalysisAction } from "@/app/(app)/analyses/new/actions";
 import { deleteCustomCalcAction } from "@/app/(app)/custom-calcs/actions";
-import type { CustomDefinition } from "@/lib/compute/custom-formula";
+import { validateDefinition, type CustomDefinition } from "@/lib/compute/custom-formula";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 
@@ -14,17 +14,24 @@ import { Icon } from "@/components/ui/Icon";
  * server (saveAnalysisAction's contract): nothing the client asserts about
  * the result is trusted or written. Delete is a ConfirmDialog; deleting a
  * calculation never deletes the analyses already saved from it.
+ *
+ * When the builder hands it a live definition (getLiveDefinition), the
+ * analysis is saved from what is on screen — unsaved edits included — not
+ * from the last saved definition. The live definition is validated first,
+ * so a half-edited definition cannot be saved as an analysis.
  */
 export function CustomCalcActions({
   calcId,
   calcName,
   definition,
   projects,
+  getLiveDefinition,
 }: {
   calcId: string;
   calcName: string;
   definition: CustomDefinition;
   projects: { slug: string; name: string }[];
+  getLiveDefinition?: () => CustomDefinition;
 }) {
   const [projectSlug, setProjectSlug] = useState(projects[0]?.slug ?? "");
   const [saving, setSaving] = useState(false);
@@ -42,9 +49,18 @@ export function CustomCalcActions({
       return;
     }
     setSaving(true);
+    // Save from the live definition when the builder offers one (unsaved
+    // edits included); fall back to the saved definition otherwise.
+    const liveDefinition = getLiveDefinition ? getLiveDefinition() : definition;
+    const problems = validateDefinition(liveDefinition);
+    if (problems.length > 0) {
+      setSaving(false);
+      setSaveError(`Fix the definition first — ${problems[0]}`);
+      return;
+    }
     const res = await saveAnalysisAction({
       projectSlug,
-      body: { module: "custom.formula", customDefinition: definition },
+      body: { module: "custom.formula", customDefinition: liveDefinition },
     });
     setSaving(false);
     if (!res.ok) {

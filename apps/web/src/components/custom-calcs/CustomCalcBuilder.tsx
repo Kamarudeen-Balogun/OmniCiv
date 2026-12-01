@@ -11,6 +11,7 @@ import {
   type CustomStep,
 } from "@/lib/compute/custom-formula";
 import { saveCustomCalcAction } from "@/app/(app)/custom-calcs/actions";
+import { CustomCalcActions } from "@/components/custom-calcs/CustomCalcActions";
 import { Icon } from "@/components/ui/Icon";
 
 /**
@@ -42,11 +43,13 @@ export function CustomCalcBuilder({
   initialName,
   initialDescription,
   initialDefinition,
+  projects,
 }: {
   calcId?: string;
   initialName: string;
   initialDescription: string;
   initialDefinition: CustomDefinition;
+  projects?: { slug: string; name: string }[];
 }) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -149,6 +152,16 @@ export function CustomCalcBuilder({
 
   return (
     <div className="space-y-5" ref={rootRef}>
+      {calcId && projects && (
+        <CustomCalcActions
+          calcId={calcId}
+          calcName={name}
+          definition={definition}
+          projects={projects}
+          getLiveDefinition={() => readLive().definition}
+        />
+      )}
+      {calcId && <h2 className="text-lg font-semibold">Edit the definition</h2>}
       <div className="card space-y-3 p-4">
         <div>
           <label htmlFor="cc-name" className="mb-1 block text-sm font-medium">Name</label>
@@ -355,7 +368,7 @@ export function CustomCalcBuilder({
       )}
       {saved && (
         <p role="status" className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-sm">
-          Saved — the result below is the engine&apos;s fresh run of this definition.
+          Saved — the result above is the engine&apos;s fresh run of this definition.
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

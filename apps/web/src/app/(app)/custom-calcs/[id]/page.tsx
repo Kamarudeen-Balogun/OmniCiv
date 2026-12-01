@@ -2,7 +2,6 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { CustomCalcBuilder } from "@/components/custom-calcs/CustomCalcBuilder";
-import { CustomCalcActions } from "@/components/custom-calcs/CustomCalcActions";
 import { getCustomCalc } from "@/lib/db/custom-calcs";
 import { fetchProjects } from "@/lib/db/projects";
 import { runCompute } from "@/lib/compute/run";
@@ -52,22 +51,13 @@ export default async function CustomCalcDetailPage({
           </div>
         )}
 
-        <CustomCalcActions
+        <CustomCalcBuilder
           calcId={calc.id}
-          calcName={calc.name}
-          definition={calc.definition}
+          initialName={calc.name}
+          initialDescription={calc.description}
+          initialDefinition={calc.definition}
           projects={projects.map((p) => ({ slug: p.id, name: p.name }))}
         />
-
-        <section>
-          <h2 className="mb-3 text-lg font-semibold">Edit the definition</h2>
-          <CustomCalcBuilder
-            calcId={calc.id}
-            initialName={calc.name}
-            initialDescription={calc.description}
-            initialDefinition={calc.definition}
-          />
-        </section>
       </div>
     </>
   );

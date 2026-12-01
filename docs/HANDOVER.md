@@ -4176,7 +4176,7 @@ The % sign must agree with the Change sign in every row.
 **V-3 test submit button:** at phone width, open a personal test and a class
 test: the "Answer all 10 to submit" button must be fully visible and
 tappable above the bottom tab bar, and the result-banner buttons reachable.
-## 2026-12-01 — Custom-calculation edit does not persist (NOT PUSHED; fix ready, parent pushes)
+## 2026-12-01 — Custom-calculation edit does not persist (PUSHED 2026-12-01 ~21:28 WAT as `677b5b06`, 2 files; deploy landing; live verification owed)
 
 **Defect (chunk-3 mobile pass, 2026-12-01 19:54–20:15 WAT, as admin, reproduced 3×):**
 editing a saved custom calculation's input displayed the new value but Save &
@@ -4266,3 +4266,11 @@ still current).
   panel is *above* the builder, not below). Left untouched as out of scope.
 - No Publish tap, no migration, no deletion, no `docs/HANDOVER.md` edit (this
   section is the handover; parent merges it).
+
+## 2026-12-01 — Custom-calc follow-ups: Save as analysis uses live edits + copy fix (NOT PUSHED — push in progress)
+
+**Follow-ups to the custom-calc fix (677b5b06), ordered by the owner 2026-12-01 ~21:30 WAT ("just fix everything that needs fixing"):**
+- "Save as analysis" saved the last SAVED definition, not unsaved builder edits — the actions card was a sibling rendered by the page with the saved definition. The builder now renders the actions itself and hands it the live definition (`getLiveDefinition`, validated first), so what is saved as an analysis is what is on screen.
+- Copy: "Saved — the result below…" → "…the result above…" (the result panel sits above the builder).
+- Files: `apps/web/src/components/custom-calcs/CustomCalcBuilder.tsx`, `CustomCalcActions.tsx`, `apps/web/src/app/(app)/custom-calcs/[id]/page.tsx` (passes projects to the builder; the "Edit the definition" heading moved into the builder so the visual order is unchanged).
+- Checks (parent, re-run alone after a concurrent-build collision with the preview build): typecheck 0, build 0, custom-calc save smoke 21/21 (new tests 5–6: Save as analysis receives the live L=10; cleared L blocks it), student-preview smoke 31/31, class-test-attempts 57/57.
