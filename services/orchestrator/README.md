@@ -88,6 +88,12 @@ narration on a host that sets proxy variables.
 - `POST /ingest-knowledge` — `{}` → `{ok, counts, unavailable}`.
   Rebuilds the standards search index from the library (chunked,
   embedded, upserted by stable key). Admin-gated by the web tier.
+- `POST /transcribe` — multipart `file` (WebM / M4A / MP3 / WAV / OGG,
+  ≤ 10 MB) → `{text, transcribed_by, unavailable}`. Voice questions:
+  Whisper (`whisper-large-v3-turbo`) on the GROQ_API_KEY the chat lane
+  already uses — no new key. Transcription only; the text goes back to
+  the user for review in the chat composer, and the normal text-solve
+  path handles everything after that. The audio is never stored.
 
 ## "Ask the standards" (RAG)
 

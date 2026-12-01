@@ -45,6 +45,8 @@ import type { ComputeBody } from "@/lib/compute/run";
  *
  * The existing pieces become turns in this conversation:
  *  - image-solve: photo → extraction → confirm → solve is a run of turns.
+ *  - voice questions: speak → Whisper transcribes → the text lands in
+ *    the composer for review/edit → send runs the normal text-solve path.
  *  - method picker: describe → questions → confirm → solve is a run of turns.
  *  - conversational follow-ups: just more turns after a result turn
  *    (explain / what-if / declined, via the /follow-up endpoint).
@@ -382,6 +384,11 @@ export function ChatThread({
   const [busy, setBusy] = useState<{ label: string } | null>(null);
   const [standardsMode, setStandardsMode] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
+  const [recording, setRecording] = useState<{ seconds: number } | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordSecondsRef = useRef(0);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [threads, setThreads] = useState<StoredThread[]>([]);
   const [showRecent, setShowRecent] = useState(false);
@@ -437,6 +444,15 @@ export function ChatThread({
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns, busy]);
+
+  // Stop any recording left running if the thread unmounts.
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      const rec = recorderRef.current;
+      if (rec && rec.state !== "inactive") rec.stop();
+    };
+  }, []);
 
   const lastResult = [...turns].reverse().find((t) => t.kind === "assistant-result") ?? null;
   const pendingQuestion = picker?.question ?? null;
@@ -935,6 +951,140 @@ export function ChatThread({
     }
   };
 
+  /* ---- voice questions: record, transcribe, review in the composer ---- */
+
+  const MAX_RECORD_SECONDS = 120;
+
+  const stopRecordingTimer = () => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+  };
+
+  const stopRecording = (cancel: boolean) => {
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    stopRecordingTimer();
+    setRecording(null);
+    if (!recorder) return;
+    if (cancel) {
+      // Discard: detach the handler so no transcription runs.
+      recorder.onstop = null;
+      recordChunksRef.current = [];
+    }
+    if (recorder.state !== "inactive") recorder.stop();
+  };
+
+  const transcribeRecording = async (blob: Blob, mimeType: string) => {
+    setBusy({ label: "Transcribing…" });
+    try {
+      const ext = mimeType.includes("mp4") || mimeType.includes("m4a")
+        ? "m4a"
+        : mimeType.includes("ogg")
+          ? "ogg"
+          : "webm";
+      const form = new FormData();
+      form.append("audio", blob, `question.${ext}`);
+      const res = await fetch("/api/chat/transcribe", { method: "POST", body: form });
+      const body = (await res.json().catch(() => ({}))) as { text?: unknown; error?: unknown };
+      if (!res.ok || typeof body.text !== "string" || !body.text.trim()) {
+        throw new Error(
+          typeof body.error === "string" && body.error
+            ? body.error
+            : "The recording couldn't be transcribed. Try again, or type the question in instead.",
+        );
+      }
+      setInput(body.text.trim());
+      if (inputRef.current) {
+        inputRef.current.style.height = "auto";
+        inputRef.current.style.height = `${Math.min(120, inputRef.current.scrollHeight)}px`;
+      }
+      inputRef.current?.focus();
+    } catch (e) {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message:
+          e instanceof Error
+            ? e.message
+            : "The recording couldn't be transcribed. Try again, or type the question in instead.",
+        reason: "other",
+        retry: null,
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const startRecording = async () => {
+    if (busy || recording) return;
+    if (
+      typeof window === "undefined" ||
+      !("MediaRecorder" in window) ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: "This browser can't record audio here — type the question instead.",
+        reason: "other",
+        retry: null,
+      });
+      return;
+    }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      const name = e instanceof Error ? e.name : "";
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message:
+          name === "NotAllowedError"
+            ? "Microphone permission is off — allow it in the browser, or type the question instead."
+            : name === "NotFoundError"
+              ? "No microphone was found on this device — type the question instead."
+              : "The microphone couldn't be started — type the question instead.",
+        reason: "other",
+        retry: null,
+      });
+      return;
+    }
+    const mimeType =
+      ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find((t) => {
+        try {
+          return MediaRecorder.isTypeSupported(t);
+        } catch {
+          return false;
+        }
+      }) ?? "";
+    const recorder = mimeType
+      ? new MediaRecorder(stream, { mimeType })
+      : new MediaRecorder(stream);
+    recordChunksRef.current = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) recordChunksRef.current.push(event.data);
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(recordChunksRef.current, {
+        type: recorder.mimeType || "audio/webm",
+      });
+      if (blob.size > 0) void transcribeRecording(blob, recorder.mimeType || "audio/webm");
+    };
+    recorderRef.current = recorder;
+    recorder.start(250);
+    recordSecondsRef.current = 0;
+    setRecording({ seconds: 0 });
+    recordTimerRef.current = setInterval(() => {
+      recordSecondsRef.current += 1;
+      setRecording({ seconds: recordSecondsRef.current });
+      if (recordSecondsRef.current >= MAX_RECORD_SECONDS) stopRecording(false);
+    }, 1000);
+  };
+
   const sendText = () => {
     const text = input.trim();
     if (!text || busy) return;
@@ -1272,12 +1422,48 @@ export function ChatThread({
               </p>
             </div>
           ) : null}
-          <p className="mb-1.5 text-xs text-faint">{composerHint}</p>
+          {recording ? (
+            <p className="mb-1.5 flex items-center gap-2 text-xs text-faint">
+              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-danger" />
+              Recording {Math.floor(recording.seconds / 60)}:
+              {String(recording.seconds % 60).padStart(2, "0")} — tap the square to
+              stop
+              <button
+                type="button"
+                onClick={() => stopRecording(true)}
+                className="font-semibold text-primary underline underline-offset-2"
+              >
+                Cancel
+              </button>
+            </p>
+          ) : (
+            <p className="mb-1.5 text-xs text-faint">{composerHint}</p>
+          )}
           <div className="flex items-end gap-2">
+            {recording ? (
+              <button
+                type="button"
+                onClick={() => stopRecording(false)}
+                aria-label="Stop recording"
+                className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-danger text-white"
+              >
+                <Icon name="square" size={16} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void startRecording()}
+                disabled={busy !== null}
+                aria-label="Ask by voice"
+                className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
+              >
+                <Icon name="mic" size={18} />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setAttachOpen((o) => !o)}
-              disabled={busy !== null}
+              disabled={busy !== null || recording !== null}
               aria-label={attachOpen ? "Close photo options" : "Attach a photo"}
               aria-expanded={attachOpen}
               className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
@@ -1309,13 +1495,13 @@ export function ChatThread({
                       : "Describe the problem…"
               }
               aria-label="Message OmniCiv"
-              disabled={busy !== null}
+              disabled={busy !== null || recording !== null}
               className="h-11 min-w-0 flex-1 resize-none rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-primary disabled:opacity-60"
             />
             <button
               type="button"
               onClick={sendText}
-              disabled={busy !== null || !input.trim()}
+              disabled={busy !== null || recording !== null || !input.trim()}
               aria-label="Send"
               className="btn btn-primary grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
             >

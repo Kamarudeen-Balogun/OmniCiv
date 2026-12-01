@@ -25,15 +25,19 @@ Endpoints:
                        section's stored engine result, guarded against all
                        of them. The review status is stated exactly as
                        given; a draft is never presented as approved.
+  POST /transcribe    — transcribe a spoken question with Whisper (Groq):
+                       transcription only. The text goes back to the user
+                       for review in the chat composer; the normal
+                       text-solve path handles everything after that.
 """
 from __future__ import annotations
 
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, File, UploadFile
 from pydantic import BaseModel, Field
 
-from . import compute_client, extract, followup, guard, llm, pick, rag, report
+from . import compute_client, extract, followup, guard, llm, pick, rag, report, transcribe
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -335,6 +339,34 @@ def extract_photo(req: ExtractRequest) -> dict:
             ),
         }
     return {"extraction": extraction, "extracted_by": extracted_by, "unavailable": None}
+
+
+@app.post("/transcribe")
+async def transcribe_voice(file: UploadFile = File(...)) -> dict:
+    """Transcribe a spoken question. Transcription only.
+
+    Whisper returns text; the text goes back to the user for review in
+    the chat composer, and the normal text-solve path handles everything
+    after that. The audio is never stored. Failures are plain messages,
+    never provider internals.
+    """
+    empty = {
+        "text": "",
+        "transcribed_by": {"provider": "none", "model": None},
+        "unavailable": None,
+    }
+    try:
+        data = await file.read()
+        text = transcribe.transcribe_audio(data, file.content_type or "")
+    except ValueError as exc:
+        return {**empty, "unavailable": str(exc)}
+    except transcribe.TranscriptionFailed as exc:
+        return {**empty, "unavailable": str(exc)}
+    return {
+        "text": text,
+        "transcribed_by": {"provider": "groq", "model": transcribe.MODEL},
+        "unavailable": None,
+    }
 
 
 @app.post("/pick-method")

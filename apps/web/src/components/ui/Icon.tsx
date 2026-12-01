@@ -58,7 +58,9 @@ export type IconName =
   | "globe"
   | "chat"
   | "users"
-  | "bell";
+  | "bell"
+  | "mic"
+  | "square";
 
 const PATHS: Record<IconName, JSX.Element> = {
   home: <path d="M4 11.5 12 4l8 7.5M6 10v9h5v-5h2v5h5v-9" />,
@@ -169,6 +171,13 @@ const PATHS: Record<IconName, JSX.Element> = {
   ),
   cube: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9" />,
   upload: <path d="M12 16V4M8 8l4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />,
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </>
+  ),
+  square: <rect x="6" y="6" width="12" height="12" rx="2" />,
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

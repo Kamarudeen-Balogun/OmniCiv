@@ -2006,3 +2006,56 @@ why-scaling is flaky (a draft teaching scaling with a hypothetical number
 is correctly guard-rejected — the explain path should teach scaling with
 engine numbers only, or run the engine on the hypothetical); vision
 extraction transiently flaky.
+
+
+## Voice questions via Whisper (2026-12-01, this push)
+
+Speak a question in /chat → Whisper transcribes → the text lands in the
+composer for review/edit → send runs the normal text-solve path (method
+pick → confirm parameters → engine solve). Transcription only: Whisper
+never computes and never invents a value — it only turns speech into the
+words the user then confirms.
+
+**How it works:** a mic button in the chat composer (MediaRecorder,
+up to 120 s, auto-stop). Stop → the recording uploads to
+`POST /api/chat/transcribe` (signed-in only, ≤ 10 MB) → the web tier
+forwards it to the orchestrator `POST /transcribe` → Groq's
+OpenAI-compatible audio API, `whisper-large-v3-turbo`, language `en`,
+on the `GROQ_API_KEY` the chat lane already uses — no new key, no new
+provider. The transcript drops into the composer input (editable);
+the user taps send as usual. The audio is never stored — not in the
+database, not in storage, not in logs. Mic denied / no mic / unsupported
+browser → a plain message, type the question instead. Cancel discards
+without transcribing.
+
+**Files:** `services/orchestrator/src/transcribe.py` (new — validation,
+Groq call, plain errors); `services/orchestrator/src/main.py`
+(`POST /transcribe` + `python-multipart` — FastAPI file uploads need
+it); `services/orchestrator/requirements.txt` (+`python-multipart`);
+`services/orchestrator/tests/test_orchestrator.py` (8 new tests);
+`apps/web/src/lib/orchestrator/transcribe.ts` (new, server-only);
+`apps/web/src/app/api/chat/transcribe/route.ts` (new);
+`apps/web/src/components/orchestrator/ChatThread.tsx` (mic button,
+recording state/timer, cancel, transcribe → composer);
+`apps/web/src/components/ui/Icon.tsx` (`mic` + `square` icons);
+`services/orchestrator/README.md` (endpoint documented). No migration,
+no new env var.
+
+**Tests:** orchestrator 122/122 (107 test_orchestrator.py incl. 8 new
+transcribe tests + 15 evals); web `pnpm typecheck` + `next build` exit 0
+(transcribe route built). No browser test — live verification still owed:
+in /chat, tap the mic, speak "a simply supported beam, span 6 metres,
+UDL 12 kilonewtons per metre", stop — the transcript lands in the
+composer — send, confirm, solve (54 kN·m / 36 kN); mic denied shows the
+plain message; a 2-minute recording auto-stops.
+
+**Evals observations (noted, not blocking — do not rebuild now):**
+why-scaling is flaky (a draft teaching scaling with a hypothetical number
+is correctly guard-rejected — the explain path should teach scaling with
+engine numbers only, or run the engine on the hypothetical); vision
+extraction transiently flaky.
+
+**Queue from here:** BOQ → Methods mobile-nav fix → 3D frame → 2D/3D
+diagram views → the eleven → frame Learn course → donation page →
+security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/
+Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.

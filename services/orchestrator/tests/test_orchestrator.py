@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src import guard, llm, main, rag
+from src import guard, llm, main, rag, transcribe
 
 client = TestClient(main.app)
 
@@ -1768,3 +1768,93 @@ def test_followup_whatif_moves_support_with_span(monkeypatch):
     assert seen["inputs"]["span"] == {"value": 8, "unit": "m"}
     assert seen["inputs"]["supports"][1]["position"] == {"value": 8, "unit": "m"}
     assert seen["inputs"]["supports"][0]["position"] == {"value": 0, "unit": "m"}
+
+
+# ---- voice questions: Whisper transcription ----
+
+class _FakeGroqResponse:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+def _fake_groq_post(calls, text="A simply supported beam, span 6 metres, UDL 12 kilonewtons per metre.", status=200):
+    def _post(url, headers=None, files=None, data=None, timeout=None):
+        calls.append({"url": url, "headers": headers, "files": files, "data": data})
+        return _FakeGroqResponse(status, {"text": text})
+
+    return _post
+
+
+def test_transcribe_returns_text(monkeypatch):
+    calls = []
+    monkeypatch.setattr(transcribe.httpx, "post", _fake_groq_post(calls))
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    text = transcribe.transcribe_audio(b"fake-audio-bytes", "audio/webm")
+    assert text.startswith("A simply supported beam")
+    assert calls[0]["url"] == transcribe.GROQ_TRANSCRIBE_URL
+    assert calls[0]["data"]["model"] == "whisper-large-v3-turbo"
+    assert calls[0]["data"]["language"] == "en"
+    assert calls[0]["files"]["file"][0] == "question.webm"
+    assert "Bearer test-groq" in calls[0]["headers"]["Authorization"]
+
+
+def test_transcribe_no_key_is_unavailable(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    with pytest.raises(ValueError, match="not set up yet"):
+        transcribe.transcribe_audio(b"fake-audio-bytes", "audio/webm")
+
+
+def test_transcribe_rejects_bad_format():
+    with pytest.raises(ValueError, match="isn't supported"):
+        transcribe.transcribe_audio(b"fake-audio-bytes", "text/plain")
+
+
+def test_transcribe_rejects_oversize():
+    with pytest.raises(ValueError, match="too large"):
+        transcribe.transcribe_audio(b"x" * (transcribe.MAX_AUDIO_BYTES + 1), "audio/webm")
+
+
+def test_transcribe_provider_failure_is_plain(monkeypatch):
+    monkeypatch.setattr(transcribe.httpx, "post", _fake_groq_post([], status=400))
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    with pytest.raises(transcribe.TranscriptionFailed) as excinfo:
+        transcribe.transcribe_audio(b"fake-audio-bytes", "audio/webm")
+    assert "groq" not in str(excinfo.value).lower()
+    assert "400" not in str(excinfo.value)
+
+
+def test_transcribe_empty_text_fails(monkeypatch):
+    monkeypatch.setattr(transcribe.httpx, "post", _fake_groq_post([], text="   "))
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    with pytest.raises(transcribe.TranscriptionFailed, match="couldn't hear"):
+        transcribe.transcribe_audio(b"fake-audio-bytes", "audio/webm")
+
+
+def test_transcribe_endpoint(monkeypatch):
+    monkeypatch.setattr(transcribe.httpx, "post", _fake_groq_post([]))
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    res = client.post(
+        "/transcribe",
+        files={"file": ("question.webm", b"fake-audio-bytes", "audio/webm")},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["text"].startswith("A simply supported beam")
+    assert body["transcribed_by"] == {"provider": "groq", "model": "whisper-large-v3-turbo"}
+    assert body["unavailable"] is None
+
+
+def test_transcribe_endpoint_no_key(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    res = client.post(
+        "/transcribe",
+        files={"file": ("question.webm", b"fake-audio-bytes", "audio/webm")},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["text"] == ""
+    assert body["unavailable"] is not None

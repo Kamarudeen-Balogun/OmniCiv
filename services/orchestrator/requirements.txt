@@ -1,5 +1,6 @@
 # OmniCiv orchestrator — runtime deps (Python, FastAPI)
 fastapi>=0.111
+python-multipart>=0.0.9  # FastAPI Form/File uploads (/transcribe)
 uvicorn[standard]>=0.30
 pydantic>=2.7
 httpx>=0.27          # call the compute engine (compute_client.py)
