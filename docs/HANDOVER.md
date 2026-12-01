@@ -1483,3 +1483,57 @@ Owner decision (2026-12-01 ~06:08 WAT): auth mail goes through Resend — Supaba
 Until step 1 is done, confirmation/reset mail still goes out via Supabase's own mail (2/hour cap); until step 2, signup works with no confirmation at all, exactly as before.
 
 **Queue from here:** RAG "Ask the standards" as a chat power → orchestrator evals harness → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page. REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+## 2026-12-01 — Branded Supabase Auth email templates (owner pastes them)
+
+Owner question (2026-12-01 ~06:08 WAT, after flipping all three dashboard
+steps): do the auth mails use a well-styled custom interface? Honest
+answer: no — they used Supabase's default templates. These two branded
+templates fix that. No app code changed, no migration, no mail-sending
+code — Supabase still sends the mails; only the HTML is ours.
+
+**Files (new):**
+- `supabase/email-templates/confirm-signup.html` — Confirm signup.
+  Subject: `Confirm your OmniCiv account`.
+- `supabase/email-templates/reset-password.html` — Reset password.
+  Subject: `Reset your OmniCiv password`.
+
+**No Change-email template:** the app never changes a user's email
+(`updateUser` is used only for the new password in the reset form), so
+there is no third template to brand. If a change-email flow is added
+later, brand it then.
+
+**Brand + variables:** OmniCiv wordmark with the site's green accent
+(`#0e9f6e`), primary button in the site's blue (`#1f6feb`), table layout
+with inline styles (email-safe, no external images), hidden preheader,
+raw link printed under the button as the plain-text fallback, footer
+naming the sender `noreply@send.codeflowx.dev` and the site
+`omniciv-web.onrender.com`. Only Supabase-documented variables are
+used, exactly as named: `{{ .ConfirmationURL }}` (button + fallback
+link — it goes through the app's `/auth/callback`, which is the flow
+the app already built) and `{{ .Email }}` (shown as the recipient).
+The `.Token` one-time code is deliberately NOT used — the app has no
+place to enter a code; the link is the whole flow. Expiry wording
+follows Supabase's defaults (confirmation link 24 hours, reset link
+1 hour). Each file carries its subject line + variable list in a
+comment at the top.
+
+**OWNER PASTE STEPS — the templates do nothing until these are done**
+(Supabase project fdphksquwusmblpiumwp; the stored PAT returns 403 on
+this project, so there is no API route — paste by hand):
+1. Open the Supabase dashboard → project → Authentication → Email
+   Templates (direct: supabase.com/dashboard/project/fdphksquwusmblpiumwp/auth/templates).
+2. Click **Confirm signup**. Paste `Confirm your OmniCiv account` into
+   the Subject field. Open `supabase/email-templates/confirm-signup.html`
+   from the repo, copy the whole file, paste it into the Message (HTML)
+   editor, replacing the default. Save.
+3. Click **Reset password**. Paste `Reset your OmniCiv password` into
+   the Subject field. Copy the whole of
+   `supabase/email-templates/reset-password.html` into the Message
+   editor, replacing the default. Save.
+4. Verify live: sign up a fresh test address and confirm the mail
+   arrives branded from noreply@send.codeflowx.dev with a working
+   Confirm button; then use "Forgot your password?" on that account
+   and confirm the reset mail is branded the same way.
+
+**Queue from here:** RAG "Ask the standards" as a chat power → orchestrator evals harness → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page. REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.

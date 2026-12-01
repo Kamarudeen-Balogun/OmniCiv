@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!--
+  OmniCiv — Supabase Auth email template: Confirm signup
+  ========================================================
+  Dashboard: Supabase → Authentication → Email Templates → "Confirm signup"
+  Subject (paste into the Subject field): Confirm your OmniCiv account
+
+  Variables used (exactly as Supabase documents them — do not rename):
+    {{ .ConfirmationURL }} — the confirmation link (goes through the app's
+                              /auth/callback, which signs the user in).
+    {{ .Email }}            — the address this mail was sent to.
+
+  Deliberately NOT used: the .Token variable — the app has no place to
+  enter a one-time code; the link is the whole flow. Do not add it.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Confirm your OmniCiv account</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;">
+    <div style="display:none;max-height:0;overflow:hidden;">Confirm your email to finish creating your OmniCiv account.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
+            <tr>
+              <td style="padding:32px 32px 8px 32px;">
+                <p style="margin:0;font-size:22px;font-weight:700;letter-spacing:-0.02em;">OmniCiv<span style="color:#0e9f6e;">.</span></p>
+                <p style="margin:6px 0 0 0;font-size:13px;color:#64748b;">Verifiable civil engineering calculations</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px 32px 8px 32px;">
+                <h1 style="margin:0;font-size:20px;font-weight:700;">Confirm your email</h1>
+                <p style="margin:16px 0 0 0;font-size:15px;line-height:1.6;">Welcome to OmniCiv. Confirm your email address to finish creating your account — then you can run engineering calculations with the full worked calculation, save analyses, and learn on the same engine.</p>
+                <p style="margin:16px 0 0 0;font-size:15px;line-height:1.6;">This email was sent to <strong>{{ .Email }}</strong>.</p>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:24px 32px 8px 32px;">
+                <table role="presentation" cellpadding="0" cellspacing="0">
+                  <tr>
+                    <td style="background-color:#1f6feb;border-radius:8px;">
+                      <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:13px 28px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">Confirm your email</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:16px 32px 8px 32px;">
+                <p style="margin:0;font-size:13px;line-height:1.6;color:#64748b;">If the button doesn&rsquo;t work, paste this link into your browser:</p>
+                <p style="margin:8px 0 0 0;font-size:13px;line-height:1.6;word-break:break-all;"><a href="{{ .ConfirmationURL }}" style="color:#1f6feb;">{{ .ConfirmationURL }}</a></p>
+                <p style="margin:16px 0 0 0;font-size:13px;line-height:1.6;color:#64748b;">The link expires in 24 hours. If it has expired, sign in and ask for a new confirmation email.</p>
+              </td>
+            </tr>
+            <tr>
+              <td style="padding:24px 32px 32px 32px;">
+                <hr style="border:none;border-top:1px solid #e2e8f0;margin:0 0 16px 0;" />
+                <p style="margin:0;font-size:12px;line-height:1.6;color:#94a3b8;">If you didn&rsquo;t create an OmniCiv account, ignore this email — nothing will happen.</p>
+                <p style="margin:8px 0 0 0;font-size:12px;line-height:1.6;color:#94a3b8;">OmniCiv &middot; Sent from noreply@send.codeflowx.dev &middot; <a href="https://omniciv-web.onrender.com" style="color:#64748b;">omniciv-web.onrender.com</a></p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
