@@ -51,9 +51,13 @@ import type { ComputeBody } from "@/lib/compute/run";
  *  - method picker: describe → questions → confirm → solve is a run of turns.
  *  - conversational follow-ups: just more turns after a result turn
  *    (explain / what-if / declined, via the /follow-up endpoint).
- * Narration of a single saved analysis stays on its detail page — but
- * narrating a whole compiled report IS a chat turn: ask in words (or tap
- * the chip), pick the report, and the explanation lands in the thread.
+ * Narration of a single saved analysis stays on its detail page — but a
+ * result solved here can be explained in the thread too: the chip under a
+ * result turn ("Explain this result") asks the orchestrator to narrate
+ * that result's own engine numbers, and the explanation lands as its own
+ * turn (with a retry when the service is asleep). Narrating a whole
+ * compiled report IS also a chat turn: ask in words (or tap the chip),
+ * pick the report, and the explanation lands in the thread.
  *
  * The threads are kept in this browser only (localStorage
  * `omniciv:orchestrator-chats:v1`: every thread archived with its title and
@@ -102,11 +106,24 @@ type ReportNarration = {
   skipped: { label: string; reason: string }[];
 };
 
+/** One solved result's plain-language explanation, as the
+ *  narrate-result route returns it. Same shape as the report narration
+ *  minus the per-section skip list — a single result has no sections to
+ *  skip. */
+type ResultNarration = {
+  narrative: string;
+  provider: string;
+  model: string | null;
+  guarded: boolean;
+  citations: string[];
+};
+
 type Retry =
   | { type: "resend"; text: string }
   | { type: "photo"; image: string; name: string }
   | { type: "solve"; confirmTurnId: string }
   | { type: "narrate"; projectSlug: string; reportSlug: string; title: string }
+  | { type: "narrate-result"; turnId: string }
   | { type: "ask-standards"; text: string };
 
 type Turn =
@@ -159,6 +176,13 @@ type Turn =
       projectSlug: string;
       reportSlug: string;
       narration: ReportNarration;
+    }
+  | {
+      id: string;
+      kind: "assistant-result-narration";
+      baseTurnId: string;
+      title: string;
+      narration: ResultNarration;
     }
   | {
       id: string;
@@ -405,6 +429,7 @@ export function ChatThread({
   const [newProjectName, setNewProjectName] = useState("");
   const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
   const [savingVariation, setSavingVariation] = useState<string | null>(null);
+  const [narratingResultId, setNarratingResultId] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -899,6 +924,67 @@ export function ChatThread({
     }
   };
 
+  /* ---- result narration: explain one solved result, in the thread ---- */
+
+  /** The chip under a result turn. Posts the turn's own engine result —
+   *  the server produced it in the solve step — to the narrate-result
+   *  route; the explanation lands as its own turn, linked to the result
+   *  by baseTurnId, so the chip hides once a result has been explained.
+   *  The narration is never stored server-side. On failure the error
+   *  turn carries a retry for this same result, so a wake-up (free tier
+   *  asleep) is one tap, not a lost thread. */
+  const narrateResult = async (turnId: string) => {
+    if (busy) return;
+    const base = turns.find((t) => t.id === turnId && t.kind === "assistant-result");
+    if (!base || base.kind !== "assistant-result") return;
+    setBusy({ label: "Explaining this result…" });
+    setNarratingResultId(turnId);
+    try {
+      const res = await fetch("/api/chat/narrate-result", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ example: base.example }),
+      });
+      const data = (await res.json().catch(() => ({}))) as ResultNarration & { error?: string };
+      if (!res.ok || typeof data.narrative !== "string" || !data.narrative) {
+        appendTurn({
+          id: uid(),
+          kind: "assistant-error",
+          message: data.error ?? "This result couldn't be explained.",
+          reason: res.status === 503 ? "unreachable" : "other",
+          retry: { type: "narrate-result", turnId },
+        });
+        return;
+      }
+      appendTurn({
+        id: uid(),
+        kind: "assistant-result-narration",
+        baseTurnId: turnId,
+        title: base.example.title,
+        narration: {
+          narrative: data.narrative,
+          provider: data.provider ?? "template",
+          model: data.model ?? null,
+          guarded: data.guarded === true,
+          citations: Array.isArray(data.citations)
+            ? data.citations.filter((c): c is string => typeof c === "string")
+            : [],
+        },
+      });
+    } catch {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: "This result couldn't be explained — check your connection and try again.",
+        reason: "unreachable",
+        retry: { type: "narrate-result", turnId },
+      });
+    } finally {
+      setBusy(null);
+      setNarratingResultId(null);
+    }
+  };
+
   /* ---- ask the standards: a question about the library, in the thread ---- */
 
   /** A standards question names a code (BS/EN/ACI/ASTM/AASHTO/IS/NIS/SON
@@ -1110,6 +1196,8 @@ export function ChatThread({
       void solveConfirm(retry.confirmTurnId);
     } else if (retry.type === "narrate") {
       void narrateReport(retry.projectSlug, retry.reportSlug, retry.title);
+    } else if (retry.type === "narrate-result") {
+      void narrateResult(retry.turnId);
     } else if (retry.type === "ask-standards") {
       void askStandardsFlow(retry.text);
     } else {
@@ -1396,6 +1484,8 @@ export function ChatThread({
             onSave={saveResult}
             onSaveVariation={saveVariation}
             savingVariation={savingVariation}
+            onNarrateResult={narrateResult}
+            narratingResultId={narratingResultId}
             onPickReport={(ps, rs, t) => void narrateReport(ps, rs, t)}
             onSetValue={setConfirmValue}
             onSetTextValue={setConfirmTextValue}
@@ -1568,6 +1658,8 @@ function ThreadTurn({
   onSave,
   onSaveVariation,
   savingVariation,
+  onNarrateResult,
+  narratingResultId,
   onPickReport,
   onSetValue,
   onSetTextValue,
@@ -1592,6 +1684,10 @@ function ThreadTurn({
   onSave: (turnId: string) => void;
   onSaveVariation: (turn: Extract<Turn, { kind: "assistant-followup" }>) => void;
   savingVariation: string | null;
+  onNarrateResult: (turnId: string) => void;
+  /** The result turn currently being explained, if any — its chip shows
+   *  the honest "Explaining…" label instead of a dead button. */
+  narratingResultId: string | null;
   onPickReport: (projectSlug: string, reportSlug: string, title: string) => void;
   onSetValue: (turnId: string, name: string, raw: string) => void;
   onSetTextValue: (turnId: string, name: string, value: string) => void;
@@ -1855,6 +1951,24 @@ function ThreadTurn({
           )}
           {turn.saveError ? <p className="mt-2 text-sm text-danger">{turn.saveError}</p> : null}
         </div>
+        {turns.some(
+          (t) => t.kind === "assistant-result-narration" && t.baseTurnId === turn.id,
+        ) ? null : (
+          <div>
+            <button
+              type="button"
+              onClick={() => onNarrateResult(turn.id)}
+              disabled={busy || narratingResultId === turn.id}
+              className="btn btn-soft h-9 px-4 text-sm disabled:opacity-40"
+            >
+              <Icon name="sparkle" size={16} />
+              {narratingResultId === turn.id ? "Explaining…" : "Explain this result"}
+            </button>
+            <p className="mt-1 text-xs text-faint">
+              A plain-language explanation of this result, from the engine&apos;s own numbers.
+            </p>
+          </div>
+        )}
         <p className="text-xs text-faint">
           Ask about this result below — why a number is what it is, or what would change if one
           input were different.
@@ -2035,6 +2149,49 @@ function ThreadTurn({
               Open the report
             </Link>
           </p>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-result-narration") {
+    const base = turns.find((t) => t.id === turn.baseTurnId && t.kind === "assistant-result");
+    const baseSaved = base && base.kind === "assistant-result" ? base.saved : null;
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm font-medium">Explained in plain language — {turn.title}</p>
+          {turn.narration.narrative.split(/\n\n+/).map((para, j) => (
+            <p key={j} className="mt-2 text-sm leading-relaxed">
+              {para}
+            </p>
+          ))}
+          {turn.narration.guarded ? (
+            <p className="mt-2 text-xs text-muted">
+              The draft was checked against the result&apos;s numbers and replaced with a plain
+              summary, because it contained a number the engine did not produce.
+            </p>
+          ) : null}
+          {turn.narration.citations.length > 0 ? (
+            <p className="mt-2 text-xs text-faint">
+              Sources: {turn.narration.citations.join(" · ")}
+            </p>
+          ) : null}
+          <p className="mt-2 text-xs text-faint">
+            {turn.narration.provider === "template"
+              ? "Written from the result's own numbers — no language model was used."
+              : `Explained by ${turn.narration.provider}${turn.narration.model ? ` · ${turn.narration.model}` : ""}.`}
+          </p>
+          {baseSaved ? (
+            <p className="mt-2 text-sm">
+              <Link
+                href={`/projects/${baseSaved.projectSlug}/analyses/${baseSaved.analysisSlug}`}
+                className="font-medium text-primary underline"
+              >
+                Open the saved analysis
+              </Link>
+            </p>
+          ) : null}
         </div>
       </AssistantBubble>
     );

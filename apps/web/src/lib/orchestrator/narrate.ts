@@ -53,22 +53,35 @@ export async function narrateAnalysis(
   projectSlug: string,
   analysisSlug: string,
 ): Promise<Narration> {
+  const detail = await fetchAnalysisBySlug(projectSlug, analysisSlug);
+  if (!detail) {
+    throw new Error("Analysis not found.");
+  }
+  return narrateExample(detail.example);
+}
+
+/**
+ * Narrate one engine result the caller already holds — the chat thread's
+ * own solved result, which the server produced in the solve step and
+ * handed to the browser. The caller must pass a complete WorkedExample
+ * (title, results, provenance); the orchestrator refuses any result
+ * without provenance, and the number guard checks the draft against the
+ * result it was given. The narration is never stored — it is shown once,
+ * in the thread that asked for it.
+ */
+export async function narrateExample(example: WorkedExample): Promise<Narration> {
   const base = orchestratorBaseUrl();
   if (!base) {
     throw new Error(
       "Narration is not set up yet — the orchestrator service has no URL configured.",
     );
   }
-  const detail = await fetchAnalysisBySlug(projectSlug, analysisSlug);
-  if (!detail) {
-    throw new Error("Analysis not found.");
-  }
   const res = await fetch(`${base}/orchestrate`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      goal: `Explain the ${detail.example.title} result in plain language.`,
-      compute_result: toEngineResult(detail.example),
+      goal: `Explain the ${example.title} result in plain language.`,
+      compute_result: toEngineResult(example),
     }),
     signal: AbortSignal.timeout(90_000),
   }).catch(() => {
