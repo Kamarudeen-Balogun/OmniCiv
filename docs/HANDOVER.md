@@ -2307,3 +2307,51 @@ the catalog opens). No migration.
 
 **Queue from here:** 3D frame → 2D/3D diagram views → the eleven → frame
 Learn course → donation page → security hardening (final pass).
+
+## 2026-12-01 — Status notes (from the owner, ~09:00–09:02 WAT)
+
+- Notifications migration `20261130214500_notifications.sql` is CONFIRMED
+  applied — the owner ran the verification query and it returned 1, 1, 5.
+  It is no longer an outstanding owner job.
+- Per-project collaboration UI verified live ~09:00 WAT: Settings has no
+  Members card, and the Testing project shows a People section. The deploy
+  chain is working again and the build is landing.
+- The only owner job still open from this batch is the Rebuild standards
+  search re-run in Settings (he was told to run it; result not yet reported).
+
+## 2026-12-01 — 3D frame view (struct.frame_2d)
+
+The frame solver already rendered four 2D figures (elevation, moment, shear,
+deflection). It now has a fifth: an interactive 3D view of the same solved
+frame.
+
+**What changed:** new `components/compute/Frame3DView.tsx` (client
+component), wired as the fifth figure in the `frame_diagram` case of
+`components/compute/plot-figures.tsx` ("Frame — 3D view"). Deliberate
+choice, following the REA SkyCiv 3D-viewer report
+(`~/workspace/research_notes/rea-skyciv-3d-viewer/report.md`): **no
+three.js, no WebGL** — the view is a dependency-free SVG isometric
+projection of the same engine data, so it works on a low-end phone exactly
+like the 2D figures. It delivers the REA spec's cheapest-first items:
+colour-contour results (Bending moment / Shear / Axial / Deflection picker,
+red highest, blue lowest, grey zero, legend with the engine's min/max),
+deflection animation via a stated exaggeration scale (True / Auto / ×2 /
+×3 / ×5), click-a-member-to-isolate (click again or "Show all" to restore),
+reactions as arrows (never a bare sign), preset views (Front / Iso / Top /
+Side) + drag-to-orbit + zoom buttons, and layer toggles (Supports / Loads /
+Reactions / Labels). All controls are on-screen buttons — no keyboard
+shortcuts — so phone and desktop behave the same; arrow keys and +/− work
+when the figure is focused. Nothing is computed in the view: member values
+for the contour are the engine's per-member ordinates (value at max |M|,
+|V|, |N| or |d|), normalised by the engine's global max.
+
+**Checks run:** `pnpm typecheck`, `next build` exit 0 (one fix on the way:
+the component needed `"use client"` — it uses hooks while its parents are
+Server Components; caught by the build, not by typecheck). No browser test
+— live verification still owed (open a solved frame analysis, scroll to
+"Frame — 3D view", orbit with drag, switch the colour mode to Bending
+moment, isolate a member, check the deflection scale). No migration. No
+symbols removed, so no remote orphan check applies.
+
+**Queue from here:** 2D/3D diagram views → the eleven → frame Learn course
+→ donation page → security hardening (final pass).

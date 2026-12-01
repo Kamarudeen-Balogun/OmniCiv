@@ -31,6 +31,7 @@ import { SedimentationChart } from "./SedimentationChart";
 import { LevelProfileChart } from "./LevelProfileChart";
 import { TrussDiagram } from "./TrussDiagram";
 import { FrameDiagram } from "./FrameDiagram";
+import { Frame3DView } from "./Frame3DView";
 import { Sci } from "./Sci";
 
 /**
@@ -1209,10 +1210,11 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
     }
 
     case "frame_diagram": {
-      // Planar rigid-jointed frame. Four figures: the frame elevation (geometry,
+      // Planar rigid-jointed frame. Five figures: the frame elevation (geometry,
       // supports, applied loads, solved reactions), the bending-moment diagram
-      // (plotted on the tension side, sagging +ve), the shear-force diagram and
-      // the deflection diagram (exaggerated). All ordinates come from the engine.
+      // (plotted on the tension side, sagging +ve), the shear-force diagram, the
+      // deflection diagram (exaggerated) and the interactive 3D view. All
+      // ordinates come from the engine.
       const memberNames = plot.members.map((m) => `${m.start}–${m.end}`).join(", ");
       return [
         {
@@ -1265,6 +1267,20 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             </>
           ),
           node: <FrameDiagram plot={plot} variant="deflection" />,
+        },
+        {
+          id: "frame-3d",
+          title: "Frame — 3D view",
+          wide: true,
+          caption: (
+            <>
+              The same solved frame in 3D: drag to orbit, or use the Front / Iso / Top / Side
+              buttons. Colour the members by bending moment, shear, axial force or deflection
+              (red highest, blue lowest) and exaggerate the deflected shape. Click a member to
+              isolate it. Every value is the engine's — the view computes nothing.
+            </>
+          ),
+          node: <Frame3DView plot={plot} />,
         },
       ];
     }
