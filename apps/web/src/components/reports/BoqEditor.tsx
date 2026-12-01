@@ -53,12 +53,16 @@ export function BoqEditor({
   sectionId,
   boq,
   sources,
+  onSaved,
 }: {
   projectSlug: string;
   reportSlug: string;
   sectionId: string;
   boq: BoqResolved;
   sources: BoqSource[];
+  /** Called with the saved bill the moment the save lands, so the table
+   *  above can paint it at once instead of waiting on the refresh. */
+  onSaved?: (bill: BoqResolved) => void;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -175,6 +179,9 @@ export function BoqEditor({
         });
         if (res.ok) {
           setDirty(false);
+          // Paint the saved bill at once (the table lifts from this
+          // answer); the refresh below is only the backup.
+          onSaved?.(res.bill);
           toast.success("Bill saved", `${payload.length} ${payload.length === 1 ? "line" : "lines"} · ${currency}`);
           router.refresh();
         } else {

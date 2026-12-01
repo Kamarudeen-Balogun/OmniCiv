@@ -23,14 +23,15 @@ import {
   approveReport,
   sendReportBack,
   reopenReport,
+  fetchReportSignOffState,
   type ReportWriteResult,
   type SectionWriteResult,
   type BatchSectionWriteResult,
   type SimpleWriteResult,
   type ShareLinkResult,
 } from "@/lib/db/reports";
-import type { BoqLineInput } from "@/lib/compute/boq";
-import type { ReportTemplateKey } from "@/components/compute/report-doc";
+import type { BoqLineInput, BoqResolved } from "@/lib/compute/boq";
+import type { ReportSignOff, ReportTemplateKey } from "@/components/compute/report-doc";
 
 /**
  * Server-action wrappers for the Reports layer — the client entry points behind
@@ -133,14 +134,15 @@ export async function addBoqSectionAction(input: {
   return res;
 }
 
-/** Save the bill's currency + lines (whole-bill save from the editor). */
+/** Save the bill's currency + lines (whole-bill save from the editor). The
+ *  saved bill rides back so the editor can paint it at once. */
 export async function updateBoqSectionAction(input: {
   projectSlug: string;
   reportSlug: string;
   sectionId: string;
   currency?: string;
   lines: BoqLineInput[];
-}): Promise<SimpleWriteResult> {
+}): Promise<{ ok: true; bill: BoqResolved } | { ok: false; error: string }> {
   const res = await updateBoqSection(input);
   if (res.ok) {
     revalidatePath(`/projects/${input.projectSlug}/reports`);
@@ -240,51 +242,68 @@ export async function deleteReportAction(input: {
  *  function, next to the status change it records. */
 
 /** Draft → In review. */
+/** A sign-off write that also carries the fresh state, so the card can
+ *  update from the action's own answer instead of waiting on a re-render
+ *  (which the service worker could serve stale). */
+export type SignOffWriteResult =
+  | { ok: true; status?: "draft" | "in_review" | "approved" | "sealed"; signOff?: ReportSignOff }
+  | { ok: false; error: string };
+
+/** After a successful sign-off write, read the fresh state and attach it. */
+async function withFreshSignOff(
+  input: { projectSlug: string; reportSlug: string },
+  res: SimpleWriteResult,
+): Promise<SignOffWriteResult> {
+  if (!res.ok) return res;
+  const fresh = await fetchReportSignOffState(input);
+  return fresh ? { ...res, ...fresh } : res;
+}
+
 export async function submitReportForReviewAction(input: {
   projectSlug: string;
   reportSlug: string;
-}): Promise<SimpleWriteResult> {
+}): Promise<SignOffWriteResult> {
   const res = await submitReportForReview(input);
   if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
-  return res;
+  return withFreshSignOff(input, res);
 }
 
 /** In review → reviewed (stays In review until approved). */
 export async function markReportReviewedAction(input: {
   projectSlug: string;
   reportSlug: string;
-}): Promise<SimpleWriteResult> {
+}): Promise<SignOffWriteResult> {
   const res = await markReportReviewed(input);
   if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
-  return res;
+  return withFreshSignOff(input, res);
 }
 
 /** In review → Final (approved). Requires a recorded review first. */
 export async function approveReportAction(input: {
   projectSlug: string;
   reportSlug: string;
-}): Promise<SimpleWriteResult> {
+}): Promise<SignOffWriteResult> {
   const res = await approveReport(input);
   if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
-  return res;
+  return withFreshSignOff(input, res);
 }
 
 /** In review → Draft, review cleared. */
 export async function sendReportBackAction(input: {
   projectSlug: string;
   reportSlug: string;
-}): Promise<SimpleWriteResult> {
+}): Promise<SignOffWriteResult> {
   const res = await sendReportBack(input);
   if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
-  return res;
+  return withFreshSignOff(input, res);
 }
 
 /** Final → Draft, all sign-off cleared — a fresh review round. */
 export async function reopenReportAction(input: {
   projectSlug: string;
   reportSlug: string;
-}): Promise<SimpleWriteResult> {
+}): Promise<SignOffWriteResult> {
   const res = await reopenReport(input);
   if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
-  return res;
+  return withFreshSignOff(input, res);
 }

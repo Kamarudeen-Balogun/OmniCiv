@@ -841,7 +841,7 @@ export async function updateBoqSection(input: {
   sectionId: string;
   currency?: string;
   lines: BoqLineInput[];
-}): Promise<SimpleWriteResult> {
+}): Promise<{ ok: true; bill: BoqResolved } | { ok: false; error: string }> {
   const { db, userId, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, input.projectSlug);
   if (!project) return { ok: false, error: "Project not found." };
@@ -920,7 +920,11 @@ export async function updateBoqSection(input: {
     .update({ content: content as unknown as Json })
     .eq("id", input.sectionId);
   if (error) return { ok: false, error: `Could not save bill: ${error.message}` };
-  return { ok: true };
+  // Hand the saved bill back so the editor can paint it at once instead of
+  // waiting on the revalidated server render. Variants resolve with an
+  // empty map here — the refresh that follows fills in any "was" notes;
+  // the lines, quantities, amounts and total are exact either way.
+  return { ok: true, bill: resolveBoq(content, snapshotById, new Map()) };
 }
 
 /** Every saved analysis in the project that can price a BOQ line, with the
@@ -1286,6 +1290,25 @@ function toDbStatus(status: string): "draft" | "in_review" | "approved" | "seale
   return status === "in_review" || status === "approved" || status === "sealed" ? status : "draft";
 }
 
+/**
+ * Fresh sign-off state for one report — status + who/when — read straight
+ * after a sign-off write, so the action can hand the card the new state
+ * in its own answer instead of the card waiting on a re-render (which the
+ * service worker could serve stale — the 2026-12-01 live check saw "Not
+ * yet reviewed" survive a hard reload). Null when the report can't be seen.
+ */
+export async function fetchReportSignOffState(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<{ status: "draft" | "in_review" | "approved" | "sealed"; signOff: ReportSignOff } | null> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return null;
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return null;
+  return { status: toDbStatus(report.status), signOff: await resolveSignOff(db, report) };
+}
+
 type ReportSignOffRow = {
   id: string;
   created_by: string | null;
@@ -1297,7 +1320,8 @@ type ReportSignOffRow = {
 /**
  * Resolve the recorded sign-off for a report row: who prepared / reviewed /
  * approved it, and when. Names come from `profiles` in one query; a missing
- * profile (or a profile without a name) falls back to "Project member" —
+ * profile (or a profile without a name) falls back to the member's email
+ * (admin listUsers), and only to "Project member" when neither exists —
  * the step still shows as done, just unnamed. `reviewed_at` / `approved_at`
  * land with migration 20261130191500; until then the timestamp query fails
  * and the slots render names without dates (the audit log still carries the
@@ -1326,6 +1350,25 @@ async function resolveSignOff(db: DbClient, report: ReportSignOffRow): Promise<R
   if (ids.length > 0) {
     const { data } = await db.from("profiles").select("id,full_name").in("id", ids);
     for (const p of data ?? []) if (p.full_name) names.set(p.id, p.full_name);
+  }
+  // A member with no name anywhere still deserves a real identity on the
+  // record: fall back to their email (admin listUsers — the same pattern
+  // memberEmails uses), and only to the role label when even that is
+  // missing. The 2026-12-01 live check found the Final "Verify 2026-12-01
+  // report" showing "Project member" for all three slots because the
+  // Gmail test account has no name in auth metadata or profiles — the
+  // stored ids were right, the display was not.
+  const unnamed = ids.filter((id) => !names.has(id));
+  if (unnamed.length > 0) {
+    try {
+      const admin = getAdminClient();
+      const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      for (const u of data?.users ?? []) {
+        if (u.email && unnamed.includes(u.id)) names.set(u.id, u.email);
+      }
+    } catch {
+      // Admin lookup unavailable — the role label below still applies.
+    }
   }
   const slot = (id: string | null, at: string | null): SignOffEntry | null =>
     id ? { name: names.get(id) ?? "Project member", dateISO: at } : null;

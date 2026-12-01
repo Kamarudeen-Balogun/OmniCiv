@@ -39,8 +39,11 @@ export function DeleteReportButton({
       setOpen(false);
       toast.success("Report deleted");
       setStatus("done");
+      // Push alone — never follow it with router.refresh(). The refresh
+      // re-renders the CURRENT (now deleted) route and cancels/leaves the
+      // navigation (same defect class as the project delete, 2026-12-01).
+      // The push itself fetches fresh data for the reports list.
       router.push(`/projects/${projectSlug}/reports` as Route);
-      router.refresh();
     } else {
       setError(res.error);
       setStatus("idle");

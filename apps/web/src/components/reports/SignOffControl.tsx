@@ -1,19 +1,19 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { ReportSignOff, SignOffEntry } from "@/components/compute/report-doc";
-import type { SimpleWriteResult } from "@/lib/db/reports";
 import {
   submitReportForReviewAction,
   markReportReviewedAction,
   approveReportAction,
   sendReportBackAction,
   reopenReportAction,
+  type SignOffWriteResult,
 } from "@/app/(app)/reports/actions";
 
 export type DbReportStatus = "draft" | "in_review" | "approved" | "sealed";
@@ -65,7 +65,23 @@ export function SignOffControl({
   const [confirm, setConfirm] = useState<null | "approve" | "send-back" | "reopen">(null);
 
   const input = { projectSlug, reportSlug };
-  const run = (label: string, fn: () => Promise<SimpleWriteResult>, done: string, busyKey?: "send" | "review") => {
+
+  // The card keeps the state it shows locally, seeded from the server
+  // props — a successful step applies the action's own fresh answer at
+  // once instead of waiting on router.refresh() + the revalidated render
+  // (which the service worker could serve stale — the 2026-12-01 live
+  // check saw "Not yet reviewed" survive a hard reload). The refresh
+  // still runs as a backup; props re-seed when the server render arrives.
+  const [liveStatus, setLiveStatus] = useState<DbReportStatus>(dbStatus);
+  const [liveSignOff, setLiveSignOff] = useState(signOff);
+  useEffect(() => {
+    setLiveStatus(dbStatus);
+  }, [dbStatus]);
+  useEffect(() => {
+    setLiveSignOff(signOff);
+  }, [signOff]);
+
+  const run = (label: string, fn: () => Promise<SignOffWriteResult>, done: string, busyKey?: "send" | "review") => {
     setError(null);
     if (busyKey) setRunning(busyKey);
     startTransition(async () => {
@@ -76,6 +92,10 @@ export function SignOffControl({
           toast.error(label, res.error);
           return;
         }
+        // Apply the action's fresh answer at once — the card shows the
+        // new state now, not after the refresh settles.
+        if (res.signOff) setLiveSignOff(res.signOff);
+        if (res.status) setLiveStatus(res.status);
         setConfirm(null);
         toast.success(done);
         router.refresh();
@@ -92,7 +112,7 @@ export function SignOffControl({
     });
   };
 
-  const stateLabel = dbStatus === "approved" || dbStatus === "sealed" ? "Final" : dbStatus === "in_review" ? "In review" : "Draft";
+  const stateLabel = liveStatus === "approved" || liveStatus === "sealed" ? "Final" : liveStatus === "in_review" ? "In review" : "Draft";
 
   return (
     <div className="card p-4 sm:p-5">
@@ -100,19 +120,19 @@ export function SignOffControl({
         <p className="flex items-center gap-2 text-sm font-semibold">
           <Icon name="award" size={16} className="text-primary" /> Sign-off
         </p>
-        <Chip variant={dbStatus === "approved" || dbStatus === "sealed" ? "verified" : "assumption"}>
+        <Chip variant={liveStatus === "approved" || liveStatus === "sealed" ? "verified" : "assumption"}>
           {stateLabel}
         </Chip>
       </div>
 
       <dl className="mt-3 grid gap-2 sm:grid-cols-3">
-        <SignOffSlot label="Prepared by" entry={signOff.prepared} pending="—" />
-        <SignOffSlot label="Reviewed by" entry={signOff.reviewed} pending="Not yet reviewed" />
-        <SignOffSlot label="Approved by" entry={signOff.approved} pending="Not yet approved" />
+        <SignOffSlot label="Prepared by" entry={liveSignOff.prepared} pending="—" />
+        <SignOffSlot label="Reviewed by" entry={liveSignOff.reviewed} pending="Not yet reviewed" />
+        <SignOffSlot label="Approved by" entry={liveSignOff.approved} pending="Not yet approved" />
       </dl>
 
       <div className="mt-4 flex flex-wrap gap-2">
-        {dbStatus === "draft" ? (
+        {liveStatus === "draft" ? (
           <button
             type="button"
             disabled={pending}
@@ -130,7 +150,7 @@ export function SignOffControl({
             )}
           </button>
         ) : null}
-        {dbStatus === "in_review" ? (
+        {liveStatus === "in_review" ? (
           <>
             <button
               type="button"
@@ -151,10 +171,10 @@ export function SignOffControl({
             </button>
             <button
               type="button"
-              disabled={pending || !signOff.reviewed || (permissions && !permissions.canApprove)}
+              disabled={pending || !liveSignOff.reviewed || (permissions && !permissions.canApprove)}
               title={
                 permissions?.approveHint ??
-                (signOff.reviewed ? "Approve this report" : "Mark the report as reviewed first")
+                (liveSignOff.reviewed ? "Approve this report" : "Mark the report as reviewed first")
               }
               onClick={() => setConfirm("approve")}
               className="btn btn-soft h-9 text-xs disabled:opacity-50"
@@ -171,7 +191,7 @@ export function SignOffControl({
             </button>
           </>
         ) : null}
-        {dbStatus === "approved" || dbStatus === "sealed" ? (
+        {liveStatus === "approved" || liveStatus === "sealed" ? (
           <button
             type="button"
             disabled={pending}
@@ -183,19 +203,19 @@ export function SignOffControl({
         ) : null}
       </div>
 
-      {dbStatus === "draft" ? (
+      {liveStatus === "draft" ? (
         <p className="mt-2 text-xs text-faint">
           Send the report for review first — the review and approval steps appear once it is in
           review.
         </p>
       ) : null}
-      {dbStatus === "in_review" && !signOff.reviewed ? (
+      {liveStatus === "in_review" && !liveSignOff.reviewed ? (
         <p className="mt-2 text-xs text-faint">Approval needs a recorded review first — mark the report as reviewed, then approve.</p>
       ) : null}
-      {dbStatus === "in_review" && permissions?.reviewHint ? (
+      {liveStatus === "in_review" && permissions?.reviewHint ? (
         <p className="mt-2 text-xs text-muted">{permissions.reviewHint}</p>
       ) : null}
-      {dbStatus === "in_review" && signOff.reviewed && permissions?.approveHint ? (
+      {liveStatus === "in_review" && liveSignOff.reviewed && permissions?.approveHint ? (
         <p className="mt-2 text-xs text-muted">{permissions.approveHint}</p>
       ) : null}
       {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}

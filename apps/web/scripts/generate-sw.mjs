@@ -8,9 +8,16 @@
  *
  * Caching policy (deliberately conservative — data is never cached):
  * - App shell + static assets: precached (hashed JS/CSS, icons, manifest).
- * - Navigations (documents): NetworkFirst with a 30 s timeout, then the
- *   cached copy of a page already visited. Pages never visited while online
- *   simply fail offline — the banner says so.
+ * - App navigations (documents under /dashboard, /projects, /analyses,
+ *   /chat, /learn, /methods, /classes, /custom-calcs, /materials,
+ *   /knowledge, /notifications, /more, /settings, /reports, /login):
+ *   NetworkOnly — app pages are data pages; a stale copy is worse than
+ *   an honest load error, and the RSC fetches behind client-side
+ *   navigation already bypass the worker.
+ * - Public navigations (/, /try, /verify, /donate, /docs, /terms,
+ *   /privacy, /r/*, /c/*, /invite/*, /offline): NetworkFirst with a
+ *   30 s timeout, then the cached copy of a page already visited. Pages
+ *   never visited while online simply fail offline — the banner says so.
  * - `/_next/static/*` and Google Fonts: CacheFirst / StaleWhileRevalidate.
  * - Everything else (API routes, Supabase, auth): NetworkOnly — the worker
  *   never serves or stores data, auth state, or computed results. Saved
@@ -34,6 +41,17 @@
  *    cache MISS (an honest load error / retry), never a dead page.
  * Old page caches are deleted on activation (see sw-activate-cleanup.js,
  * generated below with the current build id).
+ *
+ * STALE-AFTER-MUTATION INVARIANT (2026-12-01, second incident): after a
+ * successful mutation the page must show the new state at once. A
+ * NetworkFirst navigation with a 30 s timeout breaks that on app pages:
+ * a cold Render server past the timeout makes the worker serve the cached
+ * PRE-mutation document — the live check saw a reviewed report still show
+ * "Not yet reviewed" after a hard reload, and only a fresh client-side
+ * navigation (an RSC fetch the worker never sees) showed the truth. So
+ * app navigations are NetworkOnly; only the public pages above keep
+ * NetworkFirst. A cold app page now waits for the server (or errors
+ * honestly) instead of showing yesterday's state as today's.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { generateSW } from "workbox-build";
@@ -81,7 +99,35 @@ const out = await generateSW({
   importScripts: ["sw-activate-cleanup.js"],
   runtimeCaching: [
     {
-      // Document navigations: live when possible, cached page when offline.
+      // App navigations: NetworkOnly, ALWAYS — an app page is a data page,
+      // and a cached copy can outlive the mutation that changed it (see the
+      // STALE-AFTER-MUTATION invariant above). Workbox matches routes in
+      // order, so this entry MUST stay first, ahead of the public-page
+      // NetworkFirst below. A cold server means an honest wait or an honest
+      // load error — never yesterday's state served as today's.
+      urlPattern: ({ request, url }) =>
+        request.mode === "navigate" &&
+        [
+          "/dashboard",
+          "/projects",
+          "/analyses",
+          "/chat",
+          "/learn",
+          "/methods",
+          "/classes",
+          "/custom-calcs",
+          "/materials",
+          "/knowledge",
+          "/notifications",
+          "/more",
+          "/settings",
+          "/reports",
+          "/login",
+        ].some((p) => url.pathname === p || url.pathname.startsWith(`${p}/`)),
+      handler: "NetworkOnly",
+    },
+    {
+      // Public document navigations: live when possible, cached page when offline.
       // The cache name carries the build id — see the invariant above.
       urlPattern: ({ request }) => request.mode === "navigate",
       handler: "NetworkFirst",

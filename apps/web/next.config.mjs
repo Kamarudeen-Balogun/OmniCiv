@@ -40,6 +40,26 @@ const nextConfig = {
       "upgrade-insecure-requests",
     ].join("; ");
     return [
+      // Service-worker files must never be cached: a cached /sw.js is the
+      // old worker, and an old worker serves the old build's documents
+      // (the 2026-12-01 live check needed a fresh navigation after the
+      // cecc35d5 deploy because hard reloads kept serving the old build).
+      // These entries come first — Next matches headers in order.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+      {
+        source: "/sw-activate-cleanup.js",
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
+      {
+        source: "/workbox-:file.js",
+        headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }],
+      },
       {
         source: "/:path*",
         headers: [

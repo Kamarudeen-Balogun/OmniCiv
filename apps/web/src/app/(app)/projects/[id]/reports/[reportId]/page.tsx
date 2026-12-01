@@ -13,8 +13,7 @@ import type { ReportExportSection } from "@/components/compute/report-doc";
 import { RenameReportControl } from "@/components/reports/RenameReportControl";
 import { AddSectionsControl } from "@/components/reports/AddSectionsControl";
 import { AddBoqSectionControl } from "@/components/reports/AddBoqSectionControl";
-import { BoqSection } from "@/components/reports/BoqSection";
-import { BoqEditor } from "@/components/reports/BoqEditor";
+import { BoqBlock } from "@/components/reports/BoqBlock";
 import { TemplatePickerControl } from "@/components/reports/TemplatePickerControl";
 import { ShareReportControl } from "@/components/reports/ShareReportControl";
 import { SignOffControl } from "@/components/reports/SignOffControl";
@@ -209,16 +208,13 @@ export default async function ReportDetailPage({
                     />
                   </div>
                   <div className="card p-4 sm:p-5">
-                    <BoqSection boq={s.boq} projectSlug={report.projectSlug} />
-                    <div className="mt-4">
-                      <BoqEditor
-                        projectSlug={report.projectSlug}
-                        reportSlug={report.reportSlug}
-                        sectionId={s.sectionId}
-                        boq={s.boq}
-                        sources={boqSources}
-                      />
-                    </div>
+                    <BoqBlock
+                      projectSlug={report.projectSlug}
+                      reportSlug={report.reportSlug}
+                      sectionId={s.sectionId}
+                      boq={s.boq}
+                      sources={boqSources}
+                    />
                   </div>
                 </section>
               );

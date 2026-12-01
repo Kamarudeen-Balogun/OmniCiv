@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CopyButton } from "@/components/compute/CopyButton";
 import { API_KEY_SCOPES, API_KEY_SCOPE_LABELS, type ApiKeyScope } from "@/lib/api/scopes";
+import { apiErrorText } from "@/lib/api/error-text";
 import {
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_LABELS,
@@ -93,6 +94,22 @@ export function ApiAccessCard({
   const [deletingEndpoint, setDeletingEndpoint] = useState(false);
   const [togglingEndpoint, setTogglingEndpoint] = useState<string | null>(null);
   const [redelivering, setRedelivering] = useState<string | null>(null);
+
+  // The list rows are local state, seeded from the server props — a
+  // successful mutation updates the row at once instead of waiting on
+  // router.refresh() + the revalidated server render (which the service
+  // worker could serve stale — the 2026-12-01 live check saw a revoked
+  // key keep its old row until a reload). refreshList() still runs as a
+  // backup so other surfaces stay in step; the row just changed never
+  // lies. Props re-seed the lists when the server render does arrive.
+  const [keys, setKeys] = useState(initialKeys);
+  const [endpoints, setEndpoints] = useState(initialEndpoints);
+  useEffect(() => {
+    setKeys(initialKeys);
+  }, [initialKeys]);
+  useEffect(() => {
+    setEndpoints(initialEndpoints);
+  }, [initialEndpoints]);
 
   // Key creation.
   const [keyName, setKeyName] = useState("");
@@ -184,11 +201,16 @@ export function ApiAccessCard({
 
   async function revokeKey() {
     if (!revokeTarget || revokingKey) return;
+    const targetId = revokeTarget.id;
     setRevokeError(null);
     setRevokingKey(true);
     try {
-      const res = await revokeApiKeyAction(revokeTarget.id);
+      const res = await revokeApiKeyAction(targetId);
       if (res.ok) {
+        // Mark the row revoked at once — don't wait for the refresh.
+        setKeys((prev) =>
+          prev.map((k) => (k.id === targetId ? { ...k, revoked_at: new Date().toISOString() } : k)),
+        );
         toast.success("API key revoked", revokeTarget.name);
         setRevokeTarget(null);
         refreshList();
@@ -206,11 +228,14 @@ export function ApiAccessCard({
    *  the key can never authenticate again. Active keys offer Revoke only. */
   async function deleteKey() {
     if (!deleteKeyTarget || deletingKey) return;
+    const targetId = deleteKeyTarget.id;
     setDeleteKeyError(null);
     setDeletingKey(true);
     try {
-      const res = await deleteApiKeyAction(deleteKeyTarget.id);
+      const res = await deleteApiKeyAction(targetId);
       if (res.ok) {
+        // Drop the row at once — don't wait for the refresh.
+        setKeys((prev) => prev.filter((k) => k.id !== targetId));
         toast.success("API key deleted", deleteKeyTarget.name);
         setDeleteKeyTarget(null);
         refreshList();
@@ -255,7 +280,10 @@ export function ApiAccessCard({
       const data = (await res.json().catch(() => null)) as {
         projects?: unknown[];
         results?: { key: string; value: number; unit?: string }[];
-        error?: string;
+        // The v1 error shape is { error: { code, message, details? } } —
+        // an OBJECT at runtime, whatever the old cast claimed. Never
+        // interpolate it directly: apiErrorText extracts the message.
+        error?: unknown;
         message?: string;
       } | null;
       if (res.status === 401) {
@@ -268,8 +296,16 @@ export function ApiAccessCard({
         );
       } else if (kind === "compute" && res.status === 503) {
         setTestResult("The compute engine is asleep — wake it first (More → Compute engine → Wake) and retry. Nothing was substituted.");
+      } else if (res.status === 404) {
+        // The module key is validated against the web registry before the
+        // engine is called, so a 404 here means the engine hasn't
+        // recognised it yet (mid-deploy/cold-start) — say that, and ask
+        // for a retry, instead of quoting a status code.
+        setTestResult(
+          "The compute engine didn't recognise the module on this try — it may still be starting after a deploy. Wait a minute and retry.",
+        );
       } else if (!res.ok) {
-        setTestResult(`The API answered ${res.status} — ${data?.error ?? data?.message ?? "no detail given"}.`);
+        setTestResult(`The API answered ${res.status} — ${apiErrorText(data)}.`);
       } else if (kind === "projects") {
         const count = Array.isArray(data?.projects) ? data.projects.length : 0;
         setTestResult(
@@ -319,11 +355,14 @@ export function ApiAccessCard({
 
   async function deleteEndpoint() {
     if (!deleteTarget || deletingEndpoint) return;
+    const targetId = deleteTarget.id;
     setDeleteError(null);
     setDeletingEndpoint(true);
     try {
-      const res = await deleteWebhookEndpointAction(deleteTarget.id);
+      const res = await deleteWebhookEndpointAction(targetId);
       if (res.ok) {
+        // Drop the row at once — don't wait for the refresh.
+        setEndpoints((prev) => prev.filter((e) => e.id !== targetId));
         toast.success("Webhook endpoint deleted", deleteTarget.url);
         setDeleteTarget(null);
         refreshList();
@@ -343,6 +382,8 @@ export function ApiAccessCard({
     try {
       const res = await setWebhookEndpointActiveAction(e.id, !e.active);
       if (res.ok) {
+        // Flip the row at once — don't wait for the refresh.
+        setEndpoints((prev) => prev.map((row) => (row.id === e.id ? { ...row, active: !e.active } : row)));
         refreshList();
       } else {
         toast.error("Couldn't change the endpoint", res.error);
@@ -411,11 +452,11 @@ export function ApiAccessCard({
       <div className="space-y-3 border-t border-border px-4 py-4">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-faint">API keys</h3>
 
-        {initialKeys.length === 0 && !newKey && (
+        {keys.length === 0 && !newKey && (
           <p className="text-sm text-muted">No API keys yet.</p>
         )}
         <ul className="divide-y divide-border">
-          {initialKeys.map((k) => (
+          {keys.map((k) => (
             <li key={k.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
@@ -593,11 +634,11 @@ export function ApiAccessCard({
           re-sent.
         </p>
 
-        {initialEndpoints.length === 0 && !newSecret && (
+        {endpoints.length === 0 && !newSecret && (
           <p className="text-sm text-muted">No webhook endpoints yet.</p>
         )}
         <ul className="divide-y divide-border">
-          {initialEndpoints.map((e) => (
+          {endpoints.map((e) => (
             <li key={e.id} className="py-2.5 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">

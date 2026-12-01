@@ -659,6 +659,23 @@ export const DOCS: Doc[] = [
         summary: "List every live module: key, version, title and domain.",
         auth: "Any valid key — no scope required.",
       },
+      { kind: "heading", text: "Parameters" },
+      {
+        kind: "table",
+        headers: ["Parameter", "Type", "Required", "Description"],
+        rows: [
+          [
+            "`Authorization`",
+            "header · string",
+            "Yes",
+            "Bearer key — any valid key; no scope needed for this endpoint.",
+          ],
+        ],
+      },
+      {
+        kind: "prose",
+        text: "That is the only parameter — no path parameter, query string or body.",
+      },
       {
         kind: "prose",
         text: "One call gives you the whole catalog the engine can run right now — the same 31 modules the [Methods catalog](/methods) shows as live. Use a module's `key` as the `:module` in `POST /api/v1/compute/:module`.",
@@ -730,6 +747,33 @@ export const DOCS: Doc[] = [
         path: "/api/v1/compute/:module",
         summary: "Run one module and get the worked result.",
         auth: "compute:run",
+      },
+      { kind: "heading", text: "Parameters" },
+      {
+        kind: "table",
+        headers: ["Parameter", "Type", "Required", "Description"],
+        rows: [
+          ["`Authorization`", "header · string", "Yes", "Bearer key with the `compute:run` scope."],
+          ["`Content-Type`", "header · string", "Yes", "`application/json` — the body is JSON."],
+          [
+            "`:module`",
+            "path · string",
+            "Yes",
+            "The module key, e.g. `struct.beam_simply_supported` — the full list is `GET /api/v1/modules`.",
+          ],
+          [
+            "`inputs`",
+            "body · object",
+            "Yes",
+            "The module's canonical inputs. Beam-family modules take `{ value, unit }` pairs; every other module takes plain numbers (see below). A missing `inputs` object answers 422.",
+          ],
+          [
+            "`standard`",
+            "body · string",
+            "No",
+            "The standard citation or edition the run is checked against. Omit it and the module's default applies.",
+          ],
+        ],
       },
       { kind: "heading", text: "How to shape the inputs" },
       {
@@ -887,6 +931,23 @@ export const DOCS: Doc[] = [
         summary: "List the projects you can see.",
         auth: "projects:read",
       },
+      { kind: "heading", text: "Parameters" },
+      {
+        kind: "table",
+        headers: ["Parameter", "Type", "Required", "Description"],
+        rows: [
+          [
+            "`Authorization`",
+            "header · string",
+            "Yes",
+            "Bearer key with the `projects:read` scope.",
+          ],
+        ],
+      },
+      {
+        kind: "prose",
+        text: "That is the only parameter — no path parameter, query string or body.",
+      },
       {
         kind: "code",
         label: "REQUEST",
@@ -945,6 +1006,20 @@ export const DOCS: Doc[] = [
         path: "/api/v1/analyses/:id",
         summary: "Read one saved analysis with its worked result.",
         auth: "analyses:read",
+      },
+      { kind: "heading", text: "Parameters" },
+      {
+        kind: "table",
+        headers: ["Parameter", "Type", "Required", "Description"],
+        rows: [
+          [
+            "`:id`",
+            "path · string",
+            "Yes",
+            "The analysis UUID — the `id` in a response, not the slug.",
+          ],
+          ["`Authorization`", "header · string", "Yes", "Bearer key with the `analyses:read` scope."],
+        ],
       },
       {
         kind: "prose",
@@ -1045,13 +1120,70 @@ export const DOCS: Doc[] = [
   "event": "report.status_changed",
   "delivered_at": "2026-12-01T12:00:00.000Z",
   "data": {
-    "project_id": "7ccd5679-e193-42de-84c7-158818ec2c8f",
-    "project_slug": "testing",
-    "report_id": "d8d0d5bc-f441-4e7e-9900-e95a8b2fd345",
     "report_slug": "verify-2026-12-01-report",
+    "project_slug": "testing",
+    "title": "Verify 2026-12-01 report",
+    "from_status": "in_review",
+    "to_status": "approved",
     "url": "https://omniciv-web.onrender.com/projects/testing/reports/verify-2026-12-01-report"
   }
 }`,
+      },
+      { kind: "heading", text: "Delivery headers" },
+      {
+        kind: "table",
+        headers: ["Parameter", "Type", "Required", "Description"],
+        rows: [
+          ["`X-OmniCiv-Event`", "header · string", "Yes", "The event name, e.g. `report.status_changed`."],
+          [
+            "`X-OmniCiv-Timestamp`",
+            "header · string",
+            "Yes",
+            "Unix seconds when the delivery was sent — reject timestamps older than 5 minutes as possible replays.",
+          ],
+          [
+            "`X-OmniCiv-Signature`",
+            "header · string",
+            "Yes",
+            "`v1=<hex>` — HMAC-SHA256 over `<timestamp>.<body>` with the endpoint's secret.",
+          ],
+        ],
+      },
+      { kind: "heading", text: "Payload fields" },
+      {
+        kind: "table",
+        headers: ["Parameter", "Type", "Required", "Description"],
+        rows: [
+          [
+            "`event`",
+            "string",
+            "Yes",
+            "The event name — one of `analysis.completed`, `report.status_changed`, `project.member_added`.",
+          ],
+          ["`delivered_at`", "string", "Yes", "ISO timestamp of the delivery."],
+          [
+            "`data`",
+            "object",
+            "Yes",
+            "The event's data — fields depend on the event (below). Always carries the slugs and a real `url` into the app.",
+          ],
+        ],
+      },
+      { kind: "heading", text: "data fields by event" },
+      {
+        kind: "table",
+        headers: ["Event", "data carries"],
+        rows: [
+          [
+            "`analysis.completed`",
+            "`analysis_slug`, `project_slug`, `module_key`, `title`, `input_hash`, `engine_version`, `url`",
+          ],
+          [
+            "`report.status_changed`",
+            "`report_slug`, `project_slug`, `title`, `from_status`, `to_status`, `url`",
+          ],
+          ["`project.member_added`", "`project_slug`, `user_id`, `role`, `url`"],
+        ],
       },
       { kind: "heading", text: "Verifying the signature" },
       {

@@ -60,8 +60,11 @@ export function DeleteProjectButton({
       setTyped("");
       toast.success("Project deleted", `"${name}" and all of its contents were removed.`);
       setStatus("done");
+      // Push alone — never follow it with router.refresh(). The refresh
+      // re-renders the CURRENT (now deleted) route and cancels/leaves the
+      // navigation, so the app stayed on the deleted project's settings
+      // page (2026-12-01). The push itself fetches fresh data for /projects.
       router.push("/projects");
-      router.refresh();
     } else {
       setError(res.error);
       setStatus("idle");
