@@ -16,7 +16,14 @@ import {
   type ReportSignOff,
   type ReportTemplateKey,
 } from "./report-doc";
-import { buildBrandedPdf } from "./branded-pdf";
+
+// buildBrandedPdf is NOT imported statically: it pulls in the whole pdfme
+// stack (~2.1 MB raw: pdfme generator + schemas + pdf-lib + fontkit), which
+// used to ship on first load of every page with a ReportExport (saved
+// analysis, report, share). It is dynamic-imported inside generate("pdf")
+// instead, so the library downloads only when the user actually asks for a
+// PDF — the button already shows a busy spinner while generating, which
+// covers the one-time chunk fetch.
 
 /**
  * ReportExport — the "choose a document type, then get a well-presented file"
@@ -196,6 +203,10 @@ export function ReportExport({
       if (kind === "pdf") {
         // Branded pdfme PDF — cover, styled tables, worked calculation,
         // sign-off, verification footer. Downloads directly; no print window.
+        // pdfme is loaded on demand here (see the note at the top of this
+        // file) — the first PDF click also fetches its chunk, under the
+        // busy spinner already shown while generating.
+        const { buildBrandedPdf } = await import("./branded-pdf");
         const pdf = await buildBrandedPdf(
           {
             reportTitle: meta.reportTitle,

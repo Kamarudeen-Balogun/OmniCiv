@@ -22,22 +22,26 @@ export const metadata = {
  */
 export default async function ChatPage() {
   const projects = await fetchProjects();
-  const reports: ChatReportRef[] = [];
-  for (const p of projects) {
-    try {
-      const list = await listProjectReports(p.id);
-      for (const r of list) {
-        reports.push({
+  // One round trip per project, in parallel — the old sequential loop made
+  // the chat page wait for N serial DB reads (one per project) before it
+  // could render. A per-project failure still resolves to no reports for
+  // that project, never breaks the page.
+  const perProject = await Promise.all(
+    projects.map(async (p) => {
+      try {
+        const list = await listProjectReports(p.id);
+        return list.map((r) => ({
           projectSlug: p.id,
           reportSlug: r.slug,
           title: r.title,
           projectName: p.name,
           sections: r.sections,
-        });
+        }));
+      } catch {
+        return [];
       }
-    } catch {
-      // A reports failure must never break the chat page.
-    }
-  }
+    }),
+  );
+  const reports: ChatReportRef[] = perProject.flat();
   return <ChatThread projects={projects.map((p) => ({ slug: p.id, name: p.name }))} reports={reports} />;
 }

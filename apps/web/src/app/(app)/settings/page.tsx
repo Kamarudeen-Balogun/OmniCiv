@@ -14,7 +14,6 @@ import { fetchMyPracticeCategory } from "@/lib/db/profile";
 import { fetchWorkspaceInfo } from "@/lib/db/workspace";
 import { fetchWorkspaceBranding } from "@/lib/db/branding";
 import { fetchDashboardStats } from "@/lib/db/stats";
-import { checkEngineHealth } from "@/lib/compute/health";
 import { publicEngineUrl } from "@/lib/compute/engine-url";
 
 // Live identity, workspace, branding and admin permissions.
@@ -32,13 +31,20 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export default async function SettingsPage() {
-  const [user, workspace, branding, ctx, stats, engine, category, notifPrefs] = await Promise.all([
+  // No server-side engine probe here: checkEngineHealth() used to sit in
+  // this Promise.all and gate the whole page on a live fetch to the compute
+  // service (up to its 2.5 s timeout when the free-tier engine is asleep —
+  // usually the slowest call here). EngineStatusInline below re-verifies
+  // on mount from the browser and shows a "checking…" state meanwhile, so
+  // the page now renders on DB time only and the status fills in a moment
+  // later. The probe itself still lives in lib/compute/health.ts and is
+  // used by /api/health.
+  const [user, workspace, branding, ctx, stats, category, notifPrefs] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
     getDbContext(),
     fetchDashboardStats(),
-    checkEngineHealth(),
     fetchMyPracticeCategory(),
     fetchNotificationPreferences(),
   ]);
@@ -97,11 +103,10 @@ export default async function SettingsPage() {
           <div className="divide-y divide-border">
             <div className="flex items-start justify-between gap-4 px-4 py-3 text-sm">
               <span className="pt-0.5 text-muted">Compute engine</span>
-              <EngineStatusInline
-                initialOnline={engine.online}
-                initialVersion={engine.version}
-                initialDirectUrl={publicEngineUrl()}
-              />
+              {/* No server seed: the status is probed from the browser on
+                  mount (see the note on the page's data load above), so this
+                  shows "checking…" briefly instead of a frozen snapshot. */}
+              <EngineStatusInline initialDirectUrl={publicEngineUrl()} />
             </div>
             <Row label="Live modules" value={<span className="mono">{stats.methodsLive}</span>} />
             <Row label="Methods catalogued" value={<span className="mono">{stats.methodsTotal}</span>} />
