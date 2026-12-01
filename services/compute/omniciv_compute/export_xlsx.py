@@ -11,9 +11,15 @@ Sheets:
                        units; specimen/trial lists become small tables).
   Results            — headline results: symbol, quantity, value, unit.
   Worked calculation — every step with its formula AND substituted values
-                       side by side with the result ("live-formula feel":
-                       the formula text sits next to the value it produced,
-                       never just a pasted number with no derivation).
+                       side by side with the result, so every number can be
+                       checked by hand.
+  Live calculation   — the same calculation as real Excel formulas: edit the
+                       input values and the live steps recalculate. Steps
+                       whose formula cannot be expressed in Excel (sums,
+                       maxima over a range, multi-equation steps) keep the
+                       exported value and are marked Static; steps that use
+                       a static step are marked Partial. For custom formulas
+                       the checks are live TRUE/FALSE formulas too.
   Checks             — the engine's self-checks, pass/fail + detail.
   Assumptions        — the run's stated assumptions, one per row.
   Provenance         — input hash, module@version, engine version, citation.
@@ -244,6 +250,247 @@ def _flatten_inputs(inputs: Any, prefix: str, rows: list[tuple[str, Any]]) -> No
 
 # ── sheet builders ──────────────────────────────────────────────────────────
 
+def _live(wb: Workbook, module_key: str, inputs: dict | None, result: dict) -> dict[str, int]:
+    """Live calculation sheet: editable input cells plus real Excel formulas
+    that recalculate when an input changes. A step is Live only when its
+    formula translated exactly AND every name it uses resolves to a given
+    input or an earlier live step; Partial when it uses a static step;
+    Static when its formula cannot be expressed in Excel at all (sums,
+    maxima over a range, multi-equation steps). Static rows keep the
+    exported values. Checks stay static — they reflect the exported run
+    and do not re-evaluate — except for custom formulas, whose checks are
+    live TRUE/FALSE formulas built from the definition.
+
+    Returns {"live": n, "partial": n, "static": n} for the cover note."""
+    from .core.live_formulas import (
+        evaluate_excel,
+        normalize_symbol,
+        translate_python,
+        translate_step_latex,
+    )
+
+    ws = wb.create_sheet("Live calculation")
+    ws.cell(row=1, column=1, value="Live calculation — edit the inputs below and the results recalculate").font = _TITLE_FONT
+    symbols: dict[str, str] = {}  # normalised name -> $C$row ref on this sheet
+    live: dict[str, bool] = {}  # normalised name -> live source (given input or live step)
+    ref_values: dict[str, float] = {}  # $C$row ref -> value at the exported inputs
+    step_row: dict[str, int] = {}  # normalised LHS -> calculation row
+    step_is_live: dict[str, bool] = {}
+    counts = {"live": 0, "partial": 0, "static": 0}
+    row = 3
+
+    def _unit_text(unit: Any) -> str:
+        return "" if unit is None else ("°" if unit == "deg" else latex_to_text(unit))
+
+    def _section(title: str) -> None:
+        nonlocal row
+        ws.cell(row=row, column=1, value=title).font = Font(bold=True, size=11)
+        row += 1
+
+    # ---- Inputs: editable values, self-contained on this sheet ----
+    _section("Inputs — edit these values")
+    _header(ws, row, ["Symbol", "Name", "Value", "Unit"])
+    row += 1
+    given: list[tuple[str, str, Any, Any]] = []
+    is_custom = module_key == "custom.formula" and isinstance(inputs, dict) and isinstance(inputs.get("inputs"), list)
+    if is_custom:
+        for item in inputs["inputs"]:
+            given.append((item.get("key") or "", item.get("name") or item.get("key") or "", item.get("value"), item.get("unit")))
+    else:
+        for p in result.get("parameters") or []:
+            # Only given inputs are editable: derived/computed parameters
+            # are results of the run, and registering them as inputs would
+            # let a step's formula read the static exported value instead
+            # of the step that produced it.
+            if p.get("role") in ("computed", "derived"):
+                continue
+            given.append((p.get("symbol") or "", p.get("name") or p.get("label") or "", p.get("value"), p.get("unit")))
+    for symbol, name, value, unit in given:
+        norm = normalize_symbol(symbol) if symbol else ""
+        try:
+            num = float(value)
+        except (TypeError, ValueError):
+            continue
+        if not norm or norm in symbols:
+            continue
+        ws.cell(row=row, column=1, value=latex_to_text(symbol)).font = _BODY_FONT
+        ws.cell(row=row, column=2, value=name).font = _BODY_FONT
+        ws.cell(row=row, column=2).alignment = _WRAP
+        v = ws.cell(row=row, column=3, value=num)
+        v.font = _BODY_FONT
+        v.number_format = "0.0000"
+        ws.cell(row=row, column=4, value=_unit_text(unit)).font = _BODY_FONT
+        symbols[norm] = f"$C${row}"
+        live[norm] = True
+        ref_values[f"$C${row}"] = num
+        row += 1
+    row += 1
+
+    # ---- Calculation: one row per step, formula where it translated ----
+    _section("Calculation")
+    _header(ws, row, ["#", "Step", "Result", "Unit", "Formula", "Status"])
+    row += 1
+    steps: list[tuple[str, str, Any, Any]] = []  # (label, expression, value, unit)
+    step_keys: list[str | None] = []
+    if is_custom:
+        result_steps = result.get("steps") or []
+        for j, s in enumerate(inputs["steps"]):
+            val = result_steps[j].get("value") if j < len(result_steps) else None
+            steps.append((s.get("label") or s.get("key") or "", s.get("expression") or "", val, s.get("unit")))
+            step_keys.append(s.get("key"))
+    else:
+        for s in result.get("steps") or []:
+            steps.append((s.get("label") or "", s.get("expression") or "", s.get("value"), s.get("unit")))
+            step_keys.append(None)
+    for i, (label, expression, value, unit) in enumerate(steps):
+        ws.cell(row=row, column=1, value=i + 1).font = _BODY_FONT
+        ws.cell(row=row, column=2, value=label).font = _BODY_FONT
+        ws.cell(row=row, column=2).alignment = _WRAP
+        used: set[str] = set()
+        if is_custom:
+            lhs = normalize_symbol(step_keys[i] or "")
+            formula = translate_python(expression, symbols, used) if lhs else None
+        else:
+            out = translate_step_latex(expression, symbols, used)
+            lhs, formula = out if out else ("", None)
+        try:
+            engine_value = None if isinstance(value, bool) else float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            engine_value = None
+
+        def _matches(c: float | None, e: float | None) -> bool:
+            return (
+                c is not None
+                and e is not None
+                and abs(c - e) <= 5e-3 * max(1.0, abs(e))
+            )
+
+        # The proof step: the formula must reproduce the engine's own value
+        # at the exported inputs. A LaTeX line that hides a unit conversion
+        # (σ_cr = P_cr/A reads kN/mm², the engine reports MPa — 1000× off)
+        # fails here and stays Static instead of shipping a wrong formula.
+        candidate = formula
+        computed = evaluate_excel(candidate, ref_values) if candidate is not None else None
+        proves = _matches(computed, engine_value)
+        if not proves and candidate is not None and engine_value is not None and computed:
+            # Unit-conversion trap: the ratio is a clean power of ten, so the
+            # missing factor is a constant of the units, not of the values.
+            # Emit the formula with the factor SHOWN (the reader sees ×1000)
+            # and re-prove it — a √1000 ratio (λ_1: GPa under a square root)
+            # is not a power of ten and stays Static.
+            ratio = engine_value / computed
+            for k in range(-6, 7):
+                if k == 0:
+                    continue
+                factor = 10.0 ** k
+                if abs(ratio - factor) <= 5e-3 * factor:
+                    trial = f"({candidate}*{factor:g})"
+                    trial_computed = evaluate_excel(trial, ref_values)
+                    if _matches(trial_computed, engine_value):
+                        candidate, computed = trial, trial_computed
+                        proves = True
+                    break
+        if proves:
+            assert candidate is not None and computed is not None
+            is_live = all(live.get(name, False) for name in used)
+            status = "Live" if is_live else "Partial"
+            counts["live" if is_live else "partial"] += 1
+            v = ws.cell(row=row, column=3, value=f"={candidate}")
+            ws.cell(row=row, column=5, value=candidate).font = _BODY_FONT
+            ws.cell(row=row, column=5).alignment = _WRAP
+            ref_values[f"$C${row}"] = computed
+            if lhs and lhs not in step_row:
+                step_row[lhs] = row
+                step_is_live[lhs] = is_live
+                symbols[lhs] = f"$C${row}"
+                live[lhs] = is_live
+        else:
+            status = "Static"
+            counts["static"] += 1
+            v = ws.cell(row=row, column=3, value=_num(value))
+            ws.cell(row=row, column=5, value=latex_to_text(expression)).font = _BODY_FONT
+            ws.cell(row=row, column=5).alignment = _WRAP
+            # A static step still names its cell, so a later step that uses
+            # it can be Partial (it recalculates except for the static part).
+            if lhs and lhs not in step_row and engine_value is not None:
+                step_row[lhs] = row
+                step_is_live[lhs] = False
+                symbols[lhs] = f"$C${row}"
+                live[lhs] = False
+                ref_values[f"$C${row}"] = engine_value
+        v.font = _BODY_FONT
+        v.number_format = "0.0000"
+        ws.cell(row=row, column=4, value=_unit_text(unit)).font = _BODY_FONT
+        ws.cell(row=row, column=6, value=status).font = _BODY_FONT
+        row += 1
+    row += 1
+
+    # ---- Results: link to the step that produced them where possible ----
+    _section("Results")
+    _header(ws, row, ["Symbol", "Result", "Value", "Unit", "Status"])
+    row += 1
+    for r in result.get("results") or []:
+        norm = normalize_symbol(r.get("symbol") or r.get("key") or "")
+        ws.cell(row=row, column=1, value=latex_to_text(r.get("symbol") or r.get("key") or "")).font = _BODY_FONT
+        ws.cell(row=row, column=2, value=r.get("label") or r.get("key") or "").font = _BODY_FONT
+        ws.cell(row=row, column=2).alignment = _WRAP
+        if norm and norm in step_row:
+            v = ws.cell(row=row, column=3, value=f"=$C${step_row[norm]}")
+            status = "Live" if step_is_live[norm] else "Partial"
+        else:
+            v = ws.cell(row=row, column=3, value=_num(r.get("value")))
+            status = "Static"
+        v.font = _BODY_FONT
+        v.number_format = "0.0000"
+        ws.cell(row=row, column=4, value=_unit_text(r.get("unit"))).font = _BODY_FONT
+        ws.cell(row=row, column=5, value=status).font = _BODY_FONT
+        row += 1
+    row += 1
+
+    # ---- Checks: live for custom formulas, a note otherwise ----
+    if is_custom:
+        _section("Checks — live")
+        _header(ws, row, ["Check", "Result", "Message"])
+        row += 1
+        for c in inputs.get("checks") or []:
+            ws.cell(row=row, column=1, value=c.get("name") or "").font = _BODY_FONT
+            used = set()
+            formula = translate_python(c.get("expression") or "", symbols, used)
+            if formula is not None and all(live.get(n, False) for n in used):
+                v = ws.cell(row=row, column=2, value=f"={formula}")
+            else:
+                v = ws.cell(row=row, column=2, value="—")
+            v.font = _BODY_FONT
+            ws.cell(row=row, column=3, value=c.get("message") or "").font = _BODY_FONT
+            ws.cell(row=row, column=3).alignment = _WRAP
+            row += 1
+    else:
+        note = ws.cell(
+            row=row,
+            column=1,
+            value="Checks on the Checks sheet reflect the exported run and do not re-evaluate when inputs change.",
+        )
+        note.font = _MUTED_FONT
+        note.alignment = _WRAP
+        row += 1
+
+    total = counts["live"] + counts["partial"] + counts["static"]
+    ws.cell(
+        row=2,
+        column=1,
+        value=(
+            f"{counts['live']} of {total} calculation steps are live formulas; "
+            f"{counts['partial']} partial (they use a static step) and {counts['static']} static "
+            "(their formula cannot be expressed in Excel — the exported value is kept). "
+            "Edit the input values above; live results recalculate."
+        ),
+    ).font = _MUTED_FONT
+    ws.cell(row=2, column=1).alignment = _WRAP
+    ws.row_dimensions[2].height = 30
+    _widths(ws, [16, 52, 18, 12, 42, 12])
+    return counts
+
+
 def _cover(wb: Workbook, module_key: str, module_version: str, result: dict) -> None:
     ws = wb.active
     assert ws is not None
@@ -265,7 +512,9 @@ def _cover(wb: Workbook, module_key: str, module_version: str, result: dict) -> 
         (
             "Values in this workbook were computed by the OmniCiv deterministic "
             "engine. The Worked calculation sheet shows the formula beside each "
-            "value it produced, so every number can be checked by hand.",
+            "value it produced, so every number can be checked by hand. The "
+            "Live calculation sheet goes further: edit its input values and "
+            "the live formulas recalculate in Excel.",
             None,
         ),
     ]
@@ -391,6 +640,7 @@ def build_workbook(
     _inputs(wb, inputs or {})
     _results(wb, result)
     _steps(wb, result)
+    _live(wb, module_key, inputs or {}, result)
     _checks(wb, result)
     _assumptions(wb, result)
     _provenance(wb, module_key, module_version, result)

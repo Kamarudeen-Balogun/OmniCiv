@@ -384,6 +384,45 @@ export const DOCS: Doc[] = [
   }),
 
   defineDoc({
+    slug: "live-excel-formulas",
+    title: "Live Excel formulas",
+    summary:
+      "Every Excel export now carries a Live calculation sheet: edit the input values and the formulas recalculate in Excel. Steps that cannot be expressed as a formula keep the exported value and say so.",
+    section: "Using OmniCiv",
+    icon: "download",
+    blocks: [
+      {
+        kind: "prose",
+        text: "Download an Excel export from any saved analysis (or from the [Verify the engine](/verify) page) and you get a **Live calculation** sheet beside the worked calculation. Its inputs are editable cells; its calculation rows are real Excel formulas wherever the step can be proven into one. Change the span on a Manning export from 6 m to 10 m and the discharge recalculates — no re-export, no re-running the engine.",
+      },
+      { kind: "heading", text: "Live, Partial and Static" },
+      {
+        kind: "list",
+        items: [
+          "**Live:** the step's formula translated exactly and every value it uses is an editable input or an earlier live step. Editing any input recalculates it.",
+          "**Partial:** the formula translated, but it reads a static step — it recalculates except for the part that stays fixed. The status tells you which part is frozen.",
+          "**Static:** the step's formula cannot be expressed in Excel — a sum over a load list, a maximum over a range, a multi-equation line — so the row keeps the value the engine exported. It never moves when you edit inputs, and it says so.",
+        ],
+      },
+      { kind: "heading", text: "What is checked before a formula ships" },
+      {
+        kind: "prose",
+        text: "A formula is only emitted when it reproduces the engine's own value at the exported inputs. A worked line can hide a unit conversion the engine applies — a critical stress written as load over area reads kN/mm² while the engine reports MPa, 1000× apart — so a formula that evaluates to the wrong value is refused, not shipped. Where the missing factor is a clean power of ten (a unit conversion, not a coincidence of the numbers), the formula is emitted with the factor shown, e.g. `×1000`, so the conversion is visible in the sheet. A conversion that is not a power of ten stays Static.",
+      },
+      {
+        kind: "callout",
+        tone: "note",
+        text: "Checks on the Checks sheet reflect the exported run and do not re-evaluate when inputs change — except for custom calculations, whose checks are live TRUE/FALSE formulas. The Results section links each result to the step that produced it, so a live result follows its step.",
+      },
+      { kind: "heading", text: "Coverage varies by method" },
+      {
+        kind: "prose",
+        text: "Manning's channel flow is mostly live (flow area, wetted perimeter, hydraulic radius, velocity, discharge, top width); its Froude number and specific energy stay static because they use g, which is not an input you enter. Column buckling is live except its limiting slenderness. A simply-supported beam is all static — its steps are sums and maxima over the load list — so the sheet keeps the engine's values and the cover note says 0 live. The cover note on the Live sheet always states the count, so you know before you edit what will move.",
+      },
+    ],
+  }),
+
+  defineDoc({
     slug: "projects-analyses-reports",
     title: "Projects, analyses & reports",
     summary:
