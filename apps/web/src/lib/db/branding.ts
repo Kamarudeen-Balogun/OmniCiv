@@ -1,5 +1,6 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import { dataUrlImageKind } from "@/lib/upload/verify-image";
 import type { Json } from "@/lib/db/database.types";
 import type { ReportBranding } from "@/components/compute/report-doc";
 
@@ -42,6 +43,11 @@ function cleanLogo(v: unknown): { ok: true; value?: string } | { ok: false; erro
   if (v.length > MAX_LOGO_CHARS) {
     return { ok: false, error: "Logo is too large — use an image under about 0.5 MB." };
   }
+  // The prefix is just a claim — sniff the payload's first bytes so a
+  // renamed SVG/script can't be stored as a logo.
+  if (!dataUrlImageKind(v)) {
+    return { ok: false, error: "That file isn't a real PNG, JPEG or WebP image — a renamed file won't work." };
+  }
   return { ok: true, value: v };
 }
 
@@ -55,9 +61,13 @@ export function parseBranding(raw: Json | null | undefined): ReportBranding {
   const orgName = cleanText(o.orgName, 80);
   const tagline = cleanText(o.tagline, 120);
   const accent = cleanAccent(o.accent);
+  // The read path used to trust any `data:image/` prefix — weaker than the
+  // write path. Apply the same guards here so a logo stored before the
+  // byte check (or written by another route) can't slip through on read.
+  const rawLogo = typeof o.logoDataUrl === "string" ? o.logoDataUrl : undefined;
   const logo =
-    typeof o.logoDataUrl === "string" && o.logoDataUrl.startsWith("data:image/")
-      ? o.logoDataUrl
+    rawLogo && !rawLogo.includes('"') && !rawLogo.includes("<") && dataUrlImageKind(rawLogo)
+      ? rawLogo
       : undefined;
   if (orgName) branding.orgName = orgName;
   if (tagline) branding.tagline = tagline;

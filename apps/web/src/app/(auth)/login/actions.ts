@@ -1,7 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   generateHumanChallenge,
   verifyHumanChallenge,
@@ -76,16 +78,42 @@ function safeNext(next: string | undefined): string {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Fresh challenge for the next attempt — undefined when verification isn't
+    configured (the action then reports that honestly instead of crashing). */
+function freshChallenge(): HumanChallenge | undefined {
+  try {
+    return generateHumanChallenge();
+  } catch {
+    return undefined;
+  }
+}
+
+
 export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
   const next = safeNext(input.next);
   const email = (input.email ?? "").trim().toLowerCase();
   const password = input.password ?? "";
   const fullName = (input.fullName ?? "").trim();
 
+  // 0) Per-IP throttle, before anything else: every attempt can fire a
+  //    confirmation email, so an unthrottled signup is also an
+  //    email-bombing vector (arbitrary addresses get mail). 5/hour/IP is
+  //    generous for a human retrying a failed form.
+  const forwarded = headers().get("x-forwarded-for");
+  const ip = forwarded?.split(",")[0]?.trim() || "unknown";
+  const signupLimit = checkRateLimit(`signup:ip:${ip}`, 5, 60 * 60 * 1000);
+  if (signupLimit.limited) {
+    return {
+      ok: false,
+      error: `Too many sign-up attempts. Try again in ${Math.ceil(signupLimit.retryAfterSec / 60)} minutes.`,
+      challenge: freshChallenge(),
+    };
+  }
+
   // 1) Honeypot: a real user never fills the hidden field. Fail generically so a
   //    bot can't distinguish this from other rejections.
   if ((input.contactPreference ?? "").trim().length > 0) {
-    return { ok: false, error: "Something went wrong. Please try again.", challenge: generateHumanChallenge() };
+    return { ok: false, error: "Something went wrong. Please try again.", challenge: freshChallenge() };
   }
 
   // 2) Minimum fill time — instant submits are automated. Lenient (1.2s) since
@@ -94,26 +122,26 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
     return {
       ok: false,
       error: "That was a little too quick — please try once more.",
-      challenge: generateHumanChallenge(),
+      challenge: freshChallenge(),
     };
   }
 
   // 3) Signed arithmetic answer.
   const human = verifyHumanChallenge(input.challengeToken, input.challengeAnswer);
   if (!human.ok) {
-    return { ok: false, error: human.reason, challenge: generateHumanChallenge() };
+    return { ok: false, error: human.reason, challenge: freshChallenge() };
   }
 
   // 4) Basic field validation (a fresh challenge on every failure so the user
   //    never has to re-read a stale question).
   if (!EMAIL_RE.test(email)) {
-    return { ok: false, error: "Enter a valid email address.", challenge: generateHumanChallenge() };
+    return { ok: false, error: "Enter a valid email address.", challenge: freshChallenge() };
   }
   if (password.length < 8) {
     return {
       ok: false,
       error: "Use at least 8 characters for your password.",
-      challenge: generateHumanChallenge(),
+      challenge: freshChallenge(),
     };
   }
 
@@ -122,7 +150,7 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
     return {
       ok: false,
       error: "Authentication isn't configured in this environment.",
-      challenge: generateHumanChallenge(),
+      challenge: freshChallenge(),
     };
   }
 
@@ -145,13 +173,13 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
     const friendly = /already registered|already exists|duplicate|been registered/i.test(msg)
       ? "An account with this email already exists — sign in instead."
       : msg;
-    return { ok: false, error: friendly, challenge: generateHumanChallenge() };
+    return { ok: false, error: friendly, challenge: freshChallenge() };
   }
   if (isAlreadyRegistered(data)) {
     return {
       ok: false,
       error: "An account with this email already exists — sign in instead.",
-      challenge: generateHumanChallenge(),
+      challenge: freshChallenge(),
     };
   }
   const userId = data.user.id;

@@ -15,7 +15,24 @@
  * All meaning (which column is which) is decided later by the resolver, so this
  * file has no knowledge of triaxial/atterberg/etc. It only turns a file into a
  * grid, or throws a human-readable error.
+ *
+ * Size caps (DoS guard — the file comes from the user, and a hostile or
+ * accidental giant/zip-bomb file must not hang the tab): 5 MB on the file
+ * itself, 10 MB on any single inflated .xlsx entry (a zip bomb expands to
+ * far more than its compressed size), 500 ZIP entries, and 20,000 rows ×
+ * 100 columns on the grid. Lab import data is small and tabular, so real
+ * files never come near these.
  */
+
+/** Largest file accepted — 5 MB of CSV/xlsx is already tens of thousands of rows. */
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** Largest grid the resolver ever sees. */
+const MAX_GRID_ROWS = 20_000;
+const MAX_GRID_COLS = 100;
+/** Largest single inflated .xlsx entry (zip-bomb guard). */
+const MAX_INFLATED_BYTES = 10 * 1024 * 1024;
+/** Largest ZIP central directory. */
+const MAX_ZIP_ENTRIES = 500;
 
 export type Grid = string[][];
 
@@ -30,6 +47,9 @@ export type ParsedSheet = {
 /** Public entry point. Detects the format from extension + content. */
 export async function parseSpreadsheet(file: File): Promise<ParsedSheet> {
   const name = file.name || "upload";
+  if (file.size > MAX_FILE_BYTES) {
+    throw new Error("That file is too large — keep imports under 5 MB.");
+  }
   const lower = name.toLowerCase();
 
   if (lower.endsWith(".xlsx")) {
@@ -87,11 +107,17 @@ function parseDelimited(text: string, delimiter: string): Grid {
   const pushField = () => {
     row.push(field.trim());
     field = "";
+    if (row.length > MAX_GRID_COLS) {
+      throw new Error(`Too many columns — imports are limited to ${MAX_GRID_COLS} columns.`);
+    }
   };
   const pushRow = () => {
     pushField();
     rows.push(row);
     row = [];
+    if (rows.length > MAX_GRID_ROWS) {
+      throw new Error(`Too many rows — imports are limited to ${MAX_GRID_ROWS.toLocaleString()} rows.`);
+    }
   };
 
   while (i < n) {
@@ -219,6 +245,9 @@ function readZipCentralDirectory(buf: Uint8Array): ZipEntry[] {
   if (eocd < 0) throw new Error("Not a valid .xlsx file (no ZIP directory found).");
 
   const entryCount = dv.getUint16(eocd + 10, true);
+  if (entryCount > MAX_ZIP_ENTRIES) {
+    throw new Error("That .xlsx file has too many entries to open safely.");
+  }
   let p = dv.getUint32(eocd + 16, true); // central directory offset
 
   const entries: ZipEntry[] = [];
@@ -242,7 +271,7 @@ async function inflateEntry(buf: Uint8Array, entry: ZipEntry): Promise<Uint8Arra
   const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const LFH_SIG = 0x04034b50;
   const lo = entry.localHeaderOffset;
-  if (dv.getUint32(lo, true) !== LFH_SIG) {
+  if (lo < 0 || lo + 30 > buf.length || dv.getUint32(lo, true) !== LFH_SIG) {
     throw new Error("Corrupt .xlsx (bad local file header).");
   }
   const nameLen = dv.getUint16(lo + 26, true);
@@ -255,7 +284,10 @@ async function inflateEntry(buf: Uint8Array, entry: ZipEntry): Promise<Uint8Arra
   throw new Error(`Unsupported compression in .xlsx (method ${entry.method}).`);
 }
 
-/** Native raw-DEFLATE inflate via DecompressionStream. */
+/** Native raw-DEFLATE inflate via DecompressionStream, with a byte budget:
+ *  a zip bomb's entry inflates to far more than its compressed size, so the
+ *  stream is read chunk by chunk and aborted past the cap instead of being
+ *  collected blindly into one ArrayBuffer. */
 async function inflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
   if (typeof DecompressionStream === "undefined") {
     throw new Error(
@@ -267,10 +299,34 @@ async function inflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
   // Copy into a fresh ArrayBuffer so we hand the stream a clean, standalone view.
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
-  void writer.write(copy);
-  void writer.close();
-  const ab = await new Response(ds.readable).arrayBuffer();
-  return new Uint8Array(ab);
+  // The write/close promises must be caught: cancelling the reader below
+  // errors the writable side too, and an uncaught rejection there would
+  // surface as a crash after the caller already got its error.
+  const writing = writer.write(copy).then(() => writer.close()).catch(() => undefined);
+  const reader = ds.readable.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > MAX_INFLATED_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        await writing;
+        throw new Error("That .xlsx file expands too large — keep imports under 5 MB.");
+      }
+      chunks.push(value);
+    }
+  }
+  await writing;
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return out;
 }
 
 function decodeUtf8(bytes: Uint8Array): string {
@@ -304,6 +360,11 @@ function parseWorksheet(bytes: Uint8Array, shared: string[]): Grid {
   for (let r = 0; r < rowsEl.length; r++) {
     const rowEl = rowsEl[r];
     const rowIndex = parseInt(rowEl.getAttribute("r") ?? `${r + 1}`, 10) - 1;
+    // A crafted sheet can claim row r="999999999" — without this, the
+    // dense-normalize loop below would iterate a billion empty rows.
+    if (!Number.isFinite(rowIndex) || rowIndex < 0 || rowIndex >= MAX_GRID_ROWS) {
+      throw new Error(`Too many rows — imports are limited to ${MAX_GRID_ROWS.toLocaleString()} rows.`);
+    }
     const cells = rowEl.getElementsByTagName("c");
     const rowArr: string[] = [];
 
@@ -311,6 +372,9 @@ function parseWorksheet(bytes: Uint8Array, shared: string[]): Grid {
       const cell = cells[c];
       const ref = cell.getAttribute("r") ?? "";
       const col = ref ? colToIndex(ref) : c;
+      if (col < 0 || col >= MAX_GRID_COLS) {
+        throw new Error(`Too many columns — imports are limited to ${MAX_GRID_COLS} columns.`);
+      }
       const type = cell.getAttribute("t"); // s, inlineStr, str, b, or null (number)
 
       let value = "";

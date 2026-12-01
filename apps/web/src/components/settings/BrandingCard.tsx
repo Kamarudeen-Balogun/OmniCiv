@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import type { ReportBranding } from "@/components/compute/report-doc";
+import { sniffImageKind } from "@/lib/upload/verify-image";
 import { updateWorkspaceBrandingAction } from "@/app/(app)/settings/actions";
 
 /**
@@ -69,13 +70,21 @@ export function BrandingCard({ initial }: { initial: ReportBranding }) {
     if (error) setError(null);
   }
 
-  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = ""; // allow re-picking the same file
     if (!file) return;
     touched();
     if (!file.type.startsWith("image/")) {
       setError("Choose an image file (PNG, JPEG or WebP).");
+      return;
+    }
+    // file.type is just the claimed MIME — sniff the first bytes so a
+    // renamed SVG/script can't be read in as a logo. The server re-checks
+    // the data URL's bytes before storing; this is the early, friendly no.
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    if (!sniffImageKind(head)) {
+      setError("That file isn't a real PNG, JPEG or WebP image — a renamed file won't work.");
       return;
     }
     const reader = new FileReader();

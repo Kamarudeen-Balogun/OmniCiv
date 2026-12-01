@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { narrateReport } from "@/lib/orchestrator/report-narrate";
 
 /**
@@ -16,6 +17,8 @@ import { narrateReport } from "@/lib/orchestrator/report-narrate";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "reports-narrate", 30, 60_000);
+  if (limited) return limited;
   const body = (await req.json().catch(() => ({}))) as {
     projectSlug?: unknown;
     reportSlug?: unknown;

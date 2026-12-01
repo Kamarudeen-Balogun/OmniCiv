@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { fetchAnalysisBySlug } from "@/lib/db/analyses";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
 
@@ -27,6 +28,8 @@ function safeSlug(v: string): string {
 }
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "analyses-xlsx", 30, 60_000);
+  if (limited) return limited;
   const body = (await req.json().catch(() => ({}))) as {
     projectSlug?: unknown;
     analysisSlug?: unknown;

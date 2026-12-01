@@ -28,13 +28,23 @@ export default function LoginPage({
     searchParams.error === "callback"
       ? "We couldn't complete that sign-in link. Please try again."
       : undefined;
+  // The challenge needs the signing secret; when it isn't configured the
+  // page must still render (sign-in works fine) — signup shows an honest
+  // "not set up" note instead of a question, and the form fetches a fresh
+  // challenge on switch-to-signup anyway.
+  let initialChallenge = null as null | ReturnType<typeof generateHumanChallenge>;
+  try {
+    initialChallenge = generateHumanChallenge();
+  } catch {
+    initialChallenge = null;
+  }
 
   return (
     <LoginForm
       configured={configured}
       next={next}
       initialError={initialError}
-      initialChallenge={generateHumanChallenge()}
+      initialChallenge={initialChallenge}
     />
   );
 }

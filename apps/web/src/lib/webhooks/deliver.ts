@@ -1,7 +1,9 @@
 import "server-only";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { getDbContext } from "@/lib/db/context";
 import type { Json } from "@/lib/db/database.types";
 import { signWebhookPayload, type WebhookEvent } from "@/lib/webhooks/sign";
+import { assertWebhookUrlSafe } from "@/lib/webhooks/ssrf";
 import type { WebhookEventData, WebhookEventPayload } from "@/lib/webhooks/events";
 
 /**
@@ -90,22 +92,30 @@ async function deliverOne(
   const timestamp = Math.floor(Date.now() / 1000);
   let responseStatus: number | null = null;
   let error: string | null = null;
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "X-OmniCiv-Event": delivery.event,
-        "X-OmniCiv-Timestamp": String(timestamp),
-        "X-OmniCiv-Signature": signWebhookPayload(secret, timestamp, body),
-      },
-      body,
-      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
-    });
-    responseStatus = res.status;
-    if (!res.ok) error = `Endpoint answered HTTP ${res.status}.`;
-  } catch (err) {
-    error = err instanceof Error ? err.message.slice(0, 200) : "Delivery failed.";
+  // SSRF re-check at delivery time: the URL was checked at creation, but a
+  // hostname can be re-pointed at a private address afterwards. Refuse and
+  // mark failed (not retried) instead of fetching into the private network.
+  const safe = await assertWebhookUrlSafe(url);
+  if (!safe.ok) {
+    error = safe.reason;
+  } else {
+    try {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "X-OmniCiv-Event": delivery.event,
+          "X-OmniCiv-Timestamp": String(timestamp),
+          "X-OmniCiv-Signature": signWebhookPayload(secret, timestamp, body),
+        },
+        body,
+        signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+      });
+      responseStatus = res.status;
+      if (!res.ok) error = `Endpoint answered HTTP ${res.status}.`;
+    } catch (err) {
+      error = err instanceof Error ? err.message.slice(0, 200) : "Delivery failed.";
+    }
   }
   await admin
     .from("webhook_deliveries")
@@ -120,10 +130,23 @@ async function deliverOne(
 
 /** Re-send a stored delivery (from Settings → webhook deliveries). The
  *  stored payload is re-signed with a fresh timestamp and posted again;
- *  the row is updated in place so the history shows the latest attempt. */
+ *  the row is updated in place so the history shows the latest attempt.
+ *
+ *  Ownership: the delivery is looked up through the admin client (RLS
+ *  can't scope it — the row carries no user id), so the endpoint's owner
+ *  is checked against the signed-in user explicitly. Without this, any
+ *  signed-in user who guessed a delivery UUID could trigger a signed
+ *  POST to someone else's endpoint. A mismatch answers "not found" so
+ *  existence isn't leaked. */
 export async function redeliverWebhook(
   deliveryId: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  let userId: string;
+  try {
+    ({ userId } = await getDbContext());
+  } catch {
+    return { ok: false, error: "Sign in to re-send a delivery." };
+  }
   const admin = getAdminClient();
   const { data: delivery } = await admin
     .from("webhook_deliveries")
@@ -133,10 +156,12 @@ export async function redeliverWebhook(
   if (!delivery) return { ok: false, error: "Delivery not found." };
   const { data: endpoint } = await admin
     .from("webhook_endpoints")
-    .select("url, secret")
+    .select("url, secret, user_id")
     .eq("id", delivery.endpoint_id)
     .maybeSingle();
-  if (!endpoint) return { ok: false, error: "Endpoint no longer exists." };
+  if (!endpoint || endpoint.user_id !== userId) {
+    return { ok: false, error: "Delivery not found." };
+  }
   await deliverOne(delivery as DeliveryRow, endpoint.url, endpoint.secret);
   return { ok: true };
 }

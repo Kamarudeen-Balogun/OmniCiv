@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { runCompute, type ComputeBody } from "@/lib/compute/run";
 
 /**
@@ -13,6 +14,8 @@ import { runCompute, type ComputeBody } from "@/lib/compute/run";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "compute", 30, 60_000);
+  if (limited) return limited;
   const body = (await req.json().catch(() => ({}))) as ComputeBody;
   const outcome = await runCompute(body);
   return NextResponse.json({

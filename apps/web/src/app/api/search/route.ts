@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import {
   fetchProjects,
   fetchWorkspaceAnalyses,
@@ -24,7 +25,9 @@ import { fetchReferenceLibrary } from "@/lib/db/knowledge";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const limited = rateLimitGuard(req, "search", 60, 60_000);
+  if (limited) return limited;
   try {
     const [projects, materials, courses, catalog, analyses, reports, datasets, library] =
       await Promise.all([

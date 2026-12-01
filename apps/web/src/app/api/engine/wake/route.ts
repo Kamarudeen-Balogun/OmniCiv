@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { engineBaseUrl, publicEngineUrl, engineHealthUrl } from "@/lib/compute/engine-url";
 
 // Server-side FALLBACK wake for the compute engine, used only when the browser
@@ -20,7 +21,9 @@ export const dynamic = "force-dynamic";
 // client's 90s wake window so the POST resolves before the UI gives up.
 const WAKE_HOLD_MS = 85_000;
 
-export async function POST() {
+export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "engine-wake", 10, 60_000);
+  if (limited) return limited;
   const base = engineBaseUrl();
   const directUrl = publicEngineUrl();
 

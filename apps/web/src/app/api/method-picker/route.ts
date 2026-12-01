@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
 import { pickMethod } from "@/lib/orchestrator/pick";
 
@@ -15,6 +16,8 @@ import { pickMethod } from "@/lib/orchestrator/pick";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "method-picker", 60, 60_000);
+  if (limited) return limited;
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in to describe a problem." }, { status: 401 });

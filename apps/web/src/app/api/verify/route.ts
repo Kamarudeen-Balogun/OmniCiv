@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { compareResultSets } from "@/lib/compute/verify";
 import { runComputeInputs } from "@/lib/compute/run";
 import {
@@ -28,6 +29,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "verify", 30, 60_000);
+  if (limited) return limited;
   const body = (await req.json().catch(() => null)) as {
     moduleKey?: unknown;
   } | null;

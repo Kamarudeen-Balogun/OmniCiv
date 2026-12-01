@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { askFollowUp } from "@/lib/orchestrator/followup";
 
 /**
@@ -16,6 +17,8 @@ import { askFollowUp } from "@/lib/orchestrator/followup";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "analyses-follow-up", 30, 60_000);
+  if (limited) return limited;
   const body = (await req.json().catch(() => ({}))) as {
     projectSlug?: unknown;
     analysisSlug?: unknown;

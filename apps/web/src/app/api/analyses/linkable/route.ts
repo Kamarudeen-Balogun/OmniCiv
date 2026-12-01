@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { fetchLinkableAnalyses } from "@/lib/db/projects";
 
 /**
@@ -11,7 +12,9 @@ import { fetchLinkableAnalyses } from "@/lib/db/projects";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const limited = rateLimitGuard(req, "linkable", 60, 60_000);
+  if (limited) return limited;
   try {
     const analyses = await fetchLinkableAnalyses();
     return NextResponse.json({ analyses }, { headers: { "cache-control": "no-store" } });

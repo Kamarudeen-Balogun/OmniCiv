@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
 import { askFollowUpDirect } from "@/lib/orchestrator/followup";
 import { buildEngineInputs, type ComputeBody } from "@/lib/compute/run";
@@ -31,6 +32,8 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 }
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "chat-follow-up", 30, 60_000);
+  if (limited) return limited;
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in to ask about a result." }, { status: 401 });

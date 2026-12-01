@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
+import { dataUrlImageKind } from "@/lib/upload/verify-image";
 import { extractFromPhoto } from "@/lib/orchestrator/extract";
 
 /**
@@ -21,6 +23,8 @@ const MAX_DATA_URL_CHARS = 8 * 1024 * 1024;
 const DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "solve-from-photo", 20, 60_000);
+  if (limited) return limited;
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in to solve from a photo." }, { status: 401 });
@@ -33,6 +37,14 @@ export async function POST(req: Request) {
         error:
           "Send a JPEG, PNG or WebP photo under 8 MB. If the photo is bigger, take a smaller one or a screenshot.",
       },
+      { status: 400 },
+    );
+  }
+  // The regex only checks the shape — a renamed file passes it. Sniff the
+  // payload's first bytes: the declared kind must match the real one.
+  if (!dataUrlImageKind(image.trim())) {
+    return NextResponse.json(
+      { error: "That file isn't a real JPEG, PNG or WebP photo — a renamed file won't work." },
       { status: 400 },
     );
   }

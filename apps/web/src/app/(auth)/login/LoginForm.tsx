@@ -23,7 +23,9 @@ export function LoginForm({
   configured: boolean;
   next: string;
   initialError?: string;
-  initialChallenge: HumanChallenge;
+  /** Null when the signing secret isn't configured — signup then shows an
+      honest "not set up" note; sign-in is unaffected. */
+  initialChallenge: HumanChallenge | null;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("signin");
@@ -53,7 +55,7 @@ export function LoginForm({
   // Human gate (signup only). Signin stays a direct browser call; signup goes
   // through the `signUpAction` server action, which is what sends the
   // confirmation email (via Resend SMTP) after the human check passes.
-  const [challenge, setChallenge] = useState<HumanChallenge>(initialChallenge);
+  const [challenge, setChallenge] = useState<HumanChallenge | null>(initialChallenge);
   const [humanAnswer, setHumanAnswer] = useState("");
   const [contactPreference, setContactPreference] = useState(""); // honeypot — must stay empty
   const [refreshing, setRefreshing] = useState(false);
@@ -115,6 +117,10 @@ export function LoginForm({
   }
 
   async function handleSignUp(): Promise<boolean | "pending"> {
+    if (!challenge) {
+      setError("Verification isn't set up yet — please try again later.");
+      return false;
+    }
     const elapsedMs = challengeShownAt.current ? Date.now() - challengeShownAt.current : undefined;
     const res = await signUpAction({
       email,
@@ -416,27 +422,33 @@ export function LoginForm({
                 </button>
               }
             >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="inline-flex h-11 shrink-0 items-center justify-center rounded-md border border-border bg-surface-2 px-3 text-sm font-semibold tabular-nums"
-                >
-                  {challenge.question}&nbsp;=&nbsp;?
-                </span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  autoComplete="off"
-                  required
-                  value={humanAnswer}
-                  onChange={(e) => setHumanAnswer(e.target.value)}
-                  placeholder="Answer"
-                  aria-label={`What is ${challenge.question}?`}
-                  className="input flex-1"
-                  disabled={!configured}
-                />
-              </div>
+              {challenge ? (
+                <div className="flex items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex h-11 shrink-0 items-center justify-center rounded-md border border-border bg-surface-2 px-3 text-sm font-semibold tabular-nums"
+                  >
+                    {challenge.question}&nbsp;=&nbsp;?
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    autoComplete="off"
+                    required
+                    value={humanAnswer}
+                    onChange={(e) => setHumanAnswer(e.target.value)}
+                    placeholder="Answer"
+                    aria-label={`What is ${challenge.question}?`}
+                    className="input flex-1"
+                    disabled={!configured}
+                  />
+                </div>
+              ) : (
+                <p className="text-sm text-muted">
+                  Verification isn&apos;t set up yet, so sign-up is paused for now. Sign-in still works.
+                </p>
+              )}
             </Field>
           ) : null}
 

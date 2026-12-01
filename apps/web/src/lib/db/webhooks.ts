@@ -1,6 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { getDbContext } from "@/lib/db/context";
+import { assertWebhookUrlSafe } from "@/lib/webhooks/ssrf";
 import { WEBHOOK_EVENTS, type WebhookEvent } from "@/lib/webhooks/sign";
 
 /**
@@ -34,7 +35,7 @@ export type WebhookDeliveryRow = {
 function validUrl(raw: string): boolean {
   try {
     const url = new URL(raw.trim());
-    return url.protocol === "https:" || url.protocol === "http:";
+    return url.protocol === "https:";
   } catch {
     return false;
   }
@@ -61,7 +62,13 @@ export async function createWebhookEndpoint(input: {
 > {
   const url = input.url.trim();
   if (!validUrl(url)) {
-    return { ok: false, error: "Enter a valid http(s) URL." };
+    return { ok: false, error: "Enter a valid https URL." };
+  }
+  // SSRF guard: refuse private/loopback/link-local targets and hosts that
+  // don't resolve to a public address. Checked again at delivery time.
+  const safe = await assertWebhookUrlSafe(url);
+  if (!safe.ok) {
+    return { ok: false, error: safe.reason };
   }
   const events = input.events.filter((e): e is WebhookEvent =>
     (WEBHOOK_EVENTS as readonly string[]).includes(e),

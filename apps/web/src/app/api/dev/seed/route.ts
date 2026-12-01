@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { timingSafeEqual } from "node:crypto";
 import { getDbContext, type DbContext } from "@/lib/db/context";
 import { getAdminClient } from "@/lib/supabase/admin";
@@ -48,6 +49,8 @@ async function authorizedContext(req: Request): Promise<DbContext | null> {
 
 /** Read-only plan. Each catalog batch / example is a separate POST for real progress. */
 export async function GET(req: Request) {
+  const limited = rateLimitGuard(req, "dev-seed", 10, 60_000);
+  if (limited) return limited;
   if (!(await authorizedContext(req)))
     return NextResponse.json(
       { ok: false, error: "Admin access required." },
@@ -69,6 +72,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "dev-seed", 10, 60_000);
+  if (limited) return limited;
   const ctx = await authorizedContext(req);
   if (!ctx)
     return NextResponse.json(

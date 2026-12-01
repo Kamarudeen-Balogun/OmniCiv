@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
 import { askStandards } from "@/lib/orchestrator/ask-standards";
 
@@ -16,6 +17,8 @@ import { askStandards } from "@/lib/orchestrator/ask-standards";
 export const runtime = "nodejs";
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "ask-standards", 30, 60_000);
+  if (limited) return limited;
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in to ask about a standard." }, { status: 401 });

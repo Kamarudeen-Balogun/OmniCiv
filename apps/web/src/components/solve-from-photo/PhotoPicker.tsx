@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { photoToDataUrl } from "@/lib/solve-from-photo/photo";
+import { sniffImageKind } from "@/lib/upload/verify-image";
 
 /**
  * Photo picker — the one place a photo enters OmniCiv.
@@ -56,6 +57,13 @@ export function PhotoPicker({
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
       onError("That file is not a photo — send a JPEG, PNG or WebP image.");
+      return;
+    }
+    // file.type is just the claimed MIME — a renamed script or SVG passes
+    // it. Sniff the first bytes before reading anything.
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    if (!sniffImageKind(head)) {
+      onError("That file isn't a real JPEG, PNG or WebP photo — a renamed file won't work.");
       return;
     }
     setReading(true);

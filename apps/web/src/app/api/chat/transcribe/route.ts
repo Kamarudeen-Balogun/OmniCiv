@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
 import { transcribeAudio } from "@/lib/orchestrator/transcribe";
 
@@ -20,6 +21,8 @@ const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 const AUDIO_TYPE_RE = /^(audio\/(webm|mp4|m4a|x-m4a|mpeg|mp3|wav|x-wav|ogg)|video\/webm)$/;
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "transcribe", 20, 60_000);
+  if (limited) return limited;
   const user = await getSessionUser();
   if (!user) {
     return NextResponse.json({ error: "Sign in to ask by voice." }, { status: 401 });

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import { timingSafeEqual } from "node:crypto";
 import { getDbContext } from "@/lib/db/context";
 import { orchestratorBaseUrl } from "@/lib/orchestrator/orchestrator-url";
@@ -42,6 +43,8 @@ async function authorized(req: Request): Promise<boolean> {
 }
 
 export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "ingest-knowledge", 10, 60_000);
+  if (limited) return limited;
   if (!(await authorized(req))) {
     return NextResponse.json(
       { ok: false, error: "Admin access required." },

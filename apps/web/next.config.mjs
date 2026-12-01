@@ -11,6 +11,50 @@ const nextConfig = {
   experimental: {
     typedRoutes: true,
   },
+  // Security headers (hardening batch, Dec 2026). The app previously sent
+  // none, so any injected markup ran with the page's full authority.
+  // - CSP: same-origin scripts/styles (the theme script + Tailwind/KaTeX
+  //   inline styles need 'unsafe-inline'; Next's own inline bootstrap
+  //   scripts need it too — a nonce setup would tighten this later).
+  //   Images may be data: (logos/photos) or blob: (canvas exports);
+  //   connections only to self, Supabase, and the two Render services.
+  //   `http://localhost:*` is for local dev (engine/orchestrator on
+  //   localhost) — it can only ever reach the visitor's own machine.
+  //   If the service hostnames change, update connect-src here too.
+  // - frame-ancestors 'none' + X-Frame-Options DENY: no clickjacking embed.
+  // - Permissions-Policy: camera/mic only for this origin (the app uses
+  //   both — photo solve + voice questions); geolocation off entirely.
+  async headers() {
+    const csp = [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://omniciv-compute.onrender.com https://omniciv-orchestrator.onrender.com http://localhost:* ws://localhost:*",
+      "worker-src 'self' blob:",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
+      "upgrade-insecure-requests",
+    ].join("; ");
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(self), geolocation=()",
+          },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rateLimitGuard } from "@/lib/rate-limit";
 import {
   orchestratorBaseUrl,
   publicOrchestratorUrl,
@@ -25,7 +26,9 @@ export const dynamic = "force-dynamic";
 // the client's 90s wake window so the POST resolves before the UI gives up.
 const WAKE_HOLD_MS = 85_000;
 
-export async function POST() {
+export async function POST(req: Request) {
+  const limited = rateLimitGuard(req, "orchestrator-wake", 10, 60_000);
+  if (limited) return limited;
   const base = orchestratorBaseUrl();
   const directUrl = publicOrchestratorUrl();
 
