@@ -224,6 +224,79 @@ export const DOCS: Doc[] = [
   }),
 
   defineDoc({
+    slug: "api-webhooks",
+    title: "API & webhooks",
+    summary:
+      "The public API (v1): run computations and read your projects and analyses with a personal key — and get signed webhook events when things happen in your projects.",
+    section: "Using OmniCiv",
+    icon: "cpu",
+    blocks: [
+      {
+        kind: "prose",
+        text: "OmniCiv has a small public API for scripts and other systems, and outbound webhooks so your system hears about events instead of polling. Both are personal: a key or an endpoint belongs to you and sees only your projects. Everything is managed in [Settings](/settings), in the API access card.",
+      },
+      { kind: "heading", text: "Authentication" },
+      {
+        kind: "prose",
+        text: "Create a key in Settings → API access, give it a name and scopes, and send it as `Authorization: Bearer oc_live_…`. The full key is shown **once** — copy it then, because the server stores only its hash and can never show it again. A revoked key answers 401 immediately.",
+      },
+      {
+        kind: "list",
+        items: [
+          "`compute:run` — run a computation through `POST /api/v1/compute/:module`.",
+          "`analyses:read` — read a saved analysis through `GET /api/v1/analyses/:id`.",
+          "`projects:read` — list your projects through `GET /api/v1/projects`.",
+          "`GET /api/v1/modules` needs any valid key (no scope) — the module catalog is public information; the key exists so usage is attributable.",
+        ],
+      },
+      {
+        kind: "callout",
+        tone: "note",
+        text: "Keys are limited to **60 requests a minute** each. An exhausted minute answers 429 with a `Retry-After: 60` header, and every answer carries `X-RateLimit-Remaining` and `X-RateLimit-Reset`. Errors always follow `{ error: { code, message, details } }`.",
+      },
+      { kind: "heading", text: "Running a computation" },
+      {
+        kind: "prose",
+        text: "Send the engine's canonical inputs — every quantity a `{ value, unit }` pair, exactly as the wizard sends them. The answer is the worked result: headline results, worked steps, checks and provenance (input hash, module and engine versions). For example, an 8 m beam with a 10 kN/m UDL and a 40 kN point load at midspan:",
+      },
+      {
+        kind: "prose",
+        text: "`curl -X POST https://omniciv-web.onrender.com/api/v1/compute/struct.beam_simply_supported -H \"Authorization: Bearer oc_live_…\" -H \"Content-Type: application/json\" -d '{\"inputs\": {\"span\": {\"value\": 8, \"unit\": \"m\"}, \"udl\": {\"value\": 10, \"unit\": \"kN/m\"}, \"point_loads\": [{\"magnitude\": {\"value\": 40, \"unit\": \"kN\"}, \"position\": {\"value\": 4, \"unit\": \"m\"}}], \"distributed_loads\": [], \"applied_moments\": []}}'` — R_A 60 kN, R_B 60 kN, M_max 160 kN·m, V_max 60 kN.",
+      },
+      {
+        kind: "callout",
+        tone: "warn",
+        title: "No substituted results",
+        text: "When the engine cannot compute — asleep, unreachable, or invalid inputs — the API answers 503 (or 422 for a validation error) with the honest reason. It never returns a bundled example as if it were a fresh computation.",
+      },
+      { kind: "heading", text: "Reading saved work" },
+      {
+        kind: "prose",
+        text: "`GET /api/v1/projects` lists your accessible projects (own workspace plus projects shared with you by invite). `GET /api/v1/analyses/:id` returns one saved analysis with its worked result, input payload and provenance. An analysis in a project you cannot see answers 404 — the id's existence is never leaked to a key that cannot see it.",
+      },
+      { kind: "heading", text: "Webhooks" },
+      {
+        kind: "prose",
+        text: "Add an endpoint URL in Settings → API access and pick the events it receives: `analysis.completed` (an analysis was saved), `report.status_changed` (draft → in review → approved), and `project.member_added` (someone accepted an invite). OmniCiv posts `{ event, delivered_at, data }` — `data` carries the ids, slugs and a real link into the app.",
+      },
+      {
+        kind: "prose",
+        text: "Every delivery is signed HMAC-SHA256 over `<unix-timestamp>.<body>` with the endpoint's secret, sent as `X-OmniCiv-Signature: v1=<hex>` alongside `X-OmniCiv-Event` and `X-OmniCiv-Timestamp`. Recompute the signature and compare it in constant time; reject timestamps older than 5 minutes as possible replays. The secret is shown once at creation — keep it like a password.",
+      },
+      {
+        kind: "callout",
+        tone: "note",
+        text: "Delivery is best-effort: the action that triggers an event never waits on your server, and a failed attempt never fails the save. Every attempt is logged in Settings with its HTTP status, so a dead endpoint is visible — and a failed delivery can be re-sent from there. Pausing an endpoint stops new deliveries without deleting the subscription.",
+      },
+      { kind: "heading", text: "What v1 does not do" },
+      {
+        kind: "prose",
+        text: "Keys cannot write: there is no API for creating projects, saving analyses or changing reports — those stay in the app, where the worked calculation is reviewed. Webhooks fire for your own projects only, and there is no automatic retry beyond the manual re-send. Rate limits beyond the per-minute cap are revisited in the security pass.",
+      },
+    ],
+  }),
+
+  defineDoc({
     slug: "projects-analyses-reports",
     title: "Projects, analyses & reports",
     summary:

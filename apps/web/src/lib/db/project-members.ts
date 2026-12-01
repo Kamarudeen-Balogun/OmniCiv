@@ -3,6 +3,8 @@ import "server-only";
 import { randomBytes } from "crypto";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getDbContext } from "@/lib/db/context";
+import { emitWebhookEvent } from "@/lib/webhooks/deliver";
+import { projectUrl } from "@/lib/webhooks/events";
 import { publicAppUrl } from "@/lib/app-url";
 import { sendMail } from "@/lib/mail/resend";
 import { brandedMail, mailParagraph } from "@/lib/mail/templates";
@@ -509,6 +511,18 @@ export async function acceptProjectInvite(
     targetTitle: project.name,
     projectId: invite.project_id,
     link: `/projects/${projectSlug}`,
+  });
+  // Webhooks — the project owners' endpoints hear that someone joined.
+  // Best-effort, like the notification above: membership already exists.
+  await emitWebhookEvent({
+    userIds: members.filter((m) => m.role === "owner").map((m) => m.id),
+    event: "project.member_added",
+    data: {
+      project_slug: projectSlug,
+      user_id: userId,
+      role: invite.role,
+      url: projectUrl(projectSlug),
+    },
   });
   return { ok: true, projectSlug };
 }

@@ -36,8 +36,9 @@ const PUBLIC_PATHS = new Set<string>([
 // docs pages at /docs/<slug>, public read-only shared reports at /r/<token> and
 // public certificate verification at /c/<code> — the unguessable token/code
 // is the auth; the public engine-verification page at /verify and its
-// canned-run endpoint at /api/verify).
-const PUBLIC_PREFIXES = ["/auth/", "/invite/", "/_next/", "/api/compute", "/api/verify", "/r/", "/c/", "/docs/"];
+// canned-run endpoint at /api/verify; the public API at /api/v1/ — Bearer
+// key auth, no session).
+const PUBLIC_PREFIXES = ["/auth/", "/invite/", "/_next/", "/api/compute", "/api/verify", "/api/v1/", "/r/", "/c/", "/docs/"];
 
 // Next's generated metadata routes must be fetchable with NO session — crawlers,
 // search engines and social unfurlers hit them logged-out. The matcher below

@@ -4180,6 +4180,7 @@ export function getComputeModules() {
     key: spec.engineKey,
     version: spec.fallback.provenance.moduleVersion,
     title: spec.fallback.title,
+    domain: spec.domain,
   }));
 }
 

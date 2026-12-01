@@ -1,5 +1,7 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import { emitWebhookEvent } from "@/lib/webhooks/deliver";
+import { analysisUrl } from "@/lib/webhooks/events";
 import {
   resolveAccessibleProjectId,
   requireProjectEditor,
@@ -409,6 +411,24 @@ export async function persistAnalysis(params: {
       .eq("id", analysisId);
     if (matErr) console.error(`persistAnalysis.material: ${matErr.message}`);
   }
+
+  // Webhooks — best-effort, never fails the save: the owner's endpoints
+  // subscribed to analysis.completed hear that this analysis landed.
+  // (The emit swallows its own failures; a missing webhook migration
+  // pre-deploy is a no-op, not a broken save.)
+  await emitWebhookEvent({
+    userIds: [userId],
+    event: "analysis.completed",
+    data: {
+      analysis_slug: slug,
+      project_slug: projectSlug,
+      module_key: outcome.moduleKey,
+      title: ex.title,
+      input_hash: outcome.inputHash,
+      engine_version: outcome.engineVersion,
+      url: analysisUrl(projectSlug, slug),
+    },
+  });
 
   return { ok: true, slug, projectSlug, baselineLinked };
 }

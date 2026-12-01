@@ -2,6 +2,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { getDbContext } from "@/lib/db/context";
 import { getAdminClient } from "@/lib/supabase/admin";
+import { emitWebhookEvent } from "@/lib/webhooks/deliver";
+import { reportUrl } from "@/lib/webhooks/events";
 import { recordAudit } from "@/lib/db/audit";
 import { notifyMembers, fetchProjectMemberList } from "@/lib/db/notifications";
 import { fetchDisplayName } from "@/lib/db/notifications";
@@ -1562,6 +1564,32 @@ async function notifyReportEvent(input: {
   });
 }
 
+/** Outbound webhook for a report status change — same best-effort contract
+ *  as the notification above it: the actor's endpoints hear the transition.
+ *  One helper so the four transitions (submit / approve / send-back /
+ *  reopen) emit identically. */
+async function emitReportStatusChanged(input: {
+  userId: string;
+  projectSlug: string;
+  reportSlug: string;
+  title: string;
+  fromStatus: string;
+  toStatus: string;
+}): Promise<void> {
+  await emitWebhookEvent({
+    userIds: [input.userId],
+    event: "report.status_changed",
+    data: {
+      report_slug: input.reportSlug,
+      project_slug: input.projectSlug,
+      title: input.title,
+      from_status: input.fromStatus,
+      to_status: input.toStatus,
+      url: reportUrl(input.projectSlug, input.reportSlug),
+    },
+  });
+}
+
 /** Draft → In review. Anyone who can edit the project can submit; review is the gate. */
 export async function submitReportForReview(input: {
   projectSlug: string;
@@ -1595,6 +1623,14 @@ export async function submitReportForReview(input: {
     reportId: report.id,
     projectSlug: input.projectSlug,
     reportSlug: report.slug ?? input.reportSlug,
+  });
+  await emitReportStatusChanged({
+    userId,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
+    title: report.title,
+    fromStatus: "draft",
+    toStatus: "in_review",
   });
   return { ok: true };
 }
@@ -1695,6 +1731,14 @@ export async function approveReport(input: {
     reportSlug: report.slug ?? input.reportSlug,
     extraRecipients: [report.created_by, report.reviewed_by].filter(Boolean) as string[],
   });
+  await emitReportStatusChanged({
+    userId,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
+    title: report.title,
+    fromStatus: "in_review",
+    toStatus: "approved",
+  });
   return { ok: true };
 }
 
@@ -1739,6 +1783,14 @@ export async function sendReportBack(input: {
     reportSlug: report.slug ?? input.reportSlug,
     extraRecipients: report.created_by ? [report.created_by] : [],
   });
+  await emitReportStatusChanged({
+    userId,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
+    title: report.title,
+    fromStatus: "in_review",
+    toStatus: "draft",
+  });
   return { ok: true };
 }
 
@@ -1774,6 +1826,14 @@ export async function reopenReport(input: {
     actorId: userId,
     before: { status: report.status, approved_by: report.approved_by },
     after: { status: "draft" },
+  });
+  await emitReportStatusChanged({
+    userId,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
+    title: report.title,
+    fromStatus: report.status,
+    toStatus: "draft",
   });
   return { ok: true };
 }

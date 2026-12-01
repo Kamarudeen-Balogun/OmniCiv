@@ -5,7 +5,10 @@ import { ProfileCard } from "@/components/settings/ProfileCard";
 import { PracticeCategoryCard } from "@/components/settings/PracticeCategoryCard";
 import { UnitPreferencesCard } from "@/components/settings/UnitPreferencesCard";
 import { NotificationPreferencesCard } from "@/components/settings/NotificationPreferencesCard";
+import { ApiAccessCard } from "@/components/settings/ApiAccessCard";
 import { fetchNotificationPreferences } from "@/lib/db/notifications";
+import { listApiKeys } from "@/lib/db/api-keys";
+import { listWebhookEndpoints } from "@/lib/db/webhooks";
 import { BrandingCard } from "@/components/settings/BrandingCard";
 import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
@@ -40,7 +43,7 @@ export default async function SettingsPage() {
   // the page now renders on DB time only and the status fills in a moment
   // later. The probe itself still lives in lib/compute/health.ts and is
   // used by /api/health.
-  const [user, workspace, branding, ctx, stats, category, unitPrefs, notifPrefs] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, category, unitPrefs, notifPrefs, apiKeys, endpoints] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
@@ -49,6 +52,8 @@ export default async function SettingsPage() {
     fetchMyPracticeCategory(),
     fetchMyUnitPreferences(),
     fetchNotificationPreferences(),
+    listApiKeys(),
+    listWebhookEndpoints(),
   ]);
   const { data: profile } = await ctx.db
     .from("profiles")
@@ -99,6 +104,10 @@ export default async function SettingsPage() {
 
         {/* Notifications — email is the only switch; the inbox is always on. */}
         <NotificationPreferencesCard initial={notifPrefs} />
+
+        {/* API keys + outbound webhooks — personal keys for /api/v1 and
+            signed event deliveries for the owner's own projects. */}
+        <ApiAccessCard initialKeys={apiKeys} initialEndpoints={endpoints} />
 
         {/* System status — moved here from the dashboard, where it crowded
             the working surface. Same live reads, one quieter home. */}
