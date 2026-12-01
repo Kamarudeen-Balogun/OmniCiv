@@ -14,10 +14,11 @@ export const metadata = {
  * Chat with OmniCiv — the orchestrator front door. One conversation:
  * describe a problem, snap a photo, answer the questions, check the
  * inputs, get the engine's solved result inline, and ask about it. The
- * existing /analyses/method-picker and /analyses/solve-from-photo pages
- * keep working as the same flows outside the thread. Report narration
- * lives here too: the thread lists the user's compiled reports and
- * explains one in plain language, in the thread.
+ * photo-solve and method-picker flows live inside this thread only —
+ * their old standalone pages are no longer linked anywhere (kept for
+ * direct links). Report narration lives here too: the thread lists the
+ * user's compiled reports and explains one in plain language, in the
+ * thread.
  */
 export default async function ChatPage() {
   const projects = await fetchProjects();

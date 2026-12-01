@@ -2724,3 +2724,11 @@ caught it before the push. Live verification still owed after the
 orchestrator deploy (~13 min): owner re-runs the Rebuild and expects
 embedded > 0 (496 passages → 496 embedded). No symbols removed, so no
 remote orphan check applies.
+
+## 2026-12-01 — One orchestrator entry: standalone photo-solve / method-picker cards removed
+
+Owner report (screenshot of /analyses/new): the three cards at the top all feel like the same entry. Per the standing vision (ONE chat at /chat; image-solve, method picker, follow-ups, narration and standards Q&A are powers inside the chat, not separate pages or cards — same reason the narration and standards cards were removed), the "Solve from a photo" and "Describe a problem" cards are removed from /analyses/new, leaving only "Chat with OmniCiv".
+
+**Sweep:** the only other in-app links were the two entries on the More page — both removed (the More page already lists "Chat with OmniCiv" first). No other links anywhere (repo-wide grep for both routes + both labels). The standalone routes (/analyses/solve-from-photo, /analyses/method-picker) are kept but unlinked — no in-app flow depends on them (the chat runs the same flows internally via /api/solve-from-photo and /api/method-picker, which are untouched); they still work for direct links/bookmarks. The stale /chat doc comment claiming the standalone pages "keep working as the same flows outside the thread" is corrected.
+
+**Checks run:** `tsc --noEmit` exit 0, `next build` exit 0. No browser test — live verification still owed after the Render deploy (~13 min): /analyses/new shows only the Chat card; the More page has no photo/picker entries; /chat still offers photo + describe flows inside the thread. No symbols removed, so no remote orphan check applies.
