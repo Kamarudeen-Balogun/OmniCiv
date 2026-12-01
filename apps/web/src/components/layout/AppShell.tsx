@@ -108,6 +108,9 @@ export function AppShell({
         <footer className="border-t border-border">
           <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-6">
             <p className="text-xs text-faint">© {year} OmniCiv</p>
+            <Link href={"/donate" as Route} className="text-xs text-muted transition-colors hover:text-text">
+              Donate
+            </Link>
             <Link href={"/terms" as Route} className="text-xs text-muted transition-colors hover:text-text">
               Terms
             </Link>

@@ -10,6 +10,8 @@ import { fetchNotificationPreferences } from "@/lib/db/notifications";
 import { listApiKeys } from "@/lib/db/api-keys";
 import { listWebhookEndpoints } from "@/lib/db/webhooks";
 import { BrandingCard } from "@/components/settings/BrandingCard";
+import { DonationsCard } from "@/components/settings/DonationsCard";
+import { listDonationsAdmin } from "@/lib/db/donations";
 import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { getCurrentUserView } from "@/lib/auth-server";
@@ -43,7 +45,7 @@ export default async function SettingsPage() {
   // the page now renders on DB time only and the status fills in a moment
   // later. The probe itself still lives in lib/compute/health.ts and is
   // used by /api/health.
-  const [user, workspace, branding, ctx, stats, category, unitPrefs, notifPrefs, apiKeys, endpoints] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, category, unitPrefs, notifPrefs, apiKeys, endpoints, donations] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
@@ -54,6 +56,7 @@ export default async function SettingsPage() {
     fetchNotificationPreferences(),
     listApiKeys(),
     listWebhookEndpoints(),
+    listDonationsAdmin(),
   ]);
   const { data: profile } = await ctx.db
     .from("profiles")
@@ -131,6 +134,9 @@ export default async function SettingsPage() {
 
         {/* Report branding — decorates report covers/exports (presentation only) */}
         <BrandingCard initial={branding} />
+
+        {/* Donations — admin only: record gifts received so /donate shows a real total and wall */}
+        {isAdmin ? <DonationsCard initial={donations.rows} /> : null}
 
         {/* Admin content updates — collapsed by default and last on the page:
             it is used rarely (publish after a deploy, refresh the testing

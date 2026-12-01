@@ -14,6 +14,12 @@ import type { PracticeCategoryId } from "@/lib/data/practice-categories";
 import type { UnitPreferences } from "@/lib/units";
 import { updateWorkspaceBranding } from "@/lib/db/branding";
 import type { ReportBranding } from "@/components/compute/report-doc";
+import {
+  markDonationRefunded,
+  recordDonation,
+  type RecordDonationInput,
+  type RecordDonationResult,
+} from "@/lib/db/donations";
 
 /**
  * Save the current user's display name from the Settings → Profile card. The
@@ -81,3 +87,29 @@ export async function updateWorkspaceBrandingAction(
 // Sharing moved to the project page (People section, actions in
 // app/(app)/projects/[slug]/actions.ts). The workspace is just the account
 // container now — there are no workspace members or invites to manage here.
+
+// --- Donations ------------------------------------------------------------
+// Record a gift the owner has received, so /donate shows a real total and
+// wall. Admin only (checked in the lib). Revalidates /donate too, so the
+// public page picks the new row up on its next view.
+export async function recordDonationAction(
+  input: RecordDonationInput,
+): Promise<RecordDonationResult> {
+  const res = await recordDonation(input);
+  if (res.ok) {
+    revalidatePath("/settings");
+    revalidatePath("/donate");
+  }
+  return res;
+}
+
+export async function markDonationRefundedAction(
+  id: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await markDonationRefunded(id);
+  if (res.ok) {
+    revalidatePath("/settings");
+    revalidatePath("/donate");
+  }
+  return res;
+}

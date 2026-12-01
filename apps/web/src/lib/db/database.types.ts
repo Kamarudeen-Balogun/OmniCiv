@@ -681,6 +681,42 @@ export type Database = {
           },
         ]
       }
+      donations: {
+        Row: {
+          amount_minor: number
+          created_at: string
+          currency: string
+          donor_name: string | null
+          id: string
+          message: string | null
+          provider: string | null
+          provider_ref: string | null
+          status: string
+        }
+        Insert: {
+          amount_minor: number
+          created_at?: string
+          currency?: string
+          donor_name?: string | null
+          id?: string
+          message?: string | null
+          provider?: string | null
+          provider_ref?: string | null
+          status?: string
+        }
+        Update: {
+          amount_minor?: number
+          created_at?: string
+          currency?: string
+          donor_name?: string | null
+          id?: string
+          message?: string | null
+          provider?: string | null
+          provider_ref?: string | null
+          status?: string
+        }
+        Relationships: []
+      }
       compute_modules: {
         Row: {
           domain: string

@@ -17,6 +17,7 @@ const LINKS: { href: Route; label: string; icon: IconName; desc: string }[] = [
   { href: "/knowledge", label: "Knowledge base", icon: "knowledge", desc: "Grounded, cited answers" },
   { href: "/offline" as Route, label: "Offline & field queue", icon: "download", desc: "Queued runs & cached results" },
   { href: "/docs" as Route, label: "Documentation", icon: "file-text", desc: "How OmniCiv works & guides" },
+  { href: "/donate" as Route, label: "Donate", icon: "star", desc: "Keep OmniCiv always-on — $21 a month" },
   { href: "/settings", label: "Settings", icon: "settings", desc: "Profile, workspace, engine" },
 ];
 

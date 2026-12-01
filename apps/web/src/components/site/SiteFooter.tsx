@@ -16,6 +16,7 @@ import { Logo } from "@/components/ui/Icon";
  *   Contact → mailto:kamarudeen@codeflowx.dev (the owner's public
  *             professional email)
  *   Help    → /docs (labelled "Documentation")
+ *   Donate  → /donate (the public donation page + monthly hosting goal)
  */
 type FooterLink = { label: string; href: Route; external?: boolean };
 
@@ -28,6 +29,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
       { label: "Methods catalog", href: "/methods" },
       { label: "Verify the engine", href: "/verify" },
       { label: "Learn mode", href: "/learn" },
+      { label: "Donate", href: "/donate" },
     ],
   },
   {

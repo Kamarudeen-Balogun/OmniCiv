@@ -424,6 +424,36 @@ export const DOCS: Doc[] = [
   }),
 
   defineDoc({
+    slug: "donate",
+    title: "Supporting OmniCiv — donations",
+    summary:
+      "OmniCiv is free and runs on Render's free tier, which sleeps after 15 minutes idle. Donations pay for always-on hosting — $21 a month keeps all three services awake.",
+    section: "Using OmniCiv",
+    icon: "star",
+    blocks: [
+      {
+        kind: "prose",
+        text: "OmniCiv costs nothing to use. It runs on Render's free tier, which puts each service to sleep after 15 minutes idle — so the first visit after a sleep waits on a cold start, and the platform cannot hold many people at once. The [donate page](/donate) exists so the people who use it can pay for the hosting that keeps it awake. Nothing on OmniCiv is paywalled, and a donation changes nothing about what you can use.",
+      },
+      { kind: "heading", text: "What $21 a month buys" },
+      {
+        kind: "prose",
+        text: "Three services on Render's Starter instance at $7 a month each — the web app, the compute engine and the orchestrator — always-on instead of sleeping. That is the monthly goal on the donate page: $21 covers one month of always-on hosting for the whole platform. The next step up is $39 a month, with the web app on the Standard instance (1 CPU, 2 GB) for headroom when many people use the platform at once. The prices are Render's published rates, checked late November 2026.",
+      },
+      { kind: "heading", text: "How giving works" },
+      {
+        kind: "prose",
+        text: "When a payment link is connected, the donate page has a Donate button that opens it. Until then, giving goes through the project owner by email (kamarudeen@codeflowx.dev) — the page says so plainly rather than showing a button that goes nowhere. Every gift is recorded once it is received, under the donor's name or as Anonymous, and shows on the donor wall with the month's running total. Amounts are shown exactly as given, in the currency given; nothing is converted.",
+      },
+      { kind: "heading", text: "Refunds" },
+      {
+        kind: "prose",
+        text: "A refunded gift leaves the public wall and the monthly total. The record itself is kept, marked refunded — the history stands.",
+      },
+    ],
+  }),
+
+  defineDoc({
     slug: "live-excel-formulas",
     title: "Live Excel formulas",
     summary:
