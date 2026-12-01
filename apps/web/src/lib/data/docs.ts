@@ -126,7 +126,7 @@ export const DOCS: Doc[] = [
       {
         kind: "list",
         items: [
-          "**Deterministic code computes.** A Python engine runs the actual analysis. Same inputs always give the same outputs — no sampling, no approximation you didn't ask for.",
+          "**Deterministic code computes.** A Python engine runs the actual analysis. Same inputs always give the same outputs — no sampling, and every approximation the engine uses (e.g. z ≈ 0.9d, Swamee–Jain) is labelled where it is used.",
           "**Standards govern.** Each method is attached to the code or reference it follows, so the assumptions and acceptance criteria are explicit.",
           "**You verify.** Every step is laid out for you to cross-check against your own hand calc or an independent tool. OmniCiv's job is to make that check fast, not to replace it.",
         ],

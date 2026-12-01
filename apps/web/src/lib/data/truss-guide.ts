@@ -17,7 +17,7 @@ export const TRUSS_GUIDE: Guide = {
     { kind: "heading", text: "Model the joints and supports" },
     {
       kind: "prose",
-      text: "Enter each joint's coordinates, connect members by joint name, and apply loads at the joints. A pin has two reaction components; a roller has one along its specified normal. Coordinates use x right and y up, so a downward load has negative Fy. All coordinates share one length unit and all loads share one force unit.",
+      text: "Enter each joint's coordinates, connect members by joint name, and apply loads at the joints. A pin has two reaction components; a roller has one along its specified normal. (Full 2-D counting — the beam chapter counts transverse restraints only, so the same pin counts 1 there.) Coordinates use x right and y up, so a downward load has negative Fy. All coordinates share one length unit and all loads share one force unit.",
     },
     {
       kind: "callout",

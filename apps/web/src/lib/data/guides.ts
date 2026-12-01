@@ -587,7 +587,7 @@ const BEAM_STATICS = defineGuide({
     { kind: "heading", text: "Determinacy and equilibrium" },
     {
       kind: "prose",
-      text: "A **simply-supported** beam rests on a pin at one end and a roller at the other. A roller gives one reaction, a pin two — three unknowns against the three planar equilibrium equations, so the beam is statically determinate and solvable without any material properties. With only vertical loads the horizontal reaction is zero, leaving two vertical reactions to find.",
+      text: "A **simply-supported** beam rests on a pin at one end and a roller at the other. A roller gives one reaction, a pin two — in full 2-D — three unknowns against the three planar equilibrium equations, so the beam is statically determinate and solvable without any material properties. With only vertical loads the horizontal reaction is zero, leaving two vertical reactions to find.",
     },
     {
       kind: "params",
@@ -625,14 +625,14 @@ const BEAM_STATICS = defineGuide({
     { kind: "heading", text: "Any determinate beam — supports, spans and loads" },
     {
       kind: "prose",
-      text: "The same equilibrium solves far more than a pin-and-roller pair. Because the loads here are transverse — no axial force — the horizontal equation ΣF_x = 0 is satisfied automatically and a pin's horizontal reaction is zero, so it is the **vertical restraints** that matter, weighed against the two remaining equations ΣF_y = 0 and ΣM = 0. Count the restraints r each support supplies: a pin or a roller gives one; a built-in (**fixed**) end gives two — a vertical reaction *and* a fixing moment. When **r = 2** the beam is statically determinate — a **cantilever** (one fixed end), an **overhang** (a support set inside the span so the beam projects beyond it), or the classic simply-supported span are all solved from equilibrium alone. **r < 2** is a mechanism: unstable, it cannot carry load, and the engine refuses it. **r > 2** is statically **indeterminate** — equilibrium alone no longer suffices — and the engine now solves it too, by compatibility (the direct-stiffness method below): continuous, propped-cantilever and fixed-fixed beams all run.",
+      text: "**Two counts, one support.** In full 2-D a pin has 2 reactions, a roller 1 and a fixed end 3, against the three equations ΣF_x = 0, ΣF_y = 0, ΣM = 0. This beam carries transverse loads only, so ΣF_x = 0 is already satisfied and this chapter counts only the transverse restraints: pin/roller 1, fixed 2, against ΣF_y = 0 and ΣM = 0. The same equilibrium solves far more than a pin-and-roller pair. Because the loads here are transverse — no axial force — the horizontal equation ΣF_x = 0 is satisfied automatically and a pin's horizontal reaction is zero, so it is the **vertical restraints** that matter, weighed against the two remaining equations ΣF_y = 0 and ΣM = 0. Count the restraints r each support supplies: a pin or a roller gives one; a built-in (**fixed**) end gives two — a vertical reaction *and* a fixing moment (the truss chapter counts full 2-D reactions, so the same pin counts 2 there). When **r = 2** the beam is statically determinate — a **cantilever** (one fixed end), an **overhang** (a support set inside the span so the beam projects beyond it), or the classic simply-supported span are all solved from equilibrium alone. **r < 2** is a mechanism: unstable, it cannot carry load, and the engine refuses it. **r > 2** is statically **indeterminate** — equilibrium alone no longer suffices — and the engine now solves it too, by compatibility (the direct-stiffness method below): continuous, propped-cantilever and fixed-fixed beams all run.",
     },
     {
       kind: "math",
       latex:
         "r \\;=\\; \\sum_{\\text{supports}} r_i, \\quad r_i = \\begin{cases} 1 & \\text{pin / roller} \\\\ 2 & \\text{fixed} \\end{cases} \\qquad r = 2 \\ \\Rightarrow\\ \\text{determinate}",
       caption:
-        "Restraint count against the two equilibrium equations — the badge the input form shows live as you place supports (r < 2 unstable, r = 2 determinate, r > 2 indeterminate).",
+        "Transverse restraint count against the two transverse equilibrium equations — the badge the input form shows live as you place supports (r < 2 unstable, r = 2 determinate, r > 2 indeterminate).",
     },
     {
       kind: "prose",
@@ -656,7 +656,7 @@ const BEAM_STATICS = defineGuide({
     },
     {
       kind: "prose",
-      text: "OmniCiv solves the indeterminate beam by the **direct-stiffness (matrix displacement) method**: the beam is split into elements at every support and load break, each node carries a deflection and a rotation, and the span loads are carried as **fixed-end moments and equivalent nodal forces**. Assembling the element stiffnesses gives one linear system **K·d = F**; solving it yields the nodal displacements, and back-substitution gives every reaction and support moment. For a **prismatic** beam the reactions come out **independent of EI**, so an indeterminate beam's reactions and bending-moment diagram are solved correctly even when no stiffness is entered — EI is needed only for the deflected shape.",
+      text: "OmniCiv solves the indeterminate beam by the **direct-stiffness (matrix displacement) method**: the beam is split into elements at every support and load break, each node carries a deflection and a rotation, and the span loads are carried as **fixed-end moments and equivalent nodal forces**. Assembling the element stiffnesses gives one linear system **K·d = F**; solving it yields the nodal displacements, and back-substitution gives every reaction and support moment. For a **prismatic** beam the reactions come out **independent of EI**, so an indeterminate beam's reactions and bending-moment diagram are solved correctly even when no stiffness is entered — EI is needed only for the deflected shape — for applied loads with no support settlement, temperature change or fabrication misfit (any of those makes the reactions depend on the stiffnesses).",
     },
     { kind: "heading", text: "The deflected shape δ(x)" },
     {
@@ -723,7 +723,7 @@ const RC_BEAM_FLEXURE = defineGuide({
     { kind: "heading", text: "Design strengths and the neutral axis" },
     {
       kind: "prose",
-      text: "Characteristic strengths are reduced to design values by the partial factors γ_c and γ_s (with α_cc for long-term concrete effects). Equating the concrete compression to the steel tension fixes the neutral-axis depth; the lever arm follows, and the moment of resistance is the steel force times that arm.",
+      text: "Characteristic strengths are reduced to design values by the partial factors γ_c and γ_s (with α_cc for long-term concrete effects — 0.85 here, the UK National Annex value; the EC2 recommended value is 1.0). Equating the concrete compression to the steel tension fixes the neutral-axis depth; the lever arm follows, and the moment of resistance is the steel force times that arm.",
     },
     {
       kind: "math",
@@ -739,13 +739,13 @@ const RC_BEAM_FLEXURE = defineGuide({
       kind: "callout",
       tone: "warn",
       title: "Check ductility",
-      text: "A singly-reinforced section must be under-reinforced so the steel yields before the concrete crushes. EC2 limits x/d (≈ 0.45 for lower-strength concrete); beyond it, compression reinforcement is required.",
+      text: "A singly-reinforced section must be under-reinforced so the steel yields before the concrete crushes. EC2 limits x/d to **0.45 for f_ck ≤ 50 MPa (0.35 above)**; beyond it, compression reinforcement is required.",
     },
     { kind: "heading", text: "Worked example — moment capacity (EC2)" },
     {
       kind: "worked",
       example: RC_BEAM_FLEXURE_EXAMPLE,
-      note: "Live output of the struct.rc_beam_flexure module: f_cd = 17.0 MPa and f_yd = 434.8 MPa give x = 156.65 mm (x/d = 0.35 ≤ 0.45, ductile) and z = 387.34 mm, so M_Rd = 247.56 kN·m.",
+      note: "Live output of the struct.rc_beam_flexure module: f_cd = 17.0 MPa (α_cc = 0.85, UK National Annex) and f_yd = 434.8 MPa give x = 156.65 mm (x/d = 0.35 ≤ 0.45 for f_ck ≤ 50 MPa, ductile) and z = 387.34 mm, so M_Rd = 247.56 kN·m.",
     },
     { kind: "heading", text: "Any section: flanged (T/L) and doubly-reinforced" },
     {
@@ -770,7 +770,7 @@ const RC_BEAM_FLEXURE = defineGuide({
     {
       kind: "worked",
       example: RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
-      note: "The exact inverse of the example above, on the same section: given M_Ed = 247.56 kN·m, K = 0.1358 < K′ = 0.1673 confirms a singly-reinforced section, and A_s = M/(f_yd·z) recovers 1470 mm² — closing the loop.",
+      note: "The exact inverse of the example above, on the same section: given M_Ed = 247.56 kN·m, K = 0.1358 < K′ = 0.1673 (the EC2 limit for f_ck ≤ 50 MPa with α_cc = 0.85, UK National Annex) confirms a singly-reinforced section, and A_s = M/(f_yd·z) recovers 1470 mm² — closing the loop.",
     },
     { kind: "heading", text: "The other code: ACI 318" },
     {
@@ -845,7 +845,7 @@ const RC_BEAM_SHEAR = defineGuide({
     {
       kind: "worked",
       example: RC_BEAM_SHEAR_EXAMPLE,
-      note: "Live output of the struct.rc_beam_shear module: a 300 × 500 C30 section under V_Ed = 400 kN. V_Rd,max(cot θ = 2.5) = 491.6 kN ≥ 400, so the flattest strut θ = 21.8° is used, and A_sw/s = V_Ed/(z·f_ywd·cot θ) = 0.8178 mm²/mm — above the code minimum 0.2629.",
+      note: "Live output of the struct.rc_beam_shear module: a 300 × 500 C30 section under V_Ed = 400 kN. d = 450 mm is the effective depth (500 mm total depth less 50 mm cover); never use the total depth as d. With α_cc = 0.85 (UK National Annex), V_Rd,max = 376.06 kN at the flattest strut (cot θ = 2.5) — below the 400 kN demand — so the strut steepens to θ = 23.59° (cot θ = 2.290), and A_sw/s = V_Ed/(z·f_ywd·cot θ) = 0.9921 mm²/mm — above the code minimum 0.2629.",
     },
     { kind: "heading", text: "Checking a section (the inverse problem)" },
     {
@@ -860,7 +860,7 @@ const RC_BEAM_SHEAR = defineGuide({
     {
       kind: "worked",
       example: RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
-      note: "The inverse of the design example on the same 300 × 500 C30 section: links A_sw = 157 mm² at s = 200 mm give A_sw/s = 0.785 mm²/mm, so V_Rd,s = 383.99 kN governs over V_Rd,max = 491.56 kN and V_Rd = 383.99 kN.",
+      note: "The inverse of the design example on the same 300 × 500 C30 section (d = 450 mm): links A_sw = 157 mm² at s = 200 mm give A_sw/s = 0.785 mm²/mm, so V_Rd,s = 345.60 kN governs over V_Rd,max = 376.04 kN and V_Rd = 345.60 kN.",
     },
     { kind: "heading", text: "The other code: ACI 318" },
     {
@@ -875,13 +875,13 @@ const RC_BEAM_SHEAR = defineGuide({
     {
       kind: "worked",
       example: RC_BEAM_SHEAR_ACI_EXAMPLE,
-      note: "The same 300 × 500 section under V_u = 400 kN to ACI 318: V_c = 0.17√30·300·500 = 139.67 kN, V_s = 400/0.75 − 139.67 = 393.66 kN, and A_v/s = V_s/(f_yt·d) = 1.5747 mm²/mm — a useful side-by-side with the EC2 A_sw/s = 0.8178 on the identical section (ACI's fixed 45° strut needs far more steel than EC2's flat strut).",
+      note: "The same 300 × 500 section (d = 450 mm) under V_u = 400 kN to ACI 318: V_c = 0.17√30·300·450 = 125.70 kN, V_s = 400/0.75 − 125.70 = 407.63 kN, and A_v/s = V_s/(f_yt·d) = 1.8117 mm²/mm — a useful side-by-side with the EC2 A_sw/s = 0.9921 on the identical section (ACI's fixed 45° strut needs far more steel than EC2's flat strut).",
     },
     {
       kind: "figure",
-      title: "Shear truss (EC2, θ = 21.8°)",
+      title: "Shear truss (EC2, θ = 23.59°)",
       caption:
-        "The strut-and-tie model of the worked EC2 section: the compression and tension chords z apart, the concrete struts inclined at θ = 21.8°, and the vertical links as the ties carrying V_Rd = 400 kN.",
+        "The strut-and-tie model of the worked EC2 section: the compression and tension chords z apart, the concrete struts inclined at θ = 23.59°, and the vertical links as the ties carrying V_Rd = 400 kN.",
       plot: RC_BEAM_SHEAR_EXAMPLE.plot as PlotSpec,
     },
   ],
@@ -1070,7 +1070,7 @@ const PIPE_FLOW = defineGuide({
     { kind: "heading", text: "Hazen–Williams — the water-only shortcut" },
     {
       kind: "prose",
-      text: "For clean water near 15–20 °C the empirical **Hazen–Williams** formula skips the friction factor entirely: a single roughness coefficient C (higher = smoother — cast iron ≈ 130, PVC ≈ 150) drives a power law in discharge and diameter. It is quick and widely used for water-distribution mains, but — unlike Darcy–Weisbach — it is dimensional, water-specific and inaccurate outside ordinary distribution velocities.",
+      text: "For clean water near 15–20 °C the empirical **Hazen–Williams** formula skips the friction factor entirely: a single roughness coefficient C (higher = smoother — cast iron ≈ 130 when new (much lower when old/tuberculated — check the pipe's condition), PVC ≈ 150) drives a power law in discharge and diameter. It is quick and widely used for water-distribution mains, but — unlike Darcy–Weisbach — it is dimensional, water-specific and inaccurate outside ordinary distribution velocities.",
     },
     {
       kind: "math",
@@ -1164,7 +1164,7 @@ const SEDIMENTATION = defineGuide({
     },
     {
       kind: "prose",
-      text: "Three regimes follow from the particle Reynolds number. In **Stokes** flow (Re_p ≤ 1) the 24/Re term dominates and v_s ∝ d² — the steep limb of the settling curve. In the **Newton** range (Re_p ≥ 1000) C_D ≈ 0.4 is nearly constant and v_s ∝ √d — the shallow limb. Between them (**transitional**, 1 < Re_p < 1000) all three terms matter, and because C_D depends on Re_p which depends on the very velocity being solved for, there is no closed form: the engine iterates v_s → Re_p → C_D → v_s until it converges.",
+      text: "Three regimes follow from the particle Reynolds number. In **Stokes** flow (Re_p ≤ 1) the 24/Re term dominates and v_s ∝ d² — the steep limb of the settling curve. In the **Newton** range (Re_p ≥ 1000) C_D is nearly constant, **≈ 0.34–0.46 over Re_p = 10³–10⁵** (the correlation tends to 0.34); the textbook round value 0.4 is the same range quoted loosely — and v_s ∝ √d, the shallow limb. Between them (**transitional**, 1 < Re_p < 1000) all three terms matter, and because C_D depends on Re_p which depends on the very velocity being solved for, there is no closed form: the engine iterates v_s → Re_p → C_D → v_s until it converges.",
     },
     {
       kind: "callout",
@@ -1190,7 +1190,7 @@ const SEDIMENTATION = defineGuide({
     {
       kind: "worked",
       example: SEDIMENTATION_EXAMPLE,
-      note: "Live output of the env.sedimentation module: fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settling in water at 20 °C. Fluid properties come from the temperature (ρ = 998.2 kg/m³, μ = 1.001×10⁻³ Pa·s); Stokes' law gives v_s = 9.81·1651.8·(2×10⁻⁵)²/(18·1.001×10⁻³) = 3.595×10⁻⁴ m/s = 0.3595 mm/s = 31.06 m/d; Re_p = v_s·d/ν = 7.2×10⁻³ ≤ 1 confirms the laminar regime. For Q = 8000 m³/d over A = 200 m² the overflow rate is v_o = 40 m/d, so E = min(31.06/40, 1) = 77.66 %, with detention time t_d = 200·3/8000 = 0.075 d = 1.8 h. Every number is checkable by hand.",
+      note: "Live output of the env.sedimentation module: fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settling in water at 20 °C. Fluid properties come from the temperature (ρ = 998.2 kg/m³, μ = 1.00175×10⁻³ Pa·s); Stokes' law gives v_s = 9.81·1651.8·(2×10⁻⁵)²/(18·1.00175×10⁻³) = 3.595×10⁻⁴ m/s = 0.3595 mm/s = 31.06 m/d; Re_p = v_s·d/ν = 7.2×10⁻³ ≤ 1 confirms the laminar regime. For Q = 8000 m³/d over A = 200 m² the overflow rate is v_o = 40 m/d, so E = min(31.057/40, 1) = 77.64 %, with detention time t_d = 200·3/8000 = 0.075 d = 1.8 h. Every number is checkable by hand.",
     },
     {
       kind: "figure",
@@ -1300,7 +1300,7 @@ const LEVELLING = defineGuide({
     {
       kind: "worked",
       example: LEVELLING_EXAMPLE,
-      note: "Live output of the svy.levelling module: a two-set-up book from a datum RL of 100.000 m at BM. Both methods give 100.500 (A), 101.000 (B), 101.200 (CP1), 101.800 (C) and 100.500 m (D). The set-ups fix HPC₁ = 100.000 + 2.000 = 102.000 m and HPC₂ = 101.200 + 1.800 = 103.000 m; all three checks agree at +0.500 m (ΣBS−ΣFS = 3.800 − 3.300; ΣRise−ΣFall = 1.800 − 1.300; Σ RL reduced = 505.000 = 512.000 − 7.000). Closing on a benchmark of 100.480 m the misclosure is +0.020 m = +20 mm, within the 25 mm allowance, and a distance-weighted adjustment brings the last level exactly onto 100.480 m. Every number is checkable by hand.",
+      note: "Live output of the svy.levelling module: a two-set-up book from a datum RL of 100.000 m at BM. Both methods give 100.500 (A), 101.000 (B), 101.200 (CP1), 101.800 (C) and 100.500 m (D). The set-ups fix HPC₁ = 100.000 + 2.000 = 102.000 m and HPC₂ = 101.200 + 1.800 = 103.000 m; all three checks agree at +0.500 m (ΣBS−ΣFS = 3.800 − 3.300; ΣRise−ΣFall = 1.800 − 1.300; Σ RL reduced = 505.000 = 512.000 − 7.000). Closing on a benchmark of 100.480 m the misclosure is +0.020 m = +20 mm, within the **specified** 25 mm allowance for this run (supplied with the book — not computed here from ±12√K), and a distance-weighted adjustment brings the last level exactly onto 100.480 m. Every number is checkable by hand.",
     },
     {
       kind: "figure",
@@ -1393,7 +1393,7 @@ const CONCRETE_STRENGTH = defineGuide({
     {
       kind: "worked",
       example: CONCRETE_STRENGTH_EXAMPLE,
-      note: "Live output of the mat.concrete_strength module: three cubes at 30/33/36 MPa give f_cm = 33.0, s = 3.0 and f_ck = 28.08 MPa. Against a specified C25, both EN 206 criteria pass, so the concrete conforms.",
+      note: "Live output of the mat.concrete_strength module: three cubes at 30/33/36 MPa give f_cm = 33.0, s = 3.0 and f_ck = 28.08 MPa. Against a specified C25, both EN 206 criteria pass, so the concrete conforms. k = 1.64 assumes the strengths are normally distributed; with only three cubes the scatter estimate itself is uncertain — treat 28.08 MPa as an estimate, not a precise fractile, and prefer more specimens for a conformity decision.",
     },
   ],
 });
@@ -1450,7 +1450,7 @@ const COLUMN_BUCKLING = defineGuide({
       kind: "callout",
       tone: "define",
       title: "Effective-length factor K",
-      text: "Pinned–pinned K = 1.0; fixed–fixed K = 0.5; fixed–pinned K = 0.7; fixed–free cantilever K = 2.0. A bigger K means a longer effective length and a lower buckling load.",
+      text: "**Theoretical** effective-length factors (ideal end fixity): pinned–pinned K = 1.0; fixed–fixed K = 0.5; fixed–pinned K = 0.7; fixed–free K = 2.0. For design, use the **recommended** K in the code you are working to (EC3 / AISC 360 Table C-A-7.1) — real fixity is never ideal, and the recommended values are larger than the theoretical ones. A bigger K means a longer effective length and a lower buckling load.",
     },
     {
       kind: "callout",
@@ -1573,7 +1573,7 @@ const RC_COLUMN = defineGuide({
     },
     {
       kind: "math",
-      latex: "N_0 = \\sigma(A_g - A_{st}) + f_{yd}A_{st}, \\quad N_t = -f_{yd}A_{st}, \\quad c_{bal} = \\dfrac{\\varepsilon_{cu}}{\\varepsilon_{cu} + \\varepsilon_y}\\,d",
+      latex: "N_0 = f_{cd}(A_g - A_{st}) + f_{yd}A_{st}, \\quad N_t = -f_{yd}A_{st}, \\quad c_{bal} = \\dfrac{\\varepsilon_{cu}}{\\varepsilon_{cu} + \\varepsilon_y}\\,d",
       caption: "Squash load, pure-tension anchor, and the neutral-axis depth at the balanced point (ε_y = f_yd/E_s).",
     },
     {
@@ -1585,7 +1585,7 @@ const RC_COLUMN = defineGuide({
     { kind: "heading", text: "EC2 — the rectangular stress block" },
     {
       kind: "prose",
-      text: "Eurocode 2 models the compression zone as a rectangular block of depth λ·c carrying a uniform stress η·f_cd, with f_cd = α_cc·f_ck/γ_c (α_cc = 0.85, γ_c = 1.5) and steel design yield f_yd = f_yk/γ_s (γ_s = 1.15). For strengths up to C50/60, λ = 0.8, η = 1.0 and the crushing strain ε_cu = 0.0035. Summing the concrete block and every reinforcement layer at its own strain gives the axial force N(c) and moment M(c) for any neutral-axis depth c.",
+      text: "Eurocode 2 models the compression zone as a rectangular block of depth λ·c carrying a uniform stress η·f_cd, with f_cd = α_cc·f_ck/γ_c (α_cc = 0.85, UK National Annex — the EC2 recommended value is 1.0; γ_c = 1.5) and steel design yield f_yd = f_yk/γ_s (γ_s = 1.15). For strengths up to C50/60, λ = 0.8, η = 1.0 and the crushing strain ε_cu = 0.0035. Summing the concrete block and every reinforcement layer at its own strain gives the axial force N(c) and moment M(c) for any neutral-axis depth c.",
     },
     {
       kind: "math",
@@ -1605,7 +1605,7 @@ const RC_COLUMN = defineGuide({
     { kind: "heading", text: "Any section" },
     {
       kind: "prose",
-      text: "The method only needs the concrete outline and where the steel sits, so it generalises to any section. A **rectangular** column takes b × h with the steel given per face; a **circular** column takes the diameter D with n bars spread on a ring at the cover radius, and the engine integrates the curved compression zone the same way. In both, each reinforcement layer contributes at the strain its depth implies under the assumed neutral axis.",
+      text: "The method only needs the concrete outline and where the steel sits, so it generalises to any section. A **rectangular** column takes b × h with the steel given per face — rectangular columns in this module use **symmetric steel (A_s′ = A_s per face)**; the plastic centroid is the geometric centroid only then, and an asymmetric section needs a different treatment. A **circular** column takes the diameter D with n bars spread on a ring at the cover radius, and the engine integrates the curved compression zone the same way. In both, each reinforcement layer contributes at the strain its depth implies under the assumed neutral axis.",
     },
     { kind: "heading", text: "Solving for the unknown" },
     {
@@ -1621,7 +1621,7 @@ const RC_COLUMN = defineGuide({
     {
       kind: "worked",
       example: RC_COLUMN_EXAMPLE,
-      note: "Live output of the struct.rc_column module: a 300 × 500 mm EC2 column with symmetric steel (1470 mm² per face). f_cd = 17.0 MPa, squash N₀ = 3778.3 kN, pure tension N_t = −1278.3 kN. At N_Ed = 1107.57 kN the neutral axis lands at c = 277.59 mm — exactly the balanced depth — so M_Rd = 408.0 kN·m equals the balanced moment.",
+      note: "Live output of the struct.rc_column module: a 300 × 500 mm EC2 column with symmetric steel (1470 mm² per face). f_cd = 17.0 MPa (α_cc = 0.85, UK National Annex), squash N₀ = 3778.3 kN, pure tension N_t = −1278.3 kN. At N_Ed = 1107.57 kN the neutral axis lands at c = 277.59 mm — exactly the balanced depth — so M_Rd = 408.0 kN·m equals the balanced moment.",
     },
     {
       kind: "figure",
@@ -1729,7 +1729,7 @@ const BEARING_CAPACITY = defineGuide({
     {
       kind: "worked",
       example: BEARING_CAPACITY_EXAMPLE,
-      note: "Live output of the geotech.bearing_capacity module: a 2 m strip footing founded 1 m deep in a drained sand (γ = 18 kN/m³, c′ = 0, φ′ = 30°) by Meyerhof. The factors are N_c = 30.14, N_q = 18.40, N_γ = 15.67; with the surcharge (q = 18 kPa) and self-weight terms and the depth factors, q_ult = 666.4 kPa, giving q_all = 222.1 kPa and an allowable line load of 444.3 kN/m at FS = 3.",
+      note: "Live output of the geotech.bearing_capacity module: a 2 m strip footing founded 1 m deep in a drained sand (γ = 18 kN/m³, c′ = 0, φ′ = 30°) by Meyerhof. The factors are N_c = 30.14, N_q = 18.40, N_γ = 15.67; with depth factors d_c = 1.173, d_q = d_γ = 1.087 (Meyerhof, D_f/B = 0.5, φ′ = 30°): surcharge 18·18.40·1.087 = 360 kPa, self-weight ½·18·2·15.67·1.087 = 306 kPa, q_ult = 666.4 kPa, giving q_all = 222.1 kPa and an allowable line load of 444.3 kN/m at FS = 3.",
     },
     {
       kind: "figure",
@@ -1839,7 +1839,7 @@ const LATERAL_EARTH_PRESSURE = defineGuide({
     { kind: "heading", text: "Does the gravity wall stand?" },
     {
       kind: "prose",
-      text: "A gravity wall resists the horizontal thrust by its own weight W. Three checks decide it. **Overturning**: the restoring moment of W about the toe must beat the overturning moment P_h·ȳ, with FS ≥ 2. **Sliding**: base friction W·tanδ_b plus any base adhesion and passive toe resistance must beat P_h, with FS ≥ 1.5. **Bearing**: the resultant of W and P must land within the middle third of the base (eccentricity e ≤ B/6) or the heel lifts off; the base pressure then runs linearly from q_toe to q_heel, and q_toe must stay under the allowable bearing capacity.",
+      text: "A gravity wall resists the horizontal thrust by its own weight W. Three checks decide it **in the traditional working-stress approach** (EC7 instead factors the actions and the ground strength — see the bearing-capacity chapter). **Overturning**: the restoring moment of W about the toe must beat the overturning moment P_h·ȳ, with FS ≥ 2. **Sliding**: base friction W·tanδ_b plus any base adhesion and passive toe resistance must beat P_h, with FS ≥ 1.5. Include P_p only where the toe soil is certain to remain; otherwise neglect it. **Bearing**: the resultant of W and P must land within the middle third of the base (eccentricity e ≤ B/6) or the heel lifts off; the base pressure then runs linearly from q_toe to q_heel, and q_toe must stay under the allowable bearing capacity.",
     },
     {
       kind: "math",
@@ -1856,13 +1856,13 @@ const LATERAL_EARTH_PRESSURE = defineGuide({
     {
       kind: "worked",
       example: LATERAL_EARTH_PRESSURE_EXAMPLE,
-      note: "Live output of the geotech.lateral_earth_pressure module: a 5 m gravity wall retaining a dry cohesionless sand (γ = 18 kN/m³, φ′ = 30°) by Rankine active. K_a = ⅓ gives a base pressure of 30 kPa and a thrust P = 75 kN/m acting ȳ = 1.667 m above the base. With the wall's weight the factors of safety come out at 3.0 against overturning and 2.31 against sliding, the resultant stays inside the middle third, and the base pressure runs from 240 kPa at the toe to 0 at the heel.",
+      note: "Live output of the geotech.lateral_earth_pressure module: a 5 m gravity wall retaining a dry cohesionless sand (γ = 18 kN/m³, φ′ = 30°) by Rankine active. K_a = ⅓ gives a base pressure of 30 kPa and a thrust P = 75 kN/m acting ȳ = 1.667 m above the base. With the wall's weight the factors of safety come out at 3.0 against overturning and 2.31 against sliding, the resultant sits **exactly on the middle-third limit** (e = B/6), so the heel pressure is zero — any further out and the heel would lift off — and the base pressure runs from 240 kPa at the toe to 0 at the heel.",
     },
     {
       kind: "figure",
       title: "Lateral-pressure distribution and the gravity-wall check",
       caption:
-        "Left: the active pressure grows linearly to 30 kPa at the base, its triangular resultant P = 75 kN/m acting a third of the height up. Right: the same wall as a block — weight W and thrust P, the base-bearing trapezoid from toe to heel, and the resultant sitting inside the middle third.",
+        "Left: the active pressure grows linearly to 30 kPa at the base, its triangular resultant P = 75 kN/m acting a third of the height up. Right: the same wall as a block — weight W and thrust P, the base-bearing trapezoid from toe to heel, and the resultant sitting exactly on the middle-third limit (e = B/6).",
       plot: LATERAL_EARTH_PRESSURE_EXAMPLE.plot as PlotSpec,
     },
   ],
@@ -1959,12 +1959,12 @@ const SLOPE_STABILITY = defineGuide({
     { kind: "heading", text: "Fellenius and Bishop — two ways to close the sum" },
     {
       kind: "prose",
-      text: "The difference between the two classic solutions is how they handle the forces **between** slices. **Fellenius** (the ordinary method, 1936) ignores them entirely — it resolves each slice normal to its own base — which needs no iteration and always errs on the safe side, so it is the quick lower bound. **Bishop's simplified** method (1955) assumes the inter-slice forces are horizontal and enforces vertical equilibrium of each slice; that puts FS on both sides of the equation, so it is solved by **iteration** (start from the Fellenius value, recompute, repeat until it settles). Bishop typically comes out a few percent higher and much closer to rigorous methods, which is why it is the everyday standard.",
+      text: "The difference between the two classic solutions is how they handle the forces **between** slices. **Fellenius** (the ordinary method, 1936) ignores them entirely — it resolves each slice normal to its own base — which needs no iteration and is **generally** conservative — usually a few percent below Bishop — so it is the quick lower bound, but it is not guaranteed safe in every case (notably at high pore pressure). **Bishop's simplified** method (1955) assumes the inter-slice forces are horizontal and enforces vertical equilibrium of each slice; that puts FS on both sides of the equation, so it is solved by **iteration** (start from the Fellenius value, recompute, repeat until it settles). Bishop typically comes out a few percent higher and much closer to rigorous methods, which is why it is the everyday standard.",
     },
     {
       kind: "math",
       latex: "FS_{Fell} = \\dfrac{\\sum\\left[c'\\ell + (W\\cos\\alpha - u\\ell)\\tan\\varphi'\\right]}{\\sum W\\sin\\alpha}",
-      caption: "Fellenius (ordinary): each slice resolved normal to its base — direct, always conservative, no iteration.",
+      caption: "Fellenius (ordinary): each slice resolved normal to its base — direct, generally conservative, no iteration.",
     },
     {
       kind: "math",

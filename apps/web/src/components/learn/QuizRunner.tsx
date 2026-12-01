@@ -497,6 +497,16 @@ export function QuizRunner({
           </button>
         </div>
       ) : null}
+
+      {/* Bottom spacer — the fixed mobile TabBar (56 px + the phone's
+          safe-area inset) half-covered the submit button at phone width:
+          the shell's main padding alone did not clear it on the test page,
+          so the test page carries its own clearance. 7 rem + safe area
+          exceeds the bar on any phone; desktop has no TabBar (lg:hidden). */}
+      <div
+        aria-hidden="true"
+        className="h-[calc(7rem+env(safe-area-inset-bottom,0px))] lg:hidden"
+      />
     </div>
   );
 }

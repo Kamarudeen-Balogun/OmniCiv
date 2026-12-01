@@ -680,9 +680,11 @@ type TriaxialSpecimenRow = {
   porePressure: number; // pore-water pressure u at failure (kPa)
 };
 type BeamLoad = { magnitude: number; position: number };
-// A support and its restraint. Pin/roller carry a vertical reaction (r = 1);
-// a fixed (built-in) end also carries a moment (r = 2). Determinacy compares
-// Σr against the two planar equilibrium equations.
+// A support and its restraint (TRANSVERSE count — the beam carries vertical
+// loads only). Pin/roller carry a vertical reaction (r = 1); a fixed
+// (built-in) end also carries a moment (r = 2; 3 in full 2-D, where a pin
+// carries 2). Determinacy compares Σr against the two transverse
+// equilibrium equations (ΣF_y = 0, ΣM = 0).
 type BeamSupportKind = "pin" | "roller" | "fixed";
 type BeamSupportRow = { position: number; kind: BeamSupportKind };
 // A distributed-load band over [start, end]; uniform when wEnd is null (== wStart),
@@ -698,15 +700,32 @@ const SUPPORT_R: Record<BeamSupportKind, number> = { pin: 1, roller: 1, fixed: 2
 // TRANSVERSE count — the beam carries vertical loads only, so a fixed end
 // counts 2 here (vertical reaction + fixing moment) and pin/roller 1 each,
 // against the 2 transverse equilibrium equations (ΣF_y = 0, ΣM = 0). In
-// full 2-D a fixed end has a third, horizontal restraint; the displays
-// below say so, so the count is never mistaken for the frame count. The
-// engine (beam.py step 2) and the beam-statics course use the same count.
+// full 2-D a fixed end has a third, horizontal restraint; the determinacy
+// readout below states the full count alongside it (pin 2, roller 1, fixed 3
+// against the 3 equilibrium equations), so the count is never mistaken for
+// the frame count. The engine (beam.py step 2) and the beam-statics course
+// use the same count.
 function beamDeterminacy(supports: BeamSupportRow[]): {
   r: number;
   state: "mechanism" | "determinate" | "indeterminate";
 } {
   const r = supports.reduce((sum, s) => sum + SUPPORT_R[s.kind], 0);
   return { r, state: r < 2 ? "mechanism" : r === 2 ? "determinate" : "indeterminate" };
+}
+
+// The same supports counted in full 2-D (pin 2, roller 1, fixed 3) with the
+// full degree of indeterminacy. Kept separate from beamDeterminacy so its
+// return shape never changes. The full degree is rFull − 3; never write
+// r − 3 against the transverse r.
+function beamFullDeterminacy(supports: BeamSupportRow[]): {
+  rFull: number;
+  degreeFull: number;
+} {
+  const rFull = supports.reduce(
+    (sum, s) => sum + (s.kind === "fixed" ? 3 : s.kind === "pin" ? 2 : 1),
+    0,
+  );
+  return { rFull, degreeFull: rFull - 3 };
 }
 // Raw tin weighings for one moisture determination — the engine derives w.
 type MoistureRow = {
@@ -754,10 +773,10 @@ type LevelStationRow = {
 // the engine's end_condition values (struct.column_buckling). Shown on the review
 // step; the engine owns the actual K factors.
 const COL_END_LABELS: Record<string, string> = {
-  pinned_pinned: "pinned–pinned (K = 1.0)",
-  fixed_fixed: "fixed–fixed (K = 0.5)",
-  fixed_pinned: "fixed–pinned (K = 0.7)",
-  fixed_free: "fixed–free (K = 2.0)",
+  pinned_pinned: "pinned–pinned (theoretical K = 1.0)",
+  fixed_fixed: "fixed–fixed (theoretical K = 0.5)",
+  fixed_pinned: "fixed–pinned (theoretical K = 0.7)",
+  fixed_free: "fixed–free (theoretical K = 2.0)",
 };
 
 export type WizardProject = { id: string; name: string };
@@ -2621,6 +2640,7 @@ export function NewAnalysisWizard({
         ? [{ position: 0, kind: "fixed" }]
         : beamSupports;
   const beamDet = beamDeterminacy(effectiveSupports);
+  const beamDetFull = beamFullDeterminacy(effectiveSupports);
   // A fixed support that isn't at an end is valid mechanics (an interior clamp /
   // double cantilever) but changes the behaviour — it forces θ = 0 there and
   // splits the beam into independent spans. We solve it and flag the assumption.
@@ -4219,13 +4239,14 @@ export function NewAnalysisWizard({
               ) : beamPreset === "cantilever" ? (
                 <p className="text-xs text-muted">
                   Built-in (fixed) at x = 0, free at x = L. The wall carries a vertical reaction and a
-                  fixing moment.
+                  fixing moment (a third, horizontal, restraint exists in full 2-D).
                 </p>
               ) : (
                 <div className="space-y-2">
                   <p className="text-xs text-muted">
                     Place supports anywhere on the span (measured from the left end, x = 0). Supports
-                    <em> inside</em> the span create overhangs. Pin/roller give one restraint; fixed gives two.
+                    <em> inside</em> the span create overhangs. Pin/roller give one transverse restraint;
+                    fixed gives two (vertical + moment; a third, horizontal, restraint exists in full 2-D).
                   </p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -4255,9 +4276,9 @@ export function NewAnalysisWizard({
                                 onChange={(e) => setSupport(i, { kind: e.target.value as BeamSupportKind })}
                                 className="h-9 w-32 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                               >
-                                <option value="pin">Pin (r = 1)</option>
-                                <option value="roller">Roller (r = 1)</option>
-                                <option value="fixed">Fixed (r = 2)</option>
+                                <option value="pin">Pin (r = 1 transverse)</option>
+                                <option value="roller">Roller (r = 1 transverse)</option>
+                                <option value="fixed">Fixed (r = 2 transverse — 3 in full 2-D)</option>
                               </select>
                             </td>
                             <td className="py-1.5">
@@ -4287,6 +4308,10 @@ export function NewAnalysisWizard({
                   >
                     <Icon name="plus" size={15} /> Add support
                   </button>
+                  <p className="text-xs text-muted">
+                    These are the only support kinds the beam model offers — pin, roller and fixed. A
+                    guided roller, an elastic support or a hinge inside the span is not modelled.
+                  </p>
                 </div>
               )}
 
@@ -4306,10 +4331,10 @@ export function NewAnalysisWizard({
                   className="mt-px shrink-0"
                 />
                 {beamDet.state === "mechanism"
-                  ? `Mechanism — only r = ${beamDet.r} transverse restraint${beamDet.r === 1 ? "" : "s"} against 2 equilibrium equations. The beam is unstable; add a support or fix an end.`
+                  ? `Mechanism — only r = ${beamDet.r} transverse restraint${beamDet.r === 1 ? "" : "s"} against 2 equilibrium equations. The beam is unstable; add a support or fix an end. In full 2-D a fixed end has a third, horizontal restraint — counted in full (pin 2, roller 1, fixed 3) the restraints are ${beamDetFull.rFull} against the 3 equilibrium equations, still a mechanism.`
                   : beamDet.state === "indeterminate"
-                    ? `Statically indeterminate to degree ${beamDet.r - 2} (r = ${beamDet.r} transverse restraints > 2 equilibrium equations) — solved by the compatibility (direct-stiffness) method. Continuous, propped-cantilever and fixed-fixed beams all run.`
-                    : `Statically determinate (r = 2 transverse restraints — fixed 2, pin/roller 1 — against the 2 transverse equilibrium equations, ΣF_y = 0 and ΣM = 0). In full 2-D a fixed end has a third, horizontal restraint — still determinate.`}
+                    ? `Statically indeterminate to degree ${beamDet.r - 2} (r = ${beamDet.r} transverse restraints > 2 equilibrium equations) — solved by the compatibility (direct-stiffness) method. Continuous, propped-cantilever and fixed-fixed beams all run. In full 2-D a fixed end has a third, horizontal restraint — counted in full (pin 2, roller 1, fixed 3) the restraints are ${beamDetFull.rFull} against the 3 equilibrium equations, degree ${beamDetFull.rFull} - 3 = ${beamDetFull.degreeFull}.`
+                    : `Statically determinate (r = 2 transverse restraints — fixed 2, pin/roller 1 — against the 2 transverse equilibrium equations, ΣF_y = 0 and ΣM = 0). In full 2-D a fixed end has a third, horizontal restraint — counted in full (pin 2, roller 1, fixed 3) the restraints are ${beamDetFull.rFull} against the 3 equilibrium equations, degree ${beamDetFull.rFull} - 3 = ${beamDetFull.degreeFull}${beamDetFull.degreeFull === 0 ? " — still determinate." : beamDetFull.degreeFull > 0 ? " — indeterminate in full 2-D." : " — a mechanism in full 2-D (no horizontal restraint)."}`}
               </p>
               {beamHasInteriorFixed && (
                 <p className="mt-1 flex items-start gap-2 text-xs text-warning">
@@ -6102,11 +6127,15 @@ export function NewAnalysisWizard({
                     onChange={(e) => setColEnd(e.target.value)}
                     className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   >
-                    <option value="pinned_pinned">Pinned–pinned (K = 1.0)</option>
-                    <option value="fixed_fixed">Fixed–fixed (K = 0.5)</option>
-                    <option value="fixed_pinned">Fixed–pinned (K = 0.7)</option>
-                    <option value="fixed_free">Fixed–free cantilever (K = 2.0)</option>
+                    <option value="pinned_pinned">Pinned–pinned (theoretical K = 1.0)</option>
+                    <option value="fixed_fixed">Fixed–fixed (theoretical K = 0.5)</option>
+                    <option value="fixed_pinned">Fixed–pinned (theoretical K = 0.7)</option>
+                    <option value="fixed_free">Fixed–free cantilever (theoretical K = 2.0)</option>
                   </select>
+                  <span className="mt-1 block text-xs text-muted">
+                    Theoretical K values (ideal end fixity). For design, use the recommended K in the
+                    code you are working to (EC3 / AISC 360) — real fixity is never ideal.
+                  </span>
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
@@ -10517,9 +10546,9 @@ export function NewAnalysisWizard({
                           .map((s) => `${s.kind} @ ${s.position} m`)
                           .join(", ")} · ${
                           beamDet.state === "determinate"
-                            ? "statically determinate"
+                            ? "statically determinate (transverse)"
                             : beamDet.state === "indeterminate"
-                              ? `indeterminate (degree ${beamDet.r - 2})`
+                              ? `indeterminate (degree ${beamDet.r - 2} transverse)`
                               : "unstable (mechanism)"
                         }`,
                       ],

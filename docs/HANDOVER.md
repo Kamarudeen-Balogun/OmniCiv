@@ -3741,7 +3741,7 @@ Owner chose the mechanic 2026-12-01 ~19:59 WAT and the restore rule ~20:00 WAT. 
 
 **Serialisation note for the next build:** the lecturer overall-best board across ALL their classes + Excel export + downloadable report was APPROVED by the owner 2026-12-01 ~20:07 WAT ("build it after the leaderboard") and is queued after this batch — it must be built on top of this batch, not in parallel, so the builds stay serial in the same tree.
 
-## 2026-12-01 — Lecturer overall-best board + Excel export + class report + pupil controls (NOT PUSHED; owner approved building it 2026-12-01 ~20:07 WAT, "build it after the leaderboard")
+## 2026-12-01 — Lecturer overall-best board + Excel export + class report + pupil controls (PUSHED 2026-12-01 ~20:43 WAT as `d0da79ad`, 17 files; no migration; live verification owed after the deploy lands)
 
 Owner's idea (20:03 WAT): lecturers need flexible control over a class and its pupils, and an easy way to know the overall best — based on all the lessons and across ALL classes the lecturer created — with an overall-best ranking, a way to get it into an Excel sheet, and a downloadable report. Built on top of the leaderboard + streak batch (same tree, serial — this batch reuses the leaderboard's `assignCompetitionRanks` and the roster's `best_attempt` column; no file in this batch was touched by the audit, which is read-only and runs in parallel).
 
@@ -3773,3 +3773,406 @@ Owner's idea (20:03 WAT): lecturers need flexible control over a class and its p
 **Files in this batch (16 + handover):** `apps/web/src/lib/classes/overall.ts` (new), `apps/web/src/lib/classes/overall-excel.ts` (new), `apps/web/src/lib/classes/leaderboard.ts`, `apps/web/src/lib/classes/progress.ts`, `apps/web/src/lib/db/classes.ts`, `apps/web/src/app/(app)/classes/actions.ts`, `apps/web/src/app/(app)/classes/page.tsx`, `apps/web/src/app/(app)/classes/[id]/page.tsx`, `apps/web/src/app/(app)/classes/overall/page.tsx` (new), `apps/web/src/app/api/classes/overall/xlsx/route.ts` (new), `apps/web/src/app/api/classes/[id]/report/route.ts` (new), `apps/web/src/components/classes/ClassDetailClient.tsx`, `apps/web/src/components/classes/OverallExportButton.tsx` (new), `apps/web/src/components/classes/ClassReportExport.tsx` (new), `apps/web/src/components/classes/class-report-doc.ts` (new), `apps/web/src/components/classes/class-report-pdf.ts` (new). Plus `docs/HANDOVER.md` (this entry). Smoke file `~/workspace/omniciv-diagnosis/overall-best-smoke.mts` lives outside the repo and is not pushed. Build artifacts excluded. **NO MIGRATION — none needed; this batch aggregates from existing tables only.**
 
 **Serialisation note for the next build:** the custom-calculation edit defect (chunk 3, 2026-12-01: editing span L shows the new value but Save & re-run keeps the old value, reproduced 3×) is queued as a fix AFTER this batch — it must be built on top of this batch, not in parallel, so the builds stay serial in the same tree. The calculations + learning correctness audit (ordered 2026-12-01 ~20:20 WAT) runs in parallel and is read-only — it does not touch this tree.
+
+## 2026-12-01 — Audit fix batch: all 82 findings + 3 verification findings (NOT PUSHED — push in progress, 2 commits)
+
+
+All 82 findings from the calculations + learning audit
+(`calculations-learning-audit-2026-12-01.md`) plus the 3 live-verification
+findings from the 619659c0 pass (20:23–20:42 WAT) are fixed in this batch.
+**85 of 85 fixed; 0 left flagged.** No answer key changed (audit found none
+wrong; verified programmatically across all 111 quiz items by the learn
+worker). No migration. No push yet — parent pushes. No Publish/reseed run —
+the owner taps Publish himself after the push lands.
+
+## Commit split (suggested — 43 files)
+
+### Commit 1 — engine numbers + fallbacks (27 files)
+
+`fix(engine): audit batch — correct wrong numbers, condition the checks, regenerate fallbacks`
+
+- `services/compute/omniciv_compute/modules/geotechnical/lateral_earth_pressure.py`
+- `services/compute/omniciv_compute/modules/transportation/horizontal_curve.py`
+- `services/compute/omniciv_compute/modules/materials/concrete_strength.py`
+- `services/compute/omniciv_compute/modules/geotechnical/bearing_capacity.py`
+- `services/compute/omniciv_compute/modules/geotechnical/triaxial.py`
+- `services/compute/omniciv_compute/modules/structural/frame.py`
+- `services/compute/omniciv_compute/modules/structural/rc_beam_flexure.py`
+- `services/compute/omniciv_compute/modules/structural/rc_beam_shear.py`
+- `services/compute/omniciv_compute/modules/structural/rc_column.py`
+- `services/compute/omniciv_compute/modules/structural/rc_section.py`
+- `services/compute/omniciv_compute/modules/structural/load_combinations.py`
+- `services/compute/omniciv_compute/modules/geotechnical/consolidation.py`
+- `services/compute/omniciv_compute/modules/geotechnical/slope_stability.py`
+- `services/compute/omniciv_compute/modules/geotechnical/direct_shear.py`
+- `services/compute/omniciv_compute/modules/geotechnical/atterberg.py`
+- `services/compute/omniciv_compute/modules/geotechnical/compaction.py`
+- `services/compute/omniciv_compute/modules/materials/flexural_strength.py`
+- `services/compute/omniciv_compute/modules/general/custom_formula.py`
+- `services/compute/tests/test_horizontal_curve.py`
+- `services/compute/tests/test_lateral_earth_pressure.py`
+- `services/compute/tests/test_concrete_strength.py`
+- `services/compute/tests/test_bearing_capacity.py`
+- `services/compute/tests/test_triaxial.py`
+- `services/compute/tests/test_frame.py`
+- `services/compute/tests/test_rc_beam_shear.py`
+- `apps/web/src/lib/compute/beam-example.ts` (moduleVersion 0.3.0 → 0.3.1 only — see "Beam version drift" below)
+- `apps/web/src/lib/compute/verified-testing-examples.json` (regenerated from the local engine; 37 examples; `--check` passes)
+
+### Commit 2 — teaching, conventions, UI, verification fixes (16 files)
+
+`fix(learn): audit batch — teach the 3-reaction fixed end first, state every condition at the answer, fix join/what-if/test-submit`
+
+- `apps/web/src/lib/data/learn.ts`
+- `apps/web/src/lib/data/truss-course.ts`
+- `apps/web/src/lib/data/frame-course.ts`
+- `apps/web/src/lib/data/guides.ts`
+- `apps/web/src/lib/data/truss-guide.ts`
+- `apps/web/src/lib/data/docs.ts`
+- `apps/web/src/lib/compute/rc-beam-shear-example.ts`
+- `apps/web/src/lib/compute/sedimentation-example.ts`
+- `apps/web/src/lib/compute/try-beam.ts`
+- `apps/web/src/lib/compute/run.ts`
+- `apps/web/src/lib/compute/what-if.ts`
+- `apps/web/src/components/analyses/NewAnalysisWizard.tsx`
+- `apps/web/src/components/landing/TryItDemo.tsx`
+- `apps/web/src/components/classes/JoinClassForm.tsx`
+- `apps/web/src/components/classes/ClassDetailClient.tsx`
+- `apps/web/src/components/learn/QuizRunner.tsx`
+
+(Not pushed: `~/workspace/omniciv-diagnosis/what-if-compare-pct-smoke.mts` — new smoke, lives in the diagnosis folder like the other smokes.)
+
+## Per-finding outcomes
+
+### WRONG NUMBER (7/7 fixed)
+
+| ID | Outcome |
+|----|---------|
+| WN-01 — at-rest earth pressure wrongly gets +2c√K₀ | FIXED (engine). Cohesion term now active/passive only; at-rest step states "σ_h = K₀·σ′_v (+ u) — no cohesion term at rest". Hand-check: c=20, φ=30°, H=5, γ=18 → P = **112.5 kN/m** (was 253.92). Active/passive unchanged (active P=3.97, passive P=1021.41 with c=20). Golden test added. |
+| WN-02 — vertical-curve K formula wrong (crest/sag conflated, wrong constant, wrong units) | FIXED (learn). K formula corrected in the lesson; crest and sag un-conflated; units stated. |
+| WN-03 — slenderness "λ ≤ 250 steel, λ ≤ 15 concrete" wrong/uncited | FIXED (learn). AISC KL/r ≤ 200; no EC2 λ ≤ 15 exists — stated. |
+| WN-04 — levelling worked run "passes" a 25 mm allowance that fails the lesson's own rule | FIXED (learn). Worked run reconciled with the lesson's quoted rule. |
+| WN-05 — quiz answer invents "300 mm" for stirrup spacing | FIXED (learn/quiz). The invented "300 mm" choice removed/corrected; no answer-key change (the key was the other choice). |
+| WN-06 — sedimentation Stokes arithmetic does not evaluate to the quoted value | FIXED (guides + coordinator integration). Engine μ is correct (Al-Shemmeri, 1.001749×10⁻³ at 20 °C); the printed μ was the coarser rounding. Printed μ → **1.00175×10⁻³**; v_s = **0.3595 mm/s = 31.06 m/d**, E = **77.64%**; the 11-point curve table regenerated from the engine (0.02 mm → 0.3595, 0.5 mm → 90.61, 2.0 mm → 292.7, etc.). See "WN-06 reconciliation" below. |
+| WN-07 — valid steel profile refused: blue-prints not installed (environment) | FIXED (engine). `blue-prints==0.5.1` + `handcalcs` installed into `~/workspace/venvs/compute-venv` (Python 3.12.3); all 9 `test_frame.py` tests pass (was 3 failed). Fallback now renders the same identifiers as handcalcs (verified by forcing the fallback: `sum_fy = 60 + -60 = 0 kN`, `sum_fx = 0 + 0 = 0 kN`, `sum_m = 180 + -180 = 0 kN·m`). **Deployed Render image verified live:** POST to `omniciv-compute.onrender.com/compute/struct.frame_2d` with an IPE 300 member returned status ok, "Blueprints IPE IPE 300", A = 0.00538249 m², I = 8.35843e-05 m⁴ (published 5380 mm² / 8356 cm⁴), R_Ay = 30 kN, M_max = 45 kN·m. **The deployed image HAS blue-prints.** `requirements.txt` / `pyproject.toml` already listed both deps — no manifest change needed. |
+
+### WRONG TEACHING (9/9 fixed)
+
+| ID | Outcome |
+|----|---------|
+| WT-01 — vertical-curve lesson claims a sight-distance check the engine does not perform | FIXED (learn). Lesson now states the sight-distance check the engine actually performs. |
+| WT-02 — "A sag blocks sight lines" is backwards | FIXED (learn). Sag/crest un-swapped. |
+| WT-03 — "Fellenius always errs on the safe side" overstates the case | FIXED (learn). Qualified. |
+| WT-04 — EC2 design concrete strength 17 MPa in two courses, 20 MPa in the shear module (same C30) | FIXED (guides + learn + coordinator integration). Shear worked example aligned on **α_cc = 0.85, d = 450** (same as flexure/column). Engine default stays **1.0** (EC2 recommended value) — the engine accepts α_cc as an input. Engine-verified numbers (300×500, d=450, α_cc=0.85, C30, V_Ed=400 kN): EC2 design V_Rd,max = **376.06 kN** at θ=21.8°, θ steepens to **23.59°**, A_sw/s = **0.9921 mm²/mm**; capacity V_Rd,s = **345.60 kN**, V_Rd,max = **376.04 kN**; ACI V_c = **125.70 kN**, V_s = **407.63 kN**, A_v/s = **1.8117 mm²/mm**. `learn.ts` shear notes + α_cc callouts corrected at integration to these values (they still quoted 491.6 / 0.8178 / 383.99 / 139.67 / 1.5747). See "α_cc reconciliation" below. |
+| WT-05 — "Grit" listed as a Stokes-law particle, contradicting Re_p ≤ 1 | FIXED (learn). "Grit" removed from the Stokes-law particle list. |
+| WT-06 — LEAD CASE: beam guide teaches two different reaction counts for the same support, no reconciliation | FIXED (learn + guides + UI). Beam guide §1 vs §3 reconciled; the full 3-reaction fact is taught FIRST (beam lesson 1, beam guide §1); wizard/try dropdowns relabelled "Fixed (r = 2 transverse — 3 in full 2-D)". No engine number changes (determinacy identical under either count). |
+| WT-07 — RC beam shear "same 300 × 500 section" uses d = 500 mm (d = total depth) | FIXED (guides). Worked examples now use effective depth **d = 450 mm** (not total depth 500 mm) with α_cc = 0.85. |
+| WT-08 — column-buckling K = 1.0 / 0.5 / 0.7 / 2.0 presented as universal | FIXED (guides + UI wizard part). K factors labelled "Theoretical K" with a recommended-K note; not presented as universal. |
+| WT-09 — triaxial check asserts φ′ ≥ φ_cu always; false for dilatant clay with negative failure pore pressure | FIXED (engine). Check is now conditional: fails only when φ_cu > φ′ AND all failure pore pressures are non-negative; otherwise an informational pass with the dilatant note on the φ_cu step. `c_cu_non_negative` likewise not hard-failed when u_f is negative (reported as fitted). Hand-check: audit's data (φ′=25°, φ_cu=30.42°, c_cu=−14.07) → status **ok**; a positive-u dataset with φ_cu > φ′ still returns **anomaly**. |
+
+### MISLEADING CONVENTION (19/19 fixed)
+
+| ID | Outcome |
+|----|---------|
+| MC-01 — LEAD CASE: restraint-count formula states pin = 1, fixed = 2 as if they were the supports' properties | FIXED (learn + guides). The count is now stated as the TRANSVERSE count (fixed 2 transverse restraints, pin/roller 1), with the full-2-D count beside it. |
+| MC-02 — LEAD CASE: "(a cantilever's fixed end supplies both, r = 2)" | FIXED (learn). Now "(a cantilever's fixed end supplies the two transverse restraints, a vertical reaction and a fixing moment; in full 2-D it supplies a third, horizontal, restraint)". |
+| MC-03 — LEAD CASE: indeterminacy formula displayed unconditionally as "degree = r − 2" | FIXED (learn + guides + UI). Now `r_transverse`, `degree (transverse) = r − 2; degree (full 2-D) = r − 3`, with the condition inside the formula. |
+| MC-04 — LEAD CASE: quiz explanation counts a fixed end as 2 with no mention of the omitted horizontal restraint | FIXED (learn). Quiz explanation now names the omitted horizontal restraint and the transverse condition. No answer-key change. |
+| MC-05 — LEAD CASE: symbol r means two different things in different courses, never reconciled | FIXED (learn + guides). `r` reconciled: transverse in beam, full components in truss/frame, with a cross-reference where each is used. |
+| MC-06 — LEAD CASE: the full 3-reaction fact for a fixed end is never taught in beam lesson prose | FIXED (learn). Taught in beam lesson 1 prose, first, before the transverse count. |
+| MC-07 — R_nc described as a "normal crown" radius but its formula assumes zero cross-slope | FIXED (learn). R_nc now stated with the zero-cross-slope (e = 0) condition. |
+| MC-08 — wizard + /try support controls state "Fixed (r = 2)" with no condition at the control | FIXED (UI). Options relabelled, hint rewritten, cantilever preset caveat added; no bare "Fixed (r = 2)" remains in either file. |
+| MC-09 — indeterminate and mechanism readouts omit the full-2-D sentence the determinate readout has | FIXED (UI). Full-2-D sentence in all three determinacy branches in both files (3 occurrences each). New helpers `tryBeamFullDeterminacy` / `beamFullDeterminacy` so existing return shapes stay exact (`try-beam-3d-smoke.mts:123` does an exact JSON.stringify equality check on `tryBeamDeterminacy`'s return — still passing). |
+| MC-10 — beam guide: restraint-count caption carries no condition | FIXED (guides). Caption now carries the transverse condition. |
+| MC-11 — RC beam flexure: K, K′, x/d limit and M_Rd assume α_cc = 0.85 and f_ck ≤ 50 — unstated at the answers | FIXED (learn). Both conditions stated at the answers. |
+| MC-12 — lateral earth pressure: FS ≥ 2.0 (overturning) and ≥ 1.5 (sliding) stated as universal pass marks | FIXED (learn/guides). Pass marks stated with their scope (not universal). |
+| MC-13 — "Pin" means 2 reactions in the truss guide and 1 in the beam guide, no cross-reference | FIXED (guides). Cross-referenced between the truss guide (2 reactions, full 2-D) and the beam guide (1 transverse). |
+| MC-14 — docs claim "no approximation you didn't ask for", but the guides teach approximations | FIXED (docs). Claim corrected in `docs.ts`. |
+| MC-15 — indeterminate-beam reactions "independent of EI" — without the no-settlement / no-temperature condition | FIXED (learn). Condition stated with the claim. |
+| MC-16 — beam formula printed without its support condition | FIXED (learn/guides). Support condition printed with the formula. |
+| MC-17 — horizontal-curve f_max table is the superseded AASHTO 2001 table | FIXED (engine). Both tables replaced with Green Book Table 3-7 (2018); the step states the edition. Hand-check: V=50, e_max=0.06 → f_max=0.19, R_min = **78.74 m**; V=60 → f_max=0.17, R_min=118.11 m; US 30 mph → 0.20. Golden tests added. |
+| MC-18 — EN 206 criterion 1 applied to the mean of the whole sample, not per group of 3/15 | FIXED (engine). Criterion 1 now judged on each consecutive group (3 initial / 15 continuous, rolling windows); worst group governs; the step labels the group size. Hand-check: f_ck=30, [31,31,31,40,40,40] → worst group mean 31 < 34 → **does NOT conform** (status anomaly). Samples with fewer results than one group use the whole sample as the single group (existing 3-specimen tests still pass). Golden tests added. |
+| MC-19 — Meyerhof depth factors use the linear D_f/B form, no arctan branch above D_f/B = 1 | FIXED (engine). arctan(D_f/B) branch for D_f/B > 1; the step states which form applied and the linear counterfactual. Hand-check: D_f/B=2, φ=30° → d_c = **1.384** (the audit's 1.383 is the truncated value of 1.3835; linear would give 1.693). D_f/B ≤ 1 unchanged (d_c=1.173 at 0.5). Golden tests added. |
+
+### CLARITY (47/47 fixed)
+
+Engine items (CL-28–CL-46) fixed in the engine; lesson/guide items fixed in
+content. Every fix states the condition at the answer, per the owner's 20:22
+rule.
+
+| ID | Outcome |
+|----|---------|
+| CL-01 — support symmetry unstated; "that beam" relies on question order | FIXED (learn). Symmetry stated; the question no longer relies on order. |
+| CL-02 — units of the K = 127 form unstated | FIXED (learn). Units stated (V km/h, R m). |
+| CL-03 — shoelace sign depends on an unstated coordinate order | FIXED (learn). Coordinate order stated. |
+| CL-04 — explanation assigns top/bottom without stating sagging | FIXED (learn). Sagging condition stated. |
+| CL-05 — Jaky formula given without its normally-consolidated scope | FIXED (learn). Scope stated (normally-consolidated). |
+| CL-06 — e = B/6 described as "inside the middle third" — it is exactly on the boundary | FIXED (learn/guides). Now "exactly on the boundary". |
+| CL-07 — RC column squash-load formula writes an undefined σ; "steel per face" implies asymmetric input the engine does not allow | FIXED (learn). σ defined; steel input stated as symmetric, as the engine allows. |
+| CL-08 — only three support kinds exist in the beam model, nothing says so at the answer | FIXED (UI). Only-support-kinds note under both editors (wizard + /try). |
+| CL-09 — Hazen–Williams C values "typical" with no range, age or condition | FIXED (learn/guides). Range, age and condition given. |
+| CL-10 — concrete characteristic strength from n = 3 cubes: k = 1.64 stated, small-sample caveat not | FIXED (learn). Small-sample caveat stated. |
+| CL-11 — "In the Newton range C_D → 0.34 is nearly constant" misstates the correlation's own values | FIXED (learn). Wording corrected to the correlation's values. |
+| CL-12 — bearing-capacity note quotes q_ult without the depth-factor values that produce it | FIXED (learn/guides). Depth-factor values quoted with q_ult. |
+| CL-13 — "See the restraint-count note below" points to a note that is not below | FIXED (learn/guides). Pointer fixed to the actual note. |
+| CL-14 — reaction formula assumes a full-span UDL; the formula does not say so | FIXED (learn/guides). Full-span UDL assumption stated with the formula. |
+| CL-15 — "A cantilever's moment is hogging everywhere" assumes downward loading | FIXED (learn). Conditioned on downward loading. |
+| CL-16 — ACI β₁ = 0.836 quoted without the concrete strength it assumes | FIXED (learn). Concrete strength stated with β₁. |
+| CL-17 — RC column anchor numbers quoted without the section inputs; quiz assumes an unstated grade | FIXED (learn). Section inputs quoted; quiz grade stated. |
+| CL-18 — EC3 χ formula unusable as printed: Φ never defined, γ_M1 never valued | FIXED (learn). Φ defined; γ_M1 valued. |
+| CL-19 — stirrup-spacing limits quoted without the conditions that change them | FIXED (learn). Conditions stated. |
+| CL-20 — flexure lesson's shear formula is the ACI form, unnamed; shear course uses the EC2 form | FIXED (learn). ACI form named in the flexure lesson; EC2 form named in the shear course. |
+| CL-21 — "φ′ = arcsin(tan α) is always larger than α" holds only while tan α ≤ 1 | FIXED (learn). Conditioned on tan α ≤ 1. |
+| CL-22 — critical-flow lesson's worked example is a hydraulic-jump calculation | FIXED (learn). No standalone critical-depth example existed, so the hydraulic-jump panel was replaced with a critical-depth math block (y_c = (q²/g)^(1/3), E_min = 3/2·y_c, Fr = 1) worked for q = 3 m²/s (y_c = 0.972 m, E_min = 1.458 m). |
+| CL-23 — "Bending stiffness with EI/L" understates the frame stiffness terms | FIXED (learn). Full frame stiffness terms stated. |
+| CL-24 — "3–6 cube results (depending on standard)" names no standard | FIXED (learn). Standard named. |
+| CL-25 — superelevation "5–10% depending on climate" names no standard — UNVERIFIED in the audit | FIXED (learn). The audit's value was unverified, so it was replaced with the sourced AASHTO Green Book range: e_max 4–12% depending on climate and area type (commonly 6–8%); the design e_max is a project input to the e + f balance. No value guessed. |
+| CL-26 — superelevation runoff "1% per station" is undefined — UNVERIFIED in the audit | FIXED (learn). The audit's value was unverified, so it was replaced with the sourced AASHTO rule: runoff length is set by the relative gradient (AASHTO: 1:200 maximum for the design speed). No value guessed. |
+| CL-27 — triaxial σ₁/σ₃ assignment assumes a compression test | FIXED (learn). Compression-test assumption stated. |
+| CL-28 — frame equilibrium step: handcalcs missing, fallback text has no `sum_fy` identifier the test expects | FIXED (engine). Fallback now renders the same identifiers as handcalcs (see WN-07). |
+| CL-29 — RC flexure x/d-limit step shows 0.45 but not the "for f_ck ≤ 50 MPa" condition | FIXED (engine). Step: "(limit 0.45 for f_ck ≤ 50 MPa; 0.35 above 50 MPa)". |
+| CL-30 — RC shear capacity mode silently defaults θ = 21.8° when no strut angle is given | FIXED (engine). Capacity-mode step appends "(θ = 21.8° assumed default — the flattest strut, cot θ = 2.5; supply θ to override)" only when θ was not supplied. |
+| CL-31 — RC shear ACI V_c step shows λ as a bare "1.0" with no label | FIXED (engine). Step: "V_c = 0.17·λ·√f′_c·b_w·d … (λ = 1.0, normalweight concrete)". |
+| CL-32 — RC column M_Rd is short-column only; stated in limitations, not at the M_Rd result | FIXED (engine). Step appends "short-column strength only — slenderness / second-order effects not included". |
+| CL-33 — RC section "adequate" verdict assumes demands are factored design values; stated in assumptions only | FIXED (engine). Verdict label: "Section adequate for the stated demands (demands taken as factored design values — no load factors applied here)" (same on the inadequate verdict). |
+| CL-34 — load combinations: "Governing" is the maximum value only, not necessarily the most onerous case | FIXED (engine). EC0 governing rows state "largest value among the evaluated combinations"; ULS row adds "for uplift/minimum effects, check the γ_G = 1.0 variants — the governing case there is the smallest, not the largest". |
+| CL-35 — load combinations: Eq. 6.10 only; 6.10a/6.10b twin expressions not evaluated | FIXED (engine). Governing ULS label states "EC0 Eq. 6.10 only — the 6.10a/6.10b twin expressions are not evaluated". |
+| CL-36 — load combinations: snow ψ = (0.5, 0.2, 0) valid only for altitude ≤ 1000 m | FIXED (engine). ψ check detail states "snow ψ=(0.5, 0.2, 0) — valid for altitude ≤ 1000 m (EN 1990 Table A1.1); above 1000 m snow ψ=(0.7, 0.5, 0.2)". (In the check detail, not a new step — `test_load_combinations.py` asserts one step per combination; the condition is also in assumptions.) |
+| CL-37 — lateral earth pressure: z_c step shows the uniform-γ closed form, but the value comes from bisection | FIXED (engine). z_c step note: "value from bisection on the water-corrected pressure profile; the closed form (2c/√K_a − q)/γ holds only for uniform γ above z_c". |
+| CL-38 — lateral earth pressure: base friction δ_b silently defaults to φ when not given | FIXED (engine). Sliding step notes "δ_b = φ assumed (base friction angle not supplied — often (⅔–1)·φ)" only when not supplied. |
+| CL-39 — consolidation: C_r silently defaults to C_c/10 when not supplied | FIXED (engine). Settlement step note (only when C_r not supplied): "C_r = C_c/10 assumed (not measured — supply the measured recompression index for an over-consolidated soil)". |
+| CL-40 — slope stability: seepage-parallel pore pressure assumes the water table at the ground surface | FIXED (engine). Seepage-parallel u step note: "steady seepage parallel to the slope, water table at the ground surface — fully saturated slope; a deeper water table gives a smaller u and a higher FS". |
+| CL-41 — triaxial: φ′ result assumes a saturated specimen (B ≈ 1); stated in assumptions only | FIXED (engine). Note added to the φ′ step: "valid for a saturated specimen (B ≈ 1)". |
+| CL-42 — direct shear: τ uses the original box area with no reduced-contact-area correction | FIXED (engine). Area step note: "original box area — no correction for the reduced contact area at large displacement; τ is understated at large Δ". |
+| CL-43 — Atterberg limits apply to the fraction passing the 425 µm sieve; stated in assumptions only | FIXED (engine). Classification step note: "classification applies to the fraction passing the 425 µm sieve". |
+| CL-44 — compaction: parabola fitted to ALL trial points, though the assumption says "near the peak" | FIXED (engine). Fit step note: "least-squares parabola over all N trial points (not restricted to points near the peak — distant points can pull the vertex)". |
+| CL-45 — flexural strength: third-point f_r valid only if the fracture was within the middle third; stated in limitations only | FIXED (engine). Third-point f_r steps note: "f_r = FL/(bd²) — valid only if the fracture occurred within the middle third; a fracture outside the middle third invalidates this specimen (ASTM C78 / BS EN 12390-5)". Centre-point specimens get no such note. |
+| CL-46 — custom formula: `log` is the natural log, but its base is stated nowhere | FIXED (engine). Docstring documents "log is the natural logarithm (base e) — rendered as ln(…) in the worked steps; use log10 for base 10"; `_substitute` renders `log(...)` as `ln(...)`; assumption added. Verified: `log(8)` renders `ln(8) = 2.07944`, `log10(8)` unchanged. |
+| CL-47 — `gb-indeterminate` explanation says "the count is r − 3" without recomputing r | FIXED (learn). Explanation now recomputes r before stating r − 3. |
+
+### Live-verification findings (3/3 fixed — from the 619659c0 pass, 20:23–20:42 WAT)
+
+| ID | Outcome |
+|----|---------|
+| V-1 — lecturer self-join rule not stated (verification item 8 — FAIL) | FIXED. Rule text "Lecturers can't join their own class as a student." printed on the join form (`JoinClassForm.tsx`) and on the class page where the join control appears (`ClassDetailClient.tsx` JoinCodeCard). The server refusal in `joinClass` now reads "You're the lecturer of this class — you can't join it as a student." Verified in code that `joinClass` refuses (creator check, existing-lecturer-row check) before the only `class_members` insert, so a refused join writes nothing. **Note (parent, 21:06 WAT):** the batch's first pass pointed the rule at "student preview", which does NOT exist anywhere in the product — the copy was corrected to not reference it (4 places + 2 smoke assertions). Building a real student preview for lecturers is still an open gap; needs the owner's yes. |
+| V-2 — what-if compare % sign opposite to Change when the baseline is negative | FIXED. `diffResults` in `what-if.ts` now uses `(delta / Math.abs(b)) * 100`. New smoke `what-if-compare-pct-smoke.mts`: **16/16** (fixing-moment +352.865 → +214.93%, max-bending-moment −24.531 → −14.94%; zero baseline still yields null, not Infinity). Regression `smoke-chunk1-fixes.mts`: 87/87. |
+| V-3 — test submit button half-covered by the fixed bottom tab bar at phone width | FIXED. Spacer as the last child of `QuizRunner`'s root div: `h-[calc(7rem + env(safe-area-inset-bottom, 0px))] lg:hidden` (112 px + safe area, mobile-only; TabBar is `lg:hidden`, items min-h 56 px + safe-area up to ~34 px ≈ 90 px max). |
+
+## Reconciliation notes (where the audit, the engine, or a worker disagreed)
+
+### α_cc — engine default stays 1.0; worked examples all use 0.85
+The parent's brief said to align the shear example on the same α_cc as
+flexure (0.85). The learn worker instead left the three shear-course lessons
+stating α_cc = 1.0 (EC2 recommended) and three worked notes quoting the old
+numbers (491.6 / 0.8178 / 383.99 / 139.67 / 1.5747), while the guides worker
+corrected the referenced examples to d=450, α_cc=0.85. The coordinator
+resolved it at integration: `learn.ts` now states α_cc = 0.85 in the
+flexure note (:1905) and all three shear-course callouts (:2138, :2157,
+:2179), and the three worked notes now quote the engine-verified values
+(V_Rd,max 376.06, θ = 23.59°, A_sw/s = 0.9921; capacity V_Rd,s = 345.60,
+V_Rd,max = 376.04; ACI V_c = 125.70, V_s = 407.63, A_v/s = 1.8117). The
+engine's schema default stays α_cc = 1.0 (the EC2 recommended value) and
+accepts α_cc as an input; the lessons now say so. No stale 491.6 / 0.8178 /
+383.99 / 139.67 / 1.5747 remains in `learn.ts`.
+
+### WN-06 viscosity — engine value is correct; printed value was the coarse rounding
+The engine uses the Al-Shemmeri correlation (`sedimentation.py::_water_viscosity`,
+cited in the module docstring and schema, "≈ 1.002e-3 at 20 °C"): at 20 °C
+μ = **1.001749×10⁻³ Pa·s**, giving v_s = 0.3595 mm/s, E = 77.64% (live run
+verified). The printed 1.001×10⁻³ was a coarser rounding, not the true value;
+the engine test's own hand-check (μ = 1.0019×10⁻³ → 3.594×10⁻⁴) agrees with
+the engine (3.5946×10⁻⁴) at printed precision. Changing the engine to a
+constant 1.001×10⁻³ would discard the temperature correlation and contradict
+the schema, so the engine was not changed. The guides side was corrected at
+integration: printed μ → **1.00175×10⁻³** (6 s.f.), v_s = **3.595×10⁻⁴ m/s =
+0.3595 mm/s = 31.06 m/d**, E = **77.64%**, Re_p = **7.16×10⁻³**,
+ν = **1.004×10⁻⁶ m²/s**, and the 11-point curve table regenerated from the
+engine. (The guides worker's first pass used the printed μ and produced
+0.3597 / 77.70 — corrected at integration. The engine worker's suggested
+1.0017×10⁻³ (5 s.f.) would give E = 77.6455% → 77.65% on re-computation, so
+6 s.f. was used: with μ = 1.00175×10⁻³ the printed arithmetic reproduces the
+printed answers exactly, and it matches the live run.) The μ parameter in
+the example (`0.001002`) already matched the engine's printed value and was
+left.
+
+### V_Rd,max 376.06 vs 376.04 — rounding-level only, left as-is
+Design bounds step uses the exact pair (cot θ = 2.5, tan θ = 0.4) →
+denominator 2.900000 → **376.063 kN** → 376.06. Capacity step uses
+θ = 21.8° through trig: tan(21.8°) = 0.399971, cot = 2.500178, sum =
+2.900150 → **376.044 kN** → 376.04. (True θ for cot θ = 2.5 is 21.8014°,
+so the module's 21.8° is a rounded angle.) Difference 0.02 kN = 0.005%;
+both round correctly from their own inputs. Neither is wrong — numbers left
+unchanged, and a golden test pins both values with this explanation in its
+docstring.
+
+### Audit numbers the engine overruled (with the reason)
+- **A_sw/s = 0.9086 (audit) vs 0.9921 (engine):** 0.9086 is the α_cc = 1.0
+  value (verified: d=450/α_cc=1.0 gives exactly 0.9086, V_Rd,max = 442.43 kN).
+  With α_cc = 0.85, V_Rd,max = 376.06 < 400, so θ must steepen to 23.59°
+  and A_sw/s rises to 0.9921. New golden tests pin 0.9921 plus a cross-check
+  for the 0.9086/442.43 α_cc=1.0 case.
+- **A_v/s = 1.7497 (audit) vs 1.8117 (engine):** the audit's number divides
+  the *old* V_s (393.66 kN, d=500) by the *new* d (450). Correctly
+  V_s = 533.33 − 125.7 = 407.63 kN → 1.8117.
+- **Meyerhof d_c = 1.383 (audit) vs 1.384 (engine):** 1.383 is the truncated
+  value of 1.3835; the engine's 1.384 is the correctly rounded value.
+
+### Stale-value sweep — three 0.8178 references checked and CORRECT, left alone
+A final sweep found three `0.8178` references outside the worked examples:
+`NewAnalysisWizard.tsx:998` (comment) and `ShearTruss.tsx:15,26` (component
+default props `d = 500, thetaDeg = 21.8, VRd = 400, aswS = 0.8178`). These
+are the **engine's EC2 golden example** (d = 500, α_cc = 1.0 default), for
+which θ = 21.8°, V_Rd = 400 kN and A_sw/s = 0.8178 ARE the correct engine
+outputs (the engine worker verified the d=500/α_cc=1.0 goldens still pass).
+The audit's WT-07 correction was to the *worked example* (which claimed to
+be the same 300 × 500 section as flexure, where d = 450 and α_cc = 0.85),
+not to the engine's golden example. Changing these defaults would break the
+golden-example correspondence, so they were left unchanged. (The wizard's
+shear `d` input is the effective depth the user enters; its 500 default is
+the golden example, not a claim that d equals total depth.)
+
+### Beam version drift (pre-existing, NOT from this batch)
+`generate-testing-fallbacks.cjs --check` failed before regeneration:
+"The engine returned struct.beam_simply_supported v0.3.1; this app expects
+v0.3.0." The engine's beam module was bumped 0.3.0 → 0.3.1 in the 3eee074c
+batch (wording-only: determinacy step states the transverse convention) but
+the authored fixture `beam-example.ts:154` still said 0.3.0 and the fallback
+asset was never regenerated. Fixed here: fixture version → 0.3.1, fallbacks
+regenerated from the local engine (37 examples, `--check` passes). The
+regenerated `struct.rc_beam_shear` fallback still shows A_sw/s = 0.8178 /
+V_Rd,max = 491.59 — that is CORRECT for the registered baseline inputs
+(d=500, α_cc=1.0 default); the audit's correction was to the *worked
+example* (d=450, α_cc=0.85), not to the engine default. The lateral-earth-
+pressure baseline (P = 75 kN/m) is a cohesionless case, so WN-01 does not
+change its output; the WN-01 fix is pinned by the new golden test instead.
+
+### UI worker flags (fixed at integration, not in the audit)
+1. **Determinate branch "still determinate" was not universally true.**
+   Pin+pin is degree 1 in full 2-D and roller+roller is a horizontal
+   mechanism in full 2-D; only pin+roller and a lone fixed end are
+   determinate under both counts. Fixed in both files using the worker's
+   helpers (`beamFullDeterminacy` / `tryBeamFullDeterminacy`, already
+   computed at both sites): the determinate branch now states the computed
+   full-2-D verdict — degree 0 → "still determinate", degree > 0 →
+   "indeterminate in full 2-D", degree < 0 → "a mechanism in full 2-D
+   (no horizontal restraint)". (The mechanism branch's "still a mechanism"
+   is correct: a transverse mechanism has at most one pin/roller, so it is
+   a mechanism in full 2-D too. The indeterminate branch states the
+   full-2-D degree number, which is arithmetically correct; it claims no
+   stability verdict.)
+2. **Wizard review step showed a bare degree** ("indeterminate (degree N)").
+   Now "indeterminate (degree N transverse)" and "statically determinate
+   (transverse)".
+
+## Checks actually run (all green)
+
+- `pnpm typecheck` (apps/web): exit 0.
+- `pnpm build` (apps/web): exit 0 (postbuild service worker: 141 files precached, 0 warnings).
+  - Note: the first build attempt was killed by a service restart; re-run with
+    `PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"` (pnpm lives in
+    `~/.npm-global/bin`, not on the default PATH in background exec).
+- Engine suite (`~/workspace/venvs/compute-venv/bin/python -m pytest tests/ -q`):
+  **540 passed, 0 failed** (audit baseline: 526 passed, 3 failed — all 3
+  environmental frame failures fixed, plus 11 new golden tests). One
+  Starlette/httpx deprecation warning only.
+- Smoke suites (from `~/workspace/omniciv-diagnosis/`, `npx tsx`):
+  leaderboard **38/38**, streak-multiplier **61/61**, overall-best **72/72**,
+  learn-points-fix **42/42**, class-test-attempts **57/57**,
+  fix-batch-2026-12-01 **49/49**, polish-batch-2026-12-01 **22/22**,
+  smoke-chunk1-fixes **87/87**, what-if-compare-pct **16/16** — **444 total,
+  0 failed**.
+- Fallback regeneration: `COMPUTE_URL=http://127.0.0.1:8000 node
+  infra/scripts/generate-testing-fallbacks.cjs` → "Generated 37 fallback
+  examples"; `--check` → "Verified 37 reproducible fallback examples."
+- Live Render compute check (engine worker): IPE 300 lookup via
+  `POST omniciv-compute.onrender.com/compute/struct.frame_2d` returned status
+  ok with the published section properties — deployed image HAS blue-prints.
+- Stale-value sweeps clean after integration: no remaining 491.6, 0.8178,
+  383.99, 139.67, 1.5747, 491.56 in `learn.ts`; no remaining 0.3597, 31.08,
+  77.70, 1.001×10⁻³ in web src (WN-06 values).
+
+## Publish / reseed requirement (owner taps Publish after the push)
+
+Content changed and needing a Publish/reseed to reach the live site:
+- **Lessons** (`learn.ts`, `truss-course.ts`, `frame-course.ts`): 15 courses —
+  beam-statics, mohr-coulomb, lateral-earth-pressure, open-channel,
+  slope-stability, reinforced-concrete-beam, concrete-strength-quality,
+  column-buckling, rc-beam-shear, rc-column, traverse-surveying,
+  horizontal-vertical-alignment, sedimentation-settling, levelling,
+  indeterminate-structures. **13 quizzes** changed (wording/explanations
+  only — **no answer-key changes**).
+- **Guides** (`guides.ts`, `truss-guide.ts`, `docs.ts`): 13 guides —
+  beam-statics, rc-beam-flexure, rc-beam-shear, pipe-flow-head-loss,
+  discrete-particle-settling, levelling-reduction,
+  concrete-compressive-strength, column-buckling, rc-column,
+  bearing-capacity, lateral-earth-pressure, slope-stability,
+  pin-jointed-trusses — plus docs "What is OmniCiv?".
+- **Worked examples**: `rc-beam-shear-example.ts`, `sedimentation-example.ts`,
+  `beam-example.ts` (version only).
+- **Fallback asset**: `verified-testing-examples.json` (regenerated; rides
+  with the code push, not with Publish).
+
+## Outstanding / post-push steps (not done here)
+
+1. **Testing-account refresh (Calculation checks project) — NOT run.**
+   `node --env-file=apps/web/.env.local
+   infra/scripts/refresh-testing-account.cjs --email "<testing account email>"
+   --apply` could not run from this tree: `apps/web/.env.local` does not
+   exist locally. Run it after the push + deploy (parent), or use Settings →
+   "Refresh my calculations" as the admin — same result. Note: the DB
+   registration check in `testing-seed.ts` requires the module version to be
+   registered; if it complains about `struct.beam_simply_supported v0.3.1`,
+   apply the database registration for v0.3.1 first.
+2. **No migration** was needed and none was applied.
+3. **Quiz retakes after Publish (21/21)** — owed from the earlier plan (one
+   affected test per course; beam-statics as mide must score 100% with
+   matching greens, no formula on `gb-cantilever-mmax`, transverse
+   convention stated).
+4. **Student preview for lecturers does NOT exist** — the V-1 rule text
+   points at it. Pre-existing product gap; needs the owner's yes before
+   building. Do not build without it.
+
+## Live-verification steps (for the parent, after the push + deploy + Publish)
+
+**Lead case — first-time visitor (no prior knowledge of the convention):**
+- Open /try as a signed-out visitor. Pick the cantilever preset: the support
+  dropdown must read "Fixed (r = 2 transverse — 3 in full 2-D)" (not a bare
+  "Fixed (r = 2)"), and the determinacy readout must state the 3-reaction
+  fact with the transverse condition.
+- Open /learn beam-statics lesson 1: the fixed end must be taught as
+  3 reactions in full 2-D FIRST, before the transverse count.
+- Open the beam guide §1 and §3: they must agree (no two different reaction
+  counts for the same support).
+- In the wizard, build a pin+pin beam: the determinate readout must say
+  "indeterminate in full 2-D" (degree 1), NOT "still determinate". Build a
+  roller+roller beam: it must say "a mechanism in full 2-D (no horizontal
+  restraint)". Build a pin+roller beam: "still determinate".
+- Check the wizard review step: "statically determinate (transverse)" /
+  "indeterminate (degree N transverse)".
+
+**WN-01 thrust:** run the lateral-earth-pressure module (or open its guide)
+with c=20 kPa, φ=30°, H=5 m, γ=18 kN/m³, at-rest: thrust must be
+**112.5 kN/m** (not 253.92). Active/passive must be unchanged.
+
+**RC shear V_Rd,max:** open the rc-beam-shear worked example (300×500 C30,
+V_Ed=400 kN): design V_Rd,max = **376.06 kN** at θ=21.8°, steepening to
+**23.59°**, A_sw/s = **0.9921 mm²/mm**; capacity V_Rd,s = **345.60 kN**,
+V_Rd,max = **376.04 kN**; ACI V_c = **125.70 kN**, A_v/s = **1.8117 mm²/mm**.
+
+**Vertical-curve K:** open the vertical-curve lesson: the K formula must be
+the corrected one (crest/sag un-conflated, correct constant + units), and the
+sight-distance check must be the one the engine actually performs.
+
+**V-1 self-join rule (throwaway class — do NOT test on a real class):**
+as mide, create a throwaway class, check the rule line on /classes/join
+("Lecturers can't join their own class as a student."), submit a join to the throwaway → the refusal must
+appear ("You're the lecturer of this class — you can't join it as a student."), no student row must be recorded, then check the class page's Invite
+card shows the rule, then delete the throwaway.
+
+**V-2 what-if %:** re-open the reported comparison (fixing-moment change
++352.865 → **+214.93%**; max-bending-moment change −24.531 → **−14.94%**).
+The % sign must agree with the Change sign in every row.
+
+**V-3 test submit button:** at phone width, open a personal test and a class
+test: the "Answer all 10 to submit" button must be fully visible and
+tappable above the bottom tab bar, and the result-banner buttons reachable.

@@ -470,7 +470,7 @@ const MOHR_COULOMB: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "In a triaxial test the confining (cell) pressure acts all around the sample — that is the minor principal stress **σ₃**. The ram adds axial stress until the sample fails; the total axial stress is the major principal stress **σ₁**. With no shear on those faces they are principal planes, so the whole 2-D stress state plots as a single Mohr circle.",
+          text: "In a conventional triaxial **compression** test, the confining (cell) pressure acts all around the sample — that is the minor principal stress **σ₃**. The ram adds axial stress until the sample fails; the total axial stress is the major principal stress **σ₁**. (In an extension test the roles swap.) With no shear on those faces they are principal planes, so the whole 2-D stress state plots as a single Mohr circle.",
         },
         {
           kind: "params",
@@ -561,7 +561,7 @@ const MOHR_COULOMB: Course = {
           kind: "callout",
           tone: "warn",
           title: "Common mistake",
-          text: "Reporting the stress-point slope α as the friction angle. φ′ = arcsin(tan α), which is always larger than α — mixing them up under-predicts strength.",
+          text: "Reporting the stress-point slope α as the friction angle. φ′ = arcsin(tan α) — valid while tan α ≤ 1 (α < 45°); it is always larger than α in that range. A fit with tan α > 1 cannot be converted: re-check the data. Mixing them up under-predicts strength.",
         },
         {
           kind: "worked",
@@ -852,7 +852,7 @@ const BEAM_STATICS: Course = {
       title: "Supports, loads & equilibrium",
       minutes: 8,
       summary:
-        "A pin and a roller give a statically determinate beam — three equilibrium equations, three unknowns (two of them effective under vertical loads only — see the restraint-count note below). Everything else follows from equilibrium.",
+        "A pin and a roller give a statically determinate beam — three equilibrium equations, three unknowns (two of them effective under vertical loads only — see lesson 4). Everything else follows from equilibrium.",
       objectives: [
         "Distinguish pin and roller supports and count reactions",
         "State the three planar equilibrium equations",
@@ -882,7 +882,7 @@ const BEAM_STATICS: Course = {
           kind: "callout",
           tone: "note",
           title: "Statical determinacy",
-          text: "Unknown reactions = 3 (pin: 2, roller: 1). Equations = 3. Equal, so the beam is statically determinate — solvable by equilibrium alone, no material properties needed.",
+          text: "Unknown reactions = 3 (pin: 2, roller: 1). Equations = 3. Equal, so the beam is statically determinate — solvable by equilibrium alone, no material properties needed. A fixed (built-in) end restrains horizontal and vertical translation and rotation — three reaction components in full 2-D. In this course we usually work with transverse (vertical) loads only, so the horizontal component is zero and we count the two effective restraints (vertical reaction, fixing moment); the third restraint is still there.",
         },
         {
           kind: "callout",
@@ -915,7 +915,7 @@ const BEAM_STATICS: Course = {
         {
           kind: "math",
           latex: "R_B = \\dfrac{\\sum P_i\\,a_i + \\tfrac{1}{2}\\,w\\,L^2}{L}",
-          caption: "Moment equilibrium about A (ΣM_A = 0), solved for R_B. Here a_i is the distance of load P_i from A.",
+          caption: "Moment equilibrium about A (ΣM_A = 0), solved for R_B, for a full-span UDL w plus point loads P_i. For a partial band, replace ½wL² by (resultant of the band) × (distance of its centroid from A). Here a_i is the distance of load P_i from A.",
         },
         {
           kind: "math",
@@ -991,14 +991,14 @@ const BEAM_STATICS: Course = {
         {
           kind: "math",
           latex:
-            "r \\;=\\; \\sum_{\\text{supports}} r_i, \\quad r_i = \\begin{cases} 1 & \\text{pin / roller} \\\\ 2 & \\text{fixed} \\end{cases}",
-          caption: "Restraint count for transverse loading, weighed against the two equations ΣF_y = 0 and ΣM = 0.",
+            "r_{\\text{transverse}} \\;=\\; \\sum_{\\text{supports}} r_i, \\quad r_i = \\begin{cases} 1 & \\text{pin / roller (vertical only)} \\\\ 2 & \\text{fixed (vertical + moment)} \\end{cases}",
+          caption: "Transverse restraint count, weighed against the two equations ΣF_y = 0 and ΣM = 0. Full 2-D counts are pin 2, roller 1, fixed 3 — the horizontal restraint is set aside here because there are no horizontal loads. In this course r counts transverse restraints only; the truss and frame courses count r as full reaction components (fixed = 3) — same letter, different count; check which count a formula uses.",
         },
         {
           kind: "callout",
           tone: "note",
           title: "Mechanism, determinate, indeterminate",
-          text: "For transverse loading — no horizontal loads, so the two equations are ΣF_y = 0 and ΣM = 0 — r < 2 is a **mechanism** — too few restraints, the beam is unstable. r = 2 is **statically determinate** — solvable by equilibrium alone (a cantilever's fixed end supplies both, r = 2). r > 2 is **statically indeterminate** — equilibrium is not enough; you need compatibility (moment distribution, slope-deflection), which continuous and fixed-fixed beams require.",
+          text: "For transverse loading — no horizontal loads, so the two equations are ΣF_y = 0 and ΣM = 0 — r < 2 is a **mechanism** — too few restraints, the beam is unstable. r = 2 is **statically determinate** — solvable by equilibrium alone (a cantilever's fixed end supplies the two transverse restraints, a vertical reaction and a fixing moment; in full 2-D it supplies a third, horizontal, restraint, and there are three equations, so it is still determinate). r > 2 is **statically indeterminate** — equilibrium is not enough; you need compatibility (moment distribution, slope-deflection), which continuous and fixed-fixed beams require.",
         },
         {
           kind: "prose",
@@ -1008,7 +1008,7 @@ const BEAM_STATICS: Course = {
           kind: "callout",
           tone: "define",
           title: "Hogging and contraflexure",
-          text: "A cantilever's moment is **hogging** (negative) everywhere — largest at the wall — putting the top fibre in tension. An overhanging beam has sagging within the span and hogging over the overhang; between them the moment passes through zero at a **point of contraflexure**, where the curvature reverses. The engine locates every one.",
+          text: "Under downward loading, a cantilever's moment is **hogging** (negative) everywhere — largest at the wall — putting the top fibre in tension. An overhanging beam has sagging within the span and hogging over the overhang; between them the moment passes through zero at a **point of contraflexure**, where the curvature reverses. The engine locates every one.",
         },
         {
           kind: "callout",
@@ -1036,14 +1036,14 @@ const BEAM_STATICS: Course = {
         },
         {
           kind: "math",
-          latex: "\\text{degree of static indeterminacy} \\;=\\; r - 2",
-          caption: "One extra compatibility condition is needed for each redundant restraint.",
+          latex: "\\text{degree (transverse loading only)} \\;=\\; r - 2; \\quad \\text{degree (full 2-D)} \\;=\\; r - 3",
+          caption: "Transverse loading counts against ΣF_y and ΣM; full 2-D counts against all three equilibrium equations. One extra compatibility condition is needed for each redundant restraint.",
         },
         {
           kind: "callout",
           tone: "note",
           title: "How OmniCiv solves it",
-          text: "The engine uses the direct-stiffness (matrix displacement) method: nodes at every support and load break, two freedoms per node (deflection and rotation), span loads carried as fixed-end moments, then one linear system K·d = F solved for the displacements and back-substituted for every reaction and support moment. For a prismatic beam the reactions come out independent of EI — so the reactions and BMD are correct even when no stiffness is entered.",
+          text: "The engine uses the direct-stiffness (matrix displacement) method: nodes at every support and load break, two freedoms per node (deflection and rotation), span loads carried as fixed-end moments, then one linear system K·d = F solved for the displacements and back-substituted for every reaction and support moment. For a prismatic beam the reactions come out independent of EI — so the reactions and BMD are correct even when no stiffness is entered — for applied loads with no support settlement, temperature change or fabrication misfit (any of those makes the reactions depend on the stiffnesses).",
         },
         {
           kind: "prose",
@@ -1130,7 +1130,7 @@ const BEAM_STATICS: Course = {
       id: "re-symmetric",
       topic: "reactions",
       core: true,
-      prompt: "For that beam (symmetric loading, W = 120 kN), what is each support reaction?",
+      prompt: "For that simply-supported beam (symmetric loading, W = 120 kN), what is each support reaction?",
       choices: ["60 kN", "120 kN", "40 kN", "80 kN"],
       answer: 0,
       points: 20,
@@ -1174,7 +1174,7 @@ const BEAM_STATICS: Course = {
       id: "sb-mmax",
       topic: "sfd-bmd",
       core: true,
-      prompt: "For the L = 8 m beam with w = 10 kN/m and P = 40 kN at mid-span, what is the maximum bending moment?",
+      prompt: "For the simply-supported L = 8 m beam with w = 10 kN/m and P = 40 kN at mid-span, what is the maximum bending moment?",
       promptMath: "M_{max} = \\dfrac{wL^2}{8} + \\dfrac{PL}{4}",
       choices: ["80 kN·m", "160 kN·m", "240 kN·m", "120 kN·m"],
       answer: 1,
@@ -1243,7 +1243,7 @@ const BEAM_STATICS: Course = {
       choices: ["Fixed 1, roller 1", "Fixed 2, roller 1", "Fixed 3, roller 2", "Fixed 2, roller 2"],
       answer: 1,
       points: 20,
-      explanation: "A fixed end resists vertical translation and rotation (2); a roller resists translation only (1).",
+      explanation: "For transverse loading only: a fixed end resists vertical translation and rotation (2 — its horizontal restraint is not counted because there are no horizontal loads); a roller resists translation normal to its plane only (1, vertical here). In full 2-D a fixed end supplies 3 restraints.",
     },
     {
       id: "gb-indeterminate",
@@ -1257,7 +1257,7 @@ const BEAM_STATICS: Course = {
       ],
       answer: 2,
       points: 20,
-      explanation: "Degree of indeterminacy = r − 2 = 4 − 2 = 2; it needs compatibility, not equilibrium alone. Transverse loading only — in full 2-D the count is r − 3 against the three equations.",
+      explanation: "Degree of indeterminacy = r − 2 = 4 − 2 = 2 — for transverse loading only. In full 2-D the restraints are counted again (each fixed end adds a horizontal restraint), and the degree is that full count minus 3.",
     },
     {
       id: "gb-cantilever-mmax",
@@ -1337,7 +1337,7 @@ const BEAM_STATICS: Course = {
       ],
       answer: 1,
       points: 20,
-      explanation: "For a prismatic beam the redundants cancel EI, so reactions and the BMD solve even with no stiffness entered; EI is needed only for the deflection.",
+      explanation: "For a prismatic beam the redundants cancel EI, so reactions and the BMD solve even with no stiffness entered; EI is needed only for the deflection — for applied loads with no support settlement, temperature change or fabrication misfit (any of those makes the reactions depend on the stiffnesses).",
     },
     {
       id: "id-ss-udl-defl",
@@ -1507,7 +1507,7 @@ const SOON: Course[] = [
         summary: "Combine the thrust with the wall's own weight to check overturning, sliding and base bearing.",
         objectives: ["Check overturning and sliding factors of safety", "Locate the resultant on the base and find the toe/heel pressures"],
         blocks: [
-          { kind: "prose", text: "A gravity wall resists the horizontal thrust with its own weight W. **Overturning**: the restoring moment of W about the toe must beat the overturning moment P_h·ȳ, FS ≥ 2. **Sliding**: base friction W·tanδ_b plus base adhesion and any passive toe resistance must beat P_h, FS ≥ 1.5." },
+          { kind: "prose", text: "A gravity wall resists the horizontal thrust with its own weight W. Three checks decide it **in the traditional working-stress approach** (EC7 instead factors the actions and the ground strength — see the bearing-capacity chapter): **Overturning**: the restoring moment of W about the toe must beat the overturning moment P_h·ȳ, FS ≥ 2. **Sliding**: base friction W·tanδ_b plus base adhesion and any passive toe resistance must beat P_h, FS ≥ 1.5. Include P_p only where the toe soil is certain to remain; otherwise neglect it." },
           { kind: "math", latex: "FS_{ot} = \\dfrac{W\\,x_W}{P_h\\,\\bar{y}}, \\qquad FS_{sl} = \\dfrac{W\\tan\\delta_b + c_b B + P_p}{P_h}", caption: "Overturning and sliding factors of safety for a gravity wall." },
           { kind: "prose", text: "**Bearing**: the resultant of W and P must land within the **middle third** of the base (eccentricity e ≤ B/6) or the heel lifts off. The base pressure then runs linearly from q_toe to q_heel, and q_toe must stay under the allowable bearing capacity of the founding soil." },
           { kind: "math", latex: "e = \\dfrac{B}{2} - \\dfrac{\\sum M_{net}}{\\sum V}, \\qquad q_{toe,heel} = \\dfrac{\\sum V}{B}\\left(1 \\pm \\dfrac{6e}{B}\\right)", caption: "Eccentricity and the linear base-pressure distribution from toe to heel." },
@@ -1519,7 +1519,7 @@ const SOON: Course[] = [
     quiz: [
       { id: "lep-states", topic: "states-and-coefficients", core: true, prompt: "The active earth-pressure state (K_a, the minimum) is reached when the wall:", choices: ["Is pushed into the soil", "Yields away from the retained soil", "Does not move at all", "Is fully saturated"], answer: 1, points: 20, explanation: "Yielding away lets the soil mobilise its shear strength to hold itself up, dropping the push to its minimum — the active state." },
       { id: "lep-passive", topic: "states-and-coefficients", core: true, prompt: "For φ = 30°, Rankine gives K_a = ⅓. The passive coefficient K_p is:", choices: ["Also ⅓", "3 (the reciprocal)", "1", "0"], answer: 1, points: 20, explanation: "Rankine active and passive coefficients are reciprocals, so K_p = 1/K_a = 3 — passive resistance is nine times the active push here." },
-      { id: "lep-atrest", topic: "states-and-coefficients", prompt: "A rigid, unyielding wall (e.g. a propped basement wall) should be designed for:", choices: ["The active pressure K_a", "The at-rest pressure K₀", "Zero pressure", "The passive pressure K_p"], answer: 1, points: 20, explanation: "A wall too stiff to move never reaches the active state, so it carries the larger at-rest pressure, K₀ = 1 − sinφ′ (Jaky)." },
+      { id: "lep-atrest", topic: "states-and-coefficients", prompt: "A rigid, unyielding wall (e.g. a propped basement wall) should be designed for:", choices: ["The active pressure K_a", "The at-rest pressure K₀", "Zero pressure", "The passive pressure K_p"], answer: 1, points: 20, explanation: "A wall too stiff to move never reaches the active state, so it carries the larger at-rest pressure, K₀ = 1 − sinφ′ (Jaky, for normally consolidated soil)." },
       { id: "lep-coulomb", topic: "states-and-coefficients", prompt: "Coulomb's theory can account for something Rankine's cannot, namely:", choices: ["The unit weight of the soil", "Wall friction δ and a battered back face", "The height of the wall", "The friction angle φ"], answer: 1, points: 20, explanation: "Coulomb analyses the sliding wedge and admits wall friction δ, a battered face and a sloping surface; Rankine is the smooth vertical-wall special case." },
       { id: "lep-thrust", topic: "pressure-profile", core: true, prompt: "For a dry cohesionless backfill the resultant active thrust per metre of wall is:", choices: ["K_a·γ·H", "½·K_a·γ·H²", "K_a·γ·H²", "2·K_a·γ·H"], mathChoices: true, answer: 1, points: 20, explanation: "The triangular pressure integrates to P = ½K_a γ H², acting at the centroid — one third of the height above the base." },
       { id: "lep-crack", topic: "pressure-profile", core: true, prompt: "A cohesive backfill in the active state opens a tension crack because:", choices: ["The soil is too dry", "Cohesion makes the computed pressure negative near the surface, and soil cannot pull on the wall", "The wall is too stiff", "The water table is too high"], answer: 1, points: 20, explanation: "Cohesion shifts the profile down by 2c′√K_a, making it negative at the top; since soil cannot pull, a crack opens to depth z_c = 2c′/(γ√K_a)." },
@@ -1575,8 +1575,16 @@ const SOON: Course[] = [
         objectives: ["Define specific energy", "Recognize the critical condition"],
         blocks: [
           { kind: "prose", text: "Specific energy is measured relative to the channel bed. For a fixed discharge, the critical depth is the depth at which specific energy is minimum and the Froude number is one." },
-          { kind: "math", latex: "E = y + \\dfrac{V^2}{2g}", caption: "Specific energy in a rectangular channel." },
-          { kind: "worked", example: HYDRAULIC_JUMP_EXAMPLE, note: "The live hydraulic result provides a numerical reference for depth, velocity and energy changes." },
+          { kind: "math", latex: "E = y + \\dfrac{V^2}{2g}", caption: "Specific energy in a rectangular channel (α = 1)." },
+          {
+            kind: "math",
+            latex: "y_c = \\left(\\dfrac{q^2}{g}\\right)^{1/3}, \\qquad E_{\\min} = \\tfrac{3}{2}\\,y_c, \\qquad Fr = 1 \\text{ at } y_c",
+            caption: "Critical depth in a rectangular channel (per unit width q): the depth at which the Froude number is 1 and specific energy is minimum.",
+          },
+          {
+            kind: "prose",
+            text: "For the rectangular channel carrying q = 3 m²/s, y_c = (3²/9.81)^(1/3) = 0.972 m and E_min = 1.5 × 0.972 = 1.458 m — the minimum specific energy, at Fr = 1. The hydraulic-jump result in the next lesson carries the same critical-depth step: the jump straddles critical, y₁ = 0.5 m < y_c < y₂ = 1.682 m.",
+          },
         ],
       },
       {
@@ -1656,9 +1664,9 @@ const SOON: Course[] = [
         objectives: ["Explain what a slice contributes to the moment balance", "Contrast the Fellenius and simplified Bishop solutions"],
         blocks: [
           { kind: "prose", text: "Most real failures are **rotational**, on a curved surface well modelled by a circular arc. The sliding mass is cut into vertical **slices**; taking moments about the circle's centre, each slice's weight drives failure through W sinα while the strength on its base resists. The two classic solutions differ only in how they treat the forces **between** slices." },
-          { kind: "math", latex: "FS_{Fell} = \\dfrac{\\sum\\left[c'\\ell + (W\\cos\\alpha - u\\ell)\\tan\\varphi'\\right]}{\\sum W\\sin\\alpha}", caption: "Fellenius (ordinary): each slice resolved normal to its base — direct, always conservative, no iteration." },
+          { kind: "math", latex: "FS_{Fell} = \\dfrac{\\sum\\left[c'\\ell + (W\\cos\\alpha - u\\ell)\\tan\\varphi'\\right]}{\\sum W\\sin\\alpha}", caption: "Fellenius (ordinary): each slice resolved normal to its base — direct, generally conservative, no iteration." },
           { kind: "math", latex: "FS_{Bishop} = \\dfrac{\\sum \\dfrac{c'b + (W - ub)\\tan\\varphi'}{m_\\alpha}}{\\sum W\\sin\\alpha}, \\quad m_\\alpha = \\cos\\alpha\\left(1 + \\dfrac{\\tan\\alpha\\,\\tan\\varphi'}{FS}\\right)", caption: "Bishop simplified: FS appears on both sides through m_α, so it is solved by iteration from the Fellenius seed." },
-          { kind: "callout", tone: "note", title: "Which to trust", text: "Fellenius needs no iteration and always errs on the safe side — the quick lower bound. Bishop keeps vertical equilibrium of each slice, comes out a few percent higher, and lands much closer to rigorous methods, so it is the everyday standard. The engine returns both from one run, and a factor of safety is always reported with the geometry, parameters and groundwater it assumed." },
+          { kind: "callout", tone: "note", title: "Which to trust", text: "Fellenius needs no iteration and is **generally** conservative — usually a few percent below Bishop — so it is a quick lower bound, but it is not guaranteed safe in every case (notably at high pore pressure); Bishop is the everyday standard. Bishop keeps vertical equilibrium of each slice, comes out a few percent higher, and lands much closer to rigorous methods. The engine returns both from one run, and a factor of safety is always reported with the geometry, parameters and groundwater it assumed." },
           { kind: "worked", example: SLOPE_STABILITY_EXAMPLE, note: "The same engine that solves this infinite slope also builds the circular slip: choose Method of slices and it cuts the mass, sums the moments, and returns both FS(Fellenius) and the iterated FS(Bishop) — every slice's weight, base angle and pore pressure shown." },
         ],
       },
@@ -1857,6 +1865,12 @@ const SOON: Course[] = [
           ] },
           { kind: "math", latex: "M_R = A_s \\,f_y\\,z", caption: "Moment of resistance: steel area × yield strength × lever arm." },
           { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "The live RC beam result shows the steel force, concrete compression, and the verified lever arm from the worked section analysis." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30.",
+          },
         ],
       },
       {
@@ -1870,6 +1884,12 @@ const SOON: Course[] = [
           { kind: "math", latex: "\\text{Capacity ratio} = \\dfrac{M_R}{M_{applied}}", caption: "A ratio > 1.0 means the section is adequate; closer to 1.0 means a more efficient design." },
           { kind: "callout", tone: "note", title: "Design vs. check", text: "A capacity check verifies a proposed section. If the ratio < 1.0, increase steel area, concrete depth, or both and recalculate." },
           { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "Use the live engine result to verify the moment capacity and see how the utilization is reported." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30.",
+          },
         ],
       },
       {
@@ -1880,9 +1900,9 @@ const SOON: Course[] = [
         objectives: ["Relate stirrup area to shear capacity", "Check stirrup spacing and quantity along the span"],
         blocks: [
           { kind: "prose", text: "Shear reinforcement — usually small-diameter vertical bars (stirrups) around the beam perimeter — carries the shear force that concrete alone cannot resist. Stirrup spacing is tighter near supports where shear is highest." },
-          { kind: "math", latex: "V_s = \\dfrac{A_{sv}\\,f_y\\,d}{s}", caption: "Shear capacity from stirrups: stirrup area × steel strength × depth ÷ spacing." },
-          { kind: "callout", tone: "warn", title: "Spacing limits", text: "Stirrups cannot be spaced too far apart or the concrete between them will crack in shear. ACI 318 limits spacing to d/2; EC2 allows 0.75d. Either way the spacing must be small enough that a diagonal crack is crossed by a stirrup." },
-          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "Shear is a separate limit state from bending. The live RC beam shear result sizes the links on a 300 × 500 C30 section for V_Ed = 400 kN — the dedicated shear module (its own course) sizes links to EC2's variable-strut truss or ACI 318's V_c + V_s, or checks the resistance of given links." },
+          { kind: "math", latex: "V_s = \\dfrac{A_{sv}\\,f_y\\,d}{s}", caption: "Shear capacity from stirrups, ACI 318 form (fixed 45° strut, z ≈ d). EC2 uses V_Rd,s = (A_sw/s)·z·f_ywd·cot θ — see the shear course." },
+          { kind: "callout", tone: "warn", title: "Spacing limits", text: "Stirrups cannot be spaced too far apart or the concrete between them will crack in shear. ACI 318 limits spacing to d/2 (and to 600 mm) when V_s ≤ 0.33√f′_c·b_w·d, tightening to d/4 above that; EC2 allows 0.75d for vertical links. Either way the spacing must be small enough that a diagonal crack is crossed by a stirrup." },
+          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "Shear is a separate limit state from bending. The live RC beam shear result sizes the links on a 300 × 500 C30 section for V_Ed = 400 kN — the dedicated shear module (its own course) sizes links to EC2's variable-strut truss or ACI 318's V_c + V_s, or checks the resistance of given links. The shear worked example uses α_cc = 0.85 (UK National Annex), so f_cd = 17 MPa for C30 here, the same as the flexure lessons; the engine defaults to the EC2 recommended α_cc = 1.0." },
         ],
       },
       {
@@ -1901,17 +1921,23 @@ const SOON: Course[] = [
           { kind: "worked", example: RC_BEAM_FLEXURE_DESIGN_EXAMPLE, note: "Design on the same 300 × 450 C30/500 section: given M_Ed = 247.56 kN·m, K = 0.136 < K′ = 0.167, so it is singly-reinforced and A_s = 1470 mm² — the exact inverse of the capacity example in lesson 1." },
           { kind: "callout", tone: "note", title: "Flanged & doubly-reinforced", text: "A T/L section behaves like a wide rectangle of width b_f while the stress block stays in the flange; once it reaches the web the compression is split flange-plus-web. When K > K′, compression steel A′_s at depth d′ is added so the section can carry more moment while staying ductile." },
           { kind: "prose", text: "Switching codes changes only the stress block and the safety format. **ACI 318** uses the Whitney block (0.85 f′_c over a = β₁c) with specified material strengths, then reduces the nominal strength by a factor φ set by the net tensile strain — φ = 0.90 for a tension-controlled section, falling toward 0.65 as it becomes compression-controlled." },
-          { kind: "worked", example: RC_BEAM_FLEXURE_ACI_EXAMPLE, note: "The identical section to ACI 318: β₁ = 0.836, tension-controlled so φ = 0.90, giving φM_n = 265.9 kN·m — compare with the EC2 M_Rd = 247.56 kN·m to see how the two codes' factors differ." },
+          { kind: "worked", example: RC_BEAM_FLEXURE_ACI_EXAMPLE, note: "The identical section to ACI 318 (f′_c = 30 MPa, so β₁ = 0.836), tension-controlled so φ = 0.90, giving φM_n = 265.9 kN·m — compare with the EC2 M_Rd = 247.56 kN·m to see how the two codes' factors differ." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30.",
+          },
         ],
       },
     ],
     quiz: [
-      { id: "rc-couple", topic: "flexural-reinforcement", core: true, prompt: "In a reinforced beam, bending moment is carried by:", choices: ["Steel alone", "Concrete alone", "A compression–tension couple (stress resultants in concrete and steel)", "Water pressure"], answer: 2, points: 20, explanation: "Concrete carries compression at the top, steel carries tension at the bottom; their forces form a couple that resists moment." },
+      { id: "rc-couple", topic: "flexural-reinforcement", core: true, prompt: "In a reinforced beam, bending moment is carried by:", choices: ["Steel alone", "Concrete alone", "A compression–tension couple (stress resultants in concrete and steel)", "Water pressure"], answer: 2, points: 20, explanation: "In a sagging beam, concrete carries compression at the top, steel carries tension at the bottom; their forces form a couple that resists moment." },
       { id: "rc-lever", topic: "flexural-reinforcement", prompt: "The lever arm z is the distance between:", choices: ["The supports", "The steel and the neutral axis", "The resultants of the compression and tension forces", "The top and bottom of the beam"], answer: 2, points: 20, explanation: "The lever arm is the perpendicular distance between the compression and tension force resultants." },
       { id: "rc-mcheck", topic: "moment-capacity-check", core: true, prompt: "A section with M_R = 200 kN·m must resist M_applied = 160 kN·m. The capacity ratio is:", choices: ["0.8", "1.25", "200", "360"], answer: 1, points: 20, explanation: "Capacity ratio = M_R / M_applied = 200 / 160 = 1.25 (the section has 25% margin)." },
       { id: "rc-design", topic: "moment-capacity-check", prompt: "If the capacity ratio is < 1.0, the section is:", choices: ["Adequate", "Inadequate — requires larger depth or more steel", "Perfectly optimized", "No information"], answer: 1, points: 20, explanation: "A ratio < 1.0 means M_R < M_applied, so the section cannot carry the applied moment." },
       { id: "rc-shear", topic: "shear-reinforcement", core: true, prompt: "Why is stirrup spacing typically smaller near the supports?", choices: ["To reduce cost", "Because shear force is larger near supports", "To make the beam stiffer", "Because the architect requires it"], answer: 1, points: 20, explanation: "Shear force is maximum at the supports, so more stirrups (closer spacing) are needed there." },
-      { id: "rc-spacing", topic: "shear-reinforcement", prompt: "If the effective depth d = 500 mm, a typical maximum stirrup spacing is:", choices: ["d = 500 mm", "d/2 = 250 mm or 300 mm (whichever is smaller)", "1000 mm", "100 mm everywhere"], answer: 1, points: 20, explanation: "ACI 318 limits spacing to d/2 (250 mm here); EC2 allows 0.75d (375 mm here). Either way the spacing must be small enough that a diagonal crack is crossed by a stirrup." },
+      { id: "rc-spacing", topic: "shear-reinforcement", prompt: "If the effective depth d = 500 mm, a typical maximum stirrup spacing is:", choices: ["d = 500 mm", "d/2 = 250 mm (ACI 318 normal-shear limit)", "1000 mm", "100 mm everywhere"], answer: 1, points: 20, explanation: "ACI 318 limits spacing to d/2 (250 mm here); EC2 allows 0.75d (375 mm here). Either way the spacing must be small enough that a diagonal crack is crossed by a stirrup." },
       { id: "rc-design-mode", topic: "any-section-codes", core: true, prompt: "In design mode the engine is given M_Ed and returns:", choices: ["The applied load", "The required area of steel A_s", "The span length", "The concrete grade"], answer: 1, points: 20, explanation: "Design is the inverse of analysis: given the demand moment M_Ed, the module sizes the required tension steel A_s (and compression steel A′_s when needed)." },
       { id: "rc-k-method", topic: "any-section-codes", prompt: "In the K-method, K ≤ K′ tells you that:", choices: ["The beam has failed", "A singly-reinforced section is adequate (no compression steel needed)", "The concrete has cracked", "The span is too long"], answer: 1, points: 20, explanation: "K is the demand ratio and K′ the balanced limit; K ≤ K′ means the concrete can carry the compression ductilely, so the section is singly-reinforced." },
       { id: "rc-aci-phi", topic: "any-section-codes", prompt: "In ACI 318, a tension-controlled section uses a strength-reduction factor φ of:", choices: ["0.65", "0.75", "0.90", "1.00"], answer: 2, points: 20, explanation: "A tension-controlled section (net tensile strain ε_t ≥ 0.005) uses φ = 0.90; φ falls toward 0.65 as the section becomes compression-controlled." },
@@ -1952,7 +1978,7 @@ const SOON: Course[] = [
         blocks: [
           { kind: "prose", text: "Concrete is not uniform — samples from the same batch vary slightly. **Characteristic strength** is the value below which no more than 5% of future results are expected to fall. It is calculated from a batch of test cubes as the mean minus 1.64 standard deviations." },
           { kind: "math", latex: "f_k = \\bar{f} - 1.64\\,s", caption: "Characteristic strength: mean minus 1.64 standard deviations (5% exclusion level)." },
-          { kind: "callout", tone: "warn", title: "Do not confuse test result with strength", text: "A single test result is not the characteristic strength. Batch acceptance requires a minimum of 3–6 cube results (depending on standard), and the characteristic value is derived statistically." },
+          { kind: "callout", tone: "warn", title: "Do not confuse test result with strength", text: "A single test result is not the characteristic strength. Batch acceptance needs a defined sample set under the governing standard (e.g. EN 206), and the characteristic value is derived statistically." },
           { kind: "worked", example: CONCRETE_STRENGTH_EXAMPLE, note: "Use the live test summary to see how sample variation is handled and the characteristic strength is reported." },
         ],
       },
@@ -2020,7 +2046,7 @@ const SOON: Course[] = [
         blocks: [
           { kind: "prose", text: "The **slenderness ratio** λ = (K·L)/r compares the effective length to the radius of gyration r = √(I/A). A large λ means the column is slender and buckling governs; a small λ means crushing governs." },
           { kind: "math", latex: "\\lambda = \\dfrac{K\\,L}{r}, \\quad r = \\sqrt{\\dfrac{I}{A}}", caption: "Slenderness ratio: effective length ÷ radius of gyration." },
-          { kind: "callout", tone: "warn", title: "Limits vary by code", text: "Different design standards set maximum slenderness ratios — e.g., λ ≤ 250 for steel member, λ ≤ 15 for concrete. Exceeding these requires special justification." },
+          { kind: "callout", tone: "warn", title: "Limits vary by code", text: "AISC 360 §E2 recommends KL/r preferably ≤ 200 for steel compression members (a recommendation, not a strength limit). EC2 has no fixed limit: a column is slender when λ > λ_lim = 20·A·B·C/√n (§5.8.3.1) and second-order effects must then be checked." },
           { kind: "prose", text: "The transition from crushing (low λ) to buckling (high λ) is a continuum. Modern codes use interaction formulas that blend both modes smoothly." },
           { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "Use the live result to see slenderness calculated and evaluated against practical limits." },
         ],
@@ -2047,7 +2073,7 @@ const SOON: Course[] = [
         objectives: ["Compute the EC3 reduction χ and design resistance N_b,Rd", "Compute the AISC critical stress F_cr and design strength φ_c·P_n", "Read the slenderness curve"],
         blocks: [
           { kind: "prose", text: "Real columns never reach the Euler load — initial crookedness, residual stresses and eccentric load make them buckle sooner. Design codes capture this with a **reduction curve** that drops the squash load A·f_y down to a design resistance, using the non-dimensional slenderness λ̄ = √(A·f_y/N_cr)." },
-          { kind: "math", latex: "\\bar\\lambda = \\sqrt{\\dfrac{A f_y}{N_{cr}}}, \\quad \\chi = \\dfrac{1}{\\Phi + \\sqrt{\\Phi^{2} - \\bar\\lambda^{2}}} \\le 1, \\quad N_{b,Rd} = \\dfrac{\\chi\\,A\\,f_y}{\\gamma_{M1}}", caption: "Eurocode 3 §6.3.1: the reduction factor χ from the buckling curve, and the design buckling resistance." },
+          { kind: "math", latex: "\\bar\\lambda = \\sqrt{\\dfrac{A f_y}{N_{cr}}}, \\quad \\Phi = \\tfrac{1}{2}[1 + \\alpha(\\bar\\lambda - 0.2) + \\bar\\lambda^{2}], \\quad \\chi = \\dfrac{1}{\\Phi + \\sqrt{\\Phi^{2} - \\bar\\lambda^{2}}} \\le 1, \\quad N_{b,Rd} = \\dfrac{\\chi\\,A\\,f_y}{\\gamma_{M1}}", caption: "Eurocode 3 §6.3.1: the reduction factor χ from the buckling curve, and the design buckling resistance. γ_M1 = 1.0 (EC3 recommended value)." },
           { kind: "callout", tone: "define", title: "Buckling curves a0–d", text: "The imperfection factor α (0.13 / 0.21 / 0.34 / 0.49 / 0.76 for curves a0 / a / b / c / d) is chosen from the section type and buckling axis. A worse curve (higher α) means a lower χ." },
           { kind: "worked", example: COLUMN_BUCKLING_EC3_EXAMPLE, note: "The same 100×100 steel column to EC3, curve c: λ̄ = 1.227, χ = 0.4213, so N_b,Rd = 1158.46 kN — only 63 % of the ideal Euler load of 1827.70 kN." },
           { kind: "prose", text: "AISC 360 §E3 does the same thing in stress. The elastic stress F_e = π²E/(L_e/r)² is compared with the limit 4.71√(E/F_y): a stockier column (below the limit) is **inelastic**, F_cr = 0.658^(F_y/F_e)·F_y; a more slender one is **elastic**, F_cr = 0.877·F_e. The LRFD design strength is φ_c·P_n with φ_c = 0.90." },
@@ -2105,6 +2131,12 @@ const SOON: Course[] = [
           ] },
           { kind: "math", latex: "V_{Rd,s} = \\dfrac{A_{sw}}{s}\\,z\\,f_{ywd}\\,\\cot\\theta", caption: "The links act as the ties: the shear they carry rises with their intensity A_sw/s, the lever arm z and how many cracks each set crosses (cot θ)." },
           { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "The live shear result shows the truss geometry and the link intensity for a 300 × 500 C30 section under V_Ed = 400 kN — the same strut-and-tie model drawn in the figure." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30, the same value as the flexure and column courses. (The engine defaults to the EC2 recommended α_cc = 1.0 — supply α_cc to change it.)",
+          },
         ],
       },
       {
@@ -2117,7 +2149,13 @@ const SOON: Course[] = [
           { kind: "prose", text: "Eurocode 2 (§6.2.3) lets you **choose** the strut angle θ between 21.8° and 45° (1.0 ≤ cot θ ≤ 2.5). A flatter strut (larger cot θ) crosses more links, so each set shares less of the shear and less steel is needed — but only up to the point where the concrete struts crush. Design therefore uses the flattest strut θ = 21.8° whenever the web-crushing limit allows, and steepens θ only as the demand approaches that limit." },
           { kind: "math", latex: "V_{Rd,max} = \\dfrac{\\alpha_{cw}\\,b_w\\,z\\,\\nu_1\\,f_{cd}}{\\cot\\theta + \\tan\\theta}, \\qquad \\dfrac{A_{sw}}{s} = \\dfrac{V_{Ed}}{z\\,f_{ywd}\\,\\cot\\theta}", caption: "The web-crushing (strut) limit, and the required link intensity once θ is fixed; ν₁ = 0.6(1 − f_ck/250)." },
           { kind: "callout", tone: "warn", title: "The web can crush", text: "If V_Ed exceeds V_Rd,max even at θ = 45°, the concrete struts crush before the links can yield. No amount of shear reinforcement helps — the section must be enlarged or the concrete strengthened. The engine reports this honestly rather than returning an unattainable spacing." },
-          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "V_Rd,max at cot θ = 2.5 is 491.6 kN ≥ V_Ed = 400 kN, so the flattest strut θ = 21.8° is used and A_sw/s = 0.8178 mm²/mm — above the code minimum, and comfortably below the crushing ceiling." },
+          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "V_Rd,max at the flattest strut θ = 21.8° (cot θ = 2.5) is 376.06 kN < V_Ed = 400 kN, so the strut steepens to θ = 23.59° (cot θ = 2.290), where V_Rd,max = 400 kN and A_sw/s = 0.9921 mm²/mm — the section is exactly at its web-crushing limit." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30, the same value as the flexure and column courses. (The engine defaults to the EC2 recommended α_cc = 1.0 — supply α_cc to change it.)",
+          },
         ],
       },
       {
@@ -2133,10 +2171,16 @@ const SOON: Course[] = [
         blocks: [
           { kind: "prose", text: "**Analysis** reverses the design question: the links are given and the resistance is the unknown. The links act as ties (resistance V_Rd,s) while the web concrete forms the struts (crushing limit V_Rd,max); the shear resistance is the smaller of the two. If the links govern the section is under-reinforced in shear and can be strengthened; if the web-crushing limit governs the section is at its concrete ceiling." },
           { kind: "math", latex: "V_{Rd} = \\min\\!\\big(V_{Rd,s},\\; V_{Rd,max}\\big)", caption: "The shear resistance is the lesser of the link-tie resistance and the web-crushing limit." },
-          { kind: "worked", example: RC_BEAM_SHEAR_CAPACITY_EXAMPLE, note: "The inverse of the design example on the same 300 × 500 C30 section: links A_sw = 157 mm² at s = 200 mm give V_Rd,s = 383.99 kN, which governs over V_Rd,max = 491.56 kN, so V_Rd = 383.99 kN." },
+          { kind: "worked", example: RC_BEAM_SHEAR_CAPACITY_EXAMPLE, note: "The inverse of the design example on the same 300 × 500 C30 section: links A_sw = 157 mm² at s = 200 mm give V_Rd,s = 345.60 kN, which governs over V_Rd,max = 376.04 kN, so V_Rd = 345.60 kN." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30, the same value as the flexure and column courses. (The engine defaults to the EC2 recommended α_cc = 1.0 — supply α_cc to change it.)",
+          },
           { kind: "prose", text: "**ACI 318** (§22.5) fixes the strut at 45° and splits the resistance into a concrete contribution V_c and a stirrup contribution V_s, reducing the nominal total by φ = 0.75. The concrete carries V_c = 0.17·λ·√f′_c·b_w·d; the stirrups make up the balance V_s = V_u/φ − V_c, giving A_v/s = V_s/(f_yt·d). V_s is capped at 0.66√f′_c·b_w·d — ACI's equivalent of the web-crushing limit." },
           { kind: "math", latex: "V_c = 0.17\\,\\lambda\\sqrt{f'_c}\\,b_w\\,d, \\qquad V_s = \\dfrac{V_u}{\\phi} - V_c, \\qquad \\dfrac{A_v}{s} = \\dfrac{V_s}{f_{yt}\\,d}", caption: "ACI 318 §22.5: the concrete contribution, the required stirrup shear and the stirrup intensity." },
-          { kind: "worked", example: RC_BEAM_SHEAR_ACI_EXAMPLE, note: "The same 300 × 500 section under V_u = 400 kN to ACI: V_c = 139.67 kN, V_s = 393.66 kN, A_v/s = 1.5747 mm²/mm — nearly double the EC2 A_sw/s = 0.8178 on the identical section, because ACI's fixed 45° strut crosses fewer links than EC2's flat 21.8° strut." },
+          { kind: "worked", example: RC_BEAM_SHEAR_ACI_EXAMPLE, note: "The same 300 × 500 section under V_u = 400 kN to ACI: V_c = 125.70 kN, V_s = 407.63 kN, A_v/s = 1.8117 mm²/mm — about 1.8 times the EC2 A_sw/s = 0.9921 on the identical section, because ACI's fixed 45° strut crosses fewer links than EC2's flat strut." },
         ],
       },
     ],
@@ -2185,6 +2229,12 @@ const SOON: Course[] = [
             { symbol: "M_{Rd}", name: "Moment capacity at N_Ed", role: "derived", unit: "kN·m" },
           ] },
           { kind: "worked", example: RC_COLUMN_EXAMPLE, note: "The live rc_column result builds the whole envelope for a 300 × 500 mm EC2 column and returns the moment capacity at the axial demand — every anchor and the neutral-axis depth shown and cross-checkable." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30.",
+          },
         ],
       },
       {
@@ -2197,7 +2247,13 @@ const SOON: Course[] = [
           { kind: "prose", text: "The whole envelope is pinned down by four points that need no iteration. The **squash load** N₀ is the pure axial capacity — the entire concrete and all the steel in compression. The **pure-tension** capacity N_t is all the steel yielding in tension with the concrete cracked out. Between them, the **balanced point** is where the extreme tension steel just reaches yield as the concrete crushes, and **pure bending** M₀ is the moment when the net axial force is zero." },
           { kind: "math", latex: "N_0 = f_{cd}(A_g - A_{st}) + f_{yd}A_{st}, \\quad N_t = -f_{yd}A_{st}, \\quad c_{bal} = \\dfrac{\\varepsilon_{cu}}{\\varepsilon_{cu} + \\varepsilon_y}\\,d", caption: "Squash load, pure-tension anchor, and the balanced neutral-axis depth (ε_y = f_yd/E_s)." },
           { kind: "callout", tone: "warn", title: "Compression- vs tension-controlled", text: "Above the balanced point (N > N_bal) the concrete crushes before the steel yields — a brittle, compression-controlled failure. Below it the steel yields first, giving warning by deflection and cracking. Codes reward the ductile region, ACI 318 by raising φ from 0.65 toward 0.90 as the net tensile strain grows." },
-          { kind: "worked", example: RC_COLUMN_EXAMPLE, note: "The result reports N₀ = 3778.3 kN, N_t = −1278.3 kN and the balanced point at c = 277.59 mm — here the axial demand N_Ed = 1107.57 kN lands exactly on the balanced nose, so the moment capacity equals the balanced moment M_bal = 408.0 kN·m." },
+          { kind: "worked", example: RC_COLUMN_EXAMPLE, note: "Worked section: 300 × 500 mm, C30/500, A_st = 2940 mm², d = 450 mm. The result reports N₀ = 3778.3 kN, N_t = −1278.3 kN and the balanced point at c = 277.59 mm — here the axial demand N_Ed = 1107.57 kN lands exactly on the balanced nose, so the moment capacity equals the balanced moment M_bal = 408.0 kN·m." },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30.",
+          },
         ],
       },
       {
@@ -2213,6 +2269,12 @@ const SOON: Course[] = [
           { kind: "math", latex: "\\sigma = 0.85\\,f'_c, \\quad a = \\beta_1 c, \\quad \\varepsilon_{cu} = 0.003, \\quad \\phi P_n \\le 0.80\\,\\phi P_0 \\;(\\text{tied})", caption: "ACI 318 §22.2 / §22.4: the Whitney block, its depth factor, and the tied-column axial cap." },
           { kind: "callout", tone: "define", title: "Any section, either question", text: "A rectangular column takes b × h with steel per face; a circular column takes the diameter D with n bars on a ring. And one machine answers two questions — solve for the moment capacity M_Rd at a given N_Ed, or check a demand pair (N_Ed, M_Ed) and report util = M_Ed/M_Rd ≤ 1." },
           { kind: "figure", title: "N–M interaction diagram", caption: "The interaction envelope for the worked EC2 column, from pure tension through pure bending and the balanced point to the squash load, with the demand point marked on the balanced nose.", plot: RC_COLUMN_EXAMPLE.plot as PlotSpec },
+          {
+            kind: "callout",
+            tone: "note",
+            title: "Design concrete strength (EC2)",
+            text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30.",
+          },
         ],
       },
     ],
@@ -2220,7 +2282,7 @@ const SOON: Course[] = [
       { id: "rcc-envelope", topic: "why-interaction", core: true, prompt: "A short column's strength is best described as:", choices: ["A single axial capacity", "A single moment capacity", "An interaction envelope of (N, M) pairs", "Independent of the moment"], answer: 2, points: 20, explanation: "Axial load and moment are coupled — the strength is a curve in the (N, M) plane, and a demand point is safe only inside that envelope." },
       { id: "rcc-coupling", topic: "why-interaction", prompt: "Adding a moderate axial compression to a column section:", choices: ["Always reduces the moment it can carry", "First increases the moment capacity, then reduces it past the balanced point", "Has no effect on moment capacity", "Removes the need for reinforcement"], answer: 1, points: 20, explanation: "Compression first closes the tension crack and raises moment capacity; beyond the balanced point extra axial load reduces the moment the section can also carry." },
       { id: "rcc-c", topic: "why-interaction", prompt: "Each point on the interaction diagram corresponds to a different:", choices: ["Concrete grade", "Neutral-axis depth c", "Column length", "Load factor"], answer: 1, points: 20, explanation: "Sweeping the neutral-axis depth c through strain compatibility traces the whole envelope; each c gives one compatible (N, M) pair." },
-      { id: "rcc-squash", topic: "anchor-points", core: true, prompt: "The squash load N₀ is:", choices: ["The pure-bending moment", "The pure axial capacity — all concrete and steel in compression", "The load at first cracking", "Always negative"], answer: 1, points: 20, explanation: "N₀ = f_cd(A_g − A_st) + f_yd·A_st is the capacity with zero moment, the top anchor of the diagram (here f_cd = 17 MPa, giving N₀ = 3778.3 kN)." },
+      { id: "rcc-squash", topic: "anchor-points", core: true, prompt: "The squash load N₀ (C30) is:", choices: ["The pure-bending moment", "The pure axial capacity — all concrete and steel in compression", "The load at first cracking", "Always negative"], answer: 1, points: 20, explanation: "N₀ = f_cd(A_g − A_st) + f_yd·A_st is the capacity with zero moment, the top anchor of the diagram (here f_cd = 17 MPa, giving N₀ = 3778.3 kN)." },
       { id: "rcc-balanced", topic: "anchor-points", core: true, prompt: "At the balanced point:", choices: ["The column carries no axial load", "The extreme tension steel yields just as the concrete crushes", "The moment is zero", "The concrete is uncracked"], answer: 1, points: 20, explanation: "The balanced point is the transition where the extreme tension steel reaches yield exactly as the concrete reaches ε_cu — separating compression- and tension-controlled behaviour." },
       { id: "rcc-controlled", topic: "anchor-points", prompt: "A column loaded above the balanced point (N > N_bal) fails in a:", choices: ["Ductile, tension-controlled way", "Brittle, compression-controlled way (concrete crushes first)", "Way that needs no design check", "Pure shear mode"], answer: 1, points: 20, explanation: "Above the balanced point the concrete crushes before the steel yields — a brittle, compression-controlled failure with little warning." },
       { id: "rcc-blocks", topic: "codes-and-sections", core: true, prompt: "The EC2 rectangular block and the ACI 318 Whitney block are both:", choices: ["Exact stress distributions", "Simplified equivalent compression blocks, each chosen to match the resultant force and lever arm of the true parabolic stress distribution", "Only valid for circular sections", "Identical in depth and stress"], answer: 1, points: 20, explanation: "Both replace the true parabolic concrete stress with an equivalent rectangle (λc at η·f_cd for EC2; β₁c at 0.85f'_c for ACI) chosen to match the compression resultant and its position." },
@@ -2292,7 +2354,7 @@ const SOON: Course[] = [
       { id: "ts-bowditch", topic: "bowditch-adjustment", core: true, prompt: "Bowditch rule corrects each leg proportionally to:", choices: ["Its bearing", "Its length (as a fraction of total perimeter)", "The azimuth", "The latitude only"], answer: 1, points: 20, explanation: "Bowditch assumes errors are random; correction to each leg = −(leg length / total perimeter) × total misclosure — opposite in sign to the misclosure, so the adjusted traverse closes." },
       { id: "ts-transit", topic: "bowditch-adjustment", prompt: "The transit rule is preferred when:", choices: ["Distances are suspect", "Angles are suspect (systematic directional bias)", "No closure is expected", "The traverse is extremely short"], answer: 0, points: 20, explanation: "Transit rule corrects latitude/departure in proportion to |latitude| / |departure| themselves, leaving bearings nearly unaltered — the right model when angles were measured more precisely than distances (distances suspect, e.g. theodolite angles with taped sides); use Bowditch when angles and distances are comparably precise." },
       { id: "ts-shoelace", topic: "coordinates-area", core: true, prompt: "The shoelace formula computes area from:", choices: ["Only the perimeter", "Only the coordinates", "The sum of all angles", "The distances alone"], answer: 1, points: 20, explanation: "Area = 0.5 × |Σ(E_i·N_{i+1} − E_{i+1}·N_i)| — a coordinate-based calculation." },
-      { id: "ts-sign", topic: "coordinates-area", prompt: "If a traverse is traversed clockwise, the shoelace formula gives:", choices: ["Positive area", "Negative area (take absolute value for final result)", "Zero area", "Undefined"], answer: 1, points: 20, explanation: "Sign depends on traversal direction; always use the absolute value for the final enclosed area." },
+      { id: "ts-sign", topic: "coordinates-area", prompt: "If a traverse is traversed clockwise, the shoelace formula — using the course's sum Σ(E_i·N_{i+1} − E_{i+1}·N_i) — gives:", choices: ["Positive area", "Negative area (take absolute value for final result)", "Zero area", "Undefined"], answer: 1, points: 20, explanation: "Sign depends on traversal direction; always use the absolute value for the final enclosed area." },
     ],
     passPct: 70,
     status: "available",
@@ -2317,7 +2379,7 @@ const SOON: Course[] = [
         blocks: [
           { kind: "prose", text: "A circular horizontal curve connects two straight-line tangents. The **curve radius** R is chosen to limit centripetal acceleration for the design speed. From R and the deflection angle Δ (the angle between the two tangents), all curve geometry follows." },
           { kind: "math", latex: "T = R\\,\\tan(\\Delta/2), \\quad L = \\dfrac{\\pi\\,R\\,\\Delta}{180°}, \\quad C = 2R\\,\\sin(\\Delta/2)", caption: "Tangent length T, arc length L, and chord length C in terms of radius R and deflection Δ." },
-          { kind: "callout", tone: "note", title: "Superelevation", text: "Steeper curves and higher speeds require superelevation (banking) to help vehicles stay on the curve. Standard practice limits superelevation to 5–10% depending on climate." },
+          { kind: "callout", tone: "note", title: "Superelevation", text: "Steeper curves and higher speeds require superelevation (banking) to help vehicles stay on the curve. AASHTO sets e_max between 4% and 12% depending on climate and area type (commonly 6–8%); the design e_max is a project input to the e + f balance." },
           { kind: "worked", example: CIRCULAR_CURVE_EXAMPLE, note: "The live circular-curve result shows the curve parameters, setout angles, and staking table for field implementation." },
         ],
       },
@@ -2337,8 +2399,8 @@ const SOON: Course[] = [
           { kind: "callout", tone: "define", title: "Side-friction factor f (not the tyre μ)", text: "f is not the physical tyre–pavement friction. It is the small, comfortable portion of it that AASHTO permits a designer to lean on — it falls with speed, from roughly 0.17 at 30 km/h to about 0.11 at 120 km/h. Leave f_max blank and the engine interpolates the AASHTO table for your speed; supply it and the engine uses your value." },
           { kind: "prose", text: "That single equation answers **four different design questions** depending on which quantity you leave unknown. The engine solves for whichever one you pick: (1) the **minimum radius** for a chosen speed, (2) the **super-elevation** a given radius requires, (3) the **safe speed** of an existing curve, and (4) the **side-friction demand** — how hard friction is working on a curve you already have." },
           { kind: "heading", text: "Minimum radius" },
-          { kind: "prose", text: "The sharpest (smallest-radius) curve a design speed allows uses up *both* the maximum banking e_max the standard permits and the maximum side friction f_max. A gentler, larger radius exists — R_nc — beyond which the curve is flat enough to carry a normal crown, needing no more banking than the pavement's ordinary cross-slope." },
-          { kind: "math", latex: "R_{\\min} = \\dfrac{V^2}{K\\,(e_{\\max} + f_{\\max})}, \\qquad R_{nc} = \\dfrac{V^2}{K\\,f_{\\max}}", caption: "Minimum radius spends the full super-elevation and side-friction budget; R_nc is the largest radius that still needs more than a normal crown." },
+          { kind: "prose", text: "The sharpest (smallest-radius) curve a design speed allows uses up *both* the maximum banking e_max the standard permits and the maximum side friction f_max. A gentler, larger radius exists — R_nc — beyond which the curve needs no super-elevation on a flat pavement (e = 0); with a normal 2% adverse crown the radius is larger still." },
+          { kind: "math", latex: "R_{\\min} = \\dfrac{V^2}{K\\,(e_{\\max} + f_{\\max})}, \\qquad R_{nc} = \\dfrac{V^2}{K\\,f_{\\max}}", caption: "Minimum radius spends the full super-elevation and side-friction budget; R_nc = V²/(K·f_max) is the largest radius that needs no super-elevation on a flat pavement (e = 0). With a normal 2% adverse crown the radius is larger, V²/(K·(f_max − 0.02)); the engine and this lesson use the flat-pavement (e = 0) definition." },
           { kind: "worked", example: HORIZONTAL_CURVE_EXAMPLE, note: "The live horizontal_curve result designs a 80 km/h curve with e_max = 0.07 and f_max = 0.15 (K = 127): R_min = 6400 / (127 × 0.22) = 229.06 m, the no-super-elevation radius R_nc = 6400 / (127 × 0.15) = 335.96 m, and the design super-elevation e_design = 0.07 — every value cross-checkable from its worked steps." },
           { kind: "figure", title: "Required super-elevation versus radius", caption: "As R shrinks the required e climbs; where it would exceed the e_max ceiling the curve is infeasible without a sharper standard. The R_min and R_nc markers bracket the design: below R_min the curve cannot be built at 80 km/h, above R_nc it needs no super-elevation.", plot: HORIZONTAL_CURVE_EXAMPLE.plot as PlotSpec },
           { kind: "callout", tone: "warn", title: "This sets the envelope, not the set-out", text: "Solving e + f = V²/(KR) fixes the radius-and-banking envelope; it does not stake the curve. Combine R with the deflection Δ and the tangent/arc/chord geometry from the circular-curve lesson to lay it out, and ramp the super-elevation in over a runoff length (next lesson) so the banking is never applied abruptly." },
@@ -2351,10 +2413,14 @@ const SOON: Course[] = [
         summary: "Design parabolic vertical curves that meet sight-distance and comfort criteria.",
         objectives: ["Relate curve length to grade change and sight distance", "Check stopping and passing sight distances"],
         blocks: [
-          { kind: "prose", text: "A **vertical curve** is a parabola that smoothly connects two grades. The curve length K (related to the change in grade Δg and required sight distance S) is chosen so that drivers can see far enough to stop safely." },
-          { kind: "math", latex: "L = K\\,\\Delta g, \\quad K = \\dfrac{S^2}{2h}", caption: "Vertical curve length in terms of sight distance S and eye height h." },
-          { kind: "callout", tone: "warn", title: "Minimum sight distance", text: "Stopping sight distance must be checked first; passing sight distance (where applicable) is much longer. Inadequate vertical-curve length creates a sag that blocks sight lines." },
-          { kind: "worked", example: VERTICAL_CURVE_EXAMPLE, note: "The live vertical-curve result shows the parabolic profile, sight-distance check, and whether the design is safe." },
+          { kind: "prose", text: "A **vertical curve** is a parabola that smoothly connects two grades. Its length is L = K·Δg, where K is the length per percent of grade change and Δg is the grade change in percent; K is chosen so that drivers can see far enough to stop safely, with different formulas for crest and sag curves." },
+          { kind: "math", latex: "L = \\dfrac{A\\,S^2}{658}, \\quad K = \\dfrac{S^2}{658} \\;\\; (S < L)", caption: "Crest curve, sight distance S shorter than the curve length L (eye height H = 1.08 m, object height h = 0.60 m). If S > L, use L = 2S − 658/A instead." },
+          {
+            kind: "math",
+            latex: "L = \\dfrac{A\\,S^2}{120 + 3.5S}, \\quad K = \\dfrac{S^2}{120 + 3.5S} \\;\\; (S < L)",
+            caption: "Sag curve, sight distance S shorter than the curve length L (headlight sight distance). If S > L, use L = 2S − (120 + 3.5S)/A instead." },
+          { kind: "callout", tone: "warn", title: "Minimum sight distance", text: "Stopping sight distance must be checked first; passing sight distance (where applicable) is much longer. Inadequate length on a **crest** blocks sight lines; on a **sag** the controls are headlight range, comfort and drainage." },
+          { kind: "worked", example: VERTICAL_CURVE_EXAMPLE, note: "The live vertical-curve result sets out the parabola (elevations, turning point, K = L/A). It does **not** check sight distance or the AASHTO minimum K — compare the geometric K against the sight-distance K in the table separately." },
         ],
       },
       {
@@ -2366,7 +2432,7 @@ const SOON: Course[] = [
         blocks: [
           { kind: "prose", text: "An abrupt transition from a straight to a circular curve produces a sudden lateral acceleration — uncomfortable and potentially unsafe. A **spiral** (clothoid) transition gradually increases curvature from 0 (tangent) to the full circular radius, smoothing the transition." },
           { kind: "math", latex: "r\\,s = A^2", caption: "Clothoid spiral: radius times arc length equals constant A² (the spiral parameter)." },
-          { kind: "callout", tone: "note", title: "Superelevation runoff", text: "The banking (superelevation) is ramped along the spiral length, increasing gradually from 0 on the tangent to full value on the circular curve. Standard practice limits the rate of change (e.g., 1% per station or 1% per 30 m)." },
+          { kind: "callout", tone: "note", title: "Superelevation runoff", text: "The banking (superelevation) is ramped along the spiral length, increasing gradually from 0 on the tangent to full value on the circular curve. Runoff length is set by the relative gradient (AASHTO: 1:200 maximum for the design speed) — the banking is ramped over that length, never applied abruptly." },
           { kind: "prose", text: "Modern road standards often require spirals for safety and rider comfort; older standards sometimes omit them for simple low-speed curves." },
           { kind: "worked", example: CIRCULAR_CURVE_EXAMPLE, note: "The live result shows both the circular curve and any spiral transitions, with superelevation ramping shown along the alignment." },
         ],
@@ -2375,13 +2441,13 @@ const SOON: Course[] = [
     quiz: [
       { id: "hva-tangent", topic: "circular-curves", core: true, prompt: "The tangent length T of a circular curve is:", choices: ["R × Δ", "R × tan(Δ/2)", "R × sin(Δ/2)", "R × Δ/180"], answer: 1, points: 20, explanation: "T is the distance from the deflection point (intersection of tangents) to the curve start, equal to R·tan(Δ/2)." },
       { id: "hva-arc", topic: "circular-curves", prompt: "For R = 500 m and Δ = 30°, the arc length L is approximately:", choices: ["262 m", "134 m", "866 m", "15 m"], answer: 0, points: 20, explanation: "L = π·R·Δ/180° = π·500·30/180 ≈ 262 m." },
-      { id: "hva-balance", topic: "superelevation-radius", core: true, prompt: "On a banked highway curve, the centripetal demand V²/R is balanced by:", choices: ["Super-elevation alone", "Side friction alone", "Super-elevation plus side friction (e + f = V²/KR)", "The vertical-curve length"], answer: 2, points: 20, explanation: "Both the pavement tilt e and the mobilised side friction f share the load: e + f = V²/(KR)." },
+      { id: "hva-balance", topic: "superelevation-radius", core: true, prompt: "On a banked highway curve, the centripetal demand V²/R is balanced by:", choices: ["Super-elevation alone", "Side friction alone", "Super-elevation plus side friction (e + f = V²/KR)", "The vertical-curve length"], answer: 2, points: 20, explanation: "Both the pavement tilt e and the mobilised side friction f share the load: e + f = V²/(KR), with V in km/h and R in metres (K = 127)." },
       { id: "hva-rmin", topic: "superelevation-radius", prompt: "For V = 80 km/h, e_max = 0.07 and f_max = 0.15 (K = 127), the minimum radius is about:", choices: ["229 m", "336 m", "127 m", "500 m"], answer: 0, points: 20, explanation: "R_min = V²/(K(e_max+f_max)) = 6400/(127×0.22) = 6400/27.94 ≈ 229 m." },
-      { id: "hva-rnc", topic: "superelevation-radius", prompt: "The no-super-elevation (normal-crown) radius R_nc is the:", choices: ["Smallest radius the speed allows", "Largest radius that still needs more banking than a normal crown", "Radius where friction is zero", "Radius of the spiral"], answer: 1, points: 20, explanation: "R_nc = V²/(K·f_max): above it, side friction alone carries the curve at a normal crown; below it, super-elevation is required." },
+      { id: "hva-rnc", topic: "superelevation-radius", prompt: "The no-super-elevation (normal-crown) radius R_nc is the:", choices: ["Smallest radius the speed allows", "Largest radius that still needs more banking than a normal crown", "Radius where friction is zero", "Radius of the spiral"], answer: 1, points: 20, explanation: "R_nc = V²/(K·f_max): above it, side friction alone carries the curve at a normal crown, taking the normal crown as e = 0; below it, super-elevation is required." },
       { id: "hva-vcurve", topic: "vertical-curves-sight", core: true, prompt: "A vertical curve's length is primarily driven by:", choices: ["The speed limit", "The required sight distance", "The time of day", "The season"], answer: 1, points: 20, explanation: "Sight distance determines the minimum curve length to ensure drivers can see obstacles and stop safely." },
       { id: "hva-ssd", topic: "vertical-curves-sight", prompt: "Stopping sight distance must be checked on:", choices: ["Horizontal curves only", "Vertical curves only", "Both horizontal and vertical curves", "Neither"], answer: 2, points: 20, explanation: "Both curve types must meet sight-distance requirements: on a horizontal curve the check is the lateral sight clearance to obstructions inside the curve; on a vertical curve it is the curve length. Superelevation governs vehicle stability on the curve, not sight distance." },
       { id: "hva-spiral", topic: "spiral-superelevation", core: true, prompt: "A spiral transition is used to:", choices: ["Reduce cost", "Gradually increase curvature and avoid sudden lateral acceleration", "Increase speed", "Eliminate superelevation"], answer: 1, points: 20, explanation: "A spiral gradually transitions from zero curvature (tangent) to full circular curvature, providing comfort and safety." },
-      { id: "hva-super", topic: "spiral-superelevation", prompt: "Superelevation is ramped along the spiral to avoid:", choices: ["Vertical curves", "Sudden changes in lateral acceleration", "Horizontal visibility", "Pavement width"], answer: 1, points: 20, explanation: "The rate of superelevation change is limited (e.g., 1% per station) to keep centrifugal effects smooth and safe." },
+      { id: "hva-super", topic: "spiral-superelevation", prompt: "Superelevation is ramped along the spiral to avoid:", choices: ["Vertical curves", "Sudden changes in lateral acceleration", "Horizontal visibility", "Pavement width"], answer: 1, points: 20, explanation: "The rate of superelevation change is limited by the relative gradient (AASHTO: 1:200 maximum for the design speed) to keep centrifugal effects smooth and safe." },
     ],
     passPct: 70,
     status: "available",
@@ -2422,10 +2488,10 @@ const SOON: Course[] = [
           ] },
           { kind: "prose", text: "The **submerged weight** of a sphere is its buoyant weight, (π/6)d³·(ρp−ρ)g. The **drag** is C_D·(½ρv_s²)·(π/4)d², the drag coefficient times the dynamic pressure times the frontal area. Setting them equal and solving for the velocity gives the general settling law — valid in every regime once C_D is known." },
           { kind: "math", latex: "\\underbrace{\\tfrac{\\pi}{6}d^3(\\rho_p-\\rho)g}_{\\text{submerged weight}} = \\underbrace{C_D\\,\\tfrac12\\rho v_s^2\\,\\tfrac{\\pi}{4}d^2}_{\\text{drag}} \\;\\Rightarrow\\; v_s = \\sqrt{\\dfrac{4\\,g\\,(\\rho_p-\\rho)\\,d}{3\\,C_D\\,\\rho}}", caption: "Force balance on a settling sphere and the general terminal-velocity law." },
-          { kind: "prose", text: "In the **laminar** range the drag coefficient is simply C_D = 24/Re_p, and substituting it collapses the general law to a closed form independent of velocity — **Stokes' law**. It is the workhorse for the fine particles (silts, fine sands, grit) that dominate plain sedimentation." },
+          { kind: "prose", text: "In the **laminar** range the drag coefficient is simply C_D = 24/Re_p, and substituting it collapses the general law to a closed form independent of velocity — **Stokes' law**. It is the workhorse for the fine particles (silts and very fine sands, d ≲ 0.1 mm) that dominate plain sedimentation — grit and coarse sand fall outside Stokes (Re_p > 1) and need the general drag law." },
           { kind: "math", latex: "C_D = \\dfrac{24}{Re_p} \\;\\Rightarrow\\; v_s = \\dfrac{g\\,(\\rho_p-\\rho)\\,d^2}{18\\,\\mu}, \\qquad Re_p = \\dfrac{v_s\\,d}{\\nu}", caption: "Stokes' law (laminar, Re_p ≤ 1) and the particle Reynolds number that must confirm it." },
           { kind: "callout", tone: "warn", title: "Always check Re_p", text: "Stokes' law assumes creeping (laminar) flow around the particle, Re_p ≤ 1. Compute vs, then Re_p = vs·d/ν, and confirm it. For coarse sand and grit Re_p exceeds 1 and Stokes over-predicts the velocity — the general drag law is needed instead." },
-          { kind: "worked", example: SEDIMENTATION_EXAMPLE, note: "The live result works fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settling in water at 20 °C: fluid properties from temperature (ρ = 998.2 kg/m³, μ = 1.001×10⁻³ Pa·s), Stokes' law vs = 9.81·1651.8·(2×10⁻⁵)²/(18·1.001×10⁻³) = 0.3595 mm/s, and Re_p = 7.2×10⁻³ ≤ 1 confirming the laminar regime — every step cross-checkable." },
+          { kind: "worked", example: SEDIMENTATION_EXAMPLE, note: "The live result works fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settling in water at 20 °C: fluid properties from temperature (ρ = 998.2 kg/m³, μ = 1.00175×10⁻³ Pa·s), Stokes' law vs = 9.81·1651.8·(2×10⁻⁵)²/(18·1.00175×10⁻³) = 0.3595 mm/s, and Re_p = 7.16×10⁻³ ≤ 1 confirming the laminar regime — every step cross-checkable." },
           { kind: "figure", title: "Settling velocity vs particle diameter (log–log)", caption: "The engine's v_s–d sweep for fine sand in water at 20 °C: the Stokes d² slope below Re_p = 1 (≈ 0.104 mm) bending through the transitional band toward the Newton √d slope. The operating particle (0.02 mm, 0.3595 mm/s) sits on the Stokes limb; the overflow-rate cut-off vo = 40 m/d fixes the critical fully-removed size d* ≈ 0.0227 mm.", plot: SEDIMENTATION_EXAMPLE.plot as PlotSpec },
         ],
       },
@@ -2545,7 +2611,7 @@ const SOON: Course[] = [
           { kind: "math", latex: "|e| \\le e_{\\text{allow}}, \\qquad RL_i' = RL_i - e\\cdot w_i, \\quad w_0=0,\\ w_n=1", caption: "The cumulative correction is zero at the datum and equals the negative misclosure at the closing benchmark." },
           { kind: "prose", text: "The cumulative correction weight w_i grows from zero at the start to one at the close. With a **chainage** at every station, use distance from the starting chainage divided by this run's total distance. Without distances, use completed set-ups divided by total set-ups. The final correction is −e; the datum remains fixed. The cumulative corrections are not added together. These are assumed error-sharing models, applied only after the stated closure check passes." },
           { kind: "callout", tone: "note", title: "Distance-weighted or per-set-up", text: "Give a chainage for every row and the engine weights by distance; leave them blank and it weights equally per set-up. Both are standard; distance weighting is preferred when the legs differ much in length. The choice never changes whether the run passes — only how the accepted error is shared out." },
-          { kind: "prose", text: "For the worked run the computed closing level is 100.500 m against a benchmark of 100.480 m, so e = +0.020 m = +20 mm — within the 25 mm allowance. Distributed by chainage (0/30/60/100/140/180 m) the correction climbs to −0.020 m at D, bringing the adjusted last level exactly onto 100.480 m." },
+          { kind: "prose", text: "For the worked run the computed closing level is 100.500 m against a benchmark of 100.480 m, so e = +0.020 m = +20 mm. The project's specified limit for this run is 25 mm, so it passes — note this is a looser project tolerance, not the ±12√K rule (≈ 5 mm for this 0.18 km run), under which this run would be rejected and re-levelled. Distributed by chainage (0/30/60/100/140/180 m) the correction climbs to −0.020 m at D, bringing the adjusted last level exactly onto 100.480 m." },
         ],
       },
       LEVELLING_FIELD_LESSON,

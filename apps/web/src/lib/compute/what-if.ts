@@ -186,7 +186,11 @@ export function diffResults(baseline: ResultValue[], variant: ResultValue[]): Re
       baseline: b,
       variant: v,
       delta,
-      deltaPct: b === null || b === 0 || delta === null ? null : (delta / b) * 100,
+      // Percent change is measured against the SIZE of the baseline, not its
+      // sign: dividing by a negative baseline flipped the sign, so a
+      // positive change printed as a negative percent (and vice versa).
+      // |baseline| keeps the % sign agreeing with the Change sign.
+      deltaPct: b === null || b === 0 || delta === null ? null : (delta / Math.abs(b)) * 100,
     });
   };
   for (const r of variant) {

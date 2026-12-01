@@ -45,6 +45,9 @@ export function JoinCodeCard({ joinCode }: { joinCode: string }) {
       <p className="text-sm text-muted">
         Share the code or the link — students join themselves, no email invite needed.
       </p>
+      <p className="text-sm text-muted">
+        Lecturers can&apos;t join their own class as a student.
+      </p>
       <div className="flex items-center gap-2">
         <code className="rounded-md bg-surface-2 px-3 py-2 font-mono text-lg font-bold tracking-[0.3em]">
           {joinCode}

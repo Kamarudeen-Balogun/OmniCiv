@@ -68,7 +68,8 @@ export function tryBeamSupports(input: TryBeamInput): TrySupportRow[] {
  * TRANSVERSE count — the beam carries vertical loads only, so a fixed end
  * counts 2 (vertical reaction + fixing moment) against the 2 transverse
  * equilibrium equations (ΣF_y = 0, ΣM = 0). In full 2-D a fixed end has a
- * third, horizontal restraint; the displays that show this count say so.
+ * third, horizontal restraint; the determinacy readouts state the full count
+ * alongside it (pin 2, roller 1, fixed 3 against the 3 equilibrium equations).
  * Do not "fix" this to 3 — the engine (beam.py step 2) and the
  * beam-statics course use the same transverse count.
  */
@@ -78,6 +79,23 @@ export function tryBeamDeterminacy(supports: TrySupportRow[]): {
 } {
   const r = supports.reduce((sum, s) => sum + (s.kind === "fixed" ? 2 : 1), 0);
   return { r, state: r < 2 ? "mechanism" : r === 2 ? "determinate" : "indeterminate" };
+}
+
+/**
+ * The same supports counted in full 2-D (pin 2, roller 1, fixed 3) with the
+ * full degree of indeterminacy. Kept separate from tryBeamDeterminacy so its
+ * return shape — and the smoke checks on it — never change. The full degree
+ * is rFull − 3; never write r − 3 against the transverse r.
+ */
+export function tryBeamFullDeterminacy(supports: TrySupportRow[]): {
+  rFull: number;
+  degreeFull: number;
+} {
+  const rFull = supports.reduce(
+    (sum, s) => sum + (s.kind === "fixed" ? 3 : s.kind === "pin" ? 2 : 1),
+    0,
+  );
+  return { rFull, degreeFull: rFull - 3 };
 }
 
 export type TryStiffness = {
@@ -131,7 +149,7 @@ export function validateTryBeam(input: TryBeamInput): string | null {
   }
   const det = tryBeamDeterminacy(supports);
   if (det.state === "mechanism") {
-    return "This beam is a mechanism (r = 1) — it would collapse. Add a support: a pin + roller, a fixed end, or a second support.";
+    return "This beam is a mechanism (r = 1 transverse) — it would collapse. Add a support: a pin + roller, a fixed end, or a second support.";
   }
   for (const p of input.points) {
     if (p.magnitude < 0) return "Loads cannot be negative — a downward load is positive.";

@@ -13,6 +13,7 @@ import {
   TRY_BEAM_TYPES,
   buildTryBeamBody,
   tryBeamDeterminacy,
+  tryBeamFullDeterminacy,
   tryBeamStiffness,
   tryBeamSupports,
   validateTryBeam,
@@ -100,8 +101,8 @@ export function TryItDemo() {
 
   const supports = tryBeamSupports(input);
   const det = tryBeamDeterminacy(supports);
+  const detFull = tryBeamFullDeterminacy(supports);
   const stiffness = tryBeamStiffness(input);
-  const hasFixed = supports.some((s) => s.kind === "fixed");
   const hasInteriorFixed = supports.some(
     (s) => s.kind === "fixed" && s.position > 1e-6 && s.position < input.span - 1e-6,
   );
@@ -252,9 +253,9 @@ export function TryItDemo() {
                       value={s.kind}
                       onChange={(e) => setSupport(i, { kind: e.target.value as TrySupportRow["kind"] })}
                     >
-                      <option value="pin">Pin</option>
-                      <option value="roller">Roller</option>
-                      <option value="fixed">Fixed</option>
+                      <option value="pin">Pin (r = 1 transverse)</option>
+                      <option value="roller">Roller (r = 1 transverse)</option>
+                      <option value="fixed">Fixed (r = 2 transverse — 3 in full 2-D)</option>
                     </select>
                   </label>
                 </div>
@@ -272,14 +273,18 @@ export function TryItDemo() {
             >
               <Icon name="plus" size={16} /> Add support
             </button>
+            <p className="text-sm text-muted">
+              These are the only support kinds the beam model offers — pin, roller and fixed. A
+              guided roller, an elastic support or a hinge inside the span is not modelled.
+            </p>
           </div>
         )}
         <p className={`mt-2 text-sm ${det.state === "mechanism" ? "text-danger" : "text-muted"}`}>
           {det.state === "determinate"
-            ? `Statically determinate — r = ${det.r} transverse restraints (fixed 2, pin/roller 1) against the 2 transverse equilibrium equations (ΣF_y = 0, ΣM = 0), so reactions come from equilibrium alone.${hasFixed ? " In full 2-D a fixed end has a third, horizontal restraint — still determinate." : ""}`
+            ? `Statically determinate — r = ${det.r} transverse restraints (fixed 2, pin/roller 1) against the 2 transverse equilibrium equations (ΣF_y = 0, ΣM = 0), so reactions come from equilibrium alone. In full 2-D a fixed end has a third, horizontal restraint — counted in full (pin 2, roller 1, fixed 3) the restraints are ${detFull.rFull} against the 3 equilibrium equations, degree ${detFull.rFull} - 3 = ${detFull.degreeFull}${detFull.degreeFull === 0 ? " — still determinate." : detFull.degreeFull > 0 ? " — indeterminate in full 2-D." : " — a mechanism in full 2-D (no horizontal restraint)."}`
             : det.state === "indeterminate"
-              ? `Statically indeterminate to degree ${det.r - 2} (r = ${det.r} transverse restraints against 2 equilibrium equations) — the engine solves it by direct stiffness; reactions are not from equilibrium alone.`
-              : `A mechanism (r = ${det.r} transverse restraints against 2 equilibrium equations) — it would collapse. Add a support.`}
+              ? `Statically indeterminate to degree ${det.r - 2} (r = ${det.r} transverse restraints against 2 equilibrium equations) — the engine solves it by direct stiffness; reactions are not from equilibrium alone. In full 2-D a fixed end has a third, horizontal restraint — counted in full (pin 2, roller 1, fixed 3) the restraints are ${detFull.rFull} against the 3 equilibrium equations, degree ${detFull.rFull} - 3 = ${detFull.degreeFull}.`
+              : `A mechanism (r = ${det.r} transverse restraints against 2 equilibrium equations) — it would collapse. Add a support. In full 2-D a fixed end has a third, horizontal restraint — counted in full (pin 2, roller 1, fixed 3) the restraints are ${detFull.rFull} against the 3 equilibrium equations, still a mechanism.`}
         </p>
         {hasInteriorFixed && (
           <p className="mt-1 text-sm text-muted">

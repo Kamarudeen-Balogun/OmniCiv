@@ -70,7 +70,7 @@ export const FRAME_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "For the portal: 3 × 3 + 6 − 3 × 4 = 3. The frame is **indeterminate to the third degree**. The three redundants are not a defect — they are what makes the frame stiff. A fixed base carries moment at its foot, so the beam's ends are held against rotation and the frame resists sway in a way a pinned truss cannot.",
+          text: "For the portal: 3 × 3 + 6 − 3 × 4 = 3. The frame is **indeterminate to the third degree**. The three redundants are not a defect — they are what makes the frame stiff. A fixed base carries moment at its foot, so the beam's ends are held against rotation and the frame resists sway in a way a pinned truss cannot. Note r = 6 here counts each fixed base as 3 — the full count, not the transverse count of the beam course.",
         },
         {
           kind: "callout",
@@ -115,7 +115,7 @@ export const FRAME_COURSE: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "Every member resists being stretched and being bent. Axial stiffness scales with EA/L; bending stiffness with EI/L. Each member's stiffness is written in its own local axes, rotated into the frame axes, and assembled into one global stiffness matrix K. The known loads F and the unknown joint displacements u then give a single linear system.",
+          text: "Every member resists being stretched and being bent. Axial stiffness scales with EA/L; bending stiffness scales with EI/L (rotational terms 4EI/L and 2EI/L, transverse 12EI/L³). Each member's stiffness is written in its own local axes, rotated into the frame axes, and assembled into one global stiffness matrix K. The known loads F and the unknown joint displacements u then give a single linear system.",
         },
         {
           kind: "math",

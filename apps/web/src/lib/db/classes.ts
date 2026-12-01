@@ -918,7 +918,7 @@ export async function joinClass(
   if (klass.created_by === userId) {
     return {
       ok: false,
-      error: "You're the lecturer of this class — use student preview instead of joining.",
+      error: "You're the lecturer of this class — you can't join it as a student.",
     };
   }
   const { data: existing } = await admin
@@ -934,7 +934,7 @@ export async function joinClass(
     if (existing.role === "lecturer") {
       return {
         ok: false,
-        error: "You're the lecturer of this class — use student preview instead of joining.",
+        error: "You're the lecturer of this class — you can't join it as a student.",
       };
     }
     const storedMatric = existing.matric_number ?? null;

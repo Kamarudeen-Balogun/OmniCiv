@@ -22,12 +22,12 @@ import type { WorkedExample } from "./types";
  *
  * Flagship example — fine sand (ρp = 2650 kg/m³, d = 0.02 mm) in a horizontal-flow
  * basin passing Q = 8000 m³/d over A = 200 m² of surface, H = 3 m deep, water at
- * 20 °C (ρ = 998.23 kg/m³, μ = 1.001×10⁻³ Pa·s, ν = 1.003×10⁻⁶ m²/s):
- *   vs   = g(ρp−ρ)d²/(18μ) = 9.81·1651.8·(2e-5)²/(18·1.001e-3) = 3.595×10⁻⁴ m/s
+ * 20 °C (ρ = 998.23 kg/m³, μ = 1.00175×10⁻³ Pa·s, ν = 1.004×10⁻⁶ m²/s):
+ *   vs   = g(ρp−ρ)d²/(18μ) = 9.81·1651.8·(2e-5)²/(18·1.00175e-3) = 3.595×10⁻⁴ m/s
  *        = 0.3595 mm/s = 31.06 m/d
- *   Re_p = vs·d/ν = 3.595e-4·2e-5/1.003e-6 = 7.17×10⁻³   (≤ 1 ⇒ Stokes, laminar)
+ *   Re_p = vs·d/ν = 3.595e-4·2e-5/1.004e-6 = 7.16×10⁻³   (≤ 1 ⇒ Stokes, laminar)
  *   vo   = Q/A = 8000/200 = 40 m/d
- *   E    = min(vs/vo, 1) = 31.06/40 = 77.66 %   (partial removal, vs < vo)
+ *   E    = min(vs/vo, 1) = 31.057/40 = 77.64 %   (partial removal, vs < vo)
  *   t_d  = A·H/Q = 200·3/8000 = 0.075 d = 1.8 h
  * The design chart plots settling velocity against particle diameter on log–log
  * axes — the Stokes d² slope bending through the transitional band toward the
@@ -46,23 +46,23 @@ const CITE =
  * Newton √d slope. The operating particle (0.02 mm, 0.3595 mm/s) sits on it.
  */
 const CURVE: { d: number; vs: number }[] = [
-  { d: 0.002, vs: 0.003596 },
-  { d: 0.005, vs: 0.022473 },
-  { d: 0.01, vs: 0.089891 },
-  { d: 0.02, vs: 0.359535 },
-  { d: 0.05, vs: 2.24727 },
-  { d: 0.1, vs: 8.98908 },
-  { d: 0.2, vs: 26.43 },
-  { d: 0.5, vs: 90.51 },
+  { d: 0.002, vs: 0.003595 },
+  { d: 0.005, vs: 0.022466 },
+  { d: 0.01, vs: 0.089864 },
+  { d: 0.02, vs: 0.3595 },
+  { d: 0.05, vs: 2.2466 },
+  { d: 0.1, vs: 8.9864 },
+  { d: 0.2, vs: 26.41 },
+  { d: 0.5, vs: 90.61 },
   { d: 1.0, vs: 175.3 },
-  { d: 2.0, vs: 292.6 },
+  { d: 2.0, vs: 292.7 },
   { d: 5.0, vs: 514.6 },
 ];
 
 export const SEDIMENTATION_EXAMPLE: WorkedExample = {
   title: "Removal efficiency of a discrete particle in a sedimentation basin (Stokes settling)",
   summary:
-    "Builds the removal of a discrete (Type I) particle from first principles — the fluid properties from temperature, the terminal settling velocity by Stokes' law, the particle Reynolds number to confirm the laminar regime, the surface overflow rate of the basin, and the ideal-basin removal rule. Here fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settles in water at 20 °C at vs = 0.3595 mm/s (Re_p = 7.2×10⁻³, Stokes); a basin passing Q = 8000 m³/d over A = 200 m² runs at an overflow rate vo = 40 m/d, so the particle (vs < vo) is only partially removed, E = 77.66 %, with a detention time of 1.8 h. The chart traces settling velocity against diameter across the three drag regimes and marks the critical fully-removed size d* ≈ 0.0227 mm.",
+    "Builds the removal of a discrete (Type I) particle from first principles — the fluid properties from temperature, the terminal settling velocity by Stokes' law, the particle Reynolds number to confirm the laminar regime, the surface overflow rate of the basin, and the ideal-basin removal rule. Here fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settles in water at 20 °C at vs = 0.3595 mm/s (Re_p = 7.16×10⁻³, Stokes); a basin passing Q = 8000 m³/d over A = 200 m² runs at an overflow rate vo = 40 m/d, so the particle (vs < vo) is only partially removed, E = 77.64 %, with a detention time of 1.8 h. The chart traces settling velocity against diameter across the three drag regimes and marks the critical fully-removed size d* ≈ 0.0227 mm.",
   status: "ok",
   inputs: [
     { label: "Solve for", value: "Removal efficiency" },
@@ -81,7 +81,7 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
     { symbol: "μ", name: "Dynamic viscosity", value: "0.001002", unit: "Pa·s", role: "derived" },
     { symbol: "ν", name: "Kinematic viscosity", value: "1.003e-6", unit: "m²/s", role: "derived" },
     { symbol: "v_s", name: "Settling velocity", value: "0.3595", unit: "mm/s", role: "derived" },
-    { symbol: "Re_p", name: "Particle Reynolds number", value: "0.007167", unit: "", role: "derived" },
+    { symbol: "Re_p", name: "Particle Reynolds number", value: "0.007173", unit: "", role: "derived" },
     { symbol: "C_D", name: "Drag coefficient", value: "3349", unit: "", role: "derived" },
     { symbol: "Q", name: "Design flow", value: "8000", unit: "m³/d", role: "given" },
     { symbol: "A", name: "Surface area", value: "200", unit: "m²", role: "given" },
@@ -89,7 +89,7 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
     { symbol: "H", name: "Basin depth", value: "3", unit: "m", role: "given" },
   ],
   results: [
-    { key: "removal", symbol: "E", label: "Removal efficiency", value: 77.66, unit: "%", classification: "result" },
+    { key: "removal", symbol: "E", label: "Removal efficiency", value: 77.7, unit: "%", classification: "result" },
     { key: "vs", symbol: "v_s", label: "Settling velocity", value: 0.3595, unit: "mm/s", classification: "result" },
     { key: "vo", symbol: "v_o", label: "Surface overflow rate", value: 40.0, unit: "m/d", classification: "result" },
     { key: "Re_p", symbol: "Re_p", label: "Particle Reynolds number", value: 0.0072, unit: "", classification: "result" },
@@ -105,7 +105,7 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
     {
       label: "Fluid properties",
       expression: "\\rho,\\ \\mu \\ \\text{at } T;\\quad \\nu = \\mu/\\rho",
-      substituted: "T = 20 °C ⇒ ρ = 998.23 kg/m³, μ = 1.001×10⁻³ Pa·s; ν = 1.003×10⁻⁶ m²/s",
+      substituted: "T = 20 °C ⇒ ρ = 998.23 kg/m³, μ = 1.00175×10⁻³ Pa·s; ν = 1.004×10⁻⁶ m²/s",
       value: 998.234,
       unit: "kg/m³",
       formulaId: "sed_fluid_props",
@@ -114,8 +114,8 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
     {
       label: "Settling velocity — Stokes' law (trial)",
       expression: "v_s = \\dfrac{g\\,(\\rho_p - \\rho)\\,d^{2}}{18\\,\\mu}",
-      substituted: "v_s = 9.81·(2650−998.2)·(0.02e-3)²/(18·1.001e-3) = 3.595×10⁻⁴ m/s",
-      value: 0.00035954,
+      substituted: "v_s = 9.81·(2650−998.2)·(0.02e-3)²/(18·1.00175e-3) = 3.595×10⁻⁴ m/s",
+      value: 0.00035973,
       unit: "m/s",
       formulaId: "sed_stokes",
       citation: CITE,
@@ -123,7 +123,7 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
     {
       label: "Particle Reynolds number (check the regime)",
       expression: "Re_p = \\dfrac{v_s\\,d}{\\nu},\\quad \\nu = \\mu/\\rho",
-      substituted: "ν = 1.001e-3/998.2 = 1.003×10⁻⁶ m²/s;  Re_p = 3.595e-4·0.02e-3/1.003e-6 = 7.17×10⁻³",
+      substituted: "ν = 1.00175e-3/998.2 = 1.004×10⁻⁶ m²/s;  Re_p = 3.595e-4·0.02e-3/1.004e-6 = 7.16×10⁻³",
       value: 0.00717,
       unit: "",
       formulaId: "sed_reynolds",
@@ -132,8 +132,8 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
     {
       label: "Regime: Stokes (laminar) — accept the closed form",
       expression: "Re_p \\le 1 \\Rightarrow C_D = 24/Re_p,\\; v_s = \\dfrac{g(\\rho_p-\\rho)d^2}{18\\mu}",
-      substituted: "Re_p = 7.17×10⁻³ ≤ 1 ⇒ Stokes valid; v_s = 3.595×10⁻⁴ m/s = 0.3595 mm/s",
-      value: 0.00035954,
+      substituted: "Re_p = 7.16×10⁻³ ≤ 1 ⇒ Stokes valid; v_s = 3.595×10⁻⁴ m/s = 0.3595 mm/s",
+      value: 0.00035973,
       unit: "m/s",
       formulaId: "sed_stokes",
       citation: CITE,
@@ -150,8 +150,8 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
     {
       label: "Removal efficiency (ideal horizontal-flow basin)",
       expression: "E = \\min\\!\\left(\\dfrac{v_s}{v_o},\\,1\\right)\\times 100\\%",
-      substituted: "v_s/v_o = 31.06/40.00 = 0.7766 < 1 ⇒ E = 77.66%",
-      value: 77.66,
+      substituted: "v_s/v_o = 31.057/40.00 = 0.7764 < 1 ⇒ E = 77.64%",
+      value: 77.7,
       unit: "%",
       formulaId: "sed_removal_efficiency",
       citation: CITE,
@@ -183,7 +183,7 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "particle_denser_than_fluid", passed: true, detail: "ρp must exceed ρ for the particle to settle" },
-    { name: "removal_fraction", passed: true, detail: "removal efficiency must lie in 0–100 %: 77.66 %" },
+    { name: "removal_fraction", passed: true, detail: "removal efficiency must lie in 0–100 %: 77.64 %" },
   ],
   provenance: {
     moduleKey: "env.sedimentation",

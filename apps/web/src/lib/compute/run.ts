@@ -3970,10 +3970,10 @@ const FLEX_LOADING_LABELS: Record<string, string> = {
 
 /** Human-readable labels for the column end-restraint keys (K factor). */
 const COLUMN_END_LABELS: Record<string, string> = {
-  pinned_pinned: "Pinned–pinned (K = 1.0)",
-  fixed_fixed: "Fixed–fixed (K = 0.5)",
-  fixed_pinned: "Fixed–pinned (K = 0.7)",
-  fixed_free: "Fixed–free / cantilever (K = 2.0)",
+  pinned_pinned: "Pinned–pinned (theoretical K = 1.0)",
+  fixed_fixed: "Fixed–fixed (theoretical K = 0.5)",
+  fixed_pinned: "Fixed–pinned (theoretical K = 0.7)",
+  fixed_free: "Fixed–free / cantilever (theoretical K = 2.0)",
 };
 
 // Accept both the engine key and the wizard's short alias.
