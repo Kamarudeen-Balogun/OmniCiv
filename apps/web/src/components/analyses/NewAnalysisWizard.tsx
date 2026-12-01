@@ -30,6 +30,7 @@ import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
+import { LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
 import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
@@ -73,6 +74,38 @@ const STEPS = [
   { title: "Run", desc: "Deterministic result" },
 ];
 
+/** One load case in the load-combination form. `linkLabel` names the saved
+ * analysis result the value was linked from (e.g. "Beam analysis — M_max");
+ * absent when the value was typed in. */
+type LcCase = {
+  name: string;
+  type: string;
+  value: number;
+  linkLabel?: string;
+};
+
+/** A saved analysis with its headline results, as returned by
+ * GET /api/analyses/linkable — the picker the form links case values from. */
+type LinkableAnalysisItem = {
+  id: string;
+  projectSlug: string;
+  projectName: string;
+  name: string;
+  module: string;
+  results: { key: string; value: number; unit: string | null }[];
+};
+
+/** Load-case types the engine accepts, with the label the form shows. */
+const LC_TYPES: { value: string; label: string }[] = [
+  { value: "dead", label: "Dead (permanent)" },
+  { value: "imposed", label: "Imposed (live)" },
+  { value: "wind", label: "Wind" },
+  { value: "snow", label: "Snow" },
+  { value: "roof_live", label: "Roof live" },
+  { value: "rain", label: "Rain" },
+  { value: "seismic", label: "Seismic" },
+];
+
 type MethodKey =
   | "triaxial"
   | "beam"
@@ -101,6 +134,7 @@ type MethodKey =
   | "flexural-strength"
   | "rc-beam-shear"
   | "column-buckling"
+  | "load-combinations"
   | "rc-column";
 
 type MethodConfig = {
@@ -323,6 +357,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS EN 1993-1-1 (Eurocode 3) §6.3 — buckling resistance of compression members, on the Euler elastic-critical-load basis. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: COLUMN_BUCKLING_EXAMPLE,
+  },
+  "load-combinations": {
+    alias: "load-combinations",
+    moduleKey: "struct.load_combinations",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Load combinations (load-linking)",
+    summary:
+      "Combines the characteristic effects of your load cases — dead, imposed, wind, snow and more — into code design combinations: EN 1990 Eq. 6.10 (ULS, γG = 1.35 / 1.0) with the SLS characteristic, frequent and quasi-permanent sets, or ASCE 7 LRFD and ASD. Each case value can be typed in or linked from a saved analysis result, so the moment from a dead-load run and the same moment from a live-load run combine into one governing design effect.",
+    outputs: "Governing ULS, Governing SLS, Governing LRFD, Governing ASD",
+    standardHeader: "Governing standard",
+    standard: LOAD_COMBINATIONS_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1990 (Eurocode — Basis of structural design) §6.4.3.2 Eq. 6.10 and §6.5.3, with ψ factors from Table A1.1; ASCE/SEI 7-16 §2.3 (LRFD) and §2.4 (ASD) for the American sets. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: LOAD_COMBINATIONS_EXAMPLE,
   },
   "rc-column": {
     alias: "rc-column",
@@ -898,6 +949,45 @@ export function NewAnalysisWizard({
   const [colT, setColT] = useState<number>(6.3); // wall thickness t (mm, hollow)
   const [colAxial, setColAxial] = useState<number>(0); // applied N_Ed (kN, optional check)
   const [colTarget, setColTarget] = useState<number>(1000); // target load (kN, max-length mode)
+
+  // Load combinations (struct.load_combinations) — combine characteristic
+  // load-case effects into code design combinations. Defaults reproduce the
+  // golden example: G 100, Q 60, W 40 kN·m (EN 1990, category A) →
+  // governing ULS 261, SLS characteristic 184, frequent 130, quasi-permanent 118.
+  // A case value can be typed in or linked from a saved analysis result
+  // (linkLabel names the source); the linked value is the engine's number,
+  // never a re-typed copy.
+  const [lcCode, setLcCode] = useState<"EC0" | "ASCE7">("EC0");
+  const [lcEffectLabel, setLcEffectLabel] = useState<string>("Bending moment at midspan");
+  const [lcEffectUnit, setLcEffectUnit] = useState<string>("kN·m");
+  const [lcCategory, setLcCategory] = useState<string>("A");
+  const [lcCases, setLcCases] = useState<LcCase[]>([
+    { name: "Dead load", type: "dead", value: 100 },
+    { name: "Imposed load", type: "imposed", value: 60 },
+    { name: "Wind load", type: "wind", value: 40 },
+  ]);
+  const [lcLinkable, setLcLinkable] = useState<LinkableAnalysisItem[] | null>(null);
+  const [lcLinkLoading, setLcLinkLoading] = useState<boolean>(false);
+  const [lcLinkError, setLcLinkError] = useState<string | null>(null);
+  const [lcLinkingIndex, setLcLinkingIndex] = useState<number | null>(null);
+
+  // Lazily load the workspace's saved analyses (with their headline results)
+  // the first time a load case is linked — cached for the rest of the wizard.
+  const loadLcLinkable = async () => {
+    if (lcLinkable !== null || lcLinkLoading) return;
+    setLcLinkLoading(true);
+    setLcLinkError(null);
+    try {
+      const res = await fetch("/api/analyses/linkable");
+      const body = (await res.json()) as { analyses?: LinkableAnalysisItem[]; error?: string };
+      if (!res.ok) throw new Error(body.error ?? "Could not load saved analyses.");
+      setLcLinkable(body.analyses ?? []);
+    } catch (e) {
+      setLcLinkError(e instanceof Error ? e.message : "Could not load saved analyses.");
+    } finally {
+      setLcLinkLoading(false);
+    }
+  };
 
   // RC column N–M interaction (struct.rc_column) inputs — a single section.
   // Defaults reproduce the flagship EC2 golden: 300×500 rectangular, As1 = As2 =
@@ -1704,6 +1794,23 @@ export function NewAnalysisWizard({
       // The unknown: a target load when solving for the max length, else a length.
       return colSolveFor === "max_length" ? colTarget > 0 : colL > 0;
     }
+    if (method === "load-combinations") {
+      if (lcEffectLabel.trim().length === 0 || lcEffectUnit.trim().length === 0) return false;
+      if (lcCases.length < 1) return false;
+      // Every case needs a name and a finite value; names must be unique
+      // (the engine keys combinations by the leading case's name).
+      const names = new Set<string>();
+      for (const c of lcCases) {
+        const name = c.name.trim();
+        if (name.length === 0 || !Number.isFinite(c.value)) return false;
+        const key = name.toLowerCase();
+        if (names.has(key)) return false;
+        names.add(key);
+        // EN 1990 has no combination factors for rain or seismic in this module.
+        if (lcCode === "EC0" && (c.type === "rain" || c.type === "seismic")) return false;
+      }
+      return true;
+    }
     if (method === "rc-column") {
       const matOk = rcolFck > 0 && rcolFyk > 0 && rcolCover > 0;
       // Section adequacy: rectangular by b×h with tension-face steel; circular by
@@ -1874,7 +1981,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, travLegs, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -2016,6 +2123,23 @@ export function NewAnalysisWizard({
         body.colL = colL;
         if (colAxial > 0) body.colAxialLoad = colAxial;
       }
+      return body;
+    }
+    if (method === "load-combinations") {
+      const body: ComputeBody = {
+        module: "load-combinations",
+        lcCode,
+        lcEffectLabel: lcEffectLabel.trim(),
+        lcEffectUnit: lcEffectUnit.trim(),
+        lcCategory,
+        lcCases: lcCases.map((c) => ({
+          name: c.name.trim(),
+          type: c.type,
+          value: c.value,
+          ...(c.linkLabel ? { linkLabel: c.linkLabel } : {}),
+        })),
+        standard,
+      };
       return body;
     }
     if (method === "rc-column") {
@@ -5038,6 +5162,269 @@ export function NewAnalysisWizard({
                   : colMethod === "ec3"
                     ? "The slenderness λ̄, reduction factor χ and design buckling resistance N_b,Rd = χ·A·f_y/γ_M1 — plus the slenderness curve"
                     : "The elastic stress F_e, critical stress F_cr and design strength φ_c·P_n — plus the slenderness curve"}{" "}
+                are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "load-combinations" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">EN 1990</strong> combines each variable action as
+                leading in turn — ULS Eq. 6.10 (γG = 1.35 unfavourable, 1.0 favourable) plus the SLS
+                characteristic, frequent and quasi-permanent sets, with ψ factors from Table A1.1.{" "}
+                <strong className="font-semibold text-text">ASCE 7-16</strong> gives the §2.3 LRFD and §2.4 ASD
+                sets instead. One effect per run: every case value must be the same effect in the same unit.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC0", "EN 1990 (Eurocode)"],
+                    ["ASCE7", "ASCE 7-16 (LRFD + ASD)"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setLcCode(c)}
+                    className={`h-7 rounded px-2.5 ${lcCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Effect + unit */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Effect being combined</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effect label</span>
+                  <input
+                    type="text"
+                    value={lcEffectLabel}
+                    onChange={(e) => setLcEffectLabel(e.target.value)}
+                    placeholder="e.g. Bending moment at midspan"
+                    className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effect unit</span>
+                  <input
+                    type="text"
+                    value={lcEffectUnit}
+                    onChange={(e) => setLcEffectUnit(e.target.value)}
+                    placeholder="e.g. kN·m"
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Imposed-load category (EN 1990 only) */}
+            {lcCode === "EC0" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Imposed-load category (EN 1990 Table A1.1)</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Sets the ψ₀/ψ₁/ψ₂ factors for imposed cases: A domestic 0.7/0.5/0.3, B office 0.7/0.5/0.3, C
+                  congregation 0.7/0.7/0.6, D shopping 0.7/0.7/0.6, E storage 1.0/0.9/0.8, H roofs 0/0/0. Wind is
+                  0.6/0.2/0 and snow 0.5/0.2/0 regardless of category.
+                </p>
+                <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                  {(
+                    [
+                      ["A", "A · Domestic"],
+                      ["B", "B · Office"],
+                      ["C", "C · Congregation"],
+                      ["D", "D · Shopping"],
+                      ["E", "E · Storage"],
+                      ["H", "H · Roofs"],
+                    ] as const
+                  ).map(([cat, label]) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setLcCategory(cat)}
+                      className={`h-7 rounded px-2.5 ${lcCategory === cat ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Load cases */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Load cases</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                One characteristic effect per case — all the same effect in the same unit. Type a value in, or
+                link it from a saved analysis result: the linked value is the engine&apos;s number, never a
+                re-typed copy. {lcCode === "EC0" ? "Rain and seismic cases are not combined under EN 1990 here." : ""}
+              </p>
+              <div className="space-y-3">
+                {lcCases.map((c, i) => (
+                  <div key={i} className="rounded-md border border-border p-3">
+                    <div className="grid gap-3 sm:grid-cols-[1fr_9.5rem_7rem_auto]">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Case name</span>
+                        <input
+                          type="text"
+                          value={c.name}
+                          onChange={(e) =>
+                            setLcCases((prev) => prev.map((p, k) => (k === i ? { ...p, name: e.target.value } : p)))
+                          }
+                          className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Type</span>
+                        <select
+                          value={c.type}
+                          onChange={(e) =>
+                            setLcCases((prev) => prev.map((p, k) => (k === i ? { ...p, type: e.target.value } : p)))
+                          }
+                          className="mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        >
+                          {LC_TYPES.map((t) => (
+                            <option key={t.value} value={t.value}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Value ({lcEffectUnit.trim() || "kN"})</span>
+                        <input
+                          type="number"
+                          step="1"
+                          value={c.value}
+                          onChange={(e) =>
+                            setLcCases((prev) =>
+                              prev.map((p, k) => (k === i ? { ...p, value: Number(e.target.value), linkLabel: undefined } : p)),
+                            )
+                          }
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <div className="flex items-end gap-1">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setLcLinkingIndex(i);
+                            void loadLcLinkable();
+                          }}
+                        >
+                          Link result
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          aria-label={`Remove ${c.name || "case"}`}
+                          disabled={lcCases.length <= 1}
+                          onClick={() => {
+                            setLcCases((prev) => prev.filter((_, k) => k !== i));
+                            setLcLinkingIndex((cur) => (cur === i ? null : cur));
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    </div>
+                    {c.linkLabel && (
+                      <p className="mt-2 flex items-center gap-2 text-[0.7rem] text-muted">
+                        <Icon name="external" size={13} className="shrink-0 text-faint" />
+                        Linked from {c.linkLabel} — editing the value above unlinks it.
+                        <button
+                          type="button"
+                          className="underline"
+                          onClick={() =>
+                            setLcCases((prev) => prev.map((p, k) => (k === i ? { ...p, linkLabel: undefined } : p)))
+                          }
+                        >
+                          Unlink
+                        </button>
+                      </p>
+                    )}
+                    {lcLinkingIndex === i && (
+                      <div className="mt-3 rounded-md border border-border bg-surface-2 p-3">
+                        <p className="mb-2 flex items-center justify-between text-xs font-medium">
+                          Link “{c.name || "case"}” to a saved result
+                          <button type="button" className="btn btn-sm" onClick={() => setLcLinkingIndex(null)}>
+                            Cancel
+                          </button>
+                        </p>
+                        {lcLinkLoading && <p className="text-xs text-muted">Loading saved analyses…</p>}
+                        {lcLinkError && <p className="text-xs text-danger">{lcLinkError}</p>}
+                        {!lcLinkLoading && !lcLinkError && (lcLinkable ?? []).length === 0 && (
+                          <p className="text-xs text-muted">
+                            No saved analyses with results yet — run and save an analysis first, then link its
+                            result here.
+                          </p>
+                        )}
+                        {!lcLinkLoading &&
+                          !lcLinkError &&
+                          (lcLinkable ?? []).map((a) => (
+                            <div key={a.id} className="mb-2">
+                              <p className="text-[0.7rem] font-medium text-faint">
+                                {a.projectName} — {a.name}
+                              </p>
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {a.results.map((r) => (
+                                  <button
+                                    key={r.key}
+                                    type="button"
+                                    className="btn btn-sm"
+                                    onClick={() => {
+                                      setLcCases((prev) =>
+                                        prev.map((p, k) =>
+                                          k === i
+                                            ? { ...p, value: r.value, linkLabel: `${a.projectName} — ${a.name} · ${r.key}` }
+                                            : p,
+                                        ),
+                                      );
+                                      setLcLinkingIndex(null);
+                                    }}
+                                  >
+                                    {r.key}: {r.value} {r.unit ?? ""}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm mt-3"
+                disabled={lcCases.length >= 12}
+                onClick={() => setLcCases((prev) => [...prev, { name: `Load case ${prev.length + 1}`, type: "imposed", value: 0 }])}
+              >
+                + Add load case
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give the effect a label and unit, at least one named case with a finite value, and unique case
+                names{lcCode === "EC0" ? " (rain and seismic cases are not combined under EN 1990 here)" : ""}.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {lcCode === "EC0"
+                  ? "The ULS 6.10 combinations (each variable case leading, γG = 1.35 and 1.0) and the SLS characteristic, frequent and quasi-permanent sets"
+                  : "The seven ASCE 7-16 LRFD combinations and the nine ASD combinations"}{" "}
                 are computed inside the sandboxed engine — not here in the browser.
               </p>
             )}
@@ -9142,6 +9529,29 @@ export function NewAnalysisWizard({
                                               : colMethod === "ec3"
                                               ? "design resistance N_b,Rd, reduction χ, slenderness λ̄"
                                               : "design strength φ_c·P_n, critical stress F_cr, slenderness λ"),
+                                        ],
+                                      ]
+                                    : method === "load-combinations"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", lcCode === "ASCE7" ? "ASCE/SEI 7-16, §2.3 (LRFD) / §2.4 (ASD)" : standard],
+                                        [
+                                          "Code · effect",
+                                          `${lcCode === "ASCE7" ? "ASCE 7-16" : "EN 1990"} · ${lcEffectLabel} (${lcEffectUnit})`,
+                                        ],
+                                        ...(lcCode === "EC0"
+                                          ? [["Imposed category", `${lcCategory} (EN 1990 Table A1.1)`]]
+                                          : []),
+                                        ...lcCases.map((c) => [
+                                          `${c.name} (${c.type})`,
+                                          `${c.value} ${lcEffectUnit}${c.linkLabel ? ` — linked from ${c.linkLabel}` : ""}`,
+                                        ]),
+                                        [
+                                          "Result",
+                                          lcCode === "ASCE7"
+                                            ? "governing LRFD and ASD design effects, all 16 combinations"
+                                            : "governing ULS (Eq. 6.10) and SLS characteristic / frequent / quasi-permanent effects",
                                         ],
                                       ]
                                     : method === "rc-column"

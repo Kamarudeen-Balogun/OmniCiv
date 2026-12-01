@@ -445,6 +445,15 @@ export const METHODS: Method[] = [
     status: "live", moduleKey: "struct.frame_2d", href: "/analyses/new?method=frame-2d",
   },
   {
+    id: "load-combinations",
+    domain: "structural", category: "Statics",
+    name: "Load combinations (load-linking)", abbrev: "Load combos",
+    standards: ["BS EN 1990", "ASCE 7"],
+    summary: "Combine characteristic load-case effects — dead, imposed, wind, snow and more — into code design combinations: EN 1990 Eq. 6.10 (ULS) and the SLS characteristic / frequent / quasi-permanent sets, or ASCE 7 LRFD and ASD. Each case value can be typed in or linked from a saved analysis result, so a beam moment under dead load and the same moment under live load combine into one governing design effect.",
+    outputs: ["Governing ULS", "Governing SLS", "Governing LRFD", "Governing ASD"],
+    status: "live", moduleKey: "struct.load_combinations", href: "/analyses/new?method=load-combinations",
+  },
+  {
     id: "beam-deflection",
     domain: "structural",
     category: "Statics",

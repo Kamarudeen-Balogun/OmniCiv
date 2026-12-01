@@ -12,6 +12,7 @@ import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
+import { LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
@@ -183,6 +184,14 @@ const FORMULA_LATEX: Record<string, string> = {
   ec3_nbrd: "N_{b,Rd} = \\dfrac{\\chi\\,A\\,f_y}{\\gamma_{M1}}",
   aisc_fcr: "F_{cr} = \\left[0.658^{\\,F_y/F_e}\\right]F_y",
   aisc_phi_pn: "\\phi_c P_n = 0.90\\,F_{cr}\\,A_g",
+  // load combinations (struct.load_combinations) — EN 1990 Eq. 6.10 / SLS and ASCE 7 LRFD/ASD
+  ec0_uls_610: "E_d = \\gamma_G\\,G_k + \\gamma_Q\\,Q_{k,1} + \\sum \\gamma_Q\\,\\psi_{0,i}\\,Q_{k,i}",
+  ec0_sls_characteristic: "E_d = G_k + Q_{k,1} + \\sum \\psi_{0,i}\\,Q_{k,i}",
+  ec0_sls_frequent: "E_d = G_k + \\psi_{1,1}\\,Q_{k,1} + \\sum \\psi_{2,i}\\,Q_{k,i}",
+  ec0_sls_quasi_permanent: "E_d = G_k + \\sum \\psi_{2,i}\\,Q_{k,i}",
+  ec0_psi_factors: "\\psi_0,\\ \\psi_1,\\ \\psi_2\\ \\text{per imposed-load category (EN 1990 Table A1.1)}",
+  asce_lrfd: "\\text{ASCE 7-16 §2.3 (LRFD): } 1.4D;\\ 1.2D+1.6L+0.5(L_r,S,R);\\ 1.2D+1.0W+L+0.5(L_r,S,R);\\ 1.2D+1.0E+L+0.2S;\\ 0.9D+1.0W;\\ 0.9D+1.0E",
+  asce_asd: "\\text{ASCE 7-16 §2.4 (ASD): } D;\\ D+L;\\ D+(L_r,S,R);\\ D+0.75L+0.75(L_r,S,R);\\ D+(0.6W,0.7E);\\ 0.6D+0.6W;\\ 0.6D+0.7E",
   // rc column N–M interaction (struct.rc_column) — strain-compatibility envelope
   rc_col_fcd: "f_{cd} = \\dfrac{\\alpha_{cc}\\,f_{ck}}{\\gamma_c},\\quad f_{yd} = \\dfrac{f_{yk}}{\\gamma_s}",
   aci_beta1: "\\beta_1 = 0.85 - 0.05\\,\\dfrac{f'_c - 28}{7}\\;(0.65 \\le \\beta_1 \\le 0.85)",
@@ -1341,6 +1350,15 @@ export type ComputeBody = {
   colT?: number; // wall thickness t (hollow circular)
   colAxialLoad?: number | null; // applied N_Ed / P_u (kN) — optional utilisation check
   colTargetLoad?: number | null; // target load (kN) — required for max_length
+  // Load combinations (struct.load_combinations) — combine characteristic
+  // load-case effects into code design combinations. Each case is one effect
+  // (same effect+unit for all cases), typed in or linked from a saved
+  // analysis result (linkLabel names the source when linked).
+  lcCode?: string; // "EC0" | "ASCE7"
+  lcEffectLabel?: string;
+  lcEffectUnit?: string;
+  lcCategory?: string; // EC0 imposed category "A" | "B" | "C" | "D" | "E" | "H"
+  lcCases?: { name: string; type: string; value: number; linkLabel?: string }[];
   // RC column N–M interaction (struct.rc_column) — any section, EC2/ACI, solve
   // for moment capacity at a given axial load or check a demand pair. The engine
   // builds the interaction diagram from strain compatibility and reports anchors.
@@ -2735,6 +2753,47 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "struct.load_combinations": {
+    engineKey: "struct.load_combinations",
+    domain: "structural",
+    fallback: LOAD_COMBINATIONS_EXAMPLE,
+    defaultStandard: LOAD_COMBINATIONS_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const code = b.lcCode === "ASCE7" ? "ASCE7" : "EC0";
+      const effectLabel = (b.lcEffectLabel ?? "").trim() || "Design effect";
+      const effectUnit = (b.lcEffectUnit ?? "").trim() || "kN";
+      const category =
+        b.lcCategory === "B" || b.lcCategory === "C" || b.lcCategory === "D" || b.lcCategory === "E" || b.lcCategory === "H"
+          ? b.lcCategory
+          : "A";
+      const cases = (b.lcCases ?? [])
+        .map((c) => ({
+          name: (c.name ?? "").trim(),
+          type: c.type,
+          value: Number(c.value),
+        }))
+        .filter((c) => c.name.length > 0 && Number.isFinite(c.value));
+      if (cases.length < 1) return null;
+      return { code, effect_label: effectLabel, effect_unit: effectUnit, imposed_category: category, cases };
+    },
+    inputsSummary: (b) => {
+      const code = b.lcCode === "ASCE7" ? "ASCE 7-16" : "EN 1990";
+      const rows: { label: string; value: string }[] = [
+        { label: "Code", value: code },
+        { label: "Effect", value: `${(b.lcEffectLabel ?? "").trim() || "Design effect"} (${(b.lcEffectUnit ?? "").trim() || "kN"})` },
+      ];
+      if (code === "EN 1990") {
+        rows.push({ label: "Imposed-load category", value: `${b.lcCategory ?? "A"}` });
+      }
+      for (const c of b.lcCases ?? []) {
+        rows.push({
+          label: `${c.name} (${c.type})`,
+          value: `${c.value} ${(b.lcEffectUnit ?? "").trim() || "kN"}${c.linkLabel ? ` — linked from ${c.linkLabel}` : ""}`,
+        });
+      }
+      return rows;
+    },
+  },
   "hyd.manning": {
     engineKey: "hyd.manning",
     domain: "hydraulics",
@@ -3807,6 +3866,10 @@ const ALIASES: Record<string, string> = {
   "euler-buckling": "struct.column_buckling",
   buckling: "struct.column_buckling",
   "column-stability": "struct.column_buckling",
+  "load-combinations": "struct.load_combinations",
+  "load-combination": "struct.load_combinations",
+  "load-combos": "struct.load_combinations",
+  combinations: "struct.load_combinations",
   "rc-column": "struct.rc_column",
   "rc-column-interaction": "struct.rc_column",
   "column-interaction": "struct.rc_column",

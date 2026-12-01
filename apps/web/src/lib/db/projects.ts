@@ -447,6 +447,76 @@ export async function fetchWorkspaceAnalyses(): Promise<WorkspaceAnalysis[]> {
   });
 }
 
+/** A saved analysis with its structured headline results — the shape the
+ * load-combination wizard needs to link a case value to a real solved
+ * number (analysis + result key), instead of re-typing it. Values come
+ * from `analysis_results`, so a linked value is always an engine result,
+ * never a hand-typed copy. */
+export type LinkableResult = { key: string; value: number; unit: string | null };
+export type LinkableAnalysis = {
+  id: string; // analysis slug
+  projectSlug: string;
+  projectName: string;
+  name: string; // module name, e.g. "Beam analysis"
+  module: string;
+  results: LinkableResult[];
+};
+
+export async function fetchLinkableAnalyses(): Promise<LinkableAnalysis[]> {
+  const { db, workspaceId } = await getDbContext();
+  const { data: projectRows, error: pErr } = await db
+    .from("projects")
+    .select("id,name,slug")
+    .eq("workspace_id", workspaceId);
+  if (pErr) throw new Error(`fetchLinkableAnalyses.projects: ${pErr.message}`);
+  const projects = projectRows ?? [];
+  if (projects.length === 0) return [];
+  const projectById = new Map(projects.map((p) => [p.id, p]));
+
+  const { data, error } = await db
+    .from("analyses")
+    .select("slug,id,method_key,project_id")
+    .in(
+      "project_id",
+      projects.map((p) => p.id),
+    )
+    .order("sort_order", { ascending: false });
+  if (error) throw new Error(`fetchLinkableAnalyses.analyses: ${error.message}`);
+  const rows = data ?? [];
+  if (rows.length === 0) return [];
+
+  const { data: resultRows } = await db
+    .from("analysis_results")
+    .select("analysis_id,key,value,unit,display_order")
+    .in(
+      "analysis_id",
+      rows.map((r) => r.id),
+    )
+    .order("display_order", { ascending: true });
+  const byAnalysis = new Map<string, LinkableResult[]>();
+  for (const rr of resultRows ?? []) {
+    const list = byAnalysis.get(rr.analysis_id) ?? [];
+    if (typeof rr.value === "number" && Number.isFinite(rr.value)) {
+      list.push({ key: rr.key, value: rr.value, unit: rr.unit });
+    }
+    byAnalysis.set(rr.analysis_id, list);
+  }
+
+  return rows
+    .map((r) => {
+      const project = projectById.get(r.project_id);
+      return {
+        id: r.slug ?? r.id,
+        projectSlug: project?.slug ?? project?.id ?? "",
+        projectName: project?.name ?? "",
+        name: MODULE_NAMES[r.method_key] ?? r.method_key,
+        module: r.method_key,
+        results: byAnalysis.get(r.id) ?? [],
+      };
+    })
+    .filter((a) => a.results.length > 0);
+}
+
 /** A dataset in the workspace-wide list: carries its parent project's name and
  *  slug so the ⌘K palette can jump straight to the project's data page. */
 export type WorkspaceDataset = {

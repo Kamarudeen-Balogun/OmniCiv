@@ -2418,3 +2418,62 @@ symbols removed, so no remote orphan check applies.
 
 **Queue from here:** the eleven (load-linking first) → frame Learn course
 → donation page → security hardening (final pass).
+
+## 2026-12-01 — Load-linking: struct.load_combinations (the eleven, 1 of 11)
+
+Load cases can now be combined into code design combinations — and a case
+value can be linked from a saved analysis result instead of re-typed.
+
+**Engine (new module `struct.load_combinations` v0.1.0):**
+`schemas/structural/load_combinations.py` (LoadCase + LoadCombinationInput:
+code EC0/ASCE7, effect label/unit, imposed category A–H, 1–12 cases;
+validators: ≥1 case, finite values, unique names, EC0 rejects rain/seismic)
+and `modules/structural/load_combinations.py`, registered in
+`modules/structural/__init__.py`. EN 1990: ULS Eq. 6.10 only (each variable
+case leading × γG 1.35/1.0), SLS characteristic / frequent per leading case,
+single quasi-permanent; ψ from Table A1.1 (category A–E, H roofs; wind
+0.6/0.2/0, snow 0.5/0.2/0). ASCE/SEI 7-16: 7 LRFD + 9 ASD combinations with
+max(Lr,S,R) / max(L,0.5W) / max(0.6W,0.7E) as the largest sum. One worked
+step per combination (LaTeX + substituted numbers + citation), governing
+rows first. Golden tests 12/12
+(`tests/test_load_combinations.py`): EC0 G100/Q60/W40 cat A → governing ULS
+261, SLS characteristic 184, frequent 130, quasi-permanent 118; ASCE →
+governing LRFD 220, ASD 163; plus validation, dead-only, uplift and
+reproducibility cases. Deliberately out of v0.1.0 (stated in the module
+docstring, assumptions and limitations): EC0 6.10a/6.10b, ASCE flood /
+hydrostatic / self-straining loads, one effect per run.
+
+**Web:** method "Load combinations (load-linking)" live in the catalog
+(`lib/data/methods.ts`); wizard form in `NewAnalysisWizard.tsx` (code
+picker, effect label/unit, imposed category, editable case rows with type
+selects) — each case has a **Link result** button opening a picker of the
+workspace's saved analyses with their headline results
+(`GET /api/analyses/linkable`, backed by `fetchLinkableAnalyses` in
+`lib/db/projects.ts`); picking one fills the value and records the source
+("linked from …"), editing the value unlinks it. Fallback example
+(`lib/compute/load-combinations-example.ts`) copies the EC0 golden;
+`run.ts` (module entry, formula latex, aliases), `result-meta.ts`
+(governing-result labels + module description) and `testing-inputs.ts`
+wired. No plot — the module returns none and the generic mapping handles it.
+
+**Migration (OWNER TO APPLY — before the next reference publish):**
+`supabase/migrations/20261201120000_register_load_combinations_module.sql`
+registers the module row + 7 formulas. It MUST be applied before the
+method is published from Settings: `method_catalog.module_key` FKs
+`compute_modules.key`, so the publish upsert fails until the module row
+exists. After applying it, publish the reference content from Settings
+(method filter load-combinations) so the catalog row lands.
+
+**Checks run:** compute pytest `test_load_combinations.py` 12 passed;
+`pnpm typecheck`, `next build` exit 0 (one fix: the wizard used an
+`Icon` name "link" that does not exist — "external" instead; caught by
+typecheck). No browser test — live verification still owed (run the golden
+cases in the wizard, link a case from a saved beam analysis, check the
+governing values 261/184/130/118 land). No symbols removed, so no remote
+orphan check applies.
+
+**Queue from here:** the eleven, 2 of 11 (RC section analysis) → project
+templates → saved input templates/duplicate → units preference → public
+engine verification page → API+webhooks → custom-calc builder →
+uncertainty → live-formula Excel → student/lecturer programme → frame
+Learn course → donation page → security hardening (final pass).

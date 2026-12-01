@@ -265,6 +265,18 @@ export const TESTING_INPUTS: ComputeBody[] = [
     colL: 3000,
   },
   {
+    module: "load-combinations",
+    lcCode: "EC0",
+    lcEffectLabel: "Bending moment at midspan",
+    lcEffectUnit: "kN·m",
+    lcCategory: "A",
+    lcCases: [
+      { name: "Dead load", type: "dead", value: 100 },
+      { name: "Imposed load", type: "imposed", value: 60 },
+      { name: "Wind load", type: "wind", value: 40 },
+    ],
+  },
+  {
     module: "rc-column",
     rcolCode: "EC2",
     rcolShape: "rectangular",

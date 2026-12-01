@@ -104,6 +104,13 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   P_n: { symbol: "P_n", label: "Nominal compressive strength (AISC)" },
   F_cr: { symbol: "F_cr", label: "Critical stress (AISC)" },
   L_max: { symbol: "L_max", label: "Maximum column length" },
+  // struct.load_combinations (EN 1990 / ASCE 7 design combinations)
+  governing_uls: { symbol: "E_{d,ULS}", label: "Governing ULS design effect" },
+  governing_sls_characteristic: { symbol: "E_{d,char}", label: "Governing SLS characteristic effect" },
+  governing_sls_frequent: { symbol: "E_{d,freq}", label: "Governing SLS frequent effect" },
+  sls_quasi_permanent: { symbol: "E_{d,qp}", label: "SLS quasi-permanent effect" },
+  governing_lrfd: { symbol: "R_u", label: "Governing LRFD design effect" },
+  governing_asd: { symbol: "R_a", label: "Governing ASD design effect" },
   // svy.traverse_bowditch
   misclosure: { symbol: "e", label: "Linear misclosure" },
   precision: { symbol: "1:x", label: "Relative precision (1 : x)" },
@@ -293,6 +300,8 @@ export const MODULE_NAMES: Record<string, string> = {
   "mat.concrete_strength": "Concrete compressive strength",
   "mat.flexural_strength": "Concrete flexural strength (modulus of rupture)",
   "struct.column_buckling": "Column buckling (any section, Euler / EC3 / AISC, capacity or max length)",
+  "struct.load_combinations":
+    "Load combinations (EN 1990 Eq. 6.10 ULS + SLS, or ASCE 7 LRFD/ASD — load cases typed in or linked from saved analyses)",
   "struct.truss":
     "Truss analysis (planar pin-jointed, method of joints & sections; reactions, member forces, zero-force members)",
   "struct.frame_2d":
