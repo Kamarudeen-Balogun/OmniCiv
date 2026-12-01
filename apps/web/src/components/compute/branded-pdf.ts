@@ -32,6 +32,7 @@ import { generate } from "@pdfme/generator";
 import { image, table, text } from "@pdfme/schemas";
 import type { Schema, Template } from "@pdfme/common";
 import { latexToText } from "@/lib/compute/sci-format";
+import { formatMoney, formatQty, type BoqResolved } from "@/lib/compute/boq";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { calculationSources } from "@/lib/compute/citations";
 import {
@@ -212,11 +213,72 @@ function statusOf(ex: WorkedExample): string {
   return "Validation error";
 }
 
+/**
+ * The bill as a PDF page: the same table the screen shows (description,
+ * quantity, rate, amount, total) with the same honesty notes — a moved
+ * quantity shows its old value, a frozen one says so, a cheaper option names
+ * its variant and its saving. Amounts are quantity × rate from the resolved
+ * bill, never a stored total.
+ */
+function buildBoqPage(
+  boq: BoqResolved,
+  label: string,
+  index: number,
+  accent: string,
+): { schemas: AnySchema[]; input: Record<string, string | string[][]> } {
+  const b = new PageBuilder(`s${index}`);
+  b.addText("heading", `${index}. ${label}`, { fontSize: 15, lineHeight: 1.3, color: accent });
+  b.addText(
+    "tags",
+    `Bill of quantities  ·  ${boq.currency}  ·  ${boq.lines.length} ${boq.lines.length === 1 ? "line" : "lines"}`,
+    { fontSize: 9.5, lineHeight: 1.4, color: MUTED },
+  );
+  if (boq.lines.length) {
+    const rows = boq.lines.map((line, i) => {
+      const unit = line.currentUnit ?? line.quantityUnit;
+      const qty = line.currentValue ?? line.quantityValue;
+      let desc = `${line.description} (${line.quantityLabel})`;
+      if (line.currentValue === null) {
+        desc += " — source analysis deleted, quantity frozen";
+      } else if (line.changed) {
+        desc += ` — was ${formatQty(line.quantityValue, line.quantityUnit)}`;
+      }
+      if (line.cheaper) {
+        desc += ` — cheaper option: ${line.cheaper.variantLabel}, ${formatQty(line.cheaper.quantityValue, line.cheaper.quantityUnit)}, saves ${formatMoney(line.cheaper.saving, boq.currency)}`;
+      }
+      return [
+        String(i + 1),
+        desc,
+        formatQty(qty, unit),
+        `${formatMoney(line.rate, boq.currency)}${unit ? ` / ${unit}` : ""}`,
+        formatMoney(line.amount, boq.currency),
+      ];
+    });
+    rows.push(["", "Total", "", "", formatMoney(boq.total, boq.currency)]);
+    b.addTable(
+      "boq",
+      ["#", "Description", "Quantity", "Rate", "Amount"],
+      [6, 40, 16, 20, 18],
+      rows,
+      { accent, align: { 2: "right", 3: "right", 4: "right" } },
+    );
+  } else {
+    b.addText("empty", "No lines yet.", { fontSize: 10.5, lineHeight: 1.5, color: INK });
+  }
+  b.addText(
+    "note",
+    "Every amount is quantity × rate, re-derived from the engine values above; the total is the sum of the lines. Quantities come from the saved analyses — rates are entered by the author, and there is no price database behind this bill.",
+    { fontSize: 9, lineHeight: 1.4, color: FAINT },
+  );
+  return { schemas: b.schemas, input: b.input };
+}
+
 function buildSectionPage(
   section: ReportDocSection,
   index: number,
   accent: string,
 ): { schemas: AnySchema[]; input: Record<string, string | string[][]> } {
+  if ("boq" in section) return buildBoqPage(section.boq, section.label, index, accent);
   const ex = section.example;
   const b = new PageBuilder(`s${index}`);
   const sources = calculationSources(ex.steps, ex.provenance.standard);
@@ -353,7 +415,7 @@ function buildCoverPage(
     `Project:  ${meta.projectName}`,
     `Status:  ${meta.statusLabel}`,
     `Generated:  ${fmtDate(meta.generatedISO)}`,
-    `Sections:  ${sections.length} ${sections.length === 1 ? "analysis" : "analyses"}`,
+    `Sections:  ${sections.length} ${sections.length === 1 ? "section" : "sections"}`,
   ];
   if (meta.standards.length) metaLines.push(`Standards:  ${meta.standards.join(", ")}`);
   metaLines.push(
@@ -369,8 +431,8 @@ function buildCoverPage(
       "contents",
       sections
         .map((s, i) => {
-          const testType = testTypeOf(s.example);
-          return `${i + 1}.  ${s.label}${testType !== s.label ? `  (${testType})` : ""}`;
+          const testType = "example" in s ? testTypeOf(s.example) : null;
+          return `${i + 1}.  ${s.label}${testType && testType !== s.label ? `  (${testType})` : ""}`;
         })
         .join("\n"),
       { fontSize: 11, lineHeight: 1.6 },

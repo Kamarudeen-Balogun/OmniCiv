@@ -128,7 +128,11 @@ python -m pytest services/compute/tests -q
   Excel (.xlsx) and Word**. The PDF is a proper branded document (cover,
   styled tables, worked calculation, recorded sign-off, verification link);
   the spreadsheet re-runs the analysis's stored inputs in the engine, so it
-  always carries the real numbers with their formulas.
+  always carries the real numbers with their formulas. A report can also
+  carry a **Bill of Quantities**: lines priced from engine results of the
+  project's saved analyses (quantities re-read live, amounts quantity ×
+  rate, total re-summed), rates entered by the author — no price database —
+  and cheaper options only from what-if variants the engine re-verified.
 - **OmniCiv Guides** — an in-app textbook (Knowledge tab).
 - **Live data** on Supabase (Postgres, **54 migrations**) with **auth on**
   (email + password) and row-level security across all tables.

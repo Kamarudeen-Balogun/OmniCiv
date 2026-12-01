@@ -3,13 +3,17 @@ import type { Route } from "next";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
-import { fetchReportDetail, fetchSignOffPermissions } from "@/lib/db/reports";
+import { fetchReportDetail, fetchSignOffPermissions, listBoqSources } from "@/lib/db/reports";
 import { fetchComments } from "@/lib/db/comments";
 import { publicAppUrl } from "@/lib/app-url";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { ReportExport } from "@/components/compute/ReportExport";
+import type { ReportExportSection } from "@/components/compute/report-doc";
 import { RenameReportControl } from "@/components/reports/RenameReportControl";
 import { AddSectionsControl } from "@/components/reports/AddSectionsControl";
+import { AddBoqSectionControl } from "@/components/reports/AddBoqSectionControl";
+import { BoqSection } from "@/components/reports/BoqSection";
+import { BoqEditor } from "@/components/reports/BoqEditor";
 import { TemplatePickerControl } from "@/components/reports/TemplatePickerControl";
 import { ShareReportControl } from "@/components/reports/ShareReportControl";
 import { SignOffControl } from "@/components/reports/SignOffControl";
@@ -25,6 +29,8 @@ export const dynamic = "force-dynamic";
  * SAME VerifiablePanel used everywhere else — so the on-screen report is exactly
  * what the PDF/Word export presents. Sections can be added (from the project's
  * verified analyses) or removed here; the whole thing exports as one document.
+ * The bill of quantities, when present, renders in section order with the same
+ * treatment: its table is the arithmetic check, and its editor lives under it.
  */
 export default async function ReportDetailPage({
   params,
@@ -35,16 +41,28 @@ export default async function ReportDetailPage({
   if (!report) notFound();
 
   // Sign-off permissions (who may review / approve — the control disables
-  // the steps that are closed to the signed-in member) and the report's
-  // comment thread, loaded alongside the report.
-  const [permissions, comments] = await Promise.all([
+  // the steps that are closed to the signed-in member), the report's comment
+  // thread, and the analyses that can price a BOQ line — loaded alongside.
+  const [permissions, comments, boqSources] = await Promise.all([
     fetchSignOffPermissions({ projectSlug: report.projectSlug, reportSlug: report.reportSlug }).catch(() => null),
     fetchComments("report", report.id).catch(() => []),
+    listBoqSources({ projectSlug: report.projectSlug }).catch(() => []),
   ]);
 
-  const renderable = report.sections.filter((s) => s.example);
-  const orphans = report.sections.filter((s) => !s.example);
-  const exportSections = renderable.map((s) => ({ label: s.label, example: s.example! }));
+  const renderable = report.sections.filter((s) => s.kind === "analysis" && s.example);
+  const boqSections = report.sections.filter((s) => s.kind === "boq" && s.boq);
+  const orphans = report.sections.filter((s) => s.kind === "analysis" && !s.example);
+  // Rendered sections in report order (orphans live in their own box below,
+  // so they must not consume a number here).
+  const orderedSections = report.sections.filter(
+    (s) => (s.kind === "analysis" && s.example) || (s.kind === "boq" && s.boq),
+  );
+  // Export keeps section order: analysis sections carry their snapshot, the
+  // bill carries its resolved lines.
+  const exportSections: ReportExportSection[] = report.sections.flatMap((s): ReportExportSection[] => {
+    if (s.kind === "boq") return s.boq ? [{ label: s.label, boq: s.boq }] : [];
+    return s.example ? [{ label: s.label, example: s.example }] : [];
+  });
 
   return (
     <div className="space-y-5">
@@ -72,7 +90,7 @@ export default async function ReportDetailPage({
                 {report.status}
               </Chip>
               <span className="mono">
-                {renderable.length} {renderable.length === 1 ? "section" : "sections"}
+                {orderedSections.length} {orderedSections.length === 1 ? "section" : "sections"}
               </span>
               <span className="text-faint">Updated {report.updated}</span>
             </div>
@@ -99,6 +117,11 @@ export default async function ReportDetailPage({
               projectSlug={report.projectSlug}
               reportSlug={report.reportSlug}
               candidates={report.candidates}
+            />
+            <AddBoqSectionControl
+              projectSlug={report.projectSlug}
+              reportSlug={report.reportSlug}
+              hasBoq={boqSections.length > 0}
             />
             <TemplatePickerControl
               projectSlug={report.projectSlug}
@@ -147,8 +170,9 @@ export default async function ReportDetailPage({
         heading="Comments"
       />
 
-      {/* Sections */}
-      {renderable.length === 0 && orphans.length === 0 ? (
+      {/* Sections — analyses and the bill, in report order. The bill renders
+          its own table (the arithmetic check) with its editor under it. */}
+      {renderable.length === 0 && boqSections.length === 0 && orphans.length === 0 ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
           <span className="grid h-12 w-12 place-items-center rounded-xl bg-info-soft text-info">
             <Icon name="reports" size={22} />
@@ -156,41 +180,77 @@ export default async function ReportDetailPage({
           <div>
             <p className="font-medium">This report is empty</p>
             <p className="mt-1 text-sm text-muted">
-              Use “Add analysis” to bring a verified analysis into this report.
+              Use “Add analysis” to bring a verified analysis into this report, or “Add bill of
+              quantities” to price one from saved analyses.
             </p>
           </div>
         </div>
       ) : null}
 
-      {renderable.length > 0 ? (
+      {orderedSections.length > 0 ? (
         <div className="space-y-6">
-          {renderable.map((s, i) => (
-            <section key={s.sectionId} className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
-                  <span className="mono text-faint">{i + 1}.</span>
-                  {s.label}
-                  {/* A section added without a custom label defaults its label
-                      to the test type, so showing both would print the same
-                      title twice ("1. Beam analysis … · Beam analysis …").
-                      Show the test type only when it adds information. */}
-                  {s.testType !== s.label ? (
-                    <>
-                      <span className="text-faint">·</span>
-                      <span className="text-faint">{s.testType}</span>
-                    </>
-                  ) : null}
-                </h2>
-                <RemoveSectionButton
-                  projectSlug={report.projectSlug}
-                  reportSlug={report.reportSlug}
-                  sectionId={s.sectionId}
-                  label={s.label}
-                />
-              </div>
-              <VerifiablePanel example={s.example!} />
-            </section>
-          ))}
+          {orderedSections.map((s, i) => {
+            if (s.kind === "boq" && s.boq) {
+              return (
+                <section key={s.sectionId} className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
+                      <span className="mono text-faint">{i + 1}.</span>
+                      {s.label}
+                    </h2>
+                    <RemoveSectionButton
+                      projectSlug={report.projectSlug}
+                      reportSlug={report.reportSlug}
+                      sectionId={s.sectionId}
+                      label={s.label}
+                    />
+                  </div>
+                  <div className="card p-4 sm:p-5">
+                    <BoqSection boq={s.boq} projectSlug={report.projectSlug} />
+                    <div className="mt-4">
+                      <BoqEditor
+                        projectSlug={report.projectSlug}
+                        reportSlug={report.reportSlug}
+                        sectionId={s.sectionId}
+                        boq={s.boq}
+                        sources={boqSources}
+                      />
+                    </div>
+                  </div>
+                </section>
+              );
+            }
+            if (s.kind === "analysis" && s.example) {
+              return (
+                <section key={s.sectionId} className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
+                      <span className="mono text-faint">{i + 1}.</span>
+                      {s.label}
+                      {/* A section added without a custom label defaults its label
+                          to the test type, so showing both would print the same
+                          title twice ("1. Beam analysis … · Beam analysis …").
+                          Show the test type only when it adds information. */}
+                      {s.testType !== s.label ? (
+                        <>
+                          <span className="text-faint">·</span>
+                          <span className="text-faint">{s.testType}</span>
+                        </>
+                      ) : null}
+                    </h2>
+                    <RemoveSectionButton
+                      projectSlug={report.projectSlug}
+                      reportSlug={report.reportSlug}
+                      sectionId={s.sectionId}
+                      label={s.label}
+                    />
+                  </div>
+                  <VerifiablePanel example={s.example!} />
+                </section>
+              );
+            }
+            return null;
+          })}
         </div>
       ) : null}
 

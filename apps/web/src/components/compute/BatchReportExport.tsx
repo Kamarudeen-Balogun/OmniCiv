@@ -47,11 +47,13 @@ const OFFSCREEN: CSSProperties = {
   pointerEvents: "none",
 };
 
-/** De-duplicated friendly test-type names across a report's sections (for the cover). */
+/** De-duplicated friendly test-type names across a report's sections (for the cover).
+ *  A bill is not a test type, so it contributes nothing here. */
 function testTypesOf(sections: ReportExportSection[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const s of sections) {
+    if (!("example" in s)) continue;
     const name = MODULE_NAMES[s.example.provenance.moduleKey] ?? s.example.provenance.moduleKey;
     if (!seen.has(name)) {
       seen.add(name);
@@ -79,11 +81,13 @@ export function BatchReportExport({
 
   // Flatten every selected report's every section's figures into one render plan
   // (ri = report, si = section, fi = figure) so each has a stable offscreen host.
+  // Only analysis sections have plots — a bill has none.
   const figPlan = useMemo(
     () =>
       reports.flatMap((r, ri) =>
         r.sections.flatMap((s, si) => {
-          const figs = s.example.plot ? plotFigures(s.example.plot) : [];
+          if (!("example" in s) || !s.example.plot) return [];
+          const figs = plotFigures(s.example.plot);
           return figs.map((f, fi) => ({ ri, si, fi, title: f.title, node: f.node }));
         }),
       ),
@@ -121,11 +125,14 @@ export function BatchReportExport({
           testTypes: testTypesOf(r.sections),
         },
         sections: r.sections.map(
-          (s, si): ReportDocSection => ({
-            label: s.label,
-            example: s.example,
-            figures: figuresByReport[ri][si],
-          }),
+          (s, si): ReportDocSection =>
+            "example" in s
+              ? {
+                  label: s.label,
+                  example: s.example,
+                  figures: figuresByReport[ri][si],
+                }
+              : { label: s.label, boq: s.boq },
         ),
         templateKey: r.templateKey,
       }));

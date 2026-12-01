@@ -3,7 +3,6 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
-import type { WorkedExample } from "@/lib/compute/types";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { plotFigures } from "./plot-figures";
 import { svgToPngDataUrl, safeFilename } from "./plot-export";
@@ -13,6 +12,7 @@ import {
   type ReportBranding,
   type ReportDocFigure,
   type ReportDocSection,
+  type ReportExportSection,
   type ReportSignOff,
   type ReportTemplateKey,
 } from "./report-doc";
@@ -43,7 +43,9 @@ export type ReportExportMeta = {
   verifyUrl?: string;
 };
 
-export type ReportExportSection = { label: string; example: WorkedExample };
+/** Re-exported: a section as the exporters receive it — one verified analysis
+ *  snapshot, or the report's resolved bill. (Defined in report-doc.ts.) */
+export type { ReportExportSection } from "./report-doc";
 
 const OFFSCREEN: CSSProperties = {
   position: "fixed",
@@ -88,10 +90,12 @@ export function ReportExport({
 
   // Flatten every section's figures into one render plan (si = section index,
   // fi = figure index within that section) so each has a stable offscreen host.
+  // Only analysis sections have plots — a bill has none.
   const figPlan = useMemo(
     () =>
       sections.flatMap((s, si) => {
-        const figs = s.example.plot ? plotFigures(s.example.plot) : [];
+        if (!("example" in s) || !s.example.plot) return [];
+        const figs = plotFigures(s.example.plot);
         return figs.map((f, fi) => ({ si, fi, title: f.title, node: f.node }));
       }),
     [sections],
@@ -101,6 +105,7 @@ export function ReportExport({
     const seen = new Set<string>();
     const out: string[] = [];
     for (const s of sections) {
+      if (!("example" in s)) continue; // a bill is not a test type
       const name = MODULE_NAMES[s.example.provenance.moduleKey] ?? s.example.provenance.moduleKey;
       if (!seen.has(name)) {
         seen.add(name);
@@ -178,11 +183,15 @@ export function ReportExport({
         bySection[si].push({ title, dataUrl });
       }
 
-      const docSections: ReportDocSection[] = sections.map((s, si) => ({
-        label: s.label,
-        example: s.example,
-        figures: bySection[si],
-      }));
+      const docSections: ReportDocSection[] = sections.map((s, si) =>
+        "example" in s
+          ? {
+              label: s.label,
+              example: s.example,
+              figures: bySection[si],
+            }
+          : { label: s.label, boq: s.boq },
+      );
       const fname = safeFilename(`${meta.projectName}-${meta.reportTitle}`);
       if (kind === "pdf") {
         // Branded pdfme PDF — cover, styled tables, worked calculation,
@@ -238,7 +247,7 @@ export function ReportExport({
         disabled={disabled || busy !== null}
         onClick={() => setOpen((v) => !v)}
         className={`btn btn-soft ${h} disabled:opacity-50`}
-        title={disabled ? "Add an analysis first" : "Export as PDF, Excel or Word"}
+        title={disabled ? "Add a section first" : "Export as PDF, Excel or Word"}
       >
         <Icon name="download" size={size === "sm" ? 15 : 16} />
         {busy

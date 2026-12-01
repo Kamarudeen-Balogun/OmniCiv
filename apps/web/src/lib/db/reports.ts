@@ -26,6 +26,21 @@ import { fetchWorkspaceBranding, parseBranding } from "@/lib/db/branding";
 import { runComputeInputs } from "@/lib/compute/run";
 import { summarizeInputs } from "@/lib/compute/what-if";
 import { compareResultSets, type ResultCheck } from "@/lib/compute/verify";
+import {
+  asBoqContent,
+  BOQ_TITLE,
+  DEFAULT_BOQ_CURRENCY,
+  isBoqCurrency,
+  resolveBoq,
+  validateBoqLineInput,
+  type BoqCurrency,
+  type BoqLineInput,
+  type BoqLineStored,
+  type BoqResolved,
+  type BoqSectionContent,
+  type BoqVariantSnapshot,
+} from "@/lib/compute/boq";
+import type { ReportExportSection } from "@/components/compute/report-doc";
 
 /**
  * The Reports layer — compiling verified analyses into a reviewable, exportable
@@ -36,6 +51,11 @@ import { compareResultSets, type ResultCheck } from "@/lib/compute/verify";
  * from the analysis's `result_payload` snapshot — the same render source the
  * detail page and exporter use — so a report never recomputes and never drifts
  * from the analysis it cites.
+ *
+ * A report can also carry one Bill of Quantities section (`kind = "boq"`):
+ * lines priced from engine results of the project's saved analyses (see
+ * lib/compute/boq.ts). A BOQ section resolves its quantities live against the
+ * same snapshots, so a re-run moves the bill with it — and the move is shown.
  *
  * All reads/writes are workspace-scoped through `getDbContext` and route by slug
  * (uuid fallback for legacy rows), exactly like the Projects/Analyses layers.
@@ -156,12 +176,19 @@ const asContent = (c: Json): Partial<SectionContent> =>
 export type ReportSectionResolved = {
   sectionId: string;
   order: number;
+  /** "analysis" — a section backed by one saved analysis; "boq" — the report's
+   *  bill of quantities (one per report, resolved live from engine results). */
+  kind: "analysis" | "boq";
   label: string;
   analysisSlug: string | null;
   methodKey: string | null;
   testType: string;
-  /** The render-ready snapshot; null if the source analysis was deleted. */
+  /** The render-ready snapshot; null if the source analysis was deleted
+   *  (analysis sections) or for BOQ sections, which carry `boq` instead. */
   example: WorkedExample | null;
+  /** Resolved bill — quantities re-derived from the live engine values,
+   *  amounts re-multiplied, total re-summed. Only on kind "boq". */
+  boq?: BoqResolved | null;
 };
 
 export type ReportCandidate = {
@@ -213,10 +240,18 @@ type AnalysisSnapshotRow = {
  * stored the uuid or the slug. Shared by the workspace detail read and the
  * public share read so both render from the exact same source and never drift.
  * A section whose source analysis was deleted resolves to `example: null`.
+ *
+ * A BOQ section (`kind = "boq"`) resolves differently: its lines are priced
+ * from the same snapshots (quantities re-read live, amounts re-multiplied —
+ * see lib/compute/boq.ts), and its cheaper options from the variant rows
+ * passed in (what-if re-runs of the line's source analysis). A BOQ line never
+ * marks its source analysis as "used" — the analysis can still be added as
+ * its own section — and a BOQ never contributes a test type.
  */
 function buildResolvedSections(
-  sectionRows: { id: string; order: number; content: Json }[],
+  sectionRows: { id: string; order: number; kind: string | null; content: Json }[],
   analysisRows: AnalysisSnapshotRow[] | null,
+  variantRows?: VariantRow[] | null,
 ): { sections: ReportSectionResolved[]; testTypes: string[]; usedAnalysisIds: Set<string> } {
   const byId = new Map<string, AnalysisSnapshotRow>();
   const bySlug = new Map<string, AnalysisSnapshotRow>();
@@ -224,9 +259,46 @@ function buildResolvedSections(
     byId.set(a.id, a);
     if (a.slug) bySlug.set(a.slug, a);
   }
+  // Live snapshots by analysis id (for BOQ quantities) and what-if variants
+  // grouped by their baseline id (for BOQ cheaper options).
+  const liveById = new Map<string, WorkedExample | null>();
+  for (const a of analysisRows ?? []) {
+    liveById.set(a.id, (a.result_payload as unknown as WorkedExample) ?? null);
+  }
+  const variantsById = new Map<string, BoqVariantSnapshot[]>();
+  for (const v of variantRows ?? []) {
+    const ex = v.result_payload as unknown as WorkedExample | null;
+    if (!ex || !v.baseline_analysis_id) continue;
+    const snap: BoqVariantSnapshot = {
+      slug: v.slug ?? v.id,
+      label: `${testTypeOf(v.method_key)} variant · ${relativeTime(v.created_at)}`,
+      results: ex.results ?? [],
+      checks: ex.checks ?? [],
+    };
+    const arr = variantsById.get(v.baseline_analysis_id);
+    if (arr) arr.push(snap);
+    else variantsById.set(v.baseline_analysis_id, [snap]);
+  }
 
   const usedAnalysisIds = new Set<string>();
   const sections: ReportSectionResolved[] = sectionRows.map((row) => {
+    if (row.kind === "boq") {
+      const content = asBoqContent(row.content);
+      const boq: BoqResolved | null = content
+        ? resolveBoq(content, liveById, variantsById)
+        : null;
+      return {
+        sectionId: row.id,
+        order: row.order,
+        kind: "boq" as const,
+        label: content?.title ?? BOQ_TITLE,
+        analysisSlug: null,
+        methodKey: null,
+        testType: BOQ_TITLE,
+        example: null,
+        boq,
+      };
+    }
     const c = asContent(row.content);
     const hit =
       (c.analysisId ? byId.get(c.analysisId) : undefined) ??
@@ -236,6 +308,7 @@ function buildResolvedSections(
     return {
       sectionId: row.id,
       order: row.order,
+      kind: "analysis" as const,
       label: c.label ?? (methodKey ? testTypeOf(methodKey) : "Section"),
       analysisSlug: hit?.slug ?? c.analysisSlug ?? null,
       methodKey,
@@ -247,12 +320,59 @@ function buildResolvedSections(
   const testTypes: string[] = [];
   const seen = new Set<string>();
   for (const s of sections) {
-    if (s.example && !seen.has(s.testType)) {
+    if (s.kind === "analysis" && s.example && !seen.has(s.testType)) {
       seen.add(s.testType);
       testTypes.push(s.testType);
     }
   }
   return { sections, testTypes, usedAnalysisIds };
+}
+
+/** A what-if variant row, as the BOQ resolver needs it: the baseline it
+ *  varies, its snapshot, and enough to label it. */
+type VariantRow = {
+  id: string;
+  slug: string | null;
+  method_key: string;
+  created_at: string;
+  baseline_analysis_id: string | null;
+  result_payload: Json | null;
+};
+
+/**
+ * What-if variants for a set of source analyses, for BOQ cheaper options —
+ * one query, only run when the report actually has a BOQ section. A variant
+ * is a re-run of the same module through the engine, so its results and
+ * engine self-checks are the verification the cheaper-option rule needs.
+ * Returns [] (never throws) when there is nothing to look up.
+ */
+async function fetchBoqVariantRows(
+  db: DbClient,
+  sourceIds: string[],
+): Promise<VariantRow[]> {
+  if (sourceIds.length === 0) return [];
+  try {
+    const { data, error } = await db
+      .from("analyses")
+      .select("id,slug,method_key,created_at,baseline_analysis_id,result_payload")
+      .in("baseline_analysis_id", sourceIds)
+      .not("result_payload", "is", null);
+    if (error || !data) return [];
+    return data as VariantRow[];
+  } catch {
+    return [];
+  }
+}
+
+/** The source-analysis ids a report's BOQ sections price from. */
+function boqSourceIds(sectionRows: { kind: string | null; content: Json }[]): string[] {
+  const ids = new Set<string>();
+  for (const row of sectionRows) {
+    if (row.kind !== "boq") continue;
+    const content = asBoqContent(row.content);
+    for (const line of content?.lines ?? []) ids.add(line.analysisId);
+  }
+  return [...ids];
 }
 
 /**
@@ -290,9 +410,13 @@ export async function fetchReportDetail(
   const sectionRows = sectionRes.data ?? [];
   const analysisRows = analysisRes.data;
 
+  // What-if variants for any BOQ lines, so cheaper options are resolved
+  // from engine re-runs (one extra query, only when a BOQ exists).
+  const variantRows = await fetchBoqVariantRows(db, boqSourceIds(sectionRows));
   const { sections: resolved, testTypes, usedAnalysisIds } = buildResolvedSections(
     sectionRows,
     analysisRows,
+    variantRows,
   );
 
   const candidates: ReportCandidate[] = (analysisRows ?? [])
@@ -368,7 +492,7 @@ export type ReportExportBundle = {
   projectSlug: string;
   meta: { reportTitle: string; projectName: string; statusLabel: ReportStatus; standards: string[] };
   templateKey: ReportTemplateKey;
-  sections: { label: string; example: WorkedExample }[];
+  sections: ReportExportSection[];
 };
 
 /**
@@ -417,7 +541,7 @@ export async function fetchWorkspaceReportsForExport(): Promise<{
 
   const { data: sectionRows, error: sErr } = await db
     .from("report_sections")
-    .select("id,order,content,report_id")
+    .select("id,order,kind,content,report_id")
     .in("report_id", reports.map((r) => r.id))
     .order("order", { ascending: true });
   if (sErr) throw new Error(`fetchWorkspaceReportsForExport.sections: ${sErr.message}`);
@@ -430,7 +554,10 @@ export async function fetchWorkspaceReportsForExport(): Promise<{
     if (arr) arr.push(a);
     else analysesByProject.set(a.project_id, [a]);
   }
-  const sectionsByReport = new Map<string, { id: string; order: number; content: Json }[]>();
+  const sectionsByReport = new Map<
+    string,
+    { id: string; order: number; kind: string | null; content: Json }[]
+  >();
   for (const s of sectionRows ?? []) {
     const arr = sectionsByReport.get(s.report_id);
     if (arr) arr.push(s);
@@ -441,11 +568,14 @@ export async function fetchWorkspaceReportsForExport(): Promise<{
   for (const r of reports) {
     const project = projectById.get(r.project_id);
     if (!project) continue;
+    // Batch exports resolve without variant rows — a BOQ in a batch still
+    // renders (quantities live, totals re-summed); its cheaper options are
+    // simply absent until the report's own page resolves them.
     const { sections } = buildResolvedSections(
       sectionsByReport.get(r.id) ?? [],
       analysesByProject.get(r.project_id) ?? [],
     );
-    const renderable = sections.filter((s) => s.example);
+    const renderable = sections.filter((s) => s.example || s.boq);
     if (renderable.length === 0) continue; // orphaned-only report → nothing to export
     bundles.push({
       reportSlug: r.slug ?? r.id,
@@ -457,7 +587,11 @@ export async function fetchWorkspaceReportsForExport(): Promise<{
         standards: project.standards ?? [],
       },
       templateKey: normalizeTemplateKey(r.template_key),
-      sections: renderable.map((s) => ({ label: s.label, example: s.example! })),
+      sections: renderable.map((s): ReportExportSection =>
+        s.kind === "boq"
+          ? { label: s.label, boq: s.boq! }
+          : { label: s.label, example: s.example! },
+      ),
     });
   }
   return { reports: bundles, branding };
@@ -644,6 +778,194 @@ export async function addAnalysisSections(input: {
   const { error } = await db.from("report_sections").insert(rows);
   if (error) return { ok: false, error: `Could not add sections: ${error.message}` };
   return { ok: true, added: rows.length, skipped };
+}
+
+/**
+ * Add the report's Bill of Quantities section — one per report. The section
+ * starts empty (no lines, NGN); lines are added by `updateBoqSection`. If a
+ * BOQ already exists the call succeeds with `already: true` — the bill is
+ * edited in place, never duplicated.
+ */
+export async function addBoqSection(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SectionWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
+
+  const { data: existing, error: exErr } = await db
+    .from("report_sections")
+    .select("id,order,kind")
+    .eq("report_id", report.id);
+  if (exErr) return { ok: false, error: `Could not read report: ${exErr.message}` };
+  if ((existing ?? []).some((s) => s.kind === "boq")) return { ok: true, already: true };
+  const order = (existing ?? []).reduce((m, s) => Math.max(m, s.order), -1) + 1;
+
+  const content: BoqSectionContent = {
+    kind: "boq",
+    title: BOQ_TITLE,
+    currency: DEFAULT_BOQ_CURRENCY,
+    lines: [],
+  };
+  const { error } = await db.from("report_sections").insert({
+    report_id: report.id,
+    order,
+    kind: "boq",
+    content: content as unknown as Json,
+  });
+  if (error) return { ok: false, error: `Could not add bill: ${error.message}` };
+  return { ok: true };
+}
+
+/**
+ * Rewrite a BOQ section's currency and lines wholesale — the editor sends the
+ * whole bill on every save, and the server re-validates every line. The
+ * quantity is NEVER taken from the browser: for each line the server reads
+ * the source analysis's stored snapshot and snapshots the engine result
+ * (value + unit + label + symbol) itself. A line whose analysis is gone, or
+ * whose result key is not in the snapshot, is rejected with the line's
+ * description named — the whole save fails rather than writing a bill with
+ * a quantity nobody can trace. Line ids the client already knows are kept,
+ * so an edit never renumbers the bill; new lines get fresh ids.
+ */
+export async function updateBoqSection(input: {
+  projectSlug: string;
+  reportSlug: string;
+  sectionId: string;
+  currency?: string;
+  lines: BoqLineInput[];
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
+
+  const { data: row, error: rowErr } = await db
+    .from("report_sections")
+    .select("id,kind,content")
+    .eq("report_id", report.id)
+    .eq("id", input.sectionId)
+    .maybeSingle();
+  if (rowErr) return { ok: false, error: `Could not read bill: ${rowErr.message}` };
+  if (!row || row.kind !== "boq") return { ok: false, error: "Bill of quantities not found." };
+  const prev = asBoqContent(row.content);
+  const prevById = new Map((prev?.lines ?? []).map((l) => [l.id, l]));
+
+  const currency: BoqCurrency = isBoqCurrency(input.currency)
+    ? input.currency
+    : (prev?.currency ?? DEFAULT_BOQ_CURRENCY);
+
+  // Resolve every line's quantity from the engine snapshot before writing
+  // anything — one read of the project's snapshots, then pure mapping.
+  const analysisIds = [...new Set(input.lines.map((l) => l.analysisId))];
+  const { data: analyses, error: aErr } = await db
+    .from("analyses")
+    .select("id,result_payload")
+    .eq("project_id", project.id)
+    .in("id", analysisIds)
+    .not("result_payload", "is", null);
+  if (aErr) return { ok: false, error: `Could not read analyses: ${aErr.message}` };
+  const snapshotById = new Map<string, WorkedExample>();
+  for (const a of analyses ?? []) {
+    snapshotById.set(a.id, a.result_payload as unknown as WorkedExample);
+  }
+
+  const stored: BoqLineStored[] = [];
+  for (const line of input.lines) {
+    const problem = validateBoqLineInput(line);
+    if (problem) return { ok: false, error: problem };
+    const ex = snapshotById.get(line.analysisId);
+    if (!ex) {
+      return { ok: false, error: `“${line.description.trim()}” — its source analysis is no longer in this project.` };
+    }
+    const result = ex.results.find((r) => r.key === line.resultKey);
+    if (!result || typeof result.value !== "number" || !Number.isFinite(result.value)) {
+      return { ok: false, error: `“${line.description.trim()}” — that engine result is not in the analysis any more.` };
+    }
+    const prevLine = line.id ? prevById.get(line.id) : undefined;
+    stored.push({
+      id: prevLine?.id ?? randomUUID(),
+      analysisId: line.analysisId,
+      analysisSlug: line.analysisSlug,
+      resultKey: line.resultKey,
+      description: line.description.trim(),
+      rate: line.rate,
+      // Snapshot the engine value now; the render re-reads the live value
+      // and shows "was" when it moves, so the snapshot is the audit trail.
+      quantityValue: result.value,
+      quantityUnit: result.unit,
+      quantityLabel: result.label,
+      quantitySymbol: result.symbol,
+    });
+  }
+
+  const content: BoqSectionContent = {
+    kind: "boq",
+    title: BOQ_TITLE,
+    currency,
+    lines: stored,
+  };
+  const { error } = await db
+    .from("report_sections")
+    .update({ content: content as unknown as Json })
+    .eq("id", input.sectionId);
+  if (error) return { ok: false, error: `Could not save bill: ${error.message}` };
+  return { ok: true };
+}
+
+/** Every saved analysis in the project that can price a BOQ line, with the
+ *  numeric engine results each offers as quantities. The picker shows the
+ *  test type + a one-line result summary per analysis; the quantity list is
+ *  the result's own key/symbol/label/value/unit — nothing the browser could
+ *  have invented. */
+export type BoqSource = {
+  analysisId: string;
+  analysisSlug: string;
+  label: string;
+  testType: string;
+  result: string;
+  results: { key: string; symbol: string; label: string; value: number; unit: string }[];
+};
+
+export async function listBoqSources(input: {
+  projectSlug: string;
+}): Promise<BoqSource[]> {
+  const { db, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return [];
+  const { data, error } = await db
+    .from("analyses")
+    .select("id,slug,method_key,result_payload")
+    .eq("project_id", project.id)
+    .not("result_payload", "is", null)
+    .order("sort_order", { ascending: true });
+  if (error || !data) return [];
+  const out: BoqSource[] = [];
+  for (const a of data) {
+    const ex = a.result_payload as unknown as WorkedExample | null;
+    if (!ex || !a.slug) continue;
+    const results = (ex.results ?? [])
+      .filter((r) => typeof r.value === "number" && Number.isFinite(r.value))
+      .map((r) => ({ key: r.key, symbol: r.symbol, label: r.label, value: r.value, unit: r.unit }));
+    if (results.length === 0) continue;
+    out.push({
+      analysisId: a.id,
+      analysisSlug: a.slug,
+      label: testTypeOf(a.method_key),
+      testType: testTypeOf(a.method_key),
+      result: summarizeExample(ex),
+      results,
+    });
+  }
+  return out;
 }
 
 /** Create a report seeded with a single analysis (the "New report from this
@@ -926,7 +1248,12 @@ export async function fetchSharedReport(token: string): Promise<ReportDetail | n
   if (sectionRes.error) throw new Error(`fetchSharedReport.sections: ${sectionRes.error.message}`);
   if (analysisRes.error) throw new Error(`fetchSharedReport.analyses: ${analysisRes.error.message}`);
 
-  const { sections, testTypes } = buildResolvedSections(sectionRes.data ?? [], analysisRes.data);
+  const variantRows = await fetchBoqVariantRows(db, boqSourceIds(sectionRes.data ?? []));
+  const { sections, testTypes } = buildResolvedSections(
+    sectionRes.data ?? [],
+    analysisRes.data,
+    variantRows,
+  );
 
   return {
     id: report.id,
@@ -1535,6 +1862,10 @@ export async function verifySharedReport(token: string): Promise<ReportVerificat
   let engineAvailable = false;
 
   for (const section of sections) {
+    // A BOQ section is not an engine re-run — its amounts are re-derived
+    // from the live engine values at render, so there is nothing to verify
+    // here. Skipped, not reported as a failure.
+    if (section.kind === "boq") continue;
     const base = {
       label: section.label,
       methodKey: section.methodKey ?? "",

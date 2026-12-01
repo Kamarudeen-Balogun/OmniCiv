@@ -5,6 +5,8 @@ import { Chip } from "@/components/ui/Chip";
 import { fetchSharedReport } from "@/lib/db/reports";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { ReportExport } from "@/components/compute/ReportExport";
+import type { ReportExportSection } from "@/components/compute/report-doc";
+import { BoqSection } from "@/components/reports/BoqSection";
 import { VerifyReportControl } from "@/components/reports/VerifyReportControl";
 import { normalizeAccent } from "@/components/compute/report-doc";
 import { publicAppUrl } from "@/lib/app-url";
@@ -53,8 +55,15 @@ export default async function SharedReportPage({ params }: { params: { token: st
   const report = await fetchSharedReport(params.token);
   if (!report) notFound();
 
-  const renderable = report.sections.filter((s) => s.example);
-  const exportSections = renderable.map((s) => ({ label: s.label, example: s.example! }));
+  const orderedSections = report.sections.filter(
+    (s) => (s.kind === "analysis" && s.example) || (s.kind === "boq" && s.boq),
+  );
+  // Export keeps section order: analysis sections carry their snapshot, the
+  // bill carries its resolved lines. No edit controls here — read-only.
+  const exportSections: ReportExportSection[] = report.sections.flatMap((s): ReportExportSection[] => {
+    if (s.kind === "boq") return s.boq ? [{ label: s.label, boq: s.boq }] : [];
+    return s.example ? [{ label: s.label, example: s.example }] : [];
+  });
 
   const accent = normalizeAccent(report.branding.accent);
   const orgName = report.branding.orgName?.trim() || "OmniCiv";
@@ -128,7 +137,7 @@ export default async function SharedReportPage({ params }: { params: { token: st
               {report.status}
             </Chip>
             <span className="mono">
-              {renderable.length} {renderable.length === 1 ? "section" : "sections"}
+              {orderedSections.length} {orderedSections.length === 1 ? "section" : "sections"}
             </span>
             <span className="text-faint">Updated {report.updated}</span>
           </div>
@@ -164,8 +173,9 @@ export default async function SharedReportPage({ params }: { params: { token: st
         {/* Verification — anyone with the link can check the numbers against the engine */}
         <VerifyReportControl token={params.token} />
 
-        {/* Sections — the SAME VerifiablePanel as the private view; nothing recomputes */}
-        {renderable.length === 0 ? (
+        {/* Sections — the SAME VerifiablePanel as the private view; nothing recomputes.
+            The bill renders its own table, without links (read-only). */}
+        {orderedSections.length === 0 ? (
           <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
             <span className="grid h-12 w-12 place-items-center rounded-xl bg-info-soft text-info">
               <Icon name="reports" size={22} />
@@ -179,25 +189,43 @@ export default async function SharedReportPage({ params }: { params: { token: st
           </div>
         ) : (
           <div className="space-y-6">
-            {renderable.map((s, i) => (
-              <section key={s.sectionId} className="space-y-2">
-                <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
-                  <span className="mono text-faint">{i + 1}.</span>
-                  {s.label}
-                  {/* A section added without a custom label defaults its label
-                      to the test type, so showing both would print the same
-                      title twice ("1. Beam analysis … · Beam analysis …").
-                      Show the test type only when it adds information. */}
-                  {s.testType !== s.label ? (
-                    <>
-                      <span className="text-faint">·</span>
-                      <span className="text-faint">{s.testType}</span>
-                    </>
-                  ) : null}
-                </h2>
-                <VerifiablePanel example={s.example!} />
-              </section>
-            ))}
+            {orderedSections.map((s, i) => {
+              if (s.kind === "boq" && s.boq) {
+                return (
+                  <section key={s.sectionId} className="space-y-2">
+                    <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
+                      <span className="mono text-faint">{i + 1}.</span>
+                      {s.label}
+                    </h2>
+                    <div className="card p-4 sm:p-5">
+                      <BoqSection boq={s.boq} />
+                    </div>
+                  </section>
+                );
+              }
+              if (s.kind === "analysis" && s.example) {
+                return (
+                  <section key={s.sectionId} className="space-y-2">
+                    <h2 className="flex items-center gap-2 text-sm font-medium text-muted">
+                      <span className="mono text-faint">{i + 1}.</span>
+                      {s.label}
+                      {/* A section added without a custom label defaults its label
+                          to the test type, so showing both would print the same
+                          title twice ("1. Beam analysis … · Beam analysis …").
+                          Show the test type only when it adds information. */}
+                      {s.testType !== s.label ? (
+                        <>
+                          <span className="text-faint">·</span>
+                          <span className="text-faint">{s.testType}</span>
+                        </>
+                      ) : null}
+                    </h2>
+                    <VerifiablePanel example={s.example!} />
+                  </section>
+                );
+              }
+              return null;
+            })}
           </div>
         )}
 

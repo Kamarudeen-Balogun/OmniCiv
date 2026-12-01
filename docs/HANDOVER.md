@@ -2094,3 +2094,75 @@ returns a cited in-thread answer.
 diagram views → the eleven → frame Learn course → donation page →
 security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/
 Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+## 2026-12-01 — Bill of Quantities (report section)
+
+A report can now carry one Bill of Quantities, priced from the project's
+saved analyses — the BOQ decision from 2026-11-30, built as a report section
+(engine results + arithmetic checks first, user-entered rates, no invented
+Nigerian price database, cheaper options only where the engine re-verifies
+the design still passes).
+
+**Rules, enforced in code:**
+- Every quantity is one numeric ENGINE result of a saved analysis (picked by
+  key — e.g. `as_provided`, `m_max` — with its unit). Inputs are display
+  strings, so they are not offered as quantities. Nothing is typed in and
+  nothing comes from a price database (there is none).
+- Rates are entered by the author, per line, in the section's currency
+  (NGN default; USD/EUR/GBP/KES/GHS/ZAR/INR/AED/CAD/AUD). Amounts are never
+  stored: the render re-derives quantity × rate from the live engine value
+  and the total is the sum of the lines — the table IS the arithmetic check.
+- Quantities are re-read from the source analysis on every render, so a
+  re-run moves the bill with it — and the move is shown ("was X"), never
+  applied silently. A deleted source freezes the quantity at the last saved
+  value, marked as frozen.
+- Cheaper options come only from the source analysis's what-if variants: a
+  variant whose same result is smaller AND whose engine checks all pass is
+  suggested, with the saving at the current rate. A variant that fails a
+  check, has no such result, or is not smaller is never suggested.
+
+**Storage:** one `report_sections` row, kind `"boq"`, content jsonb
+`{kind, title, currency, lines[]}` — NO migration (`kind` has no CHECK
+constraint; `content` is free-form). The browser never supplies a quantity:
+writes send analysis + result key + description + rate, and the server
+snapshots the quantity from the engine result (`updateBoqSection`); a line
+whose analysis is gone or whose result key is missing fails the whole save
+with the line named.
+
+**Files:** new `lib/compute/boq.ts` (pure lib: types, currency list, money/qty
+formatting, validation, cheaper-option pick, resolution, defensive parse),
+new `components/reports/BoqSection.tsx` (read-only table — detail + share
+pages), new `components/reports/BoqEditor.tsx` (draft-first editor: add line
+from a saved analysis → result, edit description/rate, remove, currency,
+whole-bill save), new `components/reports/AddBoqSectionControl.tsx` (header
+button, one bill per report); `lib/db/reports.ts` (resolver carries BOQ
+sections through `buildResolvedSections` — live quantities + variant rows
+for cheaper options; `addBoqSection` / `updateBoqSection` / `listBoqSources`;
+batch bundles include BOQ; verify skips BOQ sections — not engine re-runs),
+`app/(app)/reports/actions.ts` (three actions), report detail + share pages
+(BOQ in section order, export keeps order), `report-doc.ts` (union
+`ReportDocSection`, BOQ table in Word/print, contents/cover/footnote
+honesty — the footnote now says rates are author-entered when a bill is
+present), `branded-pdf.ts` (BOQ page), `ReportExport.tsx` /
+`BatchReportExport.tsx` (union + guards — a bill-only report exports),
+`lib/orchestrator/report-narrate.ts` (BOQ not listed as a skipped analysis),
+`lib/db/attention.ts` already skips non-analysis sections (no change needed).
+
+**Checks run:** smoke test `/tmp/boq-test/check.ts` 40/40 assertions on the
+pure lib (validation, live/moved/frozen quantities, cheaper-option rules
+incl. failing-check and no-check variants, totals, defensive parse, money
+format); `pnpm typecheck`, `next build` exit 0. No browser test — live
+verification still owed (add a bill to a report, add a line from a saved
+beam analysis, check the amount + total; re-run the analysis and check the
+"was" note; vary the analysis and check the cheaper option; export PDF +
+Word with the bill). No migration: no DB change in this task.
+
+**Known limitation (v2, not built):** a quantity is a single engine result —
+a derived quantity such as concrete volume = b·h·L needs a multi-input
+formula, which the bill does not do yet. The author prices the result the
+engine gives (e.g. steel area, moment) and says what the line is in the
+description.
+
+**Queue from here:** rebuild-button feedback fix → footer work → stale-buttons
+pass → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven
+→ frame Learn course → donation page → security hardening (final pass).

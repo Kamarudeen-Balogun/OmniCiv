@@ -7,6 +7,10 @@ import {
   createCombinedReport,
   addAnalysisSection,
   addAnalysisSections,
+  addBoqSection,
+  updateBoqSection,
+  listBoqSources,
+  type BoqSource,
   renameReport,
   setReportTemplate,
   removeReportSection,
@@ -25,6 +29,7 @@ import {
   type SimpleWriteResult,
   type ShareLinkResult,
 } from "@/lib/db/reports";
+import type { BoqLineInput } from "@/lib/compute/boq";
 import type { ReportTemplateKey } from "@/components/compute/report-doc";
 
 /**
@@ -108,6 +113,48 @@ export async function addAnalysisSectionsAction(input: {
     revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
   }
   return res;
+}
+
+/** ── Bill of Quantities ────────────────────────────────────────────────
+ *  One BOQ section per report. The editor sends the whole bill (currency +
+ *  lines) on save; the server re-snapshots every quantity from the engine
+ *  results, so the browser can never smuggle a quantity in. */
+
+/** Add the (empty) bill section, or report already:true when one exists. */
+export async function addBoqSectionAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SectionWriteResult> {
+  const res = await addBoqSection(input);
+  if (res.ok) {
+    revalidatePath(`/projects/${input.projectSlug}/reports`);
+    revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  }
+  return res;
+}
+
+/** Save the bill's currency + lines (whole-bill save from the editor). */
+export async function updateBoqSectionAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+  sectionId: string;
+  currency?: string;
+  lines: BoqLineInput[];
+}): Promise<SimpleWriteResult> {
+  const res = await updateBoqSection(input);
+  if (res.ok) {
+    revalidatePath(`/projects/${input.projectSlug}/reports`);
+    revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  }
+  return res;
+}
+
+/** Analyses in the project that can price a BOQ line, with the numeric
+ *  engine results each offers as quantities. */
+export async function listBoqSourcesAction(input: {
+  projectSlug: string;
+}): Promise<BoqSource[]> {
+  return listBoqSources(input);
 }
 
 export async function renameReportAction(input: {

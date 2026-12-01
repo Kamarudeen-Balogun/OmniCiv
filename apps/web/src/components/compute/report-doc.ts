@@ -22,6 +22,7 @@ import type { WorkedExample } from "@/lib/compute/types";
 import { calculationSources, sourceNumber } from "@/lib/compute/citations";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { latexToHtml } from "@/lib/compute/sci-format";
+import { formatMoney, formatQty, type BoqResolved } from "@/lib/compute/boq";
 
 export type ReportDocMeta = {
   reportTitle: string;
@@ -56,7 +57,20 @@ export type ReportSignOff = {
 
 export type ReportDocFigure = { title: string; dataUrl: string };
 
-export type ReportDocSection = {
+/**
+ * A section as the exporters receive it — one verified analysis snapshot, or
+ * the report's resolved bill of quantities. The Word/HTML builder and the
+ * branded PDF both dispatch on the shape, so a bill exports with the same
+ * fidelity as an analysis section.
+ */
+export type ReportExportSection =
+  | { label: string; example: WorkedExample }
+  | { label: string; boq: BoqResolved };
+
+export type ReportDocSection = ReportAnalysisSection | { label: string; boq: BoqResolved };
+
+/** One verified analysis section, with its figures already rasterized. */
+export type ReportAnalysisSection = {
   /** Section heading — the analysis label (defaults to its test type). */
   label: string;
   example: WorkedExample;
@@ -231,7 +245,7 @@ function stepsTable(ex: WorkedExample, sources: string[], sectionIndex: number):
     </table>`;
 }
 
-function figuresBlock(section: ReportDocSection, sectionIndex: number): string {
+function figuresBlock(section: ReportAnalysisSection, sectionIndex: number): string {
   if (!section.figures.length) return "";
   const figs = section.figures
     .map(
@@ -255,7 +269,60 @@ function checksBlock(ex: WorkedExample): string {
   return `<h3>Engine self-checks</h3><ul class="checks">${items}</ul>`;
 }
 
+/**
+ * The bill of quantities as a document section: the same table the screen
+ * shows — description, quantity (live engine value), rate, amount — with the
+ * total, and the same honesty notes (a moved quantity shows its old value,
+ * a frozen one says so, a cheaper option names its variant and its saving).
+ * Amounts are quantity × rate and the total is the sum of the lines, computed
+ * here from the resolved bill, never copied from a stored total.
+ */
+function boqSectionHtml(boq: BoqResolved, label: string, index: number): string {
+  const { currency, lines, total } = boq;
+  const rows = lines
+    .map((line, i) => {
+      const unit = line.currentUnit ?? line.quantityUnit;
+      const qty = line.currentValue ?? line.quantityValue;
+      const notes: string[] = [];
+      if (line.currentValue === null) {
+        notes.push("Source analysis deleted — quantity frozen at the last saved value.");
+      } else if (line.changed) {
+        notes.push(
+          `Quantity was ${formatQty(line.quantityValue, line.quantityUnit)} — the source analysis was re-run.`,
+        );
+      }
+      if (line.cheaper) {
+        notes.push(
+          `Cheaper option: ${line.cheaper.variantLabel} — ${formatQty(line.cheaper.quantityValue, line.cheaper.quantityUnit)}, saves ${formatMoney(line.cheaper.saving, currency)} at this rate. The variant passed all engine checks.`,
+        );
+      }
+      return `<tr>
+        <td>${i + 1}</td>
+        <td>${esc(line.description)}<br><span class="faint">${esc(line.quantityLabel)}${notes.length ? ` — ${esc(notes.join(" "))}` : ""}</span></td>
+        <td class="num">${esc(formatQty(qty, unit))}</td>
+        <td class="num">${esc(formatMoney(line.rate, currency))}${unit ? ` / ${esc(unit)}` : ""}</td>
+        <td class="num"><strong>${esc(formatMoney(line.amount, currency))}</strong></td>
+      </tr>`;
+    })
+    .join("");
+  return `<section class="analysis${index > 1 ? " break" : ""}">
+    <h2>${index}. ${esc(label)}</h2>
+    <p class="tags">Bill of quantities &nbsp;·&nbsp; ${esc(currency)} &nbsp;·&nbsp; ${lines.length} ${lines.length === 1 ? "line" : "lines"}</p>
+    ${
+      lines.length
+        ? `<table class="results">
+      <thead><tr><th>#</th><th>Description</th><th>Quantity</th><th>Rate</th><th>Amount</th></tr></thead>
+      <tbody>${rows}</tbody>
+      <tfoot><tr><td></td><td><strong>Total</strong></td><td></td><td></td><td class="num"><strong>${esc(formatMoney(total, currency))}</strong></td></tr></tfoot>
+    </table>`
+        : `<p class="summary">No lines yet.</p>`
+    }
+    <p class="prov">Every amount is quantity × rate, re-derived from the engine values above; the total is the sum of the lines. Quantities come from the saved analyses — rates are entered by the author, and there is no price database behind this bill.</p>
+  </section>`;
+}
+
 function sectionHtml(section: ReportDocSection, index: number): string {
+  if ("boq" in section) return boqSectionHtml(section.boq, section.label, index);
   const ex = section.example;
   const sources = calculationSources(ex.steps, ex.provenance.standard);
   const st = statusOf(ex);
@@ -305,7 +372,7 @@ function coverHtml(
       ${row("Project", esc(meta.projectName))}
       ${row("Status", `<span class="stat ${meta.statusLabel === "Final" ? "ok" : "draft"}">${esc(meta.statusLabel)}</span>`)}
       ${row("Generated", fmtDate(meta.generatedISO))}
-      ${row("Sections", `${sectionCount} ${sectionCount === 1 ? "analysis" : "analyses"}`)}
+      ${row("Sections", `${sectionCount} ${sectionCount === 1 ? "section" : "sections"}`)}
       ${row("Standards", standards)}
       ${row("Tests included", tests)}
     </table>
@@ -351,13 +418,31 @@ function contentsHtml(sections: ReportDocSection[], templateKey: ReportTemplateK
     .map((s, i) => {
       // A section added without a custom label defaults its label to the test
       // type, so showing both would print the same title twice. Show the test
-      // type only when it adds information.
-      const testType = testTypeOf(s.example);
-      const type = testType !== s.label ? ` <span class="c-type">${esc(testType)}</span>` : "";
+      // type only when it adds information. A bill has no test type.
+      const testType = "example" in s ? testTypeOf(s.example) : null;
+      const type = testType && testType !== s.label ? ` <span class="c-type">${esc(testType)}</span>` : "";
       return `<li><span class="c-idx">${i + 1}.</span> ${esc(s.label)}${type}</li>`;
     })
     .join("");
   return `<nav class="contents"><h2>Contents</h2><ol>${items}</ol></nav>`;
+}
+
+/**
+ * The document footer. Honest about the bill: analysis values are engine-
+ * derived and cross-checkable; bill rates are author-entered, and every
+ * amount is quantity × rate.
+ */
+function docFoot(
+  orgName: string,
+  generatedISO: string,
+  sections: ReportDocSection[],
+  extra = "",
+): string {
+  const hasBoq = sections.some((s) => "boq" in s);
+  const rates = hasBoq
+    ? " Bill-of-quantities rates are entered by the author; every amount is quantity × rate."
+    : "";
+  return `<p class="doc-foot">Generated by ${esc(orgName)} on ${fmtDate(generatedISO)}${extra} · Every value is derived by the verifiable compute engine and cross-checkable from the worked steps above.${rates}</p>`;
 }
 
 /**
@@ -507,7 +592,7 @@ export function buildReportHtml(
     ${contentsHtml(sections, templateKey)}
     ${sections.map((s, i) => sectionHtml(s, i + 1)).join("")}
     ${signOffHtml(templateKey, meta.signOff)}
-    <p class="doc-foot">Generated by ${esc(orgName)} on ${fmtDate(meta.generatedISO)} · Every value is derived by the verifiable compute engine and cross-checkable from the worked steps above.</p>
+    ${docFoot(orgName, meta.generatedISO, sections)}
   </div>`;
 
   const htmlOpen = forWord
@@ -607,7 +692,7 @@ export function buildBatchReportHtml(
   const body = `<div class="page">
     ${titlePage}
     ${blocks}
-    <p class="doc-foot">Generated by ${esc(orgName)} on ${fmtDate(generatedISO)} · ${count} ${count === 1 ? "report" : "reports"} · Every value is derived by the verifiable compute engine and cross-checkable from the worked steps above.</p>
+    ${docFoot(orgName, generatedISO, reports.flatMap((r) => r.sections), ` · ${count} ${count === 1 ? "report" : "reports"}`)}
   </div>`;
 
   const htmlOpen = forWord

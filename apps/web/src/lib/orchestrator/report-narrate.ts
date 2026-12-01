@@ -50,7 +50,7 @@ export async function narrateReport(
   }
   const renderable = detail.sections.filter((s) => s.example);
   const skipped: { label: string; reason: string }[] = detail.sections
-    .filter((s) => !s.example)
+    .filter((s) => s.kind === "analysis" && !s.example)
     .map((s) => ({
       label: s.label,
       reason: "The section has no source analysis, so there is nothing to narrate.",
