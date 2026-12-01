@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from src import guard, llm, main
+from src import guard, llm, main, rag
 
 client = TestClient(main.app)
 
@@ -1260,3 +1260,296 @@ def test_narrate_report_refuses_empty_report():
     body = res.json()
     assert body["narrative"] == ""
     assert body["unavailable"] is not None
+
+
+# ── RAG "Ask the standards" ─────────────────────────────────────────────
+
+RAG_CHUNK = {
+    "id": "chunk-1",
+    "content": (
+        "BS 8110-1 — Structural use of concrete. Minimum cover to "
+        "reinforcement is 30 mm for moderate exposure."
+    ),
+    "metadata": {
+        "standard_code": "BS 8110-1",
+        "title": "Structural use of concrete",
+        "href": "/knowledge/bs-8110-1",
+    },
+    "standard_id": "std-1",
+    "domain": "structures",
+    "source_type": "standard",
+    "similarity": 0.9,
+    "retrieval": "vector",
+}
+
+RAG_QUESTION = "What does BS 8110 say about minimum cover?"
+
+
+def _mock_retrieve(chunks, meta=None):
+    return lambda q, standard_code=None, domain=None, k=5: (
+        chunks,
+        meta if meta is not None else {"retrieval": "vector"},
+    )
+
+
+def _mock_draft(text):
+    return lambda messages: ("groq", "openai/gpt-oss-120b", text)
+
+
+def test_rag_check_narrative_texts():
+    passages = [RAG_CHUNK["content"]]
+    assert guard.check_narrative_texts("Cover is 30 mm.", passages) == []
+    bad = guard.check_narrative_texts("Cover is 999.5 mm.", passages)
+    assert bad == [999.5]
+
+
+def test_rag_template_answer_quotes_passages():
+    answer = guard.template_rag_answer(RAG_QUESTION, [RAG_CHUNK])
+    assert "30 mm" in answer
+    assert "BS 8110-1" in answer
+    assert "no language model" in answer
+
+
+def test_rag_build_message_carries_passages_and_rules():
+    message = rag.build_rag_message(RAG_QUESTION, [RAG_CHUNK])
+    assert RAG_QUESTION in message
+    assert "30 mm" in message
+    assert "ONLY sources" in message
+    assert "Never invent" in message
+
+
+def test_rag_keywords_drop_stopwords():
+    words = rag._keywords("What does BS 8110 say about minimum cover?")
+    assert "8110" in words
+    assert "minimum" in words
+    assert "cover" in words
+    assert "what" not in words
+    assert "does" not in words
+
+
+def test_ask_standards_answers_from_retrieved_passages(monkeypatch):
+    monkeypatch.setattr(rag, "retrieve", _mock_retrieve([RAG_CHUNK]))
+    monkeypatch.setattr(
+        llm, "complete_with_fallback",
+        _mock_draft("The minimum cover is 30 mm for moderate exposure [BS 8110-1]."),
+    )
+    res = client.post("/ask-standards", json={"question": RAG_QUESTION})
+    body = res.json()
+    assert body["kind"] == "answered"
+    assert "30 mm" in body["answer"]
+    assert body["guarded"] is False
+    assert body["retrieved"] == 1
+    assert body["retrieval"] == "vector"
+    assert body["citations"] == [
+        {"code": "BS 8110-1", "title": "Structural use of concrete",
+         "href": "/knowledge/bs-8110-1"},
+    ]
+    assert body["answered_by"] == {"provider": "groq", "model": "openai/gpt-oss-120b"}
+
+
+def test_ask_standards_guards_invented_number(monkeypatch):
+    monkeypatch.setattr(rag, "retrieve", _mock_retrieve([RAG_CHUNK]))
+    monkeypatch.setattr(
+        llm, "complete_with_fallback",
+        _mock_draft("The minimum cover is 999.5 mm [BS 8110-1]."),
+    )
+    res = client.post("/ask-standards", json={"question": RAG_QUESTION})
+    body = res.json()
+    assert body["kind"] == "answered"
+    assert body["guarded"] is True
+    assert "999.5" not in body["answer"]
+    assert "30 mm" in body["answer"]  # template quotes the passage instead
+
+
+def test_ask_standards_guards_invented_citation(monkeypatch):
+    monkeypatch.setattr(rag, "retrieve", _mock_retrieve([RAG_CHUNK]))
+    monkeypatch.setattr(
+        llm, "complete_with_fallback",
+        _mock_draft("The minimum cover is 30 mm [BS 9999-9]."),
+    )
+    res = client.post("/ask-standards", json={"question": RAG_QUESTION})
+    body = res.json()
+    assert body["guarded"] is True
+    assert "BS 9999-9" not in body["answer"]
+
+
+def test_ask_standards_template_when_no_provider(monkeypatch):
+    monkeypatch.setattr(rag, "retrieve", _mock_retrieve([RAG_CHUNK]))
+    monkeypatch.setattr(
+        llm, "complete_with_fallback",
+        lambda messages: (_ for _ in ()).throw(llm.AllProvidersFailed("none")),
+    )
+    res = client.post("/ask-standards", json={"question": RAG_QUESTION})
+    body = res.json()
+    assert body["kind"] == "answered"
+    assert body["guarded"] is False
+    assert "30 mm" in body["answer"]
+    assert body["answered_by"]["provider"] == "template"
+
+
+def test_ask_standards_declines_when_nothing_retrieved(monkeypatch):
+    monkeypatch.setattr(
+        rag, "retrieve",
+        _mock_retrieve([], {"retrieval": "keyword"}),
+    )
+    res = client.post("/ask-standards", json={"question": "What is the airspeed velocity?"})
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "does not cover" in body["answer"]
+    assert body["retrieved"] == 0
+    assert body["citations"] == []
+
+
+def test_ask_standards_declines_unknown_standard(monkeypatch):
+    monkeypatch.setattr(
+        rag, "retrieve",
+        _mock_retrieve([], {"retrieval": "none", "standard_not_found": "BS 9999"}),
+    )
+    res = client.post("/ask-standards", json={"question": "What does BS 9999 say?"})
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "BS 9999" in body["answer"]
+    assert "no standard matching" in body["answer"]
+
+
+def test_ask_standards_declines_empty_index(monkeypatch):
+    monkeypatch.setattr(
+        rag, "retrieve",
+        _mock_retrieve([], {"retrieval": "vector", "index_empty": True}),
+    )
+    res = client.post("/ask-standards", json={"question": RAG_QUESTION})
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "has not been built yet" in body["answer"]
+
+
+def test_ask_standards_empty_question():
+    res = client.post("/ask-standards", json={"question": "   "})
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert body["unavailable"] is not None
+
+
+def test_ask_standards_unavailable_when_not_configured(monkeypatch):
+    monkeypatch.setattr(
+        rag, "retrieve",
+        lambda *a, **k: (_ for _ in ()).throw(
+            rag.RetrievalUnavailable("Standards search is not set up yet.")
+        ),
+    )
+    res = client.post("/ask-standards", json={"question": RAG_QUESTION})
+    body = res.json()
+    assert body["unavailable"] is not None
+    assert "not set up" in body["unavailable"]
+
+
+class _FakeCursor:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self.conn.executed.append((sql, params))
+
+    def fetchall(self):
+        return []
+
+
+class _FakeConn:
+    def __init__(self):
+        self.executed = []
+        self.committed = 0
+        self.closed = False
+
+    def cursor(self, *args, **kwargs):
+        return _FakeCursor(self)
+
+    def commit(self):
+        self.committed += 1
+
+    def close(self):
+        self.closed = True
+
+
+def _fake_chunks():
+    return [
+        {
+            "chunk_key": "standard:s1", "source_type": "standard",
+            "source_id": "s1", "standard_id": "s1", "domain": "structures",
+            "content": "BS 8110-1 — Structural use of concrete.",
+            "metadata": {"standard_code": "BS 8110-1", "title": "Concrete", "href": None},
+        },
+        {
+            "chunk_key": "method:m1", "source_type": "method",
+            "source_id": "m1", "standard_id": None, "domain": None,
+            "content": "Method: Beam analysis.",
+            "metadata": {"standard_code": "", "title": "Beam", "href": "/methods"},
+        },
+    ]
+
+
+def test_ingest_stores_content_without_embedding(monkeypatch):
+    conn = _FakeConn()
+    monkeypatch.setattr(rag, "_connect", lambda: conn)
+    monkeypatch.setattr(rag, "_build_chunks", lambda c: _fake_chunks())
+    monkeypatch.setattr(
+        rag, "embed_texts",
+        lambda texts: (_ for _ in ()).throw(
+            rag.EmbeddingFailed("No embedding provider is configured.")
+        ),
+    )
+    res = client.post("/ingest-knowledge", json={})
+    body = res.json()
+    assert body["ok"] is True
+    counts = body["counts"]
+    assert counts["total"] == 2
+    assert counts["standards"] == 1
+    assert counts["methods"] == 1
+    assert counts["embedded"] == 0
+    assert counts["embedding_error"] is not None
+    upserts = [s for s, _ in conn.executed if "knowledge_chunks" in s and "insert" in s.lower()]
+    assert len(upserts) == 2
+    assert conn.closed is True
+
+
+def test_ingest_upserts_with_embeddings(monkeypatch):
+    conn = _FakeConn()
+    monkeypatch.setattr(rag, "_connect", lambda: conn)
+    monkeypatch.setattr(rag, "_build_chunks", lambda c: _fake_chunks())
+    monkeypatch.setattr(
+        rag, "embed_texts",
+        lambda texts: [[0.01] * rag.EMBEDDING_DIMS for _ in texts],
+    )
+    res = client.post("/ingest-knowledge", json={})
+    body = res.json()
+    assert body["ok"] is True
+    assert body["counts"]["embedded"] == 2
+    assert body["counts"]["embedding_error"] is None
+    updates = [s for s, _ in conn.executed if s.strip().lower().startswith("update")]
+    assert len(updates) == 2
+
+
+def test_ingest_unavailable_when_not_configured(monkeypatch):
+    monkeypatch.setattr(
+        rag, "_connect",
+        lambda: (_ for _ in ()).throw(
+            rag.RetrievalUnavailable("Standards search is not set up yet.")
+        ),
+    )
+    res = client.post("/ingest-knowledge", json={})
+    body = res.json()
+    assert body["ok"] is False
+    assert body["unavailable"] is not None
+
+
+def test_health_reports_rag_config():
+    res = client.get("/health")
+    body = res.json()
+    assert "rag" in body
+    assert isinstance(body["rag"]["db_configured"], bool)
+    assert isinstance(body["rag"]["embedding_configured"], bool)

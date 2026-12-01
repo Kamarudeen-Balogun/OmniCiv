@@ -172,14 +172,20 @@ python -m pytest services/compute/tests -q
   and narrating the comparison; anything the engine cannot answer is
   declined, never guessed. The thread lives in the browser only; saving a
   result or a variation makes it durable. The photo and method-picker pages
-  keep working as the same flows outside the thread.
+  keep working as the same flows outside the thread. The chat also answers
+  questions about the standards ("Ask about a standard" — retrieval over
+  the reference library, answered in-thread with citations, declined
+  honestly when the library does not cover the question).
 
 The **AI orchestrator** is wired: `services/orchestrator` narrates engine
 results in plain language on the saved-analysis page ("Explained in plain
 language"), explains a whole compiled report for a non-engineer client in
 the `/chat` thread ("Explain a report in plain language" — one narration
 over every section's stored result, guarded against all of them at once,
-review status stated exactly as the report holds it), and powers the `/chat`
+review status stated exactly as the report holds it), answers questions
+about the standards in the thread from the reference library (LangChain
+retrieval over Supabase pgvector, citations in code, declines when the
+library does not cover the question), and powers the `/chat`
 front door plus conversational follow-ups on a result. It never computes — every number comes
 from the engine and is checked by a number guard; the language model only
 writes the words, through the fallback chain Groq → Gemini → OpenRouter →

@@ -81,6 +81,52 @@ narration on a host that sets proxy variables.
   compute_result?}` → `{plan, selected, citations, compute_calls,
   narrative, narrated_by, guarded, goal, unavailable}`. `guarded: true`
   means the LLM draft failed the number guard and was replaced.
+- `POST /ask-standards` — `{question, standard_code?, domain?}` →
+  `{kind, answer, answered_by, guarded, citations, retrieved, retrieval,
+  unavailable}`. Answers from the reference library only (see below);
+  `kind: "declined"` when the library does not cover the question.
+- `POST /ingest-knowledge` — `{}` → `{ok, counts, unavailable}`.
+  Rebuilds the standards search index from the library (chunked,
+  embedded, upserted by stable key). Admin-gated by the web tier.
+
+## "Ask the standards" (RAG)
+
+The chat's standards power: retrieval-augmented answers over OmniCiv's
+own reference library — `standards`, `formulas`, `lessons` +
+`lesson_blocks`, `method_catalog` — chunked into `knowledge_chunks`
+and searched over Supabase pgvector. The library holds bibliographic
+records, formulas, lesson text and method summaries — NOT the full text
+of the standards themselves, and the answers say so: a question the
+passages do not cover is declined, never answered from general
+knowledge.
+
+- Embeddings: Gemini `text-embedding-004`, 768 dims, via LiteLLM
+  (`litellm.embedding`, same `GEMINI_API_KEY` as narration/vision).
+  The `knowledge_chunks.embedding` column was `vector(1536)` for an
+  OpenAI model never wired and never stored — migration
+  `20261201070000_knowledge_rag.sql` moves it to `vector(768)` (USING
+  NULL: nothing was stored), adds the stable `chunk_key` and the
+  `match_knowledge_chunks` RPC.
+- Retrieval: a LangChain chain in `src/rag.py` (langchain-core
+  RunnableSequence: retrieve → draft → verify). Vector search first;
+  keyword (ILIKE) fallback when embeddings are unavailable, so the
+  feature answers from the library even before embeddings exist.
+  A standard code named in the question filters retrieval.
+- Guard: the draft is checked against the retrieved passages
+  (`guard.check_narrative_texts`) and any cited standard code is
+  checked against the retrieved set — a draft that invents a number or
+  cites a source outside the set is replaced by a template answer
+  quoted from the passages. Citations in the response are built in
+  code from the retrieved chunks, never trusted from the model.
+- Ingest: `POST /ingest-knowledge` reads the library, stores content
+  rows first (so keyword search works immediately), then embeds in
+  batches of 50; stale chunks are deleted. The web tier exposes it as
+  "Rebuild standards search" in Settings (admin only).
+- Needs `SUPABASE_DB_URL` (pooler URI, `sync: false` in render.yaml)
+  on the orchestrator service. Without it the endpoint says the search
+  is not set up yet; with an empty index it says the index has not
+  been built. `GET /health` reports `rag.db_configured` /
+  `rag.embedding_configured`.
 
 ## Layout
 
@@ -91,6 +137,7 @@ src/
 ├── compute_client.py   # engine calls (GET /modules, POST /compute/*)
 ├── llm.py              # provider clients + fallback chain
 ├── guard.py            # number guard + template narrative
+├── rag.py              # "Ask the standards": pgvector retrieval chain
 └── prompts.py          # system prompt loader + user-message builder
 tests/
 └── test_orchestrator.py  # pytest: guard, fallback, decline paths

@@ -26,6 +26,8 @@ import type { Extraction } from "@/lib/orchestrator/extract";
 import type { PickResponse } from "@/lib/orchestrator/pick";
 import type { FollowUpAnswer } from "@/lib/orchestrator/followup";
 import { postFollowUpQuestion, type FollowUpReason } from "@/lib/orchestrator/followup-client";
+import type { StandardsAnswer } from "@/lib/orchestrator/ask-standards";
+import { postStandardsQuestion } from "@/lib/orchestrator/ask-standards-client";
 import { diffResults, fmtNum } from "@/lib/compute/what-if";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody } from "@/lib/compute/run";
@@ -101,7 +103,8 @@ type Retry =
   | { type: "resend"; text: string }
   | { type: "photo"; image: string; name: string }
   | { type: "solve"; confirmTurnId: string }
-  | { type: "narrate"; projectSlug: string; reportSlug: string; title: string };
+  | { type: "narrate"; projectSlug: string; reportSlug: string; title: string }
+  | { type: "ask-standards"; text: string };
 
 type Turn =
   | { id: string; kind: "user-text"; text: string }
@@ -153,6 +156,12 @@ type Turn =
       projectSlug: string;
       reportSlug: string;
       narration: ReportNarration;
+    }
+  | {
+      id: string;
+      kind: "assistant-standards";
+      question: string;
+      answer: StandardsAnswer;
     }
   | {
       id: string;
@@ -330,6 +339,7 @@ export function ChatThread({
   const [picker, setPicker] = useState<PickerSession | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState<{ label: string } | null>(null);
+  const [standardsMode, setStandardsMode] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [threads, setThreads] = useState<StoredThread[]>([]);
@@ -826,7 +836,40 @@ export function ChatThread({
     }
   };
 
-  /* ---- routing: one input, three kinds of turn ---- */
+  /* ---- ask the standards: a question about the library, in the thread ---- */
+
+  /** A standards question names a code (BS/EN/ACI/ASTM/AASHTO/IS/NIS/SON
+   *  + a number, or Eurocode N) or says so outright. The code pattern is
+   *  case-SENSITIVE on purpose: a case-insensitive "IS" would match the
+   *  English word "is" in prose ("what is 30 mm cover?"). Narrow, too:
+   *  "what does the standard say about this moment?" names no code and
+   *  stays a follow-up about the result. */
+  const wantsStandards = (text: string) =>
+    /\bask (?:about )?a standard\b/i.test(text) ||
+    /\b(?:BS(?:\s+EN)?|ACI|ASTM|AASHTO|IS|NIS|SON)\s*\d/.test(text) ||
+    /\bEurocode\s*\d/.test(text);
+
+  const askStandardsFlow = async (question: string) => {
+    if (busy) return;
+    setBusy({ label: "Asking the standards…" });
+    try {
+      const answer = await postStandardsQuestion(question);
+      appendTurn({ id: uid(), kind: "assistant-standards", question, answer });
+    } catch (e) {
+      const err = e as Error & { reason?: FollowUpReason };
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: err.message ?? "The standards service could not answer this question.",
+        reason: err.reason ?? "other",
+        retry: { type: "ask-standards", text: question },
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /* ---- routing: one input, four kinds of turn ---- */
 
   /** "Explain the report in plain language" — a compiled report, not a
    *  single result. Takes precedence over a follow-up when the user names
@@ -836,8 +879,12 @@ export function ChatThread({
     /\breport\b/i.test(text) && /\b(narrat|explain|plain language|summar)/i.test(text);
 
   const routeText = async (text: string) => {
+    const wasStandards = standardsMode;
+    setStandardsMode(false);
     if (wantsNarration(text) && !pendingQuestion) {
       startNarration();
+    } else if (wasStandards || (wantsStandards(text) && !pendingQuestion && !lastResult)) {
+      await askStandardsFlow(text);
     } else if (pendingQuestion) {
       await submitAnswer(text);
     } else if (lastResult) {
@@ -862,6 +909,8 @@ export function ChatThread({
       void solveConfirm(retry.confirmTurnId);
     } else if (retry.type === "narrate") {
       void narrateReport(retry.projectSlug, retry.reportSlug, retry.title);
+    } else if (retry.type === "ask-standards") {
+      void askStandardsFlow(retry.text);
     } else {
       void routeText(retry.text);
     }
@@ -875,8 +924,16 @@ export function ChatThread({
 
   const sendNarrationChip = () => {
     if (busy) return;
+    setStandardsMode(false);
     appendTurn({ id: uid(), kind: "user-text", text: "Explain a report in plain language" });
     startNarration();
+  };
+
+  const sendStandardsChip = () => {
+    if (busy) return;
+    setStandardsMode(true);
+    appendTurn({ id: uid(), kind: "user-text", text: "Ask about a standard" });
+    inputRef.current?.focus();
   };
 
   /* ---- save a result / save a variation ---- */
@@ -1106,6 +1163,14 @@ export function ChatThread({
               >
                 Explain a report in plain language
               </button>
+              <button
+                type="button"
+                onClick={sendStandardsChip}
+                disabled={busy !== null}
+                className="rounded-full border border-border bg-surface-2 px-3 py-1.5 text-left text-xs text-muted hover:text-text disabled:opacity-40"
+              >
+                Ask about a standard
+              </button>
             </div>
             <p className="text-xs text-faint">
               Or tap the attach button below to snap a photo of the question instead.
@@ -1194,11 +1259,13 @@ export function ChatThread({
               }}
               rows={1}
               placeholder={
-                pendingQuestion
-                  ? "Your answer…"
-                  : lastResult
-                    ? "Ask about this result…"
-                    : "Describe the problem…"
+                standardsMode
+                  ? "Ask about a standard — e.g. what does BS 8110 say about cover?"
+                  : pendingQuestion
+                    ? "Your answer…"
+                    : lastResult
+                      ? "Ask about this result…"
+                      : "Describe the problem…"
               }
               aria-label="Message OmniCiv"
               disabled={busy !== null}
@@ -1725,6 +1792,67 @@ function ThreadTurn({
             >
               Open the report
             </Link>
+          </p>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-standards") {
+    const answered = turn.answer.kind === "answered";
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm font-medium">
+            {answered ? "From the standards library" : "The library doesn't cover that"}
+          </p>
+          {turn.answer.answer.split(/\n\n+/).map((para, j) => (
+            <p key={j} className="mt-2 text-sm leading-relaxed">
+              {para}
+            </p>
+          ))}
+          {turn.answer.guarded ? (
+            <p className="mt-2 text-xs text-muted">
+              The draft was checked against the library passages and replaced with a plain
+              summary, because it contained a number or a source the passages do not state.
+            </p>
+          ) : null}
+          {turn.answer.citations.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-xs font-medium text-muted">Sources</p>
+              <ul className="mt-1 space-y-1">
+                {turn.answer.citations.map((c, i) => (
+                  <li key={i} className="text-sm">
+                    {c.href ? (
+                      <Link href={c.href as Route} className="font-medium text-primary underline">
+                        {c.code || c.title}
+                      </Link>
+                    ) : (
+                      <span className="font-medium">{c.code || c.title}</span>
+                    )}
+                    {c.title && c.code ? <span className="text-muted"> — {c.title}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {turn.answer.kind === "declined" ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" onClick={onFocusInput} className="btn btn-ghost h-10">
+                Ask it differently
+              </button>
+              <Link href="/knowledge" className="btn btn-soft h-10">
+                Browse the library
+              </Link>
+            </div>
+          ) : null}
+          <p className="mt-2 text-xs text-faint">
+            {turn.answer.provider === "template"
+              ? "Written from the library passages — no language model was used."
+              : `Answered by ${turn.answer.provider}${turn.answer.model ? ` · ${turn.answer.model}` : ""}.`}
+            {turn.answer.retrieval === "keyword"
+              ? " Found by keyword search — the search index has no embeddings yet."
+              : ""}
           </p>
         </div>
       </AssistantBubble>

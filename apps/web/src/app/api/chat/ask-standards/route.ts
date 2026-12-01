@@ -1,0 +1,53 @@
+import { NextResponse } from "next/server";
+import { getSessionUser } from "@/lib/supabase/server";
+import { askStandards } from "@/lib/orchestrator/ask-standards";
+
+/**
+ * "Ask the standards" proxy for the orchestrator chat: a question about
+ * the standards, answered from OmniCiv's own reference library only.
+ *
+ * The orchestrator retrieves passages from knowledge_chunks (pgvector,
+ * keyword fallback) and answers through the retrieve -> draft -> verify
+ * chain, guarded against the retrieved passages. A question the library
+ * does not cover comes back declined — the decline text IS the answer,
+ * not an error. Only a missing or unreachable orchestrator is an error
+ * here (503 with a plain message, as with the follow-up route).
+ */
+export const runtime = "nodejs";
+
+export async function POST(req: Request) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Sign in to ask about a standard." }, { status: 401 });
+  }
+  const body = (await req.json().catch(() => ({}))) as {
+    question?: unknown;
+    standard_code?: unknown;
+    domain?: unknown;
+  };
+  const question = typeof body.question === "string" ? body.question.trim() : "";
+  if (!question) {
+    return NextResponse.json({ error: "Ask a question about the standards first." }, { status: 400 });
+  }
+  const standardCode =
+    typeof body.standard_code === "string" && body.standard_code.trim()
+      ? body.standard_code.trim()
+      : undefined;
+  const domain =
+    typeof body.domain === "string" && body.domain.trim()
+      ? body.domain.trim()
+      : undefined;
+  try {
+    const answer = await askStandards(question, standardCode, domain);
+    return NextResponse.json(answer);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Could not answer this question.";
+    const reason = msg.includes("not set up yet")
+      ? "not-configured"
+      : msg.includes("couldn't be reached")
+        ? "unreachable"
+        : "other";
+    const status = reason !== "other" ? 503 : 502;
+    return NextResponse.json({ error: msg, reason }, { status });
+  }
+}

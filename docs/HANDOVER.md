@@ -1537,3 +1537,144 @@ this project, so there is no API route — paste by hand):
    and confirm the reset mail is branded the same way.
 
 **Queue from here:** RAG "Ask the standards" as a chat power → orchestrator evals harness → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page. REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+## 2026-12-01 — Security hardening is the FINAL batch item (owner direction)
+
+Owner direction (2026-12-01 ~07:02 WAT): security hardening is queued as
+the FINAL batch item, after everything else is built, so it covers all
+features at once. Do NOT do it now and do not sprinkle partial security
+work through the feature builds; build the features normally and the pass
+comes at the end. The last coordinator picks this up when the batch
+reaches it.
+
+**Scope when it comes:** SQL injection (parameterized queries everywhere,
+no string-built SQL); malicious files disguised as pictures (verify the
+file is actually an image by its real bytes, not extension/MIME; rename
+uploads — never trust user filenames/paths; size limits; re-encode/
+sanitize); auth + RLS on every table; XSS in rendered content (including
+LLM narration output); SSRF/URL validation; rate limits; secrets
+handling; CSP/headers.
+
+**Owner rule for that pass:** the product's user-facing security
+messaging stays generic — users are told everything is secured, with NO
+details of how the measures work or were chosen.
+
+**Queue from here:** RAG "Ask the standards" as a chat power → orchestrator evals harness → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page → security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+## 2026-12-01 — Orchestrator quality bar: powerful, flexible, any scenario
+
+Owner direction (2026-12-01 ~07:03 WAT): "Just make sure the
+orchestrator is very powerful and flexible and can accept any senerio."
+This is the quality bar for ALL orchestrator work from here on — every
+later coordinator builds to it. Flexibility means handling variety,
+never guessing: where the orchestrator genuinely cannot support a
+scenario, it declines honestly (the number guard still applies).
+
+**What-if fix (next after RAG):** must GENERALIZE. Any varied input
+re-derives the geometry and the solve — span moves the support, a
+changed load re-derives reactions, a changed support re-derives the
+model — not a one-off patch for the 8 m span case. Test it against
+several variations, not just span (span up/down, span with an overhang
+kept, span with a point load, load change, stiffness change).
+
+**Method picking, image extraction, follow-ups:** must accept varied
+phrasings, units, missing information (ask for what's missing, don't
+guess) and edge cases — not only the golden paths. Cantilever,
+overhang, point load, frames — the awkward cases count, not just the
+simply-supported UDL.
+
+**Evals harness (right after RAG):** must prove this breadth. Golden
+solves PLUS varied phrasings of the same problem, different units,
+missing-input flows, edge cases (cantilever, overhang, point load,
+frames) and every varyable input — not just the easy cases. A narrow
+eval set does not count as passing.
+
+**Queue from here:** RAG "Ask the standards" as a chat power → what-if span/geometry fix (own push, generalized — see above) → orchestrator evals harness (breadth, per this bar) → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page → security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+## 2026-12-01 — RAG "Ask the standards" as a chat power (no Ask page/card)
+
+Built as a power inside the `/chat` thread, not a page or card — the
+owner removed the Ask-the-standards card 2026-12-01 ~05:59 WAT, same as
+the report-narration card. Suggestion chip "Ask about a standard" keeps
+it discoverable.
+
+**What it does:** a question about the standards is answered from
+OmniCiv's own reference library only — standards, formulas, lessons +
+lesson_blocks, method_catalog — chunked into `knowledge_chunks` and
+retrieved over Supabase pgvector. The library holds bibliographic
+records, formulas, lesson text and method summaries — NOT the full text
+of the standards themselves, and the answers say so. A question the
+passages do not cover is declined, never answered from general
+knowledge; a clause number, value or standard the passages do not name
+is never invented.
+
+**How (Design A):** the orchestrator owns the whole RAG stack.
+`services/orchestrator/src/rag.py` — LangChain chain (langchain-core
+RunnableSequence: retrieve → draft → verify) over pgvector, direct
+Postgres via a new `SUPABASE_DB_URL` env var (pooler URI, owner pastes
+in Render; `sync: false` in render.yaml). Embeddings via LiteLLM
+(`litellm.embedding`, `gemini/text-embedding-004`, 768 dims — the free
+lane the orchestrator already keys; no free 1536-dim model exists, so
+the column moves). Answer generation reuses `complete_with_fallback`;
+the number guard applies (`check_narrative_texts` in guard.py checks
+draft numbers against the retrieved passages); citations are validated
+in code against the retrieved set (model citations never trusted — a
+draft citing a source outside the set falls back to the template).
+Retrieval: `POST /ask-standards` (question + optional standard/domain
+filter; a standard code named in the question filters retrieval).
+Keyword (ILIKE) fallback when the embedding key is missing, so the
+feature answers from the library even before embeddings exist.
+Ingest: `POST /ingest-knowledge` (content rows stored first, embeddings
+in batches of 50, stale chunks deleted), triggered by "Rebuild standards
+search" in Settings (admin only) — chunk keys stable
+(`{source_type}:{source_id}`) for idempotent upserts.
+
+**Migration (owner applies via dashboard SQL editor, short chunks):**
+`supabase/migrations/20261201070000_knowledge_rag.sql` — `embedding`
+`vector(1536)` → `vector(768)` (USING NULL: no embeddings were ever
+stored; the 1536 size was for an OpenAI model never wired), `chunk_key`
++ unique index, `match_knowledge_chunks` RPC. Code degrades gracefully
+if the table/column/RPC is absent (endpoint says the search is not set
+up / the index has not been built).
+
+**Files:** new `services/orchestrator/src/rag.py`,
+`apps/web/src/lib/orchestrator/ask-standards.ts`,
+`apps/web/src/lib/orchestrator/ask-standards-client.ts`,
+`apps/web/src/app/api/chat/ask-standards/route.ts`,
+`apps/web/src/app/api/admin/ingest-knowledge/route.ts`; edited
+`services/orchestrator/src/main.py` (endpoints + health `rag` block),
+`src/guard.py` (`check_narrative_texts`, `template_rag_answer`),
+`requirements.txt` (langchain-core, psycopg[binary]),
+`services/orchestrator/tests/test_orchestrator.py` (17 new tests —
+86/86 pass), `ChatThread.tsx` (`assistant-standards` turn, chip,
+`wantsStandards` detector — case-sensitive codes so prose "is 30"
+never misroutes — `standardsMode`, retry), `ReseedCatalog.tsx`
+(ingest button), `database.types.ts` (`chunk_key`),
+`docs/API_SPEC.md` §3, `render.yaml` (`SUPABASE_DB_URL`),
+`services/orchestrator/README.md`, root `README.md`.
+
+**Checks:** orchestrator pytest 86/86 (69 + 17 RAG). One real bug
+caught by the tests and fixed in the code: the citation regex was
+case-insensitive, so "is 30" in prose matched a false "IS 30" standard
+code — now case-sensitive (codes are always written uppercase).
+
+**OWNER ACTIONS (all three, in order — the feature does nothing until
+they are done):**
+1. Apply migration `supabase/migrations/20261201070000_knowledge_rag.sql`
+   via the dashboard SQL editor (short chunks, delete any stray ")").
+2. Set `SUPABASE_DB_URL` (Supabase pooler URI) on the
+   omniciv-orchestrator service in Render. `GEMINI_API_KEY` is already
+   set there (narration/vision lane) — no new key needed.
+3. In the app: Settings → Content & testing updates → "Rebuild standards
+   search". Wait for "Standards search rebuilt" (counts: passages
+   indexed + embedded). If embeddings fail, the button says so and
+   keyword search still works.
+
+**Verify live (after the deploy + the three steps):** in `/chat`, tap
+"Ask about a standard" and ask "What does BS 8110 say about minimum
+cover?" — expect an in-thread answer with a BS 8110 citation chip
+linking to /knowledge/bs-8110-1. Ask something the library does not
+cover — expect an honest decline, not an invented answer. Ask with no
+index built — expect "the index has not been built yet".
+
+**Queue from here:** what-if span/geometry fix (own push, generalized — see the quality-bar section) → orchestrator evals harness (breadth, per the bar) → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page → security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.

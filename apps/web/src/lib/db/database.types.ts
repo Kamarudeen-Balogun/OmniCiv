@@ -619,6 +619,7 @@ export type Database = {
       }
       knowledge_chunks: {
         Row: {
+          chunk_key: string | null
           content: string
           domain: string | null
           embedding: string | null
@@ -629,6 +630,7 @@ export type Database = {
           standard_id: string | null
         }
         Insert: {
+          chunk_key?: string | null
           content: string
           domain?: string | null
           embedding?: string | null
@@ -639,6 +641,7 @@ export type Database = {
           standard_id?: string | null
         }
         Update: {
+          chunk_key?: string | null
           content?: string
           domain?: string | null
           embedding?: string | null

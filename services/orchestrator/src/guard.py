@@ -178,6 +178,55 @@ def template_report_narrative(
     return "\n\n".join(lines)
 
 
+def check_narrative_texts(narrative: str, texts: list[str]) -> list[float]:
+    """Numbers in the draft that NONE of the given source texts contain.
+
+    The RAG twin of check_narrative_multi: an answer about the standards
+    may only quote numbers the retrieved passages themselves state. Same
+    tolerance (1% relative / 0.01 absolute), same year exemption.
+    """
+    allowed: list[float] = []
+    for t in texts:
+        allowed.extend(_floats_in(t or ""))
+    bad: list[float] = []
+    for m in _MEASUREMENT_RE.finditer(narrative or ""):
+        try:
+            value = float(m.group(0).replace(",", ""))
+        except ValueError:
+            continue
+        if 1900 <= value <= 2100 and "." not in m.group(0):
+            continue
+        if not _matches(value, allowed):
+            bad.append(value)
+    return bad
+
+
+def template_rag_answer(question: str, chunks: list[dict]) -> str:
+    """Plain answer built only from the retrieved passages. No LLM involved.
+
+    Used for a standards answer when no language provider is configured,
+    when every provider fails, or when the draft fails the number guard
+    or cites a source that was not retrieved. The passages ARE the
+    answer — quoted with their source, never paraphrased into new numbers.
+    Each passage is trimmed so five of them stay readable.
+    """
+    lines = [f"From the reference library, for: {question}"]
+    for c in chunks:
+        meta = c.get("metadata") or {}
+        code = meta.get("standard_code") or ""
+        title = meta.get("title") or ""
+        head = f"{code} — {title}" if code and title else (code or title or "Reference")
+        content = (c.get("content") or "").strip()
+        if len(content) > 600:
+            content = content[:600].rstrip() + "…"
+        lines.append(f"{head}: {content}")
+    lines.append(
+        "Every number above is quoted from the passages shown, with no "
+        "language model involved."
+    )
+    return "\n\n".join(lines)
+
+
 def _fmt(value: float, unit: str | None) -> str:
     text = f"{value:g}"
     return f"{text} {unit}" if unit else text

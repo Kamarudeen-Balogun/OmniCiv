@@ -57,6 +57,10 @@ services:
         sync: false
       - key: ZAI_API_KEY
         sync: false
+      # Pooler connection string for the orchestrator's RAG retrieval
+      # (Supabase pgvector). Secret — paste the pooler URI in Render.
+      - key: SUPABASE_DB_URL
+        sync: false
 
   # ── Next.js web app (Node; pnpm workspace — build from the repo root) ────────
   - type: web

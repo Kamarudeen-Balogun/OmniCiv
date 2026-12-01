@@ -33,7 +33,7 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from . import compute_client, extract, followup, guard, llm, pick, report
+from . import compute_client, extract, followup, guard, llm, pick, rag, report
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -284,6 +284,10 @@ def health() -> dict:
         "service": "orchestrator",
         "providers": llm.configured_providers(),
         "engine_url_configured": bool(os.environ.get("COMPUTE_URL")),
+        "rag": {
+            "db_configured": bool(os.environ.get("SUPABASE_DB_URL")),
+            "embedding_configured": bool(os.environ.get("GEMINI_API_KEY")),
+        },
     }
 
 
@@ -560,6 +564,64 @@ def narrate_report(req: ReportNarrateRequest) -> dict:
         "skipped": skipped,
         "rejected_numbers": rejected,
     }
+
+
+class AskStandardsRequest(BaseModel):
+    question: str
+    standard_code: str | None = None
+    domain: str | None = None
+
+
+@app.post("/ask-standards")
+def ask_standards(req: AskStandardsRequest) -> dict:
+    """Answer a question about the standards, from the library only.
+
+    Retrieval (pgvector over knowledge_chunks, keyword fallback) feeds a
+    LangChain chain — retrieve -> draft -> verify — and the answer is
+    guarded against the retrieved passages. A question the passages do
+    not cover is declined, never answered from general knowledge.
+    """
+    empty = {
+        "kind": "declined",
+        "answer": "",
+        "answered_by": {"provider": "none", "model": None},
+        "guarded": False,
+        "citations": [],
+        "retrieved": 0,
+        "retrieval": "none",
+        "unavailable": None,
+    }
+    question = req.question.strip()
+    if not question:
+        return {**empty, "unavailable": "Ask a question about the standards first."}
+    try:
+        result = rag.ask(
+            question,
+            standard_code=(req.standard_code or "").strip() or None,
+            domain=(req.domain or "").strip() or None,
+        )
+    except rag.RetrievalUnavailable as exc:
+        return {**empty, "unavailable": str(exc)}
+    except rag.RetrievalFailed as exc:
+        return {**empty, "unavailable": str(exc)}
+    return {**empty, **result}
+
+
+@app.post("/ingest-knowledge")
+def ingest_knowledge() -> dict:
+    """Rebuild the standards search index from the reference library.
+
+    Same trust model as the other orchestrator endpoints — the web tier
+    gates by admin. Content rows are stored even when embedding fails,
+    so keyword search keeps working; the counts say so honestly.
+    """
+    try:
+        counts = rag.ingest()
+    except rag.RetrievalUnavailable as exc:
+        return {"ok": False, "counts": None, "unavailable": str(exc)}
+    except rag.RetrievalFailed as exc:
+        return {"ok": False, "counts": None, "unavailable": str(exc)}
+    return {"ok": True, "counts": counts, "unavailable": None}
 
 
 @app.post("/orchestrate")

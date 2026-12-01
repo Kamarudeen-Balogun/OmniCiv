@@ -7,7 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import type { TestingExample, TestingSeedResult } from "@/lib/db/testing-seed";
 
-type Scope = "catalog" | "examples";
+type Scope = "catalog" | "examples" | "ingest";
 type Entry = { title: string; error?: string; href?: string; detail: string };
 type Plan = {
   examples: TestingExample[];
@@ -100,6 +100,46 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
     }
   }
 
+  /** Rebuild the standards search index: one POST, the orchestrator
+   *  does the work (chunk + embed + upsert) and reports honest counts.
+   *  Embeddings need a Gemini key; without one the content rows still
+   *  land and keyword search answers instead. */
+  async function runIngest() {
+    if (running) return;
+    setRunning("ingest");
+    setEntries([]);
+    setError(null);
+    setSummary("");
+    try {
+      const data = await request("/api/admin/ingest-knowledge", "POST");
+      const counts = data.counts as {
+        total?: unknown;
+        embedded?: unknown;
+        embedding_error?: unknown;
+        removed_stale?: unknown;
+      } | null;
+      const total = typeof counts?.total === "number" ? counts.total : 0;
+      const embedded = typeof counts?.embedded === "number" ? counts.embedded : 0;
+      const stale = typeof counts?.removed_stale === "number" ? counts.removed_stale : 0;
+      const detail =
+        `${total} passages indexed · ${embedded} embedded` +
+        (stale ? ` · ${stale} stale removed` : "") +
+        (typeof counts?.embedding_error === "string" && counts.embedding_error
+          ? " · embeddings failed — keyword search still works"
+          : "");
+      setEntries([{ title: "Standards search", detail }]);
+      setSummary("Standards search rebuilt.");
+      toast.success("Standards search rebuilt", detail);
+      router.refresh();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Rebuild failed.";
+      setError(message);
+      toast.error("Rebuild failed", message);
+    } finally {
+      setRunning(null);
+    }
+  }
+
   return (
     <details
       className="card group"
@@ -150,6 +190,20 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
             <p className="text-xs leading-relaxed text-muted">
               Sync methods, lessons, materials and standards from this deployed
               app version.
+            </p>
+          </div>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={runIngest}
+              disabled={running !== null}
+              className="btn btn-ghost min-h-10 disabled:opacity-60"
+            >
+              <Icon name="search" size={15} /> Rebuild standards search
+            </button>
+            <p className="text-xs leading-relaxed text-muted">
+              Re-index the standards, formulas, lessons and methods so the chat can answer
+              questions about them. Needs the standards-search migration applied first.
             </p>
           </div>
         </div>

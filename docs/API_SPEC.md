@@ -172,6 +172,49 @@ Response: { "narrative": "...plain-language summary, engine numbers only...",
             "unavailable": null }
 ```
 
+```
+POST /ask-standards
+Request: { "question": "What does BS 8110 say about minimum cover?",
+           "standard_code": "BS 8110-1", "domain": "structures" }
+  The orchestrator answers a question about the standards from OmniCiv's
+  own reference library only — standards, formulas, lessons and methods
+  chunked into knowledge_chunks and retrieved over pgvector (LangChain
+  chain: retrieve -> draft -> verify), with a keyword fallback when
+  embeddings are unavailable. The answer is guarded against the
+  retrieved passages: a number no passage states, or a citation naming
+  a source outside the retrieved set, is replaced by a template answer
+  quoted from the passages. A question the library does not cover, a
+  standard code it does not hold, or an index that has not been built
+  yet comes back "declined" — the decline text IS the answer, never
+  an answer from general knowledge. The library holds bibliographic
+  records, formulas, lesson text and method summaries — NOT the full
+  text of the standards themselves.
+Response: { "kind": "answered" | "declined",
+            "answer": "...plain-language answer, passages only...",
+            "answered_by": { "provider": "groq", "model": "..." },
+            "guarded": false,
+            "citations": [ { "code": "BS 8110-1", "title": "...",
+                             "href": "/knowledge/bs-8110-1" } ],
+            "retrieved": 3, "retrieval": "vector" | "keyword" | "none",
+            "unavailable": null }
+```
+
+```
+POST /ingest-knowledge
+Request: {}
+  Rebuild the standards search index from the reference library: one
+  chunk per standard / formula / lesson / method, embedded with Gemini
+  text-embedding-004 (768 dims) and upserted by a stable chunk key.
+  Content rows are stored even when embedding fails, so keyword search
+  keeps working; the counts say so honestly. The web tier gates this
+  by admin; the orchestrator trusts the caller as it does everywhere.
+Response: { "ok": true,
+            "counts": { "standards": 42, "formulas": 96, "lessons": 104,
+                        "methods": 120, "total": 362, "embedded": 362,
+                        "removed_stale": 0, "embedding_error": null },
+            "unavailable": null }
+```
+
 ## 4. Compute engine endpoints (the deterministic core)
 
 ### Discovery
