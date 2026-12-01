@@ -125,7 +125,16 @@ def _connect():
             "connection is missing."
         )
     try:
-        return psycopg.connect(url, connect_timeout=10)
+        # prepare_threshold=None: psycopg3 auto-prepares any query run 5+
+        # times on a connection as _pg3_0, _pg3_1, ... — but SUPABASE_DB_URL
+        # is Supabase's transaction-mode PgBouncer (port 6543), which shares
+        # server sessions across clients, so a second client landing on the
+        # same server session re-PREPAREs _pg3_0 and Postgres refuses
+        # ("prepared statement _pg3_0 already exists"). Disabling server-side
+        # prepared statements entirely is the standard fix for
+        # transaction-mode poolers; the ingest runs the same INSERT once per
+        # chunk, so it hit this on every rebuild.
+        return psycopg.connect(url, connect_timeout=10, prepare_threshold=None)
     except Exception as exc:  # noqa: BLE001 — operational errors are plain
         raise RetrievalFailed(
             f"The reference library could not be reached: {exc}"

@@ -1962,3 +1962,23 @@ def test_ingest_stores_null_source_id_for_text_ids(monkeypatch):
     assert by_key["method:beam_simply_supported"][2] is None
     assert by_key[f"standard:{_STD_UUID}"][2] == _STD_UUID
     assert by_key[f"lesson:{_LESSON_UUID}"][2] == _LESSON_UUID
+
+
+def test_connect_disables_prepared_statements_for_pooler(monkeypatch):
+    # Regression: psycopg3 auto-prepares any query run 5+ times on a
+    # connection as _pg3_0, _pg3_1, ... — but SUPABASE_DB_URL is Supabase's
+    # transaction-mode PgBouncer (port 6543), which shares server sessions
+    # across clients, so the second client re-PREPAREs _pg3_0 and the
+    # rebuild fails with "prepared statement _pg3_0 already exists".
+    # _connect must therefore pass prepare_threshold=None.
+    calls: list[dict] = []
+
+    def fake_connect(url, **kwargs):
+        calls.append(kwargs)
+        return object()
+
+    monkeypatch.setattr(rag.psycopg, "connect", fake_connect)
+    monkeypatch.setenv("SUPABASE_DB_URL", "postgresql://user:pass@host:6543/postgres")
+    assert rag._connect() is not None
+    assert len(calls) == 1
+    assert calls[0].get("prepare_threshold") is None

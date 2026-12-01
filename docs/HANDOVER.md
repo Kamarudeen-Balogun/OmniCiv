@@ -2355,3 +2355,35 @@ symbols removed, so no remote orphan check applies.
 
 **Queue from here:** 2D/3D diagram views → the eleven → frame Learn course
 → donation page → security hardening (final pass).
+
+## 2026-12-01 — RAG rebuild fix: prepared statement `_pg3_0` already exists
+
+The owner's Rebuild standards search failed with a new error (after a
+transient 502): "The index could not be rebuilt: prepared statement _pg3_0
+already exists".
+
+**Root cause (verified in code):** `services/orchestrator/src/rag.py`
+`_connect()` called `psycopg.connect(url, connect_timeout=10)` with no
+`prepare_threshold`. psycopg3's default `prepare_threshold=5`
+auto-prepares any query run 5+ times on a connection as `_pg3_0`,
+`_pg3_1`, … and the ingest runs the same INSERT once per chunk, so it
+prepared `_pg3_0`. But `SUPABASE_DB_URL` is Supabase's transaction-mode
+PgBouncer (port 6543), which shares server sessions across clients — a
+second client landing on the same server session tries to PREPARE
+`_pg3_0` again and Postgres refuses.
+
+**Fix:** `_connect()` now passes `prepare_threshold=None`, so no
+server-side prepared statements are ever used (the standard fix for
+transaction-mode poolers). Regression test
+`test_connect_disables_prepared_statements_for_pooler` monkeypatches
+`psycopg.connect` and asserts the kwarg. No migration, no env change —
+the pooler URL stays as-is.
+
+**Checks run:** orchestrator pytest 110 passed. No browser test — live
+verification is the owner re-running Rebuild in Settings after the
+orchestrator deploy (~13 min) and the counts landing. The 3D frame push
+(3d32b311) landed just before this fix; queue resumes at 2D/3D diagram
+views.
+
+**Queue from here:** 2D/3D diagram views → the eleven → frame Learn course
+→ donation page → security hardening (final pass).
