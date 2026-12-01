@@ -24,6 +24,7 @@ export function CourseOverview({
   progress,
   checkpointsComplete,
   certificate,
+  classTest,
 }: {
   course: CourseMeta;
   progress: CourseProgress;
@@ -31,6 +32,18 @@ export function CourseOverview({
   checkpointsComplete: boolean;
   /** The issued certificate for this course, if one exists. */
   certificate: CertificateRecord | null;
+  /**
+   * Class mode: the test gateway shows this class's own trial budget and
+   * score, separate from personal Learn. The certificate card is hidden —
+   * class tests never issue certificates.
+   */
+  classTest?: {
+    classId: string;
+    className: string;
+    attempts: number;
+    bestScorePct: number | null;
+    trialsLeft: number;
+  };
 }) {
   const doneSet = new Set(progress.completedLessons);
   const doneCount = doneSet.size;
@@ -44,6 +57,12 @@ export function CourseOverview({
   // stored flag can still say "passed" at 33% with lessons unfinished.
   const testPassed = progress.bestScorePct != null && progress.bestScorePct >= course.passPct;
   const passed = testPassed && checkpointsComplete;
+  // In class mode the score that counts is the class one — a personal pass
+  // never shows as passed here.
+  const shownTestPassed = classTest
+    ? classTest.bestScorePct != null && classTest.bestScorePct >= course.passPct
+    : testPassed;
+  const shownPassed = classTest ? shownTestPassed && checkpointsComplete : passed;
 
   // Next lesson to resume = first not-yet-completed, else the first.
   const nextLesson = course.lessons.find((l) => !doneSet.has(l.id)) ?? course.lessons[0];
@@ -107,11 +126,20 @@ export function CourseOverview({
                 <Icon name="target" size={21} />
               </span>
               <div>
-                <h3 className="font-semibold">End-of-course test</h3>
+                <h3 className="font-semibold">
+                  {classTest ? `Class test — ${classTest.className}` : "End-of-course test"}
+                </h3>
                 <p className="mt-0.5 text-sm text-muted">
                   {course.quizCount} questions · {course.totalPoints} points · pass mark {course.passPct}%.
+                  {classTest
+                    ? ` ${classTest.trialsLeft} of 3 ${classTest.trialsLeft === 1 ? "trial" : "trials"} left.`
+                    : ""}
                 </p>
-                {testPassed && !checkpointsComplete ? (
+                {classTest ? (
+                  <p className="mt-1 text-xs text-muted">
+                    This test counts for the class only — your own Learn points and certificates are untouched.
+                  </p>
+                ) : shownTestPassed && !checkpointsComplete ? (
                   <p className="mt-1 text-xs text-warning">
                     Test passed ✓ — finish the remaining lessons (with their checks) to complete the course.
                   </p>
@@ -122,10 +150,32 @@ export function CourseOverview({
                 ) : null}
               </div>
             </div>
-            <Link href={`/learn/${course.id}/test` as Route} className="btn btn-primary h-11 shrink-0 px-5">
-              {passed ? "Retake test" : "Take the test"}
-              <Icon name="arrow-right" size={17} />
-            </Link>
+            {classTest ? (
+              classTest.trialsLeft > 0 ? (
+                <Link
+                  href={`/learn/${course.id}/test?class=${classTest.classId}` as Route}
+                  className="btn btn-primary h-11 shrink-0 px-5"
+                >
+                  {shownPassed ? "Retake class test" : "Take the class test"}
+                  <Icon name="arrow-right" size={17} />
+                </Link>
+              ) : (
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-medium text-muted">No trials left</p>
+                  <Link
+                    href={`/classes/${classTest.classId}` as Route}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    Back to the class
+                  </Link>
+                </div>
+              )
+            ) : (
+              <Link href={`/learn/${course.id}/test` as Route} className="btn btn-primary h-11 shrink-0 px-5">
+                {passed ? "Retake test" : "Take the test"}
+                <Icon name="arrow-right" size={17} />
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -133,12 +183,14 @@ export function CourseOverview({
       {/* Side column: status */}
       <div className="min-w-0 space-y-4">
         <div className="card flex items-center gap-4 p-5">
-          <ProgressRing pct={pct} size={64} stroke={6} tone={passed ? "accent" : "primary"} />
+          <ProgressRing pct={pct} size={64} stroke={6} tone={shownPassed ? "accent" : "primary"} />
           <div className="min-w-0">
             <p className="text-sm font-semibold">
-              {passed
-                ? "Course passed"
-                : testPassed && !checkpointsComplete
+              {shownPassed
+                ? classTest
+                  ? "Class test passed"
+                  : "Course passed"
+                : shownTestPassed && !checkpointsComplete
                   ? "Test passed — finish the lessons"
                   : allDone
                     ? "Ready for the test"
@@ -154,22 +206,33 @@ export function CourseOverview({
         </div>
 
         <div className="card p-5">
-          <h3 className="text-sm font-semibold">Your best result</h3>
+          <h3 className="text-sm font-semibold">{classTest ? "Your class result" : "Your best result"}</h3>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div className="rounded-lg bg-surface-2/60 p-3">
               <p className="mono text-2xl font-semibold tracking-tight">
-                {progress.bestScorePct != null ? `${progress.bestScorePct}%` : "—"}
+                {classTest
+                  ? classTest.bestScorePct != null
+                    ? `${classTest.bestScorePct}%`
+                    : "—"
+                  : progress.bestScorePct != null
+                    ? `${progress.bestScorePct}%`
+                    : "—"}
               </p>
               <p className="text-xs text-muted">Best score</p>
             </div>
             <div className="rounded-lg bg-surface-2/60 p-3">
               <p className="mono text-2xl font-semibold tracking-tight text-accent">
-                {progress.bestPoints}
+                {classTest ? `${classTest.attempts}/3` : progress.bestPoints}
               </p>
-              <p className="text-xs text-muted">Points earned</p>
+              <p className="text-xs text-muted">{classTest ? "Trials used" : "Points earned"}</p>
             </div>
           </div>
-          {progress.attempts > 0 ? (
+          {classTest ? (
+            <p className="mt-3 text-xs text-faint">
+              {classTest.attempts} of 3 {classTest.attempts === 1 ? "trial" : "trials"} used ·{" "}
+              {shownPassed ? "passed ✓" : shownTestPassed ? "test passed · lessons left" : "not passed yet"}
+            </p>
+          ) : progress.attempts > 0 ? (
             <p className="mt-3 text-xs text-faint">
               {progress.attempts} {progress.attempts === 1 ? "attempt" : "attempts"} ·{" "}
               {passed ? "passed ✓" : testPassed ? "test passed · lessons left" : "not passed yet"}
@@ -185,7 +248,7 @@ export function CourseOverview({
           </Link>
         </div>
 
-        <CertificateCard cert={certificate} courseId={course.id} passed={passed} />
+        {classTest ? null : <CertificateCard cert={certificate} courseId={course.id} passed={passed} />}
       </div>
     </div>
   );

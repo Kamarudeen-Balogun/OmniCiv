@@ -5,10 +5,18 @@ import { Icon } from "@/components/ui/Icon";
 import { QuizRunner } from "@/components/learn/QuizRunner";
 import { fetchCourse } from "@/lib/db/courses";
 import { fetchCourseProgress } from "@/lib/db/learn-progress";
+import { fetchClassTestState, type ClassTestState } from "@/lib/db/classes";
 
 export const dynamic = "force-dynamic";
 
-export default async function CourseTestPage({ params }: { params: { courseId: string } }) {
+export default async function CourseTestPage({
+  params,
+  searchParams,
+}: {
+  params: { courseId: string };
+  searchParams?: { class?: string | string[] };
+}) {
+  const classId = typeof searchParams?.class === "string" ? searchParams.class : null;
   const [course, progress] = await Promise.all([
     fetchCourse(params.courseId),
     fetchCourseProgress(params.courseId),
@@ -16,14 +24,30 @@ export default async function CourseTestPage({ params }: { params: { courseId: s
   if (!course || course.status !== "available" || course.quiz.length === 0 || course.lessons.length === 0)
     notFound();
 
+  // Class mode: the test belongs to the class — its own 3-trial budget and
+  // its own score, separate from personal Learn. An invalid class context
+  // is an honest error card, never a silent personal test.
+  let classState: ClassTestState | null = null;
+  let classError: string | null = null;
+  if (classId) {
+    const res = await fetchClassTestState(classId, course.id);
+    if (res.ok) classState = res.state;
+    else classError = res.error;
+  }
+  const backHref = (classState
+    ? `/learn/${course.id}?class=${classState.classId}`
+    : `/learn/${course.id}`) as Route;
+
   // The test covers the whole course, so it only opens once the learner has
   // started it — a student with no lesson done cannot open it at all. The
-  // check is server-side: the link is never the enforcement.
+  // check is server-side: the link is never the enforcement. The gate is
+  // the same in class mode: the class test covers the whole course, so the
+  // lessons come first.
   if (progress.completedLessons.length === 0) {
     return (
       <div className="mx-auto max-w-3xl">
         <Link
-          href={`/learn/${course.id}` as Route}
+          href={backHref}
           className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text"
         >
           <Icon name="arrow-right" size={14} className="rotate-180" /> {course.title}
@@ -72,7 +96,7 @@ export default async function CourseTestPage({ params }: { params: { courseId: s
   return (
     <div className="mx-auto max-w-3xl">
       <Link
-        href={`/learn/${course.id}` as Route}
+        href={backHref}
         className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text"
       >
         <Icon name="arrow-right" size={14} className="rotate-180" /> {course.title}
@@ -85,19 +109,73 @@ export default async function CourseTestPage({ params }: { params: { courseId: s
         <h1 className="mt-1.5 text-2xl font-semibold tracking-tight">{course.title}</h1>
         <p className="mt-1.5 text-sm text-muted">
           Answer every question, then submit for a graded, hand-checkable result. Score{" "}
-          {course.passPct}% or more <em>and</em> pass every lesson&apos;s checks to complete the course
-          and bank your points — a passed test on its own is not a pass.
+          {course.passPct}% or more <em>and</em> pass every lesson&apos;s checks
+          {classState ? (
+            <>
+              {" "}to pass this class test — the score counts for “{classState.className}” only, not
+              for your own Learn points or certificates.
+            </>
+          ) : (
+            <>
+              {" "}to complete the course and bank your points — a passed test on its own is not
+              a pass.
+            </>
+          )}
         </p>
       </header>
 
-      <QuizRunner
-        courseId={course.id}
-        courseTitle={course.title}
-        firstLessonId={course.lessons[0].id}
-        passPct={course.passPct}
-        questions={course.quiz}
-        progress={progress}
-      />
+      {classError ? (
+        <div className="card border-danger/50 p-5">
+          <p className="flex items-center gap-2 text-sm font-semibold text-danger">
+            <Icon name="shield" size={16} /> This class test isn&apos;t available
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">{classError}</p>
+          <Link href={`/learn/${course.id}` as Route} className="btn btn-ghost mt-4 h-10">
+            Take the test on your own instead
+          </Link>
+        </div>
+      ) : classState && classState.trialsLeft === 0 ? (
+        <div className="card p-5">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Icon name="target" size={16} className="text-warning" /> No trials left in this class
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            You have used all 3 trials for this class test in “{classState.className}”.
+            {classState.bestScorePct != null
+              ? ` Your best score stands at ${classState.bestScorePct}%.`
+              : ""}
+            {classState.passed ? " You passed the class test." : " Ask your lecturer if you need another trial."}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href={`/classes/${classState.classId}` as Route} className="btn btn-primary h-10">
+              Back to the class
+            </Link>
+            <Link href={`/learn/${course.id}` as Route} className="btn btn-ghost h-10">
+              Take the test on your own
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <QuizRunner
+          courseId={course.id}
+          courseTitle={course.title}
+          firstLessonId={course.lessons[0].id}
+          passPct={course.passPct}
+          questions={course.quiz}
+          progress={progress}
+          classTest={
+            classState
+              ? {
+                  classId: classState.classId,
+                  className: classState.className,
+                  attempts: classState.attempts,
+                  bestScorePct: classState.bestScorePct,
+                  trialsLeft: classState.trialsLeft,
+                }
+              : undefined
+          }
+        />
+      )}
     </div>
   );
 }

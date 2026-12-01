@@ -103,7 +103,7 @@ export default async function ClassDetailPage({
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
                           <Link
-                            href={`/learn/${a.courseSlug}` as Route}
+                            href={`/learn/${a.courseSlug}?class=${detail.id}` as Route}
                             className="font-medium hover:underline"
                           >
                             {a.title}
@@ -239,9 +239,13 @@ export default async function ClassDetailPage({
           <div className="card space-y-2 p-4 text-sm text-muted">
             <p className="font-medium text-foreground">How progress is counted</p>
             <p>
-              Lessons done and best test score come straight from Learn — the class never keeps
-              its own copy. A course counts as passed only when the score meets the pass mark
-              and every checkpoint in it is passed.
+              Class tests are separate from your own Learn progress. Each assigned course gets
+              its own test in this class with 3 trials — a course you already passed on your own
+              still needs its own class attempts, and class results never change your personal
+              points, badges or certificates. Lessons done counts what you worked through in
+              Learn; the score and the pass shown here are from this class only. A course counts
+              as passed only when the class score meets the pass mark and every checkpoint in it
+              is passed.
             </p>
             <p>
               {isLecturer
@@ -290,7 +294,7 @@ function YourIdentityCard({
   );
 }
 
-/** One student's state on one course: lessons, score, passed/certificate. */
+/** One student's state on one course: lessons, class test score, trials, passed. */
 function ProgressLine({ row }: { row: RosterStudentProgress }) {
   return (
     <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -298,8 +302,10 @@ function ProgressLine({ row }: { row: RosterStudentProgress }) {
         {row.lessonsDone}/{row.lessonsTotal} lessons
       </span>
       {row.bestScorePct != null ? <span>best {row.bestScorePct}%</span> : <span className="text-muted">no test yet</span>}
+      <span className="text-muted">
+        {row.classAttempts}/3 trials
+      </span>
       {row.passed ? <Chip variant="verified">Passed</Chip> : null}
-      {row.hasCertificate ? <Chip variant="verified">Certificate</Chip> : null}
     </span>
   );
 }

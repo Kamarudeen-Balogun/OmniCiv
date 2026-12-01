@@ -8,6 +8,12 @@ import type { Database, Json } from "@/lib/db/database.types";
 import type { Course, CourseProgress } from "@/lib/data/learn";
 import { EMPTY_PROGRESS } from "@/lib/data/learn";
 import { fetchCourse } from "@/lib/db/courses";
+import { resolveClassTestContext } from "@/lib/db/classes";
+import {
+  CLASS_TEST_MAX_TRIALS,
+  classTrialsExhaustedMessage,
+  classTrialsLeft,
+} from "@/lib/classes/class-test";
 import { courseCheckpointsComplete } from "@/lib/db/learn-progress";
 import { issueCertificate } from "@/lib/db/certificates";
 import { awardPoints, recordActivity } from "@/lib/db/learn-rewards";
@@ -405,12 +411,32 @@ export type RecordAttemptResult =
       checkpointsComplete: boolean;
       pendingLessons: { id: string; title: string }[];
       historySaved: boolean;
+      /**
+       * Present only for a class attempt: the class the trial belongs to
+       * and the trial budget after this submission. Class attempts never
+       * write per-question history (historySaved is false there) and never
+       * touch personal points, certificates or course_progress.
+       */
+      classTest?: {
+        classId: string;
+        className: string;
+        attempts: number;
+        trialsLeft: number;
+      };
     }
   | { ok: false; error: string };
 
+/**
+ * One graded test attempt, re-graded on the server. With `classId` the
+ * attempt belongs to that class: it draws on the class's own 3-trial
+ * budget and is recorded only in class_test_attempts — personal progress,
+ * points, badges and certificates are untouched, so a prior personal pass
+ * neither exempts the student nor leaks into the roster.
+ */
 export async function recordAttemptAction(
   courseSlug: string,
   answers: SubmittedAnswer[],
+  classId?: string | null,
 ): Promise<RecordAttemptResult> {
   if (!courseSlug || !Array.isArray(answers)) {
     return { ok: false, error: "Missing course or answers." };
@@ -424,9 +450,45 @@ export async function recordAttemptAction(
   const current = await readProgress(db, userId, pathId);
   // The test only opens once at least one lesson is done (the test page
   // gates it); refuse attempts recorded without that — a direct action call
-  // must not bypass the gate.
+  // must not bypass the gate. The gate is the same in class mode: the
+  // class test covers the whole course, so the lessons come first.
   if (current.completedLessons.length === 0) {
     return { ok: false, error: "Finish the first lesson before taking the test." };
+  }
+
+  // Class mode: validate the class context and the trial budget BEFORE
+  // grading — a refused 4th trial is never graded and never recorded.
+  let classCtx: { className: string; bestScorePct: number | null; bestPoints: number } | null = null;
+  let classAttemptsUsed = 0;
+  if (classId) {
+    const resolved = await resolveClassTestContext(db, userId, classId, courseSlug);
+    if (!resolved.ok) return { ok: false, error: resolved.error };
+    const { data: row, error: rowErr } = await db
+      .from("class_test_attempts")
+      .select("attempts, best_score_pct, best_points")
+      .eq("class_id", classId)
+      .eq("user_id", userId)
+      .eq("course_slug", courseSlug)
+      .maybeSingle();
+    if (rowErr) {
+      if (rowErr.code === "42P01") {
+        return {
+          ok: false,
+          error:
+            "The class test store isn't ready yet — ask the owner to apply the database update, then try again.",
+        };
+      }
+      throw new Error(`read class_test_attempts: ${rowErr.message}`);
+    }
+    classAttemptsUsed = row?.attempts ?? 0;
+    if (classAttemptsUsed >= CLASS_TEST_MAX_TRIALS) {
+      return { ok: false, error: classTrialsExhaustedMessage(resolved.className) };
+    }
+    classCtx = {
+      className: resolved.className,
+      bestScorePct: row?.best_score_pct != null ? Number(row.best_score_pct) : null,
+      bestPoints: row?.best_points ?? 0,
+    };
   }
 
   // Server re-grade: the bank's fixed answer key is the only authority — the
@@ -439,6 +501,71 @@ export async function recordAttemptAction(
   const testPassed = pct >= course.passPct;
   const checkpointsComplete = await courseCheckpointsComplete(db, userId, pathId);
   const mastered = testPassed && checkpointsComplete;
+
+  const pendingLessons = course.lessons
+    .filter((l) => !current.completedLessons.includes(l.id))
+    .map((l) => ({ id: l.id, title: l.title }));
+
+  // ── Class attempt: its own record only. No course_progress write, no
+  // points, no certificate, no per-question history — the class test is
+  // graded, not a personal achievement.
+  if (classCtx && classId) {
+    const nextAttempts = classAttemptsUsed + 1;
+    const bestScorePct =
+      classCtx.bestScorePct == null ? pct : Math.max(classCtx.bestScorePct, pct);
+    const bestPoints = Math.max(classCtx.bestPoints, earned);
+    const classPassed = bestScorePct >= course.passPct && checkpointsComplete;
+    const { error: upErr } = await db.from("class_test_attempts").upsert(
+      {
+        class_id: classId,
+        user_id: userId,
+        course_slug: courseSlug,
+        attempts: nextAttempts,
+        best_score_pct: bestScorePct,
+        best_points: bestPoints,
+        passed: classPassed,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "class_id,user_id,course_slug" },
+    );
+    if (upErr) {
+      if (upErr.code === "42P01") {
+        return {
+          ok: false,
+          error:
+            "The class test store isn't ready yet — ask the owner to apply the database update, then try again.",
+        };
+      }
+      throw new Error(`write class_test_attempts: ${upErr.message}`);
+    }
+    const progress: CourseProgress = {
+      completedLessons: current.completedLessons,
+      bestScorePct,
+      bestPoints,
+      passed: classPassed,
+      attempts: nextAttempts,
+    };
+    revalidateLearn(courseSlug);
+    revalidatePath(`/classes/${classId}`);
+    return {
+      ok: true,
+      progress,
+      graded,
+      pct,
+      earned,
+      total,
+      testPassed,
+      checkpointsComplete,
+      pendingLessons,
+      historySaved: false,
+      classTest: {
+        classId,
+        className: classCtx.className,
+        attempts: nextAttempts,
+        trialsLeft: classTrialsLeft(nextAttempts),
+      },
+    };
+  }
 
   const attemptNo = current.attempts + 1;
   let historySaved = true;
@@ -487,10 +614,6 @@ export async function recordAttemptAction(
   // the migration is applied.
   await awardPoints(db, userId, "test", courseSlug, earned, "max");
   await recordActivity(db, userId, "test");
-
-  const pendingLessons = course.lessons
-    .filter((l) => !next.completedLessons.includes(l.id))
-    .map((l) => ({ id: l.id, title: l.title }));
 
   revalidateLearn(courseSlug);
   return {

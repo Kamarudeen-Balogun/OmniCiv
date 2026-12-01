@@ -54,6 +54,7 @@ export function QuizRunner({
   passPct,
   questions,
   progress,
+  classTest,
 }: {
   courseId: string;
   courseTitle: string;
@@ -61,9 +62,30 @@ export function QuizRunner({
   passPct: number;
   questions: QuizQuestion[];
   progress: CourseProgress;
+  /**
+   * Class mode: the attempt belongs to this class — its own 3-trial budget
+   * and its own score, separate from personal Learn. No points, no
+   * certificate, no personal progress write.
+   */
+  classTest?: {
+    classId: string;
+    className: string;
+    attempts: number;
+    bestScorePct: number | null;
+    trialsLeft: number;
+  };
 }) {
   const router = useRouter();
   const toast = useToast();
+
+  // Class trial budget, live: the page loads it, each graded submission
+  // returns the new count — the header and the "Try again" button follow it.
+  const [trials, setTrials] = useState(
+    classTest
+      ? { attempts: classTest.attempts, trialsLeft: classTest.trialsLeft, bestScorePct: classTest.bestScorePct }
+      : null,
+  );
+  const inClass = classTest != null && trials != null;
 
   // Answers hold one shape per question kind: a choice index (mcq), the
   // student's ordering as canonical step indices (order-steps), or a typed
@@ -150,7 +172,7 @@ export function QuizRunner({
     });
     setSubmitting(true);
     try {
-      const res = await recordAttemptAction(courseId, submitted);
+      const res = await recordAttemptAction(courseId, submitted, classTest?.classId ?? null);
       if (!res.ok) {
         toast.error("Result not saved", res.error);
         // Fall back to the client-side grade from the same key, so the learner
@@ -174,7 +196,16 @@ export function QuizRunner({
           saved: false,
         });
       } else {
-        if (!res.historySaved) {
+        if (res.classTest) {
+          // The trial budget moved — the header and "Try again" follow it.
+          // The returned progress carries the class best score, not the
+          // personal one.
+          setTrials({
+            attempts: res.classTest.attempts,
+            trialsLeft: res.classTest.trialsLeft,
+            bestScorePct: res.progress.bestScorePct,
+          });
+        } else if (!res.historySaved) {
           toast.info(
             "Attempt recorded",
             "Per-question history needs the latest database update — it will be kept from the next attempt.",
@@ -232,6 +263,15 @@ export function QuizRunner({
           onRetakeCourse={retakeAndReview}
           retaking={retaking}
           onTryAgain={tryAgain}
+          classTest={
+            classTest && trials
+              ? {
+                  classId: classTest.classId,
+                  className: classTest.className,
+                  trialsLeft: trials.trialsLeft,
+                }
+              : undefined
+          }
         />
       ) : (
         <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
@@ -240,12 +280,20 @@ export function QuizRunner({
               <Icon name="target" size={20} />
             </span>
             <div>
-              <p className="text-sm font-semibold">Answer all {questionList.length} questions</p>
+              <p className="text-sm font-semibold">
+                {inClass ? `Class test · ${classTest.className}` : `Answer all ${questionList.length} questions`}
+              </p>
               <p className="text-xs text-muted">
                 {total} points · pass mark {passPct}%
-                {progress.attempts > 0
-                  ? ` · best so far ${progress.bestScorePct ?? 0}%`
-                  : ""}
+                {inClass && trials
+                  ? ` · trial ${trials.attempts + 1} of 3 · ${trials.trialsLeft} ${
+                      trials.trialsLeft === 1 ? "trial" : "trials"
+                    } left${
+                      trials.bestScorePct != null ? ` · best so far ${trials.bestScorePct}%` : ""
+                    }`
+                  : progress.attempts > 0
+                    ? ` · best so far ${progress.bestScorePct ?? 0}%`
+                    : ""}
               </p>
             </div>
           </div>
@@ -406,7 +454,14 @@ export function QuizRunner({
       {/* Submit */}
       {!result ? (
         <div className="flex items-center justify-between gap-3">
-          <Link href={`/learn/${courseId}` as Route} className="btn btn-ghost h-11">
+          <Link
+            href={
+              (classTest
+                ? `/learn/${courseId}?class=${classTest.classId}`
+                : `/learn/${courseId}`) as Route
+            }
+            className="btn btn-ghost h-11"
+          >
             <Icon name="arrow-right" size={16} className="rotate-180" /> Back to course
           </Link>
           <button
@@ -441,6 +496,7 @@ function ResultBanner({
   onRetakeCourse,
   retaking,
   onTryAgain,
+  classTest,
 }: {
   result: Graded;
   passPct: number;
@@ -450,6 +506,13 @@ function ResultBanner({
   /** A course reset is running — the button stays disabled until it lands. */
   retaking: boolean;
   onTryAgain: () => void;
+  /**
+   * Class mode: the result belongs to this class only — no points banked,
+   * no certificate, and "Retake the course" (a personal reset) is never
+   * offered; the student just uses another of the 3 trials, while any are
+   * left.
+   */
+  classTest?: { classId: string; className: string; trialsLeft: number };
 }) {
   const { passed, testPassed, checkpointsComplete, pendingLessons, saved, correct, earned, total, pct } =
     result;
@@ -459,6 +522,12 @@ function ResultBanner({
   const mastered = saved && passed;
   const partial = saved && testPassed && !checkpointsComplete;
   const tone = mastered ? "accent" : partial ? "warning" : "danger";
+  const trialsNote =
+    classTest != null
+      ? classTest.trialsLeft > 0
+        ? ` You have ${classTest.trialsLeft} ${classTest.trialsLeft === 1 ? "trial" : "trials"} left in this class.`
+        : " That was your last trial in this class."
+      : "";
   return (
     <div
       className={`card overflow-hidden border-2 fade-in ${
@@ -488,7 +557,9 @@ function ResultBanner({
         <div className="min-w-0">
           <h2 className="text-lg font-semibold">
             {mastered
-              ? "Course passed!"
+              ? classTest
+                ? "Class test passed!"
+                : "Course passed!"
               : partial
                 ? "Test passed — course not complete yet"
                 : !saved && testPassed
@@ -497,14 +568,22 @@ function ResultBanner({
           </h2>
           <p className="text-sm text-muted">
             {mastered
-              ? `You scored ${pct}% and earned ${earned} points on “${courseTitle}”.`
+              ? classTest
+                ? `You scored ${pct}% on the class test in “${classTest.className}”. This counts for the class only — your own Learn points and certificates are untouched.`
+                : `You scored ${pct}% and earned ${earned} points on “${courseTitle}”.`
               : partial
-                ? `You scored ${pct}% and earned ${earned} points. Passing also needs every lesson's checks — finish the lessons below to complete the course.`
+                ? classTest
+                  ? `You scored ${pct}%. Passing also needs every lesson's checks — finish the lessons below to complete the class test.${trialsNote}`
+                  : `You scored ${pct}% and earned ${earned} points. Passing also needs every lesson's checks — finish the lessons below to complete the course.`
                 : !saved
-                  ? `You scored ${pct}%. This attempt was not saved, so it does not count yet — try submitting again.`
+                  ? classTest
+                    ? `You scored ${pct}%. This attempt was not saved, so it does not count toward your trials — try submitting again.`
+                    : `You scored ${pct}%. This attempt was not saved, so it does not count yet — try submitting again.`
                   : checkpointsComplete
-                    ? `You scored ${pct}%. You need ${passPct}% to pass — your lesson checks are all done, so the test is the only part left.`
-                    : `You scored ${pct}%. You need ${passPct}% to pass — retake the course, then try again.`}
+                    ? `You scored ${pct}%. You need ${passPct}% to pass — your lesson checks are all done, so the test is the only part left.${trialsNote}`
+                    : classTest
+                      ? `You scored ${pct}%. You need ${passPct}% to pass — finish the lessons, then try again.${trialsNote}`
+                      : `You scored ${pct}%. You need ${passPct}% to pass — retake the course, then try again.`}
           </p>
         </div>
         <span
@@ -549,7 +628,55 @@ function ResultBanner({
 
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2 px-5 py-4">
-        {mastered ? (
+        {classTest ? (
+          <>
+            {mastered ? (
+              <>
+                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-primary h-10">
+                  <Icon name="check" size={16} /> Back to the class
+                </Link>
+                <Link
+                  href={`/learn/${courseId}?class=${classTest.classId}` as Route}
+                  className="btn btn-ghost h-10"
+                >
+                  Back to course
+                </Link>
+              </>
+            ) : partial ? (
+              <>
+                <Link
+                  href={`/learn/${courseId}/lessons/${pendingLessons[0]?.id ?? ""}` as Route}
+                  className="btn btn-primary h-10"
+                >
+                  <Icon name="book" size={16} /> Continue the lessons
+                </Link>
+                {classTest.trialsLeft > 0 ? (
+                  <button type="button" onClick={onTryAgain} className="btn btn-ghost h-10">
+                    Try the test again
+                  </button>
+                ) : null}
+              </>
+            ) : classTest.trialsLeft > 0 ? (
+              <>
+                <button type="button" onClick={onTryAgain} className="btn btn-primary h-10">
+                  Try the test again
+                </button>
+                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-ghost h-10">
+                  Back to the class
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted">
+                  No trials left in this class — ask your lecturer if you need another trial.
+                </p>
+                <Link href={`/classes/${classTest.classId}` as Route} className="btn btn-primary h-10">
+                  Back to the class
+                </Link>
+              </>
+            )}
+          </>
+        ) : mastered ? (
           <>
             <Link href={`/learn/${courseId}` as Route} className="btn btn-primary h-10">
               <Icon name="check" size={16} /> Back to course

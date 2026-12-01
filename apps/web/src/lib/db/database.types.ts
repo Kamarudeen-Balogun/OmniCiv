@@ -525,6 +525,50 @@ export type Database = {
           },
         ]
       }
+      class_test_attempts: {
+        Row: {
+          attempts: number
+          best_points: number
+          best_score_pct: number | null
+          class_id: string
+          course_slug: string
+          created_at: string
+          passed: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          attempts?: number
+          best_points?: number
+          best_score_pct?: number | null
+          class_id: string
+          course_slug: string
+          created_at?: string
+          passed?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          attempts?: number
+          best_points?: number
+          best_score_pct?: number | null
+          class_id?: string
+          course_slug?: string
+          created_at?: string
+          passed?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "class_test_attempts_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       classes: {
         Row: {
           created_at: string

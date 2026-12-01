@@ -9,7 +9,12 @@ import {
   normaliseJoinCode,
 } from "@/lib/classes/code";
 import { validateMemberIdentity } from "@/lib/classes/identity";
-import { buildRosterProgress, type RosterStudentProgress } from "@/lib/classes/progress";
+import { classTrialsLeft } from "@/lib/classes/class-test";
+import {
+  buildClassRosterProgress,
+  type ClassTestRow,
+  type RosterStudentProgress,
+} from "@/lib/classes/progress";
 import { fetchCheckpointsCompleteForUsers } from "@/lib/db/learn-progress";
 import { fetchCourseMetas } from "@/lib/db/courses";
 
@@ -186,12 +191,18 @@ export async function fetchMyClasses(): Promise<{
 
 /**
  * Roster progress for a set of students across the assigned courses.
- * `db` is the admin client for a lecturer (course_progress is own-rows
- * only under RLS) and the caller's own client for a student (own rows).
+ * `db` is the admin client for a lecturer (reads are own-rows only under
+ * RLS) and the caller's own client for a student (own rows).
  * Reads are scoped to exactly these students and these paths.
+ *
+ * Score and pass come ONLY from the students' class attempts
+ * (class_test_attempts) — a prior personal pass never shows here. Lessons
+ * done still counts what the student worked through in Learn; the class
+ * re-takes the test, not the lessons.
  */
 async function fetchRosterProgress(
   db: DbClient,
+  classId: string,
   studentIds: string[],
   courses: { slug: string; title: string }[],
 ): Promise<RosterStudentProgress[]> {
@@ -215,7 +226,7 @@ async function fetchRosterProgress(
   if (pathIds.length === 0) return [];
   const titleBySlug = new Map(courses.map((c) => [c.slug, c.title]));
 
-  const [lessonsRes, progressRes, checkpoints] = await Promise.all([
+  const [lessonsRes, progressRes, checkpoints, classRes] = await Promise.all([
     admin.from("lessons").select("id, path_id").in("path_id", pathIds),
     db
       .from("course_progress")
@@ -223,20 +234,13 @@ async function fetchRosterProgress(
       .in("user_id", studentIds)
       .in("path_id", pathIds),
     fetchCheckpointsCompleteForUsers(db, studentIds, pathIds),
-  ]);
-  // Certificates are best-effort: a missing/ungated table must not fail
-  // the roster — the row just shows no certificate.
-  let certKeys = new Set<string>();
-  try {
-    const { data: certs } = await db
-      .from("learn_certificates")
-      .select("user_id, path_id")
+    db
+      .from("class_test_attempts")
+      .select("user_id, course_slug, attempts, best_score_pct")
+      .eq("class_id", classId)
       .in("user_id", studentIds)
-      .in("path_id", pathIds);
-    certKeys = new Set((certs ?? []).map((c) => `${c.user_id}:${c.path_id}`));
-  } catch {
-    certKeys = new Set();
-  }
+      .in("course_slug", slugs),
+  ]);
   const lessonCount = new Map<string, number>();
   for (const l of lessonsRes.data ?? []) {
     if (!l.path_id) continue;
@@ -251,10 +255,21 @@ async function fetchRosterProgress(
       passPct: p?.passPct ?? 70,
     };
   });
-  return buildRosterProgress(
+  // Pre-migration (class_test_attempts not created yet): the roster just
+  // shows no class attempts — every student reads "no test yet", never a
+  // personal pass. The class page's banner already says the database
+  // update is pending when the older classes tables are missing.
+  const classRows: ClassTestRow[] = (classRes.data ?? []).map((r) => ({
+    user_id: r.user_id,
+    course_slug: r.course_slug,
+    attempts: r.attempts ?? 0,
+    best_score_pct: r.best_score_pct != null ? Number(r.best_score_pct) : null,
+  }));
+  return buildClassRosterProgress(
     studentIds,
     rosterCourses,
     new Map(slugs.map((s) => [s, pathBySlug.get(s)?.id ?? ""])),
+    classRows,
     (progressRes.data ?? []).map((r) => ({
       user_id: r.user_id,
       path_id: r.path_id,
@@ -262,8 +277,104 @@ async function fetchRosterProgress(
       best_score_pct: r.best_score_pct,
     })),
     checkpoints,
-    certKeys,
   );
+}
+
+export type ClassTestState = {
+  classId: string;
+  className: string;
+  dueAt: string | null;
+  attempts: number;
+  bestScorePct: number | null;
+  bestPoints: number;
+  passed: boolean;
+  trialsLeft: number;
+};
+
+/**
+ * Validate a class-test context for the caller: they must be a student
+ * member of the class and the course must be assigned to it. Lecturers
+ * don't sit class tests. Returns the class name + due date for display.
+ */
+export async function resolveClassTestContext(
+  db: DbClient,
+  userId: string,
+  classId: string,
+  courseSlug: string,
+): Promise<
+  | { ok: true; className: string; dueAt: string | null }
+  | { ok: false; error: string }
+> {
+  const role = await myClassRole(db, userId, classId);
+  if (role !== "student") {
+    return { ok: false, error: "Class tests are for students in the class." };
+  }
+  const { data: assignment, error: aErr } = await db
+    .from("class_assignments")
+    .select("due_at")
+    .eq("class_id", classId)
+    .eq("course_slug", courseSlug)
+    .maybeSingle();
+  if (aErr) {
+    if (isMissingTable(aErr)) return { ok: false, error: MIGRATION_ERROR };
+    return { ok: false, error: aErr.message };
+  }
+  if (!assignment) {
+    return { ok: false, error: "That course is not assigned to this class." };
+  }
+  const { data: klass } = await db
+    .from("classes")
+    .select("name")
+    .eq("id", classId)
+    .maybeSingle();
+  return { ok: true, className: klass?.name ?? "Class", dueAt: assignment.due_at ?? null };
+}
+
+/** The caller's class-test state for one assigned course (0 trials when new). */
+export async function fetchClassTestState(
+  classId: string,
+  courseSlug: string,
+): Promise<{ ok: true; state: ClassTestState } | { ok: false; error: string }> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in to take the class test." };
+  }
+  const { db, userId } = ctx;
+  const resolved = await resolveClassTestContext(db, userId, classId, courseSlug);
+  if (!resolved.ok) return resolved;
+  const { data, error } = await db
+    .from("class_test_attempts")
+    .select("attempts, best_score_pct, best_points, passed")
+    .eq("class_id", classId)
+    .eq("user_id", userId)
+    .eq("course_slug", courseSlug)
+    .maybeSingle();
+  if (error) {
+    if (isMissingTable(error)) {
+      return {
+        ok: false,
+        error:
+          "The class test store isn't ready yet — ask the owner to apply the database update, then try again.",
+      };
+    }
+    return { ok: false, error: error.message };
+  }
+  const attempts = data?.attempts ?? 0;
+  return {
+    ok: true,
+    state: {
+      classId,
+      className: resolved.className,
+      dueAt: resolved.dueAt,
+      attempts,
+      bestScorePct: data?.best_score_pct != null ? Number(data.best_score_pct) : null,
+      bestPoints: data?.best_points ?? 0,
+      passed: data?.passed ?? false,
+      trialsLeft: classTrialsLeft(attempts),
+    },
+  };
 }
 
 /** One class: header, members, assignments, and the progress roster. */
@@ -343,8 +454,9 @@ export async function fetchClassDetail(classId: string): Promise<{
 
     // Roster: the lecturer sees every student; a student sees only
     // themselves. The lecturer's read goes through the admin client because
-    // course_progress is own-rows only under RLS — scoped here to exactly
-    // this class's students and its assigned courses.
+    // progress rows are own-rows only under RLS — scoped here to exactly
+    // this class's students and its assigned courses. Score and pass come
+    // from the class attempts only; a personal pass never shows here.
     const studentIds = memberRows
       .filter((m) => m.role === "student")
       .map((m) => m.user_id);
@@ -352,6 +464,7 @@ export async function fetchClassDetail(classId: string): Promise<{
     const progressUserIds = myRole === "lecturer" ? studentIds : [userId];
     const progress = await fetchRosterProgress(
       progressDb,
+      klass.id,
       progressUserIds,
       assignments.map((a) => ({ slug: a.courseSlug, title: a.title })),
     );
