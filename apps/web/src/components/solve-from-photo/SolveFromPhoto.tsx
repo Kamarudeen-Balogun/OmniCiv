@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { PhotoPicker } from "@/components/solve-from-photo/PhotoPicker";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
@@ -41,41 +42,11 @@ import type { Extraction } from "@/lib/orchestrator/extract";
  */
 type Stage = "upload" | "extracting" | "confirm" | "solving" | "solved";
 
-const MAX_DIM = 1600;
-
-async function photoToDataUrl(file: File): Promise<string> {
-  // Downscale a phone photo to a readable size (and honour its orientation)
-  // before sending it — a full-resolution photo is slow and can exceed the
-  // 6 MB orchestrator limit. Screenshots stay legible at 1600 px wide.
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-    const scale = Math.min(1, MAX_DIM / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("no canvas");
-    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    return canvas.toDataURL("image/jpeg", 0.85);
-  } catch {
-    // Fallback: send the file as-is; the server rejects anything over 8 MB
-    // with a plain message.
-    return await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => reject(new Error("Could not read the photo."));
-      reader.readAsDataURL(file);
-    });
-  }
-}
-
 export function SolveFromPhoto({
   projects,
 }: {
   projects: { slug: string; name: string }[];
 }) {
-  const fileRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>("upload");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoName, setPhotoName] = useState("");
@@ -103,19 +74,12 @@ export function SolveFromPhoto({
   const extra = spec?.extraCheck?.(values) ?? null;
   const canSolve = spec !== null && missing.length === 0 && extra === null;
 
-  const onFile = async (file: File | undefined | null) => {
-    if (!file) return;
-    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
-      setExtractError("That file is not a photo — send a JPEG, PNG or WebP image.");
-      return;
-    }
+  // The photo arrives already downscaled from the shared PhotoPicker
+  // (camera or gallery — the user's choice, never forced).
+  const onPhoto = (dataUrl: string, name: string) => {
     setExtractError(null);
-    setPhotoName(file.name);
-    try {
-      setPhotoUrl(await photoToDataUrl(file));
-    } catch {
-      setExtractError("Could not read that photo. Try another one.");
-    }
+    setPhotoName(name);
+    setPhotoUrl(dataUrl);
   };
 
   const extract = async () => {
@@ -244,18 +208,15 @@ export function SolveFromPhoto({
           Snap the question on your phone, or upload a screenshot. The photo is read for
           extraction only — it is never stored.
         </p>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          className="hidden"
-          onChange={(e) => void onFile(e.target.files?.[0])}
-        />
+        <div className="mt-3">
+          <PhotoPicker
+            onPhoto={onPhoto}
+            onError={setExtractError}
+            disabled={stage === "extracting"}
+            photoChosen={!!photoUrl}
+          />
+        </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => fileRef.current?.click()} className="btn btn-primary h-11">
-            <Icon name="upload" size={17} /> {photoUrl ? "Take another photo" : "Take a photo / upload"}
-          </button>
           {photoUrl ? (
             <button type="button" onClick={extract} disabled={stage === "extracting"} className="btn btn-soft h-11 disabled:opacity-40">
               <Icon name="activity" size={16} className={stage === "extracting" ? "animate-spin" : ""} />

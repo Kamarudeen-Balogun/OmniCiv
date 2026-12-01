@@ -162,12 +162,24 @@ python -m pytest services/compute/tests -q
   It never guesses a missing parameter — it asks. A problem that matches no
   calculation is declined honestly. The completed inputs are reviewed and
   edited, then solved by the engine on the normal path.
+- **Chat with OmniCiv** (`/chat`) — the orchestrator front door: one
+  conversation where describing a problem, snapping a photo, answering the
+  questions, checking the inputs and getting the solved result are turns in
+  the same thread, with results rendered inline as cards (headline numbers,
+  worked steps, diagrams). Follow-ups are just more turns after a result —
+  "why is the moment so high?", "what if the span were 8 m?" — answered
+  from the stored trace, or by re-running the engine with one input changed
+  and narrating the comparison; anything the engine cannot answer is
+  declined, never guessed. The thread lives in the browser only; saving a
+  result or a variation makes it durable. The photo and method-picker pages
+  keep working as the same flows outside the thread.
 
 The **AI orchestrator** is wired: `services/orchestrator` narrates engine
 results in plain language on the saved-analysis page ("Explained in plain
-language"). It never computes — every number comes from the engine and is
+language") and powers the `/chat` front door plus conversational follow-ups
+on a result. It never computes — every number comes from the engine and is
 checked by a number guard; the language model only writes the words, through
-the fallback chain Groq → Gemini → OpenRouter → NVIDIA. With no provider
+the fallback chain Groq → Gemini → OpenRouter → NVIDIA → Z.ai. With no provider
 key set it still answers, with a plain template built purely from engine
 data. The orchestrator is a third Render free-tier service, so it sleeps
 when idle — the narration card wakes it with the same countdown + auto-retry
@@ -179,7 +191,7 @@ narrative while it wakes. See [docs/ROADMAP.md](docs/ROADMAP.md) and
 
 - **Frontend:** Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, PWA
 - **Compute:** Python, FastAPI, NumPy, SciPy, Pandas, SymPy, `pint`, Matplotlib, WNTR/EPANET
-- **Orchestration:** LLM narration via Groq → Gemini → OpenRouter → NVIDIA
+- **Orchestration:** LLM narration via Groq → Gemini → OpenRouter → NVIDIA → Z.ai
   (fallback chain), RAG over pgvector, n8n webhooks
 - **Data:** Supabase (PostgreSQL + pgvector + Auth + Storage + Realtime)
 - **Infra:** Docker / docker-compose (dev), Vercel + container host + Supabase (prod)

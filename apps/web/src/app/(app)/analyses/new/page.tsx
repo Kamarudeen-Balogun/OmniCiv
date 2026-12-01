@@ -110,6 +110,21 @@ export default async function NewAnalysisPage({
     >
       <div className="mx-auto w-full max-w-3xl space-y-3 px-4 pt-6 sm:px-6">
         <Link
+          href={"/chat" as Route}
+          className="card card-hover flex items-center gap-3 p-4"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <Icon name="chat" size={20} />
+          </span>
+          <span className="min-w-0">
+            <span className="block font-medium">Chat with OmniCiv</span>
+            <span className="block truncate text-sm text-muted">
+              Describe it, snap it, ask about it — one conversation, engine-verified answers.
+            </span>
+          </span>
+          <Icon name="arrow-right" size={16} className="ml-auto shrink-0 text-faint" />
+        </Link>
+        <Link
           href={"/analyses/solve-from-photo" as Route}
           className="card card-hover flex items-center gap-3 p-4"
         >

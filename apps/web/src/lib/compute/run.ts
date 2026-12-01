@@ -4044,6 +4044,22 @@ export async function runCompute(body: ComputeBody): Promise<ComputeOutcome> {
 }
 
 /**
+ * The canonical engine inputs for a ComputeBody, without running anything.
+ * The chat's direct follow-up route uses this server-side: the browser
+ * posts the same body it just solved with, and the route derives the
+ * stored-payload shape the orchestrator's /follow-up expects (and that
+ * `extractVaryableInputs` reads) from it — the same mapping the save
+ * path uses, so the chat and the saved analysis can never disagree about
+ * what the inputs were. Null when the body can't form a complete
+ * calculation.
+ */
+export function buildEngineInputs(body: ComputeBody): Record<string, unknown> | null {
+  const moduleKey = resolveModuleKey(body.module);
+  const spec = MODULES[moduleKey] ?? MODULES["geotech.triaxial"];
+  return spec.buildInputs(body);
+}
+
+/**
  * Run the engine against already-canonical engine inputs — the snake_case
  * record a `buildInputs` produces, or a stored `input_payload` re-run (as the
  * what-if path does when it varies one input of a saved analysis). `runCompute`

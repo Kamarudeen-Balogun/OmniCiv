@@ -1,0 +1,1365 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { Route } from "next";
+import { Icon } from "@/components/ui/Icon";
+import { Chip } from "@/components/ui/Chip";
+import { useToast } from "@/components/ui/Toast";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
+import { PhotoPicker } from "@/components/solve-from-photo/PhotoPicker";
+import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
+import { varyAndRerunAction } from "@/app/(app)/projects/[id]/analyses/[analysisId]/actions";
+import {
+  PHOTO_METHODS,
+  photoMethod,
+  photoStandard,
+  valuesFromExtraction,
+  missingRequired,
+  type PhotoMethodSpec,
+} from "@/lib/solve-from-photo/methods";
+import type { Extraction } from "@/lib/orchestrator/extract";
+import type { PickResponse } from "@/lib/orchestrator/pick";
+import type { FollowUpAnswer } from "@/lib/orchestrator/followup";
+import { postFollowUpQuestion, type FollowUpReason } from "@/lib/orchestrator/followup-client";
+import { diffResults, fmtNum } from "@/lib/compute/what-if";
+import type { WorkedExample } from "@/lib/compute/types";
+import type { ComputeBody } from "@/lib/compute/run";
+
+/**
+ * Chat with OmniCiv — the orchestrator front door.
+ *
+ * ONE conversation, not separate pages: a message thread where the user
+ * describes a problem in plain words, snaps a photo of a question, or asks
+ * about a result they already have — and the orchestrator replies in the
+ * same thread. The FEEL is chatting with an intelligent model, but the
+ * model never calculates: every number comes from the engine, checked by
+ * the number guard, and results render inline as cards (headline numbers,
+ * worked steps, diagrams) inside the thread.
+ *
+ * The existing pieces become turns in this conversation:
+ *  - image-solve: photo → extraction → confirm → solve is a run of turns.
+ *  - method picker: describe → questions → confirm → solve is a run of turns.
+ *  - conversational follow-ups: just more turns after a result turn
+ *    (explain / what-if / declined, via the /follow-up endpoint).
+ * Narration stays attached to saved analyses — it is not a chat turn.
+ *
+ * The thread is kept in this browser only (localStorage
+ * `omniciv:orchestrator-chat:v1`, photos stripped to the most recent two
+ * so the 5 MB quota is never hit). Saved analyses are the durable record;
+ * the chat is the working conversation. A result turn offers to save into
+ * a project, and follow-ups on a saved result go through the
+ * saved-analysis route; on an unsaved one they go through the direct
+ * route with the thread's own engine result + the body it solved with.
+ *
+ * Mobile-first: the composer (attach + input + send) is fixed above the
+ * TabBar, thumb-reachable; the thread never overflows on a narrow phone
+ * (long results scroll inside their own card, tables scroll sideways).
+ */
+
+const STORAGE_KEY = "omniciv:orchestrator-chat:v1";
+const MAX_STORED_TURNS = 40;
+
+const EXAMPLE_PROMPTS = [
+  "Size a beam for a 6 m span carrying a wall",
+  "What discharge will a 2 m wide rectangular channel carry at 1 m deep?",
+  "Design the curve for a road turning 60 degrees with a 300 m radius",
+  "How big is the jump when water 0.5 m deep flows at 4 m²/s?",
+];
+
+type SavedRef = { projectSlug: string; analysisSlug: string };
+
+type Retry =
+  | { type: "resend"; text: string }
+  | { type: "photo"; image: string; name: string }
+  | { type: "solve"; confirmTurnId: string };
+
+type Turn =
+  | { id: string; kind: "user-text"; text: string }
+  | { id: string; kind: "user-image"; image: string | null; name: string }
+  | { id: string; kind: "assistant-text"; text: string }
+  | {
+      id: string;
+      kind: "assistant-question";
+      question: string;
+      param: string;
+      methodName: string;
+      note?: string;
+      known: { label: string; value: string; unit: string }[];
+    }
+  | {
+      id: string;
+      kind: "assistant-confirm";
+      source: "photo" | "picker";
+      specKey: string;
+      values: Record<string, number | string>;
+      extraction: Extraction | null;
+      extractedBy: { provider: string; model: string | null } | null;
+      reason?: string;
+      extraAssumptions: string[];
+    }
+  | {
+      id: string;
+      kind: "assistant-result";
+      example: WorkedExample;
+      body: ComputeBody;
+      specKey: string;
+      assumptions: string[];
+      saved: SavedRef | null;
+      saveError?: string;
+    }
+  | {
+      id: string;
+      kind: "assistant-followup";
+      baseTurnId: string;
+      question: string;
+      answer: FollowUpAnswer;
+    }
+  | { id: string; kind: "assistant-declined"; text: string }
+  | {
+      id: string;
+      kind: "assistant-error";
+      message: string;
+      reason: FollowUpReason;
+      retry: Retry | null;
+    };
+
+type PickerSession = {
+  problem: string;
+  methodKey: string | null;
+  known: Record<string, number | string>;
+  asked: string[];
+  question: { param: string; question: string } | null;
+};
+
+type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "error"; message: string };
+
+function uid(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `t-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function loadStored(): { turns: Turn[]; picker: PickerSession | null } {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { turns: [], picker: null };
+    const parsed = JSON.parse(raw) as { turns?: unknown; picker?: unknown };
+    const turns = Array.isArray(parsed.turns) ? (parsed.turns as Turn[]) : [];
+    const picker =
+      parsed.picker && typeof parsed.picker === "object" ? (parsed.picker as PickerSession) : null;
+    return { turns, picker };
+  } catch {
+    return { turns: [], picker: null };
+  }
+}
+
+function persist(turns: Turn[], picker: PickerSession | null) {
+  try {
+    const trimmed = turns.slice(-MAX_STORED_TURNS);
+    // Keep photo data only for the most recent two images — a downscaled
+    // photo is a few hundred KB and localStorage is ~5 MB.
+    let imagesKept = 0;
+    const stored = [...trimmed].reverse().map((t) => {
+      if (t.kind !== "user-image") return t;
+      if (t.image && imagesKept < 2) {
+        imagesKept += 1;
+        return t;
+      }
+      return { ...t, image: null };
+    }).reverse();
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ turns: stored, picker }));
+  } catch {
+    // Quota or private mode: retry with every photo stripped.
+    try {
+      const stripped = turns.slice(-MAX_STORED_TURNS).map((t) =>
+        t.kind === "user-image" ? { ...t, image: null } : t,
+      );
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ turns: stripped, picker }));
+    } catch {
+      // The thread still works in memory; it just won't survive a reload.
+    }
+  }
+}
+
+function AssistantBubble({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex gap-2">
+      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-primary">
+        <Icon name="sparkle" size={15} />
+      </span>
+      <div className="min-w-0 flex-1 space-y-2">{children}</div>
+    </div>
+  );
+}
+
+function TypingBubble({ label }: { label: string }) {
+  return (
+    <div className="flex gap-2" role="status">
+      <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary-soft text-primary">
+        <Icon name="sparkle" size={15} className="animate-pulse" />
+      </span>
+      <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+        <p className="text-sm text-muted">
+          {label}{" "}
+          <span className="inline-flex gap-1" aria-hidden="true">
+            <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:0ms]" />
+            <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:150ms]" />
+            <span className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-muted [animation-delay:300ms]" />
+          </span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function ChatThread({ projects }: { projects: { slug: string; name: string }[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [loaded, setLoaded] = useState(false);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [picker, setPicker] = useState<PickerSession | null>(null);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState<{ label: string } | null>(null);
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [confirmNewChat, setConfirmNewChat] = useState(false);
+  const [saveProject, setSaveProject] = useState(projects[0]?.slug ?? "");
+  const [newProjectName, setNewProjectName] = useState("");
+  const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
+  const [savingVariation, setSavingVariation] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Load the thread from this browser once, on mount.
+  useEffect(() => {
+    const stored = loadStored();
+    setTurns(stored.turns);
+    setPicker(stored.picker);
+    setLoaded(true);
+  }, []);
+
+  // Persist every change (photos stripped to the recent two).
+  useEffect(() => {
+    if (!loaded) return;
+    persist(turns, picker);
+  }, [turns, picker, loaded]);
+
+  // Keep the latest turn in view.
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [turns, busy]);
+
+  const lastResult = [...turns].reverse().find((t) => t.kind === "assistant-result") ?? null;
+  const pendingQuestion = picker?.question ?? null;
+
+  const appendTurn = (turn: Turn) => setTurns((ts) => [...ts, turn]);
+  const updateTurn = (id: string, patch: Partial<Turn>) =>
+    setTurns((ts) => ts.map((t) => (t.id === id ? ({ ...t, ...patch } as Turn) : t)));
+
+  const newChat = () => {
+    setTurns([]);
+    setPicker(null);
+    setConfirmNewChat(false);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Non-fatal.
+    }
+    inputRef.current?.focus();
+  };
+
+  /* ---- photo flow: attach → extract → confirm turn ---- */
+
+  const extractPhoto = async (image: string, name: string, appendImageTurn: boolean) => {
+    if (busy) return;
+    if (appendImageTurn) appendTurn({ id: uid(), kind: "user-image", image, name });
+    setAttachOpen(false);
+    setBusy({ label: "Reading the photo…" });
+    try {
+      const res = await fetch("/api/solve-from-photo", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ image }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        extraction?: Extraction;
+        provider?: string;
+        model?: string | null;
+        error?: string;
+      };
+      if (!res.ok || !data.extraction) {
+        const message = data.error ?? "The photo couldn't be read.";
+        const reason: FollowUpReason = res.status === 503 ? "unreachable" : "other";
+        appendTurn({
+          id: uid(),
+          kind: "assistant-error",
+          message,
+          reason,
+          retry: { type: "photo", image, name },
+        });
+        return;
+      }
+      const spec = photoMethod(data.extraction.methodKey);
+      if (!spec) {
+        const unclear = data.extraction.unclear.length > 0
+          ? ` What was hard to read: ${data.extraction.unclear.join("; ")}.`
+          : "";
+        appendTurn({
+          id: uid(),
+          kind: "assistant-declined",
+          text: `No recognisable method in this photo. Try a clearer photo — the whole question, straight on, well lit — or describe the problem in words instead.${unclear}`,
+        });
+        return;
+      }
+      appendTurn({
+        id: uid(),
+        kind: "assistant-confirm",
+        source: "photo",
+        specKey: spec.key,
+        values: valuesFromExtraction(spec, data.extraction.parameters),
+        extraction: data.extraction,
+        extractedBy: { provider: data.provider ?? "unknown", model: data.model ?? null },
+        extraAssumptions: [],
+      });
+    } catch {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: "The photo couldn't be read — check your connection and try again.",
+        reason: "unreachable",
+        retry: { type: "photo", image, name },
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /* ---- method-picker flow: problem → questions → confirm turn ---- */
+
+  const applyPick = (data: PickResponse, problem: string, askedOverride?: string[]) => {
+    const base: PickerSession = {
+      problem,
+      methodKey: data.methodKey ?? null,
+      known: data.known,
+      asked: askedOverride ?? picker?.asked ?? [],
+      question: data.nextQuestion ?? null,
+    };
+    if (data.methodKey === "unknown" || (!data.methodKey && !data.nextQuestion && !data.complete)) {
+      setPicker({ ...base, methodKey: null, question: null });
+      appendTurn({
+        id: uid(),
+        kind: "assistant-declined",
+        text: data.reason ||
+          "That problem doesn't match a calculation OmniCiv can run right now. The chat covers six calculations in this first version (beam, RC beam in flexure, Manning channel, circular curve, hydraulic jump, DO sag). For anything else, the wizard has the full catalog.",
+      });
+      return;
+    }
+    if (data.blocked) {
+      setPicker({ ...base, question: null });
+      appendTurn({
+        id: uid(),
+        kind: "assistant-declined",
+        text: data.unclear || "This one can't be solved as described — try describing it differently.",
+      });
+      return;
+    }
+    const spec = data.methodKey ? photoMethod(data.methodKey) : null;
+    if (data.nextQuestion && spec) {
+      setPicker(base);
+      appendTurn({
+        id: uid(),
+        kind: "assistant-question",
+        question: data.nextQuestion.question,
+        param: data.nextQuestion.param,
+        methodName: spec.name,
+        note: data.unclear || undefined,
+        known: Object.entries(data.known).map(([k, v]) => {
+          const param = spec.params.find((p) => p.name === k);
+          return { label: param?.label ?? k, value: String(v), unit: param?.unit ?? "" };
+        }),
+      });
+      return;
+    }
+    if (data.complete && spec) {
+      setPicker({ ...base, question: null });
+      const params = Object.entries(data.known).map(([name, value]) => ({ name, value }));
+      appendTurn({
+        id: uid(),
+        kind: "assistant-confirm",
+        source: "picker",
+        specKey: spec.key,
+        values: valuesFromExtraction(spec, params),
+        extraction: null,
+        extractedBy: null,
+        reason: data.reason || undefined,
+        extraAssumptions: [],
+      });
+      return;
+    }
+    // No question, not complete, not blocked: the orchestrator gave nothing
+    // to act on — say so rather than stalling silently.
+    setPicker(base);
+    appendTurn({
+      id: uid(),
+      kind: "assistant-text",
+      text: "I couldn't get further with that — try describing the problem again with the numbers you know.",
+    });
+  };
+
+  const submitProblem = async (problem: string) => {
+    setBusy({ label: "Finding the right calculation…" });
+    try {
+      const res = await fetch("/api/method-picker", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ problem }),
+      });
+      const data = (await res.json().catch(() => ({}))) as PickResponse & { error?: string };
+      if (!res.ok || data.error) {
+        appendTurn({
+          id: uid(),
+          kind: "assistant-error",
+          message: data.error ?? "The problem couldn't be read.",
+          reason: res.status === 503 ? "unreachable" : "other",
+          retry: { type: "resend", text: problem },
+        });
+        return;
+      }
+      applyPick(data, problem);
+    } catch {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: "The problem couldn't be read — check your connection and try again.",
+        reason: "unreachable",
+        retry: { type: "resend", text: problem },
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const submitAnswer = async (answer: string) => {
+    if (!picker || !picker.question || !picker.methodKey) return;
+    const q = picker.question;
+    setBusy({ label: "Reading your answer…" });
+    try {
+      const res = await fetch("/api/method-picker", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          problem: picker.problem,
+          methodKey: picker.methodKey,
+          known: picker.known,
+          questionParam: q.param,
+          answer,
+          asked: picker.asked,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as PickResponse & { error?: string };
+      if (!res.ok || data.error) {
+        appendTurn({
+          id: uid(),
+          kind: "assistant-error",
+          message: data.error ?? "The answer couldn't be read.",
+          reason: res.status === 503 ? "unreachable" : "other",
+          retry: { type: "resend", text: answer },
+        });
+        return;
+      }
+      const asked = picker.asked.includes(q.param) ? picker.asked : [...picker.asked, q.param];
+      setPicker((p) => (p ? { ...p, asked } : p));
+      applyPick(data, picker.problem, asked);
+    } catch {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: "The answer couldn't be read — check your connection and try again.",
+        reason: "unreachable",
+        retry: { type: "resend", text: answer },
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /* ---- solve: confirm turn → result turn ---- */
+
+  const solveConfirm = async (turnId: string) => {
+    const turn = turns.find((t) => t.id === turnId && t.kind === "assistant-confirm");
+    if (!turn || turn.kind !== "assistant-confirm" || busy) return;
+    const spec = photoMethod(turn.specKey);
+    if (!spec) return;
+    const missing = missingRequired(spec, turn.values);
+    const extra = spec.extraCheck?.(turn.values) ?? null;
+    if (missing.length > 0 || extra) return;
+    const body = spec.buildBody(turn.values, photoStandard(spec));
+    if (!body) {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: "Those inputs don't form a complete calculation — check the missing values above.",
+        reason: "other",
+        retry: null,
+      });
+      return;
+    }
+    setBusy({ label: "Solving with the engine…" });
+    try {
+      const res = await fetch("/api/compute", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`compute route ${res.status}`);
+      const data = await res.json();
+      if (data.source === "engine" && data.example) {
+        const assumptions = [
+          ...(turn.extraction?.assumptions ?? []),
+          ...turn.extraAssumptions,
+        ];
+        appendTurn({
+          id: uid(),
+          kind: "assistant-result",
+          example: data.example as WorkedExample,
+          body,
+          specKey: spec.key,
+          assumptions,
+          saved: null,
+        });
+      } else {
+        const message =
+          (data.unavailable as { message?: string } | null)?.message ??
+          "The compute engine couldn't be reached, so these inputs weren't calculated.";
+        appendTurn({
+          id: uid(),
+          kind: "assistant-error",
+          message,
+          reason: "other",
+          retry: { type: "solve", confirmTurnId: turnId },
+        });
+      }
+    } catch {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: "Couldn't reach OmniCiv to run this calculation. Check your connection and try again.",
+        reason: "other",
+        retry: { type: "solve", confirmTurnId: turnId },
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /* ---- follow-ups: more turns after a result ---- */
+
+  const askAboutResult = async (question: string) => {
+    const base = lastResult;
+    if (!base || base.kind !== "assistant-result") return;
+    setBusy({ label: "Asking the orchestrator…" });
+    try {
+      const answer = base.saved
+        ? await postFollowUpQuestion("/api/analyses/follow-up", {
+            projectSlug: base.saved.projectSlug,
+            analysisSlug: base.saved.analysisSlug,
+            question,
+          })
+        : await postFollowUpQuestion("/api/chat/follow-up", {
+            compute_result: base.example,
+            body: base.body,
+            question,
+          });
+      appendTurn({ id: uid(), kind: "assistant-followup", baseTurnId: base.id, question, answer });
+    } catch (e) {
+      const err = e as Error & { reason?: FollowUpReason };
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: err.message || "The follow-up service could not answer this question.",
+        reason: err.reason ?? "other",
+        retry: { type: "resend", text: question },
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /* ---- routing: one input, three kinds of turn ---- */
+
+  const routeText = async (text: string) => {
+    if (pendingQuestion) {
+      await submitAnswer(text);
+    } else if (lastResult) {
+      await askAboutResult(text);
+    } else {
+      await submitProblem(text);
+    }
+  };
+
+  const sendText = () => {
+    const text = input.trim();
+    if (!text || busy) return;
+    setInput("");
+    appendTurn({ id: uid(), kind: "user-text", text });
+    void routeText(text);
+  };
+
+  const runRetry = (retry: Retry) => {
+    if (retry.type === "photo") {
+      void extractPhoto(retry.image, retry.name, false);
+    } else if (retry.type === "solve") {
+      void solveConfirm(retry.confirmTurnId);
+    } else {
+      void routeText(retry.text);
+    }
+  };
+
+  const sendExample = (example: string) => {
+    if (busy) return;
+    appendTurn({ id: uid(), kind: "user-text", text: example });
+    void routeText(example);
+  };
+
+  /* ---- save a result / save a variation ---- */
+
+  const saveResult = async (turnId: string) => {
+    const turn = turns.find((t) => t.id === turnId && t.kind === "assistant-result");
+    if (!turn || turn.kind !== "assistant-result" || saveStates[turnId]?.kind === "saving") return;
+    setSaveStates((s) => ({ ...s, [turnId]: { kind: "saving" } }));
+    const res =
+      projects.length > 0
+        ? await saveAnalysisAction({ projectSlug: saveProject, body: turn.body })
+        : await saveAnalysisToNewProjectAction({ name: newProjectName.trim(), body: turn.body });
+    if (res.ok) {
+      updateTurn(turnId, { saved: { projectSlug: res.projectSlug, analysisSlug: res.slug }, saveError: undefined });
+      setSaveStates((s) => ({ ...s, [turnId]: { kind: "idle" } }));
+    } else {
+      updateTurn(turnId, { saveError: res.error });
+      setSaveStates((s) => ({ ...s, [turnId]: { kind: "error", message: res.error } }));
+    }
+  };
+
+  const saveVariation = async (turn: Extract<Turn, { kind: "assistant-followup" }>) => {
+    const change = turn.answer.change;
+    const base = turns.find((t) => t.id === turn.baseTurnId && t.kind === "assistant-result");
+    if (!change || !base || base.kind !== "assistant-result" || !base.saved || savingVariation) return;
+    setSavingVariation(turn.id);
+    try {
+      const res = await varyAndRerunAction({
+        projectSlug: base.saved.projectSlug,
+        analysisSlug: base.saved.analysisSlug,
+        inputKey: change.key,
+        newValue: change.newValue,
+      });
+      if (!res.ok) {
+        toast.error("Variation didn't save", res.error);
+        return;
+      }
+      toast.success("Variation saved", "Re-run complete — comparing against the baseline.");
+      router.push(`/projects/${res.projectSlug}/analyses/${res.slug}` as Route);
+    } finally {
+      setSavingVariation(null);
+    }
+  };
+
+  /* ---- confirm-turn editing ---- */
+
+  const setConfirmValue = (turnId: string, name: string, raw: string) => {
+    const n = Number(raw);
+    setTurns((ts) =>
+      ts.map((t) =>
+        t.id === turnId && t.kind === "assistant-confirm"
+          ? {
+              ...t,
+              values: {
+                ...t.values,
+                [name]: raw.trim() === "" ? "" : Number.isFinite(n) ? n : t.values[name],
+              },
+            }
+          : t,
+      ),
+    );
+  };
+
+  const setConfirmTextValue = (turnId: string, name: string, value: string) => {
+    setTurns((ts) =>
+      ts.map((t) =>
+        t.id === turnId && t.kind === "assistant-confirm"
+          ? { ...t, values: { ...t.values, [name]: value } }
+          : t,
+      ),
+    );
+  };
+
+  const changeConfirmMethod = (turnId: string, key: string) => {
+    const next = photoMethod(key);
+    if (!next) return;
+    setTurns((ts) =>
+      ts.map((t) => {
+        if (t.id !== turnId || t.kind !== "assistant-confirm") return t;
+        const fresh = valuesFromExtraction(next, t.extraction?.parameters ?? []);
+        const merged = { ...fresh };
+        for (const p of next.params) {
+          if (t.values[p.name] !== undefined && t.values[p.name] !== "") {
+            merged[p.name] = t.values[p.name];
+          }
+        }
+        return { ...t, specKey: next.key, values: merged };
+      }),
+    );
+  };
+
+  const addAssumption = (turnId: string, text: string) => {
+    setTurns((ts) =>
+      ts.map((t) =>
+        t.id === turnId && t.kind === "assistant-confirm"
+          ? { ...t, extraAssumptions: [...t.extraAssumptions, text] }
+          : t,
+      ),
+    );
+  };
+
+  const composerHint = pendingQuestion
+    ? "Answering the question above — a number with its unit is enough (\"8 m\", \"10 kN/m\", \"none\")."
+    : lastResult
+      ? "Asking about the last result — tap New calculation above for a different problem."
+      : "Describe a problem, or snap a photo of one.";
+
+  return (
+    <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6">
+      <header className="mb-5 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-faint">Chat with OmniCiv</p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Talk it through, then solve it.</h1>
+          <p className="mt-2 text-sm text-muted">
+            Describe a problem, snap a photo of one, or ask about a result — in one conversation.
+            The engine does every calculation; the chat just talks.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setConfirmNewChat(true)}
+          disabled={turns.length === 0 || busy !== null}
+          className="btn btn-ghost h-10 shrink-0 disabled:opacity-40"
+        >
+          New chat
+        </button>
+      </header>
+      <ConfirmDialog
+        open={confirmNewChat}
+        onClose={() => setConfirmNewChat(false)}
+        onConfirm={newChat}
+        title="Start a new chat?"
+        description="This clears the thread on this device. Saved analyses are kept."
+        confirmLabel="Start new chat"
+        busyLabel="Clearing…"
+        tone="primary"
+      />
+
+      {/* The thread — pb clears the fixed composer + TabBar below. */}
+      <div className="space-y-5 pb-48 lg:pb-36">
+        {turns.length === 0 && loaded ? (
+          <AssistantBubble>
+            <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+              <p className="text-sm leading-relaxed">
+                Hi — describe an engineering problem in plain words, or snap a photo of one. I
+                work out which calculation it is, ask for anything missing, and the engine solves
+                it with the full worked calculation. I never guess a number.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {EXAMPLE_PROMPTS.map((ex) => (
+                <button
+                  key={ex}
+                  type="button"
+                  onClick={() => sendExample(ex)}
+                  disabled={busy !== null}
+                  className="rounded-full border border-border bg-surface-2 px-3 py-1.5 text-left text-xs text-muted hover:text-text disabled:opacity-40"
+                >
+                  {ex}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-faint">
+              Or tap the attach button below to snap a photo of the question instead.
+            </p>
+          </AssistantBubble>
+        ) : null}
+
+        {turns.map((turn) => (
+          <ThreadTurn
+            key={turn.id}
+            turn={turn}
+            turns={turns}
+            busy={busy !== null}
+            saveProject={saveProject}
+            setSaveProject={setSaveProject}
+            newProjectName={newProjectName}
+            setNewProjectName={setNewProjectName}
+            saveState={saveStates[turn.id] ?? { kind: "idle" }}
+            projects={projects}
+            onSolve={solveConfirm}
+            onSave={saveResult}
+            onSaveVariation={saveVariation}
+            savingVariation={savingVariation}
+            onSetValue={setConfirmValue}
+            onSetTextValue={setConfirmTextValue}
+            onChangeMethod={changeConfirmMethod}
+            onAddAssumption={addAssumption}
+            onRetry={runRetry}
+            onFocusInput={() => inputRef.current?.focus()}
+          />
+        ))}
+
+        {busy ? <TypingBubble label={busy.label} /> : null}
+        <div ref={endRef} />
+      </div>
+
+      {/* Composer — fixed above the TabBar on phones, at the bottom on desktop. */}
+      <div className="fixed inset-x-0 z-30 border-t border-border bg-surface/95 backdrop-blur bottom-[calc(56px+env(safe-area-inset-bottom))] lg:bottom-0">
+        <div className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2 sm:px-6">
+          {attachOpen ? (
+            <div className="mb-2">
+              <PhotoPicker
+                onPhoto={(dataUrl, name) => void extractPhoto(dataUrl, name, true)}
+                onError={(message) =>
+                  appendTurn({
+                    id: uid(),
+                    kind: "assistant-error",
+                    message,
+                    reason: "other",
+                    retry: null,
+                  })
+                }
+                disabled={busy !== null}
+              />
+              <p className="mt-1.5 text-xs text-faint">
+                The photo is read for extraction only — it is never stored.
+              </p>
+            </div>
+          ) : null}
+          <p className="mb-1.5 text-xs text-faint">{composerHint}</p>
+          <div className="flex items-end gap-2">
+            <button
+              type="button"
+              onClick={() => setAttachOpen((o) => !o)}
+              disabled={busy !== null}
+              aria-label={attachOpen ? "Close photo options" : "Attach a photo"}
+              aria-expanded={attachOpen}
+              className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
+            >
+              <Icon name="upload" size={18} />
+            </button>
+            <textarea
+              ref={inputRef}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = `${Math.min(120, e.target.scrollHeight)}px`;
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  sendText();
+                }
+              }}
+              rows={1}
+              placeholder={
+                pendingQuestion
+                  ? "Your answer…"
+                  : lastResult
+                    ? "Ask about this result…"
+                    : "Describe the problem…"
+              }
+              aria-label="Message OmniCiv"
+              disabled={busy !== null}
+              className="h-11 min-w-0 flex-1 resize-none rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-primary disabled:opacity-60"
+            />
+            <button
+              type="button"
+              onClick={sendText}
+              disabled={busy !== null || !input.trim()}
+              aria-label="Send"
+              className="btn btn-primary grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
+            >
+              <Icon name="arrow-right" size={18} />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---- one turn in the thread ---- */
+
+function AssumptionAdder({ onAdd }: { onAdd: (text: string) => void }) {
+  const [text, setText] = useState("");
+  return (
+    <div className="mt-2 flex gap-2">
+      <input
+        type="text"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Add an assumption of your own, e.g. 'pin + roller supports'"
+        className="h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+      />
+      <button
+        type="button"
+        className="btn btn-ghost h-10 shrink-0"
+        disabled={!text.trim()}
+        onClick={() => {
+          onAdd(text.trim());
+          setText("");
+        }}
+      >
+        Add
+      </button>
+    </div>
+  );
+}
+
+function ThreadTurn({
+  turn,
+  turns,
+  busy,
+  saveProject,
+  setSaveProject,
+  newProjectName,
+  setNewProjectName,
+  saveState,
+  projects,
+  onSolve,
+  onSave,
+  onSaveVariation,
+  savingVariation,
+  onSetValue,
+  onSetTextValue,
+  onChangeMethod,
+  onAddAssumption,
+  onRetry,
+  onFocusInput,
+}: {
+  turn: Turn;
+  turns: Turn[];
+  busy: boolean;
+  saveProject: string;
+  setSaveProject: (slug: string) => void;
+  newProjectName: string;
+  setNewProjectName: (name: string) => void;
+  saveState: SaveState;
+  projects: { slug: string; name: string }[];
+  onSolve: (turnId: string) => void;
+  onSave: (turnId: string) => void;
+  onSaveVariation: (turn: Extract<Turn, { kind: "assistant-followup" }>) => void;
+  savingVariation: string | null;
+  onSetValue: (turnId: string, name: string, raw: string) => void;
+  onSetTextValue: (turnId: string, name: string, value: string) => void;
+  onChangeMethod: (turnId: string, key: string) => void;
+  onAddAssumption: (turnId: string, text: string) => void;
+  onRetry: (retry: Retry) => void;
+  onFocusInput: () => void;
+}) {
+  if (turn.kind === "user-text") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-fg">
+          {turn.text}
+        </div>
+      </div>
+    );
+  }
+
+  if (turn.kind === "user-image") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[85%]">
+          {turn.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={turn.image}
+              alt={turn.name || "Question photo"}
+              className="max-h-64 w-auto max-w-full rounded-2xl rounded-br-sm border border-border"
+            />
+          ) : (
+            <div className="rounded-2xl rounded-br-sm border border-border bg-surface-2 px-4 py-2.5 text-sm text-muted">
+              Photo attached earlier ({turn.name || "not kept after reload"})
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (turn.kind === "assistant-text") {
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm leading-relaxed">{turn.text}</p>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-question") {
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm">
+            This looks like a <span className="font-medium">{turn.methodName}</span>.
+          </p>
+          {turn.known.length > 0 ? (
+            <ul className="mt-2 space-y-0.5 text-sm">
+              {turn.known.map((k) => (
+                <li key={k.label}>
+                  {k.label}: <span className="font-medium">{k.value}</span>{" "}
+                  <span className="text-faint">{k.unit}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mt-2 text-sm font-medium">{turn.question}</p>
+          {turn.note ? <p className="mt-1 text-xs text-muted">{turn.note}</p> : null}
+          <p className="mt-1 text-xs text-faint">Answer below — a number with its unit is enough.</p>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-confirm") {
+    const spec: PhotoMethodSpec | null = photoMethod(turn.specKey);
+    if (!spec) return null;
+    const missing = missingRequired(spec, turn.values);
+    const extra = spec.extraCheck?.(turn.values) ?? null;
+    const canSolve = missing.length === 0 && extra === null;
+    const assumptions = [...(turn.extraction?.assumptions ?? []), ...turn.extraAssumptions];
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm border border-border bg-surface p-4">
+          <p className="text-sm font-semibold">Check the inputs — then solve</p>
+          <p className="mt-1 text-xs text-muted">
+            {turn.source === "photo"
+              ? "Every number below was read from the image — please check it. Nothing is solved from an unconfirmed extraction."
+              : "Everything below came from your description and your answers — please check it. Nothing is guessed."}
+          </p>
+          {turn.extractedBy ? (
+            <p className="mt-2 text-xs text-faint">
+              Read by {turn.extractedBy.provider}
+              {turn.extractedBy.model ? ` (${turn.extractedBy.model})` : ""} — extraction only, it
+              did no calculating.
+            </p>
+          ) : null}
+          {turn.reason ? <p className="mt-2 text-sm text-muted">{turn.reason}</p> : null}
+          <label className="mt-3 block">
+            <span className="text-xs font-medium text-muted">Calculation</span>
+            <select
+              value={spec.key}
+              onChange={(e) => onChangeMethod(turn.id, e.target.value)}
+              className="mt-1 h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+            >
+              {PHOTO_METHODS.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.name} — {m.blurb}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {spec.params.map((p) => (
+              <label key={p.name} className="block">
+                <span className="text-xs font-medium text-muted">
+                  {p.label} <span className="text-faint">({p.unit || "no unit"})</span>
+                  {p.required ? <span className="text-danger"> *</span> : null}
+                </span>
+                {p.kind === "text" ? (
+                  <select
+                    value={String(turn.values[p.name] ?? "")}
+                    onChange={(e) => onSetTextValue(turn.id, p.name, e.target.value)}
+                    className="mt-1 h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+                  >
+                    {(p.options ?? []).map((o) => (
+                      <option key={o} value={o}>
+                        {o}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    value={turn.values[p.name] ?? ""}
+                    onChange={(e) => onSetValue(turn.id, p.name, e.target.value)}
+                    className="mt-1 h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+                  />
+                )}
+                {p.hint ? <span className="mt-0.5 block text-xs text-faint">{p.hint}</span> : null}
+              </label>
+            ))}
+          </div>
+          {turn.extraction && turn.extraction.unclear.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-xs font-medium text-muted">Hard to read in the photo</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
+                {turn.extraction.unclear.map((u, i) => (
+                  <li key={i}>{u}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {turn.extraction && turn.extraction.missing.length > 0 ? (
+            <div className="mt-3 rounded-lg border border-warning bg-warning-soft/50 p-3">
+              <p className="text-sm font-medium">Missing from the question</p>
+              <p className="mt-1 text-sm text-muted">
+                The photo does not give: {turn.extraction.missing.join(", ")}. Fill the value in
+                above, or take a photo that shows it — it was not guessed.
+              </p>
+            </div>
+          ) : null}
+          <div className="mt-3">
+            <p className="text-xs font-medium text-muted">Assumptions stated in the question</p>
+            {assumptions.length > 0 ? (
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
+                {assumptions.map((a, i) => (
+                  <li key={i}>{a}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-sm text-muted">None stated in the question.</p>
+            )}
+            <AssumptionAdder onAdd={(text) => onAddAssumption(turn.id, text)} />
+          </div>
+          {missing.length > 0 ? (
+            <p className="mt-3 text-sm text-danger">Still needed before solving: {missing.join(", ")}.</p>
+          ) : null}
+          {extra ? <p className="mt-3 text-sm text-danger">{extra}</p> : null}
+          <button
+            type="button"
+            onClick={() => onSolve(turn.id)}
+            disabled={!canSolve || busy}
+            className="btn btn-primary mt-3 h-11 w-full disabled:opacity-40 sm:w-auto"
+          >
+            <Icon name="activity" size={16} /> Solve these inputs
+          </button>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-result") {
+    return (
+      <div className="space-y-4">
+        <AssistantBubble>
+          <Chip variant="verified" icon="cpu">
+            Solved by the Python engine from your confirmed inputs
+          </Chip>
+        </AssistantBubble>
+        <VerifiablePanel example={turn.example} />
+        {turn.assumptions.length > 0 ? (
+          <div className="card p-4">
+            <p className="text-sm font-medium">Assumptions in this answer</p>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
+              {turn.assumptions.map((a, i) => (
+                <li key={i}>{a}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <div className="card p-4">
+          <p className="text-sm font-medium">Save this analysis?</p>
+          <p className="mt-1 text-sm text-muted">
+            Only the confirmed parameters are saved, as a normal analysis.
+          </p>
+          {turn.saved ? (
+            <p className="mt-3 text-sm">
+              Saved.{" "}
+              <Link
+                href={`/projects/${turn.saved.projectSlug}/analyses/${turn.saved.analysisSlug}`}
+                className="font-medium text-primary underline"
+              >
+                Open the saved analysis
+              </Link>
+            </p>
+          ) : (
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              {projects.length > 0 ? (
+                <select
+                  value={saveProject}
+                  onChange={(e) => setSaveProject(e.target.value)}
+                  className="h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+                >
+                  {projects.map((p) => (
+                    <option key={p.slug} value={p.slug}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={newProjectName}
+                  onChange={(e) => setNewProjectName(e.target.value)}
+                  placeholder="New project name"
+                  className="h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => onSave(turn.id)}
+                disabled={saveState.kind === "saving" || (projects.length === 0 && !newProjectName.trim())}
+                className="btn btn-primary h-10 disabled:opacity-40"
+              >
+                {saveState.kind === "saving" ? "Saving…" : "Save analysis"}
+              </button>
+            </div>
+          )}
+          {turn.saveError ? <p className="mt-2 text-sm text-danger">{turn.saveError}</p> : null}
+        </div>
+        <p className="text-xs text-faint">
+          Ask about this result below — why a number is what it is, or what would change if one
+          input were different.
+        </p>
+      </div>
+    );
+  }
+
+  if (turn.kind === "assistant-followup") {
+    const base = turns.find((t) => t.id === turn.baseTurnId && t.kind === "assistant-result");
+    const baseSaved = base && base.kind === "assistant-result" ? base.saved : null;
+    const baseline = base && base.kind === "assistant-result" ? base.example : null;
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm font-medium">{turn.question}</p>
+          {turn.answer.kind === "declined" ? (
+            <p className="mt-2 text-sm text-muted">
+              The orchestrator couldn&apos;t answer that: {turn.answer.answer}
+            </p>
+          ) : (
+            turn.answer.answer.split(/\n\n+/).map((para, j) => (
+              <p key={j} className="mt-2 text-sm leading-relaxed">
+                {para}
+              </p>
+            ))
+          )}
+          {turn.answer.kind === "whatif" && turn.answer.variant && turn.answer.change && baseline ? (
+            <div className="mt-3 space-y-2">
+              <p className="text-sm">
+                <span className="font-medium">{turn.answer.change.label}:</span>{" "}
+                {turn.answer.change.oldValue} →{" "}
+                <span className="font-medium">{turn.answer.change.newValue}</span>
+              </p>
+              <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+                <table className="w-full min-w-[420px] text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-xs text-muted">
+                      <th className="px-3 py-2 font-medium">Result</th>
+                      <th className="px-3 py-2 text-right font-medium">This result</th>
+                      <th className="px-3 py-2 text-right font-medium">With the change</th>
+                      <th className="px-3 py-2 text-right font-medium">Change</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {diffResults(baseline.results, turn.answer.variant.results).map((r) => (
+                      <tr key={r.key} className="border-b border-border/60 last:border-0">
+                        <td className="px-3 py-2">
+                          {r.label}{" "}
+                          <span className="text-xs text-faint">{r.unit ? `(${r.unit})` : ""}</span>
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">{fmtNum(r.baseline)}</td>
+                        <td className="px-3 py-2 text-right font-medium tabular-nums">
+                          {fmtNum(r.variant)}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums">
+                          {r.delta === null
+                            ? "—"
+                            : `${r.delta > 0 ? "+" : ""}${fmtNum(r.delta)}${r.deltaPct === null ? "" : ` (${r.deltaPct > 0 ? "+" : ""}${fmtNum(r.deltaPct)}%)`}`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs text-faint">
+                This variation isn&apos;t saved yet — the numbers above come from a fresh engine
+                run.
+              </p>
+              {baseSaved ? (
+                <button
+                  type="button"
+                  onClick={() => onSaveVariation(turn)}
+                  disabled={savingVariation !== null}
+                  className="btn btn-soft h-9 px-4 text-sm"
+                >
+                  {savingVariation === turn.id ? "Saving…" : "Save this variation"}
+                </button>
+              ) : (
+                <p className="text-xs text-muted">
+                  Save the result above to keep this variation.
+                </p>
+              )}
+            </div>
+          ) : null}
+          {turn.answer.guarded ? (
+            <p className="mt-2 text-xs text-muted">
+              The draft was checked against the engine&apos;s numbers and replaced with a plain
+              summary, because it contained a number the engine did not produce.
+            </p>
+          ) : null}
+          {turn.answer.citations.length > 0 ? (
+            <p className="mt-2 text-xs text-faint">Sources: {turn.answer.citations.join(" · ")}</p>
+          ) : null}
+          <p className="mt-2 text-xs text-faint">
+            {turn.answer.provider === "template"
+              ? "Written from the engine's own results — no language model was used."
+              : `Answered by ${turn.answer.provider}${turn.answer.model ? ` · ${turn.answer.model}` : ""}.`}
+          </p>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-declined") {
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm leading-relaxed">{turn.text}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link href="/analyses/new" className="btn btn-primary h-10">
+              Open the wizard <Icon name="arrow-right" size={16} />
+            </Link>
+            <button type="button" onClick={onFocusInput} className="btn btn-ghost h-10">
+              Describe it differently
+            </button>
+          </div>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  // assistant-error
+  return (
+    <AssistantBubble>
+      <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+        <p className="text-sm text-muted">{turn.message}</p>
+        {turn.reason === "unreachable" && turn.retry ? (
+          <div className="mt-3">
+            <OrchestratorWakePanel message={turn.message} onRetry={() => onRetry(turn.retry!)} />
+          </div>
+        ) : turn.retry ? (
+          <button
+            type="button"
+            onClick={() => onRetry(turn.retry!)}
+            className="btn btn-soft mt-2 h-8 px-3 text-xs"
+          >
+            Try again
+          </button>
+        ) : null}
+      </div>
+    </AssistantBubble>
+  );
+}

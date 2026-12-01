@@ -90,7 +90,66 @@ Response:
   "unavailable": null // reason string when nothing could be narrated
 }
 ```
-The orchestrator **never** returns computed engineering numbers of its own — only values echoed from compute results, each tagged with provenance. The language model writes words only, through the fallback chain Groq → Gemini → OpenRouter → NVIDIA; with no provider key set the service answers with a template built purely from engine data. `GET /health` and `GET /providers` list configured providers (names and models only, never keys).
+The orchestrator **never** returns computed engineering numbers of its own — only values echoed from compute results, each tagged with provenance. The language model writes words only, through the fallback chain Groq → Gemini → OpenRouter → NVIDIA → Z.ai; with no provider key set the service answers with a template built purely from engine data. `GET /health` and `GET /providers` list configured providers (names and models only, never keys).
+
+```
+POST /pick-method
+Request: { "problem": "Size a beam for a 6 m span carrying a wall",
+           "methods": [ { "key": "...", "name": "...", "params": [...] } ],
+           "methodKey": null, "known": {}, "questionParam": null,
+           "answer": null, "asked": [] }
+  Turn 1 (classify): methodKey omitted — the orchestrator picks the method
+  from the vocabulary, extracts any parameters the description states, and
+  asks for the missing inputs one question at a time. It never guesses a
+  missing parameter — it asks — and a problem that matches no method comes
+  back as methodKey "unknown". Turn N: methodKey + known + questionParam +
+  answer — the answer is parsed and the next missing parameter asked, or
+  the pick completes.
+Response: { "methodKey": "struct.beam_simply_supported" | "unknown" | null,
+            "known": { "span": 6 }, "nextQuestion": { "param": "udl",
+            "question": "..." } | null, "complete": false,
+            "reason": "...", "unclear": "...", "blocked": false,
+            "unavailable": null }
+```
+
+```
+POST /extract
+Request: { "image": "data:image/jpeg;base64,...",
+           "methods": [ { "key": "...", "name": "...", "params": [...] } ] }
+  A vision model reads the method and the numbers from the photo — it never
+  computes and never invents a value. The photo is read for extraction only
+  and is never stored.
+Response: { "extraction": { "methodKey": "...",
+            "parameters": [ { "name": "span", "value": 6, "unit": "m" } ],
+            "assumptions": [...], "unclear": [...], "missing": [...] },
+            "provider": "gemini", "model": "gemini-3.5-flash-lite",
+            "unavailable": null }
+```
+
+```
+POST /follow-up
+Request: { "question": "What if the span were 8 m?",
+           "compute_result": { "title": "...", "results": [...],
+           "steps": [...], "checks": [...], "provenance": {...} },
+           "input_payload": { "span": 6, ... },
+           "varyable": [ { "key": "span", "label": "Span", "value": 6 } ] }
+  The orchestrator answers in exactly one of three ways: "explain" (narrate
+  from the stored trace only), "whatif" (the change is validated in code —
+  the key must be varyable, the value a finite number different from the
+  current one — then the ENGINE re-runs the modified inputs and the answer
+  narrates the comparison, guarded against both runs' numbers), or
+  "declined" (the question needs a different method, a value the engine
+  cannot vary, a cost, or data the result does not have — the reason is the
+  answer, nothing is guessed). A result without provenance is refused.
+Response: { "kind": "explain" | "whatif" | "declined",
+            "answer": "...plain-language answer, engine numbers only...",
+            "answered_by": { "provider": "groq", "model": "..." },
+            "guarded": false, "citations": [...],
+            "change": { "key": "span", "label": "Span",
+                        "oldValue": 6, "newValue": 8 } | null,
+            "variant": { "title": "...", "results": [...], ... } | null,
+            "unavailable": null }
+```
 
 ## 4. Compute engine endpoints (the deterministic core)
 

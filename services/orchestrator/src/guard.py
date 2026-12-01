@@ -71,7 +71,25 @@ def _matches(value: float, allowed: list[float]) -> bool:
 
 def check_narrative(narrative: str, result: dict) -> list[float]:
     """Numbers in the draft that the engine did NOT produce. Empty = clean."""
-    allowed = allowed_numbers(result)
+    return check_narrative_multi(narrative, [result])
+
+
+def check_narrative_multi(
+    narrative: str, results: list[dict], extra: list[float] | None = None
+) -> list[float]:
+    """Numbers in the draft that NONE of the given runs produced.
+
+    A follow-up comparison may legitimately mention numbers from the
+    baseline run, the variant run, or the changed input value itself —
+    the union is the allowed set, plus any explicitly supplied values.
+    Empty = clean.
+    """
+    allowed: list[float] = []
+    for result in results:
+        allowed.extend(allowed_numbers(result))
+    for v in extra or []:
+        if isinstance(v, (int, float)):
+            allowed.append(float(v))
     bad: list[float] = []
     for m in _MEASUREMENT_RE.finditer(narrative or ""):
         try:
@@ -84,6 +102,40 @@ def check_narrative(narrative: str, result: dict) -> list[float]:
         if not _matches(value, allowed):
             bad.append(value)
     return bad
+
+
+def _headline_parts(result: dict) -> list[str]:
+    return [
+        f"{r.get('label') or r.get('key')}: {_fmt(r['value'], r.get('unit'))}"
+        for r in (result.get("results", []) or [])
+        if r.get("classification") == "result" and isinstance(r.get("value"), (int, float))
+    ]
+
+
+def template_comparison(baseline: dict, variant: dict, change: dict) -> str:
+    """Plain baseline-vs-variant summary, built only from engine data.
+
+    Used for a what-if answer when no language provider is configured,
+    when every provider fails, or when the draft fails the number guard.
+    The comparison table in the UI carries the full numbers; this text
+    states the change and both runs' headline results.
+    """
+    title = baseline.get("title") or "Analysis"
+    label = change.get("label") or change.get("key")
+    lines = [
+        f"{title} — with {label} changed from {change.get('oldValue')} to {change.get('newValue')}."
+    ]
+    base_parts = _headline_parts(baseline)
+    if base_parts:
+        lines.append("Baseline: " + "; ".join(base_parts) + ".")
+    var_parts = _headline_parts(variant)
+    if var_parts:
+        lines.append("With the change: " + "; ".join(var_parts) + ".")
+    lines.append(
+        "Every number above comes from the compute engine; this summary was "
+        "written from the engine's own output, with no language model involved."
+    )
+    return "\n\n".join(lines)
 
 
 def _fmt(value: float, unit: str | None) -> str:

@@ -1,0 +1,275 @@
+import "server-only";
+
+import { fetchAnalysisBySlug } from "@/lib/db/analyses";
+import type { Json } from "@/lib/db/database.types";
+import {
+  extractVaryableInputs,
+  summarizeInputs,
+  type VaryableInput,
+} from "@/lib/compute/what-if";
+import { toEngineResult } from "@/lib/orchestrator/narrate";
+import type { WorkedExample } from "@/lib/compute/types";
+
+/**
+ * Conversational follow-ups on a saved analysis, via the orchestrator.
+ *
+ * The user asks a plain-words question about a result they already have.
+ * The orchestrator answers in one of three ways, and the web tier sends
+ * everything it needs to decide — the stored engine result, the canonical
+ * input payload, and the list of varyable inputs — so the browser never
+ * supplies a number:
+ *
+ *   explain — narrated from the stored trace only.
+ *   whatif — the orchestrator validates the proposed change, re-runs the
+ *     ENGINE on the modified inputs, and narrates the comparison. The
+ *     variant result comes back in the response (mapped here into a
+ *     WorkedExample) so the card can show the comparison and offer to
+ *     save it as a variation — via the existing vary action, which
+ *     re-runs the engine server-side; the browser's numbers are never
+ *     trusted for the save.
+ *   declined — the question needs something the engine cannot answer;
+ *     the reason is the answer.
+ *
+ * Honest failure, by design: when the orchestrator is not configured
+ * (ORCHESTRATOR_URL unset) or cannot be reached, the caller gets a plain
+ * message instead of a made-up answer.
+ */
+
+export type FollowUpChange = {
+  key: string;
+  label: string;
+  oldValue: number;
+  newValue: number;
+};
+
+export type FollowUpAnswer = {
+  kind: "explain" | "whatif" | "declined";
+  answer: string;
+  provider: string;
+  model: string | null;
+  guarded: boolean;
+  citations: string[];
+  change: FollowUpChange | null;
+  variant: WorkedExample | null;
+};
+
+function orchestratorBaseUrl(): string | undefined {
+  const raw = (process.env.ORCHESTRATOR_URL ?? "").trim().replace(/\/+$/, "");
+  return raw || undefined;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function asNumber(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+function asString(v: unknown): string {
+  return typeof v === "string" ? v : "";
+}
+
+/** Map the orchestrator's normalised variant dict into a WorkedExample. */
+function mapVariantToExample(
+  raw: Record<string, unknown>,
+  inputs: { label: string; value: string }[],
+): WorkedExample | null {
+  const resultsRaw = Array.isArray(raw.results) ? raw.results : [];
+  const stepsRaw = Array.isArray(raw.steps) ? raw.steps : [];
+  const checksRaw = Array.isArray(raw.checks) ? raw.checks : [];
+  const prov = isRecord(raw.provenance) ? raw.provenance : {};
+  const status = raw.status === "anomaly" ? "anomaly" : raw.status === "validation_error" ? "validation_error" : "ok";
+  return {
+    title: asString(raw.title) || "Variation",
+    summary: asString(raw.summary),
+    status,
+    inputs,
+    parameters: Array.isArray(raw.parameters)
+      ? (raw.parameters as WorkedExample["parameters"])
+      : undefined,
+    results: resultsRaw.filter(isRecord).map((r) => ({
+      key: asString(r.key) || "?",
+      symbol: asString(r.symbol) || asString(r.key),
+      label: asString(r.label) || asString(r.key),
+      value: asNumber(r.value) ?? 0,
+      unit: asString(r.unit),
+      classification: r.classification === "intermediate" ? "intermediate" : "result",
+    })),
+    assumptions: Array.isArray(raw.assumptions)
+      ? raw.assumptions.filter((a): a is string => typeof a === "string")
+      : [],
+    steps: stepsRaw.filter(isRecord).map((s) => ({
+      label: asString(s.label),
+      expression: asString(s.expression),
+      substituted: typeof s.substituted === "string" ? s.substituted : undefined,
+      value: asNumber(s.value),
+      unit: typeof s.unit === "string" ? s.unit : null,
+      citation: typeof s.citation === "string" ? s.citation : null,
+      formulaId:
+        typeof s.formulaId === "string"
+          ? s.formulaId
+          : typeof s.formula_id === "string"
+            ? s.formula_id
+            : null,
+      note: typeof s.note === "string" ? s.note : null,
+    })),
+    plot: isRecord(raw.plot) ? (raw.plot as WorkedExample["plot"]) : null,
+    checks: checksRaw.filter(isRecord).map((c) => ({
+      name: asString(c.name),
+      passed: c.passed === true,
+      detail: typeof c.detail === "string" ? c.detail : "",
+    })),
+    provenance: {
+      moduleKey: asString(prov.moduleKey),
+      moduleVersion: asString(prov.moduleVersion),
+      formulaId: asString(prov.formulaId),
+      formulaLatex: "",
+      standard: asString(prov.standard),
+    },
+  };
+}
+
+/** The shared POST to the orchestrator's /follow-up, used by both the
+ * saved-analysis path and the chat's direct path (an unsaved result the
+ * thread itself just solved). The numbers always come from the engine —
+ * the stored result for an explanation, a fresh engine re-run for a
+ * what-if — never from values posted by the browser, and never from the
+ * language model (the orchestrator's number guard enforces that
+ * server-side). */
+async function postFollowUp(
+  base: string,
+  question: string,
+  computeResult: ReturnType<typeof toEngineResult>,
+  inputPayload: Record<string, unknown>,
+  varyable: VaryableInput[],
+): Promise<FollowUpAnswer> {
+  const res = await fetch(`${base}/follow-up`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      question,
+      compute_result: computeResult,
+      input_payload: inputPayload,
+      varyable,
+    }),
+    signal: AbortSignal.timeout(90_000),
+  }).catch(() => {
+    throw new Error(
+      "The follow-up service couldn't be reached — it may be waking up after idle. Try again in a minute.",
+    );
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    kind?: unknown;
+    answer?: unknown;
+    answered_by?: { provider?: unknown; model?: unknown };
+    guarded?: unknown;
+    citations?: unknown;
+    change?: unknown;
+    variant?: unknown;
+    unavailable?: unknown;
+  };
+  if (!res.ok || typeof body.answer !== "string") {
+    throw new Error(
+      typeof body.unavailable === "string" && body.unavailable
+        ? body.unavailable
+        : "The follow-up service could not answer this question.",
+    );
+  }
+  const kind =
+    body.kind === "whatif" || body.kind === "declined" ? body.kind : "explain";
+  const changeRaw = isRecord(body.change) ? body.change : null;
+  const change: FollowUpChange | null =
+    changeRaw &&
+    typeof changeRaw.key === "string" &&
+    typeof changeRaw.oldValue === "number" &&
+    typeof changeRaw.newValue === "number"
+      ? {
+          key: changeRaw.key,
+          label: typeof changeRaw.label === "string" ? changeRaw.label : changeRaw.key,
+          oldValue: changeRaw.oldValue,
+          newValue: changeRaw.newValue,
+        }
+      : null;
+  const variant =
+    kind === "whatif" && change && isRecord(body.variant)
+      ? mapVariantToExample(
+          body.variant,
+          summarizeInputs({ ...inputPayload, [change.key]: change.newValue }),
+        )
+      : null;
+  return {
+    kind,
+    answer: body.answer,
+    provider:
+      typeof body.answered_by?.provider === "string"
+        ? body.answered_by.provider
+        : "template",
+    model:
+      typeof body.answered_by?.model === "string"
+        ? body.answered_by.model
+        : null,
+    guarded: body.guarded === true,
+    citations: Array.isArray(body.citations)
+      ? body.citations.filter((c): c is string => typeof c === "string")
+      : [],
+    change,
+    variant,
+  };
+}
+
+export async function askFollowUp(
+  projectSlug: string,
+  analysisSlug: string,
+  question: string,
+): Promise<FollowUpAnswer> {
+  const base = orchestratorBaseUrl();
+  if (!base) {
+    throw new Error(
+      "Follow-ups are not set up yet — the orchestrator service has no URL configured.",
+    );
+  }
+  const detail = await fetchAnalysisBySlug(projectSlug, analysisSlug);
+  if (!detail) {
+    throw new Error("Analysis not found.");
+  }
+  const varyable: VaryableInput[] = extractVaryableInputs(detail.inputPayload);
+  const payload =
+    detail.inputPayload && typeof detail.inputPayload === "object" && !Array.isArray(detail.inputPayload)
+      ? (detail.inputPayload as Record<string, unknown>)
+      : {};
+  return postFollowUp(
+    base,
+    question,
+    toEngineResult(detail.example),
+    payload,
+    varyable,
+  );
+}
+
+/**
+ * Follow-up on a result the chat thread itself just solved and has not
+ * saved yet. The caller passes the engine's own result (with provenance —
+ * the orchestrator refuses one without it) and the canonical input
+ * payload the solve used. The trust model is the same as narrate mode:
+ * the web tier echoes the engine's output back to the orchestrator, the
+ * orchestrator validates the change in code and re-runs the ENGINE for a
+ * what-if, and the number guard checks every number in the answer. The
+ * variant is never saved from these numbers — saving a variation goes
+ * through the existing vary action against the SAVED analysis, which
+ * re-runs the engine server-side.
+ */
+export async function askFollowUpDirect(
+  example: WorkedExample,
+  inputPayload: Record<string, unknown>,
+  question: string,
+): Promise<FollowUpAnswer> {
+  const base = orchestratorBaseUrl();
+  if (!base) {
+    throw new Error(
+      "Follow-ups are not set up yet — the orchestrator service has no URL configured.",
+    );
+  }
+  const varyable: VaryableInput[] = extractVaryableInputs(inputPayload as Json);
+  return postFollowUp(base, question, toEngineResult(example), inputPayload, varyable);
+}

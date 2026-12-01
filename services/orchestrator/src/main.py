@@ -16,6 +16,10 @@ Endpoints:
   POST /extract     — read a photo of a question (vision extraction only;
                        never computes; the extraction goes to the user for
                        review before anything is solved)
+  POST /follow-up   — answer a plain-words question about a saved result:
+                       explain from the stored trace, or re-run the engine
+                       with one input changed and narrate the comparison.
+                       Anything else is declined, never guessed.
 """
 from __future__ import annotations
 
@@ -24,7 +28,7 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from . import compute_client, extract, guard, llm, pick
+from . import compute_client, extract, followup, guard, llm, pick
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -132,6 +136,22 @@ def _normalise_result(result: dict, module_key: str | None) -> dict:
     return result
 
 
+class FollowUpRequest(BaseModel):
+    """A plain-words question about a saved analysis.
+
+    `compute_result` is the stored engine result (provenance required).
+    `input_payload` is the canonical engine inputs, so a what-if can be
+    re-run. `varyable` lists the top-level numeric inputs the question
+    may change, one at a time, as the web tier computed them
+    ({key, label, value}).
+    """
+
+    question: str
+    compute_result: EngineResult
+    input_payload: dict = Field(default_factory=dict)
+    varyable: list[dict] = Field(default_factory=list)
+
+
 def _narrate(result: dict, goal: str) -> tuple[str, dict, bool, list[float]]:
     """Draft the narrative. Returns (narrative, narrated_by, guarded, rejected).
 
@@ -154,6 +174,41 @@ def _narrate(result: dict, goal: str) -> tuple[str, dict, bool, list[float]]:
     if bad:
         return (
             guard.template_narrative(result),
+            {"provider": "template", "model": None, "rejected_provider": provider},
+            True,
+            bad,
+        )
+    return text, {"provider": provider, "model": model}, False, []
+
+
+def _narrate_multi(
+    baseline: dict, variant: dict, change: dict, question: str
+) -> tuple[str, dict, bool, list[float]]:
+    """Narrate a what-if comparison. Same contract as _narrate, but the
+    draft is checked against BOTH runs' numbers plus the changed value,
+    and the fallback is the comparison template, not the single-run one."""
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": followup.build_comparison_message(baseline, variant, change, question),
+        },
+    ]
+    try:
+        provider, model, text = llm.complete_with_fallback(messages)
+    except llm.AllProvidersFailed:
+        return (
+            guard.template_comparison(baseline, variant, change),
+            {"provider": "template", "model": None},
+            False,
+            [],
+        )
+    bad = guard.check_narrative_multi(
+        text, [baseline, variant], extra=[change.get("newValue")]
+    )
+    if bad:
+        return (
+            guard.template_comparison(baseline, variant, change),
             {"provider": "template", "model": None, "rejected_provider": provider},
             True,
             bad,
@@ -272,6 +327,114 @@ def pick_method(req: PickMethodRequest) -> dict:
             ),
         }
     return {**response, "unavailable": None}
+
+
+@app.post("/follow-up")
+def follow_up(req: FollowUpRequest) -> dict:
+    """Answer a plain-words question about a saved analysis.
+
+    explain — narrate from the stored trace only. whatif — validate the
+    proposed change in code, re-run the ENGINE on the modified inputs,
+    and narrate the baseline-vs-variant comparison (guarded against both
+    runs). declined — the question needs something the engine cannot
+    answer; the reason is the answer, and nothing is guessed. The
+    response carries the variant result (when a what-if ran) so the
+    caller can show the comparison and offer to save it as a variation.
+    """
+    empty = {
+        "kind": None,
+        "answer": "",
+        "answered_by": {"provider": "none", "model": None},
+        "guarded": False,
+        "citations": [],
+        "change": None,
+        "variant": None,
+        "unavailable": None,
+    }
+    question = req.question.strip()
+    if not question:
+        return {**empty, "unavailable": "Ask a question about this result first."}
+    baseline = _normalise_result(req.compute_result.model_dump(), None)
+    provenance = baseline.get("provenance") or {}
+    if not provenance.get("moduleKey") or not provenance.get("moduleVersion"):
+        return {**empty, "unavailable": "The stored result has no provenance, so it cannot be discussed."}
+    if baseline.get("status") == "validation_error":
+        return {**empty, "unavailable": "The stored run failed validation, so there is nothing to discuss."}
+    module_key = provenance.get("moduleKey")
+    varyable = [
+        v for v in req.varyable
+        if isinstance(v, dict) and isinstance(v.get("value"), (int, float))
+    ]
+    headline = [
+        f"{r.get('label') or r.get('key')}: {r['value']:g} {r.get('unit') or ''}"
+        for r in baseline.get("results", []) or []
+        if r.get("classification") == "result" and isinstance(r.get("value"), (int, float))
+    ]
+    try:
+        classified, classified_by = followup.classify(question, headline, varyable)
+    except followup.FollowUpFailed as exc:
+        return {**empty, "unavailable": f"The question couldn't be read. Try asking it again in plain words. ({exc})"}
+    kind = classified["kind"]
+    if kind == "declined":
+        return {
+            **empty,
+            "kind": "declined",
+            "answer": classified["reason"]
+            or "That question can't be answered from this result.",
+            "answered_by": classified_by,
+        }
+    if kind == "explain":
+        narrative, narrated_by, guarded, rejected = _narrate(baseline, question)
+        return {
+            **empty,
+            "kind": "explain",
+            "answer": narrative,
+            "answered_by": narrated_by,
+            "guarded": guarded,
+            "citations": _citations(baseline),
+            "rejected_numbers": rejected,
+        }
+    # whatif — validate the change in code before spending a compute call.
+    change, error = followup.validate_change(classified.get("change"), varyable, req.input_payload)
+    if error:
+        return {**empty, "kind": "declined", "answer": error, "answered_by": classified_by}
+    key = change["key"]
+    new_value = change["value"]
+    current = next(v["value"] for v in varyable if v["key"] == key)
+    full_change = {
+        "key": key,
+        "label": next(
+            (v.get("label") or key for v in varyable if v["key"] == key), key
+        ),
+        "oldValue": current,
+        "newValue": new_value,
+    }
+    new_inputs = {**req.input_payload, key: new_value}
+    try:
+        variant = _normalise_result(
+            compute_client.compute(
+                module_key, new_inputs, provenance.get("standard") or None
+            ),
+            module_key,
+        )
+    except compute_client.EngineError as exc:
+        return {**empty, "unavailable": str(exc)}
+    if variant.get("status") not in ("ok", "anomaly"):
+        return {**empty, "unavailable": "The engine could not run these inputs."}
+    narrative, narrated_by, guarded, rejected = _narrate_multi(
+        baseline, variant, full_change, question
+    )
+    return {
+        **empty,
+        "kind": "whatif",
+        "answer": narrative,
+        "answered_by": narrated_by,
+        "guarded": guarded,
+        "citations": list(dict.fromkeys(_citations(baseline) + _citations(variant))),
+        "change": full_change,
+        "variant": variant,
+        "rejected_numbers": rejected,
+    }
 
 
 @app.post("/orchestrate")

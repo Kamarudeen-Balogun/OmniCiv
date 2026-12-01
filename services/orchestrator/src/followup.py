@@ -1,0 +1,203 @@
+"""Conversational follow-ups on a saved analysis.
+
+The user asks a plain-words question about a result they already have
+("why is the moment so high?", "what if the span were 8 m?"). The
+orchestrator answers in exactly one of three ways:
+
+  * explain — a why/how/what-does-this-mean question about the STORED
+    result: narrate from the stored trace only (same guard as the
+    /orchestrate narrate mode).
+  * whatif — the question proposes changing ONE varyable input: the change
+    is validated in code (the key must be varyable, the value a finite
+    number, different from the current value), the ENGINE re-runs the
+    modified inputs, and the answer narrates the baseline-vs-variant
+    comparison. The draft is checked against the UNION of both runs'
+    numbers.
+  * declined — the question needs a different method, a value the engine
+    cannot vary, a cost, an opinion, or data the result does not have:
+    say so plainly with the reason, and never guess.
+
+The orchestrator never computes, never answers from memory, and never
+invents a number. A question the engine cannot answer is declined.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+
+from . import llm
+
+CLASSIFY_PROMPT = (
+    "You help a user ask follow-up questions about an engineering result "
+    "already computed by a deterministic engine. You are a classifier, not "
+    "a calculator.\n\n"
+    "RULES — never break these:\n"
+    "1. Classify the question as exactly one of: \"explain\" (why, how, or "
+    "what does this mean, about the stored result), \"whatif\" (proposes "
+    "changing ONE input to a new value), or \"declined\" (anything else).\n"
+    "2. A \"whatif\" names exactly ONE input from the varyable list and a "
+    "single new number for it. If the question changes two inputs, asks "
+    "about a different method, asks for a cost, or needs data the result "
+    "does not have, it is \"declined\".\n"
+    "3. Never invent a value. If the new value is not stated as a number, "
+    "the question is \"declined\" — do not guess it.\n"
+    "4. Answer with JSON only — no prose outside the JSON object."
+)
+
+
+class FollowUpFailed(Exception):
+    """No provider could answer, or the reply was unusable."""
+
+
+def _parse_json(text: str) -> dict:
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start < 0 or end < 0 or end <= start:
+        raise FollowUpFailed("The reply was not JSON.")
+    try:
+        parsed = json.loads(cleaned[start : end + 1])
+    except json.JSONDecodeError as exc:
+        raise FollowUpFailed("The reply was not valid JSON.") from exc
+    if not isinstance(parsed, dict):
+        raise FollowUpFailed("The reply was not a JSON object.")
+    return parsed
+
+
+def classify(
+    question: str, headline: list[str], varyable: list[dict]
+) -> tuple[dict, dict]:
+    """Classify a follow-up question. Returns (response, picked_by)."""
+    vary_lines = "\n".join(
+        f"- {v.get('key')}: {v.get('label')} (currently {v.get('value')})"
+        for v in varyable
+    ) or "- (no input can be varied on this analysis)"
+    user_text = (
+        "A user asks a follow-up question about a result already computed "
+        "by a deterministic engine.\n\n"
+        f"Question: {question}\n\n"
+        "The stored result's headline numbers:\n"
+        + ("\n".join(f"- {h}" for h in headline) if headline else "- (none)")
+        + "\n\n"
+        "Inputs that can be changed, one at a time (a what-if proposes a "
+        "new number for exactly one of these):\n"
+        f"{vary_lines}\n\n"
+        "Return exactly this JSON shape:\n"
+        "{\n"
+        '  "kind": "<explain | whatif | declined>",\n'
+        '  "change": {"key": "<one key from the varyable list>", "value": <a single number>} or null,\n'
+        '  "reason": "<one sentence: why this kind fits, or why the question cannot be answered>"\n'
+        "}\n"
+    )
+    messages = [
+        {"role": "system", "content": CLASSIFY_PROMPT},
+        {"role": "user", "content": user_text},
+    ]
+    try:
+        provider, model, text = llm.complete_with_fallback(messages)
+    except llm.AllProvidersFailed as exc:
+        raise FollowUpFailed(str(exc)) from exc
+    parsed = _parse_json(text)
+    kind = parsed.get("kind")
+    if kind not in ("explain", "whatif", "declined"):
+        kind = "declined"
+    reason = parsed.get("reason") if isinstance(parsed.get("reason"), str) else ""
+    change = parsed.get("change")
+    if kind == "whatif" and isinstance(change, dict):
+        key = change.get("key")
+        value = change.get("value")
+        if isinstance(key, str) and isinstance(value, (int, float)) and not isinstance(value, bool):
+            return (
+                {"kind": kind, "change": {"key": key, "value": value}, "reason": reason},
+                {"provider": provider, "model": model},
+            )
+    if kind == "whatif":
+        # The classifier said what-if but gave no usable change — treat it
+        # as declined rather than guessing what it meant.
+        return (
+            {
+                "kind": "declined",
+                "change": None,
+                "reason": reason
+                or "That change was not stated as a single new value for one input.",
+            },
+            {"provider": provider, "model": model},
+        )
+    return (
+        {"kind": kind, "change": None, "reason": reason},
+        {"provider": provider, "model": model},
+    )
+
+
+def validate_change(
+    change: dict | None, varyable: list[dict], payload: dict
+) -> tuple[dict | None, str]:
+    """Validate a what-if change in code. Returns (change, error).
+
+    The key must be a varyable input, the value a finite number, and
+    different from the current value. Anything else is a decline with
+    the reason — never a guess, never a silent substitution.
+    """
+    if not isinstance(change, dict):
+        return None, "No change was proposed."
+    key = change.get("key")
+    value = change.get("value")
+    current = None
+    for v in varyable:
+        if v.get("key") == key:
+            current = v.get("value")
+            break
+    if current is None or not isinstance(current, (int, float)):
+        return None, "That input can't be changed this way — use the wizard to change it."
+    if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
+        return None, "The new value was not a number."
+    if value == current:
+        return None, "That's the value it already has — change it to re-run."
+    if not isinstance(payload, dict) or key not in payload:
+        return None, "That input is not part of this analysis."
+    return {"key": key, "value": value}, ""
+
+
+def build_comparison_message(
+    baseline: dict, variant: dict, change: dict, question: str
+) -> str:
+    """The what-if narration prompt: both runs' numbers, nothing else.
+
+    The model explains what changed and why, using only the numbers in
+    this block. The draft is checked against both runs (plus the changed
+    value) by the guard, so a number from neither run is rejected.
+    """
+    def headlines(result: dict) -> list[str]:
+        out = []
+        for r in result.get("results", []) or []:
+            if r.get("classification") == "result" and isinstance(r.get("value"), (int, float)):
+                out.append(f"- {r.get('label') or r.get('key')}: {r['value']:g} {r.get('unit') or ''}")
+        return out
+
+    provenance = baseline.get("provenance") or {}
+    lines = [
+        f"Question: {question}",
+        "",
+        "The user asked what would change if one input of this calculation "
+        "were different. Both runs were computed by the deterministic "
+        "engine — the only numbers you may use are in this block. Do not "
+        "introduce any other number.",
+        f"Method: {provenance.get('moduleKey', '')} v{provenance.get('moduleVersion', '')}",
+        f"Changed input: {change.get('label') or change.get('key')} "
+        f"from {change.get('oldValue')} to {change.get('newValue')}.",
+        "",
+        "Baseline headline results:",
+        *(headlines(baseline) or ["- (none)"]),
+        "",
+        "With the change, headline results:",
+        *(headlines(variant) or ["- (none)"]),
+        "",
+        "Explain what changed between the two runs and why, in plain "
+        "language, using only the numbers above. Say plainly if a result "
+        "did not move. Never state a number that is not in this block.",
+    ]
+    return "\n".join(lines)

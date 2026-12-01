@@ -685,3 +685,236 @@ def test_pick_no_provider_declines(monkeypatch):
     body = res.json()
     assert body["unavailable"] is not None
     assert body["methodKey"] is None
+
+
+# ── Conversational follow-ups ──────────────────────────────────────────────
+
+from src import followup  # noqa: E402
+
+VARYABLE = [
+    {"key": "span", "label": "Span", "value": 6},
+    {"key": "udl", "label": "UDL", "value": 10},
+]
+
+VARIANT_RESULT = {
+    "title": "Beam analysis: reactions, SFD, BMD & deflection",
+    "summary": "Simply-supported beam, UDL 10 kN/m over 8 m.",
+    "status": "ok",
+    "inputs": [
+        {"label": "Span", "value": "L = 8 m"},
+        {"label": "UDL", "value": "w = 10 kN/m"},
+    ],
+    "results": [
+        {"key": "R_A", "label": "Reaction at A", "value": 40, "unit": "kN", "classification": "result"},
+        {"key": "R_B", "label": "Reaction at B", "value": 40, "unit": "kN", "classification": "result"},
+        {"key": "M_max", "label": "Maximum moment", "value": 80, "unit": "kN·m", "classification": "result"},
+        {"key": "V_max", "label": "Maximum shear", "value": 40, "unit": "kN", "classification": "result"},
+        {"key": "delta_max", "label": "Maximum deflection", "value": 2.5, "unit": "mm", "classification": "result"},
+    ],
+    "assumptions": ["Linear elastic behaviour.", "Self-weight included in the UDL."],
+    "steps": [
+        {"label": "Reaction at A", "expression": "R_A = wL/2", "substituted": "R_A = 10 × 8 / 2",
+         "value": 40, "unit": "kN", "citation": "Ghilani, ch. 5"},
+        {"label": "Maximum moment", "expression": "M_max = wL²/8", "substituted": "M_max = 10 × 8² / 8",
+         "value": 80, "unit": "kN·m", "citation": "Ghilani, ch. 5"},
+    ],
+    "checks": [{"name": "Equilibrium ΣFy = 0", "passed": True, "detail": "40 + 40 = 80 kN."}],
+    "provenance": {
+        "module_key": "struct.beam_simply_supported",
+        "module_version": "0.3.0",
+        "formula_id": "beam_reactions",
+        "standard_citation": "Ghilani, Elementary Structural Analysis",
+    },
+}
+
+FOLLOWUP_BODY = {
+    "question": "What if the span were 8 m?",
+    "compute_result": BEAM_RESULT,
+    "input_payload": {"span": 6, "udl": 10},
+    "varyable": VARYABLE,
+}
+
+
+def _followup_llm(*replies):
+    """Stub complete_with_fallback to return the given replies in order."""
+    calls = {"n": 0}
+
+    def fake(messages):
+        reply = replies[min(calls["n"], len(replies) - 1)]
+        calls["n"] += 1
+        return ("groq", "openai/gpt-oss-120b", reply)
+
+    return fake
+
+
+def test_followup_classify_explain(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "explain", "change": null, "reason": "Asks why the moment is high."}',
+    ))
+    out, _by = followup.classify(
+        "Why is the moment so high?", ["Maximum moment: 45 kN·m"], VARYABLE
+    )
+    assert out["kind"] == "explain"
+
+
+def test_followup_classify_whatif(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+    ))
+    out, _by = followup.classify(
+        "What if the span were 8 m?", ["Maximum moment: 45 kN·m"], VARYABLE
+    )
+    assert out["kind"] == "whatif"
+    assert out["change"] == {"key": "span", "value": 8}
+
+
+def test_followup_classify_declined_cost(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "declined", "change": null, "reason": "The result has no cost data."}',
+    ))
+    out, _by = followup.classify(
+        "How much would this beam cost?", ["Maximum moment: 45 kN·m"], VARYABLE
+    )
+    assert out["kind"] == "declined"
+    assert "cost" in out["reason"]
+
+
+def test_followup_classify_whatif_without_change_declines(monkeypatch):
+    # The classifier said what-if but gave no usable change — never guess.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": null, "reason": "Proposes a change."}',
+    ))
+    out, _by = followup.classify(
+        "What if the span were longer?", ["Maximum moment: 45 kN·m"], VARYABLE
+    )
+    assert out["kind"] == "declined"
+
+
+def test_followup_validate_change():
+    ok, err = followup.validate_change({"key": "span", "value": 8}, VARYABLE, {"span": 6, "udl": 10})
+    assert err == "" and ok == {"key": "span", "value": 8}
+    _ok, err = followup.validate_change({"key": "span", "value": 6}, VARYABLE, {"span": 6})
+    assert "already has" in err
+    _ok, err = followup.validate_change({"key": "depth", "value": 8}, VARYABLE, {"span": 6})
+    assert "can't be changed" in err
+    _ok, err = followup.validate_change({"key": "span", "value": float("nan")}, VARYABLE, {"span": 6})
+    assert "not a number" in err
+
+
+def test_guard_multi_allows_variant_numbers():
+    text = "With the span at 8 m, reactions rise to 40 kN and the moment to 80 kN·m, from 30 kN and 45 kN·m."
+    assert guard.check_narrative_multi(text, [BEAM_RESULT, VARIANT_RESULT], extra=[8]) == []
+    assert 999.5 in guard.check_narrative_multi(
+        "The moment would be 999.5 kN·m.", [BEAM_RESULT, VARIANT_RESULT], extra=[8]
+    )
+
+
+def test_template_comparison_states_both_runs():
+    text = guard.template_comparison(
+        BEAM_RESULT, VARIANT_RESULT,
+        {"key": "span", "label": "Span", "oldValue": 6, "newValue": 8},
+    )
+    assert "Span changed from 6 to 8" in text
+    assert "45 kN·m" in text and "80 kN·m" in text
+    assert "no language model" in text
+
+
+def test_followup_explain_endpoint(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "explain", "change": null, "reason": "Asks why."}',
+        "The moment is 45 kN·m because the 10 kN/m load over 6 m gives wL²/8 = 45 kN·m.",
+    ))
+    res = client.post("/follow-up", json={**FOLLOWUP_BODY, "question": "Why is the moment so high?"})
+    body = res.json()
+    assert body["kind"] == "explain"
+    assert body["guarded"] is False
+    assert "45 kN·m" in body["answer"]
+    assert body["variant"] is None
+
+
+def test_followup_whatif_endpoint(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+        "With the span at 8 m instead of 6 m, reactions rise to 40 kN and the maximum moment to 80 kN·m, from 30 kN and 45 kN·m.",
+    ))
+    seen = {}
+
+    def _fake_compute(module_key, inputs, standard=None):
+        seen["inputs"] = inputs
+        return VARIANT_RESULT
+
+    monkeypatch.setattr(main.compute_client, "compute", _fake_compute)
+    res = client.post("/follow-up", json=FOLLOWUP_BODY)
+    body = res.json()
+    assert body["kind"] == "whatif"
+    assert body["guarded"] is False
+    assert body["change"] == {"key": "span", "label": "Span", "oldValue": 6, "newValue": 8}
+    assert seen["inputs"] == {"span": 8, "udl": 10}
+    assert body["variant"]["results"][2]["value"] == 80
+    assert "80 kN·m" in body["answer"]
+
+
+def test_followup_whatif_same_value_declines_without_engine_call(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 6}, "reason": "Same span."}',
+    ))
+    called = {"n": 0}
+
+    def _boom(*a, **k):
+        called["n"] += 1
+        raise AssertionError("engine must not be called for a same-value change")
+
+    monkeypatch.setattr(main.compute_client, "compute", _boom)
+    res = client.post("/follow-up", json=FOLLOWUP_BODY)
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "already has" in body["answer"]
+    assert called["n"] == 0
+
+
+def test_followup_declined_endpoint(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "declined", "change": null, "reason": "The result has no cost data."}',
+    ))
+    res = client.post("/follow-up", json={**FOLLOWUP_BODY, "question": "How much would this cost?"})
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "cost" in body["answer"]
+    assert body["variant"] is None
+
+
+def test_followup_engine_down_is_unavailable(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+    ))
+    monkeypatch.setattr(
+        main.compute_client, "compute",
+        lambda *a, **k: (_ for _ in ()).throw(main.compute_client.EngineUnreachable("down")),
+    )
+    res = client.post("/follow-up", json=FOLLOWUP_BODY)
+    body = res.json()
+    assert body["answer"] == ""
+    assert body["unavailable"] is not None
+
+
+def test_followup_no_provenance_refuses():
+    bad = dict(BEAM_RESULT, provenance={})
+    res = client.post("/follow-up", json={**FOLLOWUP_BODY, "compute_result": bad})
+    body = res.json()
+    assert body["answer"] == ""
+    assert body["unavailable"] is not None
+
+
+def test_followup_whatif_guarded_falls_back_to_template(monkeypatch):
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+        "With the span at 8 m, the moment would be 999.5 kN·m.",
+    ))
+    monkeypatch.setattr(main.compute_client, "compute", lambda *a, **k: VARIANT_RESULT)
+    res = client.post("/follow-up", json=FOLLOWUP_BODY)
+    body = res.json()
+    assert body["kind"] == "whatif"
+    assert body["guarded"] is True
+    assert "999.5" not in body["answer"]
+    assert "80 kN·m" in body["answer"]
+    assert body["variant"] is not None
