@@ -26,9 +26,16 @@ export default async function ClassesPage() {
         title="Classes"
         subtitle="Learn together — a lecturer runs the class, students join with a code."
         actions={
-          <Link href="/classes/new" className="btn btn-primary h-10">
-            <Icon name="plus" size={16} /> New class
-          </Link>
+          <>
+            {classes.length > 0 ? (
+              <Link href="/classes/overall" className="btn btn-soft h-10">
+                <Icon name="award" size={16} /> Overall best
+              </Link>
+            ) : null}
+            <Link href="/classes/new" className="btn btn-primary h-10">
+              <Icon name="plus" size={16} /> New class
+            </Link>
+          </>
         }
       />
 

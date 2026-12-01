@@ -41,6 +41,8 @@ export type ClassTestRow = {
   course_slug: string;
   attempts: number;
   best_score_pct: number | null;
+  /** The trial (1–3) that produced the best score; null when unknown. */
+  best_attempt?: number | null;
 };
 
 export type RosterStudentProgress = {
@@ -50,6 +52,8 @@ export type RosterStudentProgress = {
   lessonsTotal: number;
   /** Best score from class attempts only — null until the first class trial. */
   bestScorePct: number | null;
+  /** The trial (1–3) that produced the best score; null when unknown. */
+  bestAttempt: number | null;
   /** Class trials used (0–3). */
   classAttempts: number;
   passed: boolean;
@@ -96,6 +100,7 @@ export function buildClassRosterProgress(
         lessonsDone,
         lessonsTotal: course.lessonsTotal,
         bestScorePct,
+        bestAttempt: classRow?.best_attempt ?? null,
         classAttempts: classRow?.attempts ?? 0,
         passed:
           bestScorePct != null &&

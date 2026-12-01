@@ -20,6 +20,12 @@ import {
   type LeaderboardEntry,
   type RankedLeaderboardEntry,
 } from "@/lib/classes/leaderboard";
+import {
+  buildOverallBoard,
+  type OverallCourseResult,
+  type OverallStudentInput,
+  type OverallStudentRow,
+} from "@/lib/classes/overall";
 import { fetchCheckpointsCompleteForUsers } from "@/lib/db/learn-progress";
 import { fetchCourseMetas } from "@/lib/db/courses";
 
@@ -205,7 +211,7 @@ export async function fetchMyClasses(): Promise<{
  * done still counts what the student worked through in Learn; the class
  * re-takes the test, not the lessons.
  */
-async function fetchRosterProgress(
+export async function fetchRosterProgress(
   db: DbClient,
   classId: string,
   studentIds: string[],
@@ -239,12 +245,26 @@ async function fetchRosterProgress(
       .in("user_id", studentIds)
       .in("path_id", pathIds),
     fetchCheckpointsCompleteForUsers(db, studentIds, pathIds),
-    db
-      .from("class_test_attempts")
-      .select("user_id, course_slug, attempts, best_score_pct")
-      .eq("class_id", classId)
-      .in("user_id", studentIds)
-      .in("course_slug", slugs),
+    // best_attempt is read for the overall board (first-try passes). A
+    // table that predates the column answers 42703 — retry without it and
+    // those rows just show an unknown best trial.
+    (async () => {
+      const first = await db
+        .from("class_test_attempts")
+        .select("user_id, course_slug, attempts, best_score_pct, best_attempt")
+        .eq("class_id", classId)
+        .in("user_id", studentIds)
+        .in("course_slug", slugs);
+      if (first.error && first.error.code === "42703") {
+        return db
+          .from("class_test_attempts")
+          .select("user_id, course_slug, attempts, best_score_pct")
+          .eq("class_id", classId)
+          .in("user_id", studentIds)
+          .in("course_slug", slugs);
+      }
+      return first;
+    })(),
   ]);
   const lessonCount = new Map<string, number>();
   for (const l of lessonsRes.data ?? []) {
@@ -269,6 +289,8 @@ async function fetchRosterProgress(
     course_slug: r.course_slug,
     attempts: r.attempts ?? 0,
     best_score_pct: r.best_score_pct != null ? Number(r.best_score_pct) : null,
+    best_attempt:
+      (r as { best_attempt?: number | null }).best_attempt ?? null,
   }));
   return buildClassRosterProgress(
     studentIds,
@@ -613,6 +635,177 @@ export async function fetchClassLeaderboard(
   };
 }
 
+export type OverallBoard = {
+  viewerKind: "lecturer" | "student";
+  /** Classes aggregated: the ones I teach (lecturer) or am in (student). */
+  classes: { id: string; name: string }[];
+  ranked: OverallStudentRow[];
+  /** Students with no class attempt anywhere (lecturer only). */
+  notAttempted: { userId: string; name: string }[];
+};
+
+/**
+ * The lecturer's overall-best board — one ranking across every class
+ * they created, combining each student's best class-test scores AND
+ * lessons done across every assigned course in every class. The formula
+ * lives in lib/classes/overall.ts (mean best score over attempted
+ * courses; unattempted courses never count).
+ *
+ * VISIBILITY (same rule as the per-class board, enforced here,
+ * server-side): the full board is for the lecturer only. A student who
+ * teaches nothing gets only their own overall row — their rank is
+ * computed from the full list (which needs every score) and then the
+ * other rows are dropped before anything leaves this function. A user
+ * who both teaches and is enrolled sees the lecturer board over the
+ * classes they teach.
+ *
+ * The aggregate reads through the admin client because progress rows
+ * are own-rows only under RLS; membership is checked per class through
+ * fetchClassDetail first, so a class the caller is not in contributes
+ * nothing. Class-side data only — personal points, badges and personal
+ * best scores are never read.
+ */
+export async function fetchOverallBoard(): Promise<
+  { ok: true; board: OverallBoard } | { ok: false; error: string }
+> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in to see the overall board." };
+  }
+  const { userId } = ctx;
+  const { classes } = await fetchMyClasses();
+  const teaching = classes.filter((c) => c.myRole === "lecturer");
+  const enrolled = classes.filter((c) => c.myRole === "student");
+  const viewerKind = teaching.length > 0 ? "lecturer" : "student";
+  const scope = teaching.length > 0 ? teaching : enrolled;
+  if (scope.length === 0) {
+    return {
+      ok: false,
+      error: "Join or create a class first — your overall board appears once you teach or join one.",
+    };
+  }
+  const admin = getAdminClient();
+  const byUser = new Map<string, OverallStudentInput>();
+  for (const summary of scope) {
+    const { detail } = await fetchClassDetail(summary.id);
+    if (!detail) continue;
+    const students = detail.members.filter((m) => m.role === "student");
+    if (students.length === 0 || detail.assignments.length === 0) continue;
+    const progress = await fetchRosterProgress(
+      admin,
+      summary.id,
+      students.map((s) => s.userId),
+      detail.assignments.map((a) => ({ slug: a.courseSlug, title: a.title })),
+    );
+    const progressByKey = new Map(
+      progress.map((p) => [`${p.userId}:${p.courseSlug}`, p]),
+    );
+    for (const s of students) {
+      let input = byUser.get(s.userId);
+      if (!input) {
+        input = {
+          userId: s.userId,
+          name: s.name ?? s.email ?? "Student",
+          matricNumber: s.matricNumber,
+          courses: [],
+        };
+        byUser.set(s.userId, input);
+      }
+      for (const a of detail.assignments) {
+        const row = progressByKey.get(`${s.userId}:${a.courseSlug}`);
+        const course: OverallCourseResult = {
+          classId: summary.id,
+          className: detail.name,
+          courseSlug: a.courseSlug,
+          title: a.title,
+          bestScorePct: row?.bestScorePct ?? null,
+          bestAttempt: row?.bestAttempt ?? null,
+          attempts: row?.classAttempts ?? 0,
+          passed: row?.passed ?? false,
+          lessonsDone: row?.lessonsDone ?? 0,
+          lessonsTotal: row?.lessonsTotal ?? a.lessonsTotal,
+        };
+        input.courses.push(course);
+      }
+    }
+  }
+  const { ranked, notAttempted } = buildOverallBoard([...byUser.values()]);
+  return {
+    ok: true,
+    board: {
+      viewerKind,
+      classes: scope.map((c) => ({ id: c.id, name: c.name })),
+      ranked: viewerKind === "lecturer" ? ranked : ranked.filter((r) => r.userId === userId),
+      notAttempted: viewerKind === "lecturer" ? notAttempted : [],
+    },
+  };
+}
+
+export type ClassReportData = {
+  classId: string;
+  className: string;
+  institution: string | null;
+  term: string | null;
+  generatedISO: string;
+  members: ClassMemberView[];
+  assignments: ClassAssignmentView[];
+  /** Lecturer: every student × assigned course. */
+  progress: RosterStudentProgress[];
+  /** Per-course leaderboard boards (lecturer view). */
+  boards: LeaderboardCourseBoard[];
+  /** Each student's overall-best standing across the lecturer's classes. */
+  overallByUser: Record<string, { rank: number; overallScore: number }>;
+};
+
+/**
+ * Everything the downloadable class report needs: the roster, the
+ * per-course results, the per-class leaderboard, and each pupil's
+ * overall-best standing. Lecturer only — the report is the lecturer's
+ * record of the class. The join code is deliberately NOT included: it is
+ * a shareable secret, and a downloaded file travels further than the
+ * screen.
+ *
+ * The existing project report system cannot carry this: reports are
+ * project-scoped and their sections are saved analyses (or a bill). A
+ * class is not a project and its sections are roster rows, so the class
+ * report is a standalone export built from this data (see
+ * components/classes/ClassReportExport).
+ */
+export async function fetchClassReport(
+  classId: string,
+): Promise<{ ok: true; report: ClassReportData } | { ok: false; error: string }> {
+  const { detail } = await fetchClassDetail(classId);
+  if (!detail) return { ok: false, error: "Class not found." };
+  if (detail.myRole !== "lecturer") {
+    return { ok: false, error: "Only the lecturer can download the class report." };
+  }
+  const lb = await fetchClassLeaderboard(classId);
+  const overall = await fetchOverallBoard();
+  const overallByUser: Record<string, { rank: number; overallScore: number }> = {};
+  if (overall.ok) {
+    for (const r of overall.board.ranked) {
+      overallByUser[r.userId] = { rank: r.rank, overallScore: r.overallScore };
+    }
+  }
+  return {
+    ok: true,
+    report: {
+      classId,
+      className: detail.name,
+      institution: detail.institution,
+      term: detail.term,
+      generatedISO: new Date().toISOString(),
+      members: detail.members,
+      assignments: detail.assignments,
+      progress: detail.progress,
+      boards: lb.ok ? lb.board.boards : [],
+      overallByUser,
+    },
+  };
+}
+
 export type CreateClassResult =
   | { ok: true; classId: string }
   | { ok: false; error: string };
@@ -936,6 +1129,40 @@ export async function unassignCourse(
   const { error } = await db
     .from("class_assignments")
     .delete()
+    .eq("class_id", classId)
+    .eq("course_slug", courseSlug);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Set or clear an assignment's due date (lecturer only). Students keep
+    their progress and their class test rows — a due date is a deadline,
+    not a reset. An empty date clears it. */
+export async function setAssignmentDueDate(
+  classId: string,
+  courseSlug: string,
+  dueAt: string | null,
+): Promise<SimpleResult> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in first." };
+  }
+  const { db, userId } = ctx;
+  const myRole = await myClassRole(db, userId, classId);
+  if (myRole !== "lecturer") {
+    return { ok: false, error: "Only the lecturer can change due dates." };
+  }
+  let due: string | null = null;
+  if (dueAt) {
+    const parsed = new Date(dueAt);
+    if (Number.isNaN(parsed.getTime())) return { ok: false, error: "That due date is not a date." };
+    due = parsed.toISOString();
+  }
+  const { error } = await db
+    .from("class_assignments")
+    .update({ due_at: due })
     .eq("class_id", classId)
     .eq("course_slug", courseSlug);
   if (error) return { ok: false, error: error.message };

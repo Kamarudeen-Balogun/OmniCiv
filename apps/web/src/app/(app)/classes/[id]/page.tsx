@@ -7,10 +7,12 @@ import {
   AssignCourseForm,
   AssignmentRemoveButton,
   DeleteClassButton,
+  DueDateEditButton,
   JoinCodeCard,
   LeaveClassButton,
   MemberRemoveButton,
 } from "@/components/classes/ClassDetailClient";
+import { ClassReportExport } from "@/components/classes/ClassReportExport";
 import { fetchAssignableCourses, fetchClassDetail } from "@/lib/db/classes";
 import type { RosterStudentProgress } from "@/lib/classes/progress";
 
@@ -21,6 +23,15 @@ function formatDue(dueAt: string | null): string | null {
   const d = new Date(dueAt);
   if (Number.isNaN(d.getTime())) return null;
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function slugify(value: string): string {
+  return (
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "class"
+  );
 }
 
 /** One class: assignments, the roster, and (for the lecturer) the controls. */
@@ -66,6 +77,9 @@ export default async function ClassDetailPage({
         subtitle={[detail.institution, detail.term].filter(Boolean).join(" · ") || "No institution set"}
         actions={
           <>
+            <Link href="/classes/overall" className="btn btn-ghost h-10">
+              <Icon name="award" size={16} /> Overall best
+            </Link>
             <Link href={`/classes/${detail.id}/leaderboard` as Route} className="btn btn-ghost h-10">
               <Icon name="award" size={16} /> Leaderboard
             </Link>
@@ -122,11 +136,18 @@ export default async function ClassDetailPage({
                           </p>
                         </div>
                         {isLecturer ? (
-                          <AssignmentRemoveButton
-                            classId={detail.id}
-                            courseSlug={a.courseSlug}
-                            title={a.title}
-                          />
+                          <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                            <DueDateEditButton
+                              classId={detail.id}
+                              courseSlug={a.courseSlug}
+                              dueAt={a.dueAt}
+                            />
+                            <AssignmentRemoveButton
+                              classId={detail.id}
+                              courseSlug={a.courseSlug}
+                              title={a.title}
+                            />
+                          </span>
                         ) : null}
                       </div>
                       {mine ? <ProgressLine row={mine} /> : null}
@@ -236,6 +257,16 @@ export default async function ClassDetailPage({
 
         <div className="space-y-4">
           {isLecturer ? <JoinCodeCard joinCode={detail.joinCode} /> : null}
+          {isLecturer ? (
+            <div className="card space-y-2 p-4">
+              <p className="text-sm font-medium">Class report</p>
+              <p className="text-xs text-muted">
+                Roster, per-course results, the leaderboard and each pupil&apos;s overall-best
+                standing — as a PDF or Word file.
+              </p>
+              <ClassReportExport classId={detail.id} fileBase={slugify(detail.name)} />
+            </div>
+          ) : null}
           {!isLecturer ? (
             <YourIdentityCard
               member={detail.members.find((m) => m.isYou) ?? null}

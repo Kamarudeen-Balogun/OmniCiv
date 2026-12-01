@@ -54,6 +54,26 @@ function compareEntries(a: LeaderboardEntry, b: LeaderboardEntry): number {
 }
 
 /**
+ * Assign competition ranks to an already-sorted list: rank = 1 + the number
+ * of entries strictly better than this one, so ties on every ranking key
+ * share a rank and the next rank skips (1, 2, 2, 4). Shared with the
+ * overall-best board, whose ranking keys differ but whose rank rule is
+ * the same.
+ */
+export function assignCompetitionRanks<T extends object>(
+  sorted: T[],
+  strictlyBetter: (a: T, b: T) => boolean,
+): (T & { rank: number })[] {
+  return sorted.map((entry, i) => {
+    let rank = 1;
+    for (let j = 0; j < i; j++) {
+      if (strictlyBetter(sorted[j], entry)) rank++;
+    }
+    return { ...entry, rank };
+  });
+}
+
+/**
  * Rank the attempters. Entries with no score go to `notAttempted`
  * unranked. Ties on score + trials + best trial share a rank.
  */
@@ -61,16 +81,8 @@ export function buildLeaderboard(entries: LeaderboardEntry[]): LeaderboardBuild 
   const ranked = entries
     .filter((e) => e.bestScorePct != null)
     .sort(compareEntries);
-  const out: RankedLeaderboardEntry[] = ranked.map((entry, i) => {
-    // Rank = 1 + the number of entries strictly better than this one.
-    let rank = 1;
-    for (let j = 0; j < i; j++) {
-      if (strictlyBetter(ranked[j], entry)) rank++;
-    }
-    return { ...entry, rank };
-  });
   return {
-    ranked: out,
+    ranked: assignCompetitionRanks(ranked, strictlyBetter),
     notAttempted: entries.filter((e) => e.bestScorePct == null),
   };
 }

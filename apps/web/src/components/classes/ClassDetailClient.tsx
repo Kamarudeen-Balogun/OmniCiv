@@ -12,6 +12,7 @@ import {
   deleteClassAction,
   leaveClassAction,
   removeClassMemberAction,
+  setAssignmentDueDateAction,
   unassignCourseAction,
 } from "@/app/(app)/classes/actions";
 
@@ -138,6 +139,89 @@ export function AssignCourseForm({
   );
 }
 
+/** Lecturer sets or clears an assignment's due date, in place. */
+export function DueDateEditButton({
+  classId,
+  courseSlug,
+  dueAt,
+}: {
+  classId: string;
+  courseSlug: string;
+  dueAt: string | null;
+}) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [due, setDue] = useState(dueAt ? dueAt.slice(0, 10) : "");
+  const [pending, start] = useTransition();
+
+  function save(next: string | null) {
+    start(async () => {
+      const res = await setAssignmentDueDateAction(classId, courseSlug, next);
+      if (res.ok) {
+        toast.success(next ? "Due date set" : "Due date cleared");
+        setEditing(false);
+      } else {
+        toast.error("Could not change the due date", res.error);
+      }
+    });
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setDue(dueAt ? dueAt.slice(0, 10) : "");
+          setEditing(true);
+        }}
+        className="btn btn-ghost h-8 shrink-0 px-2 text-xs disabled:opacity-60"
+      >
+        {dueAt ? "Change due date" : "Set due date"}
+      </button>
+    );
+  }
+
+  const field =
+    "h-8 rounded-md border border-border bg-surface px-2 text-xs outline-none focus:border-primary";
+  return (
+    <span className="flex shrink-0 items-center gap-1.5">
+      <input
+        type="date"
+        value={due}
+        onChange={(e) => setDue(e.target.value)}
+        aria-label="Due date"
+        className={field}
+      />
+      <button
+        type="button"
+        onClick={() => save(due || null)}
+        disabled={pending}
+        className="btn btn-primary h-8 px-2 text-xs disabled:opacity-60"
+      >
+        {pending ? "Saving…" : "Save"}
+      </button>
+      {dueAt ? (
+        <button
+          type="button"
+          onClick={() => save(null)}
+          disabled={pending}
+          className="btn btn-ghost h-8 px-2 text-xs disabled:opacity-60"
+        >
+          Clear
+        </button>
+      ) : null}
+      <button
+        type="button"
+        onClick={() => setEditing(false)}
+        disabled={pending}
+        className="btn btn-ghost h-8 px-2 text-xs disabled:opacity-60"
+      >
+        Cancel
+      </button>
+    </span>
+  );
+}
+
 /** Lecturer removes one student from the roster. */
 export function MemberRemoveButton({
   classId,
@@ -174,7 +258,7 @@ export function MemberRemoveButton({
       <ConfirmDialog
         open={confirming}
         title="Remove this student?"
-        description={`${name} will lose access to this class. Their own Learn progress is untouched.`}
+        description={`${name} will lose access to this class. Their own Learn progress is untouched, and their class test results stay on the class record — if they rejoin, the same trial budget comes back.`}
         confirmLabel="Remove"
         onClose={() => setConfirming(false)}
         onConfirm={remove}
@@ -220,7 +304,7 @@ export function AssignmentRemoveButton({
       <ConfirmDialog
         open={confirming}
         title="Unassign this course?"
-        description={`"${title}" leaves the class. Students keep the progress they already made in Learn.`}
+        description={`"${title}" leaves the class. Students keep the progress they already made in Learn, and their class test results stay on record — re-assigning the course brings the same trial budget back.`}
         confirmLabel="Unassign"
         onClose={() => setConfirming(false)}
         onConfirm={remove}

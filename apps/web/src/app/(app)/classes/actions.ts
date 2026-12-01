@@ -8,6 +8,7 @@ import {
   joinClass,
   leaveClass,
   removeClassMember,
+  setAssignmentDueDate,
   unassignCourse,
   type CreateClassResult,
   type JoinClassResult,
@@ -76,6 +77,17 @@ export async function unassignCourseAction(
   courseSlug: string,
 ): Promise<SimpleResult> {
   const res = await unassignCourse(classId, courseSlug);
+  if (res.ok) revalidatePath(`/classes/${classId}`);
+  return res;
+}
+
+/** Lecturer sets or clears an assignment's due date. */
+export async function setAssignmentDueDateAction(
+  classId: string,
+  courseSlug: string,
+  dueAt: string | null,
+): Promise<SimpleResult> {
+  const res = await setAssignmentDueDate(classId, courseSlug, dueAt);
   if (res.ok) revalidatePath(`/classes/${classId}`);
   return res;
 }
