@@ -1,0 +1,317 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import type { Route } from "next";
+import { Icon } from "@/components/ui/Icon";
+import { useToast } from "@/components/ui/Toast";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { publicAppUrl } from "@/lib/app-url";
+import {
+  assignCourseAction,
+  deleteClassAction,
+  leaveClassAction,
+  removeClassMemberAction,
+  unassignCourseAction,
+} from "@/app/(app)/classes/actions";
+
+/**
+ * The interactive bits of the class detail page: the lecturer's join code
+ * and assign form, and the member/leave/delete buttons. The roster table
+ * itself is server-rendered.
+ */
+
+async function copyText(
+  text: string,
+  label: string,
+  toast: ReturnType<typeof useToast>,
+): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success(`${label} copied`);
+  } catch {
+    toast.error("Could not copy", "Select the text and copy it by hand.");
+  }
+}
+
+/** Lecturer's join code + shareable join link. */
+export function JoinCodeCard({ joinCode }: { joinCode: string }) {
+  const toast = useToast();
+  const joinLink = `${publicAppUrl()}/classes/join?code=${joinCode}`;
+  return (
+    <div className="card space-y-3 p-4">
+      <p className="font-medium">Invite students</p>
+      <p className="text-sm text-muted">
+        Share the code or the link — students join themselves, no email invite needed.
+      </p>
+      <div className="flex items-center gap-2">
+        <code className="rounded-md bg-surface-2 px-3 py-2 font-mono text-lg font-bold tracking-[0.3em]">
+          {joinCode}
+        </code>
+        <button
+          type="button"
+          onClick={() => void copyText(joinCode, "Join code", toast)}
+          className="btn btn-ghost h-10"
+        >
+          <Icon name="copy" size={16} /> Copy code
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={() => void copyText(joinLink, "Join link", toast)}
+        className="btn btn-ghost h-10"
+      >
+        <Icon name="copy" size={16} /> Copy join link
+      </button>
+    </div>
+  );
+}
+
+/** Lecturer assigns a course, optionally with a due date. */
+export function AssignCourseForm({
+  classId,
+  courses,
+}: {
+  classId: string;
+  courses: { slug: string; title: string; lessonCount: number; status: "available" | "soon" }[];
+}) {
+  const toast = useToast();
+  const [slug, setSlug] = useState(courses[0]?.slug ?? "");
+  const [due, setDue] = useState("");
+  const [pending, start] = useTransition();
+
+  if (courses.length === 0) {
+    return (
+      <p className="text-sm text-muted">
+        Every course in the catalog is already assigned to this class.
+      </p>
+    );
+  }
+
+  function submit() {
+    if (!slug || pending) return;
+    start(async () => {
+      const res = await assignCourseAction(classId, slug, due || null);
+      if (res.ok) {
+        toast.success("Course assigned");
+        setDue("");
+      } else {
+        toast.error("Could not assign the course", res.error);
+      }
+    });
+  }
+
+  const field =
+    "h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
+
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row">
+      <select
+        value={slug}
+        onChange={(e) => setSlug(e.target.value)}
+        className={`${field} sm:flex-1`}
+        aria-label="Course to assign"
+      >
+        {courses.map((c) => (
+          <option key={c.slug} value={c.slug}>
+            {c.title} — {c.lessonCount} lessons{c.status === "soon" ? " (coming soon)" : ""}
+          </option>
+        ))}
+      </select>
+      <input
+        type="date"
+        value={due}
+        onChange={(e) => setDue(e.target.value)}
+        aria-label="Due date (optional)"
+        className={`${field} sm:w-44`}
+      />
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!slug || pending}
+        className="btn btn-primary h-10 shrink-0 disabled:opacity-60"
+      >
+        <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
+        {pending ? "Assigning…" : "Assign"}
+      </button>
+    </div>
+  );
+}
+
+/** Lecturer removes one student from the roster. */
+export function MemberRemoveButton({
+  classId,
+  userId,
+  name,
+}: {
+  classId: string;
+  userId: string;
+  name: string;
+}) {
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const [pending, start] = useTransition();
+
+  function remove() {
+    setConfirming(false);
+    start(async () => {
+      const res = await removeClassMemberAction(classId, userId);
+      if (res.ok) toast.success("Member removed");
+      else toast.error("Could not remove the member", res.error);
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        disabled={pending}
+        className="btn btn-ghost h-8 px-2 text-xs text-danger disabled:opacity-60"
+      >
+        {pending ? "Removing…" : "Remove"}
+      </button>
+      <ConfirmDialog
+        open={confirming}
+        title="Remove this student?"
+        description={`${name} will lose access to this class. Their own Learn progress is untouched.`}
+        confirmLabel="Remove"
+        onClose={() => setConfirming(false)}
+        onConfirm={remove}
+        pending={pending}
+      />
+    </>
+  );
+}
+
+/** Lecturer unassigns a course from the class. */
+export function AssignmentRemoveButton({
+  classId,
+  courseSlug,
+  title,
+}: {
+  classId: string;
+  courseSlug: string;
+  title: string;
+}) {
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const [pending, start] = useTransition();
+
+  function remove() {
+    setConfirming(false);
+    start(async () => {
+      const res = await unassignCourseAction(classId, courseSlug);
+      if (res.ok) toast.success("Course unassigned");
+      else toast.error("Could not unassign the course", res.error);
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        disabled={pending}
+        className="btn btn-ghost h-8 px-2 text-xs text-danger disabled:opacity-60"
+      >
+        {pending ? "Removing…" : "Unassign"}
+      </button>
+      <ConfirmDialog
+        open={confirming}
+        title="Unassign this course?"
+        description={`"${title}" leaves the class. Students keep the progress they already made in Learn.`}
+        confirmLabel="Unassign"
+        onClose={() => setConfirming(false)}
+        onConfirm={remove}
+        pending={pending}
+      />
+    </>
+  );
+}
+
+/** Any member except the creator leaves the class. */
+export function LeaveClassButton({ classId }: { classId: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const [pending, start] = useTransition();
+
+  function leave() {
+    setConfirming(false);
+    start(async () => {
+      const res = await leaveClassAction(classId);
+      if (res.ok) {
+        toast.success("You left the class");
+        router.push("/classes" as Route);
+      } else {
+        toast.error("Could not leave the class", res.error);
+      }
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        disabled={pending}
+        className="btn btn-ghost h-10 disabled:opacity-60"
+      >
+        {pending ? "Leaving…" : "Leave class"}
+      </button>
+      <ConfirmDialog
+        open={confirming}
+        title="Leave this class?"
+        description="You will lose access to its assignments and roster. Your own Learn progress is untouched — rejoin any time with the code."
+        confirmLabel="Leave"
+        onClose={() => setConfirming(false)}
+        onConfirm={leave}
+        pending={pending}
+      />
+    </>
+  );
+}
+
+/** The creator deletes the class. */
+export function DeleteClassButton({ classId }: { classId: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const [pending, start] = useTransition();
+
+  function remove() {
+    setConfirming(false);
+    start(async () => {
+      const res = await deleteClassAction(classId);
+      if (res.ok) {
+        toast.success("Class deleted");
+        router.push("/classes" as Route);
+      } else {
+        toast.error("Could not delete the class", res.error);
+      }
+    });
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setConfirming(true)}
+        disabled={pending}
+        className="btn btn-ghost h-10 text-danger disabled:opacity-60"
+      >
+        {pending ? "Deleting…" : "Delete class"}
+      </button>
+      <ConfirmDialog
+        open={confirming}
+        title="Delete this class?"
+        description="Members and assignments go with it. Students keep their own Learn progress — only the class itself is deleted."
+        confirmLabel="Delete"
+        onClose={() => setConfirming(false)}
+        onConfirm={remove}
+        pending={pending}
+      />
+    </>
+  );
+}

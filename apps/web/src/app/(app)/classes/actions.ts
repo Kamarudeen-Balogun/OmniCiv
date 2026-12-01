@@ -1,0 +1,78 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import {
+  assignCourse,
+  createClass,
+  deleteClass,
+  joinClass,
+  leaveClass,
+  removeClassMember,
+  unassignCourse,
+  type CreateClassResult,
+  type JoinClassResult,
+  type SimpleResult,
+} from "@/lib/db/classes";
+
+/** Create a class from the /classes/new form. */
+export async function createClassAction(input: {
+  name: string;
+  institution?: string;
+  term?: string;
+}): Promise<CreateClassResult> {
+  const res = await createClass(input);
+  if (res.ok) revalidatePath("/classes", "layout");
+  return res;
+}
+
+/** Join a class with its code, from the /classes list or /classes/join. */
+export async function joinClassAction(code: string): Promise<JoinClassResult> {
+  const res = await joinClass(code);
+  if (res.ok) revalidatePath("/classes", "layout");
+  return res;
+}
+
+/** Leave a class (any member except its creator). */
+export async function leaveClassAction(classId: string): Promise<SimpleResult> {
+  const res = await leaveClass(classId);
+  if (res.ok) revalidatePath("/classes", "layout");
+  return res;
+}
+
+/** Lecturer removes a member from a class. */
+export async function removeClassMemberAction(
+  classId: string,
+  targetUserId: string,
+): Promise<SimpleResult> {
+  const res = await removeClassMember(classId, targetUserId);
+  if (res.ok) revalidatePath(`/classes/${classId}`);
+  return res;
+}
+
+/** Delete a class (its creator only). */
+export async function deleteClassAction(classId: string): Promise<SimpleResult> {
+  const res = await deleteClass(classId);
+  if (res.ok) revalidatePath("/classes", "layout");
+  return res;
+}
+
+/** Lecturer assigns a course to a class, optionally with a due date. */
+export async function assignCourseAction(
+  classId: string,
+  courseSlug: string,
+  dueAt: string | null,
+): Promise<SimpleResult> {
+  const res = await assignCourse(classId, courseSlug, dueAt);
+  if (res.ok) revalidatePath(`/classes/${classId}`);
+  return res;
+}
+
+/** Lecturer unassigns a course. Students keep their own progress. */
+export async function unassignCourseAction(
+  classId: string,
+  courseSlug: string,
+): Promise<SimpleResult> {
+  const res = await unassignCourse(classId, courseSlug);
+  if (res.ok) revalidatePath(`/classes/${classId}`);
+  return res;
+}

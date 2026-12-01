@@ -222,6 +222,82 @@ export async function fetchCourseCheckpointsComplete(courseSlug: string): Promis
   return courseCheckpointsComplete(db, userId, path.id);
 }
 
+/**
+ * Checkpoint completeness for many users across many courses at once —
+ * the class roster read. Returns the `${userId}:${pathId}` keys whose
+ * every checkpoint is passed. A course whose lessons carry no checkpoint
+ * blocks is vacuously complete for every user, so those keys are all
+ * present. Same three reads as the single-user map, plus one user filter.
+ */
+export async function fetchCheckpointsCompleteForUsers(
+  db: DbClient,
+  userIds: string[],
+  pathIds: string[],
+): Promise<Set<string>> {
+  const done = new Set<string>();
+  if (userIds.length === 0 || pathIds.length === 0) return done;
+  const { data: lessons, error: lErr } = await db
+    .from("lessons")
+    .select("id,path_id")
+    .in("path_id", pathIds);
+  if (lErr) throw new Error(`fetchCheckpointsCompleteForUsers lessons: ${lErr.message}`);
+  const rows = lessons ?? [];
+  const pathByLesson = new Map(rows.map((l) => [l.id, l.path_id]));
+  // A path with no lessons has nothing to complete — complete for everyone.
+  for (const pid of pathIds) {
+    if (!rows.some((l) => l.path_id === pid)) {
+      for (const uid of userIds) done.add(`${uid}:${pid}`);
+    }
+  }
+  if (rows.length === 0) return done;
+  const lessonIds = rows.map((l) => l.id);
+
+  const { data: blocks, error: bErr } = await db
+    .from("lesson_blocks")
+    .select("lesson_id,content")
+    .in("lesson_id", lessonIds)
+    .eq("kind", "checkpoint");
+  if (bErr) throw new Error(`fetchCheckpointsCompleteForUsers blocks: ${bErr.message}`);
+  const keysByPath = new Map<string, string[]>();
+  for (const row of blocks ?? []) {
+    const c = (row.content ?? {}) as Record<string, unknown>;
+    if (typeof c.key !== "string") continue;
+    const pid = pathByLesson.get(row.lesson_id);
+    if (!pid) continue;
+    const arr = keysByPath.get(pid) ?? [];
+    arr.push(`${row.lesson_id}:${c.key}`);
+    keysByPath.set(pid, arr);
+  }
+  // A path with no checkpoint blocks is vacuously complete for everyone.
+  for (const pid of pathIds) {
+    if ((keysByPath.get(pid) ?? []).length === 0) {
+      for (const uid of userIds) done.add(`${uid}:${pid}`);
+    }
+  }
+  const pathsWithKeys = [...keysByPath.entries()]
+    .filter(([, keys]) => keys.length > 0)
+    .map(([pid]) => pid);
+  if (pathsWithKeys.length === 0) return done;
+
+  const { data: passed, error: pErr } = await db
+    .from("lesson_checkpoints")
+    .select("user_id,lesson_id,checkpoint_key")
+    .in("user_id", userIds)
+    .eq("correct", true)
+    .in("lesson_id", lessonIds);
+  if (pErr) throw new Error(`fetchCheckpointsCompleteForUsers passed: ${pErr.message}`);
+  const passedSet = new Set(
+    (passed ?? []).map((r) => `${r.user_id}:${r.lesson_id}:${r.checkpoint_key}`),
+  );
+  for (const pid of pathsWithKeys) {
+    const keys = keysByPath.get(pid) ?? [];
+    for (const uid of userIds) {
+      if (keys.every((k) => passedSet.has(`${uid}:${k}`))) done.add(`${uid}:${pid}`);
+    }
+  }
+  return done;
+}
+
 export type LessonCheckpointState = { correct: boolean; attempts: number };
 
 /**

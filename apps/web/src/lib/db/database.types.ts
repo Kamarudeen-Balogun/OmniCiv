@@ -458,6 +458,100 @@ export type Database = {
           },
         ]
       }
+      class_assignments: {
+        Row: {
+          assigned_by: string | null
+          class_id: string
+          course_slug: string
+          created_at: string
+          due_at: string | null
+        }
+        Insert: {
+          assigned_by?: string | null
+          class_id: string
+          course_slug: string
+          created_at?: string
+          due_at?: string | null
+        }
+        Update: {
+          assigned_by?: string | null
+          class_id?: string
+          course_slug?: string
+          created_at?: string
+          due_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "class_assignments_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      class_members: {
+        Row: {
+          class_id: string
+          joined_at: string
+          role: string
+          user_id: string
+        }
+        Insert: {
+          class_id: string
+          joined_at?: string
+          role: string
+          user_id: string
+        }
+        Update: {
+          class_id?: string
+          joined_at?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "class_members_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classes: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          institution: string | null
+          join_code: string
+          name: string
+          term: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          institution?: string | null
+          join_code: string
+          name: string
+          term?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          institution?: string | null
+          join_code?: string
+          name?: string
+          term?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       comments: {
         Row: {
           author_id: string

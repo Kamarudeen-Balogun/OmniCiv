@@ -384,6 +384,46 @@ export const DOCS: Doc[] = [
   }),
 
   defineDoc({
+    slug: "classes",
+    title: "Classes — learning together",
+    summary:
+      "A lecturer runs a class, students join with a six-character code, the lecturer assigns Learn courses and watches each student's progress on the roster. Students see only their own progress.",
+    section: "Using OmniCiv",
+    icon: "users",
+    blocks: [
+      {
+        kind: "prose",
+        text: "A class is a group learning together — a university course, a training cohort, a study group with a lead. The lecturer creates the class in [Classes](/classes) and shares its six-character join code (or the join link on the class page). Students join with the code — no email invite, no waiting. The lecturer then assigns Learn courses to the class, optionally with a due date, and watches the roster.",
+      },
+      { kind: "heading", text: "What the lecturer sees" },
+      {
+        kind: "prose",
+        text: "For every student and every assigned course: lessons done out of the course total, best test score, and whether the course counts as passed. A course counts as passed only when the score meets the course pass mark **and** every checkpoint in it is passed — the same mastery rule Learn uses for the student themselves. A certificate earned on a course shows on the roster too. A student who never opened a course shows as not started, never as an error.",
+      },
+      { kind: "heading", text: "What a student sees" },
+      {
+        kind: "prose",
+        text: "Students see the class, its assigned courses with their due dates, and their own progress on each — nothing about anyone else's scores. Other students' names appear on the member list; their progress never does. Joining, leaving or being removed from a class never touches anyone's Learn progress: the class reads the progress Learn already records, it keeps no copy of its own.",
+      },
+      { kind: "heading", text: "Leaving, removing, deleting" },
+      {
+        kind: "list",
+        items: [
+          "A student leaves from the class page. The lecturer who created the class cannot leave it — delete it instead.",
+          "The lecturer removes a student from the roster. The student can rejoin with the code.",
+          "Deleting a class removes its members and assignments. Students keep everything they did in Learn.",
+          "Unassigning a course removes it from the class. Students keep the progress they made in it.",
+        ],
+      },
+      {
+        kind: "callout",
+        tone: "note",
+        text: "Classes are not tied to a workspace: a lecturer's students each keep their own personal workspace, and the class follows the people, not the workspace. Assignments come from the shared Learn catalog. A course that only exists in one workspace can be assigned, but only members of that workspace will show progress on it.",
+      },
+    ],
+  }),
+
+  defineDoc({
     slug: "live-excel-formulas",
     title: "Live Excel formulas",
     summary:

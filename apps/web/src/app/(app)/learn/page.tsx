@@ -1,7 +1,10 @@
+import Link from "next/link";
+import type { Route } from "next";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CourseCatalog } from "@/components/learn/CourseCatalog";
 import { CertificatesSection } from "@/components/learn/CertificatesSection";
 import { RewardsSummary } from "@/components/learn/RewardsSummary";
+import { Icon } from "@/components/ui/Icon";
 import { fetchCourseMetas } from "@/lib/db/courses";
 import { fetchCourseProgressMap } from "@/lib/db/learn-progress";
 import { fetchLearnSummary } from "@/lib/db/learn-rewards";
@@ -30,6 +33,22 @@ export default async function LearnPage() {
       />
       <RewardsSummary summary={rewards} />
       <CertificatesSection certificates={certificates} />
+      <Link
+        href={"/classes" as Route}
+        className="card card-hover mb-4 flex items-center gap-3 p-4"
+      >
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-surface-2 text-primary">
+          <Icon name="users" size={20} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">Learning with a class?</span>
+          <span className="block truncate text-sm text-muted">
+            Join with your lecturer&apos;s code, or run a class of your own — assignments and
+            progress, in one place.
+          </span>
+        </span>
+        <Icon name="arrow-right" size={16} className="shrink-0 text-faint" />
+      </Link>
       <CourseCatalog courses={courses} progressMap={progressMap} />
     </>
   );

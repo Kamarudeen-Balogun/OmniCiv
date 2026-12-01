@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 const LINKS: { href: Route; label: string; icon: IconName; desc: string }[] = [
   { href: "/chat" as Route, label: "Chat with OmniCiv", icon: "chat", desc: "Talk it through — photos, questions, answers in one thread" },
+  { href: "/classes" as Route, label: "Classes", icon: "users", desc: "Learn together — join with a code, track student progress" },
   { href: "/methods" as Route, label: "Methods & tests", icon: "beaker", desc: "Every standard test and analysis, by department" },
   { href: "/custom-calcs" as Route, label: "Custom calculations", icon: "table", desc: "Your own formulas, run by the engine" },
   { href: "/materials", label: "Materials", icon: "layers", desc: "Material library & properties" },

@@ -1,0 +1,643 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { getDbContext } from "@/lib/db/context";
+import { getAdminClient } from "@/lib/supabase/admin";
+import type { Database } from "@/lib/db/database.types";
+import {
+  generateJoinCode,
+  isValidJoinCode,
+  normaliseJoinCode,
+} from "@/lib/classes/code";
+import { buildRosterProgress, type RosterStudentProgress } from "@/lib/classes/progress";
+import { fetchCheckpointsCompleteForUsers } from "@/lib/db/learn-progress";
+import { fetchCourseMetas } from "@/lib/db/courses";
+
+type DbClient = SupabaseClient<Database>;
+
+export type ClassRole = "lecturer" | "student";
+
+export type ClassSummary = {
+  id: string;
+  name: string;
+  institution: string | null;
+  term: string | null;
+  joinCode: string;
+  myRole: ClassRole;
+  memberCount: number;
+  assignmentCount: number;
+  createdAt: string;
+};
+
+export type ClassMemberView = {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  role: ClassRole;
+  joinedAt: string;
+  isYou: boolean;
+};
+
+export type ClassAssignmentView = {
+  courseSlug: string;
+  title: string;
+  lessonsTotal: number;
+  passPct: number;
+  status: "available" | "soon";
+  dueAt: string | null;
+  assignedBy: string | null;
+};
+
+export type ClassDetail = {
+  id: string;
+  name: string;
+  institution: string | null;
+  term: string | null;
+  joinCode: string;
+  myRole: ClassRole;
+  members: ClassMemberView[];
+  assignments: ClassAssignmentView[];
+  /** Lecturer: every student × assigned course. Student: only their own rows. */
+  progress: RosterStudentProgress[];
+  studentIds: string[];
+  sharingReady: boolean;
+};
+
+const MIGRATION_ERROR =
+  "Classes need the pending database update — ask the owner to apply the migration first.";
+
+function isMissingTable(error: { code?: string } | null | undefined): boolean {
+  return error?.code === "42P01";
+}
+
+/** Best-effort display names from profiles (same shape as project-members). */
+async function memberNames(db: DbClient, userIds: string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  if (!userIds.length) return names;
+  try {
+    const { data } = await db.from("profiles").select("id, full_name").in("id", userIds);
+    for (const p of data ?? []) if (p.full_name) names.set(p.id, p.full_name);
+  } catch {
+    // Rows stay unnamed-but-listed.
+  }
+  return names;
+}
+
+/** Best-effort emails from Auth (admin client, same as project-members). */
+async function memberEmails(userIds: string[]): Promise<Map<string, string>> {
+  const emails = new Map<string, string>();
+  if (!userIds.length) return emails;
+  try {
+    const admin = getAdminClient();
+    const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+    for (const u of data?.users ?? []) {
+      if (u.email) emails.set(u.id, u.email);
+    }
+  } catch {
+    // Rows stay unnamed-but-listed.
+  }
+  return emails;
+}
+
+/** My role on one class: the member row, or lecturer when I created it. */
+async function myClassRole(
+  db: DbClient,
+  userId: string,
+  classId: string,
+): Promise<ClassRole | null> {
+  const { data: member } = await db
+    .from("class_members")
+    .select("role")
+    .eq("class_id", classId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (member?.role === "lecturer" || member?.role === "student") {
+    return member.role as ClassRole;
+  }
+  const { data: klass } = await db
+    .from("classes")
+    .select("created_by")
+    .eq("id", classId)
+    .maybeSingle();
+  if (klass?.created_by === userId) return "lecturer";
+  return null;
+}
+
+/** Classes I belong to, teaching first, then enrolled. */
+export async function fetchMyClasses(): Promise<{
+  classes: ClassSummary[];
+  sharingReady: boolean;
+}> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { classes: [], sharingReady: false };
+  }
+  const { db, userId } = ctx;
+  try {
+    const { data: mine, error: mErr } = await db
+      .from("class_members")
+      .select("class_id, role")
+      .eq("user_id", userId);
+    if (mErr) return { classes: [], sharingReady: !isMissingTable(mErr) };
+    const rows = mine ?? [];
+    if (rows.length === 0) return { classes: [], sharingReady: true };
+    const ids = rows.map((r) => r.class_id);
+    const roleByClass = new Map(rows.map((r) => [r.class_id, r.role as ClassRole]));
+    const [classesRes, membersRes, assignmentsRes] = await Promise.all([
+      db.from("classes").select("id, name, institution, term, join_code, created_at").in("id", ids),
+      db.from("class_members").select("class_id").in("class_id", ids),
+      db.from("class_assignments").select("class_id").in("class_id", ids),
+    ]);
+    if (classesRes.error) return { classes: [], sharingReady: !isMissingTable(classesRes.error) };
+    const memberCount = new Map<string, number>();
+    for (const m of membersRes.data ?? []) {
+      memberCount.set(m.class_id, (memberCount.get(m.class_id) ?? 0) + 1);
+    }
+    const assignmentCount = new Map<string, number>();
+    for (const a of assignmentsRes.data ?? []) {
+      assignmentCount.set(a.class_id, (assignmentCount.get(a.class_id) ?? 0) + 1);
+    }
+    const out: ClassSummary[] = (classesRes.data ?? []).map((c) => ({
+      id: c.id,
+      name: c.name,
+      institution: c.institution,
+      term: c.term,
+      joinCode: c.join_code,
+      myRole: roleByClass.get(c.id) ?? "student",
+      memberCount: memberCount.get(c.id) ?? 0,
+      assignmentCount: assignmentCount.get(c.id) ?? 0,
+      createdAt: c.created_at,
+    }));
+    // Teaching first, then enrolled; newest first inside each group.
+    out.sort((a, b) => {
+      if (a.myRole !== b.myRole) return a.myRole === "lecturer" ? -1 : 1;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+    return { classes: out, sharingReady: true };
+  } catch {
+    return { classes: [], sharingReady: false };
+  }
+}
+
+/**
+ * Roster progress for a set of students across the assigned courses.
+ * `db` is the admin client for a lecturer (course_progress is own-rows
+ * only under RLS) and the caller's own client for a student (own rows).
+ * Reads are scoped to exactly these students and these paths.
+ */
+async function fetchRosterProgress(
+  db: DbClient,
+  studentIds: string[],
+  courses: { slug: string; title: string }[],
+): Promise<RosterStudentProgress[]> {
+  if (studentIds.length === 0 || courses.length === 0) return [];
+  const slugs = courses.map((c) => c.slug);
+  const admin = getAdminClient();
+  const { data: paths } = await admin
+    .from("learning_paths")
+    .select("id, slug, pass_pct")
+    .in("slug", slugs);
+  const pathBySlug = new Map<string, { id: string; passPct: number }>();
+  for (const p of paths ?? []) {
+    if (!p.slug) continue;
+    // Prefer the shared catalog row over a workspace-authored copy of the
+    // same slug (the catalog is what the assign picker lists).
+    if (!pathBySlug.has(p.slug)) {
+      pathBySlug.set(p.slug, { id: p.id, passPct: p.pass_pct ?? 70 });
+    }
+  }
+  const pathIds = [...pathBySlug.values()].map((v) => v.id);
+  if (pathIds.length === 0) return [];
+  const titleBySlug = new Map(courses.map((c) => [c.slug, c.title]));
+
+  const [lessonsRes, progressRes, checkpoints] = await Promise.all([
+    admin.from("lessons").select("id, path_id").in("path_id", pathIds),
+    db
+      .from("course_progress")
+      .select("user_id, path_id, completed_lessons, best_score_pct")
+      .in("user_id", studentIds)
+      .in("path_id", pathIds),
+    fetchCheckpointsCompleteForUsers(db, studentIds, pathIds),
+  ]);
+  // Certificates are best-effort: a missing/ungated table must not fail
+  // the roster — the row just shows no certificate.
+  let certKeys = new Set<string>();
+  try {
+    const { data: certs } = await db
+      .from("learn_certificates")
+      .select("user_id, path_id")
+      .in("user_id", studentIds)
+      .in("path_id", pathIds);
+    certKeys = new Set((certs ?? []).map((c) => `${c.user_id}:${c.path_id}`));
+  } catch {
+    certKeys = new Set();
+  }
+  const lessonCount = new Map<string, number>();
+  for (const l of lessonsRes.data ?? []) {
+    if (!l.path_id) continue;
+    lessonCount.set(l.path_id, (lessonCount.get(l.path_id) ?? 0) + 1);
+  }
+  const rosterCourses = slugs.map((slug) => {
+    const p = pathBySlug.get(slug);
+    return {
+      slug,
+      title: titleBySlug.get(slug) ?? slug,
+      lessonsTotal: p ? (lessonCount.get(p.id) ?? 0) : 0,
+      passPct: p?.passPct ?? 70,
+    };
+  });
+  return buildRosterProgress(
+    studentIds,
+    rosterCourses,
+    new Map(slugs.map((s) => [s, pathBySlug.get(s)?.id ?? ""])),
+    (progressRes.data ?? []).map((r) => ({
+      user_id: r.user_id,
+      path_id: r.path_id,
+      completed_lessons: r.completed_lessons ?? [],
+      best_score_pct: r.best_score_pct,
+    })),
+    checkpoints,
+    certKeys,
+  );
+}
+
+/** One class: header, members, assignments, and the progress roster. */
+export async function fetchClassDetail(classId: string): Promise<{
+  detail: ClassDetail | null;
+  sharingReady: boolean;
+}> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { detail: null, sharingReady: false };
+  }
+  const { db, userId } = ctx;
+  try {
+    const { data: klass, error: kErr } = await db
+      .from("classes")
+      .select("id, name, institution, term, join_code, created_by")
+      .eq("id", classId)
+      .maybeSingle();
+    if (kErr) return { detail: null, sharingReady: !isMissingTable(kErr) };
+    if (!klass) return { detail: null, sharingReady: true };
+    const myRole = await myClassRole(db, userId, classId);
+    if (!myRole) return { detail: null, sharingReady: true };
+
+    const [membersRes, assignmentsRes] = await Promise.all([
+      db
+        .from("class_members")
+        .select("user_id, role, joined_at")
+        .eq("class_id", classId)
+        .order("joined_at", { ascending: true }),
+      db
+        .from("class_assignments")
+        .select("course_slug, due_at, assigned_by")
+        .eq("class_id", classId)
+        .order("created_at", { ascending: true }),
+    ]);
+    const memberRows = membersRes.data ?? [];
+    const assignmentRows = assignmentsRes.data ?? [];
+    const userIds = memberRows.map((m) => m.user_id);
+    const [names, emails, metas] = await Promise.all([
+      memberNames(db, userIds),
+      memberEmails(userIds),
+      fetchCourseMetas().catch(() => []),
+    ]);
+    const metaBySlug = new Map(metas.map((m) => [m.id, m]));
+    const members: ClassMemberView[] = memberRows.map((m) => ({
+      userId: m.user_id,
+      name: names.get(m.user_id) ?? null,
+      email: emails.get(m.user_id) ?? null,
+      role: m.role as ClassRole,
+      joinedAt: m.joined_at,
+      isYou: m.user_id === userId,
+    }));
+    const assignments: ClassAssignmentView[] = assignmentRows.map((a) => {
+      const meta = metaBySlug.get(a.course_slug);
+      return {
+        courseSlug: a.course_slug,
+        title: meta?.title ?? a.course_slug,
+        lessonsTotal: meta?.lessonCount ?? 0,
+        passPct: meta?.passPct ?? 70,
+        status: meta?.status ?? "soon",
+        dueAt: a.due_at,
+        assignedBy: a.assigned_by,
+      };
+    });
+
+    // Roster: the lecturer sees every student; a student sees only
+    // themselves. The lecturer's read goes through the admin client because
+    // course_progress is own-rows only under RLS — scoped here to exactly
+    // this class's students and its assigned courses.
+    const studentIds = memberRows
+      .filter((m) => m.role === "student")
+      .map((m) => m.user_id);
+    const progressDb = myRole === "lecturer" ? getAdminClient() : db;
+    const progressUserIds = myRole === "lecturer" ? studentIds : [userId];
+    const progress = await fetchRosterProgress(
+      progressDb,
+      progressUserIds,
+      assignments.map((a) => ({ slug: a.courseSlug, title: a.title })),
+    );
+
+    return {
+      detail: {
+        id: klass.id,
+        name: klass.name,
+        institution: klass.institution,
+        term: klass.term,
+        joinCode: klass.join_code,
+        myRole,
+        members,
+        assignments,
+        progress,
+        studentIds,
+        sharingReady: true,
+      },
+      sharingReady: true,
+    };
+  } catch {
+    return { detail: null, sharingReady: false };
+  }
+}
+
+export type CreateClassResult =
+  | { ok: true; classId: string }
+  | { ok: false; error: string };
+
+/** Create a class; the creator is its first lecturer. */
+export async function createClass(input: {
+  name: string;
+  institution?: string;
+  term?: string;
+}): Promise<CreateClassResult> {
+  const name = input.name.trim();
+  if (!name) return { ok: false, error: "Give the class a name." };
+  if (name.length > 120) return { ok: false, error: "Keep the name under 120 characters." };
+  const institution = (input.institution ?? "").trim() || null;
+  const term = (input.term ?? "").trim() || null;
+  if (institution && institution.length > 120) {
+    return { ok: false, error: "Keep the institution under 120 characters." };
+  }
+  if (term && term.length > 120) {
+    return { ok: false, error: "Keep the term under 120 characters." };
+  }
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in to create a class." };
+  }
+  const { db, userId } = ctx;
+  const admin = getAdminClient();
+  // A join code must be unique; a collision just draws another one.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = generateJoinCode();
+    const { data, error } = await db
+      .from("classes")
+      .insert({
+        name,
+        institution,
+        term,
+        join_code: code,
+        created_by: userId,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      if (error.code === "23505" && attempt < 4) continue;
+      if (isMissingTable(error)) return { ok: false, error: MIGRATION_ERROR };
+      return { ok: false, error: error.message };
+    }
+    const { error: memberError } = await admin.from("class_members").insert({
+      class_id: data.id,
+      user_id: userId,
+      role: "lecturer",
+    });
+    if (memberError) {
+      // The class exists but its lecturer row did not — remove the orphan
+      // class rather than leave a class nobody can manage.
+      await admin.from("classes").delete().eq("id", data.id);
+      return { ok: false, error: memberError.message };
+    }
+    return { ok: true, classId: data.id };
+  }
+  return { ok: false, error: "Could not pick a join code — try again." };
+}
+
+export type JoinClassResult =
+  | { ok: true; classId: string; className: string }
+  | { ok: false; error: string };
+
+/**
+ * Join with a code. Idempotent: joining a class you are already in just
+ * lands you there. The code is the only gate — it is a shared secret, so
+ * anyone who knows it can join as a student.
+ */
+export async function joinClass(rawCode: string): Promise<JoinClassResult> {
+  const code = normaliseJoinCode(rawCode);
+  if (!isValidJoinCode(code)) {
+    return { ok: false, error: "That code doesn't look right — six letters and numbers." };
+  }
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in to join a class." };
+  }
+  const { userId } = ctx;
+  const admin = getAdminClient();
+  const { data: klass } = await admin
+    .from("classes")
+    .select("id, name")
+    .eq("join_code", code)
+    .maybeSingle();
+  if (!klass) return { ok: false, error: "That code doesn't match a class. Check it and try again." };
+  const { data: existing } = await admin
+    .from("class_members")
+    .select("role")
+    .eq("class_id", klass.id)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (existing) return { ok: true, classId: klass.id, className: klass.name };
+  const { error } = await admin.from("class_members").insert({
+    class_id: klass.id,
+    user_id: userId,
+    role: "student",
+  });
+  if (error) {
+    if (isMissingTable(error)) return { ok: false, error: MIGRATION_ERROR };
+    return { ok: false, error: error.message };
+  }
+  return { ok: true, classId: klass.id, className: klass.name };
+}
+
+export type SimpleResult = { ok: true } | { ok: false; error: string };
+
+/** Leave a class. The lecturer who created it cannot leave — delete it. */
+export async function leaveClass(classId: string): Promise<SimpleResult> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in first." };
+  }
+  const { db, userId } = ctx;
+  const { data: klass } = await db
+    .from("classes")
+    .select("created_by")
+    .eq("id", classId)
+    .maybeSingle();
+  if (klass?.created_by === userId) {
+    return {
+      ok: false,
+      error: "You created this class — delete it instead of leaving it.",
+    };
+  }
+  const { error } = await db
+    .from("class_members")
+    .delete()
+    .eq("class_id", classId)
+    .eq("user_id", userId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Lecturer removes a member. The class creator cannot be removed. */
+export async function removeClassMember(
+  classId: string,
+  targetUserId: string,
+): Promise<SimpleResult> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in first." };
+  }
+  const { db, userId } = ctx;
+  const myRole = await myClassRole(db, userId, classId);
+  if (myRole !== "lecturer") {
+    return { ok: false, error: "Only the lecturer can remove members." };
+  }
+  const { data: klass } = await db
+    .from("classes")
+    .select("created_by")
+    .eq("id", classId)
+    .maybeSingle();
+  if (klass?.created_by === targetUserId) {
+    return { ok: false, error: "The lecturer who created the class cannot be removed." };
+  }
+  const { error } = await db
+    .from("class_members")
+    .delete()
+    .eq("class_id", classId)
+    .eq("user_id", targetUserId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Delete a class (creator only). Members and assignments cascade. */
+export async function deleteClass(classId: string): Promise<SimpleResult> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in first." };
+  }
+  const { db, userId } = ctx;
+  const { data: klass } = await db
+    .from("classes")
+    .select("created_by")
+    .eq("id", classId)
+    .maybeSingle();
+  if (!klass) return { ok: false, error: "That class no longer exists." };
+  if (klass.created_by !== userId) {
+    return { ok: false, error: "Only the lecturer who created the class can delete it." };
+  }
+  const { error } = await db.from("classes").delete().eq("id", classId);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Assign a course to a class (lecturer only). */
+export async function assignCourse(
+  classId: string,
+  courseSlug: string,
+  dueAt: string | null,
+): Promise<SimpleResult> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in first." };
+  }
+  const { db, userId } = ctx;
+  const myRole = await myClassRole(db, userId, classId);
+  if (myRole !== "lecturer") {
+    return { ok: false, error: "Only the lecturer can assign courses." };
+  }
+  const metas = await fetchCourseMetas().catch(() => []);
+  if (!metas.some((m) => m.id === courseSlug)) {
+    return { ok: false, error: "That course is not in the catalog." };
+  }
+  let due: string | null = null;
+  if (dueAt) {
+    const parsed = new Date(dueAt);
+    if (Number.isNaN(parsed.getTime())) return { ok: false, error: "That due date is not a date." };
+    due = parsed.toISOString();
+  }
+  const { error } = await db.from("class_assignments").insert({
+    class_id: classId,
+    course_slug: courseSlug,
+    due_at: due,
+    assigned_by: userId,
+  });
+  if (error) {
+    if (error.code === "23505") {
+      return { ok: false, error: "That course is already assigned to this class." };
+    }
+    if (isMissingTable(error)) return { ok: false, error: MIGRATION_ERROR };
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+/** Unassign a course (lecturer only). Students keep their own progress. */
+export async function unassignCourse(
+  classId: string,
+  courseSlug: string,
+): Promise<SimpleResult> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in first." };
+  }
+  const { db, userId } = ctx;
+  const myRole = await myClassRole(db, userId, classId);
+  if (myRole !== "lecturer") {
+    return { ok: false, error: "Only the lecturer can unassign courses." };
+  }
+  const { error } = await db
+    .from("class_assignments")
+    .delete()
+    .eq("class_id", classId)
+    .eq("course_slug", courseSlug);
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Courses the lecturer can assign, in catalog order. */
+export async function fetchAssignableCourses(): Promise<
+  { slug: string; title: string; lessonCount: number; status: "available" | "soon" }[]
+> {
+  const metas = await fetchCourseMetas().catch(() => []);
+  return metas.map((m) => ({
+    slug: m.id,
+    title: m.title,
+    lessonCount: m.lessonCount,
+    status: m.status,
+  }));
+}
