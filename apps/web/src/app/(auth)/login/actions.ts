@@ -7,36 +7,49 @@ import {
   verifyHumanChallenge,
   type HumanChallenge,
 } from "@/lib/auth/human-check";
+import {
+  confirmationRedirect,
+  isAlreadyRegistered,
+} from "@/lib/auth/email-flows";
+import { publicAppUrl } from "@/lib/app-url";
 import { seedExampleWorkspace } from "@/lib/db/onboarding";
 import { isPracticeCategoryId, type PracticeCategoryId } from "@/lib/data/practice-categories";
 
 /**
- * Server-side signup. This exists to make account creation work on the free
- * Supabase tier, where the transactional-email quota (a few confirmation mails
- * per hour) makes the default "confirm your email" signup unusable.
+ * Server-side signup, with email confirmation.
  *
- * Instead of the browser calling `supabase.auth.signUp` (which sends a
- * confirmation email and blocks sign-in until it's clicked), this action:
+ * Auth mail goes through Resend: Supabase's custom SMTP settings point at
+ * smtp.resend.com (sender noreply@send.codeflowx.dev) because Supabase's own
+ * free mail caps confirmations at 2/hour. The dashboard must have "Confirm
+ * email" on (Authentication → Providers → Email) for the confirmation link
+ * to be sent at all — until then signUp returns a session immediately and
+ * this action behaves exactly like the old no-confirmation flow, so the
+ * feature degrades gracefully rather than breaking signup.
+ *
+ * The flow:
  *   1. Verifies the human gate — honeypot + minimum fill time + a signed
  *      arithmetic answer — entirely server-side (nothing the client asserts is
  *      trusted).
- *   2. Creates the user with the SERVICE-ROLE admin API and `email_confirm:true`,
- *      which provisions a fully-confirmed account and sends NO email. The DB
- *      signup triggers still fire (profile + personal workspace + owner
- *      membership), so the account is immediately usable.
+ *   2. Calls `supabase.auth.signUp` with an emailRedirectTo back through
+ *      /auth/callback. With confirmation on, Supabase creates the account,
+ *      fires the DB signup triggers (profile + personal workspace + owner
+ *      membership) and sends the confirmation email; sign-in stays blocked
+ *      until the link is clicked. With confirmation off, a session is
+ *      returned at once and the account is usable immediately.
  *   3. Seeds a ready-made example project into that new workspace so the user
- *      lands on a worked, cross-checkable result instead of an empty app.
- *   4. Signs the user in through the cookie client to set the session, so the
- *      browser is authenticated the moment this returns.
- *
- * Because step 2 bypasses email confirmation regardless of the project's
- * "Confirm email" provider toggle, signup works whether or not that toggle is
- * on — but turning it off in the Supabase dashboard is still recommended so no
- * stray path ever tries to send a mail that the free tier can't deliver.
+ *      lands on a worked, cross-checkable result instead of an empty app,
+ *      and records the practice category picked on the form. Both are
+ *      best-effort — a hiccup there must never block a successful signup.
+ *   4. Returns `{ pendingConfirmation: true }` when the email is on its way,
+ *      so the form can say "check your email" instead of navigating away.
+ *      An already-registered email is reported honestly (Supabase returns no
+ *      error for it — the empty-identities tell in lib/auth/email-flows.ts
+ *      is what catches it).
  */
 
 export type SignUpResult =
   | { ok: true; next: string }
+  | { ok: true; pendingConfirmation: true; email: string }
   | { ok: false; error: string; challenge?: HumanChallenge };
 
 export type SignUpInput = {
@@ -104,28 +117,48 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
     };
   }
 
-  const admin = getAdminClient();
+  const server = getSupabaseServerClient();
+  if (!server) {
+    return {
+      ok: false,
+      error: "Authentication isn't configured in this environment.",
+      challenge: generateHumanChallenge(),
+    };
+  }
 
-  // 5) Create a pre-confirmed account (no email sent). Triggers provision the
-  //    profile + personal workspace + owner membership.
-  const { data: created, error: createErr } = await admin.auth.admin.createUser({
+  // 5) Create the account through the normal signup path, so a confirmation
+  //    email is sent (via Resend SMTP, once the dashboard is configured).
+  //    The DB signup triggers still fire, provisioning profile + workspace.
+  const { data, error: signUpErr } = await server.auth.signUp({
     email,
     password,
-    email_confirm: true,
-    user_metadata: fullName ? { full_name: fullName } : {},
+    options: {
+      emailRedirectTo: confirmationRedirect(publicAppUrl()),
+      data: fullName ? { full_name: fullName } : {},
+    },
   });
-  if (createErr || !created?.user) {
-    const msg = createErr?.message ?? "Could not create the account.";
-    // Surface the common case clearly; keep others generic.
+  if (signUpErr || !data?.user) {
+    const msg = signUpErr?.message ?? "Could not create the account.";
+    // Surface the common case clearly; keep others generic. (Supabase
+    // usually returns no error for an existing email — see the identities
+    // check below — but older versions do, so keep both tells.)
     const friendly = /already registered|already exists|duplicate|been registered/i.test(msg)
       ? "An account with this email already exists — sign in instead."
       : msg;
     return { ok: false, error: friendly, challenge: generateHumanChallenge() };
   }
-  const userId = created.user.id;
+  if (isAlreadyRegistered(data)) {
+    return {
+      ok: false,
+      error: "An account with this email already exists — sign in instead.",
+      challenge: generateHumanChallenge(),
+    };
+  }
+  const userId = data.user.id;
 
   // 6) Resolve the workspace the trigger just made and seed the example project.
   //    Best-effort: a seeding hiccup must never block a successful signup.
+  const admin = getAdminClient();
   try {
     const { data: membership } = await admin
       .from("memberships")
@@ -154,16 +187,12 @@ export async function signUpAction(input: SignUpInput): Promise<SignUpResult> {
     }
   }
 
-  // 7) Sign in through the cookie client to set the session for this browser.
-  const server = getSupabaseServerClient();
-  if (!server) {
-    // Account exists; the app just can't set the cookie here. Send them to sign in.
-    return { ok: false, error: "Account created — please sign in to continue." };
+  // 7) If Supabase returned a session, "Confirm email" is off in the
+  //    dashboard: the account is usable right now, same as the old flow.
+  //    Otherwise the confirmation email is on its way and sign-in stays
+  //    blocked until the link is clicked.
+  if (data.session) {
+    return { ok: true, next };
   }
-  const { error: signInErr } = await server.auth.signInWithPassword({ email, password });
-  if (signInErr) {
-    return { ok: false, error: "Account created — please sign in to continue." };
-  }
-
-  return { ok: true, next };
+  return { ok: true, pendingConfirmation: true, email };
 }

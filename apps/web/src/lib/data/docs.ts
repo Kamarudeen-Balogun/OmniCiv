@@ -323,7 +323,7 @@ export const DOCS: Doc[] = [
     blocks: [
       {
         kind: "prose",
-        text: "OmniCiv accounts are **email and password** — no confirmation-email hoops to jump through before you can start. A lightweight human check keeps automated signups out. When you sign up, your workspace is seeded with an example project so the app is useful immediately.",
+        text: "OmniCiv accounts are **email and password**. When you sign up, we send a confirmation link to your email — click it to start. The link arrives from noreply@send.codeflowx.dev; check spam if it doesn't show up in a few minutes. A lightweight human check keeps automated signups out, and your workspace is seeded with an example project so the app is useful immediately. Forgot your password? Use **Forgot your password?** on the sign-in page and we'll email you a reset link.",
       },
       { kind: "heading", text: "What OmniCiv stores" },
       {
@@ -349,6 +349,14 @@ export const DOCS: Doc[] = [
       {
         kind: "faq",
         items: [
+          {
+            q: "I didn't get the confirmation email. What do I do?",
+            a: "Check spam — it arrives from noreply@send.codeflowx.dev. You can also ask for a fresh link: sign in with your email and password and the sign-in page will offer to resend it.",
+          },
+          {
+            q: "How do I reset my password?",
+            a: "Use \"Forgot your password?\" on the sign-in page. We'll email you a reset link (it works once and expires after a while); clicking it signs you in so you can choose a new password.",
+          },
           {
             q: "Can I delete my data?",
             a: "Yes. You can delete individual analyses, stages, and entire projects from within the app. Deletions are explicit and confirmed.",
