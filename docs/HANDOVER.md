@@ -3774,7 +3774,7 @@ Owner's idea (20:03 WAT): lecturers need flexible control over a class and its p
 
 **Serialisation note for the next build:** the custom-calculation edit defect (chunk 3, 2026-12-01: editing span L shows the new value but Save & re-run keeps the old value, reproduced 3×) is queued as a fix AFTER this batch — it must be built on top of this batch, not in parallel, so the builds stay serial in the same tree. The calculations + learning correctness audit (ordered 2026-12-01 ~20:20 WAT) runs in parallel and is read-only — it does not touch this tree.
 
-## 2026-12-01 — Audit fix batch: all 82 findings + 3 verification findings (NOT PUSHED — push in progress, 2 commits)
+## 2026-12-01 — Audit fix batch: all 82 findings + 3 verification findings (PUSHED 2026-12-01 ~21:12 WAT as 8bd5a4c9 engine + 46e33623 learn/UI; no migration; deploys landing; Publish + live verification owed)
 
 
 All 82 findings from the calculations + learning audit
@@ -4176,3 +4176,93 @@ The % sign must agree with the Change sign in every row.
 **V-3 test submit button:** at phone width, open a personal test and a class
 test: the "Answer all 10 to submit" button must be fully visible and
 tappable above the bottom tab bar, and the result-banner buttons reachable.
+## 2026-12-01 — Custom-calculation edit does not persist (NOT PUSHED; fix ready, parent pushes)
+
+**Defect (chunk-3 mobile pass, 2026-12-01 19:54–20:15 WAT, as admin, reproduced 3×):**
+editing a saved custom calculation's input displayed the new value but Save &
+re-run kept the old one — span L edited from −8 to 10 showed 10 in the field,
+yet the engine re-ran with L=−8 (M=80, V=−40). A user could unknowingly run on
+stale inputs.
+
+**Root cause — `apps/web/src/components/custom-calcs/CustomCalcBuilder.tsx`,
+`save()` saved React state that had never been updated.** A field's value can
+reach the DOM without React's `onChange` firing: browser autofill,
+accessibility fill and scripted input set `input.value` directly, and React
+18's input-value tracker then sees no change on the `input` event, so the
+handler never runs. State kept L=−8 while the field showed 10, and `save()`
+sent the stale state to `saveCustomCalcAction`. Reproduced at code level in
+jsdom with the real component: direct assignment + `input` event → field
+shows 10, save receives −8, and the field snaps back to −8 on re-render.
+Ordinary typing was never affected (the native-setter path updates state and
+saves 10) — which is why the bug only showed in the agent-driven pass.
+
+**Ruled out (checked, not the cause):** the engine (`custom.formula` is purely
+functional off the posted definition — no cache, no lookup; verified over
+local HTTP: L=−8 → M 80 / V −40, L=10 → M 125 / V 50, matching the chunk-3
+numbers exactly); the DB layer (`updateCustomCalc` writes the definition it
+is given; the `custom_calculations: update member` RLS policy exists and
+allows workspace members; a blocked update would return an error, not
+silently keep the old value); the re-run path (`runCompute` maps the saved
+definition straight through, `buildInputs` carries `value` unchanged); the
+detail page (`force-dynamic`, re-fetches on `router.refresh()`). The wizard
+has NO custom-formula step (its method list comes from `method_catalog`, so
+`custom.formula` does not appear there) — the builder is the only edit
+surface, and it does not share the bug with anything else. The Render
+compute image needs nothing: no engine file changed.
+
+**Fix (1 file, minimal, editor not rebuilt):** `save()` now reads the live
+DOM values first (`readLive()`, new in the same file) and syncs state to them
+before validating and saving, so what is saved is what is shown. `readLive`
+queries the fields by their existing `aria-label`s (`Input ${i+1} value` etc.)
+and `id`s (`cc-name`, `cc-desc`, `cc-title`) under a new `rootRef` on the
+component's root div, falling back to state per field when an element is not
+found (so a normal typed edit behaves exactly as before). The state sync also
+stops the field snapping back to the stale value after save. Validation runs
+on the live definition, so a cleared field still blocks the save instead of
+saving NaN. No change to the layout, tap targets, or save flow; no migration;
+no engine change (so no new golden test or saved example is owed — the
+existing `CUSTOM_FORMULA_EXAMPLE`, M 80 / V 40 for L=8, is unchanged and
+still current).
+
+**Files (push-ready):**
+- `apps/web/src/components/custom-calcs/CustomCalcBuilder.tsx` (only file)
+
+**Suggested commit message:** `fix: save the displayed custom-calc values, not stale state`
+
+**Checks run (all green):**
+- `pnpm typecheck` exit 0; `pnpm build` exit 0 (routes incl. `/custom-calcs`,
+  `/custom-calcs/[id]`, `/custom-calcs/new`; postbuild service worker written).
+- New smoke `~/workspace/omniciv-diagnosis/custom-calc-save-smoke.mts` **14/14**
+  (run: `npx tsx custom-calc-save-smoke.mts` from `omniciv-diagnosis`; needs
+  the jsdom + react + react-dom in that dir's `node_modules`, pinned to the
+  repo's React 18.3.1). It renders the real builder (a byte-identical copy
+  with only the Next/server imports mocked — identity verified on every run)
+  and asserts: the verbatim repro (programmatic set L −8→10, save) now saves
+  L=10 with the field staying at 10; ordinary typing saves L=10; a
+  programmatic name edit is saved; a cleared value blocks the save.
+  Negative control run against the pre-fix builder: **10 passed, 4 failed**
+  (saved L=−8, field snapped back to −8, name edit lost) — the smoke
+  reproduces the defect and passes only with the fix.
+- Engine `tests/test_custom_formula.py` **19/19** (unchanged).
+- Regressions re-run: overall-best smoke **72/72**, fix-batch smoke **49/49**,
+  chunk-1 fixes smoke **87/87**.
+
+**Live verification owed after the deploy lands (parent runs on the live site):**
+1. More → Custom calculations → open the saved beam-moment calculation
+   (w=10 kN/m, L=−8 m; result M 80 kN·m, V −40 kN).
+2. Edit the Span value −8 → 10 (field must show 10), tap "Save & re-run".
+3. Expect: "Saved" status, result M **125 kN·m** and V **50 kN**, and the Span
+   field still showing **10** (not snapped back to −8).
+4. Hard reload the page: Span still 10, result still M 125 / V 50.
+5. Edit Span 10 → (clear it) and save: expect an error naming the missing
+   number and NO save (the old value must stay saved).
+
+**Notes / not done:**
+- `CustomCalcActions` ("Save as analysis") intentionally saves the *saved*
+  definition from the server props, not unsaved builder edits — consistent
+  with its "Use this result" wording (the result panel only updates after a
+  save). Left as is; flag to the owner if that should change.
+- The "Saved — the result below…" copy is wrong in a trivial way (the result
+  panel is *above* the builder, not below). Left untouched as out of scope.
+- No Publish tap, no migration, no deletion, no `docs/HANDOVER.md` edit (this
+  section is the handover; parent merges it).

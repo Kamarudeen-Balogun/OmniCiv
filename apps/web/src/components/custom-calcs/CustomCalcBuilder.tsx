@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   SAMPLE_CUSTOM_DEFINITION,
@@ -49,12 +49,67 @@ export function CustomCalcBuilder({
   initialDefinition: CustomDefinition;
 }) {
   const router = useRouter();
+  const rootRef = useRef<HTMLDivElement>(null);
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [definition, setDefinition] = useState<CustomDefinition>(initialDefinition);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  /**
+   * Read the values the fields actually show right now. A field's value can
+   * reach the DOM without React's onChange firing — browser autofill,
+   * accessibility fill and scripted input all set the value directly, and
+   * React's input-value tracker then sees no change on the input event, so
+   * the handler never runs. State then still holds the old value while the
+   * field shows the new one, and saving state alone would silently persist
+   * the stale value (an edit that displayed 10 was saved as −8, and the
+   * engine re-ran on −8). The save reads the live DOM values and syncs
+   * state to them first, so what is saved is what is shown. Fields that
+   * cannot be found in the DOM fall back to state, so a normal typed edit
+   * (where state and DOM agree) behaves exactly as before.
+   */
+  function readLive(): { name: string; description: string; definition: CustomDefinition } {
+    const root = rootRef.current;
+    const field = (label: string): string | null => {
+      const el = root?.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+      return el ? el.value : null;
+    };
+    const byId = (id: string): string | null => {
+      const el = root?.querySelector<HTMLInputElement>(`#${id}`);
+      return el ? el.value : null;
+    };
+    const str = (raw: string | null, fallback: string): string => raw ?? fallback;
+    const num = (raw: string | null, fallback: number): number => {
+      if (raw == null) return fallback;
+      return raw === "" ? NaN : Number(raw);
+    };
+    return {
+      name: str(byId("cc-name"), name),
+      description: str(byId("cc-desc"), description),
+      definition: {
+        title: str(byId("cc-title"), definition.title),
+        inputs: definition.inputs.map((inp, i) => ({
+          key: str(field(`Input ${i + 1} key`), inp.key),
+          label: str(field(`Input ${i + 1} label`), inp.label),
+          value: num(field(`Input ${i + 1} value`), inp.value),
+          unit: str(field(`Input ${i + 1} unit`), inp.unit),
+        })),
+        steps: definition.steps.map((step, i) => ({
+          key: str(field(`Step ${i + 1} key`), step.key),
+          label: str(field(`Step ${i + 1} label`), step.label),
+          expression: str(field(`Step ${i + 1} expression`), step.expression),
+          unit: str(field(`Step ${i + 1} unit`), step.unit),
+        })),
+        checks: definition.checks.map((check, i) => ({
+          name: str(field(`Check ${i + 1} name`), check.name),
+          expression: str(field(`Check ${i + 1} expression`), check.expression),
+          message: str(field(`Check ${i + 1} message`), check.message),
+        })),
+      },
+    };
+  }
 
   const setInputs = (inputs: CustomInput[]) => setDefinition((d) => ({ ...d, inputs }));
   const setSteps = (steps: CustomStep[]) => setDefinition((d) => ({ ...d, steps }));
@@ -63,8 +118,14 @@ export function CustomCalcBuilder({
   async function save() {
     setError(null);
     setSaved(false);
-    const problems = validateDefinition(definition);
-    if (!name.trim()) problems.unshift("Give the calculation a name.");
+    // Read the live field values (see readLive) and sync state to them, so
+    // the definition being validated and saved is the one on screen.
+    const live = readLive();
+    setName(live.name);
+    setDescription(live.description);
+    setDefinition(live.definition);
+    const problems = validateDefinition(live.definition);
+    if (!live.name.trim()) problems.unshift("Give the calculation a name.");
     if (problems.length > 0) {
       setError(problems[0]);
       return;
@@ -72,9 +133,9 @@ export function CustomCalcBuilder({
     setSaving(true);
     const res = await saveCustomCalcAction({
       id: calcId,
-      name: name.trim(),
-      description: description.trim(),
-      definition,
+      name: live.name.trim(),
+      description: live.description.trim(),
+      definition: live.definition,
     });
     setSaving(false);
     if (!res.ok) {
@@ -87,7 +148,7 @@ export function CustomCalcBuilder({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" ref={rootRef}>
       <div className="card space-y-3 p-4">
         <div>
           <label htmlFor="cc-name" className="mb-1 block text-sm font-medium">Name</label>
