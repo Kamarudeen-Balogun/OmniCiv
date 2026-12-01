@@ -55,7 +55,9 @@ import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS } from "@/lib/data/methods";
 import { ImportTrials } from "@/components/analyses/ImportTrials";
 import { AddToReportMenu } from "@/components/reports/AddToReportMenu";
-import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
+import { saveAnalysisAction, saveAnalysisToNewProjectAction, listInputTemplatesAction, deleteInputTemplateAction } from "@/app/(app)/analyses/new/actions";
+import type { InputTemplate } from "@/lib/db/input-templates";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { latexToHtml } from "@/lib/compute/sci-format";
 import type { Material } from "@/lib/data/materials";
 import {
@@ -765,6 +767,21 @@ export type WizardPrefill = {
     warnings?: string[];
     error?: string;
   };
+  /**
+   * Refill from a saved input template (?template=<id>) or a duplicated
+   * analysis (?duplicate=<analysisSlug>) — resolved server-side in
+   * /analyses/new, never trusted from the URL. `inputs` is the stored engine
+   * input payload; the wizard maps it back onto the form with
+   * applyInputPayload. `error` arrives instead when the source is missing
+   * or belongs to another method — shown as a warning, never as garbage
+   * in the form.
+   */
+  refill?: {
+    kind: "template" | "duplicate";
+    name: string;
+    inputs?: Record<string, unknown>;
+    error?: string;
+  };
 } | null;
 
 /** Save-to-project outcome shown inline under the result. */
@@ -809,6 +826,12 @@ export function NewAnalysisWizard({
   // analysis detail page can show its source; either may be cleared, and
   // the prefilled values stay editable throughout.
   const [usedMaterial, setUsedMaterial] = useState<Material | null>(null);
+  // Saved input templates for this project + method. null = not loaded yet;
+  // [] = none saved (or the table not migrated yet — the load fails silent).
+  const [templates, setTemplates] = useState<InputTemplate[] | null>(null);
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [templateDeleteTarget, setTemplateDeleteTarget] = useState<InputTemplate | null>(null);
+  const [templatePending, startTemplateTransition] = useTransition();
   const [usedDataset, setUsedDataset] = useState<{ id: string; name: string } | null>(null);
   const [prefillNotice, setPrefillNotice] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
 
@@ -1662,12 +1685,786 @@ export function NewAnalysisWizard({
     resetRun();
   }
 
+  /**
+   * Refill the form from a stored engine input payload — the engine behind
+   * saved input templates and duplicate.
+   *
+   * A saved row stores the CANONICAL snake_case engine inputs (what
+   * buildInputs produced), not the camelCase ComputeBody the wizard built:
+   * fields are renamed, reshaped into quantity objects, and filtered. The
+   * `{raw}` fallback shape — `{ raw: <buildBody() verbatim> }`, stored when
+   * the engine couldn't build inputs — carries camelCase fields instead;
+   * both shapes are handled here (`pick` reads the right key per shape).
+   *
+   * Absent fields are restored to their ABSENT SENTINEL, not the form
+   * default — otherwise re-running would emit a field the original run did
+   * not have (beam `udl` null → 0, not the default 10). Fields the form
+   * never had (engine constants, EC2 partials, beam `ei`) are ignored; the
+   * ones that change the result surface a warning, returned here so the
+   * caller can show it.
+   *
+   * Sets the method first, fills, then resetRun(). Returns a warning string
+   * when something could not be restored, else null.
+   */
+  function applyInputPayload(
+    targetMethod: MethodKey,
+    payload: Record<string, unknown>,
+  ): string | null {
+    const raw = payload.raw;
+    const isRaw =
+      !!raw &&
+      typeof raw === "object" &&
+      !Array.isArray(raw) &&
+      typeof (raw as Record<string, unknown>).module === "string";
+    const p = (isRaw ? raw : payload) as Record<string, unknown>;
+    const warnings: string[] = [];
+    const num = (v: unknown, fallback: number): number =>
+      typeof v === "number" && Number.isFinite(v) ? v : fallback;
+    const numOrNull = (v: unknown): number | null =>
+      typeof v === "number" && Number.isFinite(v) ? v : null;
+    // Engine quantity object {value, unit} → bare number; a bare number passes through.
+    const q = (v: unknown, fallback: number): number => {
+      if (typeof v === "number" && Number.isFinite(v)) return v;
+      if (v !== null && typeof v === "object") {
+        const val = (v as { value?: unknown }).value;
+        if (typeof val === "number" && Number.isFinite(val)) return val;
+      }
+      return fallback;
+    };
+    const str = (v: unknown, fallback: string): string =>
+      typeof v === "string" && v.length > 0 ? v : fallback;
+    const arr = (v: unknown): Record<string, unknown>[] =>
+      Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
+    const pick = (snake: string, camel: string): unknown => (isRaw ? p[camel] : p[snake]);
+    const oneOf = <T extends string>(
+      v: unknown,
+      options: readonly T[],
+      fallback: T,
+    ): T =>
+      typeof v === "string" && (options as readonly string[]).includes(v)
+        ? (v as T)
+        : fallback;
+
+    setMethod(targetMethod);
+    setSelectedDomain(METHOD_CONFIGS[targetMethod].domainKey);
+
+    if (targetMethod === "truss-joints") {
+      if (isRaw) {
+        const { module: _mod, standard: _std, ...rest } = p;
+        setTrussValues(rest as unknown as typeof trussValues);
+      } else {
+        setTrussValues((v) => ({
+          ...v,
+          trussMethod: oneOf(p.method, ["joints", "sections", "both"] as const, "joints"),
+          trussJoints: arr(p.joints).map((j) => ({
+            name: str(j.name, ""),
+            x: num(j.x, 0),
+            y: num(j.y, 0),
+            support: oneOf(j.support, ["free", "pin", "roller"] as const, "free"),
+            ...(j.support === "roller" && typeof j.roller_normal_deg === "number"
+              ? { rollerNormalDeg: j.roller_normal_deg }
+              : {}),
+          })),
+          trussMembers: arr(p.members).map((m) => ({
+            start: str(m.start, ""),
+            end: str(m.end, ""),
+          })),
+          trussLoads: arr(p.loads).map((l) => ({
+            joint: str(l.joint, ""),
+            fx: num(l.fx, 0),
+            fy: num(l.fy, 0),
+          })),
+          trussSectionMember: Array.isArray(p.section_member)
+            ? (p.section_member as [string, string])
+            : null,
+          trussLengthUnit: str(p.length_unit, "m"),
+          trussForceUnit: str(p.force_unit, "kN"),
+        }));
+      }
+    } else if (targetMethod === "frame-2d") {
+      if (isRaw) {
+        const { module: _mod, standard: _std, ...rest } = p;
+        setFrameValues(rest as unknown as typeof frameValues);
+      } else {
+        setFrameValues((v) => ({
+          ...v,
+          frameJoints: arr(p.joints).map((j) => ({
+            name: str(j.name, ""),
+            x: num(j.x, 0),
+            y: num(j.y, 0),
+            support: oneOf(j.support, ["free", "pin", "roller", "fixed"] as const, "free"),
+            ...(j.support === "roller" && typeof j.roller_normal_deg === "number"
+              ? { rollerNormalDeg: j.roller_normal_deg }
+              : {}),
+          })),
+          frameMembers: arr(p.members).map((m) => ({
+            start: str(m.start, ""),
+            end: str(m.end, ""),
+            E: numOrNull(m.E),
+            A: numOrNull(m.A),
+            I: numOrNull(m.I),
+            G: numOrNull(m.G),
+            profileFamily: typeof m.profile_family === "string" ? m.profile_family : null,
+            profileName: typeof m.profile_name === "string" ? m.profile_name : null,
+          })),
+          frameJointLoads: arr(p.joint_loads).map((l) => ({
+            joint: str(l.joint, ""),
+            fx: num(l.fx, 0),
+            fy: num(l.fy, 0),
+            mz: num(l.mz, 0),
+          })),
+          frameMemberUDLs: arr(p.member_udls).map((u) => ({
+            member: (Array.isArray(u.member) ? u.member : ["", ""]) as [string, string],
+            w_start: q(u.w_start, 0),
+            w_end: u.w_end != null ? q(u.w_end, 0) : null,
+            direction: oneOf(u.direction, ["Fy", "Fx"] as const, "Fy"),
+            x_start: u.x_start != null ? q(u.x_start, 0) : null,
+            x_end: u.x_end != null ? q(u.x_end, 0) : null,
+          })),
+          frameMemberPointLoads: arr(p.member_point_loads).map((l) => ({
+            member: (Array.isArray(l.member) ? l.member : ["", ""]) as [string, string],
+            magnitude: q(l.magnitude, 0),
+            position: q(l.position, 0),
+            direction: oneOf(l.direction, ["Fy", "Fx"] as const, "Fy"),
+          })),
+          frameLengthUnit: str(p.length_unit, "m"),
+          frameForceUnit: str(p.force_unit, "kN"),
+        }));
+      }
+    } else if (targetMethod === "triaxial") {
+      setTriaxDiameter(num(pick("initial_diameter", "initialDiameter"), 50));
+      setTriaxLength(num(pick("initial_length", "initialLength"), 100));
+      setTriaxRing(num(pick("proving_ring", "provingRing"), 2.5));
+      setSpecimens(
+        arr(pick("specimens", "specimens")).map((s) => ({
+          cellPressure: num(s.cell_pressure ?? s.cellPressure, 0),
+          ringReading: num(s.ring_reading ?? s.ringReading, 0),
+          axialDeformation: num(s.axial_deformation ?? s.axialDeformation, 0),
+          porePressure: num(s.pore_pressure ?? s.porePressure, 0),
+        })),
+      );
+    } else if (targetMethod === "beam") {
+      const spanVal = q(pick("span", "span"), 8);
+      setSpan(spanVal);
+      const udlVal = pick("udl", "udl");
+      setUdl(udlVal != null ? q(udlVal, 0) : 0);
+      setLoads(
+        arr(pick("point_loads", "pointLoads")).map((l) => ({
+          magnitude: q(l.magnitude, 0),
+          position: q(l.position, 0),
+        })),
+      );
+      // Supports are derived in the form (preset + span + custom list), so
+      // infer the preset by comparing against the restored span.
+      const supports = arr(pick("supports", "supports")).map((s) => ({
+        position: q(s.position, 0),
+        kind: oneOf(s.kind, ["pin", "roller", "fixed"] as const, "pin"),
+      }));
+      const isSimple =
+        supports.length === 2 &&
+        supports.some((s) => s.position === 0 && s.kind === "pin") &&
+        supports.some((s) => s.position === spanVal && s.kind === "roller");
+      const isCantilever =
+        supports.length === 1 && supports[0].position === 0 && supports[0].kind === "fixed";
+      if (supports.length === 0 || isSimple) {
+        setBeamPreset("simple");
+        setBeamSupports([]);
+      } else if (isCantilever) {
+        setBeamPreset("cantilever");
+        setBeamSupports([]);
+      } else {
+        setBeamPreset("custom");
+        setBeamSupports(supports);
+      }
+      setBeamBands(
+        arr(pick("distributed_loads", "distributedLoads")).map((b) => ({
+          start: q(b.start, 0),
+          end: q(b.end, 0),
+          wStart: q(b.w_start ?? b.wStart, 0),
+          wEnd: b.w_end != null || b.wEnd != null ? q(b.w_end ?? b.wEnd, 0) : null,
+        })),
+      );
+      setBeamMoments(
+        arr(pick("applied_moments", "appliedMoments")).map((m) => ({
+          magnitude: q(m.magnitude, 0),
+          position: q(m.position, 0),
+        })),
+      );
+      const eVal = pick("E", "beamE");
+      if (eVal != null) {
+        setBeamStiffnessOn(true);
+        setBeamE(q(eVal, 200));
+        const sm = pick("second_moment", "beamSecondMoment");
+        const sec = pick("section", "beamSection");
+        if (sm != null) {
+          setBeamIMode("direct");
+          setBeamSecondMoment(q(sm, 1e-4));
+        } else if (sec && typeof sec === "object") {
+          const s = sec as Record<string, unknown>;
+          setBeamIMode("section");
+          const shape = s.shape === "circular" ? "circular" : "rectangular";
+          setBeamSectionShape(shape);
+          if (shape === "rectangular") {
+            setBeamSecB(q(s.b, 0.1));
+            setBeamSecH(q(s.h, 0.3));
+          } else {
+            setBeamSecD(q(s.d, 0.2));
+          }
+        }
+      } else {
+        setBeamStiffnessOn(false);
+      }
+      if (!isRaw && p.ei != null && p.E == null) {
+        warnings.push(
+          "Flexural rigidity EI could not be restored — re-enter E and a section.",
+        );
+      }
+    } else if (targetMethod === "compaction") {
+      setMouldMass(num(pick("mould_mass", "mouldMass"), 1875));
+      setMouldVolume(num(pick("mould_volume", "mouldVolume"), 1000));
+      setCompTrials(
+        arr(pick("trials", "compTrials")).map((t) => ({
+          mouldSoilMass: num(t.mould_soil_mass ?? t.mouldSoilMass, 0),
+          tinMass: num(t.tin_mass ?? t.tinMass, 0),
+          tinWetMass: num(t.tin_wet_mass ?? t.tinWetMass, 0),
+          tinDryMass: num(t.tin_dry_mass ?? t.tinDryMass, 0),
+        })),
+      );
+      setSpecificGravity(num(pick("specific_gravity", "specificGravity"), 2.65));
+      setWaterDensity(num(pick("water_density", "waterDensity"), 1.0));
+    } else if (targetMethod === "particle-size") {
+      setSieves(
+        arr(pick("sieves", "sieves")).map((s) => ({
+          size: num(s.size_mm ?? s.size, 0),
+          retained: num(s.mass_retained_g ?? s.retained, 0),
+        })),
+      );
+      setPanMass(num(pick("pan_mass_g", "panMass"), 0));
+      if (
+        !isRaw &&
+        ((typeof p.fines_boundary_mm === "number" && p.fines_boundary_mm !== 0.063) ||
+          (typeof p.sand_gravel_boundary_mm === "number" && p.sand_gravel_boundary_mm !== 2.0))
+      ) {
+        warnings.push(
+          "This template uses non-standard sieve boundaries, which the form cannot edit — the standard 0.063 / 2.0 mm boundaries will be used.",
+        );
+      }
+    } else if (targetMethod === "direct-shear") {
+      setBoxSide(num(pick("box_side", "boxSide"), 60));
+      setProvingRing(num(pick("proving_ring", "provingRing"), 1.8));
+      setShearSpecimens(
+        arr(pick("specimens", "shearSpecimens")).map((s) => ({
+          normalLoad: num(s.normal_load ?? s.normalLoad, 0),
+          shearRingReading: num(s.shear_ring_reading ?? s.shearRingReading, 0),
+        })),
+      );
+    } else if (targetMethod === "rc-beam-flexure") {
+      setRcCode(oneOf(pick("code", "rcCode"), ["EC2", "ACI"] as const, "EC2"));
+      setRcShape(oneOf(pick("shape", "rcShape"), ["rectangular", "T", "L"] as const, "rectangular"));
+      setRcSolveFor(oneOf(pick("solve_for", "rcSolveFor"), ["moment", "steel"] as const, "moment"));
+      setRcB(num(pick("b", "b"), 300));
+      setRcD(num(pick("d", "d"), 450));
+      setRcFck(num(pick("fck", "fck"), 30));
+      setRcFyk(num(pick("fyk", "fyk"), 500));
+      setRcBf(num(pick("bf", "rcBf"), 1000));
+      setRcHf(num(pick("hf", "rcHf"), 150));
+      setRcBw(num(pick("bw", "rcBw"), 300));
+      setRcAs(num(pick("As", "As"), 1470));
+      const asPrime = pick("As_prime", "rcAsPrime");
+      setRcAsPrime(asPrime != null ? num(asPrime, 0) : 0);
+      setRcDPrime(num(pick("d_prime", "rcDPrime"), 50));
+      setRcMEd(num(pick("M_Ed", "rcMEd"), 247.56));
+    } else if (targetMethod === "rc-beam-shear") {
+      setRsCode(oneOf(pick("code", "rsCode"), ["EC2", "ACI"] as const, "EC2"));
+      setRsShape(oneOf(pick("shape", "rsShape"), ["rectangular", "T", "L"] as const, "rectangular"));
+      setRsSolveFor(oneOf(pick("solve_for", "rsSolveFor"), ["links", "capacity"] as const, "links"));
+      const shape = oneOf(pick("shape", "rsShape"), ["rectangular", "T", "L"] as const, "rectangular");
+      if (shape === "rectangular") setRsBw(num(pick("b", "b"), 300));
+      else setRsBw(num(pick("bw", "rsBw"), 300));
+      setRsD(num(pick("d", "rsD"), 500));
+      setRsFck(num(pick("fck", "fck"), 30));
+      setRsFywk(num(pick("fyk", "fyk"), 500));
+      setRsVEd(num(pick("V_Ed", "rsVEd"), 400));
+      setRsAsw(num(pick("Asw", "rsAsw"), 157));
+      setRsS(num(pick("s", "rsS"), 200));
+      const asl = pick("Asl", "rsAsl");
+      setRsAsl(asl != null ? num(asl, 0) : 0);
+    } else if (targetMethod === "column-buckling") {
+      setColE(num(pick("E", "colE"), 200));
+      setColMethod(oneOf(pick("method", "colMethod"), ["euler", "ec3", "aisc"] as const, "euler"));
+      setColShape(
+        oneOf(
+          pick("shape", "colShape"),
+          ["custom", "rectangular", "solid_circular", "hollow_circular"] as const,
+          "custom",
+        ),
+      );
+      setColSolveFor(
+        oneOf(pick("solve_for", "colSolveFor"), ["capacity", "max_length"] as const, "capacity"),
+      );
+      setColI(num(pick("I", "colI"), 8333333.33));
+      setColA(num(pick("A", "colA"), 10000));
+      setColB(num(pick("width_b", "colB"), 100));
+      setColH(num(pick("height_h", "colH"), 100));
+      setColD(num(pick("D", "colD"), 114.3));
+      setColT(num(pick("t", "colT"), 6.3));
+      setColEnd(str(pick("end_condition", "colEndCondition"), "pinned_pinned"));
+      const colYield = pick("yield_strength", "colYieldStrength");
+      setColYield(colYield != null ? num(colYield, 0) : 0);
+      setColBucklingCurve(
+        oneOf(pick("buckling_curve", "colBucklingCurve"), ["a0", "a", "b", "c", "d"] as const, "c"),
+      );
+      setColGammaM1(num(pick("gamma_m1", "colGammaM1"), 1.0));
+      setColL(num(pick("L", "colL"), 3000));
+      const colAxial = pick("axial_load", "colAxialLoad");
+      setColAxial(colAxial != null ? num(colAxial, 0) : 0);
+      setColTarget(num(pick("target_load", "colTargetLoad"), 1000));
+    } else if (targetMethod === "load-combinations") {
+      setLcCode(oneOf(pick("code", "lcCode"), ["EC0", "ASCE7"] as const, "EC0"));
+      setLcEffectLabel(str(pick("effect_label", "lcEffectLabel"), "Design effect"));
+      setLcEffectUnit(str(pick("effect_unit", "lcEffectUnit"), "kN"));
+      setLcCategory(
+        oneOf(pick("imposed_category", "lcCategory"), ["A", "B", "C", "D", "E", "H"] as const, "A"),
+      );
+      setLcCases(
+        arr(pick("cases", "lcCases")).map((c) => ({
+          name: str(c.name, ""),
+          type: str(c.type, ""),
+          value: num(c.value, 0),
+          ...(typeof c.linkLabel === "string" ? { linkLabel: c.linkLabel } : {}),
+        })),
+      );
+    } else if (targetMethod === "rc-column") {
+      setRcolCode(oneOf(pick("code", "rcolCode"), ["EC2", "ACI"] as const, "EC2"));
+      setRcolShape(
+        oneOf(pick("shape", "rcolShape"), ["rectangular", "circular"] as const, "rectangular"),
+      );
+      setRcolSolveFor(
+        oneOf(pick("solve_for", "rcolSolveFor"), ["moment", "check"] as const, "moment"),
+      );
+      setRcolNEd(num(pick("N_Ed", "rcolNEd"), 1107.57));
+      setRcolFck(num(pick("fck", "fck"), 30));
+      setRcolFyk(num(pick("fyk", "fyk"), 500));
+      setRcolCover(num(pick("cover", "rcolCover"), 50));
+      setRcolB(num(pick("b", "rcolB"), 300));
+      setRcolH(num(pick("h", "rcolH"), 500));
+      setRcolAs1(num(pick("As1", "rcolAs1"), 1470));
+      const as2 = pick("As2", "rcolAs2");
+      setRcolAs2(as2 != null ? num(as2, 0) : num(pick("As1", "rcolAs1"), 1470));
+      setRcolD(num(pick("D", "rcolD"), 500));
+      setRcolNBars(num(pick("n_bars", "rcolNBars"), 8));
+      setRcolAsTotal(num(pick("As_total", "rcolAsTotal"), 3216));
+      setRcolMEd(num(pick("M_Ed", "rcolMEd"), 300));
+    } else if (targetMethod === "rc-section") {
+      setRcSecCode(oneOf(pick("code", "rcCode"), ["EC2", "ACI"] as const, "EC2"));
+      setRcSecB(num(pick("b", "rcSecB"), 300));
+      setRcSecH(num(pick("h", "rcSecH"), 500));
+      setRcSecD(num(pick("d", "rcSecD"), 450));
+      setRcSecCover(num(pick("cover", "rcSecCover"), 50));
+      setRcSecAs(num(pick("As", "rcSecAs"), 1470));
+      setRcSecAs2(num(pick("As2", "rcSecAs2"), 0));
+      setRcSecAsw(num(pick("Asw", "rcSecAsw"), 157));
+      setRcSecS(num(pick("s", "rcSecS"), 200));
+      setRcSecFck(num(pick("fck", "fck"), 30));
+      setRcSecFyk(num(pick("fyk", "fyk"), 500));
+      setRcSecNEd(num(pick("N_Ed", "rcSecNEd"), 0));
+      setRcSecMEd(num(pick("M_Ed", "rcSecMEd"), 0));
+      setRcSecVEd(num(pick("V_Ed", "rcSecVEd"), 0));
+    } else if (targetMethod === "bearing-capacity") {
+      const bcSolve = oneOf(
+        pick("solve_for", "bcSolveFor"),
+        ["capacity", "footing_size"] as const,
+        "capacity",
+      );
+      setBcMethod(oneOf(pick("method", "bcMethod"), ["terzaghi", "meyerhof", "ec7"] as const, "meyerhof"));
+      setBcShape(
+        oneOf(pick("shape", "bcShape"), ["strip", "square", "circular", "rectangular"] as const, "strip"),
+      );
+      setBcDrainage(oneOf(pick("drainage", "bcDrainage"), ["drained", "undrained"] as const, "drained"));
+      setBcSolveFor(bcSolve);
+      setBcGamma(num(pick("gamma", "bcGamma"), 18));
+      setBcC(num(pick("c", "bcC"), 0));
+      setBcPhi(num(pick("phi", "bcPhi"), 30));
+      setBcDf(num(pick("Df", "bcDf"), 1));
+      setBcB(num(pick("B", "bcB"), 2));
+      setBcL(num(pick("L", "bcL"), 3));
+      const lbRatio = pick("LB_ratio", "bcLBRatio");
+      if (lbRatio != null) setBcLBRatio(num(lbRatio, 1.5));
+      else if (bcSolve === "footing_size" && pick("L", "bcL") != null) setBcLBRatio(0);
+      const bcQ = pick("Q", "bcQ");
+      setBcQ(bcQ != null ? num(bcQ, 0) : 0);
+      const bcWt = pick("water_table_depth", "bcWaterTableDepth");
+      setBcWaterTableDepth(bcWt != null ? num(bcWt, -1) : -1);
+      setBcGammaSat(num(pick("gamma_sat", "bcGammaSat"), 20));
+      setBcFS(num(pick("FS", "bcFS"), 3));
+      setBcGammaPhi(num(pick("gamma_phi", "bcGammaPhi"), 1.25));
+      setBcGammaC(num(pick("gamma_c", "bcGammaC"), 1.25));
+      setBcGammaCu(num(pick("gamma_cu", "bcGammaCu"), 1.4));
+      const bcAlpha = pick("load_inclination_deg", "bcAlpha");
+      setBcAlpha(bcAlpha != null ? num(bcAlpha, 0) : 0);
+    } else if (targetMethod === "lateral-earth-pressure") {
+      setLepMethod(oneOf(pick("method", "lepMethod"), ["rankine", "coulomb"] as const, "rankine"));
+      setLepCondition(
+        oneOf(pick("condition", "lepCondition"), ["active", "passive", "at_rest"] as const, "active"),
+      );
+      setLepSolveFor(
+        oneOf(pick("solve_for", "lepSolveFor"), ["thrust", "wall_stability"] as const, "wall_stability"),
+      );
+      setLepH(num(pick("H", "lepH"), 5));
+      setLepGamma(num(pick("gamma", "lepGamma"), 18));
+      setLepPhi(num(pick("phi", "lepPhi"), 30));
+      setLepC(num(pick("c", "lepC"), 0));
+      const lepBeta = pick("beta_deg", "lepBeta");
+      setLepBeta(lepBeta != null ? num(lepBeta, 0) : 0);
+      setLepDelta(num(pick("delta_deg", "lepDelta"), 20));
+      const lepBatter = pick("wall_batter_deg", "lepWallBatter");
+      setLepWallBatter(lepBatter != null ? num(lepBatter, 0) : 0);
+      const lepSur = pick("surcharge", "lepSurcharge");
+      setLepSurcharge(lepSur != null ? num(lepSur, 0) : 0);
+      const lepWt = pick("water_table_depth", "lepWaterTableDepth");
+      setLepWaterTableDepth(lepWt != null ? num(lepWt, -1) : -1);
+      setLepGammaSat(num(pick("gamma_sat", "lepGammaSat"), 20));
+      // At-rest: K₀ override and OCR are exclusive — buildBody sends one or the other.
+      const k0 = pick("K0_override", "lepK0");
+      const ocr = pick("OCR", "lepOCR");
+      if (k0 != null) {
+        setLepK0(num(k0, 0));
+        setLepOCR(1);
+      } else if (ocr != null) {
+        setLepOCR(num(ocr, 1));
+        setLepK0(0);
+      } else {
+        setLepK0(0);
+        setLepOCR(1);
+      }
+      setLepBaseWidth(num(pick("base_width", "lepBaseWidth"), 2.5));
+      setLepWallUnitWeight(num(pick("wall_unit_weight", "lepWallUnitWeight"), 24));
+      const lepFriction = pick("base_friction_deg", "lepBaseFriction");
+      setLepBaseFriction(lepFriction != null ? num(lepFriction, -1) : -1);
+      const lepAdhesion = pick("base_adhesion", "lepBaseAdhesion");
+      setLepBaseAdhesion(lepAdhesion != null ? num(lepAdhesion, 0) : 0);
+      const lepToe = pick("passive_toe_depth", "lepPassiveToeDepth");
+      setLepPassiveToeDepth(lepToe != null ? num(lepToe, 0) : 0);
+    } else if (targetMethod === "slope-stability") {
+      setSsMethod(oneOf(pick("method", "ssMethod"), ["infinite", "planar", "slices"] as const, "infinite"));
+      setSsSolveFor(
+        oneOf(pick("solve_for", "ssSolveFor"), ["fos", "critical_height"] as const, "fos"),
+      );
+      setSsGamma(num(pick("gamma", "ssGamma"), 20));
+      setSsSlopeAngleDeg(num(pick("slope_angle_deg", "ssSlopeAngleDeg"), 18));
+      setSsC(num(pick("c", "ssC"), 0));
+      setSsPhi(num(pick("phi", "ssPhi"), 28));
+      setSsZ(num(pick("z", "ssZ"), 4));
+      setSsH(num(pick("H", "ssH"), 10));
+      setSsCircleX(num(pick("circle_x", "ssCircleX"), 5));
+      setSsCircleY(num(pick("circle_y", "ssCircleY"), 12));
+      setSsCircleR(num(pick("circle_R", "ssCircleR"), 13));
+      setSsNSlices(num(pick("n_slices", "ssNSlices"), 30));
+      const ssRu = pick("r_u", "ssRu");
+      setSsRu(ssRu != null ? num(ssRu, 0) : 0);
+      setSsSeepageParallel(pick("seepage_parallel", "ssSeepageParallel") === true);
+      setSsGammaSat(num(pick("gamma_sat", "ssGammaSat"), 20));
+      const ssSur = pick("surcharge", "ssSurcharge");
+      setSsSurcharge(ssSur != null ? num(ssSur, 0) : 0);
+      setSsTargetFs(num(pick("target_fs", "ssTargetFs"), 1.0));
+    } else if (targetMethod === "consolidation") {
+      setConsSolveFor(
+        oneOf(
+          pick("solve_for", "consSolveFor"),
+          ["settlement", "time", "degree", "cv"] as const,
+          "settlement",
+        ),
+      );
+      setConsMethod(oneOf(pick("method", "consMethod"), ["index", "mv"] as const, "index"));
+      setConsDrainage(
+        oneOf(pick("drainage", "consDrainage"), ["double", "single"] as const, "double"),
+      );
+      setConsH0(num(pick("H0", "consH0"), 6));
+      // σ'f and Δσ are exclusive — buildBody sends at most one.
+      const ds = pick("delta_sigma", "consDeltaSigma");
+      const sf = pick("sigma_f", "consSigmaF");
+      setConsDeltaSigma(ds != null ? num(ds, 0) : 0);
+      setConsSigmaF(sf != null ? num(sf, 0) : 0);
+      setConsE0(num(pick("e0", "consE0"), 0.9));
+      setConsSigma0(num(pick("sigma0", "consSigma0"), 100));
+      setConsCc(num(pick("Cc", "consCc"), 0.3));
+      setConsCr(num(pick("Cr", "consCr"), 0.03));
+      const sigP = pick("sigma_p", "consSigmaP");
+      setConsSigmaP(sigP != null ? num(sigP, 0) : 0);
+      setConsMv(num(pick("mv", "consMv"), 0.2));
+      setConsCv(num(pick("cv", "consCv"), 2));
+      setConsTargetU(num(pick("target_U", "consTargetU"), 90));
+      setConsTimeT(num(pick("time_t", "consTimeT"), 3));
+      setConsSpecHeight(num(pick("spec_height", "consSpecHeight"), 20));
+      setConsFitTime(num(pick("fit_time", "consFitTime"), 10));
+      setConsSpecDrainage(
+        oneOf(pick("spec_drainage", "consSpecDrainage"), ["double", "single"] as const, "double"),
+      );
+      setConsFitU(pick("fit_U", "consFitU") === 50 ? 50 : 90);
+    } else if (targetMethod === "manning") {
+      setMnShape(
+        oneOf(
+          pick("shape", "channelShape"),
+          ["trapezoidal", "rectangular", "triangular", "circular"] as const,
+          "trapezoidal",
+        ),
+      );
+      setMnSolveFor(
+        oneOf(
+          pick("solve_for", "solveFor"),
+          ["Q", "normal_depth", "slope", "roughness"] as const,
+          "Q",
+        ),
+      );
+      setMnB(num(pick("b", "channelWidth"), 6));
+      setMnZ(num(pick("side_slope", "sideSlope"), 2));
+      setMnDiameter(num(pick("diameter", "channelDiameter"), 1.2));
+      setMnY(num(pick("y", "flowDepth"), 2));
+      setMnN(num(pick("n", "roughness"), 0.025));
+      setMnS(num(pick("bed_slope", "bedSlope"), 0.001));
+      setMnTargetQ(num(pick("target_Q", "targetQ"), 1.5));
+    } else if (targetMethod === "concrete-strength") {
+      setCsSpecimen(str(pick("specimen", "specimenType"), "cube_150"));
+      setConcreteSpecimens(
+        arr(pick("specimens", "concreteSpecimens")).map((s) => ({
+          failureLoad: num(s.failure_load ?? s.failureLoad, 0),
+        })),
+      );
+      setCsFractileK(num(pick("fractile_k", "fractileK"), 1.64));
+      const csSpec = pick("specified_strength", "specifiedStrength");
+      setCsSpecified(csSpec != null ? num(csSpec, 0) : 0);
+    } else if (targetMethod === "flexural-strength") {
+      setFlexLoading(str(pick("loading", "flexLoading"), "third_point"));
+      setFlexSpan(num(pick("span", "flexSpan"), 300));
+      setFlexWidth(num(pick("width", "flexWidth"), 100));
+      setFlexDepth(num(pick("depth", "flexDepth"), 100));
+      setFlexSpecimens(
+        arr(pick("specimens", "flexSpecimens")).map((s) => ({
+          failureLoad: num(s.failure_load ?? s.failureLoad, 0),
+        })),
+      );
+      setFlexFractileK(num(pick("fractile_k", "flexFractileK"), 1.64));
+      const flexSpec = pick("specified_strength", "flexSpecifiedStrength");
+      setFlexSpecified(flexSpec != null ? num(flexSpec, 0) : 0);
+    } else if (targetMethod === "traverse-bowditch") {
+      setTravLegs(
+        arr(pick("legs", "legs")).map((l) => ({
+          bearing: num(l.bearing, 0),
+          length: num(l.length, 0),
+        })),
+      );
+      setTravStartE(num(pick("start_e", "startEasting"), 1000));
+      setTravStartN(num(pick("start_n", "startNorthing"), 1000));
+    } else if (targetMethod === "circular-curve") {
+      setCcDelta(num(pick("deflection_angle", "deflectionAngle"), 60));
+      setCcRadius(num(pick("radius", "radius"), 300));
+      setCcPiStation(num(pick("pi_station", "piStation"), 1000));
+      setCcInterval(num(pick("peg_interval", "pegInterval"), 20));
+    } else if (targetMethod === "vertical-curve") {
+      setVcG1(num(pick("g1", "g1"), 2));
+      setVcG2(num(pick("g2", "g2"), -4));
+      setVcLength(num(pick("length", "curveLength"), 300));
+      setVcPviSta(num(pick("pvi_station", "pviStation"), 1000));
+      setVcPviElev(num(pick("pvi_elevation", "pviElevation"), 100));
+    } else if (targetMethod === "horizontal-curve") {
+      setHcUnitSystem(
+        oneOf(pick("unit_system", "hcUnitSystem"), ["metric", "us_customary"] as const, "metric"),
+      );
+      setHcSolveFor(
+        oneOf(
+          pick("solve_for", "hcSolveFor"),
+          ["min_radius", "superelevation", "safe_speed", "side_friction"] as const,
+          "min_radius",
+        ),
+      );
+      setHcDesignSpeed(num(pick("design_speed", "hcDesignSpeed"), 80));
+      setHcRadius(num(pick("radius", "hcRadius"), 300));
+      setHcSuperelevation(num(pick("superelevation", "hcSuperelevation"), 0.07));
+      const hcEMax = pick("e_max", "hcEMax");
+      setHcEMax(hcEMax != null ? num(hcEMax, 0) : 0);
+      const hcFriction = pick("side_friction_max", "hcSideFrictionMax");
+      setHcSideFrictionMax(hcFriction != null ? num(hcFriction, 0) : 0);
+      const hcSight = pick("sight_distance", "hcSightDistance");
+      setHcSightDistance(hcSight != null ? num(hcSight, 0) : 0);
+      const hcLane = pick("lane_width", "hcLaneWidth");
+      setHcLaneWidth(hcLane != null ? num(hcLane, 0) : 0);
+      const hcGrad = pick("relative_gradient", "hcRelativeGradient");
+      setHcRelativeGradient(hcGrad != null ? num(hcGrad, 0) : 0);
+      setHcNumLanesRotated(num(pick("num_lanes_rotated", "hcNumLanesRotated"), 1));
+    } else if (targetMethod === "do-sag") {
+      setDsL0(num(pick("l0", "l0"), 20));
+      setDsD0(num(pick("d0", "d0"), 2));
+      setDsKd(num(pick("kd", "kd"), 0.3));
+      setDsKr(num(pick("kr", "kr"), 0.6));
+      setDsDoSat(num(pick("do_sat", "doSat"), 9));
+      const dsVel = pick("velocity", "velocity");
+      setDsVelocity(dsVel != null ? num(dsVel, 0) : 0);
+    } else if (targetMethod === "hydraulic-jump") {
+      setHjY1(num(pick("y1", "y1"), 0.5));
+      setHjQ(num(pick("q", "q"), 3));
+      setHjG(num(pick("g", "g"), 9.81));
+    } else if (targetMethod === "pipe-flow") {
+      setPfMethod(
+        oneOf(pick("method", "pfMethod"), ["darcy", "hazen_williams"] as const, "darcy"),
+      );
+      setPfSolveFor(
+        oneOf(
+          pick("solve_for", "pfSolveFor"),
+          ["head_loss", "flow", "diameter"] as const,
+          "head_loss",
+        ),
+      );
+      setPfLength(num(pick("L", "pfLength"), 1000));
+      setPfFrictionModel(
+        oneOf(pick("friction_model", "pfFrictionModel"), ["colebrook", "swamee_jain"] as const, "colebrook"),
+      );
+      setPfRoughness(num(pick("roughness", "pfRoughness"), 0.045));
+      setPfNu(num(pick("nu", "pfNu"), 1.004e-6));
+      setPfHwC(num(pick("hw_C", "pfHwC"), 130));
+      const pfMinor = pick("minor_K", "pfMinorK");
+      setPfMinorK(pfMinor != null ? num(pfMinor, 0) : 0);
+      setPfDiameter(num(pick("D", "pfDiameter"), 0.3));
+      // Flow is given as discharge or velocity — exactly one is stored in
+      // head_loss mode; the toggle is inferred from which one is present.
+      const pfQ = pick("Q", "pfDischarge");
+      const pfV = pick("V", "pfVelocity");
+      setPfDischarge(num(pfQ, 0.1));
+      setPfVelocity(num(pfV, 1.4147));
+      if (pfQ != null) setPfFlowInput("Q");
+      else if (pfV != null) setPfFlowInput("V");
+      setPfHfAvailable(num(pick("hf_available", "pfHfAvailable"), 5.175));
+    } else if (targetMethod === "sedimentation") {
+      setSedSolveFor(
+        oneOf(
+          pick("solve_for", "sedSolveFor"),
+          ["efficiency", "velocity", "area", "diameter"] as const,
+          "efficiency",
+        ),
+      );
+      setSedDragLaw(oneOf(pick("drag_law", "sedDragLaw"), ["auto", "stokes"] as const, "auto"));
+      setSedParticleDensity(num(pick("particle_density", "sedParticleDensity"), 2650));
+      setSedTemperature(num(pick("temperature", "sedTemperature"), 20));
+      const sedFluidD = pick("fluid_density", "sedFluidDensity");
+      setSedFluidDensity(sedFluidD != null ? num(sedFluidD, 0) : 0);
+      const sedFluidV = pick("fluid_viscosity", "sedFluidViscosity");
+      setSedFluidViscosity(sedFluidV != null ? num(sedFluidV, 0) : 0);
+      setSedDiameter(num(pick("diameter", "sedDiameter"), 0.02));
+      setSedFlow(num(pick("flow", "sedFlow"), 8000));
+      const sedDepth = pick("depth", "sedDepth");
+      setSedDepth(sedDepth != null ? num(sedDepth, 0) : 0);
+      // Basin area is given as an area or as L×W — infer the toggle from
+      // which one is stored; in velocity/area modes neither is stored and
+      // the toggle is unused.
+      const sedArea = pick("surface_area", "sedSurfaceArea");
+      const sedL = pick("length", "sedLength");
+      const sedW = pick("width", "sedWidth");
+      if (sedArea != null) {
+        setSedSurfaceArea(num(sedArea, 200));
+        setSedAreaInput("area");
+      } else if (sedL != null || sedW != null) {
+        setSedLength(num(sedL, 20));
+        setSedWidth(num(sedW, 10));
+        setSedAreaInput("lw");
+      }
+    } else if (targetMethod === "levelling") {
+      setLvlMethod(
+        oneOf(pick("method", "lvlMethod"), ["rise_fall", "collimation", "both"] as const, "both"),
+      );
+      setLvlDatum(num(pick("datum_rl", "lvlDatumRl"), 100));
+      setLvlRows(
+        arr(pick("stations", "lvlStations")).map((s) => ({
+          station: str(s.station, ""),
+          bs: s.bs != null ? num(s.bs, 0) : null,
+          is: (s.intermediate ?? s.is) != null ? num(s.intermediate ?? s.is, 0) : null,
+          fs: s.fs != null ? num(s.fs, 0) : null,
+          distance: s.distance != null ? num(s.distance, 0) : null,
+        })),
+      );
+      const closing = pick("closing_rl", "lvlClosingRl");
+      if (closing != null) {
+        setLvlClosingRl(num(closing, 100.48));
+        setLvlHasClosing(true);
+      } else {
+        setLvlHasClosing(false);
+      }
+      setLvlAdjust(pick("adjust", "lvlAdjust") === true);
+      const lvlPerm = pick("permissible_mm", "lvlPermissibleMm");
+      setLvlPermissibleMm(lvlPerm != null ? num(lvlPerm, 0) : 0);
+    } else if (targetMethod === "atterberg") {
+      setLlTrials(
+        arr(pick("liquid_limit_trials", "llTrials")).map((t) => ({
+          blows: num(t.blows, 0),
+          tinMass: num(t.tin_mass ?? t.tinMass, 0),
+          tinWetMass: num(t.tin_wet_mass ?? t.tinWetMass, 0),
+          tinDryMass: num(t.tin_dry_mass ?? t.tinDryMass, 0),
+        })),
+      );
+      setPlTrials(
+        arr(pick("plastic_limit_trials", "plTrials")).map((s) => ({
+          tinMass: num(s.tin_mass ?? s.tinMass, 0),
+          tinWetMass: num(s.tin_wet_mass ?? s.tinWetMass, 0),
+          tinDryMass: num(s.tin_dry_mass ?? s.tinDryMass, 0),
+        })),
+      );
+      const nat = pick("natural_water_specimen", "naturalSpecimen");
+      if (nat != null && typeof nat === "object") {
+        const n = nat as Record<string, unknown>;
+        setNaturalSpecimen({
+          tinMass: num(n.tin_mass ?? n.tinMass, 0),
+          tinWetMass: num(n.tin_wet_mass ?? n.tinWetMass, 0),
+          tinDryMass: num(n.tin_dry_mass ?? n.tinDryMass, 0),
+        });
+      } else if (nat === null) {
+        setNaturalSpecimen(null);
+      }
+    }
+
+    resetRun();
+    return warnings.length > 0 ? warnings.join(" ") : null;
+  }
+
   /** One-line "Filled from …" summary for the Inputs-step notice. */
   function materialFillNote(name: string, fill: MaterialFill): string {
     const parts = fill.filled.map((f) => `${f.label} ${f.value}${f.unit ? ` ${f.unit}` : ""}`);
     const skipped =
       fill.skipped.length > 0 ? ` — ${fill.skipped.join(", ")} not in this material` : "";
     return `Filled from ${name}: ${parts.join(", ")}${skipped}. Edit any value.`;
+  }
+
+  /** Fill the form from the template picked in the Inputs-step picker. */
+  function applySelectedTemplate() {
+    const tpl = templates?.find((t) => t.id === selectedTemplateId) ?? null;
+    if (!tpl) return;
+    const payload = tpl.inputPayload;
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      setPrefillNotice({
+        tone: "warn",
+        text: `Template “${tpl.name}” has no stored inputs to apply.`,
+      });
+      return;
+    }
+    const warn = applyInputPayload(method, payload as Record<string, unknown>);
+    setPrefillNotice({
+      tone: "ok",
+      text: `Filled from template “${tpl.name}”. Edit any value.${warn ? ` (${warn})` : ""}`,
+    });
+  }
+
+  /** Delete the template awaiting confirmation in the picker dialog. */
+  function deleteSelectedTemplate() {
+    const tpl = templateDeleteTarget;
+    if (!tpl) return;
+    startTemplateTransition(async () => {
+      const res = await deleteInputTemplateAction({ projectSlug, id: tpl.id });
+      if (res.ok) {
+        setTemplates((prev) => (prev ?? []).filter((t) => t.id !== tpl.id));
+        if (selectedTemplateId === tpl.id) setSelectedTemplateId("");
+        setTemplateDeleteTarget(null);
+        toast.success(`Template “${tpl.name}” deleted`);
+      } else {
+        toast.error("Couldn’t delete template", res.error);
+      }
+    });
   }
 
   // One-time prefill from a ?material= / ?dataset= link. Runs on mount only:
@@ -1702,6 +2499,22 @@ export function NewAnalysisWizard({
         });
       }
     }
+    if (prefill.refill) {
+      const rf = prefill.refill;
+      if (rf.error) {
+        notices.push({ tone: "warn", text: rf.error });
+      } else {
+        // The method is already the URL method, which resolvePrefill checked
+        // matches the source — applyInputPayload just fills the form for it.
+        const warn = applyInputPayload(method, rf.inputs ?? {});
+        setStep(3);
+        const verb = rf.kind === "template" ? "template" : "analysis";
+        notices.push({
+          tone: "ok",
+          text: `Filled from ${verb} “${rf.name}”. Edit any value.${warn ? ` (${warn})` : ""}`,
+        });
+      }
+    }
     if (notices.length > 0) {
       setPrefillNotice(
         notices.length === 1
@@ -1719,6 +2532,26 @@ export function NewAnalysisWizard({
     if (!methodsForMaterial(usedMaterial).includes(method as MaterialMethodKey)) setUsedMaterial(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method]);
+
+  // Saved input templates for this project + method, loaded when the user
+  // reaches the Inputs step. The server filters by method, so a template
+  // saved for another method never appears here. A failed load (the table
+  // arrives with migration 20261201120003) leaves the picker hidden.
+  useEffect(() => {
+    if (step !== 3 || !projectSlug) return;
+    let cancelled = false;
+    listInputTemplatesAction({ projectSlug, methodKey: cfg.moduleKey })
+      .then((rows) => {
+        if (!cancelled) setTemplates(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setTemplates([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, method, projectSlug]);
 
   // The conceptual supports for the current preset. "simple"/"cantilever" derive
   // from the span so they always track L; "custom" uses the edited list. Sent to
@@ -3006,7 +3839,10 @@ export function NewAnalysisWizard({
             picker only appears for methods with material inputs; the notice
             (and the loaded-dataset line) shows whenever a prefill landed. */}
         {step === 3 &&
-          (materialCategoriesForMethod(method).length > 0 || prefillNotice || usedDataset) && (
+          (materialCategoriesForMethod(method).length > 0 ||
+            prefillNotice ||
+            usedDataset ||
+            (templates?.length ?? 0) > 0) && (
             <div className="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3">
               {materialCategoriesForMethod(method).length > 0 ? (
                 <label className="block">
@@ -3055,6 +3891,48 @@ export function NewAnalysisWizard({
                   {prefillNotice.text}
                 </p>
               ) : null}
+              {templates && templates.length > 0 ? (
+                <div>
+                  <span className="text-xs font-medium text-faint">
+                    Use a saved template for this method
+                  </span>
+                  <div className="mt-1 flex gap-2">
+                    <select
+                      value={selectedTemplateId}
+                      onChange={(e) => setSelectedTemplateId(e.target.value)}
+                      aria-label="Saved template"
+                      className="mono h-10 min-w-0 flex-1 rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
+                    >
+                      <option value="">Choose a template…</option>
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={!selectedTemplateId}
+                      onClick={applySelectedTemplate}
+                      className="btn btn-primary h-10 shrink-0 px-3 text-xs disabled:opacity-40"
+                    >
+                      Apply
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!selectedTemplateId}
+                      onClick={() => {
+                        const t = templates.find((x) => x.id === selectedTemplateId) ?? null;
+                        if (t) setTemplateDeleteTarget(t);
+                      }}
+                      aria-label="Delete selected template"
+                      className="btn btn-ghost h-10 shrink-0 px-3 text-xs text-danger hover:bg-danger/10 disabled:opacity-40"
+                    >
+                      <Icon name="x" size={14} />
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               {usedDataset ? (
                 <p className="text-xs text-muted">
                   Rows loaded from dataset “{usedDataset.name}” — edit any value before running.
@@ -3062,6 +3940,16 @@ export function NewAnalysisWizard({
               ) : null}
             </div>
           )}
+        <ConfirmDialog
+          open={templateDeleteTarget !== null}
+          onClose={() => setTemplateDeleteTarget(null)}
+          onConfirm={deleteSelectedTemplate}
+          pending={templatePending}
+          title={`Delete template “${templateDeleteTarget?.name ?? ""}”?`}
+          confirmLabel="Delete template"
+          busyLabel="Deleting…"
+          description="This permanently removes the saved inputs. Analyses already run from it keep their own saved inputs."
+        />
 
         {step === 3 && method === "triaxial" && (
           <div className="space-y-5">

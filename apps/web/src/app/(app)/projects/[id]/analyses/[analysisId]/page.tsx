@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/analyses";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { AnalysisReportBar } from "@/components/reports/AnalysisReportBar";
+import { AnalysisTemplateActions } from "@/components/analyses/AnalysisTemplateActions";
 import { NarrationCard } from "@/components/analyses/NarrationCard";
 import { CommentsCard } from "@/components/collab/CommentsCard";
 import { fetchComments } from "@/lib/db/comments";
@@ -18,7 +19,7 @@ import { WhatIfCompare } from "@/components/analyses/WhatIfCompare";
 import { VersionHistory, RestoreVersionButton } from "@/components/analyses/VersionHistory";
 import { fetchMaterial } from "@/lib/db/materials";
 import { OfflineCacheWriter } from "@/components/offline/OfflineCacheWriter";
-import { METHODS } from "@/lib/data/methods";
+import { METHODS, methodByModuleKey } from "@/lib/data/methods";
 import {
   diffInputPayloads,
   diffResults,
@@ -132,6 +133,9 @@ export default async function AnalysisDetailPage({
     ? diffInputPayloads(baseline.inputPayload, detail.inputPayload)
     : [];
   const varyable = extractVaryableInputs(detail.inputPayload);
+  // Wizard method for duplicate / save-as-template — undefined when this
+  // method has no wizard form, in which case those actions don't render.
+  const wizardMethod = methodByModuleKey(detail.methodKey)?.id ?? null;
   // The material link only renders when the material still exists — a
   // deleted material leaves the snapshot name as plain text, never a dead
   // link. The dataset link goes to the project's Data tab.
@@ -170,13 +174,24 @@ export default async function AnalysisDetailPage({
         >
           <Icon name="arrow-left" size={15} /> Back to analyses
         </Link>
-        <AnalysisReportBar
-          projectSlug={detail.projectSlug}
-          analysisSlug={detail.analysisSlug}
-          projectName={detail.projectName}
-          standards={[detail.example.provenance.standard]}
-          example={detail.example}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Duplicate / save-as-template only when this method has a wizard
+              form to refill — methods without one can't be duplicated. */}
+          {wizardMethod ? (
+            <AnalysisTemplateActions
+              projectSlug={detail.projectSlug}
+              analysisSlug={detail.analysisSlug}
+              wizardMethod={wizardMethod}
+            />
+          ) : null}
+          <AnalysisReportBar
+            projectSlug={detail.projectSlug}
+            analysisSlug={detail.analysisSlug}
+            projectName={detail.projectName}
+            standards={[detail.example.provenance.standard]}
+            example={detail.example}
+          />
+        </div>
       </div>
 
       {detail.materialName || detail.datasetName ? (

@@ -10,6 +10,10 @@ import {
   fetchAnalysisVersion,
   persistAnalysis,
 } from "@/lib/db/analyses";
+import {
+  saveInputTemplate,
+  type TemplateWriteResult,
+} from "@/lib/db/input-templates";
 
 /**
  * Vary & re-run (what-if) for a saved analysis.
@@ -174,4 +178,24 @@ export async function restoreAnalysisVersionAction(input: {
   revalidatePath(`/projects/${projectSlug}/analyses/${analysisSlug}`);
   revalidatePath(`/projects/${projectSlug}/analyses/${res.slug}`);
   return { ok: true, slug: res.slug, projectSlug: res.projectSlug };
+}
+
+/**
+ * Save this analysis's inputs as a named template in its project, so the
+ * inputs can be reused in the wizard later. Editors only; the name must be
+ * unique per method in the project. The stored payload is inputs only — the
+ * engine re-runs whenever the template is applied.
+ */
+export async function saveInputTemplateAction(input: {
+  projectSlug: string;
+  analysisSlug: string;
+  name: string;
+}): Promise<TemplateWriteResult> {
+  const res = await saveInputTemplate(input);
+  if (res.ok) {
+    revalidatePath(`/projects/${input.projectSlug}`);
+    revalidatePath(`/projects/${input.projectSlug}/analyses`);
+    revalidatePath(`/projects/${input.projectSlug}/analyses/${input.analysisSlug}`);
+  }
+  return res;
 }

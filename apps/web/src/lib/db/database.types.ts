@@ -26,6 +26,61 @@ export type Database = {
   }
   public: {
     Tables: {
+      analysis_input_templates: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          id: string;
+          input_payload: Json;
+          method_key: string;
+          name: string;
+          project_id: string;
+          workspace_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          input_payload?: Json;
+          method_key: string;
+          name: string;
+          project_id: string;
+          workspace_id: string;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          id?: string;
+          input_payload?: Json;
+          method_key?: string;
+          name?: string;
+          project_id?: string;
+          workspace_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "analysis_input_templates_created_by_fkey";
+            columns: ["created_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "analysis_input_templates_project_id_fkey";
+            columns: ["project_id"];
+            isOneToOne: false;
+            referencedRelation: "projects";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "analysis_input_templates_workspace_id_fkey";
+            columns: ["workspace_id"];
+            isOneToOne: false;
+            referencedRelation: "workspaces";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       analysis_versions: {
         Row: {
           created_at: string;

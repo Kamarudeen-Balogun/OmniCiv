@@ -2600,3 +2600,81 @@ opens the wizard with the project selected; create a blank project and
 confirm the generic empty state; type a custom description, switch
 templates, and confirm the typed text survives. No symbols removed, so no
 remote orphan check applies.
+
+## 2026-12-01 — Saved input templates / duplicate (the eleven, 4 of 11)
+
+Save any analysis's inputs as a named template for its project + method, apply
+it later from the wizard, or duplicate an analysis into a fresh wizard run.
+Templates are per-project + per-method, immutable (save new / delete, no edit),
+unique on (project_id, method_key, name).
+
+**Web:** migration `supabase/migrations/20261201120003_analysis_input_templates.sql`
+adds `public.analysis_input_templates` (id, workspace_id, project_id, name,
+method_key, input_payload jsonb, created_by, created_at), unique index on
+(project_id, method_key, name), picker index on (project_id, method_key,
+created_at desc), RLS mirroring datasets (select via
+`private.can_access_project`, insert/delete via `private.can_edit_project`; no
+update policy — templates are immutable). DB layer
+`lib/db/input-templates.ts` (`fetchInputTemplates`, `fetchInputTemplateById`,
+`saveInputTemplate`, `deleteInputTemplate`; graceful pre-migration — fetch
+returns `[]`, save reports the pending-update message; duplicate name maps
+23505 to a friendly error) + pure name rules `lib/input-templates.ts`
+(`validateTemplateName`, 80 chars max) + `database.types.ts` entry.
+Server actions: `listInputTemplatesAction` + `deleteInputTemplateAction` in
+`analyses/new/actions.ts`, `saveInputTemplateAction` in the analysis detail
+actions. Detail page: `AnalysisTemplateActions.tsx` — Duplicate link
+(`/analyses/new?method=X&project=<slug>&duplicate=<analysisSlug>`) + "Save as
+template" inline name form (useTransition, Enter/Escape, toast). Duplicate is
+a wizard-prefill link, NOT a server copy — `persistAnalysis` is idempotent on
+the deterministic slug, so re-running identical inputs in the same project
+would replace the original row.
+
+**Refill:** `NewAnalysisWizard.tsx` gains `applyInputPayload(method, payload)`
+— all 30 live methods, mapping the stored canonical snake_case engine inputs
+(the payload saved is `outcome.inputPayload` from `run.ts`, NOT `buildBody()`
+output: fields renamed, reshaped into `{value, unit}` quantities, filtered;
+`standard` is never stored and is restored by selecting the method). Handles
+canonical + `{raw}` fallback shapes via dual-key reads; absent fields are
+restored to their absent sentinel, not the form default (beam `udl` null → 0,
+not 10; `rsAsl`/`colYield`/`csSpecified` → 0; water-table depths → −1;
+`lepBaseFriction` → −1; `bcLBRatio` → 0 in footing-size mode when only `L` is
+stored); beam `supports` reverse-derived into preset + supports; load-case
+`linkLabel` restored when present; pipe-flow/sedimentation/levelling/
+consolidation/LEP toggles inferred from which fields are stored. Wizard
+`prefill.refill` (resolved server-side in `analyses/new/page.tsx` — method
+mismatch or missing source arrives as an honest `error`, never garbage in the
+form) lands on the Inputs step with an "ok" notice. Inputs-step picker loads
+`listInputTemplatesAction` for the current project + method when step 3 is
+reached (server filters by method, so another method's templates never
+appear; silent when the load fails pre-migration), with Apply + Delete via the
+shared `ConfirmDialog`. No separate templates page.
+
+**Known limitations (not blockers):** (1) golden-example substitution — when
+the engine was unreachable at save time, the stored payload is the golden
+example's, not the user's, and is indistinguishable by shape; a template
+saved from such an analysis refills the example's values. (2) load-combination
+`linkLabel` is dropped by `buildInputs` in the canonical payload, so a
+template refills the linked value but not the link label (raw-shape payloads
+keep it). (3) 15 unrestorable fields are documented in
+`/tmp/omniciv-input-template-mapping.md` §7 (beam `ei`, particle-size
+boundaries, EC2 partials, `gamma_Rv`, filtered-out rows, consolidation
+`consMethod` pinned to `"index"` in time/degree modes, beam preset label
+inference, `length_unit` constant, `lvlExampleId`). Round-trip check:
+`buildInputs(buildBody_after_apply)` ≈ original stored payload, modulo those
+documented losses, ignoring `standard`/`module`.
+
+**Checks run:** smoke test `/tmp/omniciv-input-templates-smoke/check.ts`
+78/78 (methodByModuleKey resolves all 30 live module keys, unknown keys →
+undefined, all 30 wizard METHOD_CONFIGS keys resolve, name rules, migration
+contents: table, unique index, picker index, RLS, 3 policies); `tsc --noEmit`,
+`next build` exit 0. No browser test — live verification still owed after the
+Render deploy (~13 min) and the migration: save a template from an analysis
+detail page; apply it in the wizard for the same method and check the values
+land; duplicate an analysis and re-run; check the picker lists and deletes;
+check a template for another method does not appear; check `?duplicate=` with
+a tampered method shows the honest error. No symbols removed, so no remote
+orphan check applies.
+
+**Note:** the project-templates fallback in `createProject` (retry without
+`template_key` when the column is missing) can be removed once migration
+`20261201120002` is confirmed live.

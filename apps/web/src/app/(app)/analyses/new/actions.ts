@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { runCompute, type ComputeBody } from "@/lib/compute/run";
 import { persistAnalysis, type SaveResult } from "@/lib/db/analyses";
 import { createProject } from "@/lib/db/projects";
+import {
+  fetchInputTemplates,
+  deleteInputTemplate,
+  type InputTemplate,
+} from "@/lib/db/input-templates";
 
 /**
  * Save a wizard computation to a project as a real, cross-checkable analysis.
@@ -100,6 +105,33 @@ export async function saveAnalysisToNewProjectAction(input: {
     revalidatePath("/projects");
     revalidatePath(`/projects/${created.slug}`);
     revalidatePath(`/projects/${created.slug}/analyses`);
+  }
+  return res;
+}
+
+/**
+ * Saved input templates for the wizard picker — the templates of one project
+ * for one method, newest first. Read-only; the list is empty pre-migration
+ * (the table arrives with 20261201120003) or when nothing is saved yet.
+ */
+export async function listInputTemplatesAction(input: {
+  projectSlug: string;
+  methodKey: string;
+}): Promise<InputTemplate[]> {
+  if (!input?.projectSlug || !input?.methodKey) return [];
+  return fetchInputTemplates(input.projectSlug, input.methodKey);
+}
+
+/** Delete a saved input template from the wizard picker. Editors only. */
+export async function deleteInputTemplateAction(input: {
+  projectSlug: string;
+  id: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await deleteInputTemplate(input);
+  if (res.ok) {
+    revalidatePath("/analyses/new");
+    revalidatePath(`/projects/${input.projectSlug}`);
+    revalidatePath(`/projects/${input.projectSlug}/analyses`);
   }
   return res;
 }

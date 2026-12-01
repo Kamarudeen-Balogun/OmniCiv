@@ -4,6 +4,9 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { fetchProjects, fetchDatasetGrid } from "@/lib/db/projects";
 import { fetchMaterials, fetchMaterial } from "@/lib/db/materials";
+import { fetchAnalysisBySlug } from "@/lib/db/analyses";
+import { fetchInputTemplateById } from "@/lib/db/input-templates";
+import { methodByModuleKey } from "@/lib/data/methods";
 import { prefillForMethod, type MaterialFill } from "@/lib/compute/material-prefill";
 import { resolveDatasetMethod, resolveDatasetGrid } from "@/lib/compute/dataset-prefill";
 import {
@@ -29,16 +32,99 @@ export const dynamic = "force-dynamic";
  *   resolver the spreadsheet importer uses; a grid whose columns don't fit
  *   the method arrives as an honest error the wizard shows, not as garbage
  *   in the form. A method mismatch (edited URL) is reported the same way.
+ * - Template / duplicate: a saved template (?template=<id>) or an analysis
+ *   to duplicate (?duplicate=<slug>&project=<slug>) resolves server-side to
+ *   its stored input payload; the wizard refills the form from it. A missing
+ *   source or a method mismatch arrives as an honest error, never as
+ *   garbage in the form.
  */
 async function resolvePrefill(searchParams?: {
   method?: string;
   material?: string;
   dataset?: string;
   project?: string;
+  template?: string;
+  duplicate?: string;
 }): Promise<WizardPrefill | null> {
   const method = typeof searchParams?.method === "string" ? searchParams.method : "";
   const prefill: WizardPrefill = {};
   if (!method) return null;
+
+  const wizardMethodOf = (moduleKey: string): string | undefined =>
+    methodByModuleKey(moduleKey)?.id;
+
+  if (typeof searchParams?.duplicate === "string" && searchParams.duplicate) {
+    const project = typeof searchParams?.project === "string" ? searchParams.project : "";
+    if (!project) {
+      prefill.refill = {
+        kind: "duplicate",
+        name: "",
+        error: "Duplicating needs a project — open it from the analysis page.",
+      };
+    } else {
+      const source = await fetchAnalysisBySlug(project, searchParams.duplicate);
+      if (!source) {
+        prefill.refill = {
+          kind: "duplicate",
+          name: "",
+          error: "That analysis no longer exists, so there's nothing to duplicate.",
+        };
+      } else {
+        const sourceMethod = wizardMethodOf(source.methodKey);
+        const inputs = source.inputPayload;
+        if (sourceMethod !== method) {
+          prefill.refill = {
+            kind: "duplicate",
+            name: source.analysisSlug,
+            error: `That analysis is a ${sourceMethod ?? source.methodKey} analysis, not ${method} — open it from its own method.`,
+          };
+        } else if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) {
+          prefill.refill = {
+            kind: "duplicate",
+            name: source.analysisSlug,
+            error: "That analysis has no stored inputs to duplicate.",
+          };
+        } else {
+          prefill.refill = {
+            kind: "duplicate",
+            name: source.analysisSlug,
+            inputs: inputs as Record<string, unknown>,
+          };
+        }
+      }
+    }
+  } else if (typeof searchParams?.template === "string" && searchParams.template) {
+    const tpl = await fetchInputTemplateById(searchParams.template);
+    if (!tpl) {
+      prefill.refill = {
+        kind: "template",
+        name: "",
+        error: "That saved template no longer exists.",
+      };
+    } else {
+      const sourceMethod = wizardMethodOf(tpl.methodKey);
+      const inputs = tpl.inputPayload;
+      if (sourceMethod !== method) {
+        prefill.refill = {
+          kind: "template",
+          name: tpl.name,
+          error: `Template “${tpl.name}” is for ${sourceMethod ?? tpl.methodKey}, not ${method} — open it from that method's wizard.`,
+        };
+      } else if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) {
+        prefill.refill = {
+          kind: "template",
+          name: tpl.name,
+          error: `Template “${tpl.name}” has no stored inputs to apply.`,
+        };
+      } else {
+        prefill.refill = {
+          kind: "template",
+          name: tpl.name,
+          inputs: inputs as Record<string, unknown>,
+        };
+      }
+    }
+  }
 
   if (typeof searchParams?.material === "string" && searchParams.material) {
     const material = await fetchMaterial(searchParams.material);
@@ -91,13 +177,20 @@ async function resolvePrefill(searchParams?: {
     }
   }
 
-  return prefill.material || prefill.dataset ? prefill : null;
+  return prefill.material || prefill.dataset || prefill.refill ? prefill : null;
 }
 
 export default async function NewAnalysisPage({
   searchParams,
 }: {
-  searchParams?: { method?: string; material?: string; dataset?: string; project?: string };
+  searchParams?: {
+    method?: string;
+    material?: string;
+    dataset?: string;
+    project?: string;
+    template?: string;
+    duplicate?: string;
+  };
 }) {
   const projects = await fetchProjects();
   const options: WizardProject[] = projects.map((p) => ({ id: p.id, name: p.name }));
