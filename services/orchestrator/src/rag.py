@@ -459,6 +459,25 @@ def _present(*parts: str | None) -> str:
     return " ".join(p.strip() for p in parts if p and p.strip())
 
 
+_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I
+)
+
+
+def _uuid_or_none(value) -> str | None:
+    """knowledge_chunks.source_id is UUID, but formula and method ids are
+    TEXT ('specified_check', 'beam_simply_supported', …). Passing a text
+    id as source_id makes Postgres abort the whole ingest with
+    'invalid input syntax for type uuid' — so only a real UUID survives
+    and anything else becomes NULL. The chunk_key already identifies
+    formula/method chunks, and nothing the chat reads uses source_id.
+    """
+    if value is None:
+        return None
+    text = str(value)
+    return text if _UUID_RE.match(text) else None
+
+
 def _build_chunks(conn) -> list[dict]:
     """One chunk per standard / formula / lesson / method in the library.
 
@@ -512,7 +531,7 @@ def _build_chunks(conn) -> list[dict]:
         chunks.append({
             "chunk_key": f"standard:{r['id']}",
             "source_type": "standard",
-            "source_id": str(r["id"]),
+            "source_id": _uuid_or_none(r["id"]),
             "standard_id": str(r["id"]),
             "domain": r.get("domain"),
             "content": content,
@@ -534,7 +553,7 @@ def _build_chunks(conn) -> list[dict]:
         chunks.append({
             "chunk_key": f"formula:{r['id']}",
             "source_type": "formula",
-            "source_id": str(r["id"]),
+            "source_id": _uuid_or_none(r["id"]),
             "standard_id": str(r["standard_id"]) if r.get("standard_id") else None,
             "domain": std.get("domain") if std else None,
             "content": content,
@@ -558,7 +577,7 @@ def _build_chunks(conn) -> list[dict]:
         chunks.append({
             "chunk_key": f"lesson:{r['id']}",
             "source_type": "lesson",
-            "source_id": str(r["id"]),
+            "source_id": _uuid_or_none(r["id"]),
             "standard_id": str(r["standard_id"]) if r.get("standard_id") else None,
             "domain": r.get("domain"),
             "content": content,
@@ -582,7 +601,7 @@ def _build_chunks(conn) -> list[dict]:
         chunks.append({
             "chunk_key": f"method:{r['id']}",
             "source_type": "method",
-            "source_id": str(r["id"]),
+            "source_id": _uuid_or_none(r["id"]),
             "standard_id": None,
             "domain": None,
             "content": content,

@@ -2059,3 +2059,38 @@ extraction transiently flaky.
 diagram views → the eleven → frame Learn course → donation page →
 security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/
 Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+
+## RAG ingest: text ids as source_id (2026-12-01, this push)
+
+Live breakage: the owner's "Rebuild standards search" failed in Settings
+with "invalid input syntax for type uuid: 'specified_check'". Root cause,
+verified in the code: `knowledge_chunks.source_id` is UUID (0001), but
+`formulas.id` is TEXT (0001) and `method_catalog.id` is TEXT (0006), and
+`_build_chunks` passed `str(r["id"])` as source_id for all four chunk
+types. The formula 'specified_check' (seeded by migration 0027) was the
+first text id hit, and the upsert runs inside one transaction, so the
+whole ingest aborted before commit — nothing was stored.
+
+Fix (`services/orchestrator/src/rag.py`): a `_uuid_or_none` helper —
+only a real UUID survives as source_id, anything else becomes NULL —
+applied to all four chunk types. Formula/method chunks are already
+identified by their chunk_key, and nothing the chat reads uses
+source_id (`_chunk_from_row` doesn't return it), so NULL loses nothing.
+
+**Tests:** 2 new regression tests — `_build_chunks` with a
+'specified_check' formula row and a text-id method row maps both to
+source_id NULL (standard/lesson UUIDs survive), and a full
+/ingest-knowledge run stores the four upserts with NULL in the
+source_id position for the text-id rows. Orchestrator 124/124 (122 + 2).
+No web files touched, no migration.
+
+**Owner action:** re-run "Rebuild standards search" in Settings (the
+failed run stored nothing, so the rebuild just needs re-running).
+Verify live: "What does BS 8110 say about minimum cover?" in /chat
+returns a cited in-thread answer.
+
+**Queue from here:** BOQ → Methods mobile-nav fix → 3D frame → 2D/3D
+diagram views → the eleven → frame Learn course → donation page →
+security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/
+Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.

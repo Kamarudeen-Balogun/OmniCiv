@@ -1858,3 +1858,107 @@ def test_transcribe_endpoint_no_key(monkeypatch):
     body = res.json()
     assert body["text"] == ""
     assert body["unavailable"] is not None
+
+
+# ---- RAG ingest: text ids must not break source_id (uuid column) ----
+
+_STD_UUID = "11111111-1111-1111-1111-111111111111"
+_LESSON_UUID = "22222222-2222-2222-2222-222222222222"
+
+
+class _BuildFakeCursor:
+    """Returns per-table rows for _build_chunks' five selects."""
+
+    def __init__(self, conn):
+        self.conn = conn
+        self._sql = ""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        self._sql = sql
+        self.conn.executed.append((sql, params))
+
+    def fetchall(self):
+        sql = self._sql
+        if "from standards" in sql:
+            return [{
+                "id": _STD_UUID, "code": "BS 8110-1",
+                "title": "Structural use of concrete", "family": "bs",
+                "domain": "structures", "publisher": "BSI",
+                "edition_year": 1997, "source_url": None, "slug": "bs-8110-1",
+            }]
+        if "from formulas" in sql:
+            return [{
+                "id": "specified_check",
+                "name": "Flexural strength acceptance check",
+                "latex": None, "notes": "Specified check.",
+                "standard_id": _STD_UUID, "module_key": "struct.flexural_check",
+            }]
+        if "from lesson_blocks" in sql:
+            return []
+        if "from lessons" in sql:
+            return [{
+                "id": _LESSON_UUID, "title": "Cover to reinforcement",
+                "objective": None, "summary": "Why cover matters.",
+                "slug": "structures:cover", "standard_id": _STD_UUID,
+                "domain": "structures", "course_slug": "structures-100",
+            }]
+        if "from method_catalog" in sql:
+            return [{
+                "id": "beam_simply_supported", "name": "Beam analysis",
+                "summary": "Simply supported beam.",
+                "standards": ["BS 8110-1"], "status": "live",
+                "href": "/methods",
+            }]
+        return []
+
+
+class _BuildFakeConn(_FakeConn):
+    def cursor(self, *args, **kwargs):
+        return _BuildFakeCursor(self)
+
+
+def test_build_chunks_nulls_text_source_ids():
+    # Regression: formulas.id and method_catalog.id are TEXT
+    # ('specified_check', 'beam_simply_supported'), but
+    # knowledge_chunks.source_id is UUID — passing the text id aborted
+    # the whole ingest with 'invalid input syntax for type uuid'.
+    conn = _BuildFakeConn()
+    chunks = rag._build_chunks(conn)
+    by_key = {c["chunk_key"]: c for c in chunks}
+    assert by_key["formula:specified_check"]["source_id"] is None
+    assert by_key["method:beam_simply_supported"]["source_id"] is None
+    assert by_key[f"standard:{_STD_UUID}"]["source_id"] == _STD_UUID
+    assert by_key[f"lesson:{_LESSON_UUID}"]["source_id"] == _LESSON_UUID
+
+
+def test_ingest_stores_null_source_id_for_text_ids(monkeypatch):
+    # End to end through /ingest-knowledge: the upserts carry NULL for
+    # the text-id rows, so Postgres accepts them and the rebuild completes.
+    conn = _BuildFakeConn()
+    monkeypatch.setattr(rag, "_connect", lambda: conn)
+    monkeypatch.setattr(
+        rag, "embed_texts",
+        lambda texts: (_ for _ in ()).throw(
+            rag.EmbeddingFailed("No embedding provider is configured.")
+        ),
+    )
+    res = client.post("/ingest-knowledge", json={})
+    body = res.json()
+    assert body["ok"] is True
+    assert body["counts"]["total"] == 4
+    upserts = [
+        params for sql, params in conn.executed
+        if "knowledge_chunks" in sql and "insert" in sql.lower()
+    ]
+    assert len(upserts) == 4
+    by_key = {params[0]: params for params in upserts}
+    assert by_key["formula:specified_check"][2] is None
+    assert by_key["method:beam_simply_supported"][2] is None
+    assert by_key[f"standard:{_STD_UUID}"][2] == _STD_UUID
+    assert by_key[f"lesson:{_LESSON_UUID}"][2] == _LESSON_UUID
