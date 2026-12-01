@@ -63,7 +63,15 @@ export function tryBeamSupports(input: TryBeamInput): TrySupportRow[] {
   return input.supports;
 }
 
-/** Restraint count: pin/roller 1, fixed 2. Same rule as the wizard. */
+/**
+ * Restraint count: pin/roller 1, fixed 2. Same rule as the wizard.
+ * TRANSVERSE count — the beam carries vertical loads only, so a fixed end
+ * counts 2 (vertical reaction + fixing moment) against the 2 transverse
+ * equilibrium equations (ΣF_y = 0, ΣM = 0). In full 2-D a fixed end has a
+ * third, horizontal restraint; the displays that show this count say so.
+ * Do not "fix" this to 3 — the engine (beam.py step 2) and the
+ * beam-statics course use the same transverse count.
+ */
 export function tryBeamDeterminacy(supports: TrySupportRow[]): {
   r: number;
   state: "determinate" | "indeterminate" | "mechanism";

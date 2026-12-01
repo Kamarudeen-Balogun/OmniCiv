@@ -43,7 +43,11 @@ function Row({
         <Icon name={icon} size={17} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{title}</p>
+        {/* title: the name truncates at phone width — the full name stays
+            available on hover / long-press (2026-12-01). */}
+        <p className="truncate text-sm font-medium" title={title}>
+          {title}
+        </p>
         <p className="mono truncate text-xs text-faint">{sub}</p>
       </div>
       {chip}

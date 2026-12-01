@@ -146,7 +146,7 @@ export function AddSectionsControl({
             className="fixed inset-0 z-40 cursor-default"
             onClick={close}
           />
-          <div className="absolute right-0 z-50 mt-1.5 flex max-h-[26rem] w-96 flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-lg fade-in">
+          <div className="absolute left-0 z-50 mt-1.5 flex max-h-[26rem] w-96 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-lg fade-in sm:left-auto sm:right-0">
             {/* header: title + select-all / clear toggle */}
             <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
               <p className="text-xs font-medium text-faint">Analyses not yet in this report</p>

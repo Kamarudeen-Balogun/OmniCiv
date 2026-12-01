@@ -29,6 +29,7 @@ const PUBLIC_PATHS = new Set<string>([
   "/login",
   "/try",
   "/verify",
+  "/donate",
   "/api/human-challenge",
   "/docs",
   "/terms",

@@ -28,7 +28,6 @@ export function WhatIfCompare({
   variant,
   changes,
   baselineSlug,
-  variantSlug,
   projectSlug,
   unitPreferences = null,
 }: {
@@ -36,7 +35,6 @@ export function WhatIfCompare({
   variant: WorkedExample;
   changes: InputChange[];
   baselineSlug: string;
-  variantSlug: string;
   projectSlug: string;
   unitPreferences?: UnitPreferences | null;
 }) {
@@ -85,44 +83,85 @@ export function WhatIfCompare({
       )}
 
       {rows.length > 0 ? (
-        <div className="overflow-x-auto rounded-lg border border-border bg-surface">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted">
-                <th className="px-3 py-2 font-medium">Result</th>
-                <th className="px-3 py-2 text-right font-medium">Baseline</th>
-                <th className="px-3 py-2 text-right font-medium">This variation</th>
-                <th className="px-3 py-2 text-right font-medium">Change</th>
-                <th className="px-3 py-2 text-right font-medium">%</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.key} className="border-b border-border/60 last:border-0">
-                  <td className="px-3 py-2">
-                    {r.label}{" "}
-                    <span className="text-xs text-faint">
-                      {r.unit ? `(${r.unit})` : ""}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{fmtNum(r.baseline)}</td>
-                  <td className="px-3 py-2 text-right font-medium tabular-nums">{fmtNum(r.variant)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {r.delta === null ? "—" : `${r.delta > 0 ? "+" : ""}${fmtNum(r.delta)}`}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {r.deltaPct === null ? "—" : `${r.deltaPct > 0 ? "+" : ""}${fmtNum(r.deltaPct)}%`}
-                  </td>
+        <>
+          {/* Phones: one stacked card per result — the 5-column table needs
+              sideways scrolling at phone width, so it is desktop-only. */}
+          <div className="space-y-2 sm:hidden">
+            {rows.map((r) => (
+              <div key={r.key} className="rounded-lg border border-border bg-surface p-3">
+                <p className="text-sm font-medium">
+                  {r.label}{" "}
+                  <span className="text-xs font-normal text-faint">{r.unit ? `(${r.unit})` : ""}</span>
+                </p>
+                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+                  <div>
+                    <dt className="text-xs text-faint">Baseline</dt>
+                    <dd className="tabular-nums">{fmtNum(r.baseline)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-faint">This variation</dt>
+                    <dd className="font-medium tabular-nums">{fmtNum(r.variant)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-faint">Change</dt>
+                    <dd className="tabular-nums">
+                      {r.delta === null ? "—" : `${r.delta > 0 ? "+" : ""}${fmtNum(r.delta)}`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-faint">%</dt>
+                    <dd className="tabular-nums">
+                      {r.deltaPct === null
+                        ? "—"
+                        : `${r.deltaPct > 0 ? "+" : ""}${fmtNum(r.deltaPct)}%`}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            ))}
+          </div>
+          <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface sm:block">
+            <table className="w-full min-w-[520px] text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs text-muted">
+                  <th className="px-3 py-2 font-medium">Result</th>
+                  <th className="px-3 py-2 text-right font-medium">Baseline</th>
+                  <th className="px-3 py-2 text-right font-medium">This variation</th>
+                  <th className="px-3 py-2 text-right font-medium">Change</th>
+                  <th className="px-3 py-2 text-right font-medium">%</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.key} className="border-b border-border/60 last:border-0">
+                    <td className="px-3 py-2">
+                      {r.label}{" "}
+                      <span className="text-xs text-faint">{r.unit ? `(${r.unit})` : ""}</span>
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{fmtNum(r.baseline)}</td>
+                    <td className="px-3 py-2 text-right font-medium tabular-nums">{fmtNum(r.variant)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {r.delta === null ? "—" : `${r.delta > 0 ? "+" : ""}${fmtNum(r.delta)}`}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {r.deltaPct === null ? "—" : `${r.deltaPct > 0 ? "+" : ""}${fmtNum(r.deltaPct)}%`}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : null}
 
+      {/* Human labels, never raw slugs: the change that made this variation
+          is named above; the footer names it again in one line. */}
       <p className="text-xs text-faint">
-        This analysis: <span className="mono">{variantSlug}</span> · Baseline:{" "}
-        <span className="mono">{baselineSlug}</span>
+        This variation:{" "}
+        {changes.length > 0
+          ? `${changes[0].label}: ${fmtValue(changes[0].oldValue)} → ${fmtValue(changes[0].newValue)}${changes.length > 1 ? ` (+${changes.length - 1} more)` : ""}`
+          : variant.title}{" "}
+        · Baseline: {baseline.title}
       </p>
     </div>
   );

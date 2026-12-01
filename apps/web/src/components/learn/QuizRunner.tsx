@@ -323,7 +323,12 @@ export function QuizRunner({
                 {i + 1}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium leading-relaxed">{q.prompt}</p>
+                {/* The stem wraps in full — never truncated: the question
+                    must be readable before answering (2026-12-01). No
+                    truncate / line-clamp anywhere on this path; break-words
+                    keeps even a long unbroken token on the line instead of
+                    overflowing it. */}
+                <p className="break-words text-sm font-medium leading-relaxed">{q.prompt}</p>
                 {q.promptMath ? (
                   <div className="mt-2 overflow-x-auto rounded-md border border-border bg-surface-2/50 px-3 py-2">
                     <Tex display className="block">

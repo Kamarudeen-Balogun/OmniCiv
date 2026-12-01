@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
@@ -21,8 +21,11 @@ import {
  * the point was addressed). Only the author, or an owner/admin, can delete
  * or resolve a comment — the server re-checks on every action.
  *
- * The card renders server-loaded comments (`initial`) and refreshes the
- * page after each write so the list always comes from the server.
+ * The card renders server-loaded comments (`initial`) and keeps a live copy
+ * of the list: a delete removes the comment (and its replies) at once and
+ * toasts, instead of leaving it on screen until the refresh lands
+ * (2026-12-01). The page refresh after each write still re-seeds the list
+ * from the server, so the live copy never drifts from the truth.
  */
 export function CommentsCard({
   targetType,
@@ -47,6 +50,11 @@ export function CommentsCard({
   // so each button names its own action.
   const [busy, setBusy] = useState<{ kind: "post" | "reply" | "resolve"; id?: string } | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  // Live list, seeded from the server-loaded `initial`. A delete filters the
+  // comment out at once (see remove); the refresh after every write
+  // re-seeds from the server, so the list never drifts from the truth.
+  const [liveComments, setLiveComments] = useState<Comment[]>(initial);
+  useEffect(() => setLiveComments(initial), [initial]);
 
   function refresh() {
     router.refresh();
@@ -78,6 +86,11 @@ export function CommentsCard({
         toast.error("Could not delete the comment", res.error);
         return;
       }
+      // Remove at once — the comment and its replies (the server cascades
+      // replies via parent_id, so the local list must drop them too) — and
+      // confirm with a toast instead of leaving the row until the refresh.
+      setLiveComments((cs) => cs.filter((c) => c.id !== id && c.parentId !== id));
+      toast.success("Comment deleted");
       refresh();
     });
   }
@@ -98,8 +111,8 @@ export function CommentsCard({
     });
   }
 
-  const top = initial.filter((c) => !c.parentId);
-  const replies = (id: string) => initial.filter((c) => c.parentId === id);
+  const top = liveComments.filter((c) => !c.parentId);
+  const replies = (id: string) => liveComments.filter((c) => c.parentId === id);
 
   return (
     <section className="rounded-lg border border-border p-4">

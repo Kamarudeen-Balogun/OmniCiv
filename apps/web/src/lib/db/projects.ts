@@ -118,14 +118,28 @@ function toReport(r: Tables<"reports">, pages: number): Report {
 }
 
 function toAnalysis(
-  r: Pick<Tables<"analyses">, "slug" | "id" | "method_key" | "status" | "created_at" | "sort_order">,
+  r: Pick<
+    Tables<"analyses">,
+    | "slug"
+    | "id"
+    | "method_key"
+    | "status"
+    | "created_at"
+    | "sort_order"
+    | "baseline_analysis_id"
+  >,
   summary: string,
 ): Analysis {
+  const baseName = MODULE_NAMES[r.method_key] ?? r.method_key;
   return {
     id: r.slug ?? r.id,
     // A saved analysis has no free-text title; name it honestly from the module
     // that produced it (falling back to the raw key for unknown modules).
-    name: MODULE_NAMES[r.method_key] ?? r.method_key,
+    // A what-if variation is prefixed so two rows never share an identical
+    // name in the list (2026-12-01: baseline and variation both read
+    // "Beam analysis — reactions, SFD & BMD"); the change itself is named
+    // on the detail page's variations list.
+    name: r.baseline_analysis_id ? `Variation — ${baseName}` : baseName,
     module: r.method_key,
     status: ANALYSIS_STATUS[r.status] ?? "Draft",
     result: summary,
@@ -296,7 +310,7 @@ export async function fetchAnalyses(projectSlug: string): Promise<Analysis[]> {
   // dominated the list's cost.
   const { data, error } = await db
     .from("analyses")
-    .select("slug,id,method_key,status,created_at,sort_order")
+    .select("slug,id,method_key,status,created_at,sort_order,baseline_analysis_id")
     .eq("project_id", projectId)
     .order("sort_order", { ascending: false });
   if (error) throw new Error(`fetchAnalyses(${projectSlug}): ${error.message}`);
@@ -414,7 +428,7 @@ export async function fetchWorkspaceAnalyses(): Promise<WorkspaceAnalysis[]> {
   // Explicit columns only — never drag result_payload over the wire for a list.
   const { data, error } = await db
     .from("analyses")
-    .select("slug,id,method_key,status,created_at,sort_order,project_id")
+    .select("slug,id,method_key,status,created_at,sort_order,project_id,baseline_analysis_id")
     .in(
       "project_id",
       projects.map((p) => p.id),

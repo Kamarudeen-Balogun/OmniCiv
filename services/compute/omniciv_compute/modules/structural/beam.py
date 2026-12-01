@@ -45,7 +45,7 @@ from ...core.units import magnitude, quantity
 from ...core.validation import Checks
 from ...schemas.structural.beam import BeamInput
 
-VERSION = "0.3.0"  # + indeterminate beams (stiffness) + deflections (was 0.2.0, determinate only)
+VERSION = "0.3.1"  # wording only: determinacy step states the transverse convention (was 0.3.0)
 _LEN = "m"
 _FORCE = "kN"
 _MOMENT = "kN·m"
@@ -494,7 +494,14 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
     total_down = sum(p for p, _ in points) + sum(r for r, _ in band_resultants)
     n_fixed = sum(1 for _, k in supports if k == "fixed")
 
-    # ── 2. Classify determinacy (r = 2 determinate; r > 2 indeterminate) ────
+    # ── 2. Classify determinacy (r transverse restraints vs 2 equations) ──
+    # TRANSVERSE count — the beam carries vertical loads only, so a fixed end
+    # counts 2 (vertical reaction + fixing moment) and pin/roller 1 each,
+    # against the 2 transverse equilibrium equations (ΣF_y = 0, ΣM = 0). In
+    # full 2-D a fixed end has a third, horizontal restraint; the verdict
+    # says so, so r = 2 for a cantilever is never mistaken for the frame
+    # count. The web (/try, wizard) and the beam-statics course use the
+    # same count — propped cantilever degree 1, fixed–fixed degree 2.
     r_count = sum(2 if k == "fixed" else 1 for _, k in supports)
     degree = r_count - 2
     indeterminate = degree > 0
@@ -510,11 +517,17 @@ def run(model: BeamInput, standard_citation: str | None = None) -> dict:
         verdict = (
             f"  →  r = {r_count} > 2  ⇒  statically indeterminate to degree {degree} "
             f"({kind_word}); the {degree} extra unknown(s) need compatibility "
-            "(matching slopes/deflections), solved here by the direct-stiffness method"
+            "(matching slopes/deflections), solved here by the direct-stiffness method. "
+            "r counts transverse restraints against the 2 transverse equilibrium equations."
         )
     else:
         kind_word = "cantilever" if n_fixed == 1 else "simply-supported / overhanging"
-        verdict = f"  →  r = {r_count} = 2  ⇒  statically determinate ({kind_word})"
+        verdict = (
+            f"  →  r = {r_count} = 2  ⇒  statically determinate ({kind_word}) — r counts "
+            "transverse restraints (fixed 2, pin/roller 1) against the 2 transverse "
+            "equilibrium equations (ΣF_y = 0, ΣM = 0); in full 2-D a fixed end also "
+            f"restrains horizontally (r = {r_count + n_fixed}), still determinate."
+        )
     steps.append(
         {
             "label": "Support conditions & determinacy",

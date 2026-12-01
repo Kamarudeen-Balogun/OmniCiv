@@ -213,8 +213,11 @@ export function CourseCatalog({
       ) : null}
 
       {/* Search + filters — live, client-side, no page reload. Pills wrap, so
-          the bar fits a phone screen with no horizontal scroll. */}
-      <div className="sticky top-2 z-10 rounded-xl border border-border bg-surface/85 p-3 backdrop-blur">
+          the bar fits a phone screen with no horizontal scroll. Static on
+          phones: sticky here let the tall bar (search + three pill rows)
+          cover course cards as they scrolled under it and intercept their
+          taps (2026-12-01). From sm up it stays pinned. */}
+      <div className="rounded-xl border border-border bg-surface/85 p-3 backdrop-blur sm:sticky sm:top-2 sm:z-10">
         <div className="flex items-center gap-2.5">
           <div className="flex flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3">
             <Icon name="search" size={16} className="shrink-0 text-faint" />
@@ -292,9 +295,7 @@ export function CourseCatalog({
         </p>
       ) : (
         <p className="text-sm text-muted">
-          Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design.{" "}
-          {courses.length} {courses.length === 1 ? "course" : "courses"} in total: {available.length}{" "}
-          available now · {soon.length} coming · {CURRICULUM_GAPS.length} more topics planned.
+          {`Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design. ${courses.length} ${courses.length === 1 ? "course" : "courses"} in total: ${available.length} available now · ${soon.length} coming · ${CURRICULUM_GAPS.length} more topics planned.`}
         </p>
       )}
 

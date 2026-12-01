@@ -652,7 +652,17 @@ export async function fetchAnalysisById(analysisId: string): Promise<AnalysisDet
  *  column is absent pre-migration, or when there are no variants. */
 export async function fetchAnalysisVariants(
   baselineId: string,
-): Promise<{ id: string; slug: string; when: string; methodKey: string; projectSlug: string }[]> {
+): Promise<
+  {
+    id: string;
+    slug: string;
+    when: string;
+    methodKey: string;
+    projectSlug: string;
+    /** Stored inputs, so the caller can name the change vs the baseline. */
+    inputPayload: Json | null;
+  }[]
+> {
   const { db, workspaceId } = await getDbContext();
   try {
     const { data: projectRows } = await db
@@ -663,7 +673,7 @@ export async function fetchAnalysisVariants(
     if (projectById.size === 0) return [];
     const { data: rows, error } = await db
       .from("analyses")
-      .select("id,slug,created_at,method_key,project_id")
+      .select("id,slug,created_at,method_key,project_id,input_payload")
       .eq("baseline_analysis_id", baselineId)
       .in("project_id", [...projectById.keys()])
       .order("created_at", { ascending: false });
@@ -674,10 +684,69 @@ export async function fetchAnalysisVariants(
       when: relativeTime(r.created_at),
       methodKey: r.method_key,
       projectSlug: projectById.get(r.project_id) ?? "",
+      inputPayload: (r.input_payload as Json | null) ?? null,
     }));
   } catch {
     return [];
   }
+}
+
+/**
+ * Delete one analysis and everything that belongs to it — added 2026-12-01
+ * (mobile chunk-1: there was no delete control for an analysis anywhere).
+ *
+ * What goes with it: `analysis_results`, `plots` and `provenance_records`
+ * cascade via FK (`calculation_steps` cascade through their result row);
+ * variants of this analysis survive — their `baseline_analysis_id` is
+ * ON DELETE SET NULL, so they keep their numbers and lose only the link.
+ * The append-only `analysis_versions` archive is keyed by (project_id,
+ * slug), not by the row, so it is deleted explicitly — otherwise a later
+ * re-save reusing the slug would resurrect another analysis's history.
+ * Report sections are snapshots that embed their own copy, so reports are
+ * untouched. Comments on the analysis are polymorphic (no FK): the delete
+ * below removes the ones this user may remove; comments by other authors
+ * can stay orphaned-but-invisible (nothing lists comments except by the
+ * target of a live analysis) — the same residue a project delete leaves.
+ * Only a project editor may delete; the server re-checks the role.
+ */
+export async function deleteAnalysis(input: {
+  projectSlug: string;
+  analysisSlug: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { db, workspaceId, userId } = await getDbContext();
+  const projectId = await resolveAccessibleProjectId(db, workspaceId, input.projectSlug);
+  if (!projectId) return { ok: false, error: "Project not found." };
+  const editError = await requireProjectEditor(db, userId, projectId);
+  if (editError) return { ok: false, error: editError };
+
+  const { data: row, error: findErr } = await db
+    .from("analyses")
+    .select("id,slug")
+    .eq("project_id", projectId)
+    .eq("slug", input.analysisSlug)
+    .maybeSingle();
+  if (findErr) return { ok: false, error: `Could not delete analysis: ${findErr.message}` };
+  if (!row) return { ok: false, error: "Analysis not found." };
+
+  const { error: verErr } = await db
+    .from("analysis_versions")
+    .delete()
+    .eq("project_id", projectId)
+    .eq("slug", row.slug ?? input.analysisSlug);
+  if (verErr) return { ok: false, error: `Could not delete analysis: ${verErr.message}` };
+
+  // Best-effort: RLS lets only the author (or a workspace owner/admin)
+  // delete a comment, so another member's comment can survive this —
+  // invisible once the analysis is gone (see the doc comment above).
+  await db
+    .from("comments")
+    .delete()
+    .eq("target_type", "analysis")
+    .eq("target_id", row.id);
+
+  const { error } = await db.from("analyses").delete().eq("id", row.id);
+  if (error) return { ok: false, error: `Could not delete analysis: ${error.message}` };
+  return { ok: true };
 }
 
 /**

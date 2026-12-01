@@ -74,7 +74,7 @@ export function CompileReportButton({
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute right-0 z-50 mt-1.5 w-80 overflow-hidden rounded-lg border border-border bg-surface p-3 shadow-lg fade-in">
+          <div className="absolute left-0 z-50 mt-1.5 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-border bg-surface p-3 shadow-lg fade-in sm:left-auto sm:right-0">
             <label className="mb-1.5 block text-xs font-medium text-faint">Report name</label>
             <input
               value={name}

@@ -37,6 +37,13 @@ export default async function CourseTestPage({
   const backHref = (classState
     ? `/learn/${course.id}?class=${classState.classId}`
     : `/learn/${course.id}`) as Route;
+  // Checkpoint questions defined in this course's lessons (0 for beam and
+  // truss). The header copy must not promise checks that don't exist —
+  // with none defined the test alone decides the pass.
+  const checkpointTotal = course.lessons.reduce(
+    (n, l) => n + l.blocks.filter((b) => b.kind === "checkpoint").length,
+    0,
+  );
 
   // The test covers the whole course, so it only opens once the learner has
   // started it — a student with no lesson done cannot open it at all. The
@@ -65,9 +72,13 @@ export default async function CourseTestPage({
             <Icon name="book" size={16} className="text-warning" /> Finish the lessons first
           </p>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            This test covers the whole course, so it opens once you have started it. Work through the
-            lessons below — each one ends with checks on its worked calculation, and marking a lesson
-            complete needs those checks passed.
+            This test covers the whole course, so it opens once you have started it. Work through
+            the lessons below
+            {checkpointTotal > 0 ? (
+              <> — each one ends with checks on its worked calculation, and marking a lesson complete needs those checks passed.</>
+            ) : (
+              <> — this course has no checkpoint questions, so the test alone decides the pass.</>
+            )}
           </p>
           <ol className="mt-4 space-y-2">
             {course.lessons.map((l, i) => (
@@ -109,7 +120,12 @@ export default async function CourseTestPage({
         <h1 className="mt-1.5 text-2xl font-semibold tracking-tight">{course.title}</h1>
         <p className="mt-1.5 text-sm text-muted">
           Answer every question, then submit for a graded, hand-checkable result. Score{" "}
-          {course.passPct}% or more <em>and</em> pass every lesson&apos;s checks
+          {course.passPct}% or more
+          {checkpointTotal > 0 ? (
+            <>
+              {" "}<em>and</em> pass every lesson&apos;s checks
+            </>
+          ) : null}
           {classState ? (
             <>
               {" "}to pass this class test — the score counts for “{classState.className}” only, not
@@ -121,6 +137,9 @@ export default async function CourseTestPage({
               a pass.
             </>
           )}
+          {checkpointTotal === 0 ? (
+            <> This course has no checkpoint questions, so the test alone decides the pass.</>
+          ) : null}
         </p>
       </header>
 

@@ -267,7 +267,13 @@ export function ReportExport({
         disabled={disabled || busy !== null}
         onClick={() => setOpen((v) => !v)}
         className={`btn btn-soft ${h} disabled:opacity-50`}
-        title={disabled ? "Add a section first" : "Export as PDF, Excel or Word"}
+        title={
+          disabled
+            ? "Add a section first"
+            : excel
+              ? "Export as PDF, Excel or Word"
+              : "Export as PDF or Word"
+        }
       >
         <Icon name="download" size={size === "sm" ? 15 : 16} />
         {busy
@@ -289,7 +295,11 @@ export function ReportExport({
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute right-0 z-50 mt-1.5 w-64 overflow-hidden rounded-lg border border-border bg-surface shadow-lg fade-in">
+          {/* Left-anchored on phones: the toolbar wraps there, so the Download
+              button can sit at the left edge and a right-anchored 256px menu
+              ran past the left viewport edge (2026-12-01). Right-anchored
+              from sm up, where the button sits at the toolbar's right end. */}
+          <div className="absolute left-0 z-50 mt-1.5 w-64 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-border bg-surface shadow-lg fade-in sm:left-auto sm:right-0">
             <p className="border-b border-border px-3 py-2 text-xs font-medium text-faint">
               Choose a document type
             </p>

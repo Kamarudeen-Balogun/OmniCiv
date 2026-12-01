@@ -112,7 +112,7 @@ export function ShareReportControl({
             className="fixed inset-0 z-40 cursor-default"
             onClick={() => setOpen(false)}
           />
-          <div className="absolute right-0 z-50 mt-1.5 w-80 overflow-hidden rounded-lg border border-border bg-surface shadow-lg fade-in">
+          <div className="absolute left-0 z-50 mt-1.5 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-border bg-surface shadow-lg fade-in sm:left-auto sm:right-0">
             <p className="border-b border-border px-3 py-2 text-xs font-medium text-faint">
               Read-only share link
             </p>

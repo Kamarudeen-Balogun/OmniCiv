@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
@@ -26,14 +26,22 @@ export function ProjectStatusControl({ slug, status }: { slug: string; status: P
   // Which stage is being switched to — the transition's `pending` is shared
   // across all three buttons, so the chosen one shows the spinner itself.
   const [choosing, setChoosing] = useState<ProjectStatus | null>(null);
+  // Live stage, seeded from the prop. The server re-render after
+  // router.refresh() can lag behind the write (2026-12-01: the control still
+  // showed "Active" after moving back to Draft until a hard reload), so the
+  // label follows the confirmed write at once and re-seeds when the prop
+  // itself changes — same stale-UI pattern as SignOffControl.
+  const [liveStatus, setLiveStatus] = useState<ProjectStatus>(status);
+  useEffect(() => setLiveStatus(status), [status]);
 
   function choose(next: ProjectStatus) {
-    if (next === status || pending) return;
+    if (next === liveStatus || pending) return;
     setChoosing(next);
     start(async () => {
       try {
         const res = await setProjectStatusAction({ slug, status: next });
         if (res.ok) {
+          setLiveStatus(next);
           toast.success("Stage updated", `Project moved to ${next}.`);
           router.refresh();
         } else {
@@ -45,13 +53,13 @@ export function ProjectStatusControl({ slug, status }: { slug: string; status: P
     });
   }
 
-  const activeHint = STAGES.find((s) => s.status === status)?.hint ?? "";
+  const activeHint = STAGES.find((s) => s.status === liveStatus)?.hint ?? "";
 
   return (
     <div>
       <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Project stage">
         {STAGES.map((s) => {
-          const selected = s.status === status;
+          const selected = s.status === liveStatus;
           return (
             <button
               key={s.status}

@@ -58,6 +58,23 @@ export function ReportsSelectList({
   );
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Search + status filter (2026-12-01: the workspace list had neither —
+  // the project list's Explorer has both). Selection follows the filter:
+  // "select all" takes only the rows currently shown.
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | "Final" | "Draft">("all");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return rows.filter((r) => {
+      if (status !== "all" && r.status !== status) return false;
+      if (!q) return true;
+      return `${r.title} ${r.project} ${r.standards.join(" ")}`.toLowerCase().includes(q);
+    });
+  }, [rows, query, status]);
+  const visibleExportableKeys = useMemo(
+    () => filtered.map((r) => keyOf(r.projectSlug, r.id)).filter((k) => bundleByKey.has(k)),
+    [filtered, bundleByKey],
+  );
 
   const selectedBundles = useMemo(
     () => exportableKeys.filter((k) => selected.has(k)).map((k) => bundleByKey.get(k)!),
@@ -73,22 +90,67 @@ export function ReportsSelectList({
     });
 
   const canExportAny = exportableKeys.length > 0;
-  const allSelected = canExportAny && exportableKeys.every((k) => selected.has(k));
-  const selectAll = () => setSelected(allSelected ? new Set() : new Set(exportableKeys));
+  const canSelectVisible = visibleExportableKeys.length > 0;
+  const allSelected = canSelectVisible && visibleExportableKeys.every((k) => selected.has(k));
+  const selectAll = () =>
+    setSelected(allSelected ? new Set() : new Set(visibleExportableKeys));
 
   return (
     <div className="space-y-3">
+      {/* Search + status filter — same shape as the project lists' Explorer. */}
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[12rem] flex-1">
+            <Icon
+              name="search"
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint"
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search reports…"
+              className="input h-10 pl-9"
+              aria-label="Search reports"
+            />
+          </div>
+          <span className="ml-auto text-xs text-faint">
+            <span className="mono">{filtered.length}</span>{" "}
+            {filtered.length === 1 ? "result" : "results"}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              ["all", "All"],
+              ["Final", "Final"],
+              ["Draft", "Draft"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setStatus(value)}
+              className={status === value ? "chip chip-info" : "chip chip-neutral"}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Selection toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3">
         <div className="flex items-center gap-3 text-sm">
           <label
-            className={`inline-flex items-center gap-2 ${canExportAny ? "cursor-pointer" : "opacity-50"}`}
+            className={`inline-flex items-center gap-2 ${canSelectVisible ? "cursor-pointer" : "opacity-50"}`}
           >
             <input
               type="checkbox"
               className="h-4 w-4 accent-primary"
               checked={allSelected}
-              disabled={!canExportAny}
+              disabled={!canSelectVisible}
               onChange={selectAll}
             />
             <span className="text-muted">
@@ -119,7 +181,15 @@ export function ReportsSelectList({
       {/* Rows — long workspaces scroll inside the list (~6 rows visible)
           instead of pushing the page ever longer. */}
       <div className="max-h-[640px] space-y-3 overflow-y-auto pr-1">
-      {rows.map((r, i) => {
+      {filtered.length === 0 ? (
+        <div className="card flex flex-col items-center justify-center gap-2 p-12 text-center">
+          <span className="grid h-11 w-11 place-items-center rounded-full bg-surface-2 text-faint">
+            <Icon name="search" size={20} />
+          </span>
+          <p className="text-sm text-muted">No reports match — try a different search or filter.</p>
+        </div>
+      ) : null}
+      {filtered.map((r, i) => {
         const key = keyOf(r.projectSlug, r.id);
         const exportable = bundleByKey.has(key);
         const isSel = selected.has(key);

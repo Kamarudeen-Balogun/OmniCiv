@@ -64,6 +64,99 @@ export type UncertaintyOutcome = {
 
 export const UNCERTAINTY_SAMPLES = 1000;
 
+/**
+ * Map the engine's POST /uncertainty/{module} reply onto UncertaintyOutcome.
+ *
+ * The engine answers in snake_case (`module_key`, `overall_drivers`,
+ * `samples_requested`, …); the panel reads camelCase. Reading the engine
+ * keys straight off as camelCase returned `undefined` for every count, and
+ * the panel then threw on `overallDrivers.length` during render — the whole
+ * analysis page fell into the error boundary (2026-12-01, 3/3). This mapper
+ * is the single translation point: it accepts either casing, validates the
+ * shape, and returns null when the reply is unusable so the action can
+ * answer with the engine's own error instead of handing the panel a
+ * half-empty outcome. Arrays and counts default defensively (never
+ * undefined) so a short reply can still render.
+ */
+export function mapUncertaintyResponse(data: unknown): UncertaintyOutcome | null {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const d = data as Record<string, unknown>;
+  const pick = (snake: string, camel: string): unknown =>
+    d[snake] !== undefined ? d[snake] : d[camel];
+  const asNum = (v: unknown, fallback = 0): number =>
+    typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  const asArr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+  const rawResults = asArr(pick("results", "results"));
+  if (rawResults.length === 0) return null;
+  const results: UncertaintyResultRow[] = [];
+  for (const raw of rawResults) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const r = raw as Record<string, unknown>;
+    if (typeof r.key !== "string" || !r.key) continue;
+    const nums = ["nominal", "n", "mean", "sd", "p5", "p95", "min", "max"].every(
+      (k) => typeof r[k] === "number" && Number.isFinite(r[k] as number),
+    );
+    if (!nums) continue;
+    results.push({
+      key: r.key,
+      symbol: typeof r.symbol === "string" ? r.symbol : r.key,
+      label: typeof r.label === "string" ? r.label : r.key,
+      unit: typeof r.unit === "string" ? r.unit : "",
+      nominal: r.nominal as number,
+      n: r.n as number,
+      mean: r.mean as number,
+      sd: r.sd as number,
+      p5: r.p5 as number,
+      p95: r.p95 as number,
+      min: r.min as number,
+      max: r.max as number,
+      relative_sd:
+        r.relative_sd === null || typeof r.relative_sd === "number"
+          ? (r.relative_sd as number | null)
+          : null,
+    });
+  }
+  if (results.length === 0) return null;
+
+  const drivers = asArr(pick("drivers", "drivers")).flatMap((raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+    const row = raw as Record<string, unknown>;
+    if (typeof row.result !== "string") return [];
+    const top = asArr(row.top).flatMap((t) => {
+      if (!t || typeof t !== "object" || Array.isArray(t)) return [];
+      const d2 = t as Record<string, unknown>;
+      return typeof d2.input === "string" && typeof d2.rho === "number" && Number.isFinite(d2.rho)
+        ? [{ input: d2.input, rho: d2.rho }]
+        : [];
+    });
+    return [{ result: row.result, top }];
+  });
+  const overallDrivers = asArr(pick("overall_drivers", "overallDrivers")).flatMap((raw) => {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
+    const row = raw as Record<string, unknown>;
+    return typeof row.input === "string" &&
+      typeof row.max_abs_rho === "number" &&
+      Number.isFinite(row.max_abs_rho)
+      ? [{ input: row.input, max_abs_rho: row.max_abs_rho }]
+      : [];
+  });
+
+  return {
+    moduleKey:
+      typeof pick("module_key", "moduleKey") === "string"
+        ? (pick("module_key", "moduleKey") as string)
+        : "",
+    results,
+    drivers,
+    overallDrivers,
+    samplesRequested: asNum(pick("samples_requested", "samplesRequested")),
+    samplesSucceeded: asNum(pick("samples_succeeded", "samplesSucceeded")),
+    samplesFailed: asNum(pick("samples_failed", "samplesFailed")),
+    seed: asNum(pick("seed", "seed")),
+  };
+}
+
 /** mulberry32 — small, fast, deterministic; seed is a 32-bit int. */
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;

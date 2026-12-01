@@ -30,15 +30,16 @@ export default function DocPage({ params }: { params: { slug: string } }) {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6 lg:py-12">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-1.5 text-sm text-muted">
+      {/* Breadcrumb — wraps instead of truncating: at phone width the title
+          was cut to "How verificati…" (2026-12-01). */}
+      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-1.5 text-sm text-muted">
         <Link href={"/docs" as Route} className="inline-flex items-center gap-1 hover:text-text">
           <Icon name="arrow-left" size={15} /> Documentation
         </Link>
         <span aria-hidden className="text-faint">/</span>
         <span className="text-faint">{doc.section}</span>
         <span aria-hidden className="text-faint">/</span>
-        <span aria-current="page" className="min-w-0 truncate font-medium text-text">
+        <span aria-current="page" className="min-w-0 font-medium text-text">
           {doc.title}
         </span>
       </nav>

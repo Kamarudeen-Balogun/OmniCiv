@@ -695,6 +695,12 @@ type BeamMomentRow = { magnitude: number; position: number };
 type BeamPreset = "simple" | "cantilever" | "custom";
 const SUPPORT_R: Record<BeamSupportKind, number> = { pin: 1, roller: 1, fixed: 2 };
 // Static determinacy of a planar beam: r = Σ(support restraints) vs 2 equations.
+// TRANSVERSE count — the beam carries vertical loads only, so a fixed end
+// counts 2 here (vertical reaction + fixing moment) and pin/roller 1 each,
+// against the 2 transverse equilibrium equations (ΣF_y = 0, ΣM = 0). In
+// full 2-D a fixed end has a third, horizontal restraint; the displays
+// below say so, so the count is never mistaken for the frame count. The
+// engine (beam.py step 2) and the beam-statics course use the same count.
 function beamDeterminacy(supports: BeamSupportRow[]): {
   r: number;
   state: "mechanism" | "determinate" | "indeterminate";
@@ -4300,10 +4306,10 @@ export function NewAnalysisWizard({
                   className="mt-px shrink-0"
                 />
                 {beamDet.state === "mechanism"
-                  ? `Mechanism — only r = ${beamDet.r} restraint${beamDet.r === 1 ? "" : "s"} against 2 equilibrium equations. The beam is unstable; add a support or fix an end.`
+                  ? `Mechanism — only r = ${beamDet.r} transverse restraint${beamDet.r === 1 ? "" : "s"} against 2 equilibrium equations. The beam is unstable; add a support or fix an end.`
                   : beamDet.state === "indeterminate"
-                    ? `Statically indeterminate to degree ${beamDet.r - 2} (r = ${beamDet.r} > 2) — solved by the compatibility (direct-stiffness) method. Continuous, propped-cantilever and fixed-fixed beams all run.`
-                    : `Statically determinate (r = 2) — solvable by static equilibrium alone (ΣF_y = 0, ΣM = 0).`}
+                    ? `Statically indeterminate to degree ${beamDet.r - 2} (r = ${beamDet.r} transverse restraints > 2 equilibrium equations) — solved by the compatibility (direct-stiffness) method. Continuous, propped-cantilever and fixed-fixed beams all run.`
+                    : `Statically determinate (r = 2 transverse restraints — fixed 2, pin/roller 1 — against the 2 transverse equilibrium equations, ΣF_y = 0 and ΣM = 0). In full 2-D a fixed end has a third, horizontal restraint — still determinate.`}
               </p>
               {beamHasInteriorFixed && (
                 <p className="mt-1 flex items-start gap-2 text-xs text-warning">

@@ -233,6 +233,12 @@ function toCourseMeta(
       title: l.title,
       minutes: l.minutes ?? 0,
       summary: l.summary ?? "",
+      // The catalog path does not load lesson blocks, so no per-lesson
+      // checkpoint count is available here. The course page builds its meta
+      // from the in-memory course data (lib/data/learn.ts courseMeta),
+      // which counts them for real — and it is the only CourseOverview
+      // consumer, so this 0 is never displayed as a lesson marker.
+      checkpointCount: 0,
     })),
     curriculumLevel,
     prerequisites,

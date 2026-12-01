@@ -101,6 +101,7 @@ export function TryItDemo() {
   const supports = tryBeamSupports(input);
   const det = tryBeamDeterminacy(supports);
   const stiffness = tryBeamStiffness(input);
+  const hasFixed = supports.some((s) => s.kind === "fixed");
   const hasInteriorFixed = supports.some(
     (s) => s.kind === "fixed" && s.position > 1e-6 && s.position < input.span - 1e-6,
   );
@@ -275,10 +276,10 @@ export function TryItDemo() {
         )}
         <p className={`mt-2 text-sm ${det.state === "mechanism" ? "text-danger" : "text-muted"}`}>
           {det.state === "determinate"
-            ? `Statically determinate (r = ${det.r}) — reactions come from equilibrium alone.`
+            ? `Statically determinate — r = ${det.r} transverse restraints (fixed 2, pin/roller 1) against the 2 transverse equilibrium equations (ΣF_y = 0, ΣM = 0), so reactions come from equilibrium alone.${hasFixed ? " In full 2-D a fixed end has a third, horizontal restraint — still determinate." : ""}`
             : det.state === "indeterminate"
-              ? `Statically indeterminate (r = ${det.r}) — the engine solves it by direct stiffness; reactions are not from equilibrium alone.`
-              : `A mechanism (r = ${det.r}) — it would collapse. Add a support.`}
+              ? `Statically indeterminate to degree ${det.r - 2} (r = ${det.r} transverse restraints against 2 equilibrium equations) — the engine solves it by direct stiffness; reactions are not from equilibrium alone.`
+              : `A mechanism (r = ${det.r} transverse restraints against 2 equilibrium equations) — it would collapse. Add a support.`}
         </p>
         {hasInteriorFixed && (
           <p className="mt-1 text-sm text-muted">

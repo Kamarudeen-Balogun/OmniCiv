@@ -2623,7 +2623,7 @@ export type CourseMeta = {
   totalPoints: number;
   passPct: number;
   status: "available" | "soon";
-  lessons: { id: string; title: string; minutes: number; summary: string }[];
+  lessons: { id: string; title: string; minutes: number; summary: string; checkpointCount: number }[];
   /** NUC BMAS year + prerequisite course ids (see Course). The Learn hub
    *  groups and orders by these. */
   curriculumLevel: CurriculumLevel;
@@ -2667,7 +2667,17 @@ export function courseMeta(course: Course): CourseMeta {
     totalPoints: quizAskPoints(course.quiz),
     passPct: course.passPct,
     status: course.status,
-    lessons: course.lessons.map((l) => ({ id: l.id, title: l.title, minutes: l.minutes, summary: l.summary })),
+    lessons: course.lessons.map((l) => ({
+      id: l.id,
+      title: l.title,
+      minutes: l.minutes,
+      summary: l.summary,
+      // Checkpoint questions defined in this lesson's blocks (0 for most
+      // lessons — only mohr-coulomb and indeterminate-structures define
+      // any). The overview signposts them so they can be found; a course
+      // with none passes on the test alone.
+      checkpointCount: l.blocks.filter((b) => b.kind === "checkpoint").length,
+    })),
     curriculumLevel: course.curriculumLevel,
     prerequisites: course.prerequisites,
   };

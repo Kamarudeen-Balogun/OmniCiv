@@ -567,6 +567,12 @@ export type JoinClassResult =
  * name + matric number on the row is what the lecturer recognises you by,
  * and a matric number already claimed in this class is refused, so two
  * accounts cannot claim the same identity.
+ *
+ * A lecturer can never join their own class as a student (2026-12-01: the
+ * join used to stamp a student identity onto the lecturer's own row and
+ * report success — a phantom membership the roster never showed as a
+ * student, with no remove control for it). The refusal checks both the
+ * class's creator and any existing lecturer row, and records nothing.
  */
 export async function joinClass(
   rawCode: string,
@@ -589,10 +595,16 @@ export async function joinClass(
   const admin = getAdminClient();
   const { data: klass } = await admin
     .from("classes")
-    .select("id, name")
+    .select("id, name, created_by")
     .eq("join_code", code)
     .maybeSingle();
   if (!klass) return { ok: false, error: "That code doesn't match a class. Check it and try again." };
+  if (klass.created_by === userId) {
+    return {
+      ok: false,
+      error: "You're the lecturer of this class — use student preview instead of joining.",
+    };
+  }
   const { data: existing } = await admin
     .from("class_members")
     .select("role, full_name, matric_number")
@@ -600,6 +612,15 @@ export async function joinClass(
     .eq("user_id", userId)
     .maybeSingle();
   if (existing) {
+    // A lecturer row must never gain a student identity — that was the
+    // phantom membership (2026-12-01): the row kept role "lecturer" so the
+    // roster showed "No students yet" while the join reported success.
+    if (existing.role === "lecturer") {
+      return {
+        ok: false,
+        error: "You're the lecturer of this class — use student preview instead of joining.",
+      };
+    }
     const storedMatric = existing.matric_number ?? null;
     if (storedMatric && storedMatric !== matricNumber) {
       return {

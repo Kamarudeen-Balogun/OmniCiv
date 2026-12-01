@@ -6,6 +6,7 @@ import { runComputeInputs } from "@/lib/compute/run";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
 import {
   drawSamples,
+  mapUncertaintyResponse,
   UNCERTAINTY_SAMPLES,
   type UncertaintyOutcome,
   type UncertaintySpec,
@@ -14,6 +15,7 @@ import { applyVaryValue, extractVaryableInputs, summarizeInputs } from "@/lib/co
 import { getDbContext } from "@/lib/db/context";
 import { recordAudit } from "@/lib/db/audit";
 import {
+  deleteAnalysis,
   fetchAnalysisBySlug,
   fetchAnalysisVersion,
   persistAnalysis,
@@ -209,6 +211,25 @@ export async function saveInputTemplateAction(input: {
 }
 
 /**
+ * Delete an analysis (detail page + analyses list). The button navigates
+ * back to the analyses list on success — push alone, never followed by
+ * router.refresh() (same defect class as the project/report deletes:
+ * refreshing the now-deleted route cancels the navigation).
+ */
+export async function deleteAnalysisAction(input: {
+  projectSlug: string;
+  analysisSlug: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await deleteAnalysis(input);
+  if (res.ok) {
+    revalidatePath(`/projects/${input.projectSlug}`);
+    revalidatePath(`/projects/${input.projectSlug}/analyses`);
+    revalidatePath("/dashboard");
+  }
+  return res;
+}
+
+/**
  * Uncertainty propagation for a saved analysis.
  *
  * The browser sends only WHICH inputs are uncertain and by how much
@@ -292,23 +313,21 @@ export async function runUncertaintyAction(input: {
         signal: AbortSignal.timeout(attemptTimeoutsMs[attempt]),
       });
       if (res.ok) {
-        const data = (await res.json()) as UncertaintyOutcome & { status?: string };
-        if (data.status !== "ok") {
+        const data = (await res.json()) as unknown;
+        if (!data || typeof data !== "object" || (data as { status?: unknown }).status !== "ok") {
           return { ok: false, error: "The engine couldn't propagate this uncertainty." };
         }
-        return {
-          ok: true,
-          outcome: {
-            moduleKey: data.moduleKey,
-            results: data.results,
-            drivers: data.drivers,
-            overallDrivers: data.overallDrivers,
-            samplesRequested: data.samplesRequested,
-            samplesSucceeded: data.samplesSucceeded,
-            samplesFailed: data.samplesFailed,
-            seed: data.seed,
-          },
-        };
+        // The engine answers in snake_case; mapUncertaintyResponse is the
+        // single translation point (reading the keys as camelCase returned
+        // undefined for every count and crashed the panel, 2026-12-01).
+        const outcome = mapUncertaintyResponse(data);
+        if (!outcome) {
+          return {
+            ok: false,
+            error: "The engine's uncertainty reply was missing the result summary — try again.",
+          };
+        }
+        return { ok: true, outcome };
       }
       if (res.status === 502 || res.status === 503 || res.status === 504) {
         if (isLast) {

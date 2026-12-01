@@ -1497,11 +1497,18 @@ export function ChatThread({
         ))}
 
         {busy ? <TypingBubble label={busy.label} /> : null}
-        <div ref={endRef} />
+        {/* scroll-mb: scrollIntoView(block:"end") aligns this marker with the
+            viewport's bottom edge — exactly where the fixed composer + TabBar
+            sit. Without the margin the latest turn (and the "working"
+            bubble) slid UNDER the composer while the orchestrator worked
+            (2026-12-01); the pb-48 below protects only a manual scroll to
+            the page bottom. 208px clears the ~142px of fixed chrome with
+            slack for a wrapped composer hint. */}
+        <div ref={endRef} className="scroll-mb-52 lg:scroll-mb-40" />
       </div>
 
       {/* Composer — fixed above the TabBar on phones, at the bottom on desktop. */}
-      <div className="fixed inset-x-0 z-30 border-t border-border bg-surface/95 backdrop-blur bottom-[calc(56px+env(safe-area-inset-bottom))] lg:bottom-0">
+      <div className="fixed inset-x-0 z-30 border-t border-border bg-surface bottom-[calc(56px+env(safe-area-inset-bottom))] lg:bottom-0">
         <div className="mx-auto w-full max-w-3xl px-4 pb-3 pt-2 sm:px-6">
           {attachOpen ? (
             <div className="mb-2">

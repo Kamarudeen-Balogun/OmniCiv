@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
+import { dedupeCitations } from "@/lib/compute/narration";
 
 /**
  * Narration card on the analysis detail page. "Explain this result" asks
@@ -153,7 +154,7 @@ export function NarrationCard({
         <div className="mt-3 space-y-3">
           {state.narrative.split(/\n\n+/).map((para, i) => (
             <p key={i} className="text-sm leading-relaxed">
-              {para}
+              {dedupeCitations(para)}
             </p>
           ))}
           {state.guarded ? (

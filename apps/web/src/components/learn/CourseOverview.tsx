@@ -66,6 +66,11 @@ export function CourseOverview({
 
   // Next lesson to resume = first not-yet-completed, else the first.
   const nextLesson = course.lessons.find((l) => !doneSet.has(l.id)) ?? course.lessons[0];
+  // Checkpoint questions defined anywhere in this course (0 for beam and
+  // truss — only mohr-coulomb and indeterminate-structures define any).
+  // The pass rule is test + every check; with none defined the test alone
+  // decides, and the copy below says so instead of implying checks exist.
+  const checkpointTotal = course.lessons.reduce((n, l) => n + (l.checkpointCount ?? 0), 0);
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -107,6 +112,11 @@ export function CourseOverview({
                       <p className="truncate text-sm font-medium">{l.title}</p>
                       <p className="truncate text-xs text-muted">{l.summary}</p>
                     </div>
+                    {l.checkpointCount > 0 ? (
+                      <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
+                        {l.checkpointCount} {l.checkpointCount === 1 ? "check" : "checks"}
+                      </span>
+                    ) : null}
                     <span className="mono hidden shrink-0 items-center gap-1 text-xs text-faint sm:inline-flex">
                       <Icon name="clock" size={13} /> {l.minutes} min
                     </span>
@@ -148,6 +158,17 @@ export function CourseOverview({
                     Tip: finish all {course.lessonCount} lessons first — the test covers every one.
                   </p>
                 ) : null}
+                {checkpointTotal > 0 ? (
+                  <p className="mt-1 text-xs text-muted">
+                    {checkpointTotal} checkpoint {checkpointTotal === 1 ? "question" : "questions"} across
+                    the lessons (marked on each lesson) — pass them all, plus the test, to complete
+                    the course.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-muted">
+                    This course has no checkpoint questions — the test alone decides the pass.
+                  </p>
+                )}
               </div>
             </div>
             {classTest ? (
