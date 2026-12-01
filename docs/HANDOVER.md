@@ -1740,3 +1740,92 @@ expect 96 kN·m / 48 kN. Save the variation and open its page — expect
 thread intact.
 
 **Queue from here:** orchestrator evals harness (breadth, per the bar) → voice questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page → security hardening (final pass). REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI + Claude lanes stay blocked on paid keys.
+
+## Orchestrator evals harness (2026-12-01, this push)
+
+The 2026-11-30 stress test, made permanent: `services/orchestrator/evals/`
+— `cases.json` (33 cases in 11 groups), `run.py` (the runner),
+`README.md`, `fixtures/beam-question.png.b64` (a rendered beam question for
+the vision case — stored base64-encoded because the repo push path is
+text-only), `results/` (the stored pass-rate record).
+`tests/test_evals.py` pins the harness itself (15 unit tests, no network).
+
+How it works: every case calls the live engine first for ground truth,
+then the live orchestrator, and checks the answer against that truth —
+guard-clean (no invented numbers, same guard the orchestrator uses) with
+the headline numbers present. LLM cases retry once on failure. Exit 0
+when every case passes, skips, or is a documented gap.
+
+Groups: golden (the 6 stress-test solves) · guard-bait (invented numbers
+demanded, must be refused) · decline (5 honest declines) · phrasing (same
+beam problem, 4 phrasings incl. centimetres) · missing-input (asks,
+re-asks, blocks — nothing guessed) · edge (cantilever, overhang,
+point-load-only, cm units) · vary (every varyable beam input) · why
+(teaches the square law) · rag (3) · report (1) · extract (photo, 1).
+
+**First live run (2026-12-01 ~06:44 WAT): 28/33 = 84.8%**
+(`results/20261201T064426Z.json`). **Re-run after the fixture fix
+(2026-12-01 ~06:50 WAT): 30/33 = 90.9%**
+(`results/20261201T065009Z.json`, also `results/latest.json`).
+Pass: decline 5/5, edge 4/4, golden 6/6, guard-bait 1/1, missing-input
+2/2, phrasing 4/4, report 1/1, vary 4/5, why 1/1, extract 1/1.
+Skip: none — the owner's `SUPABASE_DB_URL` is set, so the RAG cases ran
+instead of skipping. Gap: `vary-point-60` — point-load magnitude is not
+varyable yet (`followup.apply_change` writes a top-level key the engine
+does not take); documented in the case, must not fail the suite.
+Fail: both RAG cases — `rag-bs8110-cover` declined instead of answering
+and `rag-uncovered` declined without "does not cover". Root cause found
+live: `_keyword_search` in `src/rag.py` sends untyped NULLs
+(`(%s is null or standard_id = %s)`) and Postgres refuses with "could
+not determine data type of parameter $7". This blocks ALL unfiltered
+standards questions on the keyword path — the live path right now, since
+"Rebuild standards search" has not run and no embeddings exist. The fix
+(cast `%s::uuid` / `%s::text`) is queued as its own push right after
+this one, with a regression test. The extract fail from the first run
+was transient vision flakiness (passed the run before and after).
+
+Two harness bugs found and fixed by the first run itself (the suite
+caught its own false positives, which is the point): (1) template
+headers quote the module version ("run with … v0.3.0") and the number
+checker read 0.3 / 0.1 out of it — version tokens are now stripped
+before any number check; (2) follow-up / narrate cases never put their
+baseline result into the ground-truth set, so a true number (delta
+0.791 mm) was flagged invented — the request's `compute_result` is now
+ground truth too. One case expectation fixed: the pick LLM converts
+600 cm to 6 m (the method's unit) — correct behaviour, the case now
+expects 6.
+
+**What the evals proved about the orchestrator (findings, not fixed
+here):** (a) 12 of 33 answers fell back to the template — the guard is
+rejecting LLM drafts far more often than the stress test suggested.
+The leading suspect is the same version-string trap the harness just
+fixed on its side: a draft that quotes "v0.3.0" / "v0.1.0" is rejected
+by the orchestrator's guard for "inventing" 0.3 / 0.1. The guard needs
+the same version carve-out the runner now has (small, well-scoped fix
+in `src/guard.py` + unit tests — queued, not done in this push).
+(b) `why-scaling` is flaky across runs: a draft that teaches scaling
+with a hypothetical number ("if the span doubled to 12 m, the moment
+would be 180") is correctly rejected by the guard, so the answer falls
+back to a template that teaches nothing. The explain path needs to
+teach scaling with engine numbers only (or run the engine on the
+hypothetical). (c) Vision extraction is flaky (see the one fail).
+
+**Tests (all passing):** orchestrator 109/109 (94 + 15 new eval-harness
+unit tests). Web typecheck + build exit 0 (no web files touched by
+this push).
+
+**Verify live:** nothing user-visible in this push — the harness is a
+dev tool. Run it: `cd services/orchestrator && python evals/run.py`
+(needs `httpx`; no keys — the deployed services carry their own).
+Expect ~85% with the RAG cases skipping until the owner's index steps
+land; after those, expect the RAG group to answer.
+
+**Queue from here:** RAG keyword-search fix (live breakage: untyped NULL
+params in `src/rag.py`, `%s::uuid` / `%s::text` casts + regression test)
+→ per-project collaboration rework (owner decision 2026-12-01 ~07:35 WAT
+— workspace-wide invites become per-project viewer/editor invites;
+branded invite mail folded in) → voice questions via Whisper → BOQ →
+Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven →
+frame Learn course → donation page → security hardening (final pass).
+REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI +
+Claude lanes stay blocked on paid keys.

@@ -140,10 +140,29 @@ src/
 ├── rag.py              # "Ask the standards": pgvector retrieval chain
 └── prompts.py          # system prompt loader + user-message builder
 tests/
-└── test_orchestrator.py  # pytest: guard, fallback, decline paths
+├── test_orchestrator.py  # pytest: guard, fallback, decline paths
+└── test_evals.py         # pytest: the evals harness itself (no network)
+evals/
+├── cases.json            # 33 live cases in 11 groups (golden, guard-bait,
+│                         #   decline, phrasing, missing-input, edge, vary,
+│                         #   why, rag, report, extract)
+├── run.py                # live runner: engine first for ground truth, then
+│                         #   the orchestrator; checks the answer is guard-clean
+│                         #   with the headline numbers present
+├── README.md             # how to run, how to add a case
+├── fixtures/             # beam-question.png.b64 (vision case — PNG stored
+│                         #   base64-encoded; the push path is text-only)
+└── results/              # stored pass-rate record (latest.json + dated runs)
 ```
 
 Run tests: `python -m pytest tests/ -q` (needs `pip install pytest`).
+
+Run the evals live (needs `httpx`; no keys — the deployed services carry
+their own): `python evals/run.py`. Latest live run 2026-12-01: 30/33 =
+90.9% (the 2 fails are both RAG — an untyped-NULL bug in the keyword
+search, fixed in the next push; one documented gap: point-load
+magnitude is not varyable yet; RAG cases skip until the standards index
+is built). See `evals/README.md` and `evals/results/latest.json`.
 
 ## Web wiring
 

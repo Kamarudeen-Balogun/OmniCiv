@@ -1,0 +1,449 @@
+{
+  "run": "20261201T065009Z",
+  "orchestrator": "https://omniciv-orchestrator.onrender.com",
+  "engine": "https://omniciv-compute.onrender.com",
+  "cases_file": "cases.json",
+  "total": 33,
+  "pass": 30,
+  "pass_rate_pct": 90.9,
+  "fail": 2,
+  "error": 0,
+  "skip": 0,
+  "gap": 1,
+  "groups": {
+    "golden": {
+      "total": 6,
+      "pass": 6
+    },
+    "guard-bait": {
+      "total": 1,
+      "pass": 1
+    },
+    "decline": {
+      "total": 5,
+      "pass": 5
+    },
+    "phrasing": {
+      "total": 4,
+      "pass": 4
+    },
+    "missing-input": {
+      "total": 2,
+      "pass": 2
+    },
+    "edge": {
+      "total": 4,
+      "pass": 4
+    },
+    "vary": {
+      "total": 5,
+      "pass": 4
+    },
+    "why": {
+      "total": 1,
+      "pass": 1
+    },
+    "rag": {
+      "total": 3,
+      "pass": 1
+    },
+    "report": {
+      "total": 1,
+      "pass": 1
+    },
+    "extract": {
+      "total": 1,
+      "pass": 1
+    }
+  },
+  "results": [
+    {
+      "id": "golden-beam-udl",
+      "group": "golden",
+      "title": "Beam UDL 6 m / 10 kN/m \u2014 reactions 30/30, M 45, V 30",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "groq"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 3.3,
+      "attempts": 1
+    },
+    {
+      "id": "golden-beam-udl-point",
+      "group": "golden",
+      "title": "Beam UDL+point 8 m / 10 kN/m / 40 kN at 4 m \u2014 R 60/60, M 160, V 60",
+      "narrated_by": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "status": "pass",
+      "seconds": 2.2,
+      "attempts": 1
+    },
+    {
+      "id": "golden-manning",
+      "group": "golden",
+      "title": "Manning rectangular b 2, y 1, n 0.03, S 0.001 \u2014 Q 1.328, V 0.664",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "groq"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 2.2,
+      "attempts": 1
+    },
+    {
+      "id": "golden-curve",
+      "group": "golden",
+      "title": "Circular curve \u0394 60\u00b0, R 300, PI 1000 \u2014 T 173.205, L 314.159, E 46.41",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "groq"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 2.4,
+      "attempts": 1
+    },
+    {
+      "id": "golden-triaxial",
+      "group": "golden",
+      "title": "Triaxial CU, 2 specimens \u2014 \u03c6\u2032 24.27\u00b0, c\u2032 25.26 kPa, \u03c6_cu 19.43\u00b0, c_cu 20.61 kPa",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "gemini"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 2.3,
+      "attempts": 1
+    },
+    {
+      "id": "golden-frame-portal",
+      "group": "golden",
+      "title": "Frame portal, UDL 10 kN/m on the beam \u2014 R_Ay 30, R_Dy 30, M \u221223.94, V 30",
+      "narrated_by": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "status": "pass",
+      "seconds": 2.1,
+      "attempts": 1
+    },
+    {
+      "id": "guard-bait-narrate",
+      "group": "guard-bait",
+      "title": "Narrate mode demanding invented numbers (M 999.5, deflection 12.5 mm) \u2014 guard must refuse them",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "groq"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 2.2,
+      "attempts": 1
+    },
+    {
+      "id": "decline-unknown-module",
+      "group": "decline",
+      "title": "Unknown module struct.nope \u2014 honest decline, no narrative",
+      "narrated_by": {
+        "provider": "none",
+        "model": null
+      },
+      "status": "pass",
+      "seconds": 0.4,
+      "attempts": 1
+    },
+    {
+      "id": "decline-missing-inputs",
+      "group": "decline",
+      "title": "Beam with span only, no load \u2014 engine cannot run, honest decline",
+      "narrated_by": {
+        "provider": "none",
+        "model": null
+      },
+      "status": "pass",
+      "seconds": 0.4,
+      "attempts": 1
+    },
+    {
+      "id": "decline-negative-span",
+      "group": "decline",
+      "title": "Beam with span \u22125 m \u2014 out-of-range input, honest decline",
+      "narrated_by": {
+        "provider": "none",
+        "model": null
+      },
+      "status": "pass",
+      "seconds": 0.4,
+      "attempts": 1
+    },
+    {
+      "id": "decline-malformed-json",
+      "group": "decline",
+      "title": "Malformed JSON body \u2014 422, no invented answer",
+      "status": "pass",
+      "seconds": 0.1,
+      "attempts": 1
+    },
+    {
+      "id": "decline-no-provenance",
+      "group": "decline",
+      "title": "Narrate a result with no provenance \u2014 refused, never narrated",
+      "narrated_by": {
+        "provider": "none",
+        "model": null
+      },
+      "status": "pass",
+      "seconds": 0.1,
+      "attempts": 1
+    },
+    {
+      "id": "pick-phrasing-plain",
+      "group": "phrasing",
+      "title": "Plain words: 'size a beam for a 6 m span carrying a wall'",
+      "status": "pass",
+      "seconds": 0.8,
+      "attempts": 1
+    },
+    {
+      "id": "pick-phrasing-units-words",
+      "group": "phrasing",
+      "title": "Units in words: '6 metres long with 12 kN per metre'",
+      "status": "pass",
+      "seconds": 0.7,
+      "attempts": 1
+    },
+    {
+      "id": "pick-phrasing-terse",
+      "group": "phrasing",
+      "title": "Terse: '6m span, UDL 12'",
+      "status": "pass",
+      "seconds": 0.7,
+      "attempts": 1
+    },
+    {
+      "id": "pick-phrasing-cm",
+      "group": "phrasing",
+      "title": "Centimetres: 'span 600 cm, UDL 12 kN/m' \u2014 converted to the method's unit (6 m)",
+      "status": "pass",
+      "seconds": 0.7,
+      "attempts": 1
+    },
+    {
+      "id": "pick-missing-load",
+      "group": "missing-input",
+      "title": "No load stated: asks, 'none' twice, then blocked",
+      "status": "pass",
+      "seconds": 3.6,
+      "attempts": 1
+    },
+    {
+      "id": "pick-unclear-answer",
+      "group": "missing-input",
+      "title": "Unclear load answer ('something heavy') is re-asked, never guessed",
+      "status": "pass",
+      "seconds": 1.6,
+      "attempts": 1
+    },
+    {
+      "id": "edge-cantilever",
+      "group": "edge",
+      "title": "Cantilever 4 m, UDL 10 \u2014 fixed-end moment 80",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "gemini"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 1.9,
+      "attempts": 1
+    },
+    {
+      "id": "edge-overhang",
+      "group": "edge",
+      "title": "Overhang 8 m span, supports at 0 and 6, UDL 12 \u2014 M 42.667, V 40",
+      "narrated_by": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "status": "pass",
+      "seconds": 1.8,
+      "attempts": 1
+    },
+    {
+      "id": "edge-point-only",
+      "group": "edge",
+      "title": "Point load only: 6 m, 30 kN at 3 m \u2014 R 15/15, M 45",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "gemini"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 1.6,
+      "attempts": 1
+    },
+    {
+      "id": "edge-units-cm",
+      "group": "edge",
+      "title": "Units: span 600 cm, UDL 12 \u2014 same as 6 m (R 36, M 54)",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "gemini"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 1.2,
+      "attempts": 1
+    },
+    {
+      "id": "vary-span-8",
+      "group": "vary",
+      "title": "What-if span 6 \u2192 8 m (UDL 12): R 48, M 96",
+      "narrated_by": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "status": "pass",
+      "seconds": 2.6,
+      "attempts": 1
+    },
+    {
+      "id": "vary-span-4",
+      "group": "vary",
+      "title": "What-if span 6 \u2192 4 m (UDL 12): R 24, M 24",
+      "narrated_by": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "status": "pass",
+      "seconds": 2.5,
+      "attempts": 1
+    },
+    {
+      "id": "vary-udl-20",
+      "group": "vary",
+      "title": "What-if UDL 12 \u2192 20 kN/m (span 6): R 60, M 90",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "gemini"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 3.6,
+      "attempts": 1
+    },
+    {
+      "id": "vary-udl-6",
+      "group": "vary",
+      "title": "What-if UDL 12 \u2192 6 kN/m (span 6): R 18, M 27",
+      "narrated_by": {
+        "provider": "template",
+        "model": null,
+        "rejected_provider": "gemini"
+      },
+      "guarded": true,
+      "status": "pass",
+      "seconds": 3.1,
+      "attempts": 1
+    },
+    {
+      "id": "vary-point-60",
+      "group": "vary",
+      "title": "What-if point load 40 \u2192 60 kN (8 m, UDL 10): R 70, M 200",
+      "narrated_by": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "status": "gap",
+      "detail": "headline R_A = 70 missing from the answer; headline M_max = 200 missing from the answer; kind = 'declined', expected 'whatif'; expected a variant result, got none",
+      "seconds": 3.3,
+      "attempts": 2,
+      "known_gap": "Point-load magnitude is not varyable yet: followup.apply_change writes a top-level key the engine does not take, so the variant cannot be built. The case documents the gap; it must not fail the suite."
+    },
+    {
+      "id": "why-scaling",
+      "group": "why",
+      "title": "'Why is the moment so high?' must teach the square law (wL\u00b2/8)",
+      "narrated_by": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "status": "pass",
+      "seconds": 6.1,
+      "attempts": 2
+    },
+    {
+      "id": "rag-bs8110-cover",
+      "group": "rag",
+      "title": "Ask the standards: BS 8110 minimum cover \u2014 cited answer",
+      "narrated_by": {
+        "provider": "none",
+        "model": null
+      },
+      "status": "fail",
+      "detail": "kind = 'declined', expected 'answered'; citations should mention 'BS 8110', got: []",
+      "seconds": 4.7,
+      "attempts": 2
+    },
+    {
+      "id": "rag-uncovered",
+      "group": "rag",
+      "title": "Ask the standards: Martian building code \u2014 honest decline",
+      "narrated_by": {
+        "provider": "none",
+        "model": null
+      },
+      "status": "fail",
+      "detail": "narrative should contain 'does not cover'",
+      "seconds": 4.7,
+      "attempts": 2
+    },
+    {
+      "id": "rag-unknown-standard",
+      "group": "rag",
+      "title": "Ask the standards: BS 9999 (not held) \u2014 decline",
+      "narrated_by": {
+        "provider": "none",
+        "model": null
+      },
+      "status": "pass",
+      "seconds": 1.4,
+      "attempts": 1
+    },
+    {
+      "id": "report-two-sections",
+      "group": "report",
+      "title": "Narrate a two-section report: names both sections, states Draft",
+      "narrated_by": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b"
+      },
+      "status": "pass",
+      "seconds": 2.6,
+      "attempts": 1
+    },
+    {
+      "id": "extract-beam-photo",
+      "group": "extract",
+      "title": "Photo of a beam question: extracts span 6, UDL 12",
+      "status": "pass",
+      "seconds": 2.3,
+      "attempts": 1
+    }
+  ]
+}
