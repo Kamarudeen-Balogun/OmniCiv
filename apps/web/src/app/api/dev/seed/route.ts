@@ -50,16 +50,26 @@ async function authorizedContext(req: Request): Promise<DbContext | null> {
 /** Read-only plan. Each catalog batch / example is a separate POST for real progress.
  * The whole handler is guarded: an uncaught throw here used to surface as a
  * bare 500 with no JSON body, which the Settings UI could only report as
- * "Request failed (500)". Every failure now carries the real message. */
+ * "Request failed (500)". Every failure now carries the real message.
+ *
+ * Rate limiting: session admins and valid ops tokens are EXEMPT from the
+ * dev-seed guard — a full publish is 1 plan GET + 21 batch POSTs, which a
+ * 10/min budget can never finish (the owner hit 9 synced / 12 failed
+ * twice). Auth runs first to decide the exemption; everyone else keeps
+ * the 10/min guard, checked before the 403 below, so the flood
+ * protection stays. That is acceptable here because the 403 path is a
+ * single indexed profiles lookup — the heavy sync work stays behind auth. */
 export async function GET(req: Request) {
-  const limited = rateLimitGuard(req, "dev-seed", 10, 60_000);
-  if (limited) return limited;
   try {
-    if (!(await authorizedContext(req)))
+    const ctx = await authorizedContext(req);
+    if (!ctx) {
+      const limited = rateLimitGuard(req, "dev-seed", 10, 60_000);
+      if (limited) return limited;
       return NextResponse.json(
         { ok: false, error: "Admin access required." },
         { status: 403 },
       );
+    }
     return NextResponse.json({
       ok: true,
       examples: getTestingExamples(),
@@ -85,17 +95,23 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
-  const limited = rateLimitGuard(req, "dev-seed", 10, 60_000);
-  if (limited) return limited;
   try {
-    // Auth runs inside the try block: a throw here used to escape as a bare
-    // 500 with no JSON body (same "Request failed (500)" as the plan GET).
+    // Auth first, same exemption as GET (see above): session admins and
+    // valid ops tokens skip the dev-seed guard entirely, so Publish
+    // (22 requests) and Refresh-my-calculations (one POST per testing
+    // example) can finish; strangers still hit the 10/min guard before
+    // the 403. Auth runs inside the try block: a throw here used to
+    // escape as a bare 500 with no JSON body (same "Request failed
+    // (500)" as the plan GET).
     const ctx = await authorizedContext(req);
-    if (!ctx)
+    if (!ctx) {
+      const limited = rateLimitGuard(req, "dev-seed", 10, 60_000);
+      if (limited) return limited;
       return NextResponse.json(
         { ok: false, error: "Admin access required." },
         { status: 403 },
       );
+    }
     const url = new URL(req.url);
     const scope = url.searchParams.get("scope") ?? "catalog";
     if (scope === "examples") {

@@ -14,13 +14,42 @@ type Plan = {
   catalog: { part: string; id?: string; title: string }[];
 };
 
+/** An API failure that remembers its HTTP status and any Retry-After the
+ *  server sent — the run loop needs both to decide whether to wait out a
+ *  429 instead of failing the rest of the batches immediately. */
+class SeedRequestError extends Error {
+  status: number;
+  retryAfterSec: number;
+  constructor(message: string, status: number, retryAfterSec: number) {
+    super(message);
+    this.status = status;
+    this.retryAfterSec = retryAfterSec;
+  }
+}
+
+function retryAfterFrom(message: string, header: string | null): number {
+  const fromHeader = Number(header ?? 0);
+  if (Number.isFinite(fromHeader) && fromHeader > 0) return Math.floor(fromHeader);
+  const fromMessage = /Try again in (\d+)s/.exec(message);
+  return fromMessage ? Number(fromMessage[1]) : 0;
+}
+
 async function request(url: string, method: "GET" | "POST") {
   const response = await fetch(url, { method, cache: "no-store" });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data?.ok)
-    throw new Error(data?.error ?? `Request failed (${response.status}).`);
+  if (!response.ok || !data?.ok) {
+    const message = data?.error ?? `Request failed (${response.status}).`;
+    throw new SeedRequestError(
+      message,
+      response.status,
+      retryAfterFrom(message, response.headers.get("Retry-After")),
+    );
+  }
   return data;
 }
+
+const sleep = (ms: number) =>
+  new Promise((resolve) => window.setTimeout(resolve, ms));
 
 /** Elapsed seconds as a short human label ("12s", "1m 05s") — the tick that
  *  proves a long ingest is still alive while the server gives no staged
@@ -39,6 +68,9 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [summary, setSummary] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // Which scope the entries on screen belong to — a retry only resumes
+  // when it is the same scope as the previous run.
+  const [lastScope, setLastScope] = useState<Scope | null>(null);
   // Seconds since the ingest started — ticks while it runs, so a long embed
   // phase visibly stays alive. Reset on every run; never shown for other scopes.
   const [ingestElapsed, setIngestElapsed] = useState(0);
@@ -51,13 +83,23 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
   async function run(scope: Scope) {
     if (running) return;
     setRunning(scope);
-    setEntries([]);
+    setLastScope(scope);
     setError(null);
     setSummary("");
-    setProgress({ done: 0, total: 0, title: "Loading updates…" });
+    // Resume: a retry after a partial run keeps the previous run's
+    // successes for the same scope and only re-runs the batches that
+    // failed — a publish that stopped at 9 of 21 does not redo the 9.
+    // A previous run that fully succeeded starts fresh instead, so a
+    // deliberate re-publish still re-syncs everything.
+    const resumable =
+      lastScope === scope && entries.length > 0 && entries.some((e) => e.error);
+    const kept = resumable ? entries.filter((e) => !e.error) : [];
+    const doneTitles = new Set(kept.map((e) => e.title));
+    if (!resumable) setEntries([]);
+    setProgress({ done: kept.length, total: 0, title: "Loading updates…" });
     try {
       const plan: Plan = await request("/api/dev/seed", "GET");
-      const jobs =
+      const allJobs =
         scope === "examples"
           ? plan.examples.map((m) => ({
               title: m.title,
@@ -67,9 +109,10 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
               title: item.title,
               query: `scope=catalog&part=${item.part}${item.id ? `&course=${encodeURIComponent(item.id)}` : ""}`,
             }));
-      const finished: Entry[] = [];
+      const jobs = allJobs.filter((job) => !doneTitles.has(job.title));
+      const finished: Entry[] = [...kept];
       for (const [index, job] of jobs.entries()) {
-        setProgress({ done: index, total: jobs.length, title: job.title });
+        setProgress({ done: kept.length + index, total: allJobs.length, title: job.title });
         try {
           const data = await request(`/api/dev/seed?${job.query}`, "POST");
           if (scope === "examples") {
@@ -89,6 +132,25 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
             });
           }
         } catch (err) {
+          const rateLimited =
+            err instanceof SeedRequestError &&
+            err.status === 429 &&
+            err.retryAfterSec > 0;
+          if (rateLimited) {
+            // Wait the server's Retry-After out (capped at 60s) and then
+            // continue with the next batch instead of failing the rest
+            // immediately — the next retry resumes this batch.
+            const waitSec = Math.min(
+              (err as SeedRequestError).retryAfterSec,
+              60,
+            );
+            setProgress({
+              done: kept.length + index,
+              total: allJobs.length,
+              title: `Rate limited — waiting ${waitSec}s before continuing…`,
+            });
+            await sleep(waitSec * 1000);
+          }
           finished.push({
             title: job.title,
             detail: "Failed",
@@ -96,15 +158,15 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
           });
         }
         setEntries([...finished]);
-        setProgress({ done: index + 1, total: jobs.length, title: job.title });
+        setProgress({ done: kept.length + index + 1, total: allJobs.length, title: job.title });
       }
       const failures = finished.filter((item) => item.error).length;
-      const message = `${finished.length - failures} of ${jobs.length} ${scope === "examples" ? "calculations checked" : "content batches synchronized"}${failures ? ` · ${failures} failed` : ""}.`;
+      const message = `${finished.length - failures} of ${allJobs.length} ${scope === "examples" ? "calculations checked" : "content batches synchronized"}${failures ? ` · ${failures} failed` : ""}.`;
       setSummary(message);
       if (failures)
         toast.error(
           "Some updates failed",
-          "Open the results below for details, then retry.",
+          "Open the results below for details, then retry — only the failed batches run again.",
         );
       else toast.success("Update complete", message);
       router.refresh();
@@ -211,7 +273,8 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
             </button>
             <p className="text-xs leading-relaxed text-muted">
               Sync methods, lessons, materials and standards from this deployed
-              app version.
+              app version. If a run stops part-way, retrying picks up only the
+              batches that failed.
             </p>
           </div>
           <div className="space-y-2">
