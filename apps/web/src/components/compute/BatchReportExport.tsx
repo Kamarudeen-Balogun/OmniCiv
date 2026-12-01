@@ -7,6 +7,7 @@ import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { plotFigures } from "./plot-figures";
 import { svgToPngDataUrl, safeFilename } from "./plot-export";
 import type { ReportExportSection } from "./ReportExport";
+import type { UnitPreferences } from "@/lib/units";
 import {
   buildBatchReportHtml,
   openPrintWindow,
@@ -66,11 +67,16 @@ function testTypesOf(sections: ReportExportSection[]): string[] {
 export function BatchReportExport({
   reports,
   branding,
+  unitPreferences = null,
   className,
 }: {
   reports: BatchReportItem[];
   /** Workspace branding for the covers — omit to fall back to OmniCiv defaults. */
   branding?: ReportBranding;
+  /** The viewer's unit preferences — headline results in the combined
+   *  document are re-expressed in them (display only; the worked
+   *  calculations keep engine units). */
+  unitPreferences?: UnitPreferences | null;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -137,7 +143,7 @@ export function BatchReportExport({
         templateKey: r.templateKey,
       }));
 
-      const html = buildBatchReportHtml(batch, { forWord: kind === "word", branding });
+      const html = buildBatchReportHtml(batch, { forWord: kind === "word", branding, unitPreferences });
       const orgName = branding?.orgName?.trim() || "OmniCiv";
       const fname = safeFilename(`${orgName}-report-pack-${count}`);
       if (kind === "pdf") {

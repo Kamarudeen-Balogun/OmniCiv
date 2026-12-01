@@ -3,6 +3,7 @@ import { Chip } from "@/components/ui/Chip";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { ProfileCard } from "@/components/settings/ProfileCard";
 import { PracticeCategoryCard } from "@/components/settings/PracticeCategoryCard";
+import { UnitPreferencesCard } from "@/components/settings/UnitPreferencesCard";
 import { NotificationPreferencesCard } from "@/components/settings/NotificationPreferencesCard";
 import { fetchNotificationPreferences } from "@/lib/db/notifications";
 import { BrandingCard } from "@/components/settings/BrandingCard";
@@ -10,7 +11,7 @@ import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { getDbContext } from "@/lib/db/context";
-import { fetchMyPracticeCategory } from "@/lib/db/profile";
+import { fetchMyPracticeCategory, fetchMyUnitPreferences } from "@/lib/db/profile";
 import { fetchWorkspaceInfo } from "@/lib/db/workspace";
 import { fetchWorkspaceBranding } from "@/lib/db/branding";
 import { fetchDashboardStats } from "@/lib/db/stats";
@@ -39,13 +40,14 @@ export default async function SettingsPage() {
   // the page now renders on DB time only and the status fills in a moment
   // later. The probe itself still lives in lib/compute/health.ts and is
   // used by /api/health.
-  const [user, workspace, branding, ctx, stats, category, notifPrefs] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, category, unitPrefs, notifPrefs] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
     getDbContext(),
     fetchDashboardStats(),
     fetchMyPracticeCategory(),
+    fetchMyUnitPreferences(),
     fetchNotificationPreferences(),
   ]);
   const { data: profile } = await ctx.db
@@ -71,6 +73,10 @@ export default async function SettingsPage() {
             switchable here any time. Highlights matching methods first in the
             catalog; nothing is hidden. */}
         <PracticeCategoryCard category={category} />
+
+        {/* Units — how headline results and report documents show units.
+            Display only; the worked calculation keeps the engine's units. */}
+        <UnitPreferencesCard initial={unitPrefs} />
 
         <AppearanceCard />
 

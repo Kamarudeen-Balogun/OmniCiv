@@ -682,26 +682,9 @@ export async function createProject(input: CreateProjectInput): Promise<CreatePr
     template_key: templateKey,
     sort_order: sortOrder,
   };
-  let { error } = await db.from("projects").insert(row);
-  if (error && isMissingTemplateKeyColumn(error)) {
-    // Pre-migration database: migration 20261201120002 has not been applied
-    // yet, so the column does not exist. Retry without it — the project is
-    // still created, it just has no template attached, so the hub shows the
-    // generic empty state. Remove this fallback once the migration is live.
-    const { template_key: _dropped, ...rowWithoutTemplate } = row;
-    ({ error } = await db.from("projects").insert(rowWithoutTemplate));
-  }
+  const { error } = await db.from("projects").insert(row);
   if (error) return { ok: false, error: `Could not create project: ${error.message}` };
   return { ok: true, slug, name };
-}
-
-/** PostgREST reports an unknown column as "Could not find the
- *  'template_key' column … in the schema cache" (a raw Postgres insert
- *  would say the column "does not exist"). Either wording means the
- *  template migration has not been applied yet. */
-function isMissingTemplateKeyColumn(error: { message?: string }): boolean {
-  const msg = error?.message ?? "";
-  return msg.includes("template_key") && (msg.includes("does not exist") || msg.includes("Could not find"));
 }
 
 export type CreateDatasetInput = {

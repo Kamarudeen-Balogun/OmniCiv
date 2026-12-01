@@ -35,6 +35,7 @@ import { latexToText } from "@/lib/compute/sci-format";
 import { formatMoney, formatQty, type BoqResolved } from "@/lib/compute/boq";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { calculationSources } from "@/lib/compute/citations";
+import { displayQuantity, type UnitPreferences } from "@/lib/units";
 import {
   normalizeAccent,
   type ReportBranding,
@@ -277,6 +278,7 @@ function buildSectionPage(
   section: ReportDocSection,
   index: number,
   accent: string,
+  prefs?: UnitPreferences | null,
 ): { schemas: AnySchema[]; input: Record<string, string | string[][]> } {
   if ("boq" in section) return buildBoqPage(section.boq, section.label, index, accent);
   const ex = section.example;
@@ -295,13 +297,22 @@ function buildSectionPage(
 
   if (ex.results.length) {
     b.addHeading("results_h", "Results", accent);
+    const shown = ex.results.map((r) => ({ ...r, display: displayQuantity(r.value, r.unit, prefs ?? null) }));
+    const anyConverted = shown.some((r) => r.display.converted);
     b.addTable(
       "results",
       ["Symbol", "Quantity", "Value"],
       [16, 54, 30],
-      ex.results.map((r) => [latexToText(r.symbol), r.label, valUnit(r.value, r.unit)]),
+      shown.map((r) => [latexToText(r.symbol), r.label, valUnit(r.display.value, r.display.unit)]),
       { accent, align: { 2: "right" } },
     );
+    if (anyConverted) {
+      b.addText(
+        "results_units_note",
+        "Results shown in your preferred units — the worked calculation below keeps the engine's units.",
+        { fontSize: 9, lineHeight: 1.4, color: FAINT },
+      );
+    }
   }
 
   const params = ex.parameters ?? [];
@@ -489,6 +500,9 @@ export async function buildBrandedPdf(
     /** Verification link for the footer — the public /r/<token> link when the
      *  report is shared, else the report/analysis page itself. */
     verifyUrl?: string;
+    /** The viewer's unit preferences — headline results are re-expressed in
+     *  them (display only); the worked calculation keeps the engine's units. */
+    unitPreferences?: UnitPreferences | null;
   },
 ): Promise<Uint8Array> {
   const accent = normalizeAccent(opts.branding?.accent);
@@ -498,7 +512,7 @@ export async function buildBrandedPdf(
     : "OmniCiv — Verified engineering";
 
   const pages = [buildCoverPage(meta, sections, opts.branding, templateKey, accent)];
-  sections.forEach((s, i) => pages.push(buildSectionPage(s, i + 1, accent)));
+  sections.forEach((s, i) => pages.push(buildSectionPage(s, i + 1, accent, opts.unitPreferences)));
   pages.push(buildSignOffPage(meta.signOff, accent));
 
   const template: Template = {

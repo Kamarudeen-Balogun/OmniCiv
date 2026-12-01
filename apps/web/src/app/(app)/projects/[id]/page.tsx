@@ -14,18 +14,20 @@ import { fetchProjectMembers } from "@/lib/db/project-members";
 import { ProjectPeopleCard } from "@/components/projects/ProjectPeopleCard";
 import { getDbContext } from "@/lib/db/context";
 import { getProjectTemplate, resolveTemplateMethods } from "@/lib/data/project-templates";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProjectOverviewPage({ params }: { params: { id: string } }) {
   const project = await fetchProject(params.id);
   if (!project) notFound(); // layout also guards, but keep types honest
-  const [analyses, latest, attention, people, ctx] = await Promise.all([
+  const [analyses, latest, attention, people, ctx, unitPrefs] = await Promise.all([
     fetchAnalyses(project.id),
     fetchLatestVerifiedResult(project.id),
     fetchAttention({ projectSlug: params.id }),
     fetchProjectMembers(params.id),
     getDbContext(),
+    fetchMyUnitPreferences(),
   ]);
 
   const stats: { label: string; value: number; icon: IconName; href: Route }[] = [
@@ -101,7 +103,7 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
                 All analyses →
               </Link>
             </div>
-            <VerifiablePanel example={latest.example} collapsible />
+            <VerifiablePanel example={latest.example} collapsible unitPreferences={unitPrefs} />
             <p className="mt-2 text-xs text-faint">Saved {latest.when} · every value above is cross-checkable, step by step.</p>
           </div>
         ) : analyses.length > 0 ? (

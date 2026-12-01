@@ -16,6 +16,7 @@ import {
   type ReportSignOff,
   type ReportTemplateKey,
 } from "./report-doc";
+import type { UnitPreferences } from "@/lib/units";
 
 // buildBrandedPdf is NOT imported statically: it pulls in the whole pdfme
 // stack (~2.1 MB raw: pdfme generator + schemas + pdf-lib + fontkit), which
@@ -72,6 +73,7 @@ export function ReportExport({
   size = "md",
   className,
   excel,
+  unitPreferences,
 }: {
   meta: ReportExportMeta;
   sections: ReportExportSection[];
@@ -88,6 +90,13 @@ export function ReportExport({
    * so it offers PDF + Word only.
    */
   excel?: { projectSlug: string; analysisSlug: string };
+  /**
+   * The viewer's unit preferences. The PDF and Word documents re-express
+   * headline results in them (display only — the worked calculation inside
+   * keeps the engine's units); the Excel workbook is built by the engine and
+   * stays canonical.
+   */
+  unitPreferences?: UnitPreferences | null;
 }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<null | "pdf" | "word" | "xlsx">(null);
@@ -218,7 +227,7 @@ export function ReportExport({
             signOff: meta.signOff,
           },
           docSections,
-          { branding, templateKey, verifyUrl: meta.verifyUrl },
+          { branding, templateKey, verifyUrl: meta.verifyUrl, unitPreferences },
         );
         downloadBlob(new Blob([pdf as BlobPart], { type: "application/pdf" }), `${fname}.pdf`);
         toast.success("PDF downloaded", `${fname}.pdf`);
@@ -236,7 +245,7 @@ export function ReportExport({
           signOff: meta.signOff,
         },
         docSections,
-        { forWord: true, branding, templateKey },
+        { forWord: true, branding, templateKey, unitPreferences },
       );
       downloadWordDoc(html, fname);
       toast.success("Word document downloaded", `${fname}.doc`);

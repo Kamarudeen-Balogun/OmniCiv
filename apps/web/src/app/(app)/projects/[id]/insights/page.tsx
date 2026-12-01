@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { fetchProjectInsights } from "@/lib/db/insights";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { ResultComparison } from "@/components/insights/ResultComparison";
 import { PlotFrame } from "@/components/compute/PlotFrame";
 import { plotFigures } from "@/components/compute/plot-figures";
@@ -19,7 +20,10 @@ export const dynamic = "force-dynamic";
  * stored `result_payload` snapshots; nothing recomputes or is invented.
  */
 export default async function ProjectInsightsPage({ params }: { params: { id: string } }) {
-  const insights = await fetchProjectInsights(params.id);
+  const [insights, unitPreferences] = await Promise.all([
+    fetchProjectInsights(params.id),
+    fetchMyUnitPreferences(),
+  ]);
   if (!insights) notFound();
 
   return (
@@ -148,7 +152,7 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
 
                 {/* The metrics matrix — always shown, one column per analysis. */}
                 <div className="px-4 py-4 sm:px-5">
-                  <ResultComparison analyses={colored} />
+                  <ResultComparison analyses={colored} unitPreferences={unitPreferences} />
                 </div>
               </section>
             );

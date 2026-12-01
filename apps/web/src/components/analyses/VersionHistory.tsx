@@ -12,6 +12,7 @@ import type { Json } from "@/lib/db/database.types";
 import type { WorkedExample } from "@/lib/compute/types";
 import { diffInputPayloads, diffResults, fmtInputValue, fmtNum } from "@/lib/compute/what-if";
 import { restoreAnalysisVersionAction } from "@/app/(app)/projects/[id]/analyses/[analysisId]/actions";
+import { displayQuantity, type UnitPreferences } from "@/lib/units";
 
 /**
  * Version history — every re-save of the same analysis keeps the previous
@@ -33,12 +34,20 @@ export function VersionHistory({
   versions,
   currentExample,
   currentInputPayload,
+  unitPreferences = null,
 }: {
   projectSlug: string;
   analysisSlug: string;
   versions: AnalysisVersion[];
   currentExample: WorkedExample;
   currentInputPayload: Json | null;
+  /**
+   * The viewer's unit preferences. The version's headline results and the
+   * "results moved" lines are re-expressed in them (display only); the
+   * input changes stay in the engine's units — they are the record of
+   * what was varied.
+   */
+  unitPreferences?: UnitPreferences | null;
 }) {
   if (versions.length === 0) return null;
   return (
@@ -86,7 +95,10 @@ export function VersionHistory({
                 <p className="mt-1.5 text-xs text-muted">
                   {v.example.results
                     .slice(0, 3)
-                    .map((r) => `${r.symbol} = ${fmtNum(r.value)}${r.unit ? ` ${r.unit}` : ""}`)
+                    .map((r) => {
+                      const shown = displayQuantity(r.value, r.unit, unitPreferences);
+                      return `${r.symbol} = ${fmtNum(shown.value)}${shown.unit ? ` ${shown.unit}` : ""}`;
+                    })
                     .join(" · ")}
                 </p>
               ) : null}
@@ -95,10 +107,12 @@ export function VersionHistory({
                   Results moved since the current run:{" "}
                   {resultChanges
                     .slice(0, 3)
-                    .map(
-                      (d) =>
-                        `${d.symbol}: ${fmtNum(d.baseline)} → ${fmtNum(d.variant)}${d.unit ? ` ${d.unit}` : ""}`,
-                    )
+                    .map((d) => {
+                      const b = d.baseline === null ? null : displayQuantity(d.baseline, d.unit, unitPreferences);
+                      const v2 = d.variant === null ? null : displayQuantity(d.variant, d.unit, unitPreferences);
+                      const unit = (b ?? v2)?.unit ?? d.unit;
+                      return `${d.symbol}: ${fmtNum(b?.value ?? null)} → ${fmtNum(v2?.value ?? null)}${unit ? ` ${unit}` : ""}`;
+                    })
                     .join("; ")}
                   {resultChanges.length > 3 ? ` (+${resultChanges.length - 3} more)` : ""}
                 </p>

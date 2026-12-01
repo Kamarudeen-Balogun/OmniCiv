@@ -8,6 +8,7 @@ import {
   type InputChange,
 } from "@/lib/compute/what-if";
 import type { WorkedExample } from "@/lib/compute/types";
+import { displayQuantity, type UnitPreferences } from "@/lib/units";
 
 /**
  * Baseline vs variation — the what-if comparison. The input change that made
@@ -15,6 +16,12 @@ import type { WorkedExample } from "@/lib/compute/types";
  * with the absolute and percent change. No good/bad colouring: whether a
  * bigger number is better depends on the method (a bigger φ′ is good, a
  * bigger settlement is not), so the numbers speak for themselves.
+ *
+ * Headline results are re-expressed in the viewer's units when they have a
+ * preference (display only — the change and the percent change are computed
+ * from the engine's values, so the comparison itself never changes; only the
+ * printed numbers move). The input change above stays in the engine's units:
+ * it is the record of what was varied.
  */
 export function WhatIfCompare({
   baseline,
@@ -23,6 +30,7 @@ export function WhatIfCompare({
   baselineSlug,
   variantSlug,
   projectSlug,
+  unitPreferences = null,
 }: {
   baseline: WorkedExample;
   variant: WorkedExample;
@@ -30,8 +38,14 @@ export function WhatIfCompare({
   baselineSlug: string;
   variantSlug: string;
   projectSlug: string;
+  unitPreferences?: UnitPreferences | null;
 }) {
-  const rows = diffResults(baseline.results, variant.results);
+  const rows = diffResults(baseline.results, variant.results).map((r) => {
+    const shown = displayQuantity(r.baseline ?? r.variant ?? 0, r.unit, unitPreferences);
+    const conv = (v: number | null) =>
+      v === null ? null : displayQuantity(v, r.unit, unitPreferences).value;
+    return { ...r, baseline: conv(r.baseline), variant: conv(r.variant), delta: conv(r.delta), unit: shown.unit };
+  });
   // fmtInputValue renders engine quantity objects ({value, unit}) as
   // "8 m" — a bare String() here used to print "[object Object]".
   const fmtValue = fmtInputValue;

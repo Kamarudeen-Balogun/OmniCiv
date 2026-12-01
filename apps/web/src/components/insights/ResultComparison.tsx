@@ -1,4 +1,5 @@
 import type { WorkedExample } from "@/lib/compute/types";
+import { displayQuantity, type UnitPreferences } from "@/lib/units";
 
 /**
  * ResultComparison — the Insights matrix for one method group. Rows are the
@@ -8,7 +9,11 @@ import type { WorkedExample } from "@/lib/compute/types";
  * a curve and its column are unmistakably the same analysis.
  *
  * Pure presentation of each snapshot's `results[]` — no recomputation, no
- * fabrication. A metric a given analysis doesn't report shows "—".
+ * fabrication. A metric a given analysis doesn't report shows "—". Values are
+ * re-expressed in the viewer's units when they have a preference (display
+ * only — each value converts from its own source unit, and the delta is
+ * taken between the converted numbers, so the comparison itself never
+ * changes; only the printed numbers move).
  */
 type Col = { slug: string; label: string; color: string; example: WorkedExample; fallback: boolean };
 
@@ -34,7 +39,13 @@ const fmtDelta = (a: number, b: number): string => {
   return `${d > 0 ? "+" : "−"}${Math.abs(d)}`;
 };
 
-export function ResultComparison({ analyses }: { analyses: Col[] }) {
+export function ResultComparison({
+  analyses,
+  unitPreferences = null,
+}: {
+  analyses: Col[];
+  unitPreferences?: UnitPreferences | null;
+}) {
   // Union of result keys across the group, in first-seen order, with the display
   // metadata the engine already attached to each value.
   const order: string[] = [];
@@ -47,8 +58,12 @@ export function ResultComparison({ analyses }: { analyses: Col[] }) {
       }
     }
   }
-  const valueOf = (ex: WorkedExample, key: string): number | undefined =>
-    ex.results.find((r) => r.key === key)?.value;
+  const valueOf = (ex: WorkedExample, key: string): { value: number; unit: string } | undefined => {
+    const r = ex.results.find((r) => r.key === key);
+    if (!r) return undefined;
+    const shown = displayQuantity(r.value, r.unit, unitPreferences);
+    return { value: shown.value, unit: shown.unit };
+  };
 
   const compare = analyses.length >= 2;
   const baseline = analyses[0];
@@ -84,32 +99,37 @@ export function ResultComparison({ analyses }: { analyses: Col[] }) {
           {order.map((key) => {
             const m = meta.get(key)!;
             const base = valueOf(baseline.example, key);
+            // The row's unit is the baseline's displayed unit; a column whose
+            // source unit differs converts from its own unit and shows its
+            // own tail below, so no value is ever printed under the wrong unit.
+            const rowUnit = base?.unit ?? m.unit;
             return (
               <tr key={key} className="border-b border-border/60 last:border-0">
                 <td className="py-2.5 pr-3 align-top">
                   <span className="mono text-sm text-text">{m.symbol}</span>
                   <span className="ml-2 text-xs text-muted">{m.label}</span>
-                  {m.unit ? <span className="ml-1 text-xs text-faint">({m.unit === "deg" ? "°" : m.unit})</span> : null}
+                  {rowUnit ? <span className="ml-1 text-xs text-faint">({rowUnit === "deg" ? "°" : rowUnit})</span> : null}
                 </td>
                 {analyses.map((a, ci) => {
-                  const v = valueOf(a.example, key);
-                  if (v == null) {
+                  const d = valueOf(a.example, key);
+                  if (d == null) {
                     return (
                       <td key={a.slug} className="px-3 py-2.5 text-right align-top text-faint">
                         —
                       </td>
                     );
                   }
+                  const v = d.value;
                   const showDelta = compare && ci > 0 && base != null;
                   return (
                     <td key={a.slug} className="px-3 py-2.5 text-right align-top">
                       <span className="mono text-sm font-medium text-text">
                         {fmt(v)}
-                        <span className="text-faint">{unitTail(m.unit)}</span>
+                        <span className="text-faint">{unitTail(d.unit)}</span>
                       </span>
                       {showDelta ? (
                         <div className="mono mt-0.5 text-[0.7rem] text-faint" title="Change from the first column">
-                          {fmtDelta(base!, v)}
+                          {fmtDelta(base!.value, v)}
                         </div>
                       ) : null}
                     </td>

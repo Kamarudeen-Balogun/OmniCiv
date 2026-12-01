@@ -134,7 +134,7 @@ python -m pytest services/compute/tests -q
   rate, total re-summed), rates entered by the author — no price database —
   and cheaper options only from what-if variants the engine re-verified.
 - **OmniCiv Guides** — an in-app textbook (Knowledge tab).
-- **Live data** on Supabase (Postgres, **54 migrations**) with **auth on**
+- **Live data** on Supabase (Postgres, **59 migrations**) with **auth on**
   (email + password) and row-level security across all tables.
 - **Collaboration** — per-project invites (email link, 7 days) with viewer /
   editor roles, managed from the People section on each project page;

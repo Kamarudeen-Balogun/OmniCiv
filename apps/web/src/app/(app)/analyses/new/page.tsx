@@ -4,6 +4,7 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { fetchProjects, fetchDatasetGrid } from "@/lib/db/projects";
 import { fetchMaterials, fetchMaterial } from "@/lib/db/materials";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { fetchAnalysisBySlug } from "@/lib/db/analyses";
 import { fetchInputTemplateById } from "@/lib/db/input-templates";
 import { methodByModuleKey } from "@/lib/data/methods";
@@ -196,6 +197,7 @@ export default async function NewAnalysisPage({
   const options: WizardProject[] = projects.map((p) => ({ id: p.id, name: p.name }));
   const materials = await fetchMaterials();
   const prefill = await resolvePrefill(searchParams);
+  const unitPreferences = await fetchMyUnitPreferences();
 
   return (
     <Suspense
@@ -218,7 +220,7 @@ export default async function NewAnalysisPage({
           <Icon name="arrow-right" size={16} className="ml-auto shrink-0 text-faint" />
         </Link>
       </div>
-      <NewAnalysisWizard projects={options} materials={materials} prefill={prefill} />
+      <NewAnalysisWizard projects={options} materials={materials} prefill={prefill} unitPreferences={unitPreferences} />
     </Suspense>
   );
 }

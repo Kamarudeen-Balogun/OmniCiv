@@ -1,4 +1,5 @@
 import { fetchProjects } from "@/lib/db/projects";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { SolveFromPhoto } from "@/components/solve-from-photo/SolveFromPhoto";
 
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ export const metadata = {
  * normal analysis.
  */
 export default async function SolveFromPhotoPage() {
-  const projects = await fetchProjects();
+  const [projects, unitPreferences] = await Promise.all([fetchProjects(), fetchMyUnitPreferences()]);
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
       <header className="mb-5">
@@ -36,6 +37,7 @@ export default async function SolveFromPhotoPage() {
       </header>
       <SolveFromPhoto
         projects={projects.map((p) => ({ slug: p.id, name: p.name }))}
+        unitPreferences={unitPreferences}
       />
     </div>
   );

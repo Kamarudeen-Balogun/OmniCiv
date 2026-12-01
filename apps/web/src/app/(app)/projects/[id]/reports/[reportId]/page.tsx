@@ -6,6 +6,7 @@ import { Chip } from "@/components/ui/Chip";
 import { fetchReportDetail, fetchSignOffPermissions, listBoqSources } from "@/lib/db/reports";
 import { fetchComments } from "@/lib/db/comments";
 import { publicAppUrl } from "@/lib/app-url";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { ReportExport } from "@/components/compute/ReportExport";
 import type { ReportExportSection } from "@/components/compute/report-doc";
@@ -43,10 +44,11 @@ export default async function ReportDetailPage({
   // Sign-off permissions (who may review / approve — the control disables
   // the steps that are closed to the signed-in member), the report's comment
   // thread, and the analyses that can price a BOQ line — loaded alongside.
-  const [permissions, comments, boqSources] = await Promise.all([
+  const [permissions, comments, boqSources, unitPrefs] = await Promise.all([
     fetchSignOffPermissions({ projectSlug: report.projectSlug, reportSlug: report.reportSlug }).catch(() => null),
     fetchComments("report", report.id).catch(() => []),
     listBoqSources({ projectSlug: report.projectSlug }).catch(() => []),
+    fetchMyUnitPreferences(),
   ]);
 
   const renderable = report.sections.filter((s) => s.kind === "analysis" && s.example);
@@ -148,6 +150,7 @@ export default async function ReportDetailPage({
               branding={report.branding}
               templateKey={report.templateKey}
               buttonLabel="Download report"
+              unitPreferences={unitPrefs}
             />
           </div>
         </div>
@@ -245,7 +248,7 @@ export default async function ReportDetailPage({
                       label={s.label}
                     />
                   </div>
-                  <VerifiablePanel example={s.example!} />
+                  <VerifiablePanel example={s.example!} unitPreferences={unitPrefs} />
                 </section>
               );
             }

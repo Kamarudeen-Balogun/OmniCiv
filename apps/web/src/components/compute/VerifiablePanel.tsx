@@ -14,6 +14,7 @@ import { CopyButton } from "./CopyButton";
 import { PlotFrame } from "./PlotFrame";
 import { plotFigures } from "./plot-figures";
 import { Sci } from "./Sci";
+import { displayQuantity, type UnitPreferences } from "@/lib/units";
 
 /**
  * VerifiablePanel — the product's centerpiece. Presents a single compute
@@ -101,6 +102,7 @@ export function VerifiablePanel({
   example: ex,
   progressiveSteps = false,
   collapsible = false,
+  unitPreferences = null,
 }: {
   example: WorkedExample;
   /** Landing page: graph-first, with every section (results, parameters,
@@ -117,6 +119,14 @@ export function VerifiablePanel({
    * <details> keeps its children in the DOM, so the server-rendered KaTeX steps
    * survive folding without a client component. */
   collapsible?: boolean;
+  /**
+   * The viewer's unit preferences (Settings). Headline results are
+   * re-expressed in them (display only — see lib/units.ts); the worked
+   * calculation, parameters, figures and the copy transcript keep the
+   * engine's canonical units, so the derivation stays checkable by hand.
+   * Null (landing, lessons, public share) shows the engine's units.
+   */
+  unitPreferences?: UnitPreferences | null;
 }) {
   const ok = ex.status === "ok";
   const referenceId = useId();
@@ -149,22 +159,38 @@ export function VerifiablePanel({
     </>
   );
 
-  // Headline results — the answer.
+  // Headline results — the answer. Re-expressed in the viewer's units when
+  // they have a preference (display only); the worked calculation below
+  // keeps the engine's units, and the note under the grid says so whenever
+  // anything actually converted.
+  const displayedResults = ex.results.map((r) => ({
+    ...r,
+    display: displayQuantity(r.value, r.unit, unitPreferences),
+  }));
+  const anyConverted = displayedResults.some((r) => r.display.converted);
   const resultsGrid = (
-    <div className="grid gap-px bg-border sm:grid-cols-2">
-      {ex.results.map((r) => (
-        <div key={r.key} className="min-w-0 bg-surface px-4 py-4 sm:px-5">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <Sci className="mono text-lg text-muted">{r.symbol}</Sci>
-            <span className="mono break-all text-2xl font-semibold tracking-tight text-accent sm:text-3xl">
-              {r.value}
-            </span>
-            <span className="mono text-base text-muted">{r.unit}</span>
+    <>
+      <div className="grid gap-px bg-border sm:grid-cols-2">
+        {displayedResults.map((r) => (
+          <div key={r.key} className="min-w-0 bg-surface px-4 py-4 sm:px-5">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <Sci className="mono text-lg text-muted">{r.symbol}</Sci>
+              <span className="mono break-all text-2xl font-semibold tracking-tight text-accent sm:text-3xl">
+                {r.display.value}
+              </span>
+              <span className="mono text-base text-muted">{r.display.unit}</span>
+            </div>
+            <p className="mt-0.5 text-xs text-muted">{r.label}</p>
           </div>
-          <p className="mt-0.5 text-xs text-muted">{r.label}</p>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+      {anyConverted ? (
+        <p className="border-b border-border bg-surface-2/40 px-4 py-2 text-xs text-faint sm:px-5">
+          Shown in your preferred units — the worked calculation below keeps the engine&apos;s
+          units, so every number stays checkable by hand.
+        </p>
+      ) : null}
+    </>
   );
 
   // Assumptions — full sentences, so a wrapping list (never nowrap pills, which

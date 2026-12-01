@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import type { WorkedExample } from "@/lib/compute/types";
+import type { UnitPreferences } from "@/lib/units";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
 import {
@@ -43,7 +44,15 @@ const EXAMPLES = [
   "How big is the jump when water 0.5 m deep flows at 4 m²/s?",
 ];
 
-export function MethodPicker({ projects }: { projects: { slug: string; name: string }[] }) {
+export function MethodPicker({
+  projects,
+  unitPreferences = null,
+}: {
+  projects: { slug: string; name: string }[];
+  /** The viewer's unit preferences — the solved result is re-expressed in
+   *  them (display only; the worked calculation keeps engine units). */
+  unitPreferences?: UnitPreferences | null;
+}) {
   const [stage, setStage] = useState<Stage>("problem");
   const [problem, setProblem] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -433,7 +442,7 @@ export function MethodPicker({ projects }: { projects: { slug: string; name: str
           <Chip variant="verified" icon="cpu">
             Solved by the Python engine from your confirmed inputs
           </Chip>
-          <VerifiablePanel example={result} />
+          <VerifiablePanel example={result} unitPreferences={unitPreferences} />
           <div className="card p-4">
             <p className="text-sm font-medium">Save this analysis?</p>
             <p className="mt-1 text-sm text-muted">

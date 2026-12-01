@@ -11,6 +11,7 @@ import { QueueRunCard } from "@/components/offline/QueueRunCard";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { GuidedSolvePanel } from "@/components/compute/GuidedSolvePanel";
+import { pickUnit, resolvedUnits, type UnitPreferences } from "@/lib/units";
 import { EngineWakePanel } from "@/components/engine/EngineWakePanel";
 import { EngineWakeInline } from "@/components/engine/EngineWakeInline";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
@@ -794,11 +795,24 @@ export function NewAnalysisWizard({
   projects,
   materials = [],
   prefill = null,
+  unitPreferences = null,
 }: {
   projects: WizardProject[];
   materials?: Material[];
   prefill?: WizardPrefill;
+  /**
+   * The viewer's unit preferences (Settings). Two jobs: the unit selectors
+   * that exist default to them (see the state initializers below), and the
+   * result panels re-express headline results in them. A saved template or
+   * duplicated analysis refills the form from its stored inputs afterwards —
+   * the stored run is the record, so its units win over the preference.
+   */
+  unitPreferences?: UnitPreferences | null;
 }) {
+  // The preference, resolved once: every kind to one display unit (system
+  // default, then the user's per-kind override). Used only for DEFAULTS —
+  // nothing here converts a typed value.
+  const prefUnits = useMemo(() => resolvedUnits(unitPreferences), [unitPreferences]);
   const params = useSearchParams();
   const requestedMethod = params.get("method") ?? "";
   const rawMethod = ["truss", "struct.truss", "method-of-joints", "method-of-sections"].includes(requestedMethod) ? "truss-joints" : ["frame", "struct.frame_2d", "planar-frame", "frame-analysis"].includes(requestedMethod) ? "frame-2d" : requestedMethod;
@@ -1001,7 +1015,9 @@ export function NewAnalysisWizard({
   // never a re-typed copy.
   const [lcCode, setLcCode] = useState<"EC0" | "ASCE7">("EC0");
   const [lcEffectLabel, setLcEffectLabel] = useState<string>("Bending moment at midspan");
-  const [lcEffectUnit, setLcEffectUnit] = useState<string>("kN·m");
+  // Effect unit defaults to the preferred moment unit (kN·m metric, kip·ft
+  // imperial) — it is a free-text label, so no clamping is needed.
+  const [lcEffectUnit, setLcEffectUnit] = useState<string>(prefUnits.moment);
   const [lcCategory, setLcCategory] = useState<string>("A");
   const [lcCases, setLcCases] = useState<LcCase[]>([
     { name: "Dead load", type: "dead", value: 100 },
@@ -1192,7 +1208,11 @@ export function NewAnalysisWizard({
   // modes (banking a chosen radius needs, the safe speed of a built curve, its
   // side-friction demand). f_max = 0 means "use the AASHTO speed table"; the
   // sight distance and runoff width/gradient are optional extras (0 skips them).
-  const [hcUnitSystem, setHcUnitSystem] = useState<"metric" | "us_customary">("metric");
+  // Horizontal curve unit system — the engine genuinely switches (km/h·m vs
+  // mph·ft), so the preference maps straight across.
+  const [hcUnitSystem, setHcUnitSystem] = useState<"metric" | "us_customary">(
+    unitPreferences?.system === "imperial" ? "us_customary" : "metric",
+  );
   const [hcSolveFor, setHcSolveFor] = useState<
     "min_radius" | "superelevation" | "safe_speed" | "side_friction"
   >("min_radius");
@@ -1341,8 +1361,30 @@ export function NewAnalysisWizard({
   const fallbackKey = method === "levelling" && lvlExampleId ? `${cfg.moduleKey}:${lvlExampleId}` : cfg.moduleKey;
   const fallbackExample = (VERIFIED_TESTING_EXAMPLES as unknown as Record<string, { example: WorkedExample }>)[fallbackKey]?.example ?? cfg.example;
 
-  const [trussValues, setTrussValues] = useState(defaultTrussInputs);
-  const [frameValues, setFrameValues] = useState(defaultFrameInputs);
+  // Truss / frame unit selectors default to the preference, clamped to what
+  // each control offers AND what the engine understands. The truss labels
+  // are reinterpretations, not conversions (the UI says so) — m/mm/ft/in and
+  // kN/N/lbf/kip are all offered, so the preference lands as-is. The frame
+  // module is metres-only for coordinates (v0.1) and only knows kN/N for
+  // force — a kip/lbf preference must fall back to kN, never be sent as
+  // "kip" (the engine would read it as kN).
+  const [trussValues, setTrussValues] = useState(() => ({
+    ...defaultTrussInputs(),
+    trussLengthUnit: pickUnit(
+      prefUnits.length,
+      ["m", "mm", "ft", "in"],
+      unitPreferences?.system === "imperial" ? "ft" : "m",
+    ),
+    trussForceUnit: pickUnit(
+      prefUnits.force,
+      ["kN", "N", "lbf", "kip"],
+      unitPreferences?.system === "imperial" ? "kip" : "kN",
+    ),
+  }));
+  const [frameValues, setFrameValues] = useState(() => ({
+    ...defaultFrameInputs(),
+    frameForceUnit: pickUnit(prefUnits.force, ["kN", "N"], "kN"),
+  }));
 
   const [ran, setRan] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -11440,7 +11482,7 @@ export function NewAnalysisWizard({
                         <Icon name="target" size={16} /> Solve it step by step
                       </button>
                     </div>
-                    <VerifiablePanel example={result} />
+                    <VerifiablePanel example={result} unitPreferences={unitPreferences} />
                   </>
                 )}
 
@@ -11565,7 +11607,7 @@ export function NewAnalysisWizard({
                         method produces when the engine runs.
                       </span>
                     </div>
-                    <VerifiablePanel example={fallbackExample} />
+                    <VerifiablePanel example={fallbackExample} unitPreferences={unitPreferences} />
                   </div>
                 ) : null}
               </div>

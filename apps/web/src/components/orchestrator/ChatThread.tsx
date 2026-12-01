@@ -30,6 +30,7 @@ import type { StandardsAnswer } from "@/lib/orchestrator/ask-standards";
 import { postStandardsQuestion } from "@/lib/orchestrator/ask-standards-client";
 import { diffResults, fmtNum } from "@/lib/compute/what-if";
 import type { WorkedExample } from "@/lib/compute/types";
+import type { UnitPreferences } from "@/lib/units";
 import type { ComputeBody } from "@/lib/compute/run";
 
 /**
@@ -371,9 +372,14 @@ function TypingBubble({ label }: { label: string }) {
 export function ChatThread({
   projects,
   reports,
+  unitPreferences = null,
 }: {
   projects: { slug: string; name: string }[];
   reports: ChatReportRef[];
+  /** The viewer's unit preferences — solved results in the thread are
+   *  re-expressed in them (display only; the worked calculation keeps
+   *  engine units). */
+  unitPreferences?: UnitPreferences | null;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -1385,6 +1391,7 @@ export function ChatThread({
             setNewProjectName={setNewProjectName}
             saveState={saveStates[turn.id] ?? { kind: "idle" }}
             projects={projects}
+            unitPreferences={unitPreferences}
             onSolve={solveConfirm}
             onSave={saveResult}
             onSaveVariation={saveVariation}
@@ -1556,6 +1563,7 @@ function ThreadTurn({
   setNewProjectName,
   saveState,
   projects,
+  unitPreferences = null,
   onSolve,
   onSave,
   onSaveVariation,
@@ -1577,6 +1585,9 @@ function ThreadTurn({
   setNewProjectName: (name: string) => void;
   saveState: SaveState;
   projects: { slug: string; name: string }[];
+  /** The viewer's unit preferences — solved results are re-expressed in
+   *  them (display only). */
+  unitPreferences?: UnitPreferences | null;
   onSolve: (turnId: string) => void;
   onSave: (turnId: string) => void;
   onSaveVariation: (turn: Extract<Turn, { kind: "assistant-followup" }>) => void;
@@ -1783,7 +1794,7 @@ function ThreadTurn({
             Solved by the Python engine from your confirmed inputs
           </Chip>
         </AssistantBubble>
-        <VerifiablePanel example={turn.example} />
+        <VerifiablePanel example={turn.example} unitPreferences={unitPreferences} />
         {turn.assumptions.length > 0 ? (
           <div className="card p-4">
             <p className="text-sm font-medium">Assumptions in this answer</p>

@@ -1396,6 +1396,7 @@ export type Database = {
           locale: string | null
           practice_category: string | null
           role_global: string
+          unit_preferences: Json | null
         }
         Insert: {
           created_at?: string
@@ -1404,6 +1405,7 @@ export type Database = {
           locale?: string | null
           practice_category?: string | null
           role_global?: string
+          unit_preferences?: Json | null
         }
         Update: {
           created_at?: string
@@ -1412,6 +1414,7 @@ export type Database = {
           locale?: string | null
           practice_category?: string | null
           role_global?: string
+          unit_preferences?: Json | null
         }
         Relationships: []
       }

@@ -18,13 +18,14 @@ import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist
 import { RewardsSummary } from "@/components/learn/RewardsSummary";
 import { STATUS_VARIANT } from "@/lib/data/projects";
 import { getCurrentUserView } from "@/lib/auth-server";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
 
 // Demo mode reads the workspace with the admin client (no cookies()), so opt out
 // of static prerender — every counter and list below is a live DB read.
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [stats, projects, attention, latest, courses, progress, user, learn, onboarding] = await Promise.all([
+  const [stats, projects, attention, latest, courses, progress, user, learn, onboarding, unitPrefs] = await Promise.all([
     fetchDashboardStats(),
     fetchProjects(),
     fetchAttention(),
@@ -34,6 +35,7 @@ export default async function DashboardPage() {
     getCurrentUserView(),
     fetchLearnSummary(),
     fetchOnboardingProgress(),
+    fetchMyUnitPreferences(),
   ]);
 
   // First name for the greeting — falls back to the plain greeting when the
@@ -119,7 +121,7 @@ export default async function DashboardPage() {
                 {latest ? "Latest verified result" : "Example verified result"}
               </h2>
             </div>
-            <VerifiablePanel example={latest?.example ?? TRIAXIAL_EXAMPLE} collapsible />
+            <VerifiablePanel example={latest?.example ?? TRIAXIAL_EXAMPLE} collapsible unitPreferences={unitPrefs} />
             {latest ? (
               <p className="mt-2 text-xs text-faint">
                 {latest.projectName} · saved {latest.when} — every value above is cross-checkable, step by step.

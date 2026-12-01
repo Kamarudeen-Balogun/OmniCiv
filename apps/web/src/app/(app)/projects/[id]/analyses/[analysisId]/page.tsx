@@ -20,6 +20,8 @@ import { VersionHistory, RestoreVersionButton } from "@/components/analyses/Vers
 import { fetchMaterial } from "@/lib/db/materials";
 import { OfflineCacheWriter } from "@/components/offline/OfflineCacheWriter";
 import { METHODS, methodByModuleKey } from "@/lib/data/methods";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
+import { displayQuantity } from "@/lib/units";
 import {
   diffInputPayloads,
   diffResults,
@@ -62,6 +64,7 @@ export default async function AnalysisDetailPage({
 
   const versions = await fetchAnalysisVersions(params.id, params.analysisId);
   const analysisComments = await fetchComments("analysis", detail.id).catch(() => []);
+  const unitPrefs = await fetchMyUnitPreferences();
   const versionNum = searchParams?.version ? Number.parseInt(searchParams.version, 10) : Number.NaN;
   const viewing = Number.isFinite(versionNum)
     ? versions.find((v) => v.version === versionNum && v.example)
@@ -96,10 +99,14 @@ export default async function AnalysisDetailPage({
               Compared with the current run:{" "}
               {resultChanges
                 .slice(0, 3)
-                .map(
-                  (d) =>
-                    `${d.symbol}: ${fmtNum(d.baseline)} → ${fmtNum(d.variant)}${d.unit ? ` ${d.unit}` : ""}`,
-                )
+                .map((d) => {
+                  const b =
+                    d.baseline === null ? null : displayQuantity(d.baseline, d.unit, unitPrefs);
+                  const v2 =
+                    d.variant === null ? null : displayQuantity(d.variant, d.unit, unitPrefs);
+                  const unit = (b ?? v2)?.unit ?? d.unit;
+                  return `${d.symbol}: ${fmtNum(b?.value ?? null)} → ${fmtNum(v2?.value ?? null)}${unit ? ` ${unit}` : ""}`;
+                })
                 .join("; ")}
               {resultChanges.length > 3 ? ` (+${resultChanges.length - 3} more)` : ""}
             </p>
@@ -122,7 +129,7 @@ export default async function AnalysisDetailPage({
           </div>
         </div>
 
-        <VerifiablePanel example={viewing.example} />
+        <VerifiablePanel example={viewing.example} unitPreferences={unitPrefs} />
       </div>
     );
   }
@@ -190,6 +197,7 @@ export default async function AnalysisDetailPage({
             projectName={detail.projectName}
             standards={[detail.example.provenance.standard]}
             example={detail.example}
+            unitPreferences={unitPrefs}
           />
         </div>
       </div>
@@ -234,10 +242,11 @@ export default async function AnalysisDetailPage({
           baselineSlug={detail.baselineSlug ?? baseline.analysisSlug}
           variantSlug={detail.analysisSlug}
           projectSlug={detail.projectSlug}
+          unitPreferences={unitPrefs}
         />
       ) : null}
 
-      <VerifiablePanel example={detail.example} />
+      <VerifiablePanel example={detail.example} unitPreferences={unitPrefs} />
 
       <NarrationCard
         projectSlug={detail.projectSlug}
@@ -281,6 +290,7 @@ export default async function AnalysisDetailPage({
         versions={versions}
         currentExample={detail.example}
         currentInputPayload={detail.inputPayload}
+        unitPreferences={unitPrefs}
       />
 
       <WhatIfPanel

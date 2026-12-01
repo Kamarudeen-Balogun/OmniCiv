@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { PhotoPicker } from "@/components/solve-from-photo/PhotoPicker";
 import type { WorkedExample } from "@/lib/compute/types";
+import type { UnitPreferences } from "@/lib/units";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
 import {
@@ -44,8 +45,12 @@ type Stage = "upload" | "extracting" | "confirm" | "solving" | "solved";
 
 export function SolveFromPhoto({
   projects,
+  unitPreferences = null,
 }: {
   projects: { slug: string; name: string }[];
+  /** The viewer's unit preferences — the solved result is re-expressed in
+   *  them (display only; the worked calculation keeps engine units). */
+  unitPreferences?: UnitPreferences | null;
 }) {
   const [stage, setStage] = useState<Stage>("upload");
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -417,7 +422,7 @@ export function SolveFromPhoto({
           <Chip variant="verified" icon="cpu">
             Solved by the Python engine from your confirmed inputs
           </Chip>
-          <VerifiablePanel example={result} />
+          <VerifiablePanel example={result} unitPreferences={unitPreferences} />
           {assumptions.length > 0 ? (
             <div className="card p-4">
               <p className="text-sm font-medium">Assumptions in this answer</p>

@@ -23,6 +23,7 @@ import { calculationSources, sourceNumber } from "@/lib/compute/citations";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
 import { latexToHtml } from "@/lib/compute/sci-format";
 import { formatMoney, formatQty, type BoqResolved } from "@/lib/compute/boq";
+import { displayQuantity, type UnitPreferences } from "@/lib/units";
 
 export type ReportDocMeta = {
   reportTitle: string;
@@ -173,14 +174,22 @@ function valUnit(value: unknown, unit?: string | null): string {
 
 // ── section renderers ───────────────────────────────────────────────────────
 
-function resultsTable(ex: WorkedExample): string {
+/**
+ * Headline results. Re-expressed in the viewer's units when preferences are
+ * passed (display only — the worked calculation table below keeps the engine's
+ * units, and the note under the table says so whenever anything converted).
+ * Parameters, steps and figures are the engine's record and never convert.
+ */
+function resultsTable(ex: WorkedExample, prefs?: UnitPreferences | null): string {
   if (!ex.results.length) return "";
-  const rows = ex.results
+  const shown = ex.results.map((r) => ({ ...r, display: displayQuantity(r.value, r.unit, prefs ?? null) }));
+  const anyConverted = shown.some((r) => r.display.converted);
+  const rows = shown
     .map(
       (r) => `<tr>
         <td class="sym">${latexToHtml(r.symbol)}</td>
         <td>${esc(r.label)}</td>
-        <td class="num">${valUnit(r.value, r.unit)}</td>
+        <td class="num">${valUnit(r.display.value, r.display.unit)}</td>
       </tr>`,
     )
     .join("");
@@ -188,7 +197,7 @@ function resultsTable(ex: WorkedExample): string {
     <table class="grid">
       <thead><tr><th style="width:22%">Symbol</th><th>Quantity</th><th style="width:30%">Value</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table>`;
+    </table>${anyConverted ? `<p style="font-size:11px;color:#666;margin:4px 0 0">Results shown in your preferred units — the worked calculation below keeps the engine&apos;s units.</p>` : ""}`;
 }
 
 function parametersTable(ex: WorkedExample): string {
@@ -321,7 +330,7 @@ function boqSectionHtml(boq: BoqResolved, label: string, index: number): string 
   </section>`;
 }
 
-function sectionHtml(section: ReportDocSection, index: number): string {
+function sectionHtml(section: ReportDocSection, index: number, prefs?: UnitPreferences | null): string {
   if ("boq" in section) return boqSectionHtml(section.boq, section.label, index);
   const ex = section.example;
   const sources = calculationSources(ex.steps, ex.provenance.standard);
@@ -335,7 +344,7 @@ function sectionHtml(section: ReportDocSection, index: number): string {
     <h2>${index}. ${esc(section.label)}</h2>
     <p class="tags">${tags}</p>
     ${ex.summary ? `<p class="summary">${esc(ex.summary)}</p>` : ""}
-    ${resultsTable(ex)}
+    ${resultsTable(ex, prefs)}
     ${parametersTable(ex)}
     ${assumptionsList(ex)}
     ${sources.length ? `<div class="references"><strong>References</strong>${sources.map((source, i) => `<p id="analysis-${index}-ref-${i + 1}" class="cite">[${i + 1}] ${esc(source)}</p>`).join("")}</div>` : ""}
@@ -579,7 +588,14 @@ const PRINT_SCRIPT = `
 export function buildReportHtml(
   meta: ReportDocMeta,
   sections: ReportDocSection[],
-  opts: { forWord?: boolean; branding?: ReportBranding; templateKey?: ReportTemplateKey } = {},
+  opts: {
+    forWord?: boolean;
+    branding?: ReportBranding;
+    templateKey?: ReportTemplateKey;
+    /** The viewer's unit preferences — headline results are re-expressed in
+     *  them (display only); the worked calculation keeps the engine's units. */
+    unitPreferences?: UnitPreferences | null;
+  } = {},
 ): string {
   const forWord = opts.forWord ?? false;
   const branding = opts.branding ?? {};
@@ -590,7 +606,7 @@ export function buildReportHtml(
   const body = `<div class="page">
     ${coverHtml(meta, sections.length, branding)}
     ${contentsHtml(sections, templateKey)}
-    ${sections.map((s, i) => sectionHtml(s, i + 1)).join("")}
+    ${sections.map((s, i) => sectionHtml(s, i + 1, opts.unitPreferences)).join("")}
     ${signOffHtml(templateKey, meta.signOff)}
     ${docFoot(orgName, meta.generatedISO, sections)}
   </div>`;
@@ -642,7 +658,14 @@ export function buildBatchReportHtml(
     sections: ReportDocSection[];
     templateKey?: ReportTemplateKey;
   }[],
-  opts: { forWord?: boolean; branding?: ReportBranding; batchTitle?: string } = {},
+  opts: {
+    forWord?: boolean;
+    branding?: ReportBranding;
+    batchTitle?: string;
+    /** The viewer's unit preferences — headline results are re-expressed in
+     *  them (display only); the worked calculation keeps the engine's units. */
+    unitPreferences?: UnitPreferences | null;
+  } = {},
 ): string {
   const forWord = opts.forWord ?? false;
   const branding = opts.branding ?? {};
@@ -683,7 +706,7 @@ export function buildBatchReportHtml(
       return `<section class="batch-report${brk ? " batch-break" : ""}">
         ${coverHtml(r.meta, r.sections.length, branding)}
         ${contentsHtml(r.sections, tpl)}
-        ${r.sections.map((s, i) => sectionHtml(s, i + 1)).join("")}
+        ${r.sections.map((s, i) => sectionHtml(s, i + 1, opts.unitPreferences)).join("")}
         ${signOffHtml(tpl, r.meta.signOff)}
       </section>`;
     })

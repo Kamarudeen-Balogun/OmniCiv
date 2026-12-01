@@ -1,4 +1,5 @@
 import { fetchProjects } from "@/lib/db/projects";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { listProjectReports } from "@/lib/db/reports";
 import { ChatThread, type ChatReportRef } from "@/components/orchestrator/ChatThread";
 
@@ -21,7 +22,7 @@ export const metadata = {
  * thread.
  */
 export default async function ChatPage() {
-  const projects = await fetchProjects();
+  const [projects, unitPreferences] = await Promise.all([fetchProjects(), fetchMyUnitPreferences()]);
   // One round trip per project, in parallel — the old sequential loop made
   // the chat page wait for N serial DB reads (one per project) before it
   // could render. A per-project failure still resolves to no reports for
@@ -43,5 +44,11 @@ export default async function ChatPage() {
     }),
   );
   const reports: ChatReportRef[] = perProject.flat();
-  return <ChatThread projects={projects.map((p) => ({ slug: p.id, name: p.name }))} reports={reports} />;
+  return (
+    <ChatThread
+      projects={projects.map((p) => ({ slug: p.id, name: p.name }))}
+      reports={reports}
+      unitPreferences={unitPreferences}
+    />
+  );
 }

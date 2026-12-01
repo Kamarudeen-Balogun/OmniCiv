@@ -6,6 +6,11 @@ import {
   type PracticeCategory,
   type PracticeCategoryId,
 } from "@/lib/data/practice-categories";
+import {
+  DEFAULT_UNIT_PREFERENCES,
+  resolveUnitPreferences,
+  type UnitPreferences,
+} from "@/lib/units";
 
 /**
  * Read/write for the current user's profile (public.profiles). The only
@@ -85,4 +90,49 @@ export async function updatePracticeCategory(
     return { ok: false, error: `Could not save your practice category: ${error.message}` };
   }
   return { ok: true, category };
+}
+
+/**
+ * The unit preferences (system + per-quantity overrides) the user picked in
+ * Settings — metric by default, which is the engine's own units, so nothing
+ * changes until a choice is made. Degrades gracefully until the migration is
+ * applied: a missing column errors the select, and we answer the metric
+ * defaults (no conversion anywhere) instead of failing the page that asked.
+ * The preferences are display-only — they never change a computation.
+ */
+export async function fetchMyUnitPreferences(): Promise<UnitPreferences> {
+  const { db, userId } = await getDbContext();
+  const { data, error } = await db
+    .from("profiles")
+    .select("unit_preferences")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !data) return DEFAULT_UNIT_PREFERENCES;
+  return resolveUnitPreferences((data as { unit_preferences?: unknown }).unit_preferences);
+}
+
+export type UpdateUnitPreferencesResult =
+  | { ok: true; preferences: UnitPreferences }
+  | { ok: false; error: string };
+
+/**
+ * Save the unit preferences. The input is validated through
+ * resolveUnitPreferences first, so a malformed payload can only ever store
+ * the metric defaults — never garbage. Same upsert shape as the display
+ * name, so a freshly-created account with no profile row yet still saves.
+ * When the column doesn't exist yet the write errors — the caller surfaces
+ * that honestly instead of pretending the choice stuck.
+ */
+export async function updateUnitPreferences(
+  input: unknown,
+): Promise<UpdateUnitPreferencesResult> {
+  const preferences = resolveUnitPreferences(input);
+  const { db, userId } = await getDbContext();
+  const { error } = await db
+    .from("profiles")
+    .upsert({ id: userId, unit_preferences: preferences }, { onConflict: "id" });
+  if (error) {
+    return { ok: false, error: `Could not save your unit preferences: ${error.message}` };
+  }
+  return { ok: true, preferences };
 }

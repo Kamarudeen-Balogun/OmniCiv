@@ -60,6 +60,7 @@ export type IconName =
   | "users"
   | "bell"
   | "mic"
+  | "ruler"
   | "square";
 
 const PATHS: Record<IconName, JSX.Element> = {
@@ -178,6 +179,12 @@ const PATHS: Record<IconName, JSX.Element> = {
     </>
   ),
   square: <rect x="6" y="6" width="12" height="12" rx="2" />,
+  ruler: (
+    <>
+      <rect x="2.5" y="8.5" width="19" height="7" rx="1.5" />
+      <path d="M7 8.5v3M11 8.5v3M15 8.5v3M19 8.5v3" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

@@ -4,11 +4,14 @@ import { revalidatePath } from "next/cache";
 import {
   updatePracticeCategory,
   updateProfile,
+  updateUnitPreferences,
   type UpdatePracticeCategoryResult,
   type UpdateProfileInput,
   type UpdateProfileResult,
+  type UpdateUnitPreferencesResult,
 } from "@/lib/db/profile";
 import type { PracticeCategoryId } from "@/lib/data/practice-categories";
+import type { UnitPreferences } from "@/lib/units";
 import { updateWorkspaceBranding } from "@/lib/db/branding";
 import type { ReportBranding } from "@/components/compute/report-doc";
 
@@ -35,6 +38,23 @@ export async function updatePracticeCategoryAction(
   category: PracticeCategoryId | null,
 ): Promise<UpdatePracticeCategoryResult> {
   const res = await updatePracticeCategory(category);
+  if (res.ok) {
+    revalidatePath("/", "layout");
+  }
+  return res;
+}
+
+/**
+ * Save the unit preferences (system + per-quantity defaults) from the
+ * Settings → Units card. Display only — results and report documents are
+ * re-expressed in these units; nothing recomputes. Revalidating the (app)
+ * layout is enough for result and report pages to pick them up on next
+ * visit.
+ */
+export async function updateUnitPreferencesAction(
+  preferences: UnitPreferences,
+): Promise<UpdateUnitPreferencesResult> {
+  const res = await updateUnitPreferences(preferences);
   if (res.ok) {
     revalidatePath("/", "layout");
   }

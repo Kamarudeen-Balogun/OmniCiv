@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { fetchWorkspaceReports } from "@/lib/db/projects";
 import { fetchWorkspaceReportsForExport } from "@/lib/db/reports";
+import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { ReportsSelectList } from "@/components/reports/ReportsSelectList";
 
 // Live read of every report in the workspace (demo workspace while auth is off).
@@ -11,9 +12,10 @@ export const dynamic = "force-dynamic";
 export default async function ReportsPage() {
   // Light display rows for every report + render-ready bundles for the ones that
   // have verified sections (so several can be combined into one export).
-  const [reports, exportData] = await Promise.all([
+  const [reports, exportData, unitPreferences] = await Promise.all([
     fetchWorkspaceReports(),
     fetchWorkspaceReportsForExport(),
+    fetchMyUnitPreferences(),
   ]);
 
   return (
@@ -50,6 +52,7 @@ export default async function ReportsPage() {
           rows={reports}
           bundles={exportData.reports}
           branding={exportData.branding}
+          unitPreferences={unitPreferences}
         />
       )}
     </>

@@ -6,6 +6,7 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { BatchReportExport, type BatchReportItem } from "@/components/compute/BatchReportExport";
+import type { UnitPreferences } from "@/lib/units";
 import type { ReportBranding } from "@/components/compute/report-doc";
 
 /** Light display row — the workspace reports list shape (from fetchWorkspaceReports). */
@@ -38,10 +39,12 @@ export function ReportsSelectList({
   rows,
   bundles,
   branding,
+  unitPreferences = null,
 }: {
   rows: ReportListRow[];
   bundles: BatchReportItem[];
   branding: ReportBranding;
+  unitPreferences?: UnitPreferences | null;
 }) {
   const bundleByKey = useMemo(() => {
     const m = new Map<string, BatchReportItem>();
@@ -110,7 +113,7 @@ export function ReportsSelectList({
             </button>
           ) : null}
         </div>
-        <BatchReportExport reports={selectedBundles} branding={branding} />
+        <BatchReportExport reports={selectedBundles} branding={branding} unitPreferences={unitPreferences} />
       </div>
 
       {/* Rows — long workspaces scroll inside the list (~6 rows visible)
