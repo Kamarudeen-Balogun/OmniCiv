@@ -1,5 +1,6 @@
 import { fetchProjects } from "@/lib/db/projects";
-import { ChatThread } from "@/components/orchestrator/ChatThread";
+import { listProjectReports } from "@/lib/db/reports";
+import { ChatThread, type ChatReportRef } from "@/components/orchestrator/ChatThread";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +15,28 @@ export const metadata = {
  * describe a problem, snap a photo, answer the questions, check the
  * inputs, get the engine's solved result inline, and ask about it. The
  * existing /analyses/method-picker and /analyses/solve-from-photo pages
- * keep working as the same flows outside the thread.
+ * keep working as the same flows outside the thread. Report narration
+ * lives here too: the thread lists the user's compiled reports and
+ * explains one in plain language, in the thread.
  */
 export default async function ChatPage() {
   const projects = await fetchProjects();
-  return <ChatThread projects={projects.map((p) => ({ slug: p.id, name: p.name }))} />;
+  const reports: ChatReportRef[] = [];
+  for (const p of projects) {
+    try {
+      const list = await listProjectReports(p.id);
+      for (const r of list) {
+        reports.push({
+          projectSlug: p.id,
+          reportSlug: r.slug,
+          title: r.title,
+          projectName: p.name,
+          sections: r.sections,
+        });
+      }
+    } catch {
+      // A reports failure must never break the chat page.
+    }
+  }
+  return <ChatThread projects={projects.map((p) => ({ slug: p.id, name: p.name }))} reports={reports} />;
 }

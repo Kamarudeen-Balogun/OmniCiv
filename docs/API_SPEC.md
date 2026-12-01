@@ -151,6 +151,27 @@ Response: { "kind": "explain" | "whatif" | "declined",
             "unavailable": null }
 ```
 
+```
+POST /narrate-report
+Request: { "title": "Beam + channel checks", "project_name": "Culvert crossing",
+           "status": "Draft" | "In review" | "Final",
+           "sections": [ { "label": "Beam check",
+                           "compute_result": { "title": "...", "results": [...],
+                           "steps": [...], "checks": [...], "provenance": {...} } } ] }
+  One plain-language narration of the whole compiled report, for a
+  non-engineer client: what was checked in each section, what the headline
+  numbers mean, anything that did not pass, and the report's review status
+  stated exactly as given — a Draft is never presented as reviewed or
+  approved. The draft is checked against EVERY section's numbers at once;
+  a section without provenance, or whose stored run failed validation, is
+  skipped (listed in `skipped`) rather than narrated.
+Response: { "narrative": "...plain-language summary, engine numbers only...",
+            "narrated_by": { "provider": "groq", "model": "..." },
+            "guarded": false, "citations": [...],
+            "skipped": [ { "label": "Channel check", "reason": "..." } ],
+            "unavailable": null }
+```
+
 ## 4. Compute engine endpoints (the deterministic core)
 
 ### Discovery

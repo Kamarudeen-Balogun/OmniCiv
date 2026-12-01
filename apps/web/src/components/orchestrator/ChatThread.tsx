@@ -45,7 +45,9 @@ import type { ComputeBody } from "@/lib/compute/run";
  *  - method picker: describe → questions → confirm → solve is a run of turns.
  *  - conversational follow-ups: just more turns after a result turn
  *    (explain / what-if / declined, via the /follow-up endpoint).
- * Narration stays attached to saved analyses — it is not a chat turn.
+ * Narration of a single saved analysis stays on its detail page — but
+ * narrating a whole compiled report IS a chat turn: ask in words (or tap
+ * the chip), pick the report, and the explanation lands in the thread.
  *
  * The thread is kept in this browser only (localStorage
  * `omniciv:orchestrator-chat:v1`, photos stripped to the most recent two
@@ -72,10 +74,29 @@ const EXAMPLE_PROMPTS = [
 
 type SavedRef = { projectSlug: string; analysisSlug: string };
 
+/** One compiled report the chat can narrate, as the server lists it. */
+export type ChatReportRef = {
+  projectSlug: string;
+  reportSlug: string;
+  title: string;
+  projectName: string;
+  sections: number;
+};
+
+type ReportNarration = {
+  narrative: string;
+  provider: string;
+  model: string | null;
+  guarded: boolean;
+  citations: string[];
+  skipped: { label: string; reason: string }[];
+};
+
 type Retry =
   | { type: "resend"; text: string }
   | { type: "photo"; image: string; name: string }
-  | { type: "solve"; confirmTurnId: string };
+  | { type: "solve"; confirmTurnId: string }
+  | { type: "narrate"; projectSlug: string; reportSlug: string; title: string };
 
 type Turn =
   | { id: string; kind: "user-text"; text: string }
@@ -119,6 +140,15 @@ type Turn =
       answer: FollowUpAnswer;
     }
   | { id: string; kind: "assistant-declined"; text: string }
+  | { id: string; kind: "assistant-report-picker"; reports: ChatReportRef[] }
+  | {
+      id: string;
+      kind: "assistant-narration";
+      title: string;
+      projectSlug: string;
+      reportSlug: string;
+      narration: ReportNarration;
+    }
   | {
       id: string;
       kind: "assistant-error";
@@ -215,7 +245,13 @@ function TypingBubble({ label }: { label: string }) {
   );
 }
 
-export function ChatThread({ projects }: { projects: { slug: string; name: string }[] }) {
+export function ChatThread({
+  projects,
+  reports,
+}: {
+  projects: { slug: string; name: string }[];
+  reports: ChatReportRef[];
+}) {
   const router = useRouter();
   const toast = useToast();
   const [loaded, setLoaded] = useState(false);
@@ -587,10 +623,92 @@ export function ChatThread({ projects }: { projects: { slug: string; name: strin
     }
   };
 
+  /* ---- report narration: a whole compiled report, in the thread ---- */
+
+  const startNarration = () => {
+    if (busy) return;
+    if (reports.length === 0) {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-declined",
+        text: "You have no compiled reports yet — compile one from a project's Reports tab, then ask me to explain it here.",
+      });
+      return;
+    }
+    appendTurn({ id: uid(), kind: "assistant-report-picker", reports });
+  };
+
+  const narrateReport = async (projectSlug: string, reportSlug: string, title: string) => {
+    if (busy) return;
+    setBusy({ label: "Explaining the report…" });
+    try {
+      const res = await fetch("/api/reports/narrate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ projectSlug, reportSlug }),
+      });
+      const data = (await res.json().catch(() => ({}))) as ReportNarration & { error?: string };
+      if (!res.ok || typeof data.narrative !== "string" || !data.narrative) {
+        appendTurn({
+          id: uid(),
+          kind: "assistant-error",
+          message: data.error ?? "The report couldn't be explained.",
+          reason: res.status === 503 ? "unreachable" : "other",
+          retry: { type: "narrate", projectSlug, reportSlug, title },
+        });
+        return;
+      }
+      appendTurn({
+        id: uid(),
+        kind: "assistant-narration",
+        title,
+        projectSlug,
+        reportSlug,
+        narration: {
+          narrative: data.narrative,
+          provider: data.provider ?? "template",
+          model: data.model ?? null,
+          guarded: data.guarded === true,
+          citations: Array.isArray(data.citations)
+            ? data.citations.filter((c): c is string => typeof c === "string")
+            : [],
+          skipped: Array.isArray(data.skipped)
+            ? data.skipped.filter(
+                (s): s is { label: string; reason: string } =>
+                  typeof s === "object" &&
+                  s !== null &&
+                  typeof (s as { label?: unknown }).label === "string" &&
+                  typeof (s as { reason?: unknown }).reason === "string",
+              )
+            : [],
+        },
+      });
+    } catch {
+      appendTurn({
+        id: uid(),
+        kind: "assistant-error",
+        message: "The report couldn't be explained — check your connection and try again.",
+        reason: "unreachable",
+        retry: { type: "narrate", projectSlug, reportSlug, title },
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   /* ---- routing: one input, three kinds of turn ---- */
 
+  /** "Explain the report in plain language" — a compiled report, not a
+   *  single result. Takes precedence over a follow-up when the user names
+   *  a report; "explain this result" has no "report" in it, so it still
+   *  routes to the follow-up. */
+  const wantsNarration = (text: string) =>
+    /\breport\b/i.test(text) && /\b(narrat|explain|plain language|summar)/i.test(text);
+
   const routeText = async (text: string) => {
-    if (pendingQuestion) {
+    if (wantsNarration(text) && !pendingQuestion) {
+      startNarration();
+    } else if (pendingQuestion) {
       await submitAnswer(text);
     } else if (lastResult) {
       await askAboutResult(text);
@@ -612,6 +730,8 @@ export function ChatThread({ projects }: { projects: { slug: string; name: strin
       void extractPhoto(retry.image, retry.name, false);
     } else if (retry.type === "solve") {
       void solveConfirm(retry.confirmTurnId);
+    } else if (retry.type === "narrate") {
+      void narrateReport(retry.projectSlug, retry.reportSlug, retry.title);
     } else {
       void routeText(retry.text);
     }
@@ -621,6 +741,12 @@ export function ChatThread({ projects }: { projects: { slug: string; name: strin
     if (busy) return;
     appendTurn({ id: uid(), kind: "user-text", text: example });
     void routeText(example);
+  };
+
+  const sendNarrationChip = () => {
+    if (busy) return;
+    appendTurn({ id: uid(), kind: "user-text", text: "Explain a report in plain language" });
+    startNarration();
   };
 
   /* ---- save a result / save a variation ---- */
@@ -782,6 +908,14 @@ export function ChatThread({ projects }: { projects: { slug: string; name: strin
                   {ex}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={sendNarrationChip}
+                disabled={busy !== null}
+                className="rounded-full border border-border bg-surface-2 px-3 py-1.5 text-left text-xs text-muted hover:text-text disabled:opacity-40"
+              >
+                Explain a report in plain language
+              </button>
             </div>
             <p className="text-xs text-faint">
               Or tap the attach button below to snap a photo of the question instead.
@@ -805,6 +939,7 @@ export function ChatThread({ projects }: { projects: { slug: string; name: strin
             onSave={saveResult}
             onSaveVariation={saveVariation}
             savingVariation={savingVariation}
+            onPickReport={(ps, rs, t) => void narrateReport(ps, rs, t)}
             onSetValue={setConfirmValue}
             onSetTextValue={setConfirmTextValue}
             onChangeMethod={changeConfirmMethod}
@@ -937,6 +1072,7 @@ function ThreadTurn({
   onSave,
   onSaveVariation,
   savingVariation,
+  onPickReport,
   onSetValue,
   onSetTextValue,
   onChangeMethod,
@@ -957,6 +1093,7 @@ function ThreadTurn({
   onSave: (turnId: string) => void;
   onSaveVariation: (turn: Extract<Turn, { kind: "assistant-followup" }>) => void;
   savingVariation: string | null;
+  onPickReport: (projectSlug: string, reportSlug: string, title: string) => void;
   onSetValue: (turnId: string, name: string, raw: string) => void;
   onSetTextValue: (turnId: string, name: string, value: string) => void;
   onChangeMethod: (turnId: string, key: string) => void;
@@ -1317,6 +1454,87 @@ function ThreadTurn({
             {turn.answer.provider === "template"
               ? "Written from the engine's own results — no language model was used."
               : `Answered by ${turn.answer.provider}${turn.answer.model ? ` · ${turn.answer.model}` : ""}.`}
+          </p>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-report-picker") {
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm font-medium">Which report should I explain?</p>
+          <p className="mt-1 text-xs text-muted">
+            One plain-language summary of the whole report — what was checked, what the numbers
+            mean, and anything that did not pass.
+          </p>
+          <div className="mt-3 space-y-2">
+            {turn.reports.map((r) => (
+              <button
+                key={`${r.projectSlug}/${r.reportSlug}`}
+                type="button"
+                onClick={() => onPickReport(r.projectSlug, r.reportSlug, r.title)}
+                disabled={busy}
+                className="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm hover:border-primary disabled:opacity-40"
+              >
+                <span className="font-medium">{r.title}</span>
+                <span className="block text-xs text-muted">
+                  {r.projectName} · {r.sections} {r.sections === 1 ? "section" : "sections"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </AssistantBubble>
+    );
+  }
+
+  if (turn.kind === "assistant-narration") {
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm font-medium">Explained for a client — {turn.title}</p>
+          {turn.narration.narrative.split(/\n\n+/).map((para, j) => (
+            <p key={j} className="mt-2 text-sm leading-relaxed">
+              {para}
+            </p>
+          ))}
+          {turn.narration.skipped.length > 0 ? (
+            <div className="mt-3 rounded-lg border border-warning bg-warning-soft/50 p-3">
+              <p className="text-sm font-medium">Not covered in this explanation</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
+                {turn.narration.skipped.map((s, i) => (
+                  <li key={i}>
+                    {s.label} — {s.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {turn.narration.guarded ? (
+            <p className="mt-2 text-xs text-muted">
+              The draft was checked against the report&apos;s numbers and replaced with a plain
+              summary, because it contained a number the engine did not produce.
+            </p>
+          ) : null}
+          {turn.narration.citations.length > 0 ? (
+            <p className="mt-2 text-xs text-faint">
+              Sources: {turn.narration.citations.join(" · ")}
+            </p>
+          ) : null}
+          <p className="mt-2 text-xs text-faint">
+            {turn.narration.provider === "template"
+              ? "Written from the report's own results — no language model was used."
+              : `Explained by ${turn.narration.provider}${turn.narration.model ? ` · ${turn.narration.model}` : ""}.`}
+          </p>
+          <p className="mt-2 text-sm">
+            <Link
+              href={`/projects/${turn.projectSlug}/reports/${turn.reportSlug}`}
+              className="font-medium text-primary underline"
+            >
+              Open the report
+            </Link>
           </p>
         </div>
       </AssistantBubble>

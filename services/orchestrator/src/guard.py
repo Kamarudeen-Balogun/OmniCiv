@@ -47,6 +47,11 @@ def allowed_numbers(result: dict) -> list[float]:
         out.extend(_floats_in(str(step.get("substituted") or "")))
     for inp in result.get("inputs", []) or []:
         out.extend(_floats_in(str(inp.get("value") or "")))
+    # Check details are engine-produced too ("Freeboard 0.15 m is below the
+    # 0.3 m minimum") — a draft that quotes a failed check's own numbers
+    # must not be rejected as invented.
+    for c in result.get("checks", []) or []:
+        out.extend(_floats_in(str(c.get("detail") or "")))
     # The engine's own `parameters` (givens). Compute mode carries no
     # `inputs` list, so without this a draft that mentions a given — a
     # section property (A = 0.08, I = 0.001), a load, a geometry value — is
@@ -131,6 +136,41 @@ def template_comparison(baseline: dict, variant: dict, change: dict) -> str:
     var_parts = _headline_parts(variant)
     if var_parts:
         lines.append("With the change: " + "; ".join(var_parts) + ".")
+    lines.append(
+        "Every number above comes from the compute engine; this summary was "
+        "written from the engine's own output, with no language model involved."
+    )
+    return "\n\n".join(lines)
+
+
+def template_report_narrative(
+    title: str, project_name: str, status: str, sections: list[dict]
+) -> str:
+    """Plain per-section summary of a report, built only from engine data.
+
+    Used for a report narration when no language provider is configured,
+    when every provider fails, or when the draft fails the number guard.
+    The review status is stated exactly as given — a draft is never
+    presented as reviewed or approved.
+    """
+    status_line = {
+        "Draft": "This report is a draft — it has not been reviewed or approved yet.",
+        "In review": "This report is under review — it has not been approved yet.",
+        "Final": "This report has been reviewed and approved.",
+    }.get(status, f"This report's status is {status}.")
+    lines = [f"{title} — {project_name}.", status_line]
+    for section in sections:
+        label = section.get("label") or section.get("title") or "Section"
+        parts = _headline_parts(section)
+        failed = [c for c in (section.get("checks", []) or []) if not c.get("passed")]
+        line = label + (": " + "; ".join(parts) + "." if parts else ".")
+        if failed:
+            line += (
+                " Checks that did not pass: "
+                + "; ".join(c.get("name") or "check" for c in failed)
+                + ". These are flagged, not corrected — review them before relying on the result."
+            )
+        lines.append(line)
     lines.append(
         "Every number above comes from the compute engine; this summary was "
         "written from the engine's own output, with no language model involved."

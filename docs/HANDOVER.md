@@ -1363,3 +1363,75 @@ Owner direction (2026-12-01 ~05:26 WAT): the orchestrator front end is ONE chat 
 **Checks run:** orchestrator pytest **52/52** (38 original + 14 follow-up). `pnpm typecheck` exit 0 (one real bug caught and fixed: `extractVaryableInputs` takes the stored `Json` payload, not a plain record — the direct path casts it). `next build` exit 0 (`/chat` 9.67 kB / 266 kB first load; `/api/analyses/follow-up` + `/api/chat/follow-up` in the route table). No browser test — live verification still owed after the Render deploy (~13 min): (a) chat — describe "size a beam for a 6 m span carrying a wall", answer the questions, confirm, solve, check the result card renders inline; then ask "why is the moment so high?" and "what if the span were 8 m?" and check the comparison table + save variation after saving; (b) camera — on the owner's phone, "Choose from gallery" must work end to end, and "Take a photo" must stay open until he takes or cancels the shot (on both /chat and /analyses/solve-from-photo); (c) thread survives a reload on the same phone.
 
 **Queue, corrected 2026-12-01 ~05:26 WAT (owner direction):** follow-ups are DONE, inside the chat — not a separate item. Next: report narration → RAG "Ask the standards" (LangChain + pgvector) → orchestrator evals harness → **voice questions via Whisper — UN-PARKED by the owner 2026-12-01 ~05:14 WAT** (speak → Whisper transcribes → confirm parameters → engine solves; transcription only, engine still does every number) → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D diagram views → the eleven → frame Learn course → donation page. REMOVED entirely — WhatsApp notification channel and n8n / Make / Zapier webhook templates. OpenAI + Claude orchestrator lanes stay blocked on paid keys (no free tier), noted here, nothing built.
+
+## 2026-12-01 — Report narration ("Explained for a client")
+
+A compiled report gets a plain-language narration for a non-engineer
+client: what was checked in each section, what the headline numbers mean,
+anything that did not pass, and the report's review status — in plain
+words, in the `/chat` thread. One narration over the whole report, not
+one per section. (Owner decision 2026-12-01: narration and Ask-the-
+standards are NOT separate cards/pages — they live inside the chat. The
+report-page card built first was dropped before pushing; nothing of it
+reaches main.)
+
+**Orchestrator:** new `POST /narrate-report` (`services/orchestrator/src/report.py`
+message builder + `guard.template_report_narrative` fallback + endpoint in
+`main.py`). The request carries the report title, project, display status
+and each section's label + stored engine result. The draft is checked by
+`guard.check_narrative_multi` against EVERY section's numbers at once, so
+a number from any section is quotable and a number from none of them is
+rejected. A section without provenance, or whose stored run failed
+validation, is skipped (listed in `skipped` with the reason), never
+narrated. The review status is stated exactly as given in both the message
+and the template — a Draft is never presented as reviewed or approved.
+Small guard fix in the same push: `allowed_numbers` now also reads the
+numbers in failed-check details (engine-produced — "Freeboard 0.15 m is
+below the 0.3 m minimum"), so a draft that quotes a failed check's own
+numbers is not rejected as invented; the check names were already in the
+template, the numbers were not.
+
+**Web:** `lib/orchestrator/report-narrate.ts` (server-only, mirrors
+`narrate.ts` — loads the report via `fetchReportDetail`, sends only the
+stored results, never browser values), `POST /api/reports/narrate`
+(signed-in only, same `reason` mapping as the narrate route:
+unreachable / not-configured / other). Wired into the chat, not the
+report page: the thread has an "Explain a report in plain language"
+suggestion chip, the same phrase typed in words starts the flow, a
+picker turn lists the user's compiled reports, and the narration lands
+as a turn in the thread (paragraphs + guarded note + citations +
+skipped list + a link back to the report; wake panel on unreachable,
+same as the analysis narration card). The narration is generated on
+demand and never stored — the report's stored results stay the record.
+Not wired into the branded PDF export or the public share page: a
+possible next step, not this push.
+
+**Files:** orchestrator `services/orchestrator/src/{report,guard,main}.py`,
+`services/orchestrator/tests/test_orchestrator.py`; web
+`apps/web/src/lib/orchestrator/report-narrate.ts`,
+`apps/web/src/app/api/reports/narrate/route.ts`,
+`apps/web/src/components/orchestrator/ChatThread.tsx`,
+`apps/web/src/app/(app)/chat/page.tsx`,
+`docs/API_SPEC.md` (§3: /narrate-report), README.md, docs/HANDOVER.md.
+**No migration, no engine change, no maths changed.**
+
+**Checks run:** orchestrator pytest **60/60** (52 original + 8 new: report
+message names sections/status/failed checks, template states status +
+headlines, guard allows failed-check detail numbers and multi-section
+numbers, endpoint clean / invented-number guarded / skip without
+provenance / empty report refused). `pnpm typecheck` exit 0; `next build`
+exit 0 (`/api/reports/narrate` in the route table). No browser test — live
+verification still owed after the Render deploy (~13 min): in `/chat`,
+tap "Explain a report in plain language", pick a report with two
+sections (one with a failed check), confirm the narration names both
+sections, states the failed check plainly and the Draft status honestly;
+confirm a report with an orphaned section lists it as skipped.
+
+**Queue from here:** chat-test fixes (vision providers, what-if vary,
+engine wake, chat save listing, recent chats, deeper "why") → email
+confirmation on signup + password-reset mail flow via Resend → RAG "Ask
+the standards" as a chat power → orchestrator evals harness → voice
+questions via Whisper → BOQ → Methods mobile-nav fix → 3D frame → 2D/3D
+diagram views → the eleven → frame Learn course → donation page.
+REMOVED — WhatsApp channel, n8n/Make/Zapier webhook templates. OpenAI +
+Claude lanes stay blocked on paid keys.

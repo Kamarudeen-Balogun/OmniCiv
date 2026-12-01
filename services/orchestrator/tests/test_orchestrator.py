@@ -918,3 +918,174 @@ def test_followup_whatif_guarded_falls_back_to_template(monkeypatch):
     assert "999.5" not in body["answer"]
     assert "80 kN·m" in body["answer"]
     assert body["variant"] is not None
+
+
+# --- Report narration ("explain this report for a client") ------------------
+
+MANNING_RESULT = {
+    "title": "Open channel: Manning",
+    "summary": "Rectangular channel, b = 2 m, y = 1 m.",
+    "status": "ok",
+    "inputs": [
+        {"label": "Width", "value": "b = 2 m"},
+        {"label": "Depth", "value": "y = 1 m"},
+    ],
+    "results": [
+        {"key": "Q", "label": "Discharge", "value": 1.328, "unit": "m³/s", "classification": "result"},
+        {"key": "V", "label": "Velocity", "value": 0.664, "unit": "m/s", "classification": "result"},
+        {"key": "R", "label": "Hydraulic radius", "value": 0.5, "unit": "m", "classification": "result"},
+        {"key": "Fr", "label": "Froude number", "value": 0.212, "unit": "", "classification": "result"},
+    ],
+    "assumptions": ["Steady uniform flow."],
+    "steps": [
+        {"label": "Discharge", "expression": "Q = (1/n) A R^(2/3) S^(1/2)",
+         "substituted": "Q = (1/0.03) × 2 × 0.5^(2/3) × 0.001^(1/2)",
+         "value": 1.328, "unit": "m³/s", "citation": "Chow, Open-Channel Hydraulics"},
+    ],
+    "checks": [
+        {"name": "Froude check", "passed": True, "detail": "Fr = 0.212, subcritical."},
+        {"name": "Freeboard check", "passed": False, "detail": "Freeboard 0.15 m is below the 0.3 m minimum."},
+    ],
+    "provenance": {
+        "moduleKey": "hyd.manning",
+        "moduleVersion": "0.2.0",
+        "formulaId": "manning",
+        "standard": "Chow, Open-Channel Hydraulics",
+    },
+}
+
+REPORT_BODY = {
+    "title": "Beam + channel checks",
+    "project_name": "Culvert crossing",
+    "status": "Draft",
+    "sections": [
+        {"label": "Beam check", "compute_result": BEAM_RESULT},
+        {"label": "Channel check", "compute_result": MANNING_RESULT},
+    ],
+}
+
+
+def test_report_message_names_sections_status_and_failed_checks():
+    from src import report
+
+    sections = [
+        {**BEAM_RESULT, "label": "Beam check"},
+        {**MANNING_RESULT, "label": "Channel check"},
+    ]
+    text = report.build_report_message(
+        "Beam + channel checks", "Culvert crossing", "Draft", sections
+    )
+    assert "Beam check" in text
+    assert "Channel check" in text
+    assert "has not been reviewed or approved yet" in text
+    assert "Freeboard check" in text
+    assert "Do not draw a conclusion" in text
+
+
+def test_report_template_states_status_and_headlines():
+    sections = [
+        {**BEAM_RESULT, "label": "Beam check"},
+        {**MANNING_RESULT, "label": "Channel check"},
+    ]
+    text = guard.template_report_narrative(
+        "Beam + channel checks", "Culvert crossing", "Draft", sections
+    )
+    assert "has not been reviewed or approved yet" in text
+    assert "30 kN" in text
+    assert "1.328 m³/s" in text
+    assert "Freeboard check" in text
+    assert "with no language model involved" in text
+    final = guard.template_report_narrative(
+        "Beam + channel checks", "Culvert crossing", "Final", sections
+    )
+    assert "has been reviewed and approved" in final
+
+
+def test_guard_allows_failed_check_detail_numbers():
+    # A draft that quotes a failed check's own numbers (freeboard 0.15 m
+    # against a 0.3 m minimum) must not be rejected — the engine reported
+    # those numbers in the check detail.
+    text = "Freeboard is 0.15 m, below the 0.3 m minimum."
+    assert guard.check_narrative(text, MANNING_RESULT) == []
+
+
+def test_guard_multi_allows_numbers_from_any_section():
+    text = "The beam moment is 45 kN·m and the channel carries 1.328 m³/s."
+    assert guard.check_narrative_multi(text, [BEAM_RESULT, MANNING_RESULT]) == []
+    assert 99.9 in guard.check_narrative_multi(
+        "The report needs 99.9 kN of steel.", [BEAM_RESULT, MANNING_RESULT]
+    )
+
+
+def test_narrate_report_clean(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            "The beam carries 30 kN at each support with a maximum moment of "
+            "45 kN·m. The channel carries 1.328 m³/s. This report is a draft.",
+        ),
+    )
+    res = client.post("/narrate-report", json=REPORT_BODY)
+    body = res.json()
+    assert body["unavailable"] is None
+    assert body["guarded"] is False
+    assert "1.328" in body["narrative"]
+    assert body["narrated_by"]["provider"] == "groq"
+    assert body["skipped"] == []
+    assert any("Ghilani" in c for c in body["citations"])
+
+
+def test_narrate_report_rejects_invented_number(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            "The beam would need 999.5 kN of steel.",
+        ),
+    )
+    res = client.post("/narrate-report", json=REPORT_BODY)
+    body = res.json()
+    assert body["guarded"] is True
+    assert "999.5" not in body["narrative"]
+    assert "30 kN" in body["narrative"]
+    assert "has not been reviewed or approved yet" in body["narrative"]
+
+
+def test_narrate_report_skips_section_without_provenance(monkeypatch):
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            "The beam carries 30 kN at each support.",
+        ),
+    )
+    bad = dict(MANNING_RESULT, provenance={})
+    res = client.post(
+        "/narrate-report",
+        json={**REPORT_BODY, "sections": [
+            {"label": "Beam check", "compute_result": BEAM_RESULT},
+            {"label": "Channel check", "compute_result": bad},
+        ]},
+    )
+    body = res.json()
+    assert body["unavailable"] is None
+    assert len(body["skipped"]) == 1
+    assert body["skipped"][0]["label"] == "Channel check"
+    assert "30 kN" in body["narrative"]
+
+
+def test_narrate_report_refuses_empty_report():
+    res = client.post(
+        "/narrate-report",
+        json={"title": "Empty", "project_name": "P", "status": "Draft", "sections": []},
+    )
+    body = res.json()
+    assert body["narrative"] == ""
+    assert body["unavailable"] is not None

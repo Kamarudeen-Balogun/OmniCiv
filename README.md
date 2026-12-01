@@ -176,15 +176,18 @@ python -m pytest services/compute/tests -q
 
 The **AI orchestrator** is wired: `services/orchestrator` narrates engine
 results in plain language on the saved-analysis page ("Explained in plain
-language") and powers the `/chat` front door plus conversational follow-ups
-on a result. It never computes — every number comes from the engine and is
-checked by a number guard; the language model only writes the words, through
-the fallback chain Groq → Gemini → OpenRouter → NVIDIA → Z.ai. With no provider
-key set it still answers, with a plain template built purely from engine
-data. The orchestrator is a third Render free-tier service, so it sleeps
-when idle — the narration card wakes it with the same countdown + auto-retry
-behaviour as the compute engine, and never shows a stale or template
-narrative while it wakes. See [docs/ROADMAP.md](docs/ROADMAP.md) and
+language"), explains a whole compiled report for a non-engineer client in
+the `/chat` thread ("Explain a report in plain language" — one narration
+over every section's stored result, guarded against all of them at once,
+review status stated exactly as the report holds it), and powers the `/chat`
+front door plus conversational follow-ups on a result. It never computes — every number comes
+from the engine and is checked by a number guard; the language model only
+writes the words, through the fallback chain Groq → Gemini → OpenRouter →
+NVIDIA → Z.ai. With no provider key set it still answers, with a plain
+template built purely from engine data. The orchestrator is a third Render
+free-tier service, so it sleeps when idle — the narration card wakes it with
+the same countdown + auto-retry behaviour as the compute engine, and never
+shows a stale or template narrative while it wakes. See [docs/ROADMAP.md](docs/ROADMAP.md) and
 [docs/LIVE-DATA-ROADMAP.md](docs/LIVE-DATA-ROADMAP.md).
 
 ## Tech stack (summary)

@@ -20,6 +20,11 @@ Endpoints:
                        explain from the stored trace, or re-run the engine
                        with one input changed and narrate the comparison.
                        Anything else is declined, never guessed.
+  POST /narrate-report — explain a compiled report in plain language for
+                       a non-engineer client: one narration over every
+                       section's stored engine result, guarded against all
+                       of them. The review status is stated exactly as
+                       given; a draft is never presented as approved.
 """
 from __future__ import annotations
 
@@ -28,7 +33,7 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from . import compute_client, extract, followup, guard, llm, pick
+from . import compute_client, extract, followup, guard, llm, pick, report
 from .prompts import build_user_message, load_system_prompt
 
 app = FastAPI(title="OmniCiv Orchestrator", version="0.1.0")
@@ -209,6 +214,61 @@ def _narrate_multi(
     if bad:
         return (
             guard.template_comparison(baseline, variant, change),
+            {"provider": "template", "model": None, "rejected_provider": provider},
+            True,
+            bad,
+        )
+    return text, {"provider": provider, "model": model}, False, []
+
+
+class ReportSectionRequest(BaseModel):
+    """One compiled-report section: its label + the stored engine result."""
+
+    label: str = ""
+    compute_result: EngineResult
+
+
+class ReportNarrateRequest(BaseModel):
+    """A compiled report to explain in plain language for a client.
+
+    `status` is the report's display status ("Draft", "In review",
+    "Final") and is stated exactly as given in the narration — never
+    upgraded. Sections without provenance, or whose stored run failed
+    validation, are skipped (listed in `skipped`), never narrated.
+    """
+
+    title: str = ""
+    project_name: str = ""
+    status: str = "Draft"
+    sections: list[ReportSectionRequest] = Field(default_factory=list)
+
+
+def _narrate_report(
+    title: str, project_name: str, status: str, sections: list[dict]
+) -> tuple[str, dict, bool, list[float]]:
+    """Narrate a whole report. Same contract as _narrate, but the draft is
+    checked against EVERY section's numbers, and the fallback is the
+    report template, not the single-run one."""
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": report.build_report_message(title, project_name, status, sections),
+        },
+    ]
+    try:
+        provider, model, text = llm.complete_with_fallback(messages)
+    except llm.AllProvidersFailed:
+        return (
+            guard.template_report_narrative(title, project_name, status, sections),
+            {"provider": "template", "model": None},
+            False,
+            [],
+        )
+    bad = guard.check_narrative_multi(text, sections)
+    if bad:
+        return (
+            guard.template_report_narrative(title, project_name, status, sections),
             {"provider": "template", "model": None, "rejected_provider": provider},
             True,
             bad,
@@ -433,6 +493,59 @@ def follow_up(req: FollowUpRequest) -> dict:
         "citations": list(dict.fromkeys(_citations(baseline) + _citations(variant))),
         "change": full_change,
         "variant": variant,
+        "rejected_numbers": rejected,
+    }
+
+
+@app.post("/narrate-report")
+def narrate_report(req: ReportNarrateRequest) -> dict:
+    """Explain a compiled report in plain language for a non-engineer client.
+
+    One narration over every section's stored engine result, guarded
+    against all of them at once. A section without provenance, or whose
+    stored run failed validation, is skipped (listed in `skipped`) rather
+    than narrated. The report's review status is stated exactly as given.
+    """
+    empty = {
+        "narrative": "",
+        "narrated_by": {"provider": "none", "model": None},
+        "guarded": False,
+        "citations": [],
+        "skipped": [],
+        "unavailable": None,
+    }
+    title = req.title.strip() or "Report"
+    sections: list[dict] = []
+    skipped: list[dict] = []
+    for section in req.sections:
+        label = section.label.strip() or "Section"
+        result = _normalise_result(section.compute_result.model_dump(), None)
+        result["label"] = label
+        provenance = result.get("provenance") or {}
+        if not provenance.get("moduleKey") or not provenance.get("moduleVersion"):
+            skipped.append({"label": label, "reason": "The section has no provenance, so it cannot be narrated."})
+            continue
+        if result.get("status") == "validation_error":
+            skipped.append({"label": label, "reason": "The section's stored run failed validation, so there is nothing to narrate."})
+            continue
+        sections.append(result)
+    if not sections:
+        return {**empty, "skipped": skipped, "unavailable": "There is nothing in this report that can be narrated yet."}
+    narrative, narrated_by, guarded, rejected = _narrate_report(
+        title, req.project_name.strip(), req.status.strip() or "Draft", sections
+    )
+    citations: list[str] = []
+    for section in sections:
+        for c in _citations(section):
+            if c not in citations:
+                citations.append(c)
+    return {
+        **empty,
+        "narrative": narrative,
+        "narrated_by": narrated_by,
+        "guarded": guarded,
+        "citations": citations,
+        "skipped": skipped,
         "rejected_numbers": rejected,
     }
 
