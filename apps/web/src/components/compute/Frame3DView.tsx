@@ -101,6 +101,7 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
   const [zoom, setZoom] = useState(1);
   const [mode, setMode] = useState<ResultMode>("geometry");
   const [deflScale, setDeflScale] = useState<DeflScale>("auto");
+  const [diagramScale, setDiagramScale] = useState(1);
   const [showSupports, setShowSupports] = useState(true);
   const [showLoads, setShowLoads] = useState(true);
   const [showReactions, setShowReactions] = useState(true);
@@ -331,11 +332,55 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
       });
     }
 
+    // Diagram ribbons: the same M/V diagrams the 2D figures draw, overlaid
+    // on the 3D members on the front plane — moment on the tension side
+    // (sagging +ve reads below a horizontal member), shear on the local +y
+    // side when positive, exactly as in FrameDiagram. Only the ordinates
+    // are the engine's; the ribbon is a drawing of them.
+    let diagramRibbons: {
+      member: number;
+      pts: { x: number; y: number }[];
+      maxValue: number;
+      maxPt: { x: number; y: number };
+    }[] | null = null;
+    if ((mode === "moment" || mode === "shear") && globalMax > 1e-12) {
+      const maxOffset = 0.09 * maxDim * diagramScale;
+      diagramRibbons = members.map((m, mi) => {
+        const a = byName.get(m.start);
+        const b = byName.get(m.end);
+        if (!a || !b) return { member: mi, pts: [], maxValue: 0, maxPt: { x: 0, y: 0 } };
+        const vals = mode === "moment" ? m.M : m.V;
+        const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const top: { x: number; y: number }[] = [];
+        const base: { x: number; y: number }[] = [];
+        let bi = 0;
+        vals.forEach((v, k) => {
+          if (Math.abs(v) > Math.abs(vals[bi])) bi = k;
+          const t = m.x[k] / L;
+          const px = a.x + (b.x - a.x) * t;
+          const py = a.y + (b.y - a.y) * t;
+          // Moment: always the tension side (-ny). Shear: always +ny.
+          const off = (Math.abs(v) / globalMax) * maxOffset * (mode === "moment" ? -1 : 1);
+          const tp = toScreen([px + m.ny[0] * off, py + m.ny[1] * off, depth / 2]);
+          const bp = toScreen([px, py, depth / 2]);
+          top.push({ x: tp.x, y: tp.y });
+          base.push({ x: bp.x, y: bp.y });
+        });
+        return {
+          member: mi,
+          pts: [...top, ...base.reverse()],
+          maxValue: vals[bi] ?? 0,
+          maxPt: top[bi] ?? { x: 0, y: 0 },
+        };
+      });
+    }
+
     return {
       W, H, drawn, jointScreen, arrowFor, deflLines, deflFactor,
       values, globalMax, depth, byName, minX, maxX, minY, maxY,
+      diagramRibbons,
     };
-  }, [plot, joints, members, yaw, pitch, zoom, mode, deflScale, showSupports]);
+  }, [plot, joints, members, yaw, pitch, zoom, mode, deflScale, diagramScale, showSupports]);
 
   if (!joints.length || !members.length)
     return <p className="text-sm text-muted">No frame geometry available.</p>;
@@ -433,6 +478,22 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
             ))}
           </span>
         )}
+        {(mode === "moment" || mode === "shear") && (
+          <span className="flex flex-wrap items-center gap-1" role="group" aria-label="Diagram scale">
+            <span className="text-sm text-muted">Diagram</span>
+            {[0.5, 1, 2].map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="btn btn-sm"
+                aria-pressed={diagramScale === s}
+                onClick={() => setDiagramScale(s)}
+              >
+                ×{s}
+              </button>
+            ))}
+          </span>
+        )}
         {isolated !== null && (
           <button type="button" className="btn btn-sm" onClick={() => setIsolated(null)}>
             Show all members
@@ -511,6 +572,41 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
               ) : null,
             )}
 
+          {/* M/V diagram ribbons overlaid on the members (same diagrams as
+              the 2D figures, same conventions). Tap a ribbon to isolate its
+              member; the label at the peak reads the exact engine value. */}
+          {geometry.diagramRibbons &&
+            geometry.diagramRibbons.map((r) =>
+              r.pts.length > 1 ? (
+                <g key={`rib-${r.member}`} opacity={isolated === null || isolated === r.member ? 1 : 0.12}>
+                  <polygon
+                    points={r.pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}
+                    fill={mode === "moment" ? "var(--primary)" : "var(--accent)"}
+                    fillOpacity={0.14}
+                    stroke={mode === "moment" ? "var(--primary)" : "var(--accent)"}
+                    strokeWidth={1.5}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => setIsolated((cur) => (cur === r.member ? null : r.member))}
+                  >
+                    <title>
+                      Member {members[r.member].start}–{members[r.member].end}: max{" "}
+                      {mode === "moment" ? "moment" : "shear"} {fmt(r.maxValue)} {modeUnit}
+                    </title>
+                  </polygon>
+                  <text
+                    x={r.maxPt.x}
+                    y={r.maxPt.y - 6}
+                    textAnchor="middle"
+                    fontSize={11}
+                    fill={mode === "moment" ? "var(--primary)" : "var(--accent)"}
+                    fontFamily={MONO}
+                  >
+                    {fmt(r.maxValue)}
+                  </text>
+                </g>
+              ) : null,
+            )}
+
           {/* Applied loads (amber) and solved reactions (green), as arrows. */}
           {showLoads &&
             plot.loads.map((l, i) => {
@@ -571,7 +667,9 @@ export function Frame3DView({ plot, className }: { plot: FramePlot; className?: 
       <p className="mt-1 text-xs text-faint">
         {mode === "geometry"
           ? `3D view of the same frame the engine solved — ${joints.length} joints, ${members.length} member${members.length === 1 ? "" : "s"}. No new numbers are computed here; colour modes reuse the solved results.`
-          : `Members coloured by ${RESULT_OPTIONS.find((o) => o.value === mode)?.label.toLowerCase()} — red is the highest value, blue the lowest, grey zero. Largest by magnitude: ${fmt(geometry.globalMax)} ${modeUnit}.`}
+          : mode === "moment" || mode === "shear"
+            ? `Members coloured by ${RESULT_OPTIONS.find((o) => o.value === mode)?.label.toLowerCase()}, with the same diagram overlaid on each member as in the 2D figure (moment on the tension side, shear on the +y side) — the label at each peak is the exact engine value. Largest by magnitude: ${fmt(geometry.globalMax)} ${modeUnit}.`
+            : `Members coloured by ${RESULT_OPTIONS.find((o) => o.value === mode)?.label.toLowerCase()} — red is the highest value, blue the lowest, grey zero. Largest by magnitude: ${fmt(geometry.globalMax)} ${modeUnit}.`}
         {deflLabel ? ` Deflection shown at ${deflLabel} (max |δ| = ${fmt(plot.maxDeflection)} mm).` : ""}
         {isolated !== null ? ` Isolated member ${members[isolated].start}–${members[isolated].end}.` : ""}
       </p>

@@ -1276,8 +1276,9 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             <>
               The same solved frame in 3D: drag to orbit, or use the Front / Iso / Top / Side
               buttons. Colour the members by bending moment, shear, axial force or deflection
-              (red highest, blue lowest) and exaggerate the deflected shape. Click a member to
-              isolate it. Every value is the engine's — the view computes nothing.
+              (red highest, blue lowest); in the moment and shear modes the same diagram is
+              overlaid on each member as in the 2D figures, with the peak value labelled.
+              Click a member to isolate it. Every value is the engine's — the view computes nothing.
             </>
           ),
           node: <Frame3DView plot={plot} />,

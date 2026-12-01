@@ -2387,3 +2387,34 @@ views.
 
 **Queue from here:** 2D/3D diagram views → the eleven → frame Learn course
 → donation page → security hardening (final pass).
+
+## 2026-12-01 — 2D/3D diagram views (frame M/V diagrams overlaid in 3D)
+
+The 2D figures already drew the frame's bending-moment, shear and
+deflection diagrams; the 3D view only colour-coded the members. The same
+diagrams now overlay the 3D members, so a result can be read in either
+view with the same conventions.
+
+**What changed:** `components/compute/Frame3DView.tsx` gains diagram
+ribbons in the moment and shear colour modes: the per-member ordinates
+from the engine are drawn as a filled ribbon on each member's front plane,
+offset along the member's local normal — moment on the tension side
+(sagging +ve reads below a horizontal member), shear on the local +y side
+when positive — exactly as `FrameDiagram` draws them in 2D. Each ribbon
+carries a label at its peak with the exact engine value, a hover/tap
+title naming the member and its max, and a tap isolates that member. A
+Diagram scale control (×0.5 / ×1 / ×2) sits next to the colour picker in
+those two modes. The deflection mode is unchanged (displaced shape with
+its own scale). The `frame-3d` figure caption in
+`components/compute/plot-figures.tsx` now states the overlay. No new
+numbers are computed anywhere — ribbons are drawings of the engine's
+ordinates, normalised by the engine's global max.
+
+**Checks run:** `pnpm typecheck`, `next build` exit 0. No browser test —
+live verification still owed (open a solved frame, switch the 3D view to
+Bending moment, check the ribbon matches the 2D BMD shape and the peak
+label, try the ×2 scale, tap a ribbon to isolate). No migration. No
+symbols removed, so no remote orphan check applies.
+
+**Queue from here:** the eleven (load-linking first) → frame Learn course
+→ donation page → security hardening (final pass).
