@@ -395,7 +395,8 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         (f"c = {c_star:.2f} mm → M_Rd = {M_Rd:.1f} kN·m at N_Ed = {N_Ed:g} kN"
          if c_star is not None else f"N_Ed = {N_Ed:g} kN at the pure-tension corner → M_Rd = 0")
         + (f";  ε_t = {eps_t_star:.5f} → φ = {phi_star:.3f} ({cls})" if code == "ACI" and c_star is not None else "")
-        + f";  {region}",
+        + f";  {region}"
+        + ";  short-column strength only — slenderness / second-order effects not included",
         round(M_Rd, 2), _KNM, "rc_col_capacity", cite,
     ))
     checks.assert_true("axial_within_capacity", True, "N_Ed lies within the pure-tension … axial-cap window")

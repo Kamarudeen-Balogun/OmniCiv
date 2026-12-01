@@ -97,6 +97,19 @@ def test_at_rest_ocr_raises_k0():
     assert oc > nc  # over-consolidation increases the at-rest coefficient
 
 
+def test_at_rest_cohesive_has_no_cohesion_term():
+    """At rest there is no limiting state and no cohesion intercept:
+    σ_h = K₀·σ′_v (+ u). c=20 kPa, φ=30°, H=5 m, γ=18 → σ_h(base) = 45 kPa,
+    P = ½·K₀·γ·H² = 112.5 kN/m (the +2c√K₀ term would give 73.28 kPa / 253.92 kN/m)."""
+    out = _run({**AT_REST, "c": 20.0})
+    v = _vals(out)
+    assert math.isclose(v["K"], 0.5, abs_tol=0.005)
+    assert math.isclose(v["sigma_base"], 45.0, abs_tol=0.5)
+    assert math.isclose(v["P"], 112.5, abs_tol=1.0)
+    base_step = next(s for s in out["steps"] if s["label"].startswith("Vertical effective stress"))
+    assert "no cohesion term at rest" in (base_step.get("note") or "")
+
+
 # ── Surcharge ─────────────────────────────────────────────────────────────────
 
 def test_surcharge_increases_thrust_and_raises_line_of_action():

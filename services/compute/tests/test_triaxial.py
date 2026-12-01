@@ -97,6 +97,63 @@ def test_reproducible():
     assert _result()["results"] == _result()["results"]
 
 
+def test_dilatant_clay_negative_pore_pressure_is_not_an_anomaly():
+    """WT-09: φ′=25°, c′=0, specimens (σ₃, u_f) = (100,−10), (200,−40), (300,−90) kPa
+    built from the effective envelope (σ′₁ = Nφ·σ′₃, Nφ = tan²(57.5°) = 2.464).
+    Fitted φ_cu = 30.42° exceeds φ′ — the correct, expected result for a dilatant
+    clay with negative failure pore pressure — and the fitted c_cu = −14.07 kPa
+    is likewise legitimate. The module must NOT return anomaly."""
+    module = registry.get("geotech.triaxial")
+    out = module.run(
+        {
+            "initial_diameter": 38.0,
+            "initial_length": 76.0,
+            "proving_ring": 1.0,
+            "specimens": [
+                {"cell_pressure": 100, "ring_reading": 182.63, "axial_deformation": 0, "pore_pressure": -10},
+                {"cell_pressure": 200, "ring_reading": 398.46, "axial_deformation": 0, "pore_pressure": -40},
+                {"cell_pressure": 300, "ring_reading": 647.50, "axial_deformation": 0, "pore_pressure": -90},
+            ],
+        },
+        standard_citation="BS 1377-8, cl. 4.2",
+    )
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["phi_prime"], 25.00, abs_tol=0.1)
+    assert math.isclose(vals["phi_cu"], 30.42, abs_tol=0.1)
+    assert math.isclose(vals["c_cu"], -14.07, abs_tol=0.2)
+    assert out["status"] == "ok"
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["effective_ge_total_phi"] is True
+    assert checks["c_cu_non_negative"] is True
+    note = next(s for s in out["steps"] if s["label"] == "Total (CU) friction angle").get("note") or ""
+    assert "consistent with negative failure pore pressure (dilatant behaviour)" in note
+
+
+def test_positive_pore_pressure_phi_cu_above_phi_prime_still_flags():
+    """The same envelope shape with non-negative failure pore pressures that
+    fall with confining pressure (u = 90, 40, 10 kPa) still gives φ_cu > φ′ —
+    and there it IS a data error, so the module must still flag anomaly."""
+    module = registry.get("geotech.triaxial")
+    out = module.run(
+        {
+            "initial_diameter": 38.0,
+            "initial_length": 76.0,
+            "proving_ring": 1.0,
+            "specimens": [
+                {"cell_pressure": 100, "ring_reading": 16.60, "axial_deformation": 0, "pore_pressure": 90},
+                {"cell_pressure": 200, "ring_reading": 265.64, "axial_deformation": 0, "pore_pressure": 40},
+                {"cell_pressure": 300, "ring_reading": 481.47, "axial_deformation": 0, "pore_pressure": 10},
+            ],
+        },
+        standard_citation="BS 1377-8, cl. 4.2",
+    )
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert vals["phi_cu"] > vals["phi_prime"]
+    assert out["status"] == "anomaly"
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["effective_ge_total_phi"] is False
+
+
 def test_rejects_invalid_inputs():
     module = registry.get("geotech.triaxial")
     bad = module.run({"initial_diameter": 50, "initial_length": 100, "proving_ring": 2.5, "specimens": []})

@@ -77,6 +77,24 @@ def test_en206_conformity_passes():
     assert "en206_criterion_individual" in ids
 
 
+def test_en206_criterion1_judged_per_group_of_three():
+    """EN 206 criterion 1 is judged on each consecutive group of 3 (initial
+    production), worst group governs — not the whole-sample mean.
+    f_ck=30, strengths [31,31,31,40,40,40]: whole-sample mean 35.5 ≥ 34 would
+    pass, but the first group of 3 has mean 31 < 34, so it does NOT conform."""
+    module = registry.get("mat.concrete_strength")
+    loads = [697.5, 697.5, 697.5, 900.0, 900.0, 900.0]  # 31/31/31/40/40/40 MPa on 150 mm cubes
+    out = module.run({"specimen": "cube_150",
+                      "specimens": [{"failure_load": p} for p in loads],
+                      "specified_strength": 30.0})
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["en206_conformity"] is False
+    assert out["status"] == "anomaly"
+    crit1 = next(s for s in out["steps"] if s["formula_id"] == "en206_criterion_mean")
+    assert "group of 3 consecutive" in crit1["label"]
+    assert "worst group (results 1–3): mean 31.00" in crit1["substituted"]
+
+
 def test_conformity_fails_when_underspecified():
     """A class the concrete can't meet must be flagged, not massaged."""
     module = registry.get("mat.concrete_strength")

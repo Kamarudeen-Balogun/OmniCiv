@@ -303,7 +303,9 @@ def run(model: ConsolidationInput, standard_citation: str | None = None) -> dict
                 r"S_c = \dfrac{H_0}{1+e_0}\,\Delta e",
                 f"S_c = {model.H0:g}/(1+{model.e0:g})·{delta_e:.4f} = {coef:.4f}·{delta_e:.4f} = {Sc:.4f} m",
                 round(Sc, 4), _M, fid, cite,
-                note=f"{case}; Σable e-change Δe = {delta_e:.4f}",
+                note=f"{case}; Σable e-change Δe = {delta_e:.4f}"
+                + (";  C_r = C_c/10 assumed (not measured — supply the measured recompression "
+                   "index for an over-consolidated soil)" if model.Cr is None else ""),
             ))
             checks.assert_true("settle_positive", Sc >= 0, "settlement must be ≥ 0")
             checks.assert_true("strain_reasonable", strain < 0.5,

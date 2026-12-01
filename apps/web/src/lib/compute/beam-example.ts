@@ -151,7 +151,7 @@ export const BEAM_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.beam_simply_supported",
-    moduleVersion: "0.3.0",
+    moduleVersion: "0.3.1",
     formulaId: "beam_statics",
     formulaLatex: "M(x) = R_A x - \\tfrac{1}{2} w x^2 - \\sum P_i \\langle x - a_i\\rangle",
     standard: "Static equilibrium (ΣFy = 0, ΣM = 0)",

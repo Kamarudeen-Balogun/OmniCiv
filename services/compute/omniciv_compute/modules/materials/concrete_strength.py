@@ -12,8 +12,11 @@ conformity criteria:
     std deviation:   s     = √[ Σ(f_c,i − f_cm)² / (n−1) ]
     characteristic:  f_ck  = f_cm − k·s                    (k = 1.64 ⇒ 5% fractile)
 
-    conformity (EN 206):   f_cm ≥ f_ck,spec + Δ     (Δ = 1.48·s if n≥15 else 4 MPa)
-                           f_ci,min ≥ f_ck,spec − 4 MPa
+    conformity (EN 206):   each consecutive group of 3 results (initial
+                           production) or 15 results (continuous production)
+                           must satisfy f_cm,group ≥ f_ck,spec + Δ
+                           (Δ = 1.48·s if n≥15 else 4 MPa) — the worst group
+                           governs; and f_ci,min ≥ f_ck,spec − 4 MPa
 
 Deterministic, self-checking and fully transparent — the returned `steps[]` are a
 Worked Calculation sufficient to reproduce every number by hand
@@ -152,6 +155,12 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
         )
 
     # 5. BS EN 206 conformity, when a specified characteristic strength is given.
+    #    Criterion 1 is judged on the mean of EACH consecutive group of 3
+    #    (initial production, n<15) or 15 (continuous production, n≥15) results —
+    #    the worst (lowest-mean) group governs. A batch can pass on the
+    #    whole-sample mean while one group fails, so the whole-sample mean is
+    #    never the criterion-1 test. With fewer results than one group, the
+    #    whole sample is the single group.
     conforms: bool | None = None
     if model.specified_strength is not None:
         f_ck_spec = model.specified_strength
@@ -159,16 +168,27 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
         if n >= 15 and s is not None:
             margin = 1.48 * s
             margin_note = f"1.48×{s:.3f}"
+            group_size = 15
+            production = "continuous production"
         else:
             margin = 4.0
             margin_note = "4 (initial production, n<15)"
-        crit1 = f_cm >= f_ck_spec + margin
+            group_size = 3
+            production = "initial production"
+        groups = [strengths[i:i + group_size] for i in range(max(1, n - group_size + 1))]
+        group_means = [sum(g) / len(g) for g in groups]
+        worst_mean = min(group_means)
+        worst_i = group_means.index(worst_mean)
+        crit1 = worst_mean >= f_ck_spec + margin
         steps.append(
             {
-                "label": "EN 206 criterion 1 — mean of the group",
-                "expression": r"f_{cm} \ge f_{ck} + \Delta",
-                "substituted": f"{f_cm:.2f} ≥ {f_ck_spec:g} + {margin_note} = {f_ck_spec + margin:.2f} → {'OK' if crit1 else 'FAIL'}",
-                "value": round(f_cm - (f_ck_spec + margin), 2),
+                "label": f"EN 206 criterion 1 — mean of each group of {group_size} consecutive results ({production})",
+                "expression": r"f_{cm,group} \ge f_{ck} + \Delta \quad \text{(worst group governs)}",
+                "substituted": (f"worst group (results {worst_i + 1}–{worst_i + len(groups[worst_i])}): "
+                                f"mean {worst_mean:.2f} ≥ {f_ck_spec:g} + {margin_note} = {f_ck_spec + margin:.2f} "
+                                f"→ {'OK' if crit1 else 'FAIL'}  ({len(groups)} group(s) of {group_size} checked; "
+                                f"whole-sample mean {f_cm:.2f} is NOT the test)"),
+                "value": round(worst_mean - (f_ck_spec + margin), 2),
                 "unit": _MPA,
                 "formula_id": "en206_criterion_mean",
                 "citation": standard_citation,
@@ -236,7 +256,8 @@ def run(model: ConcreteStrengthInput, standard_citation: str | None = None) -> d
         "assumptions": [
             "specimens cast and tested to the nominal size; area from the nominal dimension",
             "k = 1.64 gives the 5% lower fractile assuming a normal distribution of strengths (EN 1990)",
-            "conformity by BS EN 206: initial-production margin 4 MPa (n<15) or 1.48·s (n≥15)",
+            "conformity by BS EN 206: criterion 1 judged on each consecutive group of 3 (initial production, n<15) "
+            "or 15 (continuous, n≥15) results — worst group governs; margin 4 MPa (n<15) or 1.48·s (n≥15)",
             "no cube↔cylinder conversion — the specified strength must be for the tested specimen type",
             "loads are the maximum (failure) loads at the standard loading rate",
         ],

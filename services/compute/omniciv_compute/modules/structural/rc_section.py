@@ -263,9 +263,9 @@ def run(model: RcSectionInput, standard_citation: str | None = None) -> dict:
 
     # ── Governing (headline) results sort first ───────────────────────────────
     verdict_label = (
-        "Section adequate for the stated demands"
+        "Section adequate for the stated demands (demands taken as factored design values — no load factors applied here)"
         if verdict == 1
-        else "Section INADEQUATE — a demand exceeds capacity"
+        else "Section INADEQUATE — a demand exceeds capacity (demands taken as factored design values — no load factors applied here)"
     )
     results.append(_result("verdict", "verdict", verdict, "", "result", label=verdict_label))
     if governing is not None:

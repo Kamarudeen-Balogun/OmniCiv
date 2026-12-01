@@ -139,14 +139,16 @@ def _shape_factors(method: str, shape: str, phi_deg: float, B: float, L: float,
 
 def _depth_factors(method: str, phi_deg: float, Df: float, B: float) -> tuple[float, float, float]:
     # Only Meyerhof carries depth factors here; Terzaghi (1943) and EC7 Annex D omit them.
+    # Meyerhof: D_f/B ≤ 1 uses the linear form; D_f/B > 1 uses arctan(D_f/B).
     if method != "meyerhof" or Df <= 0.0:
         return 1.0, 1.0, 1.0
     phi = math.radians(phi_deg)
     rtkp = math.tan(math.pi / 4.0 + phi / 2.0)  # √Kp
     ratio = Df / B
-    dc = 1.0 + 0.2 * rtkp * ratio
+    term = ratio if ratio <= 1.0 else math.atan(ratio)
+    dc = 1.0 + 0.2 * rtkp * term
     if phi_deg >= 10.0:
-        dq = dg = 1.0 + 0.1 * rtkp * ratio
+        dq = dg = 1.0 + 0.1 * rtkp * term
     else:
         dq = dg = 1.0
     return dc, dq, dg
@@ -355,6 +357,10 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
     fac_txt = f"shape s_c={cap['sc']:.3f}, s_q={cap['sq']:.3f}, s_γ={cap['sg']:.3f}"
     if method == "meyerhof" and model.Df > 0:
         fac_txt += f";  depth d_c={cap['dc']:.3f}, d_q={cap['dq']:.3f}, d_γ={cap['dg']:.3f}"
+        fac_txt += (f" (Meyerhof arctan form, D_f/B = {model.Df / B:.2f} > 1 — linear form would give "
+                    f"d_c = {1.0 + 0.2 * math.tan(math.pi / 4.0 + math.radians(model.phi) / 2.0) * (model.Df / B):.3f})"
+                    if model.Df / B > 1.0 else
+                    f" (Meyerhof linear form, D_f/B = {model.Df / B:.2f} ≤ 1; above D_f/B = 1 the arctan form applies)")
     if alpha > 0:
         fac_txt += f";  inclination i_c={cap['ic']:.3f}, i_q={cap['iq']:.3f}, i_γ={cap['ig']:.3f} (α={alpha:g}°)"
     steps.append(_step(

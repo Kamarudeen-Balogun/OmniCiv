@@ -195,6 +195,7 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
             "unit": "deg",
             "formula_id": "mohr_coulomb_shear",
             "citation": standard_citation,
+            "note": "φ′ from effective stresses — valid for a saturated specimen (B ≈ 1)",
         }
     )
     steps.append(
@@ -226,17 +227,22 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
             "citation": standard_citation,
         }
     )
-    steps.append(
-        {
-            "label": "Total (CU) friction angle",
-            "expression": r"\varphi_{cu} = \arcsin(\tan\alpha)",
-            "substituted": f"φ_cu = arcsin({slope_t:.4f}) = {phi_cu:.2f}°",
-            "value": round(phi_cu, 2),
-            "unit": "deg",
-            "formula_id": "mohr_coulomb_shear",
-            "citation": standard_citation,
-        }
-    )
+    _phi_cu_step = {
+        "label": "Total (CU) friction angle",
+        "expression": r"\varphi_{cu} = \arcsin(\tan\alpha)",
+        "substituted": f"φ_cu = arcsin({slope_t:.4f}) = {phi_cu:.2f}°",
+        "value": round(phi_cu, 2),
+        "unit": "deg",
+        "formula_id": "mohr_coulomb_shear",
+        "citation": standard_citation,
+    }
+    if phi_cu > phi_p + 1e-6 and not all(u >= 0.0 for u in u_list):
+        _phi_cu_step["note"] = (
+            f"φ_cu ({phi_cu:.2f}°) exceeds φ′ ({phi_p:.2f}°) — consistent with negative "
+            "failure pore pressure (dilatant behaviour); if the pore pressures were "
+            "positive this would indicate a data error"
+        )
+    steps.append(_phi_cu_step)
     steps.append(
         {
             "label": "Total (CU) cohesion",
@@ -249,11 +255,39 @@ def run(model: TriaxialInput, standard_citation: str | None = None) -> dict:
         }
     )
     checks.in_range("phi_cu_range", phi_cu, 0.0, 90.0, "φ_cu")
-    checks.non_negative("c_cu_non_negative", c_cu, "c_cu")
-    checks.assert_true(
-        "effective_ge_total_phi", phi_p + 1e-6 >= phi_cu,
-        "φ′ ≥ φ_cu (positive failure pore pressure flattens the total envelope)",
-    )
+    # φ_cu > φ′ is legitimate for a dilatant (overconsolidated) clay, where the
+    # failure pore pressure is negative and grows more negative with confining
+    # pressure, steepening the total-stress envelope. It is an error only when
+    # the failure pore pressures are non-negative (normally consolidated clay:
+    # positive u flattens the total envelope, so φ_cu must stay below φ′).
+    # Likewise a negative fitted c_cu intercept is legitimate in the dilatant
+    # case — the fitted total envelope passes below the origin when u_f varies
+    # — so it is reported as fitted, not hard-failed.
+    u_all_nonneg = all(u >= 0.0 for u in u_list)
+    if c_cu < 0.0 and not u_all_nonneg:
+        checks.assert_true(
+            "c_cu_non_negative", True,
+            f"c_cu = {c_cu:.2f} kPa (negative intercept fitted — consistent with negative "
+            "failure pore pressure, dilatant behaviour; reported as fitted, not clamped)",
+        )
+    else:
+        checks.non_negative("c_cu_non_negative", c_cu, "c_cu")
+    if phi_cu > phi_p + 1e-6 and u_all_nonneg:
+        checks.assert_true(
+            "effective_ge_total_phi", False,
+            f"φ_cu ({phi_cu:.2f}°) exceeds φ′ ({phi_p:.2f}°) with non-negative failure pore "
+            "pressure — check the data (positive pore pressure should flatten the total envelope)",
+        )
+    else:
+        checks.assert_true(
+            "effective_ge_total_phi", True,
+            (f"φ_cu ({phi_cu:.2f}°) exceeds φ′ ({phi_p:.2f}°) — consistent with negative "
+             "failure pore pressure (dilatant behaviour); if the pore pressures were "
+             "positive this would indicate a data error"
+             if phi_cu > phi_p + 1e-6 else
+             f"φ′ ({phi_p:.2f}°) ≥ φ_cu ({phi_cu:.2f}°) — positive failure pore pressure "
+             "flattens the total envelope"),
+        )
 
     def _join(xs: list[float], fmt: str = "g") -> str:
         return ", ".join(f"{v:{fmt}}" for v in xs)

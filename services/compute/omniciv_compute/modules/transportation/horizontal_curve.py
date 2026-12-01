@@ -17,10 +17,11 @@ rearrangement of a single equation:
 * ``safe_speed``     V     = √(127·R·(e+f_max))          — fastest safe speed on a curve
 * ``side_friction``  f     = V²/(127·R) − e              — friction an existing curve demands
 
-Side friction f_max falls with speed; when not supplied it is read from the AASHTO
-design table for the speed (linearly interpolated) and always overridable. An
-optional sight distance gives the middle-ordinate clearance M = R[1−cos(28.65·S/R)];
-an optional lane width and relative gradient give the super-elevation runoff length.
+Side friction f_max falls with speed; when not supplied it is read from the
+AASHTO Green Book Table 3-7 (2018) for the speed (linearly interpolated) and
+always overridable. An optional sight distance gives the middle-ordinate
+clearance M = R[1−cos(28.65·S/R)]; an optional lane width and relative gradient
+give the super-elevation runoff length.
 
 This is the curve's DESIGN — distinct from ``svy.circular_curve`` (setting-out of a
 fixed R, Δ). Deterministic, self-checking and fully transparent (docs/GUARDRAILS.md
@@ -36,14 +37,16 @@ from ...schemas.transportation.horizontal_curve import HorizontalCurveInput
 
 VERSION = "0.1.0"
 
-# AASHTO design side-friction factors f_max, falling with speed. Used only when the
-# user does not supply f_max; linearly interpolated, clamped beyond the end nodes.
+# AASHTO Green Book Table 3-7 (2018) side-friction factors f_max, falling with
+# speed. Used only when the user does not supply f_max; linearly interpolated,
+# clamped beyond the end nodes.
 _FMAX_METRIC = [  # (km/h, f_max)
-    (30, 0.17), (40, 0.17), (50, 0.16), (60, 0.15), (70, 0.14),
+    (30, 0.28), (40, 0.23), (50, 0.19), (60, 0.17), (70, 0.15),
     (80, 0.14), (90, 0.13), (100, 0.12), (110, 0.11), (120, 0.09),
 ]
 _FMAX_US = [  # (mph, f_max)
-    (20, 0.17), (30, 0.16), (40, 0.15), (50, 0.14), (60, 0.12), (70, 0.10), (80, 0.08),
+    (20, 0.27), (25, 0.23), (30, 0.20), (35, 0.18), (40, 0.16), (45, 0.15),
+    (50, 0.14), (55, 0.13), (60, 0.12), (65, 0.11), (70, 0.10), (75, 0.09), (80, 0.08),
 ]
 
 
@@ -117,7 +120,7 @@ def run(model: HorizontalCurveInput, standard_citation: str | None = None) -> di
         steps.append(_step(
             "Allowable side friction from the design table",
             r"f_{max} = f_{max}(V)\ \text{(AASHTO design table)}",
-            (f"V = {V:g} {su} → f_max = {f_max:.3f} (AASHTO side-friction table, interpolated)"
+            (f"V = {V:g} {su} → f_max = {f_max:.3f} (AASHTO Green Book Table 3-7 (2018), interpolated)"
              if V is not None else
              f"f_max ≈ {f_max:.3f} (mid-table starting value; refined with the speed by iteration)"),
             round(f_max, 3), "", "hc_superelevation_eq", cite,
@@ -381,7 +384,7 @@ def run(model: HorizontalCurveInput, standard_citation: str | None = None) -> di
         "Point-mass model: the vehicle is a particle; roll, track width and load transfer are ignored.",
         f"Metric constant 127 = 3.6²·g (g = 9.81 m/s²); US constant 15 = g·1.4667² — R in {lu}, V in {su}.",
         "Super-elevation e and side friction f are small, so tan ≈ sin and the e·f product is dropped (standard highway form).",
-        ("Side friction f_max taken from the AASHTO design table for the speed; supply f_max to use a code-specific value."
+        ("Side friction f_max taken from AASHTO Green Book Table 3-7 (2018) for the speed; supply f_max to use a code-specific value."
          if f_src == "table" else "Side friction f_max as specified."),
     ]
     limitations = limitations + [

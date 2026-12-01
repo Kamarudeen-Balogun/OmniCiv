@@ -283,9 +283,20 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
         combos.append(qp)
 
         governing_rows = [
-            result("governing_uls", "E_d", f"Governing ULS 6.10 — {governing_uls['label'].split('— ', 1)[-1]}", governing_uls["value"]),
-            result("governing_sls_characteristic", "E", f"Governing SLS characteristic — {governing_char['label'].split('— ', 1)[-1]}", governing_char["value"]),
-            result("governing_sls_frequent", "E", f"Governing SLS frequent — {governing_freq['label'].split('— ', 1)[-1]}", governing_freq["value"]),
+            result("governing_uls", "E_d",
+                   f"Governing ULS 6.10 — {governing_uls['label'].split('— ', 1)[-1]}"
+                   " — largest value among the evaluated combinations (EC0 Eq. 6.10 only — the "
+                   "6.10a/6.10b twin expressions are not evaluated; for uplift/minimum effects, "
+                   "check the γ_G = 1.0 variants — the governing case there is the smallest, not the largest)",
+                   governing_uls["value"]),
+            result("governing_sls_characteristic", "E",
+                   f"Governing SLS characteristic — {governing_char['label'].split('— ', 1)[-1]}"
+                   " — largest value among the evaluated combinations",
+                   governing_char["value"]),
+            result("governing_sls_frequent", "E",
+                   f"Governing SLS frequent — {governing_freq['label'].split('— ', 1)[-1]}"
+                   " — largest value among the evaluated combinations",
+                   governing_freq["value"]),
         ]
         headline_formula = "ec0_uls_610"
         summary = (
@@ -419,7 +430,8 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
             True,
             f"ψ factors for imposed category {_CATEGORY_LABEL[model.imposed_category]} "
             f"from EN 1990 Table A1.1: ψ₀={psi_imposed[0]:g}, ψ₁={psi_imposed[1]:g}, ψ₂={psi_imposed[2]:g}; "
-            f"wind ψ=(0.6, 0.2, 0), snow ψ=(0.5, 0.2, 0)",
+            f"wind ψ=(0.6, 0.2, 0), snow ψ=(0.5, 0.2, 0) — valid for altitude ≤ 1000 m "
+            f"(EN 1990 Table A1.1); above 1000 m snow ψ=(0.7, 0.5, 0.2)",
         )
 
     # ---- Results: governing rows first ---------------------------------------

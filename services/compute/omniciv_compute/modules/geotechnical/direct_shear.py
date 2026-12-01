@@ -55,6 +55,8 @@ def run(model: DirectShearInput, standard_citation: str | None = None) -> dict:
             "unit": _MM2,
             "formula_id": "shear_box_area",
             "citation": standard_citation,
+            "note": "original box area — no correction for the reduced contact area at large "
+                    "displacement; τ is understated at large Δ",
         }
     )
     checks.assert_true("area_positive", area > 0.0, "shear-box area must be positive")

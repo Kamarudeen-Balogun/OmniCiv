@@ -457,15 +457,17 @@ def run(model: FrameInput, standard_citation: str | None = None) -> dict:
     try:
         fx_latex = _handcalc_fx(round(sum_rx, 6), round(applied_fx, 6))
     except Exception:
-        fx_latex = f"\\sum F_x = {sum_rx:g} + {applied_fx:g} = {res_fx:g}\\ \\mathrm{{kN}}"
+        # Same identifier as the handcalcs rendering (sum_fx), so the step text
+        # is identical with or without the dependency.
+        fx_latex = f"sum_fx = {sum_rx:g} + {applied_fx:g} = {res_fx:g} kN"
     try:
         fy_latex = _handcalc_fy(round(sum_ry, 6), round(applied_fy, 6))
     except Exception:
-        fy_latex = f"\\sum F_y = {sum_ry:g} + {applied_fy:g} = {res_fy:g}\\ \\mathrm{{kN}}"
+        fy_latex = f"sum_fy = {sum_ry:g} + {applied_fy:g} = {res_fy:g} kN"
     try:
         m_latex = _handcalc_moment(round(reaction_moment, 6), round(applied_moment, 6))
     except Exception:
-        m_latex = f"\\sum M_O = {reaction_moment:g} + {applied_moment:g} = {res_m:g}\\ \\mathrm{{kN·m}}"
+        m_latex = f"sum_m = {reaction_moment:g} + {applied_moment:g} = {res_m:g} kN·m"
 
     steps.append(
         {

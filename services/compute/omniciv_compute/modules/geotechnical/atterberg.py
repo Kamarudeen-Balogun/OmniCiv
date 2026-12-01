@@ -173,6 +173,7 @@ def run(model: AtterbergInput, standard_citation: str | None = None) -> dict:
             "unit": None,
             "formula_id": "casagrande_classification",
             "citation": standard_citation,
+            "note": "classification applies to the fraction passing the 425 µm sieve",
         }
     )
 

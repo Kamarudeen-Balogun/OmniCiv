@@ -70,6 +70,23 @@ def test_meyerhof_strip_qult_matches_hand_calc():
     assert math.isclose(v["Ngamma"], 15.67, abs_tol=0.2)
 
 
+def test_meyerhof_depth_factors_use_arctan_above_df_over_b_one():
+    """Meyerhof depth factors: D_f/B ≤ 1 linear, D_f/B > 1 arctan.
+    D_f/B = 2, φ = 30° (√K_p = 1.732): d_c = 1 + 0.2·1.732·arctan(2) = 1.384
+    (the linear form would give 1.693) — and the step states which form applied."""
+    out = _run({**MEY_STRIP, "Df": 4.0})  # B=2, D_f/B=2
+    assert out["status"] == "ok"
+    fac_step = next(s for s in out["steps"] if s["label"].startswith("Correction factors"))
+    assert "d_c=1.384" in fac_step["substituted"]
+    assert "arctan form, D_f/B = 2.00 > 1" in fac_step["substituted"]
+    assert "linear form would give d_c = 1.693" in fac_step["substituted"]
+    # The D_f/B ≤ 1 case still uses the linear form (docstring golden: d_c=1.17321).
+    shallow = _run(MEY_STRIP)
+    shallow_step = next(s for s in shallow["steps"] if s["label"].startswith("Correction factors"))
+    assert "d_c=1.173" in shallow_step["substituted"]
+    assert "linear form, D_f/B = 0.50 ≤ 1" in shallow_step["substituted"]
+
+
 def test_allowable_is_ultimate_over_fs():
     out = _run({**MEY_STRIP, "FS": 3.0})
     v = _vals(out)

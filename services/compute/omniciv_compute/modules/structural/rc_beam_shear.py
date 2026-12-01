@@ -208,7 +208,9 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
                 "Strut angle and link tie resistance",
                 r"V_{Rd,s} = \dfrac{A_{sw}}{s}\,z\,f_{ywd}\,\cot\theta",
                 f"θ = {theta_deg:.1f}° (cot θ = {cot:.3f}); A_sw/s = {asw:g}/{s:g} = {asw_s:.4f} mm²/mm → "
-                f"V_Rd,s = {v_rd_s:.2f} {_KN}",
+                f"V_Rd,s = {v_rd_s:.2f} {_KN}"
+                + ("  (θ = 21.8° assumed default — the flattest strut, cot θ = 2.5; supply θ to override)"
+                   if model.theta_deg is None else ""),
                 round(v_rd_s, 2), _KN, "rcs_vrd_s", cite,
             ))
             steps.append(_step(
@@ -313,7 +315,7 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         steps.append(_step(
             "Concrete shear contribution",
             r"V_c = 0.17\,\lambda\sqrt{f'_c}\,b_w\,d",
-            f"V_c = 0.17·1.0·√{fck:g}·{bw:g}·{d:g} = {v_c:.2f} {_KN}",
+            f"V_c = 0.17·λ·√{fck:g}·{bw:g}·{d:g} = 0.17·{lam:g}·√{fck:g}·{bw:g}·{d:g} = {v_c:.2f} {_KN}  (λ = 1.0, normalweight concrete)",
             round(v_c, 2), _KN, "aci_vc", cite,
         ))
         # ACI minimum stirrups (§9.6.3)

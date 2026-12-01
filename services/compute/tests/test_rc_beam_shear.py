@@ -121,6 +121,72 @@ def test_ec2_web_crushing_is_flagged():
 
 # ── ACI design (stirrups) ─────────────────────────────────────────────────────
 
+def test_ec2_design_with_uk_na_alpha_cc_and_real_effective_depth():
+    """WT-04 + WT-07 combined correction: the shear worked example's section is
+    the flexure section (300×500, d = 450 mm effective depth, NOT the total
+    depth) with the UK National Annex α_cc = 0.85 (f_cd = 17 MPa), C30,
+    V_Ed = 400 kN. Engine default α_cc stays 1.0 (EC2 recommended value) —
+    this run supplies 0.85 explicitly.
+    V_Rd,max(θ=21.8°) = 300·405·0.528·17/2.9 = 376.06 kN < 400, so the strut
+    steepens to θ = 23.59° and A_sw/s = 0.9921 mm²/mm (the audit's 0.9086 is
+    the α_cc = 1.0 value, verified separately below)."""
+    out = _result({
+        "code": "EC2", "solve_for": "links",
+        "b": 300.0, "d": 450.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+        "alpha_cc": 0.85,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 0.9921, abs_tol=0.001)
+    assert math.isclose(vals["theta"], 23.59, abs_tol=0.05)
+    bounds = next(s for s in out["steps"] if s["label"] == "Web-crushing limits at the strut-angle bounds")
+    assert "376.06 kN" in bounds["substituted"]
+
+
+def test_ec2_capacity_with_uk_na_alpha_cc_and_real_effective_depth():
+    """Capacity with the corrected section: 157 mm² links @ 200 mm, d = 450,
+    α_cc = 0.85 → V_Rd,s = 345.6 kN, V_Rd,max = 376.04 kN (the 0.02 kN gap to
+    the design step's 376.06 is the rounded 21.8° angle through trig vs the
+    exact cot θ = 2.5 — a 0.005% rounding-level difference, not an error)."""
+    out = _result({
+        "code": "EC2", "solve_for": "capacity",
+        "b": 300.0, "d": 450.0, "Asw": 157.0, "s": 200.0, "fck": 30.0, "fyk": 500.0,
+        "alpha_cc": 0.85,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["V_Rd"], 345.6, abs_tol=0.5)
+    assert math.isclose(vals["V_Rd_max"], 376.04, abs_tol=0.5)
+
+
+def test_aci_design_with_real_effective_depth():
+    """ACI with d = 450 mm: V_c = 0.17·√30·300·450 = 125.70 kN;
+    V_u = 400 → V_n = 533.33, V_s = 407.63 kN,
+    A_v/s = 407.63·10³/(500·450) = 1.8117 mm²/mm."""
+    out = _result({
+        "code": "ACI", "solve_for": "links",
+        "b": 300.0, "d": 450.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 1.8117, abs_tol=0.001)
+    assert math.isclose(vals["V_c"], 125.70, abs_tol=0.3)
+
+
+def test_ec2_design_alpha_cc_1_gives_audit_wt07_value():
+    """Cross-check: with the engine default α_cc = 1.0 (and d = 450),
+    V_Rd,max = 442.43 kN ≥ 400, so θ stays 21.8° and A_sw/s = 0.9086 mm²/mm —
+    the WT-07-only value (before the α_cc correction)."""
+    out = _result({
+        "code": "EC2", "solve_for": "links",
+        "b": 300.0, "d": 450.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 0.9086, abs_tol=0.001)
+    assert math.isclose(vals["V_Rd_max"], 442.43, abs_tol=0.5)
+
+
 def test_aci_design_matches_hand_calc():
     out = _result({
         "code": "ACI", "solve_for": "links",

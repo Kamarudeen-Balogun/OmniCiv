@@ -14,6 +14,9 @@ pressure profile
 
     σ_h(z) = clamp[ K·σ'_v(z) ∓ 2c√K , ≥0 (active) ]  +  u(z)
 
+(the ∓2c√K term is a limiting-state term, active/passive only; at rest
+σ_h = K₀·σ′_v + u, with no cohesion term)
+
 point-by-point (surcharge folded into σ'_v, hydrostatic ``u`` below the water
 table), integrates it **exactly** over the height for the resultant thrust and
 its line of action, and reports every term with a worked step so any real
@@ -226,8 +229,10 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
     checks.assert_true("K_positive", K > 0, "the earth-pressure coefficient must be positive")
 
     sqrtK = math.sqrt(K)
-    coh_sign = -1.0 if condition == "active" else 1.0
-    coh_term = coh_sign * 2.0 * c * sqrtK  # constant added to K·σ'_v
+    # The ±2c√K term is a limiting-state (Mohr–Coulomb failure) term: it applies
+    # to the active (−) and passive (+) states only. At rest there is no
+    # limiting state and no cohesion intercept: σ_h = K₀·σ′_v (+ u).
+    coh_term = -2.0 * c * sqrtK if condition == "active" else (2.0 * c * sqrtK if condition == "passive" else 0.0)
 
     # ── Pressure profile (surcharge folded into σ'_v; hydrostatic added) ─────────
     def sig_eff_v(z: float) -> float:
@@ -307,6 +312,10 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
         f"σ'_v(H) = {sig_eff_v(H):.2f} kPa → σ_h(base) = {sigma_base:.2f} kPa"
         + (f";  water u(base) = {u(H):.2f} kPa" if dw is not None and dw < H else ""),
         round(sigma_base, 2), _KPA, "lep_pressure", cite,
+        note=("σ_h = K₀·σ′_v (+ u) — no cohesion term at rest (the ±2c√K term is a "
+              "limiting-state term, active/passive only)" if condition == "at_rest" else
+              f"cohesion term {'−' if condition == 'active' else '+'}2c√K = {coh_term:.2f} kPa "
+              f"applied (limiting {cond_name} state)"),
     ))
 
     if z_c is not None and z_c < H:
@@ -315,6 +324,8 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
             r"z_c=\dfrac{2c/\sqrt{K_a}-q}{\gamma}",
             f"z_c = (2·{c:g}/√{K:.3f} − {q:g})/{gamma:g} = {z_c:.3f} m (pressure taken as zero above z_c)",
             round(z_c, 3), _M, "lep_cohesion", cite,
+            note=("value from bisection on the water-corrected pressure profile; the closed "
+                  "form (2c/√K_a − q)/γ holds only for uniform γ above z_c"),
         ))
 
     steps.append(_step(
@@ -416,7 +427,9 @@ def run(model: LateralEarthPressureInput, standard_citation: str | None = None) 
             + (f" + P_p {R_pass:.1f}" if R_pass > 0 else "")
             + f")/{P_h:.2f} = {fs_slide:.2f}",
             round(fs_slide, 2) if math.isfinite(fs_slide) else None, "", "lep_sliding", cite,
-            note="typically require FS_sl ≥ 1.5",
+            note=("typically require FS_sl ≥ 1.5; δ_b = φ assumed (base friction angle not "
+                  "supplied — often (⅔–1)·φ)" if model.base_friction_deg is None else
+                  "typically require FS_sl ≥ 1.5"),
         ))
         steps.append(_step(
             "Resultant eccentricity and base bearing pressures",

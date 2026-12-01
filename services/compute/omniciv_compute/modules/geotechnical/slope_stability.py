@@ -302,6 +302,9 @@ def run(model: SlopeStabilityInput, standard_citation: str | None = None) -> dic
                 (f"u = {model.gamma_w:g}·{z:g}·cos²{model.slope_angle_deg:g}° = {d['u']:.2f} kPa"
                  if model.seepage_parallel else f"u = {model.r_u:g}·{model.gamma:g}·{z:g} = {d['u']:.2f} kPa"),
                 round(d["u"], 2), _KPA, "ss_porepressure", cite,
+                note=("steady seepage parallel to the slope, water table at the ground surface — "
+                      "fully saturated slope; a deeper water table gives a smaller u and a higher FS"
+                      if model.seepage_parallel else None),
             ))
         steps.append(_step(
             "Infinite-slope factor of safety",

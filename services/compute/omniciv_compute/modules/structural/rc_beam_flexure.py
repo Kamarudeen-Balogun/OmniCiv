@@ -291,7 +291,8 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             steps.append(_step(
                 "Ductility check (limit on x/d)",
                 r"\dfrac{x}{d} \le \left(\dfrac{x}{d}\right)_{lim}",
-                f"x/d = {xd:.4f} {'≤' if ductile else '>'} {xd_lim:g} → {'ductile' if ductile else 'OVER-reinforced'}",
+                f"x/d = {xd:.4f} {'≤' if ductile else '>'} {xd_lim:g} → {'ductile' if ductile else 'OVER-reinforced'}"
+                f"  (limit {xd_lim:g} for f_ck ≤ 50 MPa; 0.35 above 50 MPa)",
                 round(xd, 4), None, "rc_neutral_axis", cite,
             ))
             eps_s = eps_cu * (d - x) / x

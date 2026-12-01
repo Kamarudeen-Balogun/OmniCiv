@@ -10,10 +10,12 @@ as every other module.
 Expressions are evaluated by a whitelisted AST walker, never by eval():
 only numbers, defined names, + - * / % **, parentheses, comparisons and a
 small allowlist of math functions (sqrt, log, log10, exp, sin, cos, tan,
-asin, acos, atan, abs, min, max, ceil, floor). No attribute access, no
-subscripts, no lambdas, no imports — a definition cannot reach anything
-outside its own quantities. A step may only reference inputs and EARLIER
-steps, so a circular definition is impossible by construction.
+asin, acos, atan, abs, min, max, ceil, floor). ``log`` is the natural
+logarithm (base e) — rendered as ``ln(…)`` in the worked steps; use ``log10``
+for base 10. No attribute access, no subscripts, no lambdas, no imports — a
+definition cannot reach anything outside its own quantities. A step may only
+reference inputs and EARLIER steps, so a circular definition is impossible by
+construction.
 
 Units: every input value becomes a pint Quantity; each step's computed
 quantity must convert to its declared unit (or be dimensionless when the
@@ -209,8 +211,11 @@ def _substitute(node: ast.AST, env: dict[str, pint.Quantity]) -> str:
         return f"{sign}{_substitute(node.operand, env)}"
     if isinstance(node, ast.Call):
         name = node.func.id if isinstance(node.func, ast.Name) else "?"
+        # Render the natural log as ln(…) so the base is unambiguous in the
+        # worked steps; the formula itself still spells it `log`.
+        display = "ln" if name == "log" else name
         args = ", ".join(_substitute(a, env) for a in node.args)
-        return f"{name}({args})"
+        return f"{display}({args})"
     if isinstance(node, ast.Compare):
         # Render the coerced unit explicitly, so "M <= 100" reads as
         # "80 kN·m ≤ 100 kN·m" — the number's unit is never left implicit.
@@ -391,7 +396,9 @@ def compute(model: CustomFormulaInput, standard_citation: str | None) -> dict:
         "assumptions": [
             "Custom formula — the expressions and units are the author's. "
             "The engine checks arithmetic and dimensions only; it does not "
-            "judge whether the formula is the right engineering."
+            "judge whether the formula is the right engineering.",
+            "log is the natural logarithm (base e), rendered as ln(…) in the worked steps; "
+            "use log10 for base 10.",
         ],
         "steps": steps_out,
         "plots": [],

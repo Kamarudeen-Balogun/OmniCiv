@@ -2,8 +2,8 @@
 
 Verifies the module: (a) is registered, (b) reproduces the classic textbook
 minimum-radius, super-elevation, safe-speed and side-friction closures in BOTH
-unit systems, (c) reads the AASHTO side-friction table (with interpolation) when
-f_max is omitted, (d) inverts consistently (safe_speed at R_min recovers the
+unit systems, (c) reads the AASHTO Green Book Table 3-7 (2018) side-friction
+table (with interpolation) when f_max is omitted, (d) inverts consistently (safe_speed at R_min recovers the
 design speed), (e) reports the optional sight-line clearance and runoff length,
 (f) flags an over-sharp curve / an over-loaded existing curve honestly, (g)
 returns a worked trace + design chart and is reproducible, and (h) rejects
@@ -19,7 +19,10 @@ MIN RADIUS   R_min = V²/(K(e_max+f_max)) ,  R_nc = V²/(K·f_max)
       R_nc  = 6400/(127·0.15) = 6400/19.05   = 335.958 m
   US — V=60 mph, e_max=0.08, f_max=0.12:
       R_min = 3600/(15·0.20)  = 3600/3.0      = 1200.0 ft ;  R_nc = 3600/1.8 = 2000.0 ft
-  default table — metric V=60, no f_max ⇒ f_max=0.15 (node):  R_min = 3600/27.94 = 128.848 m
+  default table — metric V=60, no f_max ⇒ f_max=0.17 (node, Green Book Table 3-7 (2018)):
+      R_min = 3600/(127·(0.07+0.17)) = 3600/30.48 = 118.110 m
+  Green Book hand-check — metric V=50, e_max=0.06, f_max=0.19 (node):
+      R_min = 2500/(127·0.25) = 2500/31.75 = 78.740 m
 
 SUPERELEVATION  e = V²/(K·R) − f
   metric R=300, V=80, f_max=0.15:
@@ -85,8 +88,23 @@ def test_min_radius_us_customary_clean():
 def test_min_radius_uses_table_fmax_when_omitted():
     out = _run({"unit_system": "metric", "solve_for": "min_radius",
                 "design_speed": 60.0, "e_max": 0.07})   # no side_friction_max
-    assert math.isclose(out["plots"][0]["f_max"], 0.15, abs_tol=1e-9)   # table node at 60 km/h
-    assert math.isclose(_vals(out)["R_min"], 128.848, abs_tol=0.02)
+    assert math.isclose(out["plots"][0]["f_max"], 0.17, abs_tol=1e-9)   # Green Book Table 3-7 (2018) node at 60 km/h
+    assert math.isclose(_vals(out)["R_min"], 118.110, abs_tol=0.02)
+
+
+def test_green_book_table_values():
+    """AASHTO Green Book Table 3-7 (2018): V=50 km/h, e_max=0.06 → f_max=0.19,
+    R_min = 2500/(127·0.25) = 78.740 m; and the step names the edition."""
+    out = _run({"unit_system": "metric", "solve_for": "min_radius",
+                "design_speed": 50.0, "e_max": 0.06})   # no side_friction_max
+    assert math.isclose(out["plots"][0]["f_max"], 0.19, abs_tol=1e-9)
+    assert math.isclose(_vals(out)["R_min"], 78.740, abs_tol=0.02)
+    fmax_step = next(s for s in out["steps"] if s["label"] == "Allowable side friction from the design table")
+    assert "AASHTO Green Book Table 3-7 (2018)" in fmax_step["substituted"]
+    # US table: V=30 mph → f_max=0.20 (2018), not the superseded 2001 value 0.16.
+    us = _run({"unit_system": "us_customary", "solve_for": "min_radius",
+               "design_speed": 30.0, "e_max": 0.06})
+    assert math.isclose(us["plots"][0]["f_max"], 0.20, abs_tol=1e-9)
 
 
 def test_table_fmax_is_interpolated():

@@ -117,6 +117,8 @@ def run(model: CompactionInput, standard_citation: str | None = None) -> dict:
             "unit": None,
             "formula_id": "compaction_curve_fit",
             "citation": standard_citation,
+            "note": f"least-squares parabola over all {len(w)} trial points (not restricted to "
+                    "points near the peak — distant points can pull the vertex)",
         }
     )
     checks.assert_true("curve_concave_down", a < 0.0, "curve must be concave (a < 0) for a compaction peak to exist")

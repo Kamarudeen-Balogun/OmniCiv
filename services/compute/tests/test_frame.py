@@ -126,6 +126,28 @@ def test_steel_profile_from_blueprints():
     assert _result(out, "M_max") == pytest.approx(45.0, rel=1e-3)
 
 
+def test_equilibrium_fallback_renders_same_identifier_without_handcalcs(monkeypatch):
+    """E-07: if handcalcs is unavailable, the plain fallback must render the same
+    identifiers (sum_fx / sum_fy / sum_m) as the handcalcs rendering, so the
+    step text is identical with or without the dependency."""
+    import omniciv_compute.modules.structural.frame as frame_mod
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("handcalcs unavailable")
+
+    monkeypatch.setattr(frame_mod, "_handcalc_fx", _boom)
+    monkeypatch.setattr(frame_mod, "_handcalc_fy", _boom)
+    monkeypatch.setattr(frame_mod, "_handcalc_moment", _boom)
+    out = run(FrameInput.model_validate(_ssb()))
+    assert out["status"] == "ok"
+    eq = next(s for s in out["steps"] if s["label"] == "Equilibrium — vertical")
+    assert eq["substituted"] == "sum_fy = 60 + -60 = 0 kN"
+    fx = next(s for s in out["steps"] if s["label"] == "Equilibrium — horizontal")
+    assert "sum_fx" in fx["substituted"]
+    mom = next(s for s in out["steps"] if s["label"].startswith("Equilibrium — moment"))
+    assert "sum_m" in mom["substituted"]
+
+
 def test_unknown_profile_is_refused_not_guessed():
     payload = _ssb()
     payload["members"] = [

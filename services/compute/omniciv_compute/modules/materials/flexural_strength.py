@@ -78,20 +78,25 @@ def run(model: FlexuralStrengthInput, standard_citation: str | None = None) -> d
         F = sp.failure_load  # kN
         M = F * 1000.0 * L / denom  # N·mm
         fr = M / Z  # MPa
-        steps.append(
-            {
-                "label": f"Specimen {i}: modulus of rupture",
-                "expression": _FR_EXPR[model.loading],
-                "substituted": (
-                    f"M = {F:g}×10³·{L:g}/{denom:g} = {M:.0f} {_NMM};  "
-                    f"f_r = {M:.0f}/{Z:.2f} = {fr:.2f} {_MPA}"
-                ),
-                "value": round(fr, 2),
-                "unit": _MPA,
-                "formula_id": "modulus_of_rupture",
-                "citation": standard_citation,
-            }
-        )
+        _fr_step = {
+            "label": f"Specimen {i}: modulus of rupture",
+            "expression": _FR_EXPR[model.loading],
+            "substituted": (
+                f"M = {F:g}×10³·{L:g}/{denom:g} = {M:.0f} {_NMM};  "
+                f"f_r = {M:.0f}/{Z:.2f} = {fr:.2f} {_MPA}"
+            ),
+            "value": round(fr, 2),
+            "unit": _MPA,
+            "formula_id": "modulus_of_rupture",
+            "citation": standard_citation,
+        }
+        if model.loading == "third_point":
+            _fr_step["note"] = (
+                "f_r = FL/(bd²) — valid only if the fracture occurred within the middle third; "
+                "a fracture outside the middle third invalidates this specimen "
+                "(ASTM C78 / BS EN 12390-5)"
+            )
+        steps.append(_fr_step)
         values.append(fr)
     checks.assert_true("mor_positive", all(v > 0 for v in values), "modulus of rupture must be positive")
 
