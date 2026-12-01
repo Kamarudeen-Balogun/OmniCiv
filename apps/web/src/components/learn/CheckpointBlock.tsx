@@ -6,6 +6,7 @@ import { Math } from "@/components/compute/Math";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { recordCheckpointAction } from "@/app/(app)/learn/actions";
+import { formatMultiplier } from "@/lib/learn/rewards";
 import {
   checkFillValue,
   notifyCheckpointPassed,
@@ -57,6 +58,18 @@ export function CheckpointBlock({
       setAttempts(res.attempts);
       if (res.correct) {
         setPassed(true);
+        // Name the points only when this pass banked them (first pass) —
+        // a repeat of an already-passed check pays nothing.
+        if (res.pointsAwarded != null) {
+          toast.success(
+            res.restored ? "Check passed — streak restored" : "Check passed",
+            `+${res.pointsAwarded} points${
+              res.multiplier != null && res.multiplier > 1
+                ? ` (${formatMultiplier(res.multiplier)} streak)`
+                : ""
+            }.`,
+          );
+        }
         // Tell the lesson footer at once — its "n of N done" count updates
         // with the pass instead of waiting for the server refresh to land.
         // The refresh below still re-reads the saved state for the gate.

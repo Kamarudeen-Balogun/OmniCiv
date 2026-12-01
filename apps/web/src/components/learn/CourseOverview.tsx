@@ -142,7 +142,7 @@ export function CourseOverview({
                 <p className="mt-0.5 text-sm text-muted">
                   {course.quizCount} questions · {course.totalPoints} points · pass mark {course.passPct}%.
                   {classTest
-                    ? ` ${classTest.trialsLeft} of 3 ${classTest.trialsLeft === 1 ? "trial" : "trials"} left.`
+                    ? ` ${classTest.trialsLeft} of 3 trials left.`
                     : ""}
                 </p>
                 {classTest ? (
@@ -155,7 +155,7 @@ export function CourseOverview({
                   </p>
                 ) : !allDone ? (
                   <p className="mt-1 text-xs text-warning">
-                    Tip: finish all {course.lessonCount} lessons first — the test covers every one.
+                    Tip: work through the lessons first — the test covers every one.
                   </p>
                 ) : null}
                 {checkpointTotal > 0 ? (

@@ -3,6 +3,7 @@ import type { Route } from "next";
 import { Chip } from "@/components/ui/Chip";
 import { Icon } from "@/components/ui/Icon";
 import type { LearnSummary } from "@/lib/db/learn-rewards";
+import { formatMultiplier } from "@/lib/learn/rewards";
 
 /**
  * RewardsSummary — the Learn step-3 shelf: lifetime points, daily streak,
@@ -14,10 +15,12 @@ import type { LearnSummary } from "@/lib/db/learn-rewards";
  *    with a count and a link to Learn.
  *
  * Nothing is hard-locked behind points or badges — they are a record of
- * what the learner already did, not a gate. A missed day resets the
- * streak, and the UI says so plainly next to the number. While the
- * migration is unapplied the totals are flagged honestly (points count
- * test bests only, streak unavailable) instead of showing a made-up zero.
+ * what the learner already did, not a gate. Points are multiplied by the
+ * day streak (×1 on day 1, +0.1 each day, up to ×2), and a streak broken
+ * by exactly one missed day can be restored by learning the next day.
+ * While the migration is unapplied the totals are flagged honestly
+ * (points count test bests only, streak unavailable) instead of showing
+ * a made-up zero.
  */
 export function RewardsSummary({
   summary,
@@ -47,9 +50,13 @@ export function RewardsSummary({
         {summary.streak == null ? "—" : `${summary.streak} ${summary.streak === 1 ? "day" : "days"}`}
       </p>
       <p className="mt-0.5 text-xs text-faint">
-        {summary.streak == null
-          ? "Streaks start once the database update is applied."
-          : "Learn on consecutive days — a missed day resets the streak."}
+        {summary.streakState?.kind === "restorable"
+          ? `Your ${summary.streakState.preBreak}-day streak broke yesterday — learn today to restore it.`
+          : summary.streak == null
+            ? "Streaks start once the database update is applied."
+            : summary.multiplier > 1
+              ? `${formatMultiplier(summary.multiplier)} today — every point you earn is multiplied. A missed day resets the streak.`
+              : "Learn on consecutive days — each day adds ×0.1 to your points, up to ×2. A missed day resets the streak."}
       </p>
     </div>
   );
@@ -110,6 +117,10 @@ export function RewardsSummary({
         {pointsBlock}
         {streakBlock}
       </div>
+      <p className="mt-3 text-xs text-muted">
+        Points are multiplied by your day streak: ×1 on day 1, +0.1 each day, up to ×2.
+        Miss exactly one day and learning the next day restores your streak.
+      </p>
       <p className="mt-3 text-xs text-muted">
         {summary.certificates === 0
           ? "No certificates yet — pass a course to earn one; the list is just below."

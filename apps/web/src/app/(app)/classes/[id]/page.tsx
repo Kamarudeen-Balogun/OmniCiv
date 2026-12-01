@@ -65,9 +65,14 @@ export default async function ClassDetailPage({
         title={detail.name}
         subtitle={[detail.institution, detail.term].filter(Boolean).join(" · ") || "No institution set"}
         actions={
-          <Chip variant={isLecturer ? "info" : "neutral"}>
-            {isLecturer ? "Lecturer" : "Student"}
-          </Chip>
+          <>
+            <Link href={`/classes/${detail.id}/leaderboard` as Route} className="btn btn-ghost h-10">
+              <Icon name="award" size={16} /> Leaderboard
+            </Link>
+            <Chip variant={isLecturer ? "info" : "neutral"}>
+              {isLecturer ? "Lecturer" : "Student"}
+            </Chip>
+          </>
         }
       />
 

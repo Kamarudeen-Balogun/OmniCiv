@@ -528,6 +528,7 @@ export type Database = {
       class_test_attempts: {
         Row: {
           attempts: number
+          best_attempt: number | null
           best_points: number
           best_score_pct: number | null
           class_id: string
@@ -539,6 +540,7 @@ export type Database = {
         }
         Insert: {
           attempts?: number
+          best_attempt?: number | null
           best_points?: number
           best_score_pct?: number | null
           class_id: string
@@ -550,6 +552,7 @@ export type Database = {
         }
         Update: {
           attempts?: number
+          best_attempt?: number | null
           best_points?: number
           best_score_pct?: number | null
           class_id?: string

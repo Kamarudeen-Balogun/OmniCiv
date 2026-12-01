@@ -6,7 +6,10 @@ import { fetchCourseProgressMap } from "@/lib/db/learn-progress";
 import {
   currentStreak,
   evaluateBadges,
+  streakMultiplier,
+  streakState,
   type BadgeDef,
+  type StreakState,
 } from "@/lib/learn/rewards";
 import { countCertificates } from "@/lib/db/certificates";
 
@@ -15,11 +18,18 @@ import { countCertificates } from "@/lib/db/certificates";
  *
  * Points: the single lifetime total is the sum of the `learn_points`
  * ledger (10 per checkpoint first passed, 20 per lesson first completed,
- * best test attempt per course). Badges are derived from saved progress
+ * best test attempt per course). Every award is multiplied by the daily
+ * streak (×1 on day 1, +0.1 per day, capped at ×2 from day 11) — the
+ * multiplier applies going forward only; rows banked before it existed
+ * keep the points they were paid. Badges are derived from saved progress
  * every time — never stored — so one can never be awarded for something
  * the learner didn't do. The streak counts consecutive days with a
  * `learn_activity` row (a day counts when the learner passes a checkpoint,
- * completes a lesson or attempts a test).
+ * completes a lesson or attempts a test). A streak broken by exactly one
+ * missed day can be restored by learning the next day: a `kind = 'restore'`
+ * row is written for the missed day, which bridges the gap without
+ * counting as a day — a 5-day streak missed by one day returns as 6.
+ * Two or more missed days lose it for good.
  *
  * Graceful degradation (the step-2 pattern): both new tables only exist
  * once the owner applies the migration in the Supabase dashboard. Until
@@ -39,6 +49,10 @@ export type LearnSummary = {
   pointsIncomplete: boolean;
   /** Null when the activity table is missing (migration not applied). */
   streak: number | null;
+  /** Points multiplier for today's streak (×1 when the table is absent). */
+  multiplier: number;
+  /** Live / restorable / none — null when the activity table is absent. */
+  streakState: StreakState | null;
   lessonsCompleted: number;
   coursesPassed: number;
   testsPassed: number;
@@ -63,15 +77,22 @@ async function readPointsTotal(db: DbClient, userId: string): Promise<number | n
   }
 }
 
-/** Activity dates, or null when the table is absent. */
-async function readActivityDates(db: DbClient, userId: string): Promise<string[] | null> {
+/** Activity dates plus the forgiven-gap days, or null when the table is absent. */
+async function readActivitySets(
+  db: DbClient,
+  userId: string,
+): Promise<{ dates: string[]; restoreDates: string[] } | null> {
   try {
     const { data, error } = await db
       .from("learn_activity")
-      .select("activity_date")
+      .select("activity_date,kind")
       .eq("user_id", userId);
     if (error) throw error;
-    return (data ?? []).map((r) => r.activity_date);
+    const rows = data ?? [];
+    return {
+      dates: rows.filter((r) => r.kind !== "restore").map((r) => r.activity_date),
+      restoreDates: rows.filter((r) => r.kind === "restore").map((r) => r.activity_date),
+    };
   } catch {
     return null;
   }
@@ -95,10 +116,10 @@ async function readCorrectCheckpointCount(db: DbClient, userId: string): Promise
 
 export async function fetchLearnSummary(): Promise<LearnSummary> {
   const { db, userId, workspaceId } = await getDbContext();
-  const [progressMap, ledgerTotal, activityDates, checkpointsPassed, certificates] = await Promise.all([
+  const [progressMap, ledgerTotal, activitySets, checkpointsPassed, certificates] = await Promise.all([
     fetchCourseProgressMap(),
     readPointsTotal(db, userId),
-    readActivityDates(db, userId),
+    readActivitySets(db, userId),
     readCorrectCheckpointCount(db, userId),
     countCertificates(),
   ]);
@@ -126,7 +147,13 @@ export async function fetchLearnSummary(): Promise<LearnSummary> {
 
   const pointsIncomplete = ledgerTotal == null;
   const points = pointsIncomplete ? testBestTotal : ledgerTotal;
-  const streak = activityDates == null ? null : currentStreak(activityDates);
+  const state =
+    activitySets == null ? null : streakState(activitySets.dates, activitySets.restoreDates);
+  const streak =
+    activitySets == null
+      ? null
+      : currentStreak(activitySets.dates, new Date(), activitySets.restoreDates);
+  const multiplier = streakMultiplier(streak ?? 0);
   const badges = evaluateBadges({
     checkpointsPassed,
     lessonsCompleted,
@@ -140,6 +167,8 @@ export async function fetchLearnSummary(): Promise<LearnSummary> {
     points,
     pointsIncomplete,
     streak,
+    multiplier,
+    streakState: state,
     lessonsCompleted,
     coursesPassed,
     testsPassed,
@@ -228,4 +257,81 @@ export async function recordActivity(
   } catch {
     // Table absent (migration not applied yet) — nothing to do.
   }
+}
+
+export type StreakAward = {
+  /** Streak that prices this action's points, today included. */
+  streak: number;
+  /** streakMultiplier(streak). */
+  multiplier: number;
+  /** True when this action restored a streak broken by one missed day. */
+  restored: boolean;
+};
+
+/**
+ * Forgive one missed day: write a `kind = 'restore'` row for it. The row
+ * bridges the gap in the streak walk without counting as a day (see
+ * currentStreak). Returns true when the row was written. Best-effort: the
+ * kind check only admits 'restore' once the restore migration is applied —
+ * until then the insert fails and the caller simply restarts at a 1-day
+ * streak instead of failing the action that triggered it.
+ */
+export async function recordStreakRestore(
+  db: DbClient,
+  userId: string,
+  missedDate: string,
+): Promise<boolean> {
+  try {
+    const { error } = await db.from("learn_activity").insert({
+      user_id: userId,
+      activity_date: missedDate,
+      kind: "restore",
+    });
+    if (error) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Record today's activity for an award and return the streak that prices
+ * it. Ordering: the state is read from the dates as they stand, a
+ * restorable streak is bridged first (one missed day forgiven by a restore
+ * row), today's activity is recorded, and the streak is then counted with
+ * today included — so a day-1 action pays ×1, a 7-day streak pays ×1.6,
+ * and a restored lesson pays on the restored streak.
+ *
+ * Not gameable: the restore row is written only while the state is
+ * restorable, and once it exists the gap is closed — a second action the
+ * same day sees a live streak, not a restorable one. When the activity
+ * table is absent the streak is 1 and the multiplier ×1, matching the
+ * pre-migration behaviour.
+ */
+export async function recordActivityForAward(
+  db: DbClient,
+  userId: string,
+  kind: ActivityKind,
+): Promise<StreakAward> {
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+  const sets = await readActivitySets(db, userId);
+  let restoreDates = sets?.restoreDates ?? [];
+  let restored = false;
+  if (sets != null) {
+    const state = streakState(sets.dates, restoreDates, now);
+    if (state.kind === "restorable") {
+      const missed = new Date(now);
+      missed.setUTCDate(missed.getUTCDate() - 1);
+      const missedIso = missed.toISOString().slice(0, 10);
+      restored = await recordStreakRestore(db, userId, missedIso);
+      if (restored) restoreDates = [...restoreDates, missedIso];
+    }
+  }
+  await recordActivity(db, userId, kind);
+  const streak =
+    sets == null
+      ? 1
+      : currentStreak([...sets.dates, todayIso], now, restoreDates);
+  return { streak, multiplier: streakMultiplier(streak), restored };
 }

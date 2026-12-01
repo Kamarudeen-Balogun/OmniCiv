@@ -14,10 +14,15 @@ import {
   classTrialsExhaustedMessage,
   classTrialsLeft,
 } from "@/lib/classes/class-test";
+import { nextBestAttempt } from "@/lib/classes/leaderboard";
 import { courseCheckpointsComplete } from "@/lib/db/learn-progress";
 import { issueCertificate } from "@/lib/db/certificates";
-import { awardPoints, recordActivity } from "@/lib/db/learn-rewards";
-import { CHECKPOINT_POINTS, LESSON_POINTS } from "@/lib/learn/rewards";
+import {
+  awardPoints,
+  recordActivityForAward,
+  type StreakAward,
+} from "@/lib/db/learn-rewards";
+import { CHECKPOINT_POINTS, LESSON_POINTS, multipliedPoints } from "@/lib/learn/rewards";
 import { gradeAttempt, questionKind, type SubmittedAnswer } from "@/lib/learn/quiz";
 
 /**
@@ -37,7 +42,22 @@ import { gradeAttempt, questionKind, type SubmittedAnswer } from "@/lib/learn/qu
  * on its own is not a pass.
  */
 type DbClient = SupabaseClient<Database>;
-type ActionResult = { ok: true; progress: CourseProgress } | { ok: false; error: string };
+type ActionResult =
+  | {
+      ok: true;
+      progress: CourseProgress;
+      /**
+       * Present when this call banked points: the multiplied amount, the
+       * multiplier that priced it, whether it restored a streak, and the
+       * streak it was priced on. Absent when nothing was banked (already
+       * complete, or the ledger migration is not applied yet).
+       */
+      pointsAwarded?: number;
+      multiplier?: number;
+      restored?: boolean;
+      streak?: number;
+    }
+  | { ok: false; error: string };
 
 /** Resolve a course slug to its learning-path uuid, honouring visibility. */
 async function resolvePathId(
@@ -238,14 +258,37 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
   }
 
   // Learn step 3 — a first completion pays lesson points and counts as an
-  // active day. Best-effort: skipped until the migration is applied.
+  // active day. Best-effort: skipped until the migration is applied. The
+  // activity is recorded first, so the streak (today included — and a
+  // one-day-gap restore, when this completion earns it) prices the award.
+  let lessonAward: { award: StreakAward; points: number } | null = null;
   if (newlyCompleted) {
-    await awardPoints(db, userId, "lesson", `${courseSlug}:${lessonId}`, LESSON_POINTS, "once");
-    await recordActivity(db, userId, "lesson");
+    const award = await recordActivityForAward(db, userId, "lesson");
+    const points = multipliedPoints(LESSON_POINTS, award.streak);
+    const banked = await awardPoints(
+      db,
+      userId,
+      "lesson",
+      `${courseSlug}:${lessonId}`,
+      points,
+      "once",
+    );
+    if (banked) lessonAward = { award, points };
   }
 
   revalidateLearn(courseSlug);
-  return { ok: true, progress: next };
+  return {
+    ok: true,
+    progress: next,
+    ...(lessonAward
+      ? {
+          pointsAwarded: lessonAward.points,
+          multiplier: lessonAward.award.multiplier,
+          restored: lessonAward.award.restored,
+          streak: lessonAward.award.streak,
+        }
+      : {}),
+  };
 }
 
 /**
@@ -312,7 +355,16 @@ export async function recordCheckpointAction(
   type: "fill-value" | "pick-formula",
   correct: boolean,
 ): Promise<
-  | { ok: true; correct: boolean; attempts: number }
+  | {
+      ok: true;
+      correct: boolean;
+      attempts: number;
+      /** Present when this pass banked points (first pass only). */
+      pointsAwarded?: number;
+      multiplier?: number;
+      restored?: boolean;
+      streak?: number;
+    }
   | { ok: false; error: string }
 > {
   if (!courseSlug || !lessonId || !checkpointKey) {
@@ -366,25 +418,42 @@ export async function recordCheckpointAction(
   // Learn step 3 — a pass counts as an active day, and the first pass of
   // a checkpoint pays points. Best-effort: skipped until the migration is
   // applied. The hub and dashboard totals revalidate so the new points
-  // and streak show on the next visit.
+  // and streak show on the next visit. The activity is recorded first, so
+  // the streak (today included — and a one-day-gap restore, when this
+  // pass earns it) prices the award.
+  let checkAward: { award: StreakAward; points: number } | null = null;
   if (correct) {
-    await recordActivity(db, userId, "checkpoint");
+    const award = await recordActivityForAward(db, userId, "checkpoint");
     if (!existing?.correct) {
-      await awardPoints(
+      const points = multipliedPoints(CHECKPOINT_POINTS, award.streak);
+      const banked = await awardPoints(
         db,
         userId,
         "checkpoint",
         `${courseSlug}:${lessonId}:${checkpointKey}`,
-        CHECKPOINT_POINTS,
+        points,
         "once",
       );
+      if (banked) checkAward = { award, points };
     }
   }
 
   revalidatePath(`/learn/${courseSlug}/lessons/${lessonId}`);
   revalidatePath("/learn");
   revalidatePath("/dashboard");
-  return { ok: true, correct: nextCorrect, attempts };
+  return {
+    ok: true,
+    correct: nextCorrect,
+    attempts,
+    ...(checkAward
+      ? {
+          pointsAwarded: checkAward.points,
+          multiplier: checkAward.award.multiplier,
+          restored: checkAward.award.restored,
+          streak: checkAward.award.streak,
+        }
+      : {}),
+  };
 }
 
 /**
@@ -423,6 +492,16 @@ export type RecordAttemptResult =
         attempts: number;
         trialsLeft: number;
       };
+      /**
+       * Personal tests only: this attempt's points after the streak
+       * multiplier, the multiplier that priced it, whether it restored a
+       * streak, and the streak it was priced on. Class attempts never
+       * touch points, so these are absent there.
+       */
+      pointsAwarded?: number;
+      multiplier?: number;
+      restored?: boolean;
+      streak?: number;
     }
   | { ok: false; error: string };
 
@@ -458,27 +537,60 @@ export async function recordAttemptAction(
 
   // Class mode: validate the class context and the trial budget BEFORE
   // grading — a refused 4th trial is never graded and never recorded.
-  let classCtx: { className: string; bestScorePct: number | null; bestPoints: number } | null = null;
+  let classCtx: {
+    className: string;
+    bestScorePct: number | null;
+    bestPoints: number;
+    bestAttempt: number | null;
+    bestAttemptSupported: boolean;
+  } | null = null;
   let classAttemptsUsed = 0;
   if (classId) {
     const resolved = await resolveClassTestContext(db, userId, classId, courseSlug);
     if (!resolved.ok) return { ok: false, error: resolved.error };
-    const { data: row, error: rowErr } = await db
+    // best_attempt is new (20261201195600): until the migration is applied
+    // the column does not exist — retry the read without it (42703) and
+    // keep recording the attempt, just without the trial number.
+    let row: { attempts: number | null; best_score_pct: number | null; best_points: number | null; best_attempt?: number | null } | null = null;
+    let bestAttemptSupported = true;
+    const rowRes = await db
       .from("class_test_attempts")
-      .select("attempts, best_score_pct, best_points")
+      .select("attempts, best_score_pct, best_points, best_attempt")
       .eq("class_id", classId)
       .eq("user_id", userId)
       .eq("course_slug", courseSlug)
       .maybeSingle();
-    if (rowErr) {
-      if (rowErr.code === "42P01") {
+    if (rowRes.error && rowRes.error.code === "42703") {
+      bestAttemptSupported = false;
+      const retry = await db
+        .from("class_test_attempts")
+        .select("attempts, best_score_pct, best_points")
+        .eq("class_id", classId)
+        .eq("user_id", userId)
+        .eq("course_slug", courseSlug)
+        .maybeSingle();
+      if (retry.error) {
+        if (retry.error.code === "42P01") {
+          return {
+            ok: false,
+            error:
+              "The class test store isn't ready yet — ask the owner to apply the database update, then try again.",
+          };
+        }
+        throw new Error(`read class_test_attempts: ${retry.error.message}`);
+      }
+      row = retry.data;
+    } else if (rowRes.error) {
+      if (rowRes.error.code === "42P01") {
         return {
           ok: false,
           error:
             "The class test store isn't ready yet — ask the owner to apply the database update, then try again.",
         };
       }
-      throw new Error(`read class_test_attempts: ${rowErr.message}`);
+      throw new Error(`read class_test_attempts: ${rowRes.error.message}`);
+    } else {
+      row = rowRes.data;
     }
     classAttemptsUsed = row?.attempts ?? 0;
     if (classAttemptsUsed >= CLASS_TEST_MAX_TRIALS) {
@@ -488,6 +600,8 @@ export async function recordAttemptAction(
       className: resolved.className,
       bestScorePct: row?.best_score_pct != null ? Number(row.best_score_pct) : null,
       bestPoints: row?.best_points ?? 0,
+      bestAttempt: row?.best_attempt ?? null,
+      bestAttemptSupported,
     };
   }
 
@@ -515,8 +629,23 @@ export async function recordAttemptAction(
       classCtx.bestScorePct == null ? pct : Math.max(classCtx.bestScorePct, pct);
     const bestPoints = Math.max(classCtx.bestPoints, earned);
     const classPassed = bestScorePct >= course.passPct && checkpointsComplete;
-    const { error: upErr } = await db.from("class_test_attempts").upsert(
-      {
+    // Which trial set the best: first attempt sets it, a strictly higher
+    // score moves it, an equal or lower score keeps the earliest trial.
+    const bestAttempt = classCtx.bestAttemptSupported
+      ? nextBestAttempt(classCtx.bestScorePct, classCtx.bestAttempt, pct, nextAttempts)
+      : null;
+    const writeRow = async (withBestAttempt: boolean) => {
+      const payload: {
+        class_id: string;
+        user_id: string;
+        course_slug: string;
+        attempts: number;
+        best_score_pct: number;
+        best_points: number;
+        best_attempt?: number | null;
+        passed: boolean;
+        updated_at: string;
+      } = {
         class_id: classId,
         user_id: userId,
         course_slug: courseSlug,
@@ -525,9 +654,19 @@ export async function recordAttemptAction(
         best_points: bestPoints,
         passed: classPassed,
         updated_at: new Date().toISOString(),
-      },
-      { onConflict: "class_id,user_id,course_slug" },
-    );
+      };
+      if (withBestAttempt) payload.best_attempt = bestAttempt;
+      return db.from("class_test_attempts").upsert(payload, {
+        onConflict: "class_id,user_id,course_slug",
+      });
+    };
+    let upRes = await writeRow(classCtx.bestAttemptSupported);
+    if (upRes.error && upRes.error.code === "42703") {
+      // Column not created yet (migration not applied) — record the
+      // attempt without the trial number rather than failing the submit.
+      upRes = await writeRow(false);
+    }
+    const upErr = upRes.error;
     if (upErr) {
       if (upErr.code === "42P01") {
         return {
@@ -611,9 +750,13 @@ export async function recordAttemptAction(
 
   // Learn step 3 — the attempt pays its earned points (best attempt per
   // course only) and counts as an active day. Best-effort: skipped until
-  // the migration is applied.
-  await awardPoints(db, userId, "test", courseSlug, earned, "max");
-  await recordActivity(db, userId, "test");
+  // the migration is applied. The activity is recorded first, so the
+  // streak (today included — and a one-day-gap restore, when this attempt
+  // earns it) prices the award. Class attempts return above and never
+  // reach this: no points, no activity, no streak effect.
+  const award = await recordActivityForAward(db, userId, "test");
+  const pointsAwarded = multipliedPoints(earned, award.streak);
+  await awardPoints(db, userId, "test", courseSlug, pointsAwarded, "max");
 
   revalidateLearn(courseSlug);
   return {
@@ -627,6 +770,10 @@ export async function recordAttemptAction(
     checkpointsComplete,
     pendingLessons,
     historySaved,
+    pointsAwarded,
+    multiplier: award.multiplier,
+    restored: award.restored,
+    streak: award.streak,
   };
 }
 

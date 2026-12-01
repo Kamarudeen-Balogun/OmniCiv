@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { completeLessonAction } from "@/app/(app)/learn/actions";
+import { formatMultiplier } from "@/lib/learn/rewards";
 import {
   CHECKPOINT_PASSED_EVENT,
   type CheckpointPassedDetail,
@@ -93,9 +94,19 @@ export function LessonFooterNav({
       }
       // Only celebrate a *new* completion — re-reading a done lesson is silent.
       if (!done) {
+        const pointsNote =
+          res.pointsAwarded != null
+            ? ` +${res.pointsAwarded} points${
+                res.multiplier != null && res.multiplier > 1
+                  ? ` (${formatMultiplier(res.multiplier)} streak)`
+                  : ""
+              }.`
+            : "";
         toast.success(
-          "Lesson complete",
-          isLast ? "Last lesson — time for the test." : "Nice — on to the next lesson.",
+          res.restored ? "Streak restored" : "Lesson complete",
+          isLast
+            ? `Last lesson — time for the test.${pointsNote}`
+            : `Nice — on to the next lesson.${pointsNote}`,
         );
       }
       // The next page re-reads the saved state fresh.

@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import type { QuizQuestion, CourseProgress } from "@/lib/data/learn";
 import { buildQuizAttempt, gradeAttempt, type SubmittedAnswer } from "@/lib/learn/quiz";
+import { formatMultiplier } from "@/lib/learn/rewards";
 import { Icon } from "@/components/ui/Icon";
 import { BrandLoader } from "@/components/ui/BrandLoader";
 import { useToast } from "@/components/ui/Toast";
@@ -45,6 +46,10 @@ type Graded = {
   perQuestion: Record<string, boolean>;
   /** False when the save failed and this grade is the client-side fallback. */
   saved: boolean;
+  /** Personal tests only: this attempt's points after the streak multiplier. */
+  pointsAwarded?: number;
+  /** The multiplier that priced pointsAwarded. */
+  multiplier?: number;
 };
 
 export function QuizRunner({
@@ -223,6 +228,10 @@ export function QuizRunner({
           pendingLessons: res.pendingLessons,
           perQuestion: Object.fromEntries(res.graded.map((g) => [g.questionId, g.correct])),
           saved: true,
+          // Class attempts bank no points — the streak line stays hidden there.
+          ...(res.classTest
+            ? {}
+            : { pointsAwarded: res.pointsAwarded, multiplier: res.multiplier }),
         });
       }
     } finally {
@@ -608,6 +617,17 @@ function ResultBanner({
         <Stat label="Score" value={`${earned} ÷ ${total} = ${pct}%`} />
         <Stat label="Pass mark" value={`${passPct}%`} tone={passed ? "accent" : "danger"} />
       </div>
+
+      {/* Streak-priced points (personal tests only — class tests bank none) */}
+      {result.pointsAwarded != null && classTest == null ? (
+        <p className="border-t border-border px-5 py-3 text-sm text-muted">
+          This attempt earned +{result.pointsAwarded} points
+          {result.multiplier != null && result.multiplier > 1
+            ? ` at a ${formatMultiplier(result.multiplier)} streak`
+            : ""}
+          .
+        </p>
+      ) : null}
 
       {/* Lessons still to finish (partial pass only) */}
       {partial && pendingLessons.length > 0 ? (

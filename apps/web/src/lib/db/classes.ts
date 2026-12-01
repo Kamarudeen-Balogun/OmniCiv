@@ -15,6 +15,11 @@ import {
   type ClassTestRow,
   type RosterStudentProgress,
 } from "@/lib/classes/progress";
+import {
+  buildLeaderboard,
+  type LeaderboardEntry,
+  type RankedLeaderboardEntry,
+} from "@/lib/classes/leaderboard";
 import { fetchCheckpointsCompleteForUsers } from "@/lib/db/learn-progress";
 import { fetchCourseMetas } from "@/lib/db/courses";
 
@@ -488,6 +493,124 @@ export async function fetchClassDetail(classId: string): Promise<{
   } catch {
     return { detail: null, sharingReady: false };
   }
+}
+
+export type LeaderboardCourseBoard = {
+  courseSlug: string;
+  title: string;
+  passPct: number;
+  /** Ranked rows the caller may see. Lecturer: all. Student: only their own row. */
+  ranked: RankedLeaderboardEntry[];
+  /** Students with no class attempt for this course (lecturer only). */
+  notAttempted: { userId: string; name: string }[];
+  /** True when the caller is a student who has not attempted this course. */
+  viewerNotAttempted: boolean;
+};
+
+export type ClassLeaderboard = {
+  classId: string;
+  className: string;
+  myRole: ClassRole;
+  boards: LeaderboardCourseBoard[];
+};
+
+/**
+ * Leaderboard data for one class — one board per assigned course.
+ *
+ * VISIBILITY (enforced here, server-side, not just in the UI): the full
+ * board is for the lecturer only. A student gets only their own ranked
+ * row — their rank is computed from the full list (which needs every
+ * score) and then the other rows are dropped before anything leaves this
+ * function, per the class rule "Only your lecturer sees your progress.
+ * Other students see your name, not your scores." The read goes through
+ * the admin client because RLS lets a student select only their own
+ * class_test_attempts rows; the filter here is the enforcement.
+ *
+ * Pre-migration (best_attempt column not created yet): the read retries
+ * without the column (42703) and those rows show "best trial unknown";
+ * a missing table (42P01) just reads as no attempts.
+ */
+export async function fetchClassLeaderboard(
+  classId: string,
+): Promise<{ ok: true; board: ClassLeaderboard } | { ok: false; error: string }> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in to see the leaderboard." };
+  }
+  const { detail } = await fetchClassDetail(classId);
+  if (!detail) return { ok: false, error: "Class not found." };
+  const { userId } = ctx;
+  const isLecturer = detail.myRole === "lecturer";
+  const slugs = detail.assignments.map((a) => a.courseSlug);
+  if (slugs.length === 0) {
+    return {
+      ok: true,
+      board: { classId, className: detail.name, myRole: detail.myRole, boards: [] },
+    };
+  }
+  const admin = getAdminClient();
+  type AttemptRow = {
+    user_id: string;
+    course_slug: string;
+    attempts: number | null;
+    best_score_pct: number | null;
+    best_attempt?: number | null;
+    passed: boolean | null;
+  };
+  let attemptRows: AttemptRow[] = [];
+  // Literal select strings (not a helper taking `string`): Supabase's
+  // types only infer the row shape from a literal.
+  const first = await admin
+    .from("class_test_attempts")
+    .select("user_id, course_slug, attempts, best_score_pct, best_attempt, passed")
+    .eq("class_id", classId)
+    .in("course_slug", slugs);
+  if (first.error && first.error.code === "42703") {
+    const retry = await admin
+      .from("class_test_attempts")
+      .select("user_id, course_slug, attempts, best_score_pct, passed")
+      .eq("class_id", classId)
+      .in("course_slug", slugs);
+    if (!retry.error) attemptRows = (retry.data ?? []) as AttemptRow[];
+  } else if (!first.error) {
+    attemptRows = (first.data ?? []) as AttemptRow[];
+  }
+  const students = detail.members.filter((m) => m.role === "student");
+  const boards: LeaderboardCourseBoard[] = detail.assignments.map((a) => {
+    const rowByUser = new Map(
+      attemptRows
+        .filter((r) => r.course_slug === a.courseSlug)
+        .map((r) => [r.user_id, r]),
+    );
+    const entries: LeaderboardEntry[] = students.map((s) => {
+      const r = rowByUser.get(s.userId);
+      return {
+        userId: s.userId,
+        name: s.name ?? s.email ?? "Student",
+        bestScorePct: r?.best_score_pct != null ? Number(r.best_score_pct) : null,
+        bestAttempt: r?.best_attempt ?? null,
+        attempts: r?.attempts ?? 0,
+        passed: r?.passed ?? false,
+      };
+    });
+    const { ranked, notAttempted } = buildLeaderboard(entries);
+    return {
+      courseSlug: a.courseSlug,
+      title: a.title,
+      passPct: a.passPct,
+      ranked: isLecturer ? ranked : ranked.filter((e) => e.userId === userId),
+      notAttempted: isLecturer
+        ? notAttempted.map((e) => ({ userId: e.userId, name: e.name }))
+        : [],
+      viewerNotAttempted: !isLecturer && !rowByUser.has(userId),
+    };
+  });
+  return {
+    ok: true,
+    board: { classId, className: detail.name, myRole: detail.myRole, boards },
+  };
 }
 
 export type CreateClassResult =

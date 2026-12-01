@@ -102,27 +102,110 @@ export function evaluateBadges(basis: BadgeBasis): { def: BadgeDef; earned: bool
   return BADGES.map((def) => ({ def, earned: earned[def.id] }));
 }
 
+/** Per-day step of the streak multiplier. */
+export const STREAK_MULTIPLIER_STEP = 0.1;
+/** Hard cap of the streak multiplier (reached on day 11). */
+export const STREAK_MULTIPLIER_CAP = 2;
+
 /**
- * Current daily streak from a set of activity dates ("YYYY-MM-DD", UTC).
+ * Points multiplier for a streak of N consecutive days: ×1 on day 1,
+ * +0.1 per day, capped at ×2 from day 11. A missing or ended streak pays ×1.
+ * Tenths are kept as integers so the step and the cap are exact.
+ */
+export function streakMultiplier(streak: number): number {
+  if (!Number.isFinite(streak) || streak <= 1) return 1;
+  return Math.min(20, 10 + (Math.floor(streak) - 1)) / 10;
+}
+
+/**
+ * Points actually paid for a base award at this streak. Base awards are
+ * multiples of 10 and the multiplier has one decimal, so the product is an
+ * integer; round defensively so a float artefact never banks a fraction.
+ */
+export function multipliedPoints(base: number, streak: number): number {
+  return Math.max(0, Math.round(base * streakMultiplier(streak)));
+}
+
+/** Display form: "×1.6", "×2" — no trailing ".0". */
+export function formatMultiplier(multiplier: number): string {
+  return `×${Number.isInteger(multiplier) ? String(multiplier) : multiplier.toFixed(1)}`;
+}
+
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * Active days in the run ending at `end` (inclusive). A day present only in
+ * `restores` is a forgiven gap: it bridges the run without counting as a
+ * day, so a restored streak counts the days actually learned — a 5-day
+ * streak missed by one day and restored returns as 6, not 1 and not 7.
+ */
+function runEndingAt(active: Set<string>, restores: Set<string>, end: Date): number {
+  const cursor = new Date(end);
+  let n = 0;
+  for (;;) {
+    const day = isoDay(cursor);
+    if (active.has(day)) {
+      n += 1;
+    } else if (!restores.has(day)) {
+      break;
+    }
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return n;
+}
+
+/**
+ * Current daily streak from a set of activity dates ("YYYY-MM-DD", UTC),
+ * plus the forgiven-gap days (`restoreDates`, one per restored streak).
  * Counts consecutive days back from today — or from yesterday when today
  * has no activity yet, so a learner who did yesterday's work still sees
- * their streak before today's first check. A missed day breaks the run:
- * the count stops at the first gap.
+ * their streak before today's first check. A missed day breaks the run,
+ * unless a restore row bridges it (see runEndingAt): the count stops at
+ * the first gap that was never forgiven.
  *
  * Dates are stored in UTC; the Lagos day boundary is one hour later, so a
  * session just after midnight WAT lands on the previous UTC day. The run
  * still counts consecutive UTC days — it just starts an hour early — so
  * the streak is never inflated, only ever counted on the UTC calendar.
  */
-export function currentStreak(dates: string[], today = new Date()): number {
-  const set = new Set(dates);
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
+export function currentStreak(
+  dates: string[],
+  today = new Date(),
+  restoreDates: string[] = [],
+): number {
+  const active = new Set(dates);
+  const restores = new Set(restoreDates);
   const cursor = new Date(today);
-  if (!set.has(iso(cursor))) cursor.setUTCDate(cursor.getUTCDate() - 1);
-  let n = 0;
-  while (set.has(iso(cursor))) {
-    n += 1;
-    cursor.setUTCDate(cursor.getUTCDate() - 1);
-  }
-  return n;
+  if (!active.has(isoDay(cursor))) cursor.setUTCDate(cursor.getUTCDate() - 1);
+  return runEndingAt(active, restores, cursor);
+}
+
+/**
+ * The streak's state, for the multiplier and the restore offer. `live`
+ * means the run is unbroken (today or yesterday active). `restorable`
+ * means the run broke exactly one day ago — the last activity was 2 days
+ * ago, so exactly one day was missed — and the run before the gap is
+ * `preBreak`: learning today brings the streak back as preBreak + 1.
+ * `none` means no run to restore (last activity 3+ days ago, or never).
+ */
+export type StreakState =
+  | { kind: "live"; streak: number }
+  | { kind: "restorable"; preBreak: number }
+  | { kind: "none" };
+
+export function streakState(
+  dates: string[],
+  restoreDates: string[] = [],
+  today = new Date(),
+): StreakState {
+  const live = currentStreak(dates, today, restoreDates);
+  if (live > 0) return { kind: "live", streak: live };
+  const active = new Set(dates);
+  const twoDaysAgo = new Date(today);
+  twoDaysAgo.setUTCDate(twoDaysAgo.getUTCDate() - 2);
+  if (!active.has(isoDay(twoDaysAgo))) return { kind: "none" };
+  // Exactly one missed day (yesterday): the run before the gap is what a
+  // restore brings back. Earlier forgiven gaps inside that run still bridge.
+  const preBreak = runEndingAt(active, new Set(restoreDates), twoDaysAgo);
+  return { kind: "restorable", preBreak };
 }
