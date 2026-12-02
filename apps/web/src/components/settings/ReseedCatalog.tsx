@@ -6,6 +6,14 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import type { TestingExample, TestingSeedResult } from "@/lib/db/testing-seed";
+import {
+  clearStoredReseedRun,
+  loadStoredReseedRun,
+  resumeStateFor,
+  saveStoredReseedRun,
+  toDisplayEntry,
+  toStoredEntries,
+} from "@/lib/stores/reseed-resume";
 
 type Scope = "catalog" | "examples" | "ingest";
 type Entry = { title: string; error?: string; href?: string; detail: string };
@@ -68,9 +76,6 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [summary, setSummary] = useState("");
   const [error, setError] = useState<string | null>(null);
-  // Which scope the entries on screen belong to — a retry only resumes
-  // when it is the same scope as the previous run.
-  const [lastScope, setLastScope] = useState<Scope | null>(null);
   // Seconds since the ingest started — ticks while it runs, so a long embed
   // phase visibly stays alive. Reset on every run; never shown for other scopes.
   const [ingestElapsed, setIngestElapsed] = useState(0);
@@ -79,21 +84,31 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
     const t = window.setInterval(() => setIngestElapsed((s) => s + 1), 1000);
     return () => window.clearInterval(t);
   }, [running]);
+  // Restore the previous run's results after a reload or leaving
+  // Settings, so a retry resumes the failed batches instead of
+  // starting over ("it always start from beginning"). The stored
+  // record is per-scope and holds titles + error state only.
+  useEffect(() => {
+    const stored = loadStoredReseedRun();
+    if (stored)
+      setEntries(stored.entries.map((e) => toDisplayEntry(stored.scope, e)));
+  }, []);
 
-  async function run(scope: Scope) {
+  async function run(scope: "catalog" | "examples") {
     if (running) return;
     setRunning(scope);
-    setLastScope(scope);
     setError(null);
     setSummary("");
     // Resume: a retry after a partial run keeps the previous run's
     // successes for the same scope and only re-runs the batches that
     // failed — a publish that stopped at 9 of 21 does not redo the 9.
-    // A previous run that fully succeeded starts fresh instead, so a
+    // The stored record (localStorage) is the source of truth, so the
+    // resume survives leaving Settings or reloading the page. A
+    // previous run that fully succeeded starts fresh instead, so a
     // deliberate re-publish still re-syncs everything.
-    const resumable =
-      lastScope === scope && entries.length > 0 && entries.some((e) => e.error);
-    const kept = resumable ? entries.filter((e) => !e.error) : [];
+    const stored = loadStoredReseedRun();
+    const { resumable, kept: keptStored } = resumeStateFor(stored, scope);
+    const kept = keptStored.map((e) => toDisplayEntry(scope, e));
     const doneTitles = new Set(kept.map((e) => e.title));
     if (!resumable) setEntries([]);
     setProgress({ done: kept.length, total: 0, title: "Loading updates…" });
@@ -107,7 +122,7 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
             }))
           : plan.catalog.map((item) => ({
               title: item.title,
-              query: `scope=catalog&part=${item.part}${item.id ? `&course=${encodeURIComponent(item.id)}` : ""}`,
+              query: `scope=catalog&part=${item.part}${item.id ? `&${item.part === "track" ? "track" : "course"}=${encodeURIComponent(item.id)}` : ""}`,
             }));
       const jobs = allJobs.filter((job) => !doneTitles.has(job.title));
       const finished: Entry[] = [...kept];
@@ -158,9 +173,16 @@ export function ReseedCatalog({ workspaceName }: { workspaceName: string }) {
           });
         }
         setEntries([...finished]);
+        // Persist progress after every batch, so a reload mid-run still
+        // resumes from the batches already done (titles + error state
+        // only — no row counts, no links, no secrets).
+        saveStoredReseedRun({ scope, entries: toStoredEntries(finished) });
         setProgress({ done: kept.length + index + 1, total: allJobs.length, title: job.title });
       }
       const failures = finished.filter((item) => item.error).length;
+      // A run that fully succeeded clears the stored record, so a
+      // deliberate re-publish still re-syncs everything.
+      if (failures === 0) clearStoredReseedRun();
       const message = `${finished.length - failures} of ${allJobs.length} ${scope === "examples" ? "calculations checked" : "content batches synchronized"}${failures ? ` · ${failures} failed` : ""}.`;
       setSummary(message);
       if (failures)
