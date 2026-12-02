@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { fetchUnreadCount } from "@/lib/db/notifications";
+import { readLastKnownEngineVersion } from "@/lib/compute/health";
 
 /**
  * Layout for the authenticated application surface. Resolves the current user
@@ -13,7 +14,11 @@ import { fetchUnreadCount } from "@/lib/db/notifications";
 export default async function AppGroupLayout({ children }: { children: ReactNode }) {
   const [user, unreadCount] = await Promise.all([getCurrentUserView(), fetchUnreadCount()]);
   return (
-    <AppShell user={user} unreadCount={unreadCount}>
+    <AppShell
+      user={user}
+      unreadCount={unreadCount}
+      lastKnownEngineVersion={readLastKnownEngineVersion()}
+    >
       {children}
     </AppShell>
   );

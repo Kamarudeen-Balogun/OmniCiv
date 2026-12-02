@@ -1,11 +1,15 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import { fetchAccessibleProjectRows } from "@/lib/db/projects";
 
 /**
  * Live dashboard counters. Every number here is a real COUNT against the DB for
- * the current workspace — no hardcoded totals. Child tables (datasets /
- * analyses / reports) are counted only within this workspace's projects, so a
- * fresh workspace honestly reads zero rather than showing sample figures.
+ * the projects the caller can see — own workspace PLUS shared projects — no
+ * hardcoded totals. Child tables (datasets / analyses / reports) are counted
+ * within those projects, so the counters agree with the lists they link to
+ * (fix 7, 2026-12-02: the Reports tile counted only the own workspace while
+ * /reports listed shared projects' reports too). A fresh workspace honestly
+ * reads zero rather than showing sample figures.
  */
 export type DashboardStats = {
   projects: number;
@@ -24,16 +28,13 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
   const { db, workspaceId } = await getDbContext();
   const head = { count: "exact" as const, head: true };
 
-  // Projects first — we need their ids to scope the child counts.
-  const { data: projectRows, error } = await db
-    .from("projects")
-    .select("id,status")
-    .eq("workspace_id", workspaceId);
-  if (error) throw new Error(`fetchDashboardStats.projects: ${error.message}`);
-  const projects = projectRows ?? [];
+  // Projects first — we need their ids to scope the child counts. Every
+  // project the caller can see (own workspace PLUS shared), so the counters
+  // agree with the lists they link to (fix 7).
+  const projects = await fetchAccessibleProjectRows(db, workspaceId);
   const projectIds = projects.map((p) => p.id);
 
-  // Child counts are scoped to this workspace's projects; guard the empty case
+  // Child counts are scoped to these projects; guard the empty case
   // so we never issue an `.in(…, [])` that would match everything. The reports
   // tile links to /reports, whose default list hides archived reports — so the
   // count excludes them too, or the tile would disagree with the list it opens.

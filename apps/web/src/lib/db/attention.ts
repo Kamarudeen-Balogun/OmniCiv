@@ -3,8 +3,7 @@ import type { Route } from "next";
 import { getDbContext } from "@/lib/db/context";
 import type { Json } from "@/lib/db/database.types";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
-import { SEEDED_PROJECT_SLUGS } from "@/lib/data/projects";
-import { DEMO_USER_ID } from "@/lib/demo";
+import { isSeededProject } from "@/lib/data/projects";
 
 /**
  * The Needs-attention layer — the app surfacing unfinished or off-nominal work
@@ -204,10 +203,12 @@ export async function fetchAttention(scope?: { projectSlug?: string }): Promise<
   // project, so it is still guarded.
   const seededProjectIds = new Set(
     projects
-      .filter(
-        (p) =>
-          SEEDED_PROJECT_SLUGS.has((p as { slug?: string | null }).slug ?? (p as { id: string }).id) &&
-          (p as { created_by?: string | null }).created_by === DEMO_USER_ID,
+      .filter((p) =>
+        isSeededProject({
+          slug: (p as { slug?: string | null }).slug ?? (p as { id: string }).id,
+          name: (p as { name?: string | null }).name,
+          created_by: (p as { created_by?: string | null }).created_by,
+        }),
       )
       .map((p) => p.id),
   );

@@ -29,12 +29,17 @@ export function AppShell({
   inspector,
   user = null,
   unreadCount = 0,
+  lastKnownEngineVersion,
 }: {
   children: ReactNode;
   inspector?: ReactNode;
   user?: UserView | null;
   /** Unread inbox count for the bell badge (0 pre-migration). */
   unreadCount?: number;
+  /** Last engine version seen online, from the server cookie — threaded to
+   *  the sidebar pill so its first paint already shows it while
+   *  re-checking (re-run failure 10). Display only, never a live claim. */
+  lastKnownEngineVersion?: string;
 }) {
   const year = new Date().getFullYear();
   return (
@@ -85,7 +90,7 @@ export function AppShell({
       <div className="mx-auto flex w-full max-w-[1600px] flex-1">
         {/* Sidebar — desktop only */}
         <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 overflow-y-auto border-r border-border px-3 py-5 lg:block print:hidden">
-          <SideNav user={user} />
+          <SideNav user={user} lastKnownEngineVersion={lastKnownEngineVersion} />
         </aside>
 
         {/* Main content */}

@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { IsoFace, Projector, V3 } from "./iso-projection";
 import { projectScene } from "./iso-projection";
+import { ORBIT_PRESETS, useOrbit } from "./use-orbit";
 
 /**
  * IsoView — the shared shell around any isometric 3D view built on
@@ -14,14 +15,9 @@ import { projectScene } from "./iso-projection";
  *
  * Controls mirror Frame3DView's conventions (same preset labels, same 44px
  * buttons, same drag/keys) so every 3D view in the app behaves the same.
+ * The orbit itself lives in `useOrbit` — one shared interaction for all
+ * 3D views (drag 360°, pitch −88°…88°, wheel + pinch zoom, presets + reset).
  */
-const VIEW_PRESETS: { label: string; yaw: number; pitch: number }[] = [
-  { label: "Front", yaw: 0, pitch: 0 },
-  { label: "Iso", yaw: -35, pitch: 28 },
-  { label: "Top", yaw: 0, pitch: 88 },
-  { label: "Side", yaw: 90, pitch: 0 },
-];
-
 export function IsoView({
   faces,
   width = 640,
@@ -44,10 +40,7 @@ export function IsoView({
   children?: (toScreen: Projector) => ReactNode;
   className?: string;
 }) {
-  const [yawDeg, setYawDeg] = useState(-35);
-  const [pitchDeg, setPitchDeg] = useState(28);
-  const [zoom, setZoom] = useState(1);
-  const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const { yawDeg, pitchDeg, zoom, applyPreset, zoomIn, zoomOut, reset, surfaceProps } = useOrbit();
 
   const scene = useMemo(
     () =>
@@ -62,55 +55,35 @@ export function IsoView({
     [faces, yawDeg, pitchDeg, zoom, width, height, extraPoints],
   );
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    dragRef.current = { x: e.clientX, y: e.clientY };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const d = dragRef.current;
-    if (!d) return;
-    setYawDeg((y) => y + (e.clientX - d.x) * 0.5);
-    setPitchDeg((p) => Math.min(88, Math.max(-15, p - (e.clientY - d.y) * 0.5)));
-    dragRef.current = { x: e.clientX, y: e.clientY };
-  };
-  const onPointerUp = () => {
-    dragRef.current = null;
-  };
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowLeft") setYawDeg((y) => y - 5);
-    else if (e.key === "ArrowRight") setYawDeg((y) => y + 5);
-    else if (e.key === "ArrowUp") setPitchDeg((p) => Math.min(88, p + 5));
-    else if (e.key === "ArrowDown") setPitchDeg((p) => Math.max(-15, p - 5));
-    else if (e.key === "+" || e.key === "=") setZoom((z) => Math.min(2.5, z * 1.2));
-    else if (e.key === "-") setZoom((z) => Math.max(0.6, z / 1.2));
-    else return;
-    e.preventDefault();
-  };
-
   if (!faces.length) return <p className="text-sm text-muted">No 3D geometry available.</p>;
 
   return (
     <div className={className}>
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        {VIEW_PRESETS.map((v) => (
+        {ORBIT_PRESETS.map((v) => (
           <button
             key={v.label}
             type="button"
             className="btn h-11"
             aria-pressed={yawDeg === v.yaw && pitchDeg === v.pitch}
-            onClick={() => {
-              setYawDeg(v.yaw);
-              setPitchDeg(v.pitch);
-            }}
+            onClick={() => applyPreset(v.yaw, v.pitch)}
           >
             {v.label}
           </button>
         ))}
         <button
           type="button"
+          className="btn h-11"
+          aria-label="Reset view"
+          onClick={reset}
+        >
+          Reset
+        </button>
+        <button
+          type="button"
           className="btn h-11 min-w-11 px-3"
           aria-label="Zoom out"
-          onClick={() => setZoom((z) => Math.max(0.6, z / 1.2))}
+          onClick={zoomOut}
         >
           −
         </button>
@@ -118,7 +91,7 @@ export function IsoView({
           type="button"
           className="btn h-11 min-w-11 px-3"
           aria-label="Zoom in"
-          onClick={() => setZoom((z) => Math.min(2.5, z * 1.2))}
+          onClick={zoomIn}
         >
           +
         </button>
@@ -126,14 +99,9 @@ export function IsoView({
 
       <div
         role="application"
-        aria-label={`${ariaLabel}. Drag to orbit; use the view buttons for front, isometric, top and side.`}
+        aria-label={`${ariaLabel}. Drag to orbit, scroll or pinch to zoom; use the view buttons for front, isometric, top and side, or Reset to return to the default view.`}
         tabIndex={0}
-        onKeyDown={onKeyDown}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-        style={{ touchAction: "pan-y", cursor: "grab" }}
+        {...surfaceProps}
       >
         <svg viewBox={`0 0 ${width} ${height}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
           {scene.drawn.map((f, i) => (
@@ -147,7 +115,7 @@ export function IsoView({
           ))}
           {children ? children(scene.toScreen) : null}
           <text x={width / 2} y={height - 8} textAnchor="middle" fontSize={11} fill="var(--text-faint)">
-            Drag to orbit · Front / Iso / Top / Side set the view
+            Drag to orbit · scroll or pinch to zoom · Reset restores the view
           </text>
         </svg>
       </div>

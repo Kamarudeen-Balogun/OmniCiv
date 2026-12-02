@@ -5,6 +5,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { EngineStatusPill } from "@/components/engine/EngineStatusPill";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { AUTH_DISABLED } from "@/lib/flags";
+import { readLastKnownEngineVersion } from "@/lib/compute/health";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +84,7 @@ export default async function MorePage() {
           lives in the sidebar on desktop.
         </p>
         <div className="mt-3">
-          <EngineStatusPill largeWake />
+          <EngineStatusPill largeWake initialLastKnownVersion={readLastKnownEngineVersion()} />
         </div>
       </div>
 

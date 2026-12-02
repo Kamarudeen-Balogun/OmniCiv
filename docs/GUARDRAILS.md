@@ -91,6 +91,7 @@ Impossible inputs are rejected with a specific message; suspicious-but-possible 
 - Anywhere else a diagram appears — shared reports, chat results, report pages, dashboard, verify pages — the same rule applies. If a diagram shows up there, the 2D/3D switch applies there too.
 - One view at a time: a **2D/3D switch button** selects the view — 2D and 3D are never stacked one after the other making the page longer. Default is 2D.
 - Views only draw from the result payload; they never compute (same rule as §1).
+- 3D views are interactive on phone and desktop: drag to rotate freely (full 360°, every side reachable), zoom (wheel / pinch / buttons), Front/Iso/Top/Side presets + reset, touch-first so dragging the view never scrolls the page instead.
 
 ---
 

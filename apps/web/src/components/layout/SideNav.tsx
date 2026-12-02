@@ -69,7 +69,16 @@ function NavLink({ item, active }: { item: Item; active: boolean }) {
   );
 }
 
-export function SideNav({ user }: { user?: UserView | null }) {
+export function SideNav({
+  user,
+  lastKnownEngineVersion,
+}: {
+  user?: UserView | null;
+  /** Last engine version seen online, from the server cookie — threaded to
+   *  the status pill so its first paint already shows it while re-checking
+   *  (re-run failure 10). Display only, never a live claim. */
+  lastKnownEngineVersion?: string;
+}) {
   const pathname = usePathname() ?? "";
 
   return (
@@ -90,7 +99,7 @@ export function SideNav({ user }: { user?: UserView | null }) {
       </nav>
 
       <div className="mt-auto flex flex-col gap-3 pt-6">
-        <EngineStatusPill />
+        <EngineStatusPill initialLastKnownVersion={lastKnownEngineVersion} />
 
         {/* Identity card */}
         {user ? (

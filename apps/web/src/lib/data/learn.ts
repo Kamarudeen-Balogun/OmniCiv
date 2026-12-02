@@ -176,6 +176,19 @@ export type CalculationQuestion = {
     for it, so it is not "coming soon", it simply was never published. */
 export type CourseStatus = "available" | "soon" | "unpublished";
 
+/** Chip text for a course that is not available yet — the exact wording the
+ *  catalog card shows. Available courses carry no status chip, so this
+ *  returns null for them. Pure, so the smoke test can pin the wording
+ *  without rendering the page (audit finding 16, 2026-12-02: no
+ *  unpublished course exists live — all 19 are available — so the
+ *  "Not published yet" wording is verified by the smoke, not by a live
+ *  card; a live card appears the moment a row goes unpublished). */
+export function courseStatusChipLabel(status: CourseStatus): string | null {
+  if (status === "soon") return "Coming soon";
+  if (status === "unpublished") return "Not published yet";
+  return null;
+}
+
 export type Course = {
   id: string;
   title: string;

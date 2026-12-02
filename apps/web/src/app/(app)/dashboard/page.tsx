@@ -254,15 +254,15 @@ export default async function DashboardPage() {
                     >
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
                       <span className="flex shrink-0 items-center gap-3 text-xs text-muted">
-                        <span className="inline-flex items-center gap-1" title={`${p.datasets} datasets`}>
+                        <span className="inline-flex items-center gap-1" title={`${p.datasets} ${plural(p.datasets, "dataset", "datasets")}`}>
                           <Icon name="table" size={13} className="text-faint" />
                           <span className="mono">{p.datasets}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1" title={`${p.analyses} analyses`}>
+                        <span className="inline-flex items-center gap-1" title={`${p.analyses} ${plural(p.analyses, "analysis", "analyses")}`}>
                           <Icon name="beaker" size={13} className="text-faint" />
                           <span className="mono">{p.analyses}</span>
                         </span>
-                        <span className="inline-flex items-center gap-1" title={`${p.reports} reports`}>
+                        <span className="inline-flex items-center gap-1" title={`${p.reports} ${plural(p.reports, "report", "reports")}`}>
                           <Icon name="reports" size={13} className="text-faint" />
                           <span className="mono">{p.reports}</span>
                         </span>

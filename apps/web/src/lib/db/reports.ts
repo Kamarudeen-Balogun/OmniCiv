@@ -24,6 +24,7 @@ import type {
   SignOffEntry,
 } from "@/components/compute/report-doc";
 import { normalizeTemplateKey } from "@/components/compute/report-doc";
+import { fetchAccessibleProjectRows } from "@/lib/db/projects";
 import { fetchWorkspaceBranding, parseBranding } from "@/lib/db/branding";
 import { runComputeInputs } from "@/lib/compute/run";
 import { summarizeInputs } from "@/lib/compute/what-if";
@@ -560,12 +561,9 @@ export async function fetchWorkspaceReportsForExport(): Promise<{
 }> {
   const { db, workspaceId } = await getDbContext();
 
-  const { data: projectRows, error: pErr } = await db
-    .from("projects")
-    .select("id,name,slug,standards")
-    .eq("workspace_id", workspaceId);
-  if (pErr) throw new Error(`fetchWorkspaceReportsForExport.projects: ${pErr.message}`);
-  const projects = projectRows ?? [];
+  // Every project the caller can see (own workspace PLUS shared) — the
+  // export must cover the same reports /reports lists (fix 7, 2026-12-02).
+  const projects = await fetchAccessibleProjectRows(db, workspaceId);
   const branding = await fetchWorkspaceBranding();
   if (projects.length === 0) return { reports: [], branding };
 

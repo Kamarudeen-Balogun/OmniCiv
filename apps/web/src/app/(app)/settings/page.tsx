@@ -21,6 +21,7 @@ import { fetchWorkspaceInfo } from "@/lib/db/workspace";
 import { fetchWorkspaceBranding } from "@/lib/db/branding";
 import { fetchDashboardStats } from "@/lib/db/stats";
 import { publicEngineUrl } from "@/lib/compute/engine-url";
+import { readLastKnownEngineVersion } from "@/lib/compute/health";
 
 // Live identity, workspace, branding and admin permissions.
 export const dynamic = "force-dynamic";
@@ -124,8 +125,14 @@ export default async function SettingsPage() {
               {/* Shared engine-status store (see useEngineStatus): this shows
                   "checking…" only while no surface knows the state yet — if
                   the sidebar already resolved it, this reads the known
-                  state at once instead of a frozen snapshot. */}
-              <EngineStatusInline initialDirectUrl={publicEngineUrl()} />
+                  state at once instead of a frozen snapshot. The
+                  last-known version comes from the server cookie (no live
+                  probe — reading it costs nothing), so the first paint
+                  already shows it while re-checking. */}
+              <EngineStatusInline
+                initialDirectUrl={publicEngineUrl()}
+                initialLastKnownVersion={readLastKnownEngineVersion()}
+              />
             </div>
             <Row label="Live modules" value={<span className="mono">{stats.methodsLive}</span>} />
             <Row label="Methods catalogued" value={<span className="mono">{stats.methodsTotal}</span>} />

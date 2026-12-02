@@ -16,7 +16,14 @@ import { Math as Tex } from "../compute/Math";
  * taken between the converted numbers, so the comparison itself never
  * changes; only the printed numbers move).
  */
-type Col = { slug: string; label: string; color: string; example: WorkedExample; fallback: boolean };
+type Col = {
+  slug: string;
+  label: string;
+  color: string;
+  example: WorkedExample;
+  fallback: boolean;
+  seeded: boolean;
+};
 
 const unitTail = (unit: string): string => {
   if (!unit) return "";
@@ -90,6 +97,11 @@ export function ResultComparison({
                 {a.fallback ? (
                   <span className="mt-1 inline-block rounded bg-warning-soft px-1.5 py-0.5 text-[0.6rem] font-medium text-warning">
                     fallback — not engine-verified
+                  </span>
+                ) : null}
+                {a.seeded ? (
+                  <span className="mt-1 inline-block rounded bg-info-soft px-1.5 py-0.5 text-[0.6rem] font-medium text-info">
+                    Seeded example
                   </span>
                 ) : null}
               </th>

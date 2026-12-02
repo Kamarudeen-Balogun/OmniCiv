@@ -31,11 +31,15 @@ import type { TablesInsert } from "@/lib/db/database.types";
  * retry never creates a second copy.
  */
 
-export const EXAMPLE_PROJECT_SLUG = "example-project";
+import { EXAMPLE_PROJECT_NAME, EXAMPLE_PROJECT_SLUG } from "@/lib/data/projects";
+
+// The slug is re-exported so existing importers keep working; the constant
+// itself lives in lib/data/projects.ts next to isSeededProject.
+export { EXAMPLE_PROJECT_SLUG } from "@/lib/data/projects";
 
 const EXAMPLE_PROJECT: Omit<TablesInsert<"projects">, "workspace_id" | "created_by"> = {
   slug: EXAMPLE_PROJECT_SLUG,
-  name: "Example project — Riverside Bridge",
+  name: EXAMPLE_PROJECT_NAME,
   client: "OmniCiv (example)",
   location: "Demonstration",
   domain_tags: ["Geotechnical"],

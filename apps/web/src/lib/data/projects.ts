@@ -8,7 +8,16 @@
  * depending on wall-clock time.
  */
 
+import { DEMO_USER_ID } from "@/lib/demo";
+
 export type ProjectStatus = "Active" | "Draft" | "Archived";
+
+/** Slug + name the signup seed writes for a new workspace's example project
+ *  (see lib/db/onboarding.ts, which re-exports the slug). The constant lives
+ *  here — not in onboarding — because this module is client-safe and the
+ *  derivation below is used by client components too. */
+export const EXAMPLE_PROJECT_SLUG = "example-project";
+export const EXAMPLE_PROJECT_NAME = "Example project — Riverside Bridge";
 
 /** Slugs of the demo projects `runSeed` copied from the fixtures below into
  *  the live DB (Riverside Bridge, Harbor Extension, Ridgeline Slope Study,
@@ -21,6 +30,32 @@ export const SEEDED_PROJECT_SLUGS: ReadonlySet<string> = new Set([
   "ridgeline",
   "meridian",
 ]);
+
+/**
+ * Is this project row a seeded demo example, not the owner's own work?
+ * The single derivation for the "Seeded example" chip (and for the
+ * attention layer's seeded skip) — every surface uses this, so a seeded
+ * project can never be labelled in one place and missed in another.
+ *
+ * Two shapes of seeded project exist (live-verified 2026-12-02, fix A2):
+ *  - the four demo-workspace copies: a known seeded slug AND created by
+ *    the demo identity (a user project that happens to share a slug is
+ *    NOT labelled);
+ *  - the per-user onboarding copy: the signup seed writes exactly this
+ *    slug + name into the new user's own workspace, created by that user —
+ *    so the demo-identity check above never matches it. Slug alone is not
+ *    proof here either (a user could name a project "Example project");
+ *    slug + the exact seeded name together identify the planted copy.
+ */
+export function isSeededProject(row: {
+  slug?: string | null;
+  name?: string | null;
+  created_by?: string | null;
+}): boolean {
+  const slug = row.slug ?? "";
+  if (SEEDED_PROJECT_SLUGS.has(slug) && row.created_by === DEMO_USER_ID) return true;
+  return slug === EXAMPLE_PROJECT_SLUG && row.name === EXAMPLE_PROJECT_NAME;
+}
 
 export type Project = {
   id: string;

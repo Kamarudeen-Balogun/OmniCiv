@@ -13,11 +13,24 @@ import { Icon } from "@/components/ui/Icon";
 // the More page, the only engine control reachable on phones: the sidebar
 // (and this pill with it) is desktop-only, so without it a phone had no way
 // to wake the engine.
-export function EngineStatusPill({ largeWake = false }: { largeWake?: boolean }) {
+export function EngineStatusPill({
+  largeWake = false,
+  initialLastKnownVersion,
+}: {
+  largeWake?: boolean;
+  /** Last engine version seen online, seeded from the server cookie so the
+   *  first paint already shows it while re-checking (re-run failure 10).
+   *  Display only — never a live claim. */
+  initialLastKnownVersion?: string;
+}) {
   const { state, version, directUrl, countdown, reason, lastKnownVersion, wake } = useEngineStatus({
     autoCheck: true,
     refreshMs: 60_000,
+    initialLastKnownVersion,
   });
+  // The prop is available during SSR, so the first paint already shows the
+  // last-known version; the store takes over after hydration.
+  const lastKnown = lastKnownVersion ?? initialLastKnownVersion;
 
   const unreachable = state === "offline" && reason === "unreachable";
 
@@ -58,13 +71,13 @@ export function EngineStatusPill({ largeWake = false }: { largeWake?: boolean })
             // "Engine online · v0.1.0" and a bare "Checking engine…"
             // across page loads — it says which version it last saw,
             // and that it is re-checking it now.
-            lastKnownVersion
-            ? `Engine online · v${lastKnownVersion} — rechecking`
+            lastKnown
+            ? `Engine online · v${lastKnown} — rechecking`
             : "Checking engine…"
           : unreachable
             ? "Engine unreachable"
-            : lastKnownVersion
-              ? `Engine asleep · last seen v${lastKnownVersion}`
+            : lastKnown
+              ? `Engine asleep · last seen v${lastKnown}`
               : "Engine asleep";
 
   const animate = state === "online" || state === "waking" || state === "checking";

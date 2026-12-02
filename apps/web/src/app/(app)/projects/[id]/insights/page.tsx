@@ -42,6 +42,15 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
                 {insights.fallbackTotal === 1 ? "" : "s"} below — not engine-verified.
               </>
             ) : null}
+            {insights.seededTotal > 0 ? (
+              <>
+                {" "}
+                {insights.seededTotal} of the {insights.total} below{" "}
+                {insights.seededTotal === 1 ? "is" : "are"} seeded example
+                {insights.seededTotal === 1 ? "" : "s"} — the bundled examples this project ships
+                with, not runs of your own.
+              </>
+            ) : null}
           </p>
         </div>
         <Link href="/analyses/new" className="btn btn-ghost h-10 shrink-0">
@@ -92,6 +101,13 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
               <Icon name="activity" size={14} className="text-faint" />
               <span className="mono text-text">{insights.comparableGroups}</span> comparable
             </span>
+            {insights.seededTotal > 0 ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Chip variant="info">Seeded example</Chip>
+                <span className="mono text-text">{insights.seededTotal}</span>{" "}
+                {insights.seededTotal === 1 ? "bundled example" : "bundled examples"}
+              </span>
+            ) : null}
           </div>
 
           {insights.groups.map((g) => {

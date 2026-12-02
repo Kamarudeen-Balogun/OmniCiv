@@ -9,6 +9,7 @@ import {
   CURRICULUM_LEVELS,
   CURRICULUM_PATH,
   LEVEL_VARIANT,
+  courseStatusChipLabel,
   curriculumIndex,
   curriculumTitle,
 } from "@/lib/data/learn";
@@ -307,7 +308,7 @@ export function CourseCatalog({
         </p>
       ) : (
         <p className="text-sm text-muted">
-          {`Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design. ${courses.length} ${courses.length === 1 ? "course" : "courses"} in total: ${available.length} available now · ${soon.length} coming${unpublished.length > 0 ? ` · ${unpublished.length} not published` : ""} · ${CURRICULUM_GAPS.length} more topics planned.`}
+          {`Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design. ${courses.length} ${courses.length === 1 ? "course" : "courses"} in total on a ${CURRICULUM_PATH.length}-step path: ${available.length} available now · ${soon.length} coming${unpublished.length > 0 ? ` · ${unpublished.length} not published` : ""} · ${CURRICULUM_GAPS.length} more topics planned.`}
         </p>
       )}
 
@@ -372,7 +373,7 @@ export function CourseCatalog({
                             <h3 className="truncate text-sm font-medium">{c.title}</h3>
                             <span className="flex shrink-0 items-center gap-1.5">
                               <Chip variant="neutral">
-                                {c.status === "soon" ? "Coming soon" : "Not published yet"}
+                                {courseStatusChipLabel(c.status)}
                               </Chip>
                               <Icon name="lock" size={14} className="shrink-0 text-faint" />
                             </span>

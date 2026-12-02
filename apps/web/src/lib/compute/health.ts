@@ -1,5 +1,7 @@
 import "server-only";
+import { cookies } from "next/headers";
 import { engineBaseUrl, engineHealthUrl } from "./engine-url";
+import { ENGINE_LAST_KNOWN_COOKIE } from "@/lib/engine-known";
 
 /**
  * Live readiness probe for the deterministic compute engine (services/compute).
@@ -12,6 +14,23 @@ import { engineBaseUrl, engineHealthUrl } from "./engine-url";
  * caller's bundle. The engine URL is resolved via the shared engine-url helper.
  */
 export type EngineHealth = { online: boolean; version?: string };
+
+/**
+ * The engine version this browser last saw online, from the cookie the
+ * client store writes (see lib/engine-known.ts). Server components read it
+ * so the SSR first paint can show the last-known version while re-checking
+ * instead of a bare "Checking engine…" (re-run failure 10, 2026-12-02).
+ * Undefined when no cookie exists (first visit) or it carries no version.
+ * Never a live claim — callers must label it as last-known.
+ */
+export function readLastKnownEngineVersion(): string | undefined {
+  try {
+    const v = cookies().get(ENGINE_LAST_KNOWN_COOKIE)?.value;
+    return v && v.trim() ? v.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 // A touch more patient than before: a just-booted free-tier container answers
 // its first request slowly, and 1.5s was tight enough to read a live-but-cold

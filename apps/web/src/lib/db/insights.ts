@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/database.types";
 import type { WorkedExample } from "@/lib/compute/types";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
+import { isSeededProject } from "@/lib/data/projects";
 
 /**
  * The Insights layer — reads every verified analysis in a project and groups
@@ -32,6 +33,14 @@ export type InsightAnalysis = {
   example: WorkedExample;
   /** True when the row has no engine_version — a bundled fallback, not verified. */
   fallback: boolean;
+  /** True when the analysis lives in a seeded example project — one of the
+   *  bundled examples the project ships with, not a run of the owner's own
+   *  (audit finding 5, 2026-12-02). Derived from the project, because the
+   *  seed stamps no per-row marker: a run the owner saves themselves under
+   *  the seeded example project is shown with the same tag — the honest
+   *  long-term fix is a `seeded_example` column on analyses, stamped by
+   *  the seed. Until then the project-level tag is what the data supports. */
+  seeded: boolean;
 };
 
 export type InsightGroup = {
@@ -50,11 +59,21 @@ export type ProjectInsights = {
   /** Flat list of every analysis, for the at-a-glance matrix. */
   all: InsightAnalysis[];
   /** Verified analyses only — fallback rows are NOT counted here, so the
-   *  header "Every verified result in this project, compared" is true. */
+   *  header "Every verified result in this project, compared" is true.
+   *  Seeded examples ARE counted here: their numbers are engine-verified
+   *  goldens (stamped with an engine version), so they are verified results
+   *  — they are separated out by `seededTotal` below, not excluded. */
   total: number;
   /** Bundled fallback examples in the project (engine_version NULL) — shown
    *  with their per-column tag, counted here and nowhere as verified. */
   fallbackTotal: number;
+  /** Analyses in a seeded example project — the bundled examples the project
+   *  ships with. Counted in `total` (they are verified goldens) AND named
+   *  here, so the header can label them separately instead of presenting
+   *  them as the owner's own runs (audit finding 5, 2026-12-02). */
+  seededTotal: number;
+  /** True when the project itself is a seeded example. */
+  projectSeeded: boolean;
   /** Groups holding at least one verified analysis (the "methods" count). */
   verifiedGroups: number;
   /** How many methods have ≥2 verified analyses (i.e. something to compare). */
@@ -72,12 +91,14 @@ export async function fetchProjectInsights(projectSlug: string): Promise<Project
 
   const { data: project, error: pErr } = await (db as DbClient)
     .from("projects")
-    .select("id,name,slug")
+    .select("id,name,slug,created_by")
     .eq("workspace_id", workspaceId)
     .eq("slug", projectSlug)
     .maybeSingle();
   if (pErr) throw new Error(`fetchProjectInsights.project(${projectSlug}): ${pErr.message}`);
   if (!project) return null;
+
+  const projectSeeded = isSeededProject(project);
 
   const { data: rows, error } = await (db as DbClient)
     .from("analyses")
@@ -98,6 +119,7 @@ export async function fetchProjectInsights(projectSlug: string): Promise<Project
       methodKey: a.method_key,
       example: ex,
       fallback: a.engine_version == null,
+      seeded: projectSeeded,
     };
     all.push(item);
     const list = groupsMap.get(a.method_key) ?? [];
@@ -145,6 +167,8 @@ export async function fetchProjectInsights(projectSlug: string): Promise<Project
     // result, method, or comparison.
     total: all.filter((a) => !a.fallback).length,
     fallbackTotal: all.filter((a) => a.fallback).length,
+    seededTotal: all.filter((a) => a.seeded).length,
+    projectSeeded,
     verifiedGroups: groups.filter((g) => g.analyses.some((a) => !a.fallback)).length,
     comparableGroups: groups.filter((g) => g.analyses.filter((a) => !a.fallback).length >= 2).length,
   };

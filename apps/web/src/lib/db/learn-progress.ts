@@ -126,6 +126,18 @@ export async function fetchCourseProgressMap(): Promise<Record<string, CoursePro
         certified.has(slug),
     };
   }
+  // A held track certificate also restores the pass for a course with NO
+  // progress row at all (re-run failure 9, 2026-12-02: the Levelling row
+  // was deleted after the pass, so the map had no entry and the track page
+  // read "2 of 3 passed" next to a legitimate certificate — while the
+  // Learn list, reading the same map, could not agree with it). The
+  // certificate is proof the gate was met at issue time; the restored
+  // entry carries no test score or lessons — only the pass — so nothing
+  // is invented, and the track page and the list now derive from the same
+  // map. Courses outside the visible catalog are never added.
+  for (const slug of certified) {
+    if (bySlug.has(slug) && !out[slug]) out[slug] = { ...EMPTY_PROGRESS, passed: true };
+  }
   return out;
 }
 
@@ -155,7 +167,11 @@ export async function fetchCourseProgress(courseSlug: string): Promise<CoursePro
     certifiedCourseSlugs(db, userId),
   ]);
   if (error) throw new Error(`fetchCourseProgress(${courseSlug}): ${error.message}`);
-  if (!data) return EMPTY_PROGRESS;
+  // No row at all: a held track certificate covering this course still
+  // restores the pass (same rule as the map — re-run failure 9: a deleted
+  // row must not read as "not passed" next to a legitimate certificate).
+  // The restored entry carries no test score or lessons — only the pass.
+  if (!data) return certified.has(courseSlug) ? { ...EMPTY_PROGRESS, passed: true } : EMPTY_PROGRESS;
   const p = toProgress(data);
   const passPct = path.pass_pct ?? 70;
   return {

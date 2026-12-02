@@ -18,6 +18,13 @@ import type { HumanChallenge } from "@/lib/auth/human-check";
 
 type Mode = "signin" | "signup" | "forgot";
 
+/** How long the sign-in request may run before the form stops waiting
+ * silently and offers a retry + the dashboard escape (sign-in hang,
+ * 2026-12-02). 30 s is generous for a cold Auth round trip and far short
+ * of the 2+ minutes the owner waited on a frozen spinner. */
+const SIGN_IN_TIMEOUT_MS = 30_000;
+const SIGN_IN_TIMEOUT = "SIGN_IN_TIMEOUT";
+
 export function LoginForm({
   configured,
   next,
@@ -38,6 +45,12 @@ export function LoginForm({
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
+  /** The sign-in request itself stalled (2 Dec 2026: the owner waited 2+
+      minutes on a spinning button although the server had already accepted
+      the sign-in). When set, the form shows the "Continue to dashboard"
+      escape — the session may already exist, and the dashboard bounce
+      proves it either way. */
+  const [authStalled, setAuthStalled] = useState(false);
   /** What the button is doing right now (re-run improvement, Emeka on 2G:
    *  a bare spinner for ~2 minutes reads as frozen — the button names the
    *  step instead). Set per phase in the handlers below; cleared with
@@ -77,16 +90,29 @@ export function LoginForm({
   const dest = (next && next.startsWith("/") ? next : "/dashboard") as Route;
 
   /**
-   * Post-auth navigation. `replace` (not `push`) so the back button never
-   * returns to /login — and, critically, with NO `router.refresh()` in the
-   * same tick: a refresh right after the navigation re-fetches the current
-   * route and races the navigation's URL commit, so the destination rendered
-   * while the address bar stayed on /login?next=… . The replace fetches the
-   * destination's server components fresh (the new session cookie rides along
-   * in the request), so no refresh is needed.
+   * Post-auth navigation. A full document navigation (window.location),
+   * NOT router.replace — the 2026-12-02 sign-in hang: `router.replace`
+   * waits for the destination's whole RSC payload before leaving /login,
+   * and the dashboard payload is heavy (10 parallel DB reads plus the
+   * layout's user + unread-count reads) with no client-side timeout, so a
+   * stalled fetch stranded the owner on the login form for 2+ minutes with
+   * a spinning button although the session already existed. A document
+   * navigation hands the loading state to the browser the moment sign-in
+   * succeeds: the login form is gone at once, and a slow dashboard render
+   * shows as a normal page load the user can refresh. `replace` (not
+   * `assign`) so the back button never returns to /login.
    */
   function goToDestination(target: Route) {
-    router.replace(target);
+    window.location.replace(target);
+  }
+
+  /** Escape hatch for a stalled sign-in: if the session was in fact
+   * created, this lands on the dashboard; if not, the middleware bounces
+   * straight back to /login. Either way it proves the state instead of
+   * leaving the user guessing. No auth check is skipped — the destination
+   * itself enforces the session. */
+  function continueToDashboard() {
+    window.location.assign(dest);
   }
 
   /** Pull a fresh, unexpired question and reset the min-time clock + answer. */
@@ -112,6 +138,7 @@ export function LoginForm({
     setMode(nextMode);
     setError(undefined);
     setInfo(undefined);
+    setAuthStalled(false);
     setShowResendConfirm(false);
     setForgotSent(false);
     setPendingEmail(undefined);
@@ -134,7 +161,34 @@ export function LoginForm({
       return false;
     }
     setProgress("Checking credentials…");
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    // The auth request itself must never spin silently forever: race it
+    // against a timeout so a stalled response surfaces as an error with a
+    // retry instead of a frozen form. The in-flight request is NOT
+    // cancelled — if it later succeeds, the session is set and the
+    // "Continue to dashboard" escape below lands the user on it.
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let result: Awaited<ReturnType<typeof supabase.auth.signInWithPassword>>;
+    try {
+      result = await Promise.race([
+        supabase.auth.signInWithPassword({ email, password }),
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error(SIGN_IN_TIMEOUT)), SIGN_IN_TIMEOUT_MS);
+        }),
+      ]);
+    } catch (err) {
+      if (err instanceof Error && err.message === SIGN_IN_TIMEOUT) {
+        setError(
+          "Signing in is taking longer than usual — your sign-in may already have gone through. " +
+            "Try again, or continue to the dashboard.",
+        );
+        setAuthStalled(true);
+        return false;
+      }
+      throw err;
+    } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+    }
+    const { error } = result;
     if (error) {
       setError(error.message);
       // Unconfirmed email is recoverable: offer a fresh confirmation link
@@ -291,8 +345,10 @@ export function LoginForm({
         setError(pwErr.message);
         return;
       }
-      router.push(dest);
-      router.refresh();
+      // Same document navigation as sign-in (see goToDestination): the
+      // client-side replace waited on the dashboard RSC payload with no
+      // timeout and could strand the user on this form after success.
+      goToDestination(dest);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     } finally {
@@ -344,6 +400,7 @@ export function LoginForm({
     e.preventDefault();
     setError(undefined);
     setInfo(undefined);
+    setAuthStalled(false);
     if (!configured) {
       setError("Authentication isn't configured in this environment.");
       return;
@@ -420,6 +477,21 @@ export function LoginForm({
         <div className="mb-4 rounded-md border border-danger/40 bg-danger/10 p-3 text-xs text-danger">
           {error}
         </div>
+      ) : null}
+
+      {/* Stalled sign-in escape (2026-12-02 hang): the request may already
+          have created a session even though its response never arrived. One
+          tap proves it — the dashboard enforces the session itself, so this
+          never bypasses auth; without a session the middleware bounces back
+          here. The submit button is live again alongside it for a retry. */}
+      {authStalled && mode === "signin" ? (
+        <button
+          type="button"
+          onClick={continueToDashboard}
+          className="btn btn-soft mb-4 h-11 w-full"
+        >
+          Continue to dashboard <Icon name="arrow-right" size={15} />
+        </button>
       ) : null}
 
       {showResendConfirm && mode === "signin" ? (

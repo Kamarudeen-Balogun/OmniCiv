@@ -41,9 +41,11 @@ export type Material = {
 };
 
 /** Slugs (fixture ids) of the demo materials `runSeed` copied into the live
- *  DB. They are labelled, never deleted. A slug alone is not proof of
- *  seeding: the DB layer also requires the row to live in the demo
- *  workspace. */
+ *  DB with a workspace — the Project/Custom pair (Soft silt, Type 1 fill).
+ *  The Library rows are shared (workspace_id null) and are recognised as
+ *  seeded by that alone in lib/db/materials.ts — a slug alone is not proof
+ *  of seeding for the workspace rows: the DB layer also requires the row to
+ *  live in the demo workspace. They are labelled, never deleted. */
 export const SEEDED_MATERIAL_SLUGS: ReadonlySet<string> = new Set(["silt-soft", "aggregate-type1"]);
 
 export const MATERIALS: Material[] = [

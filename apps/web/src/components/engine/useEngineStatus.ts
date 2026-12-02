@@ -1,6 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import {
+  ENGINE_LAST_KNOWN_COOKIE,
+  ENGINE_LAST_KNOWN_MAX_AGE_S,
+} from "@/lib/engine-known";
 
 // Shared client-side engine status + wake orchestration, used by the sidebar
 // status pill, the Settings system status, and the two wizard wake panels.
@@ -130,6 +134,18 @@ function storeEngineStatus(version?: string, directUrl?: string): void {
   } catch {
     /* private mode — the pill just re-checks from scratch */
   }
+  // Mirror the version into a cookie so the server's first paint can show
+  // the last-known version while re-checking instead of a bare
+  // "Checking engine…" (re-run failure 10, 2026-12-02). Same 7-day rule as
+  // the localStorage entry; version only, no identity. Best-effort: a
+  // cookie failure never blocks the store.
+  if (version) {
+    try {
+      window.document.cookie = `${ENGINE_LAST_KNOWN_COOKIE}=${encodeURIComponent(version)}; max-age=${ENGINE_LAST_KNOWN_MAX_AGE_S}; path=/; SameSite=Lax`;
+    } catch {
+      /* ignore — localStorage still covers the client */
+    }
+  }
 }
 
 const storedEngine = loadStoredEngineStatus();
@@ -235,6 +251,12 @@ function publishProbeResult(r: ProbeResult) {
 // touching a hibernating Render service trips its wake rate-limit, and an
 // asleep engine only changes when someone wakes it (a wake through our UI
 // publishes to the store, no probe needed).
+// A single failed heartbeat never declares the engine asleep: one miss is a
+// transient blip (a slow proxy, a dropped packet), and flipping the pill to
+// "Asleep" on it was half the flap in re-run failure 10. Only the SECOND
+// consecutive miss publishes offline — the next tick re-probes anyway, so a
+// genuinely sleeping engine is still noticed within two intervals.
+let heartbeatMisses = 0;
 const heartbeatWanters = new Map<object, number>();
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 function restartHeartbeat() {
@@ -245,8 +267,27 @@ function restartHeartbeat() {
   if (heartbeatWanters.size === 0) return;
   const ms = Math.min(...heartbeatWanters.values());
   heartbeatTimer = setInterval(() => {
-    if (sharedSnapshot.state !== "online") return;
-    void sharedProbe().then(publishProbeResult);
+    if (sharedSnapshot.state !== "online") {
+      heartbeatMisses = 0;
+      return;
+    }
+    void sharedProbe().then((r) => {
+      if (sharedSnapshot.state !== "online") {
+        heartbeatMisses = 0;
+        return;
+      }
+      if (r.online) {
+        heartbeatMisses = 0;
+        publishProbeResult(r);
+        return;
+      }
+      heartbeatMisses += 1;
+      if (heartbeatMisses >= 2) {
+        heartbeatMisses = 0;
+        publishProbeResult(r);
+      }
+      // One miss: stay online, let the next tick decide.
+    });
   }, ms);
 }
 
@@ -308,6 +349,14 @@ export function useEngineStatus(options?: {
    * engine, and the wake feels instant.
    */
   initialDirectUrl?: string;
+  /**
+   * Seed the last-known-good version from the server (read off the cookie
+   * the client store writes — see lib/engine-known.ts) so the first paint
+   * already shows it while re-checking. This seeds ONLY the last-known
+   * display — never the live state: nothing here claims the engine is
+   * online until a probe answers.
+   */
+  initialLastKnownVersion?: string;
 }): UseEngineStatus {
   const {
     autoCheck = false,
@@ -317,6 +366,7 @@ export function useEngineStatus(options?: {
     initialOnline,
     initialVersion,
     initialDirectUrl,
+    initialLastKnownVersion,
   } = options ?? {};
 
   // Every instance renders the same shared snapshot — this is what makes the
@@ -405,7 +455,12 @@ export function useEngineStatus(options?: {
   const refresh = useCallback(() => {
     const cur = sharedSnapshot;
     if (cur.state === "waking") return; // don't fight a wake in progress
-    if (cur.state !== "online") publishShared({ state: "checking" });
+    // When a last-known version exists, re-check SILENTLY: the surfaces
+    // already show it ("— rechecking"), so flipping the shared state to
+    // "checking" would only make the pill and Settings visibly flap on
+    // every page load (re-run failure 10). The probe's answer still
+    // applies — online stays online, a real offline flips to asleep.
+    if (cur.state !== "online" && !cur.lastKnownVersion) publishShared({ state: "checking" });
     void sharedProbe().then(publishProbeResult);
   }, []);
 
@@ -529,6 +584,12 @@ export function useEngineStatus(options?: {
   // applies while nothing is known yet.
   useEffect(() => {
     cancelledRef.current = false;
+    // Seed the last-known display from the server cookie (never the live
+    // state — only a probe may claim online). Applied whenever the store
+    // has no last-known version yet, so the first paint already shows it.
+    if (initialLastKnownVersion && !sharedSnapshot.lastKnownVersion) {
+      publishShared({ lastKnownVersion: initialLastKnownVersion });
+    }
     if (initialOnline !== undefined && !sharedSnapshot.known) {
       const version = initialVersion ?? sharedSnapshot.version;
       if (initialOnline) storeEngineStatus(version, initialDirectUrl ?? sharedSnapshot.directUrl);

@@ -27,10 +27,18 @@ function toMaterial(r: Row): Material {
     params: Array.isArray(r.params) ? (r.params as unknown as MaterialParam[]) : [],
     updated: relativeTime(r.updated_at ?? r.created_at),
     order: r.sort_order,
-    // Seeded demo example, not the owner's own definition: a known seeded
-    // slug living in the demo workspace (a user material that happens to
-    // share a slug is NOT labelled). No data is changed — derived on read.
-    seeded: SEEDED_MATERIAL_SLUGS.has(r.slug ?? r.id) && r.workspace_id === DEMO_WORKSPACE_ID,
+    // Seeded demo example, not the owner's own definition. Two shapes, both
+    // planted by `runSeed` (see lib/db/seed.ts): a shared Library row
+    // (workspace_id null — the app never writes a null-workspace material,
+    // so a null workspace IS the seed's mark) or a known seeded slug living
+    // in the demo workspace (silt-soft, aggregate-type1). No data is
+    // changed — derived on read. The earlier rule required the demo
+    // workspace for every slug, so the shared Library canon every user
+    // actually sees (Stiff clay, Dense sand) never carried the chip
+    // (audit finding 14, 2026-12-02).
+    seeded:
+      r.workspace_id == null ||
+      (SEEDED_MATERIAL_SLUGS.has(r.slug ?? r.id) && r.workspace_id === DEMO_WORKSPACE_ID),
   };
 }
 

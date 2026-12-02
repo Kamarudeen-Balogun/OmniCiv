@@ -5917,3 +5917,274 @@ Owner tapped "Fix all" (2026-12-02 ~09:17 WAT) on the full-shutdown re-run repor
 - F10: reload the sidebar twice — status stays "Engine online · v0.1.0" (or "rechecking") instead of flashing "Checking engine…".
 - F11c: bell "View all" opens /notifications. F11d: the Bamboo project name reads "Reinforced" in the list (already live in the DB).
 - Improvements (spot-check each on the live build): landing inline solver; /try elapsed-time note; /verify "60000 N" accepted; /donate Sponsor button disabled + "Coming soon" with December 2026 named; sign-in progress copy; Data tab "Load sample datasets" → two Sample chips, Validate one, delete one; stage change shows "Saved" at once; comment with an M_max link shows the "Re:" chip (after the migration lands); what-if shows the governing check; Learn next-step strip after a failed test; roster bars; materials compare (C32/40 vs C25/30 differ); custom-calc warning at 2×; planned method cards read "date not set"; guide "Download guide as PDF" prints the chapter without chrome; achievements PDF downloads; delete shows Undo on the project page itself and the settings copy agrees.
+
+## 2026-12-02 — 3D orbit interactivity, phone + desktop (NOT PUSHED — rides in the next push)
+
+Owner requirement (2026-12-02 ~09:50 WAT): the 3D views must be properly
+interactive on BOTH phone and desktop — easy to move, rotate, see all sides.
+
+### Audit (phase 1 — what was actually there)
+
+All 9 3D views had orbit (Frame3DView for beam/truss/frame; all eight new
+views via IsoView), none static — but both implementations shared the same
+gaps, the code duplicated in two places:
+1. `touchAction: "pan-y"` — on a phone, vertical drags scrolled the page
+   instead of pitching; only horizontal drags rotated. Pitch was effectively
+   unusable on touch.
+2. Pitch clamped to −15°…88° — the underside was unreachable; "see all
+   other sides" was not true.
+3. No wheel zoom, no pinch zoom (a second finger overwrote the drag anchor,
+   so two-finger drags fought each other).
+4. No Reset button; presets did not restore zoom.
+5. Frame3DView: a drag across a member could fire the member-isolation
+   click afterwards (click fires after a drag; no movement threshold).
+6. Keyboard orbit existed (arrows, +/−) but no reset key. Controls were
+   already 44px; yaw was already unbounded (full 360°).
+
+### Build (phase 2 — one shared interaction)
+
+New `components/compute/use-orbit.ts` — the ONE orbit interaction for every
+3D view. IsoView and Frame3DView both use it; the eight payload views inherit
+it through IsoView. The views stay payload-only (camera state + gestures
+only, never an engineering number); 2D/3D toggle and captions untouched.
+- Drag to rotate freely: full 360° yaw (unbounded), pitch −88°…88° — front,
+  back, top and underside all reachable; smooth, no jumps; state per view.
+- Zoom: mouse wheel (native non-passive listener — React's onWheel is
+  passive at the root and cannot stop the page scrolling), two-finger pinch
+  (distance ratio + midpoint rotate), +/− buttons, keyboard +/−; clamped
+  0.6–2.5× so the model can never be lost.
+- Front / Iso / Top / Side presets + a Reset button (44px, `aria-label=
+  "Reset view"`) restoring the default Iso view (yaw −35, pitch 28, zoom 1);
+  keyboard 0 / Home also resets.
+- Touch-first: pointer events throughout; `touch-action: none` on the orbit
+  surface so dragging the view never scrolls the page instead — page
+  scrolling still works when the drag starts outside the view; same drag
+  works with the mouse on desktop.
+- Drag-vs-tap: pointer capture engages only after 4 px of movement, and a
+  drag suppresses the click that follows it — orbiting across a member never
+  isolates it by accident, while a plain tap still does (Frame3DView).
+- Pure helpers exported for headless tests: `clampPitch`, `clampZoom`,
+  `applyDragDelta`, `applyWheelDelta`, `pinchScaleFactor`,
+  `ORBIT_PRESETS`, `ORBIT_DEFAULTS`, `ORBIT_LIMITS`.
+- Hint text updated in both views ("Drag to orbit · scroll or pinch to zoom
+  · Reset restores the view" + frame's isolate note); aria-labels updated.
+
+### Per view
+
+- Frame3DView (beam/truss/frame): was drag + presets + zoom buttons only —
+  now full orbit (pitch to −88°, wheel, pinch, Reset) + drag no longer
+  mis-fires member isolation. Contour/deflection/isolation behaviour
+  unchanged.
+- RcSection3D, ShearTruss3D, RcColumn3D, ChannelSection3D, Wall3D, Slope3D,
+  Layer3D, Footing3D (all via IsoView): were the same partial orbit — now
+  the full shared one. No per-view code changed (they only supply faces).
+
+### Checks (all run, 0 failed)
+
+- `pnpm typecheck`: 0 errors. One real fix on the way: `as const`
+  `ORBIT_DEFAULTS` made the hook state infer literal types (−35/28/1);
+  the three `useState` calls are now explicitly `<number>`.
+- Diagram-toggle smoke extended with 16 orbit checks
+  (`~/workspace/omniciv-diagnosis/diagram-toggle-3d-smoke.mts`): **62/62
+  PASS** (46 existing + 16 new: pitch/wheel/pinch clamps, drag maths, full
+  360° yaw, underside reachable — at pitch 88 the top face shows and the
+  bottom is culled, at pitch −88 the reverse, both rendering finite points).
+- `pnpm build`: 0 errors; service worker 149 files precached, 0 warnings.
+
+### Live verification (for the parent, after the next deploy — desktop AND phone-width)
+
+- On desktop: drag a beam 3D view a full turn (back to the start), drag down
+  to the underside, wheel-zoom in/out, Reset returns to the Iso view.
+- On the phone: same drag with a finger — the page must NOT scroll while
+  dragging the view, but must scroll when the drag starts outside it;
+  two-finger pinch zooms; presets + Reset are tappable (44px).
+- Frame: drag across a member and release — it must NOT isolate the member;
+  a plain tap on a member still isolates it.
+- Repeat on an RC section 3D view (IsoView path) — same behaviour.
+
+## 2026-12-02 — Fix-all: live-verification failures A2/A5/A14/A16/F9/F10, reports reconciliation, F2 derivation, sign-in hang (NOT PUSHED — rides in the next push)
+
+Owner tapped "Fix all" (2026-12-02 ~10:14 WAT) on the remaining failures from
+the live verification of 8902290c, plus a 9th fix added mid-batch (sign-in
+hang, owner report ~10:27 WAT). All nine fixed in this batch, verified below.
+No migration to apply — no schema change in any fix.
+
+### A2 — Seeded-project chip (mide's "Example project — Riverside Bridge")
+
+Root cause: the audit fix derived the chip as slug-in-{riverside,harbor,
+ridgeline,meridian} AND created_by === DEMO_USER_ID; mide's copy has slug
+`example-project`, created by mide at signup, so it never matched.
+Fix: one shared `isSeededProject(row)` in `lib/data/projects.ts` — (slug in
+the four demo slugs AND created_by === DEMO_USER_ID) OR (slug ===
+"example-project" AND name === "Example project — Riverside Bridge").
+`EXAMPLE_PROJECT_SLUG` + new `EXAMPLE_PROJECT_NAME` moved there;
+`lib/db/onboarding.ts` re-exports the slug. Used in `lib/db/projects.ts`
+`toProject` and `lib/db/attention.ts` (attention skip now also covers the
+onboarding copy — F1a behaviour preserved: no "Needs attention" on the
+seeded example IS the fix working). Admin-side check 10:17–10:34 WAT: seeded
+chips PASS on Harbor/Ridgeline/Meridian/Riverside — the gap was mide-side
+only.
+
+### A5 — Insights: seeded examples labelled
+
+`lib/db/insights.ts`: `InsightAnalysis.seeded`, `ProjectInsights.seededTotal`
++ `projectSeeded`; derivation is project-level via `isSeededProject`
+(documented limitation in code: a run the owner saves under the seeded
+example project gets the same tag; honest long-term fix is a
+`seeded_example` column on analyses, stamped by the seed — NOT built).
+`total` still counts verified goldens. Page
+(`projects/[id]/insights/page.tsx`): header sentence + summary-strip
+"Seeded example" chip + count. `components/insights/ResultComparison.tsx`:
+per-column "Seeded example" tag mirroring the fallback tag.
+
+### A14 — Seeded materials show "Seeded example", not "Library"
+
+`lib/db/materials.ts` `toMaterial`: `seeded = workspace_id == null ||
+(slug in {silt-soft, aggregate-type1} && workspace_id ===
+DEMO_WORKSPACE_ID)`. Verified against `lib/db/seed.ts` lines 245–261 (seed
+writes Library rows with workspace NULL, Project/Custom with
+DEMO_WORKSPACE_ID) and the app never writes a NULL-workspace material.
+Comment in `lib/data/materials.ts` updated. Explorer already renders source
+chip + seeded chip side by side (`MaterialsExplorer.tsx:165`).
+
+### A16 — Course catalog counts reconciled (19 vs 30)
+
+Both numbers were correct but counted different universes: 19 live courses
+vs 30 path steps (19 courses + 11 gaps; indeterminate-structures IS on the
+path, step 14). `CourseCatalog.tsx` header now says "19 courses in total on
+a 30-step path: …". New pure helper `courseStatusChipLabel(status)` in
+`lib/data/learn.ts` ("soon"→"Coming soon", "unpublished"→"Not published
+yet", "available"→null), used by the catalog card. The "Not published yet"
+wording could not be observed live (all 19 live courses are "available") —
+pinned by smoke instead (see checks).
+
+### F9 — Track page now agrees with the Learn list (3/3)
+
+`lib/db/learn-progress.ts`: the certified override (`certifiedCourseSlugs`,
+from `track_certificates.courses`) previously only applied to courses WITH
+a `course_progress` row. Mide has NO row for levelling-reduction (path
+`e46699ef-05f9-44a8-8dc9-9aff3a63ff07`; traverse and alignment rows exist,
+passed=true, best 100) — that was the 2/3 vs 3/3 split. Fix:
+`fetchCourseProgressMap` now adds `{...EMPTY_PROGRESS, passed: true}` for
+certified slugs in the visible catalog with no row; `fetchCourseProgress`
+returns the same when no row exists. Certificate untouched (exam 90%, all 3
+courses on the cert — legitimate). Points floor unchanged (bestScorePct stays
+null). `CourseOverview` already ORs `progress.passed`.
+
+### F10 — Engine status no longer flaps
+
+Root causes: (a) SSR first paint rendered bare "Checking engine…" (server
+snapshot had no last-known version); (b) `refresh()` flipped state to
+"checking" on every fresh load; (c) one failed heartbeat probe declared the
+engine asleep. Fixes: new client-safe `lib/engine-known.ts` (cookie
+`omniciv-engine-last-known`, 7-day max-age); `storeEngineStatus` in
+`useEngineStatus.ts` also writes the cookie; server reader
+`readLastKnownEngineVersion()` in `lib/compute/health.ts`; `useEngineStatus`
+accepts `initialLastKnownVersion` (seeds ONLY the last-known display on
+mount, never live state); `refresh()` no longer publishes "checking" when a
+last-known version exists (silent re-probe); heartbeat needs 2 consecutive
+misses before publishing offline; `EngineStatusPill` + `EngineStatusInline`
+accept the prop and use `lastKnownVersion ?? initialLastKnownVersion` in
+labels (SSR first paint already shows it); inline checking label with
+last-known is now "Ready · vX — rechecking", offline "Asleep · last seen
+vX". Threaded server-side: `(app)/layout.tsx` → `AppShell` → `SideNav` →
+pill; `settings/page.tsx` → inline; `more/page.tsx` → pill (largeWake).
+`/api/health` probe has a 2.5 s timeout.
+
+### Reports reconciliation + rollup plural
+
+Root cause: `fetchWorkspaceReports`, `fetchDashboardStats`, and
+`fetchWorkspaceReportsForExport` scoped to own-workspace projects only,
+while `fetchProjects` (rollup + project tabs) includes shared projects.
+New exported helper `fetchAccessibleProjectRows(db, workspaceId)` in
+`lib/db/projects.ts` (own + shared, same RLS-reliant two-query pattern as
+`fetchProjects`); all three readers use it. `fetchProjects` reports tally
+now excludes archived reports (separate `.is("archived_at", null)` query
+with pre-migration fallback) so the rollup agrees with the project tab's
+default view. After the fix mide should see: /reports = 3 (Testing 1 +
+Bamboo 2, all non-archived), dashboard stat "3 Reports", rollup 2+1=3.
+Rollup tooltip plural fixed with the shared `plural()` helper from
+`lib/text.ts` (`dashboard/page.tsx`: "1 report" / "2 reports", same for
+datasets/analyses).
+
+### F2 — Chat follow-up now shows the worked derivation
+
+`lib/orchestrator/on-screen-answer.ts`: (1) renders BOTH the general
+expression and the substituted numbers (the substituted line alone was a
+bare restatement — the 6 m beam's M_max step reads "M+ = 45 kN·m at x = 3
+m" with no working); (2) `stepFor` prefers label match over value match
+(two steps can share a value, e.g. a 30 kN reaction and a 30 kN max shear);
+(3) for a simply supported beam under a full-span UDL only, appends the
+closed form M_max = wL²/8 = 10×6²/8 = 45 kN·m — ONLY when the engine's own
+inputs prove the case (module `struct.beam_simply_supported`, pin + roller
+at 0 and L, one full-span UDL, no point loads/couples/extra bands) AND the
+closed form reproduces the engine's value within tolerance; otherwise the
+step text alone stands (the 8 m beam with a point load already shows its
+working in the substituted line). (4) `squash` normalises
+maximum→max / minimum→min — the natural question "how did you get the
+maximum bending moment?" previously returned null because the result label
+is "Max bending moment". Grounded-citation behaviour intact (answer still
+says it is from the on-screen result, not a re-run, and still cites the
+step). Verified against the REAL live payload (analyses slug
+`verify-2026-12-01-beam-9e86aaddfc`; fixture
+`~/workspace/omniciv-diagnosis/fixall-f2-beam-6m.json`).
+
+### Fix 9 — Sign-in hang (owner report 2026-12-02 ~10:27 WAT, confirmed admin-side 10:17–10:34 WAT)
+
+What happened: the owner signed in as admin; the server accepted it
+(auth.users last_sign_in_at 2026-12-02 09:21:14 UTC) but the page sat 4+
+minutes on "Credentials accepted — opening your dashboard…" with a disabled
+"Signing in…" button, URL still /login?next=%2Fdashboard. One reload landed
+on /dashboard signed in. Cause: after `signInWithPassword` resolved,
+`goToDestination` called `router.replace("/dashboard")`, which waits for
+the destination's whole RSC payload before leaving /login — and the
+dashboard payload is heavy (10 parallel DB reads + layout reads) with no
+client-side timeout, so a stalled fetch stranded the user on the form
+although the session already existed. Fix in
+`app/(auth)/login/LoginForm.tsx`: (1) post-auth navigation is now a document
+navigation, `window.location.replace(target)` — the login form is gone the
+moment sign-in succeeds and a slow dashboard render shows as a normal page
+load the user can refresh; `replace` keeps the back button off /login.
+(2) The sign-in request itself is raced against a 30 s timeout: on timeout
+the form shows an error, re-enables, and offers a "Continue to dashboard"
+button — the session may already exist, and the dashboard enforces auth
+itself (middleware bounces back to /login without one), so nothing is
+bypassed and no auth check is skipped. (3) Password-reset completion uses
+the same document navigation (identical exposure). No auto-sign-in, no
+skipped checks.
+
+### Checks run (all 0 failed, 2026-12-02 ~10:40 WAT)
+
+- `tsc --noEmit` (apps/web): **0 errors**.
+- `pnpm build`: **0 errors**; service worker 149 files precached, 0 warnings.
+- `fixall-a16-smoke.mts`: **60 passed, 0 failed** (counts reconcile
+  19+11=30, every course on path, wording mapping, catalog uses helper).
+- `fixall-f2-smoke.mts`: **15 passed, 0 failed** (real 6 m beam payload:
+  expression + substituted + wL²/8 derivation; 8 m beam with point load
+  gets NO shortcut and keeps its own working; R_A question gets its own
+  step; unrelated question returns null).
+- `fixall-signin-hang-smoke.mts`: **11 passed, 0 failed** (source-level:
+  document navigation, no router.replace/refresh on post-auth paths, 30 s
+  auth timeout with error + escape, stalled state cleared on retry).
+
+### Live verification owed (parent, after the next push)
+
+- A2/A5/A14: as mide, check the "Seeded example" chips on the Example
+  project, Insights, and Stiff clay / Dense sand.
+- A16: catalog header reads "19 courses in total on a 30-step path".
+- F9: Surveying & Highways track page 3/3, matching the Learn list.
+- F10: reload several times + open /settings — pill and Settings agree,
+  never a bare "Checking…" first paint.
+- Reports: /reports = 3, dashboard stat "3 Reports", rollup 2+1=3, no
+  "1 reports" tooltip.
+- F2: in the 6 m beam chat, ask how the max bending moment was got — the
+  answer must show the wL²/8 derivation, not just the restatement.
+- Fix 9: live sign-in as mide (admin password is the owner's only — never
+  attempted here); sign-in must land on /dashboard promptly, and the form
+  must never sit on "Credentials accepted…" indefinitely.
+- NOT in this batch (flagged by the admin checks 10:17–10:34 WAT, needs a
+  separate decision): Validate BH-03 + BH-05 both FAILED on kind mismatch
+  (BH-03 Atterberg kind "Index", BH-05 Oedometer kind "Consolidation" — no
+  consolidation method exists; BH-06 same wrong "Index" kind); NO sealed
+  report exists anywhere in the admin workspace, so sealed lock /
+  delete-disabled / Archive could not be verified.

@@ -11,8 +11,7 @@ import type { Database, Json, Tables, TablesInsert } from "@/lib/db/database.typ
 import { MODULE_NAMES, resultSummary } from "@/lib/compute/result-meta";
 import { resolveDatasetMethod, resolveDatasetGrid, type DatasetGrid } from "@/lib/compute/dataset-prefill";
 import { BLANK_TEMPLATE_KEY } from "@/lib/data/project-templates";
-import { SEEDED_PROJECT_SLUGS } from "@/lib/data/projects";
-import { DEMO_USER_ID } from "@/lib/demo";
+import { isSeededProject } from "@/lib/data/projects";
 import type {
   Analysis,
   AnalysisStatus,
@@ -85,10 +84,10 @@ function toProject(
     description: r.description ?? "",
     templateKey: r.template_key ?? null,
     shared,
-    // Seeded demo example, not the owner's own work: a known seeded slug
-    // created by the demo identity (a user project that happens to share a
-    // slug is NOT labelled). No data is changed — the flag is derived on read.
-    seeded: SEEDED_PROJECT_SLUGS.has(r.slug ?? r.id) && r.created_by === DEMO_USER_ID,
+    // Seeded demo example, not the owner's own work — see isSeededProject
+    // (demo-workspace copies + the per-user onboarding copy). No data is
+    // changed — the flag is derived on read.
+    seeded: isSeededProject(r),
   };
 }
 
@@ -173,6 +172,30 @@ async function resolveProjectId(
   return resolveAccessibleProjectId(db, workspaceId, slug);
 }
 
+/** Projects the caller can see — own workspace plus projects shared with them
+ *  (per-project invite) — as id/name/slug/standards rows. The shared query
+ *  relies on RLS to return only accessible rows, exactly like fetchProjects
+ *  (pre-migration it errors or returns nothing, and the own list still
+ *  stands). Workspace-wide lists (reports, stats, export) must use this set,
+ *  not the own workspace alone, or a shared project's reports vanish from
+ *  /reports while its project page still lists them — fix 7, 2026-12-02:
+ *  mide's /reports showed 1 (his Testing report) while the admin's shared
+ *  Bamboo project held 2 more on its Reports tab and the dashboard rollup
+ *  counted all 3. */
+export async function fetchAccessibleProjectRows(
+  db: SupabaseClient<Database>,
+  workspaceId: string,
+): Promise<{ id: string; name: string; slug: string | null; standards: string[] | null }[]> {
+  const [ownRes, sharedRes] = await Promise.all([
+    db.from("projects").select("id,name,slug,standards").eq("workspace_id", workspaceId),
+    db.from("projects").select("id,name,slug,standards").neq("workspace_id", workspaceId),
+  ]);
+  if (ownRes.error) throw new Error(`fetchAccessibleProjectRows: ${ownRes.error.message}`);
+  const own = ownRes.data ?? [];
+  const shared = sharedRes.error ? [] : (sharedRes.data ?? []);
+  return [...own, ...shared.filter((s) => !own.some((o) => o.id === s.id))];
+}
+
 /** All projects the caller can see — their own workspace plus projects
  *  shared with them — most-recent first, with child counts. */
 export async function fetchProjects(): Promise<Project[]> {
@@ -202,10 +225,15 @@ export async function fetchProjects(): Promise<Project[]> {
   if (rows.length === 0) return [];
 
   const ids = rows.map((p) => p.id);
-  const [ds, ax, rp] = await Promise.all([
+  const [ds, ax, rp, rpLive] = await Promise.all([
     db.from("datasets").select("project_id,created_at").in("project_id", ids),
     db.from("analyses").select("project_id,created_at").in("project_id", ids),
     db.from("reports").select("project_id,created_at").in("project_id", ids),
+    // Reports count excludes archived reports: the project tab's default view
+    // hides them, and the dashboard rollup must agree with that tab (fix 7,
+    // 2026-12-02). Pre-migration the archived_at column does not exist —
+    // then the count falls back to all reports (nothing can be archived yet).
+    db.from("reports").select("project_id").in("project_id", ids).is("archived_at", null),
   ]);
   const tally = (res: { data: { project_id: string }[] | null }) => {
     const m = new Map<string, number>();
@@ -214,7 +242,14 @@ export async function fetchProjects(): Promise<Project[]> {
   };
   const dsBy = tally(ds);
   const axBy = tally(ax);
-  const rpBy = tally(rp);
+  let rpBy: Map<string, number>;
+  if (!rpLive.error) {
+    rpBy = tally(rpLive);
+  } else if (/archived_at/i.test(rpLive.error.message)) {
+    rpBy = tally(rp);
+  } else {
+    throw new Error(`fetchProjects.reports: ${rpLive.error.message}`);
+  }
   // Last activity per project: the newest child created_at (dataset,
   // analysis or report) or the project's own creation when it has no
   // children yet. This is what "Most recent" sorts by.
@@ -407,17 +442,14 @@ export type WorkspaceReport = {
  *  (name + standards) with a real `report_sections` count. Four queries total,
  *  no N+1. Honestly returns [] for a workspace with no reports yet. Archived
  *  reports are hidden by default; pass includeArchived to list them too (the
- *  /reports Archived filter). */
+ *  /reports Archived filter). Scoped to every project the caller can see —
+ *  own workspace PLUS shared projects (fetchAccessibleProjectRows) — so the
+ *  list agrees with the project tabs and the dashboard rollup (fix 7). */
 export async function fetchWorkspaceReports(opts?: {
   includeArchived?: boolean;
 }): Promise<WorkspaceReport[]> {
   const { db, workspaceId } = await getDbContext();
-  const { data: projectRows, error: pErr } = await db
-    .from("projects")
-    .select("id,name,slug,standards")
-    .eq("workspace_id", workspaceId);
-  if (pErr) throw new Error(`fetchWorkspaceReports.projects: ${pErr.message}`);
-  const projects = projectRows ?? [];
+  const projects = await fetchAccessibleProjectRows(db, workspaceId);
   if (projects.length === 0) return [];
   const projectById = new Map(projects.map((p) => [p.id, p]));
 

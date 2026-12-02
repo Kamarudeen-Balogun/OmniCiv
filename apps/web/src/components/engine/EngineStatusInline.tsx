@@ -17,10 +17,15 @@ export function EngineStatusInline({
   initialOnline,
   initialVersion,
   initialDirectUrl,
+  initialLastKnownVersion,
 }: {
   initialOnline?: boolean;
   initialVersion?: string;
   initialDirectUrl?: string;
+  /** Last engine version seen online, seeded from the server cookie so the
+   *  first paint already shows it while re-checking (re-run failure 10).
+   *  Display only — never a live claim. */
+  initialLastKnownVersion?: string;
 }) {
   const { state, version, countdown, directUrl, reason, lastKnownVersion, wake } = useEngineStatus({
     autoCheck: true,
@@ -28,7 +33,11 @@ export function EngineStatusInline({
     initialOnline,
     initialVersion,
     initialDirectUrl,
+    initialLastKnownVersion,
   });
+  // The prop is available during SSR, so the first paint already shows the
+  // last-known version; the store takes over after hydration.
+  const lastKnown = lastKnownVersion ?? initialLastKnownVersion;
 
   const unreachable = state === "offline" && reason === "unreachable";
 
@@ -67,13 +76,18 @@ export function EngineStatusInline({
       ) : state === "checking" ? (
         <span className="inline-flex items-center gap-1.5 text-faint">
           <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-border-strong" />
-          {lastKnownVersion ? `Checking… (last seen v${lastKnownVersion})` : "Checking…"}
+          {/* Same shape as the sidebar pill while re-checking, so the two
+              surfaces agree: the last-known version stays visible with a
+              "rechecking" qualifier instead of a bare "Checking…" (re-run
+              failure 10). Bare "Checking…" appears only when nothing is
+              known at all (first visit). */}
+          {lastKnown ? `Ready · v${lastKnown} — rechecking` : "Checking…"}
         </span>
       ) : (
         <span className="inline-flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 text-faint">
             <span className="inline-flex h-2 w-2 rounded-full bg-warning" />
-            {unreachable ? "Unreachable" : "Asleep"}
+            {unreachable ? "Unreachable" : lastKnown ? `Asleep · last seen v${lastKnown}` : "Asleep"}
           </span>
           <button
             type="button"
