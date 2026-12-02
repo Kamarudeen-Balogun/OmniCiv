@@ -288,7 +288,7 @@ export const RC_SECTION_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_section",
-    moduleVersion: "0.1.0",
+    moduleVersion: "0.2.0",
     formulaId: "rc_moment_resistance",
     formulaLatex: "M_{Rd} = A_s\\,f_{yd}\\,z",
     standard: "BS EN 1992-1-1",

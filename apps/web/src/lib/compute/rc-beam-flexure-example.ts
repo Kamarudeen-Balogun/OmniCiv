@@ -160,7 +160,7 @@ export const RC_BEAM_FLEXURE_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_beam_flexure",
-    moduleVersion: "0.2.0",
+    moduleVersion: "0.3.0",
     formulaId: "rc_moment_resistance",
     formulaLatex: "M_{Rd} = A_s\\,f_{yd}\\,z",
     standard: "BS EN 1992-1-1:2004, §6.1",
@@ -310,7 +310,7 @@ export const RC_BEAM_FLEXURE_DESIGN_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_beam_flexure",
-    moduleVersion: "0.2.0",
+    moduleVersion: "0.3.0",
     formulaId: "rc_design_steel",
     formulaLatex: "A_s = \\dfrac{M_{Ed}}{f_{yd}\\,z}",
     standard: "BS EN 1992-1-1:2004, §6.1",
@@ -454,7 +454,7 @@ export const RC_BEAM_FLEXURE_ACI_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_beam_flexure",
-    moduleVersion: "0.2.0",
+    moduleVersion: "0.3.0",
     formulaId: "aci_moment_nominal",
     formulaLatex: "\\phi M_n = \\phi\\,F_c\\,z",
     standard: "ACI 318",
@@ -592,7 +592,7 @@ export const RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_beam_flexure",
-    moduleVersion: "0.2.0",
+    moduleVersion: "0.3.0",
     formulaId: "rc_design_steel",
     formulaLatex: "A_s = \\dfrac{M_{Ed}}{f_{yd}\\,z}",
     standard: "ACI 318",

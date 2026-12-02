@@ -154,7 +154,7 @@ export const LOAD_COMBINATIONS_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.load_combinations",
-    moduleVersion: "0.1.0",
+    moduleVersion: "0.2.0",
     formulaId: "ec0_uls_610",
     formulaLatex: "E_d = \\gamma_G\\,G_k + \\gamma_Q\\,Q_{k,1} + \\sum \\gamma_Q\\,\\psi_{0,i}\\,Q_{k,i}",
     standard: "EN 1990:2002, §6.4.3.2",

@@ -175,7 +175,7 @@ export const RC_COLUMN_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_column",
-    moduleVersion: "0.1.0",
+    moduleVersion: "0.2.0",
     formulaId: "rc_col_capacity",
     formulaLatex: "M_{Rd} = M(c)\\big|_{N(c) = N_{Ed}}",
     standard: "BS EN 1992-1-1:2004, §6.1",

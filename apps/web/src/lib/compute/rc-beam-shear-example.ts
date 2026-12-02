@@ -155,7 +155,7 @@ export const RC_BEAM_SHEAR_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_beam_shear",
-    moduleVersion: "0.1.0",
+    moduleVersion: "0.2.0",
     formulaId: "rcs_asw_req",
     formulaLatex: "\\dfrac{A_{sw}}{s} = \\dfrac{V_{Ed}}{z\\,f_{ywd}\\,\\cot\\theta}",
     standard: "BS EN 1992-1-1:2004, §6.2",
@@ -288,7 +288,7 @@ export const RC_BEAM_SHEAR_CAPACITY_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_beam_shear",
-    moduleVersion: "0.1.0",
+    moduleVersion: "0.2.0",
     formulaId: "rcs_vrd_s",
     formulaLatex: "V_{Rd,s} = \\dfrac{A_{sw}}{s}\\,z\\,f_{ywd}\\,\\cot\\theta",
     standard: "BS EN 1992-1-1:2004, §6.2",
@@ -401,7 +401,7 @@ export const RC_BEAM_SHEAR_ACI_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_beam_shear",
-    moduleVersion: "0.1.0",
+    moduleVersion: "0.2.0",
     formulaId: "aci_av_required",
     formulaLatex: "\\dfrac{A_v}{s} = \\dfrac{V_s}{f_{yt}\\,d}",
     standard: "ACI 318-19, §22.5",
@@ -509,7 +509,7 @@ export const RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE: WorkedExample = {
   ],
   provenance: {
     moduleKey: "struct.rc_beam_shear",
-    moduleVersion: "0.1.0",
+    moduleVersion: "0.2.0",
     formulaId: "aci_vn",
     formulaLatex: "\\phi V_n = \\phi\\,(V_c + V_s)",
     standard: "ACI 318-19, §22.5",

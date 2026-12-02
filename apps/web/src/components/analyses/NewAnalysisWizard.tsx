@@ -869,6 +869,16 @@ export function NewAnalysisWizard({
   // "BS8110" is the code token the engine takes; the display name is "BS 8110-1".
   const defaultRcCode = practiceCategory === "nigeria" ? "BS8110" : practiceCategory === "us" ? "ACI" : "EC2";
   const defaultLcCode = practiceCategory === "nigeria" ? "BS8110" : practiceCategory === "us" ? "ASCE7" : "EC0";
+  // Standard concrete/steel strengths each design code starts from — the
+  // form pre-fills these, and the prefill fallbacks below use them too, so a
+  // user on any code starts on that code's own standard values, not EC2's.
+  // EC2 keeps the golden-example section (C30/500); ACI uses its standard
+  // 28 MPa (4000 psi) / Grade 60 (420 MPa); BS 8110 uses its standard
+  // f_cu 25 / fy 460 (owner-confirmed 2026-12-02: "that's the standard").
+  // The code toggle does NOT rewrite these — once the form is open the
+  // numbers are the user's, and switching codes keeps what they typed.
+  const standardStrengths = (code: "EC2" | "ACI" | "BS8110"): { fck: number; fyk: number } =>
+    code === "BS8110" ? { fck: 25, fyk: 460 } : code === "ACI" ? { fck: 28, fyk: 420 } : { fck: 30, fyk: 500 };
   // Short display names for the design-code selectors and review panels.
   const rcCodeLabel = (code: "EC2" | "ACI" | "BS8110"): string =>
     code === "BS8110" ? "BS 8110" : code === "ACI" ? "ACI 318" : "EC2";
@@ -1017,15 +1027,17 @@ export function NewAnalysisWizard({
   ]);
 
   // RC beam flexure inputs — a single section (scalar properties), not a table.
-  // Defaults reproduce the golden example (M_Rd = 247.56 kN·m).
+  // Defaults reproduce the golden example (M_Rd = 247.56 kN·m) on EC2; the
+  // strengths now follow the code (standardStrengths above), so on BS 8110
+  // the same section starts at f_cu 25 / fy 460 and on ACI at 28 / 420.
   const [rcCode, setRcCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
   const [rcShape, setRcShape] = useState<"rectangular" | "T" | "L">("rectangular");
   const [rcSolveFor, setRcSolveFor] = useState<"moment" | "steel">("moment");
   const [rcB, setRcB] = useState<number>(300);
   const [rcD, setRcD] = useState<number>(450);
   const [rcAs, setRcAs] = useState<number>(1470);
-  const [rcFck, setRcFck] = useState<number>(30);
-  const [rcFyk, setRcFyk] = useState<number>(500);
+  const [rcFck, setRcFck] = useState<number>(standardStrengths(defaultRcCode).fck);
+  const [rcFyk, setRcFyk] = useState<number>(standardStrengths(defaultRcCode).fyk);
   const [rcBf, setRcBf] = useState<number>(1000);
   const [rcHf, setRcHf] = useState<number>(150);
   const [rcBw, setRcBw] = useState<number>(300);
@@ -1034,7 +1046,7 @@ export function NewAnalysisWizard({
   const [rcMEd, setRcMEd] = useState<number>(247.56);
 
   // RC beam shear (struct.rc_beam_shear) inputs — a single section (scalars).
-  // Defaults reproduce the worked example: b_w = 300, d = 450 (500 mm total
+  // Defaults reproduce the worked example on EC2: b_w = 300, d = 450 (500 mm total
   // depth less 50 mm cover), V_Ed = 400 kN, f_ck = 30, f_ywk = 500,
   // A_sl = 1470, α_cc = 0.85 (UK National Annex) → θ = 23.59°,
   // A_sw/s = 0.9921 mm²/mm, V_Rd = 400 kN (design mode). The engine's own
@@ -1057,8 +1069,8 @@ export function NewAnalysisWizard({
   // file cannot import it (run.ts is server-only), so the one-liner is
   // repeated here, not re-derived.
   const healAlphaCc = (v: number): number => Math.round(v * 1e4) / 1e4;
-  const [rsFck, setRsFck] = useState<number>(30);
-  const [rsFywk, setRsFywk] = useState<number>(500);
+  const [rsFck, setRsFck] = useState<number>(standardStrengths(defaultRcCode).fck);
+  const [rsFywk, setRsFywk] = useState<number>(standardStrengths(defaultRcCode).fyk);
   const [rsVEd, setRsVEd] = useState<number>(400);
   const [rsAsw, setRsAsw] = useState<number>(157);
   const [rsS, setRsS] = useState<number>(200);
@@ -1145,8 +1157,8 @@ export function NewAnalysisWizard({
   const [rcolAsTotal, setRcolAsTotal] = useState<number>(3216); // total steel (mm², circular)
   const [rcolNEd, setRcolNEd] = useState<number>(1107.57); // factored axial load (kN)
   const [rcolMEd, setRcolMEd] = useState<number>(300); // factored moment (kN·m, check mode)
-  const [rcolFck, setRcolFck] = useState<number>(30); // concrete strength f_ck / f'_c (MPa)
-  const [rcolFyk, setRcolFyk] = useState<number>(500); // steel yield f_yk / f_y (MPa)
+  const [rcolFck, setRcolFck] = useState<number>(standardStrengths(defaultRcCode).fck); // concrete strength f_ck / f'_c / f_cu (MPa)
+  const [rcolFyk, setRcolFyk] = useState<number>(standardStrengths(defaultRcCode).fyk); // steel yield f_yk / f_y (MPa)
 
   // RC section analysis (struct.rc_section) — one rectangular section for
   // flexure + shear + N–M together. Defaults use the flexure flagship section
@@ -1162,8 +1174,8 @@ export function NewAnalysisWizard({
   const [rcSecAs2, setRcSecAs2] = useState<number>(0);
   const [rcSecAsw, setRcSecAsw] = useState<number>(157);
   const [rcSecS, setRcSecS] = useState<number>(200);
-  const [rcSecFck, setRcSecFck] = useState<number>(30);
-  const [rcSecFyk, setRcSecFyk] = useState<number>(500);
+  const [rcSecFck, setRcSecFck] = useState<number>(standardStrengths(defaultRcCode).fck);
+  const [rcSecFyk, setRcSecFyk] = useState<number>(standardStrengths(defaultRcCode).fyk);
   const [rcSecNEd, setRcSecNEd] = useState<number>(0);
   const [rcSecMEd, setRcSecMEd] = useState<number>(0);
   const [rcSecVEd, setRcSecVEd] = useState<number>(0);
@@ -2187,13 +2199,14 @@ export function NewAnalysisWizard({
         })),
       );
     } else if (targetMethod === "rc-beam-flexure") {
-      setRcCode(oneOf(pick("code", "rcCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode));
+      const rcCodePrefill = oneOf(pick("code", "rcCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
+      setRcCode(rcCodePrefill);
       setRcShape(oneOf(pick("shape", "rcShape"), ["rectangular", "T", "L"] as const, "rectangular"));
       setRcSolveFor(oneOf(pick("solve_for", "rcSolveFor"), ["moment", "steel"] as const, "moment"));
       setRcB(num(pick("b", "b"), 300));
       setRcD(num(pick("d", "d"), 450));
-      setRcFck(num(pick("fck", "fck"), 30));
-      setRcFyk(num(pick("fyk", "fyk"), 500));
+      setRcFck(num(pick("fck", "fck"), standardStrengths(rcCodePrefill).fck));
+      setRcFyk(num(pick("fyk", "fyk"), standardStrengths(rcCodePrefill).fyk));
       setRcBf(num(pick("bf", "rcBf"), 1000));
       setRcHf(num(pick("hf", "rcHf"), 150));
       setRcBw(num(pick("bw", "rcBw"), 300));
@@ -2203,7 +2216,8 @@ export function NewAnalysisWizard({
       setRcDPrime(num(pick("d_prime", "rcDPrime"), 50));
       setRcMEd(num(pick("M_Ed", "rcMEd"), 247.56));
     } else if (targetMethod === "rc-beam-shear") {
-      setRsCode(oneOf(pick("code", "rsCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode));
+      const rsCodePrefill = oneOf(pick("code", "rsCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
+      setRsCode(rsCodePrefill);
       setRsShape(oneOf(pick("shape", "rsShape"), ["rectangular", "T", "L"] as const, "rectangular"));
       setRsSolveFor(oneOf(pick("solve_for", "rsSolveFor"), ["links", "capacity"] as const, "links"));
       const shape = oneOf(pick("shape", "rsShape"), ["rectangular", "T", "L"] as const, "rectangular");
@@ -2211,8 +2225,8 @@ export function NewAnalysisWizard({
       else setRsBw(num(pick("bw", "rsBw"), 300));
       setRsD(num(pick("d", "rsD"), 450));
       setRsAlphaCc(healAlphaCc(num(pick("alpha_cc", "rsAlphaCc"), 0.85)));
-      setRsFck(num(pick("fck", "fck"), 30));
-      setRsFywk(num(pick("fyk", "fyk"), 500));
+      setRsFck(num(pick("fck", "fck"), standardStrengths(rsCodePrefill).fck));
+      setRsFywk(num(pick("fyk", "fyk"), standardStrengths(rsCodePrefill).fyk));
       setRsVEd(num(pick("V_Ed", "rsVEd"), 400));
       setRsAsw(num(pick("Asw", "rsAsw"), 157));
       setRsS(num(pick("s", "rsS"), 200));
@@ -2264,7 +2278,8 @@ export function NewAnalysisWizard({
         })),
       );
     } else if (targetMethod === "rc-column") {
-      setRcolCode(oneOf(pick("code", "rcolCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode));
+      const rcolCodePrefill = oneOf(pick("code", "rcolCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
+      setRcolCode(rcolCodePrefill);
       setRcolShape(
         oneOf(pick("shape", "rcolShape"), ["rectangular", "circular"] as const, "rectangular"),
       );
@@ -2272,8 +2287,8 @@ export function NewAnalysisWizard({
         oneOf(pick("solve_for", "rcolSolveFor"), ["moment", "check"] as const, "moment"),
       );
       setRcolNEd(num(pick("N_Ed", "rcolNEd"), 1107.57));
-      setRcolFck(num(pick("fck", "fck"), 30));
-      setRcolFyk(num(pick("fyk", "fyk"), 500));
+      setRcolFck(num(pick("fck", "fck"), standardStrengths(rcolCodePrefill).fck));
+      setRcolFyk(num(pick("fyk", "fyk"), standardStrengths(rcolCodePrefill).fyk));
       setRcolCover(num(pick("cover", "rcolCover"), 50));
       setRcolB(num(pick("b", "rcolB"), 300));
       setRcolH(num(pick("h", "rcolH"), 500));
@@ -2285,7 +2300,8 @@ export function NewAnalysisWizard({
       setRcolAsTotal(num(pick("As_total", "rcolAsTotal"), 3216));
       setRcolMEd(num(pick("M_Ed", "rcolMEd"), 300));
     } else if (targetMethod === "rc-section") {
-      setRcSecCode(oneOf(pick("code", "rcCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode));
+      const rcSecCodePrefill = oneOf(pick("code", "rcCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
+      setRcSecCode(rcSecCodePrefill);
       setRcSecB(num(pick("b", "rcSecB"), 300));
       setRcSecH(num(pick("h", "rcSecH"), 500));
       setRcSecD(num(pick("d", "rcSecD"), 450));
@@ -2294,8 +2310,8 @@ export function NewAnalysisWizard({
       setRcSecAs2(num(pick("As2", "rcSecAs2"), 0));
       setRcSecAsw(num(pick("Asw", "rcSecAsw"), 157));
       setRcSecS(num(pick("s", "rcSecS"), 200));
-      setRcSecFck(num(pick("fck", "fck"), 30));
-      setRcSecFyk(num(pick("fyk", "fyk"), 500));
+      setRcSecFck(num(pick("fck", "fck"), standardStrengths(rcSecCodePrefill).fck));
+      setRcSecFyk(num(pick("fyk", "fyk"), standardStrengths(rcSecCodePrefill).fyk));
       setRcSecNEd(num(pick("N_Ed", "rcSecNEd"), 0));
       setRcSecMEd(num(pick("M_Ed", "rcSecMEd"), 0));
       setRcSecVEd(num(pick("V_Ed", "rcSecVEd"), 0));
