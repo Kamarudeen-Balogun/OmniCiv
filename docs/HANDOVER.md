@@ -6782,3 +6782,9 @@ Raising the orchestrator's 1200-token cap was NOT done here: it is a separate se
 
 - Saved path (cloud, as mide): fresh saved 6 m beam, ask how M_max was got — the literal must appear exactly once AND the mid-span evaluation "M = 30×3 − 10×3²/2 = 90 − 45 = 45" must be present. This is the check that failed twice on ac1bedd2.
 - Unsaved path: same, must still pass with no duplicated evaluation.
+
+### Follow-up (2026-12-02 ~13:00 WAT): the de-dup check missed the LaTeX form — FIXED, NOT PUSHED
+
+Live re-check of 14b49f25 (cloud, mide, 12:46–13:00 WAT): SAVED path PASS — the new build's answer (12:56, after a 12:49 old-build attempt) has the evaluation exactly once and the literal exactly once, appended right after the truncated step 4. UNSAVED path FAIL on de-duplication: the service's own step 4 fully evaluates the mid-span moment, but as a LaTeX aligned block (`&=90-45\\&=45`), where the line-break `\\` and the alignment `&` split "90 − 45 = 45" across lines — the plain-text signature never matched, so the evaluation was appended a second time, mid-table.
+
+Fix (parent, this batch): `normalizeFormula` in on-screen-answer.ts now strips LaTeX commands (`\frac`, `\cdot`, `\rm`, `\begin`…) and markup (`\`, `{`, `}`, `&`, `;`, `,`) before matching, so the aligned form normalises to "90-45=45" and is recognised. Smoke extended with the exact live LaTeX block: **21 passed, 0 failed** (was 18). Fallback smoke 22/22, typecheck 0, build 0 (SW 148, 0 warnings). Files: `apps/web/src/lib/orchestrator/on-screen-answer.ts`, `docs/HANDOVER.md` (this section). Live re-verification of BOTH paths owed after the push — the unsaved path is the one that failed.

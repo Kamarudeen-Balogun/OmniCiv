@@ -218,7 +218,16 @@ function beamUdlMidspanEvaluation(
   return `At mid-span (x = L/2 = ${fmt(nums.x)} m), M = R_A·x − w·x²/2 = ${fmt(ra.value)}×${fmt(nums.x)} − ${fmt(gate.w)}×${fmt(nums.x)}²/2 = ${fmt(nums.a)} − ${fmt(nums.b)} = ${fmt(result.value)}${unit}.`;
 }
 
-/** Normalise formula text so the same numbers match across notations. */
+/**
+ * Normalise formula text so the same numbers match across notations.
+ * The orchestrator writes the evaluation in LaTeX as often as in plain
+ * text — its aligned step 4 reads `&=90-45\\&=45`, where the
+ * line-break `\\` and the alignment `&` split the "90 − 45 = 45"
+ * across lines, so a plain-text signature never matches it. Stripping
+ * LaTeX commands and markup first (2026-12-02: the unsaved path's
+ * complete LaTeX derivation was not recognised and the evaluation was
+ * appended a second time, mid-table) makes both notations match.
+ */
 function normalizeFormula(text: string): string {
   return text
     .toLowerCase()
@@ -228,7 +237,9 @@ function normalizeFormula(text: string): string {
     .replace(/kn\/m/g, "")
     .replace(/kn/g, "")
     .replace(/[−–]/g, "-")
-    .replace(/·/g, "");
+    .replace(/·/g, "")
+    .replace(/\\[a-z]+/g, "")
+    .replace(/[\\{}&;,]/g, "");
 }
 
 /** Whether the answer already shows the mid-span evaluation to the end. */
