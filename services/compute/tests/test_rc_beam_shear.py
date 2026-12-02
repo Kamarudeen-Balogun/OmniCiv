@@ -121,6 +121,8 @@ def test_ec2_web_crushing_is_flagged():
     assert out["status"] == "anomaly"
     assert out["results"] == []
     assert any("crush" in lim.lower() for lim in out.get("limitations", []))
+    # Even the honest-failure assumptions name the code actually run.
+    assert all("ACI" not in a for a in out["assumptions"])
 
 
 # ── ACI design (stirrups) ─────────────────────────────────────────────────────
@@ -233,6 +235,32 @@ def test_aci_too_small_section_is_flagged():
     assert out["status"] == "anomaly"
     assert out["results"] == []
     assert any("small" in lim.lower() or "exceed" in lim.lower() for lim in out.get("limitations", []))
+    # Even the honest-failure assumptions name the code actually run — no EC2
+    # copy on an ACI run.
+    assert all("EC2" not in a and "BS EN" not in a for a in out["assumptions"])
+
+
+def test_aci_capacity_with_real_effective_depth():
+    """ACI capacity on the worked-example section: links 157 mm² @ 200 mm,
+    d = 450 → V_c = 125.70 kN, V_s = 176.62 kN,
+    φV_n = 0.75·(125.70 + 176.62) = 226.75 kN. Grounds the authored ACI
+    capacity example (RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE)."""
+    out = _result(
+        {
+            "code": "ACI", "solve_for": "capacity",
+            "b": 300.0, "d": 450.0, "Asw": 157.0, "s": 200.0, "fck": 30.0, "fyk": 500.0,
+        },
+        cite="ACI 318-19, §22.5",
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["V_Rd"], 226.75, abs_tol=0.05)
+    assert math.isclose(vals["V_c"], 125.70, abs_tol=0.05)
+    assert math.isclose(vals["V_s"], 176.62, abs_tol=0.05)
+    assert math.isclose(vals["asw_s"], 0.785, abs_tol=0.001)
+    # With the ACI citation passed, every step cites ACI — never EC2.
+    assert all("ACI 318" in s["citation"] for s in out["steps"])
+    assert all("EC2" not in a and "BS EN" not in a for a in out["assumptions"])
 
 
 # ── T / L (flanged) sections — web governs shear ──────────────────────────────

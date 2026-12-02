@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { Math as Tex } from "@/components/compute/Math";
 import type { PublishedExampleDisplay } from "@/lib/compute/verify-examples";
 import type { ResultCheck } from "@/lib/compute/verify";
 import type { WorkedExample } from "@/lib/compute/types";
@@ -150,7 +151,7 @@ export function VerifyEnginePanel({
               {selected.results.map((r) => (
                 <div key={r.key} className="min-w-0 bg-surface px-3 py-3">
                   <p className="truncate text-xs text-muted">
-                    {r.symbol} · {r.label}
+                    <Tex>{r.symbol}</Tex> · {r.label}
                   </p>
                   <p className="mt-0.5 font-semibold">
                     {formatValue(r.value)} {r.unit}
@@ -231,7 +232,7 @@ export function VerifyEnginePanel({
                 {result.checks.map((c) => (
                   <tr key={c.key} className="border-b border-border last:border-0">
                     <td className="px-4 py-2.5">
-                      {c.symbol} · {c.label}
+                      <Tex>{c.symbol}</Tex> · {c.label}
                     </td>
                     <td className="px-4 py-2.5 font-medium">
                       {c.stored === null ? "—" : `${formatValue(c.stored)} ${c.unit}`}

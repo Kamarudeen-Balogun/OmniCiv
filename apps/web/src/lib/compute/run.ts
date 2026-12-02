@@ -6,8 +6,18 @@ import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
 import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
 import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
-import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
-import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
+import {
+  RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_ACI_EXAMPLE,
+  RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_EXAMPLE,
+} from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_ACI_EXAMPLE,
+  RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_EXAMPLE,
+} from "@/lib/compute/rc-beam-shear-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
@@ -1613,6 +1623,21 @@ type ModuleSpec = {
   domain: string;
   fallback: WorkedExample;
   defaultStandard: string;
+  /**
+   * Code/mode-aware fallback + citation, for modules with a design-code
+   * choice (RC shear/flexure — and the citation half for column/section).
+   * Receives the canonical engine inputs (null when they can't be built).
+   * Defaults: `fallback` / `defaultStandard`. A single fallback per module
+   * used to stamp EVERY run with the EC2 design example's title, summary,
+   * assumptions and citation — so an ACI run was titled "(EC2)", reviewed
+   * against the EC2 truss assumption, and cited BS EN 1992-1-1 on every
+   * step. The selection MUST follow the inputs' code + solve_for, never the
+   * module default: an ACI run cites ACI 318 everywhere, a capacity run
+   * gets the capacity example's title, and no run ever falls back to a
+   * wrong-code or wrong-mode example.
+   */
+  fallbackFor?: (inputs: Record<string, unknown> | null) => WorkedExample;
+  standardFor?: (inputs: Record<string, unknown> | null) => string;
   /** Build the engine `inputs` payload; return null if inputs are insufficient. */
   buildInputs: (b: ComputeBody) => Record<string, unknown> | null;
   /** Human-readable echo of the inputs for the result header. */
@@ -1939,6 +1964,16 @@ const MODULES: Record<string, ModuleSpec> = {
     domain: "structural",
     fallback: RC_BEAM_FLEXURE_EXAMPLE,
     defaultStandard: RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? inputs?.solve_for === "steel"
+          ? RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE
+          : RC_BEAM_FLEXURE_ACI_EXAMPLE
+        : inputs?.solve_for === "steel"
+          ? RC_BEAM_FLEXURE_DESIGN_EXAMPLE
+          : RC_BEAM_FLEXURE_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ACI" ? "ACI 318" : RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const width = Number(b.b);
       const depth = Number(b.d);
@@ -1984,7 +2019,7 @@ const MODULES: Record<string, ModuleSpec> = {
 
       // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
       if (code === "EC2") {
-        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = Number(b.alphaCc);
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.alphaCc);
         if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
         if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
       }
@@ -2023,6 +2058,16 @@ const MODULES: Record<string, ModuleSpec> = {
     domain: "structural",
     fallback: RC_BEAM_SHEAR_EXAMPLE,
     defaultStandard: RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? inputs?.solve_for === "capacity"
+          ? RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE
+          : RC_BEAM_SHEAR_ACI_EXAMPLE
+        : inputs?.solve_for === "capacity"
+          ? RC_BEAM_SHEAR_CAPACITY_EXAMPLE
+          : RC_BEAM_SHEAR_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ACI" ? "ACI 318-19, §22.5" : RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const depth = Number(b.rsD ?? b.d);
       const fck = Number(b.fck);
@@ -2119,6 +2164,11 @@ const MODULES: Record<string, ModuleSpec> = {
     domain: "structural",
     fallback: RC_COLUMN_EXAMPLE,
     defaultStandard: RC_COLUMN_EXAMPLE.provenance.standard,
+    // Citation only (no ACI worked example exists yet, so the fallback
+    // title stays the code-neutral column one): an ACI run must still cite
+    // ACI 318 on every step, never the EC2 default.
+    standardFor: (inputs) =>
+      inputs?.code === "ACI" ? "ACI 318" : RC_COLUMN_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
@@ -2167,7 +2217,7 @@ const MODULES: Record<string, ModuleSpec> = {
 
       // Only override EC2 defaults when explicitly supplied.
       if (code === "EC2") {
-        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = Number(b.alphaCc);
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.alphaCc);
         if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
         if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
       }
@@ -2852,6 +2902,12 @@ const MODULES: Record<string, ModuleSpec> = {
     domain: "structural",
     fallback: RC_SECTION_EXAMPLE,
     defaultStandard: RC_SECTION_EXAMPLE.provenance.standard,
+    // Citation only (no ACI worked example exists yet, so the fallback
+    // title still says "(EC2)" on an ACI run — a follow-up needs an
+    // authored ACI section example): an ACI run must still cite ACI 318
+    // on every step, never the EC2 default.
+    standardFor: (inputs) =>
+      inputs?.code === "ACI" ? "ACI 318" : RC_SECTION_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const width = Number(b.rcSecB);
       const height = Number(b.rcSecH);
@@ -4296,6 +4352,38 @@ export function buildEngineInputs(body: ComputeBody): Record<string, unknown> | 
 }
 
 /**
+ * The worked example for a run of this module, selected from the canonical
+ * engine inputs (design code + solve_for) — never from the module default
+ * alone. EC2+links → the EC2 design example; EC2+capacity → the capacity
+ * example; ACI+links → the ACI design example; ACI+capacity → the ACI
+ * capacity example (shear and flexure alike). Modules without a selector
+ * return their single fallback.
+ */
+export function fallbackForModule(
+  moduleKey: string,
+  inputs: Record<string, unknown> | null,
+): WorkedExample {
+  const spec = MODULES[resolveModuleKey(moduleKey)] ?? MODULES["geotech.triaxial"];
+  return spec.fallbackFor?.(inputs) ?? spec.fallback;
+}
+
+/**
+ * The citation for a run of this module, selected from the canonical engine
+ * inputs' design code. Returns null when the module has no code selector —
+ * the caller then keeps its own standard. A code-derived citation OVERRIDES
+ * any passed standard: stored ACI analyses carry the old EC2
+ * provenance.standard (the defect), and re-runs/what-ifs pass it back in,
+ * so trusting it would re-poison every re-run.
+ */
+export function standardForModule(
+  moduleKey: string,
+  inputs: Record<string, unknown> | null,
+): string | null {
+  const spec = MODULES[resolveModuleKey(moduleKey)] ?? MODULES["geotech.triaxial"];
+  return spec.standardFor?.(inputs) ?? null;
+}
+
+/**
  * Run the engine against already-canonical engine inputs — the snake_case
  * record a `buildInputs` produces, or a stored `input_payload` re-run (as the
  * what-if path does when it varies one input of a saved analysis). `runCompute`
@@ -4315,8 +4403,24 @@ export async function runComputeInputs(params: {
   raw?: unknown;
 }): Promise<ComputeOutcome> {
   const spec = MODULES[params.moduleKey] ?? MODULES["geotech.triaxial"];
-  const standard = params.standard ?? spec.defaultStandard;
-  const engineInputs = params.inputs;
+  // Code/mode-aware citation + fallback, derived from the canonical inputs:
+  // the title, summary, assumptions and step citations of a run follow the
+  // code actually run (ACI 318, never BS EN 1992-1-1) and the mode actually
+  // solved (capacity, never the design example's title). A passed standard
+  // is only a fallback for modules without a code selector.
+  const standard =
+    standardForModule(params.moduleKey, params.inputs) ?? params.standard ?? spec.defaultStandard;
+  const fallback = fallbackForModule(params.moduleKey, params.inputs);
+  // A stored-payload re-run (what-if vary, version restore, /verify) never
+  // passes through buildInputs, so a binary32-corrupted α_cc stored before
+  // the normalisation landed would otherwise be re-run and re-stored
+  // verbatim. Heal it here — lossless at 4 dp — so no re-run can persist
+  // it. The caller's object is never mutated; the healed copy is what the
+  // engine, the hash and the stored payload all see below.
+  const engineInputs =
+    params.inputs != null && typeof params.inputs.alpha_cc === "number"
+      ? { ...params.inputs, alpha_cc: normalizeAlphaCc(params.inputs.alpha_cc) }
+      : params.inputs;
   const inputsSummary =
     params.inputsSummary ??
     (engineInputs
@@ -4406,14 +4510,14 @@ export async function runComputeInputs(params: {
                     ? "Planar frame — reactions, member forces & deflection"
                     : spec.engineKey === "custom.formula"
                       ? `Custom calculation — ${(params.raw as ComputeBody | undefined)?.customDefinition?.title ?? spec.fallback.title}`
-                      : spec.fallback.title,
+                      : fallback.title,
                 spec.engineKey === "struct.truss"
                   ? "Support reactions and axial member forces for the entered truss. Positive forces indicate tension; negative forces indicate compression. Review the worked steps and checks below."
                   : spec.engineKey === "struct.frame_2d"
                     ? "Support reactions, member forces and deflections for the entered frame. Axial force is tension +ve; bending moment is sagging +ve. Review the worked steps and checks below."
                     : spec.engineKey === "custom.formula"
                       ? "Your own formula, evaluated by the engine with the units checked at every step. The expressions and units are yours — the engine checks arithmetic and dimensions only."
-                      : spec.fallback.summary,
+                      : fallback.summary,
                 inputsSummary,
               ),
               moduleKey: spec.engineKey,
@@ -4478,19 +4582,24 @@ export async function runComputeInputs(params: {
   // Fallback: we could NOT compute the user's inputs. We still return the
   // bundled, hand-verified golden example so callers can offer it as an explicit
   // "view a worked example" — but `unavailable` is set so it is NEVER shown as
-  // the user's own result.
+  // the user's own result. The saved engine-mapped golden exists only for the
+  // module's default variant (EC2 design / EC2 moment); every other
+  // code/mode variant falls back to its own authored example instead of the
+  // wrong-code default — with the request's own payload/hash, never the
+  // default variant's saved payload.
   const savedExamples = VERIFIED_TESTING_EXAMPLES as unknown as Record<string,
     Pick<ComputeOutcome, "example" | "inputPayload" | "inputHash" | "slugBasis" | "engineVersion">>;
   const saved = savedExamples[spec.engineKey];
+  const useSaved = saved != null && fallback === spec.fallback;
   return {
     source: "verified-example",
     unavailable,
-    example: saved?.example ?? spec.fallback,
+    example: useSaved ? saved.example : fallback,
     moduleKey: spec.engineKey,
     domain: spec.domain,
-    inputPayload: saved?.inputPayload ?? inputPayload,
-    inputHash: saved?.inputHash ?? localHash,
-    slugBasis: saved?.slugBasis ?? localHash,
-    engineVersion: saved?.engineVersion ?? null,
+    inputPayload: useSaved ? saved.inputPayload : inputPayload,
+    inputHash: useSaved ? saved.inputHash : localHash,
+    slugBasis: useSaved ? saved.slugBasis : localHash,
+    engineVersion: useSaved ? saved.engineVersion : null,
   };
 }

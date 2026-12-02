@@ -191,7 +191,7 @@ export const LATERAL_EARTH_PRESSURE_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "K_positive", passed: true, detail: "the earth-pressure coefficient must be positive" },
-    { name: "P_nonneg", passed: true, detail: "resultant thrust P must be ≥ 0 (got 75.0)" },
+    { name: "P_nonneg", passed: true, detail: "resultant thrust P must be ≥ 0 (got 75)" },
     { name: "overturning_ok", passed: true, detail: "FS against overturning should be ≥ 2.0" },
     { name: "sliding_ok", passed: true, detail: "FS against sliding should be ≥ 1.5" },
     { name: "no_base_uplift", passed: true, detail: "the resultant should stay within the middle third to avoid base uplift" },

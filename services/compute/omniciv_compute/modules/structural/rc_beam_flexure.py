@@ -133,7 +133,11 @@ def _fail(model, steps, checks, limitations, standard_citation):
         "results": [],
         "parameters": [],
         "assumptions": [
-            "EC2/ACI rectangular concrete stress block; plane sections remain plane",
+            (
+                "EC2 rectangular concrete stress block; plane sections remain plane"
+                if model.code == "EC2"
+                else "ACI 318 Whitney stress block; plane sections remain plane"
+            ),
             "concrete tensile strength neglected in flexure",
         ],
         "limitations": limitations,

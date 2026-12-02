@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/Toast";
 import { verifySharedReportAction } from "@/app/r/[token]/actions";
 import type { ReportVerification } from "@/lib/db/reports";
 import { fmtNum } from "@/lib/compute/what-if";
+import { Math as Tex } from "@/components/compute/Math";
 
 /**
  * Verify this report — the trust demo on a public share page.
@@ -150,7 +151,7 @@ export function VerifyReportControl({ token }: { token: string }) {
                   {s.checks.map((c) => (
                     <tr key={c.key} className="border-t border-border">
                       <td className="py-1 pr-2">
-                        {c.symbol} {c.unit ? <span className="text-faint">{c.unit}</span> : null}
+                        <Tex>{c.symbol}</Tex> {c.unit ? <span className="text-faint">{c.unit}</span> : null}
                       </td>
                       <td className="py-1 pr-2 mono">{c.stored === null ? "—" : fmtNum(c.stored)}</td>
                       <td className="py-1 pr-2 mono">{c.fresh === null ? "—" : fmtNum(c.fresh)}</td>

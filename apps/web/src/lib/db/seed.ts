@@ -652,6 +652,22 @@ export async function runSeed(opts: SeedOptions = {}): Promise<SeedReport> {
     for (const a of seededAnalyses) {
       if (!idBySlug.get(a.projectSlug)) continue; // project must have been seeded
       const outcome = await runCompute(a.body);
+      // Never plant an unverifiable row: a result with no engine version to
+      // stamp lands as engine_version NULL and trips the Needs-attention
+      // silent-fallback flag — exactly what happened to the Oct 2026
+      // example-project beam + triaxial rows (seeded while the fallback
+      // carried no version) and the Sep 2026 Riverside/Meridian rows. A
+      // fallback WITH a verified golden still persists: its numbers are
+      // engine-0.1.0 goldens from verified-testing-examples.json, stamped
+      // 0.1.0, so no flag. Fail loudly here so a seeded module missing its
+      // golden gets generated instead of seeding silent. (The wizard save
+      // path already refuses every fallback; the seed is the only write path
+      // that may persist one — and only with golden provenance.)
+      if (outcome.engineVersion == null) {
+        throw new Error(
+          `seed analysis(${a.projectSlug}): refusing to persist ${a.body.module} with no engine version — ${outcome.source === "engine" ? "the live engine returned no version" : "the engine is unavailable and no verified golden exists for this module"}`,
+        );
+      }
       const res = await persistAnalysis({ projectSlug: a.projectSlug, outcome });
       if (!res.ok) throw new Error(`seed analysis(${a.projectSlug}): ${res.error}`);
       analysisCount++;

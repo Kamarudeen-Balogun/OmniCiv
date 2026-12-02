@@ -13,7 +13,7 @@ import { ParametersTable } from "./ParametersTable";
 import { CopyButton } from "./CopyButton";
 import { PlotFrame } from "./PlotFrame";
 import { plotFigures } from "./plot-figures";
-import { Sci } from "./Sci";
+import { Math as Tex } from "./Math";
 import { displayQuantity, type UnitPreferences } from "@/lib/units";
 
 /**
@@ -174,7 +174,11 @@ export function VerifiablePanel({
         {displayedResults.map((r) => (
           <div key={r.key} className="min-w-0 bg-surface px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-baseline gap-2">
-              <Sci className="mono text-lg text-muted">{r.symbol}</Sci>
+              {/* Symbol → <Math> (KaTeX), the same convention as the
+                  ParametersTable below: the engine emits LaTeX symbols
+                  (\theta, \phi V_n, V_{Rd,max}) and <Sci> is not a LaTeX
+                  renderer, so it printed the raw backslash commands. */}
+              <Tex className="text-lg text-muted">{r.symbol}</Tex>
               <span className="mono break-all text-2xl font-semibold tracking-tight text-accent sm:text-3xl">
                 {r.display.value}
               </span>

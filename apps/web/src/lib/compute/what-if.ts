@@ -16,6 +16,16 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+/** α_cc keys in a stored payload (canonical snake_case, or legacy camelCase). */
+const ALPHA_CC_KEYS = new Set(["alpha_cc", "rsAlphaCc"]);
+// α_cc to exactly the value meant — the same 4 dp heal as run.ts's
+// normalizeAlphaCc and the wizard's healAlphaCc. This file is pure
+// functions with no server imports, so the one-liner is repeated here,
+// not re-derived. A binary32-corrupted stored α_cc (0.8500000238418579)
+// must never surface in the what-if panel's option label / placeholder,
+// and varying α_cc must never store the corruption back.
+const healAlphaCc = (v: number): number => Math.round(v * 1e4) / 1e4;
+
 /** `initial_diameter` → "Initial diameter"; `beamE` → "Beam E". */
 export function prettifyInputKey(key: string): string {
   const spaced = key.replace(/_/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2");
@@ -41,10 +51,11 @@ export function extractVaryableInputs(payload: Json | null | undefined): Varyabl
   if (!isRecord(payload)) return [];
   const out: VaryableInput[] = [];
   for (const [key, v] of Object.entries(payload)) {
+    const heal = ALPHA_CC_KEYS.has(key) ? healAlphaCc : (n: number) => n;
     if (typeof v === "number" && Number.isFinite(v)) {
-      out.push({ key, label: prettifyInputKey(key), value: v, quantity: false });
+      out.push({ key, label: prettifyInputKey(key), value: heal(v), quantity: false });
     } else if (isRecord(v) && typeof v.value === "number" && Number.isFinite(v.value)) {
-      out.push({ key, label: prettifyInputKey(key), value: v.value, quantity: true });
+      out.push({ key, label: prettifyInputKey(key), value: heal(v.value), quantity: true });
     }
   }
   return out;
@@ -84,10 +95,13 @@ export function applyVaryValue(
 ): Record<string, unknown> {
   const current = payload[key];
   const oldValue = quantityValue(current) ?? (typeof current === "number" ? current : null);
+  // Varying α_cc itself must store the healed value, never a pasted
+  // binary32 artifact — the same 4 dp heal as the read path above.
+  const healedNew = ALPHA_CC_KEYS.has(key) ? healAlphaCc(newValue) : newValue;
   const next =
     isRecord(current) && typeof current.value === "number"
-      ? { ...payload, [key]: { ...current, value: newValue } }
-      : { ...payload, [key]: newValue };
+      ? { ...payload, [key]: { ...current, value: healedNew } }
+      : { ...payload, [key]: healedNew };
   if (oldValue === null || !SPAN_KEYS.includes(key)) return next;
   const supports = next.supports;
   if (!Array.isArray(supports)) return next;

@@ -99,6 +99,22 @@ export async function seedExampleWorkspace(params: {
   const ctx = { db, workspaceId, userId };
   for (const body of EXAMPLE_ANALYSES) {
     const outcome = await runCompute(body);
+    // Never plant an unverifiable row: a result with no engine version to
+    // stamp lands as engine_version NULL and trips the Needs-attention
+    // silent-fallback flag — exactly what happened to the Oct 2026
+    // example-project beam + triaxial rows (seeded while the fallback
+    // carried no version). A fallback WITH a verified golden still persists:
+    // its numbers are engine-0.1.0 goldens from
+    // verified-testing-examples.json, stamped 0.1.0, so no flag and signup
+    // still works with no engine configured. (The wizard save path already
+    // refuses every fallback; the seed is the only write path that may
+    // persist one — and only with golden provenance.)
+    if (outcome.engineVersion == null) {
+      return {
+        ok: false,
+        error: `seed example analysis: refusing to persist ${body.module} with no engine version — ${outcome.source === "engine" ? "the live engine returned no version" : "the engine is unavailable and no verified golden exists for this module"}`,
+      };
+    }
     const res = await persistAnalysis({ projectSlug: EXAMPLE_PROJECT_SLUG, outcome, ctx });
     if (!res.ok) return { ok: false, error: `seed example analysis: ${res.error}` };
   }

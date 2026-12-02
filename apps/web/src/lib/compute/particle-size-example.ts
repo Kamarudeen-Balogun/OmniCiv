@@ -160,12 +160,12 @@ export const PARTICLE_SIZE_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "total_mass_positive", passed: true, detail: "total dry mass must be > 0" },
-    { name: "passing_bounded", passed: true, detail: "percent passing must be in [0.0, 100.0] (got 92.0)" },
+    { name: "passing_bounded", passed: true, detail: "percent passing must be in [0.0, 100.0] (got 92)" },
     { name: "passing_monotonic", passed: true, detail: "percent passing must decrease as the aperture decreases" },
     { name: "d_values_within_range", passed: true, detail: "D10/D30/D60 require the 10/30/60 % passing levels to fall within the sieve range" },
     { name: "cu_ge_one", passed: true, detail: "Cu must be ≥ 1" },
     { name: "cc_positive", passed: true, detail: "Cc must be > 0" },
-    { name: "fractions_sum", passed: true, detail: "gravel+sand+fines must be in [99.0, 101.0] (got 100.0)" },
+    { name: "fractions_sum", passed: true, detail: "gravel+sand+fines must be in [99.0, 101.0] (got 100)" },
   ],
   provenance: {
     moduleKey: "geotech.particle_size",

@@ -42,4 +42,7 @@ before implementation.
   reference editions, clauses, or pages.
 - Compute changes need meaningful golden/validation tests. Check web changes
   with the relevant typecheck, build, and browser checks.
+- The KaTeX component is named `Math` — always import it as `Math as Tex`
+  (the QuizRunner/ExamRunner convention). A plain `import { Math }` shadows
+  the global `Math` object and breaks `Math.min/max/abs` at runtime.
 - Distinguish verified facts from pending checks in reports and handovers.

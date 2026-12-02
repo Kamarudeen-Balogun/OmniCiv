@@ -407,3 +407,111 @@ export const RC_BEAM_SHEAR_ACI_EXAMPLE: WorkedExample = {
     standard: "ACI 318-19, §22.5",
   },
 };
+
+/**
+ * Verifiable example: shear *capacity* (analysis) of the same section with a
+ * given set of stirrups, to ACI 318 (module struct.rc_beam_shear,
+ * solve_for = "capacity", code = "ACI"). The provided stirrups
+ * A_sw = 157 mm² at s = 200 mm give A_v/s = 0.785 mm²/mm; the concrete
+ * carries V_c = 125.70 kN, the stirrups add V_s = 176.62 kN, and
+ * φV_n = 0.75·(125.70 + 176.62) = 226.75 kN — below the ACI upper limit
+ * 0.66√f′_c·b_w·d = 488.02 kN and above the minimum 0.2100 mm²/mm.
+ * It is the inverse of the ACI design example on the same 300 × 500 C30
+ * section (d = 450 mm). Every value is copied from the engine's golden
+ * output (local probe, 2026-12-02).
+ */
+export const RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE: WorkedExample = {
+  title: "RC beam shear — capacity of a section with stirrups (ACI 318)",
+  summary:
+    "The analysis (forward) problem to ACI 318: given the stirrups, find the design shear strength φV_n. The concrete carries V_c = 0.17√f′_c·b_w·d; the stirrups add V_s = A_v·f_yt·d/s; φV_n = φ(V_c + V_s) with φ = 0.75. It is the inverse of the ACI design example — the same 300 × 500 C30 section (d = 450 mm), stirrups supplied.",
+  status: "ok",
+  inputs: [
+    { label: "Design code", value: "ACI 318" },
+    { label: "Web width b_w", value: "300 mm" },
+    { label: "Effective depth d", value: "450 mm" },
+    { label: "Link area A_sw", value: "157 mm²" },
+    { label: "Link spacing s", value: "200 mm" },
+    { label: "Concrete strength f′_c", value: "30 MPa" },
+    { label: "Stirrup yield f_yt", value: "500 MPa" },
+  ],
+  parameters: [
+    { symbol: "code", name: "Design code", value: "ACI 318", unit: "", role: "given" },
+    { symbol: "b_w", name: "Web width", value: "300", unit: "mm", role: "given" },
+    { symbol: "d", name: "Effective depth", value: "450", unit: "mm", role: "given" },
+    { symbol: "A_{sw}", name: "Link area per set", value: "157", unit: "mm²", role: "given" },
+    { symbol: "s", name: "Link spacing", value: "200", unit: "mm", role: "given" },
+    { symbol: "A_{sw}/s", name: "Link intensity", value: "0.7850", unit: "mm²/mm", role: "given" },
+    { symbol: "f'_c", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
+    { symbol: "f_{yt}", name: "Stirrup yield strength", value: "500", unit: "MPa", role: "given" },
+    { symbol: "\\phi", name: "Strength-reduction factor (shear)", value: "0.750", unit: "", role: "given" },
+    { symbol: "V_c", name: "Concrete shear contribution", value: "125.70", unit: "kN", role: "derived" },
+    { symbol: "\\phi V_n", name: "Shear resistance", value: "226.75", unit: "kN", role: "derived" },
+  ],
+  results: [
+    { key: "asw_s", symbol: "A_{sw}/s", label: "Stirrup intensity", value: 0.785, unit: "mm²/mm", classification: "intermediate" },
+    { key: "V_Rd", symbol: "\\phi V_n", label: "Design shear strength", value: 226.75, unit: "kN", classification: "result" },
+    { key: "V_c", symbol: "V_c", label: "Concrete contribution", value: 125.7, unit: "kN", classification: "intermediate" },
+    { key: "V_s", symbol: "V_s", label: "Stirrup contribution", value: 176.62, unit: "kN", classification: "intermediate" },
+  ],
+  assumptions: [
+    "rectangular section — shear carried by the web (b_w = 300 mm)",
+    "ACI 318 V_n = V_c + V_s, φ = 0.75",
+    "vertical shear links (α = 90°); links fully anchored and yielding",
+  ],
+  steps: [
+    {
+      label: "Concrete shear contribution",
+      expression: "V_c = 0.17\\,\\lambda\\sqrt{f'_c}\\,b_w\\,d",
+      substituted: "V_c = 0.17·1.0·√30·300·450 = 125.70 kN",
+      value: 125.7,
+      unit: "kN",
+      formulaId: "aci_vc",
+      citation: "ACI 318-19, §22.5",
+    },
+    {
+      label: "Stirrup shear contribution",
+      expression: "V_s = \\dfrac{A_v\\,f_{yt}\\,d}{s}",
+      substituted: "V_s = (157·500·450)/200 = 176.62 kN",
+      value: 176.62,
+      unit: "kN",
+      formulaId: "aci_vs",
+      citation: "ACI 318-19, §22.5",
+    },
+    {
+      label: "Design shear strength",
+      expression: "\\phi V_n = \\phi\\,(V_c + V_s)",
+      substituted: "φV_n = 0.75·(125.70 + 176.62) = 226.75 kN",
+      value: 226.75,
+      unit: "kN",
+      formulaId: "aci_vn",
+      citation: "ACI 318-19, §22.5",
+    },
+  ],
+  plot: {
+    kind: "shear_truss",
+    code: "ACI",
+    shape: "rectangular",
+    bw: 300,
+    d: 450,
+    z: 450,
+    thetaDeg: null,
+    VRd: 226.75,
+    VEd: null,
+    aswS: 0.785,
+    mode: "capacity",
+    lengthUnit: "mm",
+    forceUnit: "kN",
+  },
+  checks: [
+    { name: "stirrups_within_limit", passed: true, detail: "V_s = 176.62 kN must not exceed 0.66√f′_c·b_w·d = 488.02 kN" },
+    { name: "stirrups_above_minimum", passed: true, detail: "A_v/s = 0.7850 must meet the minimum 0.2100 mm²/mm" },
+    { name: "resistance_positive", passed: true, detail: "φV_n must be ≥ 0" },
+  ],
+  provenance: {
+    moduleKey: "struct.rc_beam_shear",
+    moduleVersion: "0.1.0",
+    formulaId: "aci_vn",
+    formulaLatex: "\\phi V_n = \\phi\\,(V_c + V_s)",
+    standard: "ACI 318-19, §22.5",
+  },
+};

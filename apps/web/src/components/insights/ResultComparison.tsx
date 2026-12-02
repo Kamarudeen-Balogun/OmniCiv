@@ -1,5 +1,6 @@
 import type { WorkedExample } from "@/lib/compute/types";
 import { displayQuantity, type UnitPreferences } from "@/lib/units";
+import { Math as Tex } from "../compute/Math";
 
 /**
  * ResultComparison — the Insights matrix for one method group. Rows are the
@@ -106,7 +107,12 @@ export function ResultComparison({
             return (
               <tr key={key} className="border-b border-border/60 last:border-0">
                 <td className="py-2.5 pr-3 align-top">
-                  <span className="mono text-sm text-text">{m.symbol}</span>
+                  {/* Symbol → <Math> (KaTeX), as in VerifiablePanel's headline
+                      tiles: the engine emits LaTeX symbols (\theta, \phi V_n)
+                      and plain text printed the raw backslash commands. */}
+                  <span className="text-sm text-text">
+                    <Tex>{m.symbol}</Tex>
+                  </span>
                   <span className="ml-2 text-xs text-muted">{m.label}</span>
                   {rowUnit ? <span className="ml-1 text-xs text-faint">({rowUnit === "deg" ? "°" : rowUnit})</span> : null}
                 </td>

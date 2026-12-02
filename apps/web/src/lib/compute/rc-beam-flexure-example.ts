@@ -329,7 +329,7 @@ export const RC_BEAM_FLEXURE_DESIGN_EXAMPLE: WorkedExample = {
 export const RC_BEAM_FLEXURE_ACI_EXAMPLE: WorkedExample = {
   title: "RC beam flexure — moment capacity (ACI 318)",
   summary:
-    "The same singly-reinforced section analysed to ACI 318: the Whitney rectangular stress block 0.85 f′_c acts over depth a = β₁c, equilibrium fixes the neutral axis, the net tensile strain ε_t sets the strength-reduction factor φ, and the design strength is φM_n = φ·F_c·z. Shown on the same 300 × 450 C30/500 section as the EC2 example for a direct comparison.",
+    "The same singly-reinforced section analysed to ACI 318: the Whitney rectangular stress block 0.85 f′_c acts over depth a = β₁c, equilibrium fixes the neutral axis, the net tensile strain ε_t sets the strength-reduction factor φ, and the design strength is φM_n = φ·F_c·z. Shown on the same 300 × 450 C30/500 section, so the two codes can be compared side by side.",
   status: "ok",
   inputs: [
     { label: "Design code", value: "ACI 318" },
@@ -457,6 +457,144 @@ export const RC_BEAM_FLEXURE_ACI_EXAMPLE: WorkedExample = {
     moduleVersion: "0.2.0",
     formulaId: "aci_moment_nominal",
     formulaLatex: "\\phi M_n = \\phi\\,F_c\\,z",
+    standard: "ACI 318",
+  },
+};
+
+/**
+ * Verifiable example: the *design* problem to ACI 318 (module
+ * struct.rc_beam_flexure, solve_for = "steel", code = "ACI"). It is the
+ * exact inverse of the ACI moment-capacity example — the same 300 × 450
+ * C30/500 section, but now the factored moment M_u = 265.897 kN·m is given
+ * and the required tension steel A_s is the unknown. With φ = 0.90
+ * (tension-controlled) the required resistance factor is
+ * R_n = M_u/(φ·b·d²) = 4.8632 MPa, the Whitney block is a = 96.078 mm
+ * (β₁ = 0.8357), the lever arm is z = 401.961 mm, and
+ * A_s = M_u/(φ·f_y·z) recovers 1470 mm² — closing the loop. Every value is
+ * copied from the engine's golden output (local probe, 2026-12-02).
+ */
+export const RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE: WorkedExample = {
+  title: "RC beam flexure — design for required steel (ACI 318)",
+  summary:
+    "The design (inverse) problem to ACI 318: given the factored moment M_u, size the tension steel. With φ = 0.90 (tension-controlled) the required resistance factor R_n = M_u/(φ·b·d²) fixes the Whitney-block depth a, the lever arm follows as z = d − a/2, and A_s recovers 1470 mm². It is the exact inverse of the ACI moment-capacity example on the same section.",
+  status: "ok",
+  inputs: [
+    { label: "Design code", value: "ACI 318" },
+    { label: "Section width b", value: "300 mm" },
+    { label: "Effective depth d", value: "450 mm" },
+    { label: "Design moment M_Ed", value: "265.897 kN·m" },
+    { label: "Concrete strength f′_c", value: "30 MPa" },
+    { label: "Steel strength f_y", value: "500 MPa" },
+  ],
+  parameters: [
+    { symbol: "b", name: "Section width", value: "300", unit: "mm", role: "given" },
+    { symbol: "d", name: "Effective depth", value: "450", unit: "mm", role: "given" },
+    { symbol: "f'_c", name: "Specified concrete cylinder strength", value: "30", unit: "MPa", role: "given" },
+    { symbol: "f_y", name: "Specified steel yield strength", value: "500", unit: "MPa", role: "given" },
+    { symbol: "M_{Ed}", name: "Design moment (demand)", value: "265.897", unit: "kN·m", role: "given" },
+    { symbol: "\\phi", name: "Strength-reduction factor (tension-controlled)", value: "0.900", unit: "", role: "derived" },
+    { symbol: "0.85 f'_c", name: "Design concrete stress", value: "25.500", unit: "MPa", role: "derived" },
+    { symbol: "\\beta_1", name: "Whitney stress-block factor", value: "0.8357", unit: "", role: "derived" },
+    { symbol: "R_n", name: "Required flexural resistance factor", value: "4.8632", unit: "MPa", role: "derived" },
+    { symbol: "c", name: "Neutral-axis depth", value: "114.966", unit: "mm", role: "derived" },
+    { symbol: "z", name: "Lever arm", value: "401.961", unit: "mm", role: "derived" },
+    { symbol: "A_s", name: "Required tension reinforcement", value: "1470.0", unit: "mm²", role: "derived" },
+  ],
+  results: [
+    { key: "A_s_req", symbol: "A_s", label: "Required tension steel", value: 1470.0, unit: "mm²", classification: "result" },
+    { key: "M_Rd", symbol: "\\phi M_n", label: "Design flexural strength", value: 265.897, unit: "kN·m", classification: "result" },
+    { key: "x", symbol: "c", label: "Neutral-axis depth", value: 114.966, unit: "mm", classification: "result" },
+    { key: "z", symbol: "z", label: "Lever arm", value: 401.961, unit: "mm", classification: "result" },
+    { key: "x_over_d", symbol: "c/d", label: "Neutral-axis depth ratio", value: 0.2555, unit: "", classification: "intermediate" },
+    { key: "rho", symbol: "\\rho", label: "Tension reinforcement ratio", value: 1.089, unit: "%", classification: "intermediate" },
+  ],
+  assumptions: [
+    "rectangular section, singly-reinforced",
+    "ACI 318 Whitney stress block; plane sections remain plane",
+    "tension steel has yielded at the ultimate limit state (verified)",
+    "concrete tensile strength neglected in flexure",
+    "design mode: A_s (and A_s' when needed) sized so the section resists M_Ed; provide/adjust bar sizes to suit",
+  ],
+  steps: [
+    {
+      label: "Whitney stress-block factor (ACI 318 §22.2.2.4)",
+      expression: "\\beta_1,\\quad \\sigma = 0.85\\,f'_c",
+      substituted: "f′_c = 30 MPa → β₁ = 0.8357;  0.85 f′_c = 25.500 MPa",
+      value: 0.8357,
+      unit: null,
+      formulaId: "aci_beta1",
+      citation: "ACI 318, §22.2",
+    },
+    {
+      label: "Required flexural resistance factor R_n",
+      expression: "R_n = \\dfrac{M_u}{\\phi\\,b\\,d^{2}}",
+      substituted: "R_n = 265.897·10⁶/(0.9·300·450²) = 4.8632 MPa",
+      value: 4.8632,
+      unit: "MPa",
+      formulaId: "aci_rho_required",
+      citation: "ACI 318, §22.2",
+    },
+    {
+      label: "Lever arm of the internal couple",
+      expression: "z = d - \\tfrac{a}{2}",
+      substituted: "a = 96.078 mm → z = 401.961 mm",
+      value: 401.961,
+      unit: "mm",
+      formulaId: "rc_lever_arm",
+      citation: "ACI 318, §22.2",
+    },
+    {
+      label: "Required tension steel",
+      expression: "A_s = \\dfrac{M}{f_{yd}\\,z}",
+      substituted: "A_s = 295.441·10⁶/(500·401.961) = 1470.0 mm²",
+      value: 1470.0,
+      unit: "mm²",
+      formulaId: "rc_design_steel",
+      citation: "ACI 318, §22.2",
+    },
+    {
+      label: "Reinforcement ratio and minimum-steel check",
+      expression:
+        "\\rho = \\dfrac{A_s}{b_t\\,d};\\quad A_{s,min} = \\max\\!\\left(\\dfrac{0.25\\sqrt{f'_c}}{f_y},\\dfrac{1.4}{f_y}\\right) b_w d",
+      substituted: "ρ = 1470/(300·450) = 1.089 %;  A_s,min = 378.0 mm² → A_s = 1470 mm² ≥ A_s,min",
+      value: 1.089,
+      unit: "%",
+      formulaId: "rc_min_steel",
+      citation: "ACI 318, §9.6",
+    },
+  ],
+  plot: {
+    kind: "rc_section",
+    shape: "rectangular",
+    code: "ACI",
+    mode: "steel",
+    b: 300,
+    d: 450,
+    x: 114.966,
+    lambdaX: 96.078,
+    z: 401.961,
+    fcd: 25.5,
+    etaFcd: 25.5,
+    Fc: 735.0,
+    Fs: 735.0,
+    phi: 0.9,
+    epsCu: 0.003,
+    epsS: 0.00874,
+    epsYd: 0.0025,
+    lengthUnit: "mm",
+    stressUnit: "MPa",
+    forceUnit: "kN",
+  },
+  checks: [
+    { name: "neutral_axis_in_section", passed: true, detail: "neutral axis must lie within the effective depth" },
+    { name: "resists_design_moment", passed: true, detail: "designed capacity 265.897 kN·m must reach the demand 265.897 kN·m" },
+    { name: "minimum_reinforcement", passed: true, detail: "A_s must be ≥ A_s,min = 378.0 mm² (ACI 318 §9.6)" },
+  ],
+  provenance: {
+    moduleKey: "struct.rc_beam_flexure",
+    moduleVersion: "0.2.0",
+    formulaId: "rc_design_steel",
+    formulaLatex: "A_s = \\dfrac{M_{Ed}}{f_{yd}\\,z}",
     standard: "ACI 318",
   },
 };

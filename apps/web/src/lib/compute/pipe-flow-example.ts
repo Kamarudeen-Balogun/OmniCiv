@@ -24,10 +24,10 @@ import type { WorkedExample } from "./types";
  * Q = 0.1 m³/s of water (ν = 1.004×10⁻⁶ m²/s):
  *   A  = (π/4)·0.3² = 0.070686 m²
  *   V  = Q/A = 0.1/0.070686 = 1.4147 m/s
- *   Re = V·D/ν = 1.4147·0.3/1.004e-6 = 422,724   (turbulent, ≥ 4000)
+ *   Re = V·D/ν = 1.4147·0.3/1.004e-6 = 422,722   (turbulent, ≥ 4000)
  *   ε/D = 0.045/300 = 1.5×10⁻⁴
- *   Colebrook 1/√f = −2·log₁₀(ε/3.7D + 2.51/Re√f) ⇒ f = 0.015218
- *   hf = f·(L/D)·V²/2g = 0.015218·(1000/0.3)·1.4147²/(2·9.81) = 5.175 m
+ *   Colebrook 1/√f = −2·log₁₀(ε/3.7D + 2.51/Re√f) ⇒ f = 0.01522
+ *   hf = f·(L/D)·V²/2g = 0.01522·(1000/0.3)·1.4147²/(2·9.81) = 5.1768 m
  * The Moody chart (f–Re, log–log) carries the laminar line f = 64/Re, the
  * turbulent Colebrook curve for ε/D = 1.5×10⁻⁴, and the operating point (Re, f).
  */
@@ -52,13 +52,13 @@ const LAMINAR: { Re: number; f: number }[] = [
  * Turbulent Colebrook–White curve for ε/D = 1.5×10⁻⁴ over Re = 4×10³ → 10⁸, the
  * friction factor falling and flattening toward its fully-rough floor. A
  * representative subset of the engine's 44-point sweep; the operating point
- * Re = 422,724, f = 0.015218 sits on it.
+ * Re = 422,722, f = 0.01522 sits on it.
  */
 const TURBULENT: { Re: number; f: number }[] = [
   { Re: 4000, f: 0.0401 },
   { Re: 10000, f: 0.0311 },
   { Re: 100000, f: 0.01877 },
-  { Re: 422724, f: 0.015218 },
+  { Re: 422722, f: 0.01522 },
   { Re: 1000000, f: 0.0141 },
   { Re: 10000000, f: 0.01309 },
   { Re: 100000000, f: 0.01297 },
@@ -67,7 +67,7 @@ const TURBULENT: { Re: number; f: number }[] = [
 export const PIPE_FLOW_EXAMPLE: WorkedExample = {
   title: "Friction head loss in a pressurised pipe by Darcy–Weisbach (Colebrook–White)",
   summary:
-    "Builds the friction head loss of a full-bore pressure pipe from first principles — continuity for the velocity, the Reynolds number for the regime, the Colebrook–White law for the Darcy friction factor, and Darcy–Weisbach for the head. Here a 1 km, 300 mm cast-iron main (ε = 0.045 mm) carries Q = 0.1 m³/s of water: the flow runs at V = 1.4147 m/s, Re = 422,724 (turbulent), the relative roughness ε/D = 1.5×10⁻⁴ gives f = 0.015218, and the pipe loses hf = 5.175 m of head over its length. The Moody chart carries the laminar line, the turbulent curve for this roughness, and the operating point.",
+    "Builds the friction head loss of a full-bore pressure pipe from first principles — continuity for the velocity, the Reynolds number for the regime, the Colebrook–White law for the Darcy friction factor, and Darcy–Weisbach for the head. Here a 1 km, 300 mm cast-iron main (ε = 0.045 mm) carries Q = 0.1 m³/s of water: the flow runs at V = 1.4147 m/s, Re = 422,722 (turbulent), the relative roughness ε/D = 1.5×10⁻⁴ gives f = 0.01522, and the pipe loses hf = 5.1768 m of head over its length. The Moody chart carries the laminar line, the turbulent curve for this roughness, and the operating point.",
   status: "ok",
   inputs: [
     { label: "Method", value: "Darcy–Weisbach (Colebrook–White)" },
@@ -85,13 +85,13 @@ export const PIPE_FLOW_EXAMPLE: WorkedExample = {
     { symbol: "\\varepsilon", name: "Absolute roughness", value: "0.045", unit: "mm", role: "given" },
     { symbol: "\\nu", name: "Kinematic viscosity", value: "1.004\\times10^{-6}", unit: "m^2/s", role: "given" },
     { symbol: "f", name: "Darcy friction factor", value: "0.01522", unit: "", role: "derived" },
-    { symbol: "h_f", name: "Friction head loss", value: "5.175", unit: "m", role: "derived" },
+    { symbol: "h_f", name: "Friction head loss", value: "5.1768", unit: "m", role: "derived" },
   ],
   results: [
-    { key: "hf", symbol: "h_f", label: "Friction head loss", value: 5.175, unit: "m", classification: "result" },
+    { key: "hf", symbol: "h_f", label: "Friction head loss", value: 5.1768, unit: "m", classification: "result" },
     { key: "V", symbol: "V", label: "Mean velocity", value: 1.4147, unit: "m/s", classification: "intermediate" },
-    { key: "Re", symbol: "Re", label: "Reynolds number", value: 422724, unit: "", classification: "intermediate" },
-    { key: "f", symbol: "f", label: "Darcy friction factor", value: 0.015218, unit: "", classification: "intermediate" },
+    { key: "Re", symbol: "Re", label: "Reynolds number", value: 422722, unit: "", classification: "intermediate" },
+    { key: "f", symbol: "f", label: "Darcy friction factor", value: 0.01522, unit: "", classification: "intermediate" },
   ],
   assumptions: [
     "steady, incompressible, full-bore flow in a pipe of constant diameter",
@@ -120,8 +120,8 @@ export const PIPE_FLOW_EXAMPLE: WorkedExample = {
     {
       label: "Reynolds number → flow regime",
       expression: "Re = \\dfrac{V\\,D}{\\nu}",
-      substituted: "Re = 1.4147·0.3/1.004e-6 = 422,724 (> 4000 ⇒ turbulent)",
-      value: 422724,
+      substituted: "Re = 1.4147·0.3/1.004e-6 = 422,722 (> 4000 ⇒ turbulent)",
+      value: 422722,
       unit: "",
       formulaId: "pipe_reynolds",
       citation: CITE,
@@ -139,8 +139,8 @@ export const PIPE_FLOW_EXAMPLE: WorkedExample = {
     {
       label: "Colebrook iteration converged (friction factor)",
       expression: "\\dfrac{1}{\\sqrt{f}} = -2\\log_{10}\\!\\left(\\dfrac{\\varepsilon}{3.7D} + \\dfrac{2.51}{Re\\sqrt{f}}\\right)",
-      substituted: "f = 0.015218 (fixed-point, seeded from Swamee–Jain)",
-      value: 0.015218,
+      substituted: "f = 0.01522 (fixed-point, seeded from Swamee–Jain)",
+      value: 0.01522,
       unit: "",
       formulaId: "pipe_friction_colebrook",
       citation: CITE,
@@ -149,8 +149,8 @@ export const PIPE_FLOW_EXAMPLE: WorkedExample = {
     {
       label: "Darcy–Weisbach friction head loss",
       expression: "h_f = f\\,\\dfrac{L}{D}\\,\\dfrac{V^2}{2g}",
-      substituted: "h_f = 0.015218·(1000/0.3)·1.4147²/(2·9.81) = 5.175 m",
-      value: 5.175,
+      substituted: "h_f = 0.01522·(1000/0.3)·1.4147²/(2·9.81) = 5.1768 m",
+      value: 5.1768,
       unit: "m",
       formulaId: "pipe_darcy_weisbach",
       citation: CITE,
@@ -165,12 +165,12 @@ export const PIPE_FLOW_EXAMPLE: WorkedExample = {
     laminar: LAMINAR,
     turbulent: TURBULENT,
     relRough: 0.00015,
-    operating: { Re: 422724, f: 0.015218 },
+    operating: { Re: 422722, f: 0.01522 },
   },
   checks: [
-    { name: "regime_consistent", passed: true, detail: "Re = 422,724 ≥ 4000 → the turbulent friction law applies" },
+    { name: "regime_consistent", passed: true, detail: "Re = 422,722 ≥ 4000 → the turbulent friction law applies" },
     { name: "head_loss_positive", passed: true, detail: "friction head loss must be > 0" },
-    { name: "gradient_reasonable", passed: true, detail: "hydraulic gradient hf/L = 5.175/1000 = 0.5 % — typical for a transmission main" },
+    { name: "gradient_reasonable", passed: true, detail: "hydraulic gradient hf/L = 5.1768/1000 = 0.52 % — typical for a transmission main" },
   ],
   provenance: {
     moduleKey: "hyd.pipe_flow",

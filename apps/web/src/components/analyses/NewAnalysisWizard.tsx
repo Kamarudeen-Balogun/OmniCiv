@@ -20,7 +20,12 @@ import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
 import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
 import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
-import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import {
+  RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_ACI_EXAMPLE,
+  RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
+  RC_BEAM_FLEXURE_EXAMPLE,
+} from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
@@ -33,7 +38,12 @@ import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-examp
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import { LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
 import { RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
-import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
+import {
+  RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_ACI_EXAMPLE,
+  RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
+  RC_BEAM_SHEAR_EXAMPLE,
+} from "@/lib/compute/rc-beam-shear-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
@@ -1016,9 +1026,12 @@ export function NewAnalysisWizard({
   // α_cc to exactly the value meant: α_cc is quoted to at most 2 dp, so
   // rounding to 4 dp is lossless — and it heals a binary32 round-trip
   // (0.85 stored as a float32 reads back as 0.8500000238418579) to exactly
-  // 0.85 at every entry into state. run.ts's normalizeAlphaCc does the same
-  // for the engine payload; this file cannot import it (run.ts is
-  // server-only), so the one-liner is repeated here, not re-derived.
+  // 0.85 at every entry into state. The field itself also renders
+  // healAlphaCc(rsAlphaCc), so even a state value that arrived by a path
+  // this file does not control can never display the artifact.
+  // run.ts's normalizeAlphaCc does the same for the engine payload; this
+  // file cannot import it (run.ts is server-only), so the one-liner is
+  // repeated here, not re-derived.
   const healAlphaCc = (v: number): number => Math.round(v * 1e4) / 1e4;
   const [rsFck, setRsFck] = useState<number>(30);
   const [rsFywk, setRsFywk] = useState<number>(500);
@@ -1407,7 +1420,34 @@ export function NewAnalysisWizard({
   const [lvlPermissibleMm, setLvlPermissibleMm] = useState<number>(25);
   const [lvlExampleId, setLvlExampleId] = useState<string | null>(null);
   const fallbackKey = method === "levelling" && lvlExampleId ? `${cfg.moduleKey}:${lvlExampleId}` : cfg.moduleKey;
-  const fallbackExample = (VERIFIED_TESTING_EXAMPLES as unknown as Record<string, { example: WorkedExample }>)[fallbackKey]?.example ?? cfg.example;
+  // The worked example the Review chips + worked-example panel describe must
+  // follow the code + mode actually selected — the saved JSON holds only the
+  // EC2 design golden, so an ACI or capacity run reviewed against it would
+  // show the EC2 truss assumption and the design title. The default variant
+  // keeps the saved engine-mapped golden; every other variant uses its own
+  // authored example (same numbers the live engine returns for it).
+  const variantExample =
+    method === "rc-beam-shear"
+      ? rsCode === "ACI"
+        ? rsSolveFor === "capacity"
+          ? RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE
+          : RC_BEAM_SHEAR_ACI_EXAMPLE
+        : rsSolveFor === "capacity"
+          ? RC_BEAM_SHEAR_CAPACITY_EXAMPLE
+          : RC_BEAM_SHEAR_EXAMPLE
+      : method === "rc-beam-flexure"
+        ? rcCode === "ACI"
+          ? rcSolveFor === "steel"
+            ? RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE
+            : RC_BEAM_FLEXURE_ACI_EXAMPLE
+          : rcSolveFor === "steel"
+            ? RC_BEAM_FLEXURE_DESIGN_EXAMPLE
+            : RC_BEAM_FLEXURE_EXAMPLE
+        : null;
+  const fallbackExample =
+    variantExample != null && variantExample !== cfg.example
+      ? variantExample
+      : (VERIFIED_TESTING_EXAMPLES as unknown as Record<string, { example: WorkedExample }>)[fallbackKey]?.example ?? cfg.example;
 
   // The Review chips describe the run about to happen, not the worked
   // example: in shear capacity (analysis) mode the design-mode assumption
@@ -1415,7 +1455,9 @@ export function NewAnalysisWizard({
   // apply — the links are given and V_Rd is the answer. The engine's own
   // capacity assumptions carry no design-mode chip (rc_beam_shear.py only
   // appends it for solve_for = "links"), so drop it here too; every other
-  // assumption is mode-independent.
+  // assumption is mode-independent. The code half is handled above:
+  // fallbackExample is already the ACI example on an ACI run, so its
+  // assumptions name ACI 318, never the EC2 truss.
   const reviewAssumptions =
     method === "rc-beam-shear" && rsSolveFor === "capacity"
       ? fallbackExample.assumptions.filter((a) => !a.startsWith("design mode:"))
@@ -1489,7 +1531,32 @@ export function NewAnalysisWizard({
   // Live connectivity — the Run step offers "queue this run" while offline.
   const online = useOnlineStatus();
 
-  const standard = cfg.standard;
+  // The citation the Run step promises ("fully cited to …") and the body
+  // sends to the engine must follow the code actually selected: an ACI run
+  // cites ACI 318, never the EC2 default the method config carries. run.ts
+  // derives the same citation from the canonical inputs (and overrides a
+  // stored EC2 standard on re-runs); this is the copy the user reads before
+  // the run, so it must agree. Column/section have no ACI worked example
+  // yet, so their citation is "ACI 318" (the flexure ACI standard) until
+  // one is authored — the title gap on section stays open (see run.ts).
+  const standard =
+    method === "rc-beam-shear"
+      ? rsCode === "ACI"
+        ? "ACI 318-19, §22.5"
+        : cfg.standard
+      : method === "rc-beam-flexure"
+        ? rcCode === "ACI"
+          ? "ACI 318"
+          : cfg.standard
+        : method === "rc-column"
+          ? rcolCode === "ACI"
+            ? "ACI 318"
+            : cfg.standard
+          : method === "rc-section"
+            ? rcSecCode === "ACI"
+              ? "ACI 318"
+              : cfg.standard
+            : cfg.standard;
 
   // Field-mode queue card — the same card on the Run step and in the
   // unreachable-failure branch, shown only while the browser is offline.
@@ -5890,7 +5957,7 @@ export function NewAnalysisWizard({
                     <input
                       type="number"
                       step="0.05"
-                      value={rsAlphaCc}
+                      value={healAlphaCc(rsAlphaCc)}
                       min={0}
                       max={1}
                       onChange={(e) => setRsAlphaCc(healAlphaCc(Number(e.target.value)))}

@@ -147,8 +147,8 @@ export const MANNING_EXAMPLE: WorkedExample = {
   checks: [
     { name: "section_has_area", passed: true, detail: "flow area A must be positive" },
     { name: "positive_wetted_perimeter", passed: true, detail: "wetted perimeter P must be positive" },
-    { name: "velocity_positive", passed: true, detail: "V must be ≥ 0 (got 1.5361377001924086)" },
-    { name: "positive_discharge", passed: true, detail: "Q must be ≥ 0 (got 30.722754003848173)" },
+    { name: "velocity_positive", passed: true, detail: "V must be ≥ 0 (got 1.5361)" },
+    { name: "positive_discharge", passed: true, detail: "Q must be ≥ 0 (got 30.723)" },
   ],
   provenance: {
     moduleKey: "hyd.manning",

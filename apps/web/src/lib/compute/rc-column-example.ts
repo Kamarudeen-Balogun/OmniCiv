@@ -171,7 +171,7 @@ export const RC_COLUMN_EXAMPLE: WorkedExample = {
   },
   checks: [
     { name: "axial_within_capacity", passed: true, detail: "N_Ed lies within the pure-tension … axial-cap window" },
-    { name: "moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 408.0390065440739)" },
+    { name: "moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 408.04)" },
   ],
   provenance: {
     moduleKey: "struct.rc_column",

@@ -185,6 +185,28 @@ def test_aci_design_round_trip():
     assert math.isclose(vals["A_s_req"], 1470.0, abs_tol=15.0)
 
 
+def test_aci_design_with_worked_example_demand():
+    """ACI design for the worked-example demand M_u = 265.897 kN·m (the ACI
+    moment example's φM_n) recovers A_s = 1470 mm², c = 114.966 mm,
+    z = 401.961 mm. Grounds the authored ACI design example
+    (RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE)."""
+    module = registry.get("struct.rc_beam_flexure")
+    out = module.run(
+        {"code": "ACI", "solve_for": "steel", "b": 300.0, "d": 450.0,
+         "M_Ed": 265.897, "fck": 30.0, "fyk": 500.0},
+        standard_citation="ACI 318",
+    )
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["A_s_req"], 1470.0, abs_tol=1.0)
+    assert math.isclose(vals["M_Rd"], 265.897, abs_tol=0.05)
+    assert math.isclose(vals["x"], 114.966, abs_tol=0.05)
+    assert math.isclose(vals["z"], 401.961, abs_tol=0.05)
+    # With the ACI citation passed, every step cites ACI — never EC2.
+    assert all("ACI 318" in s["citation"] for s in out["steps"])
+    assert all("EC2" not in a and "BS EN" not in a for a in out["assumptions"])
+
+
 def test_aci_tbeam_analysis():
     out = _result({
         "code": "ACI", "shape": "T", "bf": 800.0, "hf": 120.0, "bw": 300.0,

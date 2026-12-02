@@ -89,7 +89,7 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
     { symbol: "H", name: "Basin depth", value: "3", unit: "m", role: "given" },
   ],
   results: [
-    { key: "removal", symbol: "E", label: "Removal efficiency", value: 77.7, unit: "%", classification: "result" },
+    { key: "removal", symbol: "E", label: "Removal efficiency", value: 77.64, unit: "%", classification: "result" },
     { key: "vs", symbol: "v_s", label: "Settling velocity", value: 0.3595, unit: "mm/s", classification: "result" },
     { key: "vo", symbol: "v_o", label: "Surface overflow rate", value: 40.0, unit: "m/d", classification: "result" },
     { key: "Re_p", symbol: "Re_p", label: "Particle Reynolds number", value: 0.0072, unit: "", classification: "result" },
@@ -151,7 +151,7 @@ export const SEDIMENTATION_EXAMPLE: WorkedExample = {
       label: "Removal efficiency (ideal horizontal-flow basin)",
       expression: "E = \\min\\!\\left(\\dfrac{v_s}{v_o},\\,1\\right)\\times 100\\%",
       substituted: "v_s/v_o = 31.057/40.00 = 0.7764 < 1 ⇒ E = 77.64%",
-      value: 77.7,
+      value: 77.64,
       unit: "%",
       formulaId: "sed_removal_efficiency",
       citation: CITE,

@@ -19,8 +19,8 @@ import type { WorkedExample } from "./types";
  *   N_q = e^{π tan30}·tan²60 = 18.40 ; N_c = (N_q−1)cot30 = 30.14 ; N_γ = (N_q−1)tan42 = 15.67
  *   depth (√Kp = √3): d_q = d_γ = 1 + 0.1·1.732·(1/2) = 1.087 ; d_c = 1.173
  *   q = γ·D_f = 18 kPa
- *   q_ult = 0 + 18·18.40·1.087 + ½·18·2·15.67·1.087 = 359.91 + 306.47 = 666.38 kPa
- *   q_net = 666.38 − 18 = 648.38 ; q_all = 666.38/3 = 222.13 ; Q_all = 222.13·2 = 444.25 kN/m
+ *   q_ult = 0 + 18·18.40·1.087 + ½·18·2·15.67·1.087 = 359.90 + 306.45 = 666.35 kPa
+ *   q_net = 666.35 − 18 = 648.35 ; q_all = 666.35/3 = 222.12 ; Q_all = 222.12·2 = 444.24 kN/m
  */
 
 const CITE = "Meyerhof (1963), Can. Geotech. J. 1(1)";
@@ -29,26 +29,28 @@ const CITE = "Meyerhof (1963), Can. Geotech. J. 1(1)";
  * q_ult(B) as the footing width grows, over B ∈ [0.8, 4.0] m (the engine samples
  * 41 points; a representative subset is bundled here). Only the surcharge-depth
  * and self-weight terms move with B, so the curve rises steadily. Shared with the
- * plot. q_ult = 355.65 + 57.37/B + 141.02·B for this case (c′ = 0).
+ * plot. q_ult ≈ 355.61 + 57.40/B + 141.02·B for this case (c′ = 0, B ≥ 1 m so
+ * D_f/B ≤ 1 — at B = 0.8 m the arctan depth form applies and the point sits
+ * below this fit, at 512.94 kPa).
  */
 const BEARING_CAPACITY_CURVE: { b: number; qUlt: number }[] = [
-  { b: 0.8, qUlt: 540.18 },
-  { b: 1.0, qUlt: 554.04 },
-  { b: 1.2, qUlt: 572.68 },
-  { b: 1.4, qUlt: 594.06 },
-  { b: 1.6, qUlt: 617.14 },
-  { b: 1.8, qUlt: 641.36 },
-  { b: 2.0, qUlt: 666.38 },
-  { b: 2.2, qUlt: 691.98 },
-  { b: 2.4, qUlt: 718.01 },
-  { b: 2.6, qUlt: 744.37 },
-  { b: 2.8, qUlt: 771.0 },
-  { b: 3.0, qUlt: 797.84 },
-  { b: 3.2, qUlt: 824.85 },
-  { b: 3.4, qUlt: 852.0 },
-  { b: 3.6, qUlt: 879.27 },
-  { b: 3.8, qUlt: 906.63 },
-  { b: 4.0, qUlt: 934.08 },
+  { b: 0.8, qUlt: 512.94 },
+  { b: 1.0, qUlt: 554.03 },
+  { b: 1.2, qUlt: 572.67 },
+  { b: 1.4, qUlt: 594.04 },
+  { b: 1.6, qUlt: 617.12 },
+  { b: 1.8, qUlt: 641.34 },
+  { b: 2.0, qUlt: 666.35 },
+  { b: 2.2, qUlt: 691.95 },
+  { b: 2.4, qUlt: 717.98 },
+  { b: 2.6, qUlt: 744.34 },
+  { b: 2.8, qUlt: 770.97 },
+  { b: 3.0, qUlt: 797.8 },
+  { b: 3.2, qUlt: 824.81 },
+  { b: 3.4, qUlt: 851.96 },
+  { b: 3.6, qUlt: 879.22 },
+  { b: 3.8, qUlt: 906.59 },
+  { b: 4.0, qUlt: 934.04 },
 ];
 
 export const BEARING_CAPACITY_EXAMPLE: WorkedExample = {
@@ -78,13 +80,13 @@ export const BEARING_CAPACITY_EXAMPLE: WorkedExample = {
     { symbol: "N_c", name: "Bearing factor N_c", value: "30.14", unit: "", role: "derived" },
     { symbol: "N_q", name: "Bearing factor N_q", value: "18.40", unit: "", role: "derived" },
     { symbol: "N_\\gamma", name: "Bearing factor N_γ", value: "15.67", unit: "", role: "derived" },
-    { symbol: "q_{ult}", name: "Ultimate bearing capacity", value: "666.38", unit: "kPa", role: "derived" },
+    { symbol: "q_{ult}", name: "Ultimate bearing capacity", value: "666.35", unit: "kPa", role: "derived" },
   ],
   results: [
-    { key: "q_ult", symbol: "q_{ult}", label: "Ultimate bearing capacity", value: 666.38, unit: "kPa", classification: "result" },
-    { key: "q_net_ult", symbol: "q_{net,ult}", label: "Net ultimate bearing capacity", value: 648.38, unit: "kPa", classification: "result" },
-    { key: "q_allow", symbol: "q_{all}", label: "Allowable bearing pressure", value: 222.13, unit: "kPa", classification: "result" },
-    { key: "Q_allow", symbol: "Q_{all}", label: "Allowable load", value: 444.25, unit: "kN/m", classification: "result" },
+    { key: "q_ult", symbol: "q_{ult}", label: "Ultimate bearing capacity", value: 666.35, unit: "kPa", classification: "result" },
+    { key: "q_net_ult", symbol: "q_{net,ult}", label: "Net ultimate bearing capacity", value: 648.35, unit: "kPa", classification: "result" },
+    { key: "q_allow", symbol: "q_{all}", label: "Allowable bearing pressure", value: 222.12, unit: "kPa", classification: "result" },
+    { key: "Q_allow", symbol: "Q_{all}", label: "Allowable load", value: 444.24, unit: "kN/m", classification: "result" },
     { key: "Nc", symbol: "N_c", label: "Bearing factor (cohesion)", value: 30.14, unit: "", classification: "intermediate" },
     { key: "Nq", symbol: "N_q", label: "Bearing factor (surcharge)", value: 18.4, unit: "", classification: "intermediate" },
     { key: "Ngamma", symbol: "N_\\gamma", label: "Bearing factor (self-weight)", value: 15.67, unit: "", classification: "intermediate" },
@@ -134,8 +136,8 @@ export const BEARING_CAPACITY_EXAMPLE: WorkedExample = {
     {
       label: "Ultimate bearing capacity (three-term sum)",
       expression: "q_{ult}=c\\,N_c s_c d_c i_c + q\\,N_q s_q d_q i_q + \\tfrac12\\gamma B\\,N_\\gamma s_\\gamma d_\\gamma i_\\gamma",
-      substituted: "cohesion 0.00 + surcharge 359.91 + self-weight 306.47 = 666.38 kPa",
-      value: 666.38,
+      substituted: "cohesion 0.00 + surcharge 359.90 + self-weight 306.45 = 666.35 kPa",
+      value: 666.35,
       unit: "kPa",
       formulaId: "bc_meyerhof_general",
       citation: CITE,
@@ -143,8 +145,8 @@ export const BEARING_CAPACITY_EXAMPLE: WorkedExample = {
     {
       label: "Net ultimate bearing capacity",
       expression: "q_{net,ult}=q_{ult}-q",
-      substituted: "q_net,ult = 666.38 − 18.00 = 648.38 kPa",
-      value: 648.38,
+      substituted: "q_net,ult = 666.35 − 18.00 = 648.35 kPa",
+      value: 648.35,
       unit: "kPa",
       formulaId: "bc_net",
       citation: CITE,
@@ -152,8 +154,8 @@ export const BEARING_CAPACITY_EXAMPLE: WorkedExample = {
     {
       label: "Allowable bearing capacity and load",
       expression: "q_{all}=q_{ult}/FS,\\quad Q_{all}=q_{all}\\,A",
-      substituted: "q_all = 666.38/3 = 222.13 kPa;  net q_all = 216.13 kPa;  Q_all = 222.13×2.000 = 444.25 kN/m",
-      value: 222.13,
+      substituted: "q_all = 666.35/3 = 222.12 kPa;  net q_all = 216.12 kPa;  Q_all = 222.12×2.000 = 444.24 kN/m",
+      value: 222.12,
       unit: "kPa",
       formulaId: "bc_allowable",
       citation: CITE,
@@ -166,14 +168,14 @@ export const BEARING_CAPACITY_EXAMPLE: WorkedExample = {
     mode: "capacity",
     B: 2.0,
     curve: BEARING_CAPACITY_CURVE,
-    marker: { b: 2.0, qUlt: 666.38, label: "given B" },
-    terms: { cohesion: 0.0, surcharge: 359.91, selfWeight: 306.47 },
+    marker: { b: 2.0, qUlt: 666.35, label: "given B" },
+    terms: { cohesion: 0.0, surcharge: 359.9, selfWeight: 306.45 },
     qUnit: "kPa",
     bUnit: "m",
   },
   checks: [
     { name: "Nc_positive", passed: true, detail: "N_c must be positive" },
-    { name: "q_ult_nonneg", passed: true, detail: "q_ult must be ≥ 0 (got 666.3785)" },
+    { name: "q_ult_nonneg", passed: true, detail: "q_ult must be ≥ 0 (got 666.35)" },
     { name: "FS_gt_1", passed: true, detail: "the factor of safety must exceed 1" },
   ],
   provenance: {

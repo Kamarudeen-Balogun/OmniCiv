@@ -214,7 +214,7 @@ export const COLUMN_BUCKLING_EXAMPLE: WorkedExample = {
   checks: [
     { name: "effective_length_positive", passed: true, detail: "effective length must be positive" },
     { name: "radius_positive", passed: true, detail: "radius of gyration must be positive" },
-    { name: "critical_load_positive", passed: true, detail: "P_cr must be ≥ 0 (got 1827.7045186471432)" },
+    { name: "critical_load_positive", passed: true, detail: "P_cr must be ≥ 0 (got 1827.7)" },
     { name: "critical_stress_consistent", passed: true, detail: "the two routes to σ_cr (P_cr/A and π²E/λ²) must agree" },
     { name: "euler_elastic_valid", passed: true, detail: "σ_cr = 182.8 MPa ≤ f_y = 275 MPa — elastic buckling governs" },
   ],
@@ -400,9 +400,9 @@ export const COLUMN_BUCKLING_EC3_EXAMPLE: WorkedExample = {
   checks: [
     { name: "effective_length_positive", passed: true, detail: "effective length must be positive" },
     { name: "radius_positive", passed: true, detail: "radius of gyration must be positive" },
-    { name: "critical_load_positive", passed: true, detail: "P_cr must be ≥ 0 (got 1827.7045186471432)" },
+    { name: "critical_load_positive", passed: true, detail: "P_cr must be ≥ 0 (got 1827.7)" },
     { name: "critical_stress_consistent", passed: true, detail: "the two routes to σ_cr (P_cr/A and π²E/λ²) must agree" },
-    { name: "buckling_resistance_positive", passed: true, detail: "N_b,Rd must be ≥ 0 (got 1158.4643140666133)" },
+    { name: "buckling_resistance_positive", passed: true, detail: "N_b,Rd must be ≥ 0 (got 1158.5)" },
   ],
   provenance: {
     moduleKey: "struct.column_buckling",
@@ -572,9 +572,9 @@ export const COLUMN_BUCKLING_AISC_EXAMPLE: WorkedExample = {
   checks: [
     { name: "effective_length_positive", passed: true, detail: "effective length must be positive" },
     { name: "radius_positive", passed: true, detail: "radius of gyration must be positive" },
-    { name: "critical_load_positive", passed: true, detail: "P_cr must be ≥ 0 (got 1827.7045186471432)" },
+    { name: "critical_load_positive", passed: true, detail: "P_cr must be ≥ 0 (got 1827.7)" },
     { name: "critical_stress_consistent", passed: true, detail: "the two routes to σ_cr (P_cr/A and π²E/λ²) must agree" },
-    { name: "design_strength_positive", passed: true, detail: "phi_Pn must be ≥ 0 (got 1318.4823613601563)" },
+    { name: "design_strength_positive", passed: true, detail: "phi_Pn must be ≥ 0 (got 1318.5)" },
   ],
   provenance: {
     moduleKey: "struct.column_buckling",

@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useOnlineStatus } from "@/lib/offline/useOnlineStatus";
 import { offlineDb, indexedDbAvailable, type CachedAnalysis, type OutboxItem } from "@/lib/offline/db";
 import { listOutbox, processOutbox } from "@/lib/offline/sync";
+import { Math as Tex } from "@/components/compute/Math";
 import { summarizeOutbox } from "@/lib/offline/outbox";
 
 function fmtWhen(ts: number): string {
@@ -317,7 +318,7 @@ export function OfflineQueuePage() {
                     {c.headline.map((h) => (
                       <div key={h.symbol} className="rounded-md bg-surface-2/60 px-2.5 py-2">
                         <dt className="text-[0.7rem] font-medium text-faint">
-                          {h.symbol} · {h.label}
+                          <Tex>{h.symbol}</Tex> · {h.label}
                         </dt>
                         <dd className="mono text-sm font-semibold">
                           {h.value}

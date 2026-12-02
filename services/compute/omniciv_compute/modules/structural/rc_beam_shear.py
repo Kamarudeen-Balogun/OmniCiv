@@ -75,7 +75,11 @@ def _fail(model, steps, checks, limitations, standard_citation):
         "results": [],
         "parameters": [],
         "assumptions": [
-            "EC2 variable-strut-inclination truss / ACI V_c + V_s shear model",
+            (
+                "EC2 variable-strut-inclination truss (21.8° ≤ θ ≤ 45°)"
+                if model.code == "EC2"
+                else "ACI 318 V_n = V_c + V_s, φ = 0.75"
+            ),
             "vertical shear links (α = 90°); shear carried by the web",
         ],
         "limitations": limitations,
