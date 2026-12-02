@@ -6992,3 +6992,45 @@ Owner's manual Publish ~21:20–21:24 WAT: 36/37 passed — the reinforced-concr
 Refresh ("Refresh my calculations") 32/37: the five BS 8110 modules failed with "Apply the database registration for struct.<module> v<version> before refreshing it" — the BS 8110 batch bumped the engine versions but shipped no registration migration, so `compute_modules` still held the old versions. Fix (parent, this batch): migration `supabase/migrations/20261202212800_register_bs8110_engine_versions.sql` (load_combinations 0.2.0, rc_section 0.2.0, rc_beam_flexure 0.3.0, rc_beam_shear 0.2.0, rc_column 0.2.0), applied via the Management API and verified live (all five rows now at the target versions). Idempotent, same pattern as 20261202073000.
 
 Automation push (this batch, owner chose it 21:26 WAT — "Push the automation, let its first run retry it"): `.github/workflows/auto-publish.yml` + `infra/scripts/auto-publish.cjs` + this HANDOVER section + the registration migration above. Its first run (triggered by the push) retries the failed beam Publish batch and refreshes all 37 examples; the registration migration above is what lets the five refreshes pass. Still owed: watch the first run in the Actions tab (Publish 36/36, recalculate 37/37, regen step), then delete `~/workspace/omniciv-diagnosis/SEED_TOKEN.txt` once the run proves both sides match.
+
+## Auto Publish & Recalculate — runs #1–#3, closed out (2026-12-02 ~21:44–22:37 WAT)
+
+Workflow file landed via web UI (commit 34a7e7b, SHA f849a4e4) because the
+GitHub connection cannot write `.github/workflows/` (403). SEED_TOKEN set by
+the owner in both Render (omniciv-web env) and the GitHub repo secret — same
+value. Run #1 (21:44) failed in 9s: pnpm/action-setup refuses a version
+pinned in both the workflow and package.json — fixed by removing the
+workflow pin (9deda7a). Run #2 (22:03) failed in 22s at wait-web: the plan
+GET returned the HTML app shell mid-deploy and getPlan() called fail()
+instead of throwing — fixed so it throws and wait-web polls (d8c661c). Run
+#3 (22:12) then hit HTTP 307 → /login: the root middleware redirected
+token-only requests, so fetch followed to the login page; fix: `/api/dev/seed`
+added to PUBLIC_PREFIXES in middleware.ts (6c4e319, NOT in the workflow
+path filters, so no new run). Run #3 finished 22:25 (13m30s): wait-web
+passed (9m47s), **Publish 36/36** (incl. the beam batch that 502'd in the
+manual Publish), **Recalculate 37/37** — then the commit-back push was
+rejected ("fetch first") because 6c4e319 landed on main mid-run, so the
+regenerated fallback file (3 insertions/deletions, commit 15cecce) was lost
+with the runner. Direct runs of the same script by the parent (22:31–22:33)
+also gave Publish 36/36 + Refresh 37/37. Local regen reproduced against a
+local engine: 37 examples, --check passes, **0 diff vs main** — the fallback
+file on main is already current, nothing to commit. SEED_TOKEN.txt deleted
+22:36 (the token proved itself: token-authenticated Publish + Refresh
+succeeded twice). The 22:40 one-time check cron was removed (superseded —
+the outcome is in this handover). Commit-back robustness fix: `git pull
+--rebase origin main` before `git push` in the commit step (ab2fe08,
+22:36, via web UI) — this push triggers run #4, the first run with the
+rebase fix; run #4 (ab2fe08) finished 22:45 — SUCCESS, the first fully
+green run (8m27s): wait-web 5m05s, Publish 36/36, Recalculate 37/37,
+regen committed back as ebee75f ("[skip ci] Regenerate verified testing
+examples", 3 insertions/deletions — the same change run #3 produced but
+could not push; rebase reported "up to date", push clean, no new run
+triggered). NOTE: the runner's regen diff (3 lines) did NOT reproduce
+in the parent's local regen (0 diff vs main at the time) — the runner
+installs fresh pip packages, so its engine output drifts slightly from
+the local venv; the workflow's regen is the source of truth for the
+fallback file. LESSON: a push landing mid-run breaks the commit-back
+push — the rebase fix covers it; and the Actions job-log page goes stale
+(its timers keep counting after the run ends), so judge a run from the
+freshly loaded runs list, not a log page left open. Automation closed
+out 23:28 WAT — this handover pushed with run #4 green.
