@@ -701,7 +701,7 @@ export const DOCS: Doc[] = [
     },
     {
       "key": "struct.beam_simply_supported",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "title": "Beam analysis — reactions, SFD & BMD",
       "domain": "structural"
     },
@@ -813,7 +813,7 @@ export const DOCS: Doc[] = [
         code: `{
   "status": "ok",
   "module_key": "struct.beam_simply_supported",
-  "module_version": "0.3.0",
+  "module_version": "0.3.1",
   "engine_version": "0.1.0",
   "input_hash": "sha256:c5953acb168f44a98e24bd3fb9434ccbadeb57b9956ea2171fb7b0d83e808b25",
   "results": [
@@ -836,7 +836,7 @@ export const DOCS: Doc[] = [
   ],
   "provenance": {
     "moduleKey": "struct.beam_simply_supported",
-    "moduleVersion": "0.3.0",
+    "moduleVersion": "0.3.1",
     "formulaId": "beam_statics",
     "standard": "Static equilibrium (ΣFy = 0, ΣM = 0)"
   }
