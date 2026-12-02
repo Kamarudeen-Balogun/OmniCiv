@@ -5353,7 +5353,9 @@ Root cause: the retry's resume lived only in component state (`entries` / `lastS
 - Live verification after the deploy lands (parent): the owner taps Publish again — the 4 track batches must sync, and the UI resumes only the failed batches (the 21 synced ones are not redone). Also verify the persistence live: after a partial run, reload Settings — the previous run's results are still shown and a retry runs only the failed batches. A fully successful run still clears the stored record, so a deliberate re-publish re-syncs all 25.
 - The α_cc/ACI live verification (browser task 617cc3d8) did NOT run: build 1901eba0 never appeared live within 15 min, so it will re-run after this deploy lands, combined with the Publish retry. Per the parent's note, a Render "deployed" timestamp does not mean the new build is serving yet — trust the in-page build check (α_cc === 0.85), never the deploy timestamp. The build gate failed AGAIN ~05:45 WAT (6 checks over 25 min all show the old α_cc float) — the owner is checking the Render dashboard for the WEB service specifically; verification re-runs only once a fresh hard-reloaded wizard shows α_cc exactly 0.85.
 
-## 2026-12-02 — Track certificate claim fix, coordinator section (PENDING — not pushed, migration not applied)
+## 2026-12-02 — Track certificate claim fix, coordinator section (PUSHED 4335590e ~06:50 WAT, migration applied, claim verified live)
+
+PUSHED as 4335590e (8 files, user approved). Migration `20261202063300_track_certificates_insert_own.sql` applied by the parent right after (HTTP 201; live pg_policies now shows INSERT + SELECT). Claim verified live 2026-12-02 ~06:58 WAT: new build live by 06:57, claim on the stored 95% result issued certificate /c/601c7bb7836d4b1ca9fe3e503152b91e (renders verified, assertion JSON names track + exam + courses, hash intact), hub shows Surveying Earned. That test certificate was later deleted to unblock the fresh-attempt re-test (see below); a fresh certificate is expected from the re-run. Fresh-attempt check (submit-time issuance + result right after submit) running at the time of this edit.
 
 Coordinator report. Parent verifies alone, then the user approves the push; the parent applies the migration. No live DB touched, nothing deleted, no fixtures touched, no engine changes.
 
@@ -5389,3 +5391,29 @@ Root cause (from the code + the live symptom): the submit action's `revalidatePa
 
 - `learn_certificates` has the SAME latent gap (its migration also creates only an "own read" policy; `issueCertificate` swallows the same way). Dormant — no new per-course certificates are issued — so it cannot bite today. If per-course issuance is ever re-enabled it needs the same INSERT policy + typed errors. Not fixed here.
 - Live re-test (parent, after push + deploy + migration applied): reset ONLY mide's 3 Surveying `track_exam_attempts` rows (keep the 3 seed `course_progress` rows), then as mide: hub unlocked → fresh all-right attempt → result renders in the runner AND stays rendered after the refresh → certificate issued at submit (`/c/<code>` + assertion JSON) → hub Earned. The claim button on the result view is the fallback path if submit-time issuance is ever missed. Full steps in the handover file.
+
+---
+
+## 2026-12-02 — Lecturer-set class-test trials (PENDING — not pushed, migration not applied)
+
+Coordinator report. Parent verifies alone, then the user approves the push; the parent applies the migration. No live DB touched, no fixtures touched, no engine changes.
+
+Source: user request 2026-12-02 ~06:58 WAT: "the lectural can set the number of trials the test can be taken but if not it default to the 3" — a per-assignment setting, default 3. Full detail in `~/workspace/omniciv-diagnosis/lecturer-trials-setting-handover-2026-12-02.md`.
+
+### What changed
+
+- New migration `supabase/migrations/20261202070000_class_assignments_max_trials.sql` (PARENT APPLIES): nullable `class_assignments.max_trials` + CHECK 1–10. NULL = default 3; no backfill, no RLS change.
+- `lib/classes/class-test.ts`: `resolveMaxTrials` (whole number 1–10, else 3), `isValidMaxTrials`, `CLASS_TEST_TRIALS_MIN/MAX = 1/10`; the three helpers take an optional max (default 3); the exhausted message uses the singular for max 1. Lowering the max below used trials exhausts; raising it re-opens trials.
+- `lib/db/classes.ts`: assignment/test-state/roster/leaderboard/profile views carry the resolved `maxTrials`; `assignCourse` takes an optional budget (validates, 42703 retry pre-migration); new `setAssignmentTrials` (lecturer only, null clears to default); context + test state resolve the max.
+- `learn/actions.ts`: the submit guard enforces the per-assignment max; the class return carries `maxTrials`.
+- Lecturer UI: the assign form gains a "Trials allowed" number input (blank = 3); new `TrialsEditButton` mirroring the due-date editor (Save + "Default (3)" + Cancel); the unassign confirm now honestly says re-assigning starts again with the default 3 trials.
+- Every "/3" display is now "/{max}": QuizRunner header, CourseOverview (three spots), test-page refusal, class roster lines, leaderboard, student preview, and both class-report outputs (roster + leaderboard tables, plus the per-course header now states the budget). The track-exam 3-attempt cap is a separate cap and is untouched.
+
+### Verification (2026-12-02 ~07:20 WAT)
+
+- Class-test smoke **108/108** (new section 4: resolve/validate edges, max 1 exhausts after 1, max 5 allows 5, lowering exhausts, raising re-opens, roster carries the max, wiring reads for migration/actions/UI/reports).
+- `pnpm typecheck` exit 0. `pnpm build` exit 0. No engine files changed — the web service alone redeploys.
+
+### Still owed live (parent, after push + deploy + migration applied)
+
+Needs the admin/lecturer takeover on the TEST class: assign with max 1 (student sees "trial 1 of 1", refused a 2nd), change it to 5 (trials re-open), leave max unset on another assignment (reads "of 3"), lower 5 → 1 with 2 used (exhausted), and check the Word + PDF class reports read "/1", "/5", "/3" per assignment. Full steps in the handover file.

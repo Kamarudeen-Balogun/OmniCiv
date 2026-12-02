@@ -43,6 +43,7 @@ export function CourseOverview({
     attempts: number;
     bestScorePct: number | null;
     trialsLeft: number;
+    maxTrials: number;
   };
 }) {
   const doneSet = new Set(progress.completedLessons);
@@ -142,7 +143,7 @@ export function CourseOverview({
                 <p className="mt-0.5 text-sm text-muted">
                   {course.quizCount} questions · {course.totalPoints} points · pass mark {course.passPct}%.
                   {classTest
-                    ? ` ${classTest.trialsLeft} of 3 trials left.`
+                    ? ` ${classTest.trialsLeft} of ${classTest.maxTrials} trials left.`
                     : ""}
                 </p>
                 {classTest ? (
@@ -243,14 +244,14 @@ export function CourseOverview({
             </div>
             <div className="rounded-lg bg-surface-2/60 p-3">
               <p className="mono text-2xl font-semibold tracking-tight text-accent">
-                {classTest ? `${classTest.attempts}/3` : progress.bestPoints}
+                {classTest ? `${classTest.attempts}/${classTest.maxTrials}` : progress.bestPoints}
               </p>
               <p className="text-xs text-muted">{classTest ? "Trials used" : "Points earned"}</p>
             </div>
           </div>
           {classTest ? (
             <p className="mt-3 text-xs text-faint">
-              {classTest.attempts} of 3 {classTest.attempts === 1 ? "trial" : "trials"} used ·{" "}
+              {classTest.attempts} of {classTest.maxTrials} {classTest.attempts === 1 ? "trial" : "trials"} used ·{" "}
               {shownPassed ? "passed ✓" : shownTestPassed ? "test passed · lessons left" : "not passed yet"}
             </p>
           ) : progress.attempts > 0 ? (

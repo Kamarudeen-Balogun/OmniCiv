@@ -2,7 +2,7 @@
  * Class leaderboard — pure ranking rules, no database here.
  *
  * Owner's rules (2026-12-01): each student's ranking point is their
- * HIGHEST class-test pass — their best score across their 3 trials — and
+ * HIGHEST class-test pass — their best score across their trials — and
  * the board shows WHICH trial gave them that point, so the lecturer can
  * spot who passed well on the first try.
  *
@@ -18,10 +18,10 @@ export type LeaderboardEntry = {
   name: string;
   /** Best class-test score; null until the first class trial. */
   bestScorePct: number | null;
-  /** The trial (1–3) that produced the best score; null when unknown
+  /** The trial (1–max) that produced the best score; null when unknown
       (rows written before best_attempt existed). */
   bestAttempt: number | null;
-  /** Class trials used (0–3). */
+  /** Class trials used (0–max). */
   attempts: number;
   passed: boolean;
 };

@@ -9,6 +9,7 @@ import {
   leaveClass,
   removeClassMember,
   setAssignmentDueDate,
+  setAssignmentTrials,
   unassignCourse,
   type CreateClassResult,
   type JoinClassResult,
@@ -60,13 +61,15 @@ export async function deleteClassAction(classId: string): Promise<SimpleResult> 
   return res;
 }
 
-/** Lecturer assigns a course to a class, optionally with a due date. */
+/** Lecturer assigns a course to a class, optionally with a due date and a
+    trial budget (1–10; blank means the default 3). */
 export async function assignCourseAction(
   classId: string,
   courseSlug: string,
   dueAt: string | null,
+  maxTrials?: number | null,
 ): Promise<SimpleResult> {
-  const res = await assignCourse(classId, courseSlug, dueAt);
+  const res = await assignCourse(classId, courseSlug, dueAt, maxTrials);
   if (res.ok) revalidatePath(`/classes/${classId}`);
   return res;
 }
@@ -88,6 +91,18 @@ export async function setAssignmentDueDateAction(
   dueAt: string | null,
 ): Promise<SimpleResult> {
   const res = await setAssignmentDueDate(classId, courseSlug, dueAt);
+  if (res.ok) revalidatePath(`/classes/${classId}`);
+  return res;
+}
+
+/** Lecturer sets an assignment's trial budget (1–10), or clears it back
+    to the default 3. Students keep their trials already used. */
+export async function setAssignmentTrialsAction(
+  classId: string,
+  courseSlug: string,
+  maxTrials: number | null,
+): Promise<SimpleResult> {
+  const res = await setAssignmentTrials(classId, courseSlug, maxTrials);
   if (res.ok) revalidatePath(`/classes/${classId}`);
   return res;
 }

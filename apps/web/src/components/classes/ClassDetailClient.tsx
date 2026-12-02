@@ -14,8 +14,14 @@ import {
   leaveClassAction,
   removeClassMemberAction,
   setAssignmentDueDateAction,
+  setAssignmentTrialsAction,
   unassignCourseAction,
 } from "@/app/(app)/classes/actions";
+import {
+  CLASS_TEST_MAX_TRIALS,
+  CLASS_TEST_TRIALS_MAX,
+  CLASS_TEST_TRIALS_MIN,
+} from "@/lib/classes/class-test";
 
 /**
  * The interactive bits of the class detail page: the lecturer's join code
@@ -119,7 +125,8 @@ export function StudentProfilePicker({
   );
 }
 
-/** Lecturer assigns a course, optionally with a due date. */
+/** Lecturer assigns a course, optionally with a due date and a trial
+    budget (1–10; blank means the default 3). */
 export function AssignCourseForm({
   classId,
   courses,
@@ -130,6 +137,7 @@ export function AssignCourseForm({
   const toast = useToast();
   const [slug, setSlug] = useState(courses[0]?.slug ?? "");
   const [due, setDue] = useState("");
+  const [trials, setTrials] = useState("");
   const [pending, start] = useTransition();
 
   if (courses.length === 0) {
@@ -142,11 +150,28 @@ export function AssignCourseForm({
 
   function submit() {
     if (!slug || pending) return;
+    let maxTrials: number | null = null;
+    if (trials.trim() !== "") {
+      const parsed = Number(trials);
+      if (
+        !Number.isInteger(parsed) ||
+        parsed < CLASS_TEST_TRIALS_MIN ||
+        parsed > CLASS_TEST_TRIALS_MAX
+      ) {
+        toast.error(
+          "Trials must be a whole number",
+          `Enter ${CLASS_TEST_TRIALS_MIN}–${CLASS_TEST_TRIALS_MAX}, or leave it blank for the usual ${CLASS_TEST_MAX_TRIALS}.`,
+        );
+        return;
+      }
+      maxTrials = parsed;
+    }
     start(async () => {
-      const res = await assignCourseAction(classId, slug, due || null);
+      const res = await assignCourseAction(classId, slug, due || null, maxTrials);
       if (res.ok) {
         toast.success("Course assigned");
         setDue("");
+        setTrials("");
       } else {
         toast.error("Could not assign the course", res.error);
       }
@@ -176,6 +201,18 @@ export function AssignCourseForm({
         onChange={(e) => setDue(e.target.value)}
         aria-label="Due date (optional)"
         className={`${field} sm:w-44`}
+      />
+      <input
+        type="number"
+        value={trials}
+        onChange={(e) => setTrials(e.target.value)}
+        min={CLASS_TEST_TRIALS_MIN}
+        max={CLASS_TEST_TRIALS_MAX}
+        step={1}
+        inputMode="numeric"
+        placeholder={`Trials (${CLASS_TEST_MAX_TRIALS})`}
+        aria-label="Trials allowed (optional, default 3)"
+        className={`${field} sm:w-28`}
       />
       <button
         type="button"
@@ -273,6 +310,109 @@ export function DueDateEditButton({
   );
 }
 
+/** Lecturer sets or clears an assignment's trial budget, in place.
+    Mirrors the due-date editor: a number from 1 to 10, or back to the
+    default 3. Students keep the trials they already used — lowering the
+    budget below the trials used leaves them exhausted until it is
+    raised again. */
+export function TrialsEditButton({
+  classId,
+  courseSlug,
+  maxTrials,
+}: {
+  classId: string;
+  courseSlug: string;
+  maxTrials: number;
+}) {
+  const toast = useToast();
+  const [editing, setEditing] = useState(false);
+  const [trials, setTrials] = useState(String(maxTrials));
+  const [pending, start] = useTransition();
+
+  function save(next: number | null) {
+    if (
+      next != null &&
+      (!Number.isInteger(next) ||
+        next < CLASS_TEST_TRIALS_MIN ||
+        next > CLASS_TEST_TRIALS_MAX)
+    ) {
+      toast.error(
+        "Trials must be a whole number",
+        `Enter ${CLASS_TEST_TRIALS_MIN}–${CLASS_TEST_TRIALS_MAX}.`,
+      );
+      return;
+    }
+    start(async () => {
+      const res = await setAssignmentTrialsAction(classId, courseSlug, next);
+      if (res.ok) {
+        toast.success(
+          next == null ? "Trials reset to the usual 3" : `Trials set to ${next}`,
+        );
+        setEditing(false);
+      } else {
+        toast.error("Could not change the trials", res.error);
+      }
+    });
+  }
+
+  if (!editing) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setTrials(String(maxTrials));
+          setEditing(true);
+        }}
+        className="btn btn-ghost h-8 shrink-0 px-2 text-xs disabled:opacity-60"
+      >
+        Change trials
+      </button>
+    );
+  }
+
+  const field =
+    "h-8 w-16 rounded-md border border-border bg-surface px-2 text-xs outline-none focus:border-primary";
+  return (
+    <span className="flex shrink-0 items-center gap-1.5">
+      <input
+        type="number"
+        value={trials}
+        onChange={(e) => setTrials(e.target.value)}
+        min={CLASS_TEST_TRIALS_MIN}
+        max={CLASS_TEST_TRIALS_MAX}
+        step={1}
+        inputMode="numeric"
+        aria-label="Trials allowed"
+        className={field}
+      />
+      <button
+        type="button"
+        onClick={() => save(trials.trim() === "" ? null : Number(trials))}
+        disabled={pending}
+        className="btn btn-primary h-8 px-2 text-xs disabled:opacity-60"
+      >
+        {pending ? "Saving…" : "Save"}
+      </button>
+      <button
+        type="button"
+        onClick={() => save(null)}
+        disabled={pending}
+        className="btn btn-ghost h-8 px-2 text-xs disabled:opacity-60"
+      >
+        Default (3)
+      </button>
+      <button
+        type="button"
+        onClick={() => setEditing(false)}
+        disabled={pending}
+        className="btn btn-ghost h-8 px-2 text-xs disabled:opacity-60"
+      >
+        Cancel
+      </button>
+    </span>
+  );
+}
+
 /** Lecturer removes one student from the roster. */
 export function MemberRemoveButton({
   classId,
@@ -355,7 +495,7 @@ export function AssignmentRemoveButton({
       <ConfirmDialog
         open={confirming}
         title="Unassign this course?"
-        description={`"${title}" leaves the class. Students keep the progress they already made in Learn, and their class test results stay on record — re-assigning the course brings the same trial budget back.`}
+        description={`"${title}" leaves the class. Students keep the progress they already made in Learn, and their class test results stay on record — re-assigning the course starts it again with the default 3 trials.`}
         confirmLabel="Unassign"
         onClose={() => setConfirming(false)}
         onConfirm={remove}

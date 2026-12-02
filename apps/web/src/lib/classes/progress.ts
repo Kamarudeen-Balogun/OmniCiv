@@ -21,11 +21,16 @@
  * score, not passed — never an error.
  */
 
+import { resolveMaxTrials } from "@/lib/classes/class-test";
+
 export type RosterCourse = {
   slug: string;
   title: string;
   lessonsTotal: number;
   passPct: number;
+  /** Lecturer-set trial budget for this assignment (raw, may be absent);
+   *  resolved to the default 3 when unset. */
+  maxTrials?: number | null;
 };
 
 export type RosterProgressRow = {
@@ -42,7 +47,7 @@ export type ClassTestRow = {
   course_slug: string;
   attempts: number;
   best_score_pct: number | null;
-  /** The trial (1–3) that produced the best score; null when unknown. */
+  /** The trial (1–max) that produced the best score; null when unknown. */
   best_attempt?: number | null;
 };
 
@@ -53,10 +58,12 @@ export type RosterStudentProgress = {
   lessonsTotal: number;
   /** Best score from class attempts only — null until the first class trial. */
   bestScorePct: number | null;
-  /** The trial (1–3) that produced the best score; null when unknown. */
+  /** The trial (1–max) that produced the best score; null when unknown. */
   bestAttempt: number | null;
-  /** Class trials used (0–3). */
+  /** Class trials used (0–max). */
   classAttempts: number;
+  /** Trials this assignment allows (lecturer-set, 3 unless set). */
+  maxTrials: number;
   passed: boolean;
   /** Class tests never issue certificates — always false in the roster. */
   hasCertificate: boolean;
@@ -103,6 +110,7 @@ export function buildClassRosterProgress(
         bestScorePct,
         bestAttempt: classRow?.best_attempt ?? null,
         classAttempts: classRow?.attempts ?? 0,
+        maxTrials: resolveMaxTrials(course.maxTrials),
         passed:
           bestScorePct != null &&
           bestScorePct >= course.passPct &&

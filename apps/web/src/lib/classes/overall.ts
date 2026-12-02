@@ -39,9 +39,9 @@ export type OverallCourseResult = {
   title: string;
   /** Best class-test score; null until the first class trial. */
   bestScorePct: number | null;
-  /** The trial (1–3) that produced the best score; null when unknown. */
+  /** The trial (1–max) that produced the best score; null when unknown. */
   bestAttempt: number | null;
-  /** Class trials used (0–3). */
+  /** Class trials used (0–max). */
   attempts: number;
   passed: boolean;
   lessonsDone: number;

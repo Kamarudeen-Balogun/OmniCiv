@@ -111,7 +111,7 @@ export function buildClassReportHtml(report: ClassReportData): string {
   for (const a of report.assignments) {
     sections.push(`<h2 style="font-family:Calibri,Arial,sans-serif;">${esc(a.title)}</h2>`);
     sections.push(
-      `<p style="font-family:Calibri,Arial,sans-serif;">${a.lessonsTotal} lessons · Pass mark ${a.passPct}% · Due ${fmtDue(a.dueAt)}</p>`,
+      `<p style="font-family:Calibri,Arial,sans-serif;">${a.lessonsTotal} lessons · Pass mark ${a.passPct}% · ${a.maxTrials} trials · Due ${fmtDue(a.dueAt)}</p>`,
     );
     sections.push(
       table(
@@ -126,7 +126,7 @@ export function buildClassReportHtml(report: ClassReportData): string {
             row ? `${row.lessonsDone}/${row.lessonsTotal}` : `0/${a.lessonsTotal}`,
             row?.bestScorePct != null ? `${row.bestScorePct}%` : "No test yet",
             row?.bestAttempt != null ? `Trial ${row.bestAttempt}` : "—",
-            row ? `${row.classAttempts}/3` : "0/3",
+            row ? `${row.classAttempts}/${row.maxTrials}` : `0/${a.maxTrials}`,
             row?.passed ? "Passed" : "Not passed",
           ];
         }),
@@ -154,7 +154,7 @@ export function buildClassReportHtml(report: ClassReportData): string {
               r.name,
               `${r.bestScorePct}%`,
               r.bestAttempt != null ? `Trial ${r.bestAttempt}` : "—",
-              `${r.attempts}/3`,
+              `${r.attempts}/${b.maxTrials}`,
               r.passed ? "Passed" : "Not passed",
             ]),
           ),

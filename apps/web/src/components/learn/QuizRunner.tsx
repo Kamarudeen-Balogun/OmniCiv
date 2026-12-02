@@ -68,9 +68,10 @@ export function QuizRunner({
   questions: QuizQuestion[];
   progress: CourseProgress;
   /**
-   * Class mode: the attempt belongs to this class — its own 3-trial budget
-   * and its own score, separate from personal Learn. No points, no
-   * certificate, no personal progress write.
+   * Class mode: the attempt belongs to this class — its own trial budget
+   * (set by the lecturer for the assignment, 3 unless set) and its own
+   * score, separate from personal Learn. No points, no certificate, no
+   * personal progress write.
    */
   classTest?: {
     classId: string;
@@ -78,6 +79,7 @@ export function QuizRunner({
     attempts: number;
     bestScorePct: number | null;
     trialsLeft: number;
+    maxTrials: number;
   };
 }) {
   const router = useRouter();
@@ -295,7 +297,7 @@ export function QuizRunner({
               <p className="text-xs text-muted">
                 {total} points · pass mark {passPct}%
                 {inClass && trials
-                  ? ` · trial ${trials.attempts + 1} of 3 · ${trials.trialsLeft} ${
+                  ? ` · trial ${trials.attempts + 1} of ${classTest.maxTrials} · ${trials.trialsLeft} ${
                       trials.trialsLeft === 1 ? "trial" : "trials"
                     } left${
                       trials.bestScorePct != null ? ` · best so far ${trials.bestScorePct}%` : ""
@@ -533,8 +535,8 @@ function ResultBanner({
   /**
    * Class mode: the result belongs to this class only — no points banked,
    * no certificate, and "Retake the course" (a personal reset) is never
-   * offered; the student just uses another of the 3 trials, while any are
-   * left.
+   * offered; the student just uses another of the assignment's trials,
+   * while any are left.
    */
   classTest?: { classId: string; className: string; trialsLeft: number };
 }) {

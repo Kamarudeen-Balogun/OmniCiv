@@ -12,6 +12,7 @@ import {
   LeaveClassButton,
   MemberRemoveButton,
   StudentProfilePicker,
+  TrialsEditButton,
 } from "@/components/classes/ClassDetailClient";
 import { ClassReportExport } from "@/components/classes/ClassReportExport";
 import { fetchAssignableCourses, fetchClassDetail } from "@/lib/db/classes";
@@ -129,7 +130,8 @@ export default async function ClassDetailPage({
                             {a.title}
                           </Link>
                           <p className="text-xs text-muted">
-                            {a.lessonsTotal} lessons
+                            {a.lessonsTotal} lessons · {a.maxTrials}{" "}
+                            {a.maxTrials === 1 ? "trial" : "trials"}
                             {due ? ` · due ${due}` : ""}
                             {overdue && mine && !mine.passed ? (
                               <span className="font-medium text-danger"> · overdue</span>
@@ -142,6 +144,11 @@ export default async function ClassDetailPage({
                               classId={detail.id}
                               courseSlug={a.courseSlug}
                               dueAt={a.dueAt}
+                            />
+                            <TrialsEditButton
+                              classId={detail.id}
+                              courseSlug={a.courseSlug}
+                              maxTrials={a.maxTrials}
                             />
                             <AssignmentRemoveButton
                               classId={detail.id}
@@ -289,7 +296,8 @@ export default async function ClassDetailPage({
             <p className="font-medium text-foreground">How progress is counted</p>
             <p>
               Class tests are separate from your own Learn progress. Each assigned course gets
-              its own test in this class with 3 trials — a course you already passed on your own
+              its own test in this class, with the number of trials your lecturer set for it —
+              3 unless they changed it. A course you already passed on your own
               still needs its own class attempts, and class results never change your personal
               points, badges or certificates. Lessons done counts what you worked through in
               Learn; the score and the pass shown here are from this class only. A course counts
@@ -352,7 +360,7 @@ function ProgressLine({ row }: { row: RosterStudentProgress }) {
       </span>
       {row.bestScorePct != null ? <span>best {row.bestScorePct}%</span> : <span className="text-muted">no test yet</span>}
       <span className="text-muted">
-        {row.classAttempts}/3 trials
+        {row.classAttempts}/{row.maxTrials} trials
       </span>
       {row.passed ? <Chip variant="verified">Passed</Chip> : null}
     </span>

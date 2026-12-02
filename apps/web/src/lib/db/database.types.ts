@@ -465,6 +465,7 @@ export type Database = {
           course_slug: string
           created_at: string
           due_at: string | null
+          max_trials: number | null
         }
         Insert: {
           assigned_by?: string | null
@@ -472,6 +473,7 @@ export type Database = {
           course_slug: string
           created_at?: string
           due_at?: string | null
+          max_trials?: number | null
         }
         Update: {
           assigned_by?: string | null
@@ -479,6 +481,7 @@ export type Database = {
           course_slug?: string
           created_at?: string
           due_at?: string | null
+          max_trials?: number | null
         }
         Relationships: [
           {

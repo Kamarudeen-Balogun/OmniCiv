@@ -36,6 +36,7 @@ export default async function CoursePage({
     attempts: number;
     bestScorePct: number | null;
     trialsLeft: number;
+    maxTrials: number;
   } | null = null;
   if (classId) {
     const res = await fetchClassTestState(classId, course.id);
@@ -46,6 +47,7 @@ export default async function CoursePage({
         attempts: res.state.attempts,
         bestScorePct: res.state.bestScorePct,
         trialsLeft: res.state.trialsLeft,
+        maxTrials: res.state.maxTrials,
       };
     }
   }

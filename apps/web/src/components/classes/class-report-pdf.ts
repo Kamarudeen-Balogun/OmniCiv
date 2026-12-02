@@ -238,7 +238,7 @@ function buildCoursePages(report: ClassReportData): Page[] {
     b.addText("heading", `${i + 1}. ${a.title}`, { fontSize: 15, lineHeight: 1.3, color: ACCENT });
     b.addText(
       "tags",
-      `${a.lessonsTotal} lessons  ·  Pass mark ${a.passPct}%  ·  Due ${fmtDue(a.dueAt)}`,
+      `${a.lessonsTotal} lessons  ·  Pass mark ${a.passPct}%  ·  ${a.maxTrials} trials  ·  Due ${fmtDue(a.dueAt)}`,
       { fontSize: 9.5, lineHeight: 1.4, color: MUTED },
     );
     b.addTable(
@@ -253,7 +253,7 @@ function buildCoursePages(report: ClassReportData): Page[] {
           row ? `${row.lessonsDone}/${row.lessonsTotal}` : `0/${a.lessonsTotal}`,
           row?.bestScorePct != null ? `${row.bestScorePct}%` : "No test yet",
           row?.bestAttempt != null ? `Trial ${row.bestAttempt}` : "—",
-          row ? `${row.classAttempts}/3` : "0/3",
+          row ? `${row.classAttempts}/${row.maxTrials}` : `0/${a.maxTrials}`,
           row?.passed ? "Passed" : "Not passed",
         ];
       }),
@@ -293,7 +293,7 @@ function buildLeaderboardPage(report: ClassReportData): Page {
           r.name,
           `${r.bestScorePct}%`,
           r.bestAttempt != null ? `Trial ${r.bestAttempt}` : "—",
-          `${r.attempts}/3`,
+          `${r.attempts}/${board.maxTrials}`,
           r.passed ? "Passed" : "Not passed",
         ]),
         { align: { 0: "center", 2: "center", 3: "center", 4: "center" } },

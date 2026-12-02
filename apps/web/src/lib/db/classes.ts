@@ -9,7 +9,13 @@ import {
   normaliseJoinCode,
 } from "@/lib/classes/code";
 import { validateMemberIdentity } from "@/lib/classes/identity";
-import { classTrialsLeft } from "@/lib/classes/class-test";
+import {
+  CLASS_TEST_TRIALS_MAX,
+  CLASS_TEST_TRIALS_MIN,
+  classTrialsLeft,
+  isValidMaxTrials,
+  resolveMaxTrials,
+} from "@/lib/classes/class-test";
 import {
   buildClassRosterProgress,
   type ClassTestRow,
@@ -65,6 +71,8 @@ export type ClassAssignmentView = {
   status: "available" | "soon";
   dueAt: string | null;
   assignedBy: string | null;
+  /** Trials this assignment allows — the lecturer's setting, 3 unless set. */
+  maxTrials: number;
 };
 
 export type ClassDetail = {
@@ -215,7 +223,7 @@ export async function fetchRosterProgress(
   db: DbClient,
   classId: string,
   studentIds: string[],
-  courses: { slug: string; title: string }[],
+  courses: { slug: string; title: string; maxTrials?: number | null }[],
 ): Promise<RosterStudentProgress[]> {
   if (studentIds.length === 0 || courses.length === 0) return [];
   const slugs = courses.map((c) => c.slug);
@@ -236,6 +244,7 @@ export async function fetchRosterProgress(
   const pathIds = [...pathBySlug.values()].map((v) => v.id);
   if (pathIds.length === 0) return [];
   const titleBySlug = new Map(courses.map((c) => [c.slug, c.title]));
+  const maxBySlug = new Map(courses.map((c) => [c.slug, c.maxTrials ?? null]));
 
   const [lessonsRes, progressRes, checkpoints, classRes] = await Promise.all([
     admin.from("lessons").select("id, path_id").in("path_id", pathIds),
@@ -278,6 +287,7 @@ export async function fetchRosterProgress(
       title: titleBySlug.get(slug) ?? slug,
       lessonsTotal: p ? (lessonCount.get(p.id) ?? 0) : 0,
       passPct: p?.passPct ?? 70,
+      maxTrials: maxBySlug.get(slug) ?? null,
     };
   });
   // Pre-migration (class_test_attempts not created yet): the roster just
@@ -315,12 +325,15 @@ export type ClassTestState = {
   bestPoints: number;
   passed: boolean;
   trialsLeft: number;
+  /** Trials this assignment allows — the lecturer's setting, 3 unless set. */
+  maxTrials: number;
 };
 
 /**
  * Validate a class-test context for the caller: they must be a student
  * member of the class and the course must be assigned to it. Lecturers
- * don't sit class tests. Returns the class name + due date for display.
+ * don't sit class tests. Returns the class name + due date + trial
+ * budget for display.
  */
 export async function resolveClassTestContext(
   db: DbClient,
@@ -328,19 +341,34 @@ export async function resolveClassTestContext(
   classId: string,
   courseSlug: string,
 ): Promise<
-  | { ok: true; className: string; dueAt: string | null }
+  | { ok: true; className: string; dueAt: string | null; maxTrials: number }
   | { ok: false; error: string }
 > {
   const role = await myClassRole(db, userId, classId);
   if (role !== "student") {
     return { ok: false, error: "Class tests are for students in the class." };
   }
-  const { data: assignment, error: aErr } = await db
+  // max_trials is new (20261202070000): until the migration is applied
+  // the column does not exist — retry the read without it (42703) and
+  // the assignment just reads as the default 3.
+  const first = await db
     .from("class_assignments")
-    .select("due_at")
+    .select("due_at, max_trials")
     .eq("class_id", classId)
     .eq("course_slug", courseSlug)
     .maybeSingle();
+  let assignment: { due_at: string | null; max_trials?: number | null } | null = first.data;
+  let aErr = first.error;
+  if (first.error && first.error.code === "42703") {
+    const retry = await db
+      .from("class_assignments")
+      .select("due_at")
+      .eq("class_id", classId)
+      .eq("course_slug", courseSlug)
+      .maybeSingle();
+    assignment = retry.data;
+    aErr = retry.error;
+  }
   if (aErr) {
     if (isMissingTable(aErr)) return { ok: false, error: MIGRATION_ERROR };
     return { ok: false, error: aErr.message };
@@ -353,7 +381,12 @@ export async function resolveClassTestContext(
     .select("name")
     .eq("id", classId)
     .maybeSingle();
-  return { ok: true, className: klass?.name ?? "Class", dueAt: assignment.due_at ?? null };
+  return {
+    ok: true,
+    className: klass?.name ?? "Class",
+    dueAt: assignment.due_at ?? null,
+    maxTrials: resolveMaxTrials(assignment.max_trials ?? null),
+  };
 }
 
 /** The caller's class-test state for one assigned course (0 trials when new). */
@@ -398,7 +431,8 @@ export async function fetchClassTestState(
       bestScorePct: data?.best_score_pct != null ? Number(data.best_score_pct) : null,
       bestPoints: data?.best_points ?? 0,
       passed: data?.passed ?? false,
-      trialsLeft: classTrialsLeft(attempts),
+      trialsLeft: classTrialsLeft(attempts, resolved.maxTrials),
+      maxTrials: resolved.maxTrials,
     },
   };
 }
@@ -432,11 +466,24 @@ export async function fetchClassDetail(classId: string): Promise<{
         .select("user_id, role, joined_at, full_name, matric_number")
         .eq("class_id", classId)
         .order("joined_at", { ascending: true }),
-      db
-        .from("class_assignments")
-        .select("course_slug, due_at, assigned_by")
-        .eq("class_id", classId)
-        .order("created_at", { ascending: true }),
+      // max_trials is new (20261202070000): until the migration is
+      // applied the column does not exist — retry without it (42703)
+      // and the assignments just read as the default 3.
+      (async () => {
+        const first = await db
+          .from("class_assignments")
+          .select("course_slug, due_at, assigned_by, max_trials")
+          .eq("class_id", classId)
+          .order("created_at", { ascending: true });
+        if (first.error && first.error.code === "42703") {
+          return db
+            .from("class_assignments")
+            .select("course_slug, due_at, assigned_by")
+            .eq("class_id", classId)
+            .order("created_at", { ascending: true });
+        }
+        return first;
+      })(),
     ]);
     const memberRows = membersRes.data ?? [];
     const assignmentRows = assignmentsRes.data ?? [];
@@ -475,6 +522,9 @@ export async function fetchClassDetail(classId: string): Promise<{
         status: meta?.status ?? "soon",
         dueAt: a.due_at,
         assignedBy: a.assigned_by,
+        maxTrials: resolveMaxTrials(
+          (a as { max_trials?: number | null }).max_trials ?? null,
+        ),
       };
     });
 
@@ -492,7 +542,7 @@ export async function fetchClassDetail(classId: string): Promise<{
       progressDb,
       klass.id,
       progressUserIds,
-      assignments.map((a) => ({ slug: a.courseSlug, title: a.title })),
+      assignments.map((a) => ({ slug: a.courseSlug, title: a.title, maxTrials: a.maxTrials })),
     );
 
     return {
@@ -520,6 +570,8 @@ export type LeaderboardCourseBoard = {
   courseSlug: string;
   title: string;
   passPct: number;
+  /** Trials this assignment allows — the lecturer's setting, 3 unless set. */
+  maxTrials: number;
   /** Ranked rows the caller may see. Lecturer: all. Student: only their own row. */
   ranked: RankedLeaderboardEntry[];
   /** Students with no class attempt for this course (lecturer only). */
@@ -611,6 +663,7 @@ async function fetchLeaderboardBoards(
       courseSlug: a.courseSlug,
       title: a.title,
       passPct: a.passPct,
+      maxTrials: a.maxTrials,
       ranked: viewerIsLecturer
         ? ranked
         : ranked.filter((e) => e.userId === viewerUserId),
@@ -626,7 +679,7 @@ async function fetchLeaderboardBoards(
  * Leaderboard data for one class — one board per assigned course.
  *
  * Owner's rules (2026-12-01): each student's ranking point is their
- * HIGHEST class-test pass (best score across their 3 trials), and the
+ * HIGHEST class-test pass (best score across their trials), and the
  * board shows WHICH trial gave them that point. Ties: fewer trials used,
  * then the earliest best trial, then name.
  */
@@ -658,10 +711,12 @@ export type StudentProfileCourseRow = {
   lessonsTotal: number;
   /** Best class-test score; null until the first class trial. */
   bestScorePct: number | null;
-  /** The trial (1–3) that produced the best score; null when unknown. */
+  /** The trial (1–max) that produced the best score; null when unknown. */
   bestAttempt: number | null;
-  /** Class trials used (0–3). */
+  /** Class trials used (0–max). */
   attempts: number;
+  /** Trials this assignment allows — the lecturer's setting, 3 unless set. */
+  maxTrials: number;
   passed: boolean;
   /** Rank on this course's board, computed from the full list first;
       null until the first class trial (unattempted students are never ranked). */
@@ -821,6 +876,7 @@ export async function fetchStudentProfile(
           bestScorePct: row?.bestScorePct ?? null,
           bestAttempt: row?.bestAttempt ?? null,
           attempts: row?.classAttempts ?? 0,
+          maxTrials: a.maxTrials,
           passed: row?.passed ?? false,
           rank: rankByCourse.get(a.courseSlug) ?? null,
         };
@@ -892,7 +948,7 @@ export async function fetchOverallBoard(): Promise<
       admin,
       summary.id,
       students.map((s) => s.userId),
-      detail.assignments.map((a) => ({ slug: a.courseSlug, title: a.title })),
+      detail.assignments.map((a) => ({ slug: a.courseSlug, title: a.title, maxTrials: a.maxTrials })),
     );
     const progressByKey = new Map(
       progress.map((p) => [`${p.userId}:${p.courseSlug}`, p]),
@@ -1262,11 +1318,14 @@ export async function deleteClass(classId: string): Promise<SimpleResult> {
   return { ok: true };
 }
 
-/** Assign a course to a class (lecturer only). */
+/** Assign a course to a class (lecturer only). `maxTrials` is the trial
+    budget the lecturer sets for this assignment (1–10); null/omitted
+    means the default 3. */
 export async function assignCourse(
   classId: string,
   courseSlug: string,
   dueAt: string | null,
+  maxTrials?: number | null,
 ): Promise<SimpleResult> {
   let ctx;
   try {
@@ -1283,18 +1342,38 @@ export async function assignCourse(
   if (!metas.some((m) => m.id === courseSlug)) {
     return { ok: false, error: "That course is not in the catalog." };
   }
+  if (maxTrials != null && !isValidMaxTrials(maxTrials)) {
+    return {
+      ok: false,
+      error: `Trials must be a whole number from ${CLASS_TEST_TRIALS_MIN} to ${CLASS_TEST_TRIALS_MAX}. Leave it blank for the usual 3.`,
+    };
+  }
   let due: string | null = null;
   if (dueAt) {
     const parsed = new Date(dueAt);
     if (Number.isNaN(parsed.getTime())) return { ok: false, error: "That due date is not a date." };
     due = parsed.toISOString();
   }
-  const { error } = await db.from("class_assignments").insert({
+  // max_trials is new (20261202070000): until the migration is applied
+  // the column does not exist — retry the insert without it (42703) and
+  // the assignment just reads as the default 3.
+  const first = await db.from("class_assignments").insert({
     class_id: classId,
     course_slug: courseSlug,
     due_at: due,
     assigned_by: userId,
+    max_trials: maxTrials ?? null,
   });
+  let error = first.error;
+  if (error && error.code === "42703") {
+    const retry = await db.from("class_assignments").insert({
+      class_id: classId,
+      course_slug: courseSlug,
+      due_at: due,
+      assigned_by: userId,
+    });
+    error = retry.error;
+  }
   if (error) {
     if (error.code === "23505") {
       return { ok: false, error: "That course is already assigned to this class." };
@@ -1327,6 +1406,45 @@ export async function unassignCourse(
     .eq("class_id", classId)
     .eq("course_slug", courseSlug);
   if (error) return { ok: false, error: error.message };
+  return { ok: true };
+}
+
+/** Set or clear an assignment's trial budget (lecturer only). Students
+    keep their progress and their class test rows — changing the budget
+    never resets a trial. A null budget clears the setting back to the
+    default 3; lowering the budget below the trials already used leaves
+    the student exhausted (0 left) until the lecturer raises it again. */
+export async function setAssignmentTrials(
+  classId: string,
+  courseSlug: string,
+  maxTrials: number | null,
+): Promise<SimpleResult> {
+  let ctx;
+  try {
+    ctx = await getDbContext();
+  } catch {
+    return { ok: false, error: "Sign in first." };
+  }
+  const { db, userId } = ctx;
+  const myRole = await myClassRole(db, userId, classId);
+  if (myRole !== "lecturer") {
+    return { ok: false, error: "Only the lecturer can change the trial budget." };
+  }
+  if (maxTrials != null && !isValidMaxTrials(maxTrials)) {
+    return {
+      ok: false,
+      error: `Trials must be a whole number from ${CLASS_TEST_TRIALS_MIN} to ${CLASS_TEST_TRIALS_MAX}.`,
+    };
+  }
+  const { error } = await db
+    .from("class_assignments")
+    .update({ max_trials: maxTrials })
+    .eq("class_id", classId)
+    .eq("course_slug", courseSlug);
+  if (error) {
+    if (error.code === "42703") return { ok: false, error: MIGRATION_ERROR };
+    return { ok: false, error: error.message };
+  }
   return { ok: true };
 }
 

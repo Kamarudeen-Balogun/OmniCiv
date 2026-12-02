@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  * Class leaderboard — one board per assigned course.
  *
  * Owner's rules (2026-12-01): each student's ranking point is their
- * HIGHEST class-test pass (best score across their 3 trials), and the
+ * HIGHEST class-test pass (best score across their trials), and the
  * board shows WHICH trial gave them that point. Ties: fewer trials used,
  * then the earliest best trial, then name.
  *
@@ -122,7 +122,7 @@ function BoardCard({
                 <p className="text-xs text-muted">
                   {row.bestAttempt != null ? `Best on trial ${row.bestAttempt}` : "Best trial —"}
                   {" · "}
-                  {row.attempts}/3 trials
+                  {row.attempts}/{board.maxTrials} trials
                 </p>
               </div>
               <div className="shrink-0 text-right">

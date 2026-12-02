@@ -144,7 +144,7 @@ export default async function StudentProfilePage({
                               ? `best on trial ${c.bestAttempt}`
                               : "best trial —"}
                             {" · "}
-                            {c.attempts}/3 trials
+                            {c.attempts}/{c.maxTrials} trials
                           </span>
                         </>
                       ) : (

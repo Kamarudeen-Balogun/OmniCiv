@@ -159,7 +159,8 @@ export default async function CourseTestPage({
             <Icon name="target" size={16} className="text-warning" /> No trials left in this class
           </p>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            You have used all 3 trials for this class test in “{classState.className}”.
+            You have used all {classState.maxTrials}{" "}
+            {classState.maxTrials === 1 ? "trial" : "trials"} for this class test in “{classState.className}”.
             {classState.bestScorePct != null
               ? ` Your best score stands at ${classState.bestScorePct}%.`
               : ""}
@@ -190,6 +191,7 @@ export default async function CourseTestPage({
                   attempts: classState.attempts,
                   bestScorePct: classState.bestScorePct,
                   trialsLeft: classState.trialsLeft,
+                  maxTrials: classState.maxTrials,
                 }
               : undefined
           }

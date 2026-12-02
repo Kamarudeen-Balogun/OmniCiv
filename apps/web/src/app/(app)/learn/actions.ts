@@ -9,7 +9,6 @@ import { EMPTY_PROGRESS } from "@/lib/data/learn";
 import { fetchCourse } from "@/lib/db/courses";
 import { resolveClassTestContext } from "@/lib/db/classes";
 import {
-  CLASS_TEST_MAX_TRIALS,
   classTrialsExhaustedMessage,
   classTrialsLeft,
 } from "@/lib/classes/class-test";
@@ -464,6 +463,8 @@ export type RecordAttemptResult =
         className: string;
         attempts: number;
         trialsLeft: number;
+        /** Trials this assignment allows — the lecturer's setting, 3 unless set. */
+        maxTrials: number;
       };
       /**
        * Personal tests only: this attempt's points after the streak
@@ -480,9 +481,10 @@ export type RecordAttemptResult =
 
 /**
  * One graded test attempt, re-graded on the server. With `classId` the
- * attempt belongs to that class: it draws on the class's own 3-trial
- * budget and is recorded only in class_test_attempts — personal progress,
- * points, badges and certificates are untouched, so a prior personal pass
+ * attempt belongs to that class: it draws on the class's own trial
+ * budget (set by the lecturer for the assignment, 3 unless set) and is
+ * recorded only in class_test_attempts — personal progress, points,
+ * badges and certificates are untouched, so a prior personal pass
  * neither exempts the student nor leaks into the roster.
  */
 export async function recordAttemptAction(
@@ -516,6 +518,8 @@ export async function recordAttemptAction(
     bestPoints: number;
     bestAttempt: number | null;
     bestAttemptSupported: boolean;
+    /** Trials this assignment allows — the lecturer's setting, 3 unless set. */
+    maxTrials: number;
   } | null = null;
   let classAttemptsUsed = 0;
   if (classId) {
@@ -566,8 +570,8 @@ export async function recordAttemptAction(
       row = rowRes.data;
     }
     classAttemptsUsed = row?.attempts ?? 0;
-    if (classAttemptsUsed >= CLASS_TEST_MAX_TRIALS) {
-      return { ok: false, error: classTrialsExhaustedMessage(resolved.className) };
+    if (classAttemptsUsed >= resolved.maxTrials) {
+      return { ok: false, error: classTrialsExhaustedMessage(resolved.className, resolved.maxTrials) };
     }
     classCtx = {
       className: resolved.className,
@@ -575,6 +579,7 @@ export async function recordAttemptAction(
       bestPoints: row?.best_points ?? 0,
       bestAttempt: row?.best_attempt ?? null,
       bestAttemptSupported,
+      maxTrials: resolved.maxTrials,
     };
   }
 
@@ -674,7 +679,8 @@ export async function recordAttemptAction(
         classId,
         className: classCtx.className,
         attempts: nextAttempts,
-        trialsLeft: classTrialsLeft(nextAttempts),
+        trialsLeft: classTrialsLeft(nextAttempts, classCtx.maxTrials),
+        maxTrials: classCtx.maxTrials,
       },
     };
   }
