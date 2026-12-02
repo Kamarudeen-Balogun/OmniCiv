@@ -22,7 +22,7 @@ import { WhatIfCompare } from "@/components/analyses/WhatIfCompare";
 import { VersionHistory, RestoreVersionButton } from "@/components/analyses/VersionHistory";
 import { fetchMaterial } from "@/lib/db/materials";
 import { OfflineCacheWriter } from "@/components/offline/OfflineCacheWriter";
-import { METHODS, methodByModuleKey } from "@/lib/data/methods";
+import { METHODS, wizardMethodForModuleKey } from "@/lib/data/methods";
 import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { displayQuantity } from "@/lib/units";
 import {
@@ -146,7 +146,10 @@ export default async function AnalysisDetailPage({
   const varyable = extractVaryableInputs(detail.inputPayload);
   // Wizard method for duplicate / save-as-template — undefined when this
   // method has no wizard form, in which case those actions don't render.
-  const wizardMethod = methodByModuleKey(detail.methodKey)?.id ?? null;
+  // The wizard alias, NOT the catalog id: "beam", not "beam-simply-supported"
+  // (the wizard only recognises its own aliases and silently falls back to
+  // triaxial for anything else).
+  const wizardMethod = wizardMethodForModuleKey(detail.methodKey) ?? null;
   // The material link only renders when the material still exists — a
   // deleted material leaves the snapshot name as plain text, never a dead
   // link. The dataset link goes to the project's Data tab.

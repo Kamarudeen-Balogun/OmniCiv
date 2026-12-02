@@ -48,6 +48,10 @@ def test_ec2_design_matches_hand_calc():
     assert math.isclose(vals["asw_s"], 0.8178, abs_tol=0.001)
     assert math.isclose(vals["theta"], 21.8, abs_tol=0.05)
     assert math.isclose(vals["V_Rd_max"], 491.59, abs_tol=0.5)
+    # α_cc is stated in Given even when it is the engine default (1.0): the
+    # value that moves f_cd must never be invisible on the result page.
+    acc = [p for p in out["parameters"] if p["symbol"] == r"\alpha_{cc}"]
+    assert len(acc) == 1 and acc[0]["role"] == "given" and acc[0]["value"] == "1"
 
 
 def test_ec2_worked_calculation_and_plot_present():
@@ -141,6 +145,9 @@ def test_ec2_design_with_uk_na_alpha_cc_and_real_effective_depth():
     assert math.isclose(vals["theta"], 23.59, abs_tol=0.05)
     bounds = next(s for s in out["steps"] if s["label"] == "Web-crushing limits at the strut-angle bounds")
     assert "376.06 kN" in bounds["substituted"]
+    # The Given table states the α_cc actually used (UK NA 0.85, not the 1.0 default).
+    acc = [p for p in out["parameters"] if p["symbol"] == r"\alpha_{cc}"]
+    assert len(acc) == 1 and acc[0]["role"] == "given" and acc[0]["value"] == "0.85"
 
 
 def test_ec2_capacity_with_uk_na_alpha_cc_and_real_effective_depth():
@@ -157,6 +164,9 @@ def test_ec2_capacity_with_uk_na_alpha_cc_and_real_effective_depth():
     vals = {r["key"]: r["value"] for r in out["results"]}
     assert math.isclose(vals["V_Rd"], 345.6, abs_tol=0.5)
     assert math.isclose(vals["V_Rd_max"], 376.04, abs_tol=0.5)
+    # Capacity mode states α_cc too: it moves f_cd and therefore V_Rd,max.
+    acc = [p for p in out["parameters"] if p["symbol"] == r"\alpha_{cc}"]
+    assert len(acc) == 1 and acc[0]["role"] == "given" and acc[0]["value"] == "0.85"
 
 
 def test_aci_design_with_real_effective_depth():
@@ -171,6 +181,8 @@ def test_aci_design_with_real_effective_depth():
     vals = {r["key"]: r["value"] for r in out["results"]}
     assert math.isclose(vals["asw_s"], 1.8117, abs_tol=0.001)
     assert math.isclose(vals["V_c"], 125.70, abs_tol=0.3)
+    # ACI has no α_cc: the Given table must not invent one.
+    assert all(p["symbol"] != r"\alpha_{cc}" for p in out["parameters"])
 
 
 def test_ec2_design_alpha_cc_1_gives_audit_wt07_value():

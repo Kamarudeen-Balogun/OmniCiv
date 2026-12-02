@@ -55,7 +55,7 @@ import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.j
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
-import { DOMAINS, METHODS } from "@/lib/data/methods";
+import { DOMAINS, METHODS, resolveWizardMethod } from "@/lib/data/methods";
 import { ImportTrials } from "@/components/analyses/ImportTrials";
 import { AddToReportMenu } from "@/components/reports/AddToReportMenu";
 import { saveAnalysisAction, saveAnalysisToNewProjectAction, listInputTemplatesAction, deleteInputTemplateAction } from "@/app/(app)/analyses/new/actions";
@@ -842,7 +842,13 @@ export function NewAnalysisWizard({
   const prefUnits = useMemo(() => resolvedUnits(unitPreferences), [unitPreferences]);
   const params = useSearchParams();
   const requestedMethod = params.get("method") ?? "";
-  const rawMethod = ["truss", "struct.truss", "method-of-joints", "method-of-sections"].includes(requestedMethod) ? "truss-joints" : ["frame", "struct.frame_2d", "planar-frame", "frame-analysis"].includes(requestedMethod) ? "frame-2d" : requestedMethod;
+  // resolveWizardMethod accepts the wizard alias itself, a catalog id
+  // ("beam-simply-supported" → "beam") and the legacy truss/frame aliases,
+  // so a stale or hand-edited URL still lands on the right form instead of
+  // silently falling back to triaxial. An unrecognised value still falls
+  // back to triaxial below — the wizard's own METHOD_CONFIGS check is the
+  // final authority on what is a real method.
+  const rawMethod = resolveWizardMethod(requestedMethod) ?? "triaxial";
   const initialMethod: MethodKey = rawMethod in METHOD_CONFIGS ? (rawMethod as MethodKey) : "triaxial";
 
   // "Try it" (?try=1 from a catalog card) lands straight on the Inputs step
@@ -1007,6 +1013,13 @@ export function NewAnalysisWizard({
   const [rsBw, setRsBw] = useState<number>(300);
   const [rsD, setRsD] = useState<number>(450);
   const [rsAlphaCc, setRsAlphaCc] = useState<number>(0.85); // EC2 α_cc (UK NA); engine default is 1.0
+  // α_cc to exactly the value meant: α_cc is quoted to at most 2 dp, so
+  // rounding to 4 dp is lossless — and it heals a binary32 round-trip
+  // (0.85 stored as a float32 reads back as 0.8500000238418579) to exactly
+  // 0.85 at every entry into state. run.ts's normalizeAlphaCc does the same
+  // for the engine payload; this file cannot import it (run.ts is
+  // server-only), so the one-liner is repeated here, not re-derived.
+  const healAlphaCc = (v: number): number => Math.round(v * 1e4) / 1e4;
   const [rsFck, setRsFck] = useState<number>(30);
   const [rsFywk, setRsFywk] = useState<number>(500);
   const [rsVEd, setRsVEd] = useState<number>(400);
@@ -1395,6 +1408,18 @@ export function NewAnalysisWizard({
   const [lvlExampleId, setLvlExampleId] = useState<string | null>(null);
   const fallbackKey = method === "levelling" && lvlExampleId ? `${cfg.moduleKey}:${lvlExampleId}` : cfg.moduleKey;
   const fallbackExample = (VERIFIED_TESTING_EXAMPLES as unknown as Record<string, { example: WorkedExample }>)[fallbackKey]?.example ?? cfg.example;
+
+  // The Review chips describe the run about to happen, not the worked
+  // example: in shear capacity (analysis) mode the design-mode assumption
+  // ("A_sw/s sized so the section resists the design shear…") does not
+  // apply — the links are given and V_Rd is the answer. The engine's own
+  // capacity assumptions carry no design-mode chip (rc_beam_shear.py only
+  // appends it for solve_for = "links"), so drop it here too; every other
+  // assumption is mode-independent.
+  const reviewAssumptions =
+    method === "rc-beam-shear" && rsSolveFor === "capacity"
+      ? fallbackExample.assumptions.filter((a) => !a.startsWith("design mode:"))
+      : fallbackExample.assumptions;
 
   // Truss / frame unit selectors default to the preference, clamped to what
   // each control offers AND what the engine understands. The truss labels
@@ -2059,7 +2084,7 @@ export function NewAnalysisWizard({
       if (shape === "rectangular") setRsBw(num(pick("b", "b"), 300));
       else setRsBw(num(pick("bw", "rsBw"), 300));
       setRsD(num(pick("d", "rsD"), 450));
-      setRsAlphaCc(num(pick("alpha_cc", "rsAlphaCc"), 0.85));
+      setRsAlphaCc(healAlphaCc(num(pick("alpha_cc", "rsAlphaCc"), 0.85)));
       setRsFck(num(pick("fck", "fck"), 30));
       setRsFywk(num(pick("fyk", "fyk"), 500));
       setRsVEd(num(pick("V_Ed", "rsVEd"), 400));
@@ -5868,7 +5893,7 @@ export function NewAnalysisWizard({
                       value={rsAlphaCc}
                       min={0}
                       max={1}
-                      onChange={(e) => setRsAlphaCc(Number(e.target.value))}
+                      onChange={(e) => setRsAlphaCc(healAlphaCc(Number(e.target.value)))}
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
                     <span className="mt-1 block text-[0.65rem] leading-snug text-faint">0.85 is the UK National Annex value (the worked example); EC2 recommends 1.0. Scales f_cd = α_cc·f_ck/γ_c.</span>
@@ -11520,7 +11545,7 @@ export function NewAnalysisWizard({
             </dl>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="mr-1 text-xs font-medium text-faint">Assumptions to be applied</span>
-              {fallbackExample.assumptions.map((a) => (
+              {reviewAssumptions.map((a) => (
                 <Chip key={a} variant="assumption">{a}</Chip>
               ))}
             </div>

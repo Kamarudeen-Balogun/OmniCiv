@@ -1619,6 +1619,22 @@ type ModuleSpec = {
   inputsSummary: (b: ComputeBody) => { label: string; value: string }[];
 };
 
+/**
+ * α_cc to exactly the value the user meant, as a plain decimal. α_cc is a
+ * code coefficient quoted to at most 2 dp (0.85 UK NA, 1.0 EC2 recommended),
+ * so rounding to 4 dp is lossless for every legitimate value — and it heals
+ * a binary32 round-trip (0.85 stored as a float32 reads back as
+ * 0.8500000238418579) to exactly 0.85, so a corrupted stored/duplicate value
+ * can never reach the engine payload, the stored inputs, or the display.
+ * Used everywhere an α_cc crosses into the shear run: wizard prefill/input
+ * heals it in state, buildInputs heals it in the payload.
+ */
+export function normalizeAlphaCc(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0.85;
+  return Math.round(n * 1e4) / 1e4;
+}
+
 const MODULES: Record<string, ModuleSpec> = {
   "geotech.triaxial": {
     engineKey: "geotech.triaxial",
@@ -2053,7 +2069,7 @@ const MODULES: Record<string, ModuleSpec> = {
         // Only override EC2 defaults when explicitly supplied.
         if (b.rsGammaC != null && Number(b.rsGammaC) > 0) inputs.gamma_c = Number(b.rsGammaC);
         if (b.rsGammaS != null && Number(b.rsGammaS) > 0) inputs.gamma_s = Number(b.rsGammaS);
-        if (b.rsAlphaCc != null && Number(b.rsAlphaCc) > 0) inputs.alpha_cc = Number(b.rsAlphaCc);
+        if (b.rsAlphaCc != null && Number(b.rsAlphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.rsAlphaCc);
         if (b.rsAlphaCw != null && Number(b.rsAlphaCw) > 0) inputs.alpha_cw = Number(b.rsAlphaCw);
       }
       return inputs;
@@ -2090,7 +2106,7 @@ const MODULES: Record<string, ModuleSpec> = {
       // used — otherwise a d = 450 run reads as the worked example while
       // computing with the EC2-recommended default.
       if (code === "EC2" && b.rsAlphaCc != null && Number(b.rsAlphaCc) > 0) {
-        rows.push({ label: "Long-term coefficient α_cc", value: `${b.rsAlphaCc}` });
+        rows.push({ label: "Long-term coefficient α_cc", value: `${normalizeAlphaCc(b.rsAlphaCc)}` });
       }
       if (code === "EC2" && b.rsAsl != null && Number(b.rsAsl) > 0) {
         rows.push({ label: "Longitudinal steel A_sl", value: `${b.rsAsl} mm²` });

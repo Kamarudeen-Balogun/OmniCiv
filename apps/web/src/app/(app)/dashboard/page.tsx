@@ -45,8 +45,16 @@ export default async function DashboardPage() {
   // Headline counters — every value is a real COUNT for this workspace.
   // Each card links where the count lives (analyses point at the latest
   // saved analysis when there is one, else the projects list).
+  // The Projects tile counts exactly the projects this page lists — own
+  // workspace PLUS projects shared with the caller (fetchProjects), archived
+  // included — because it links to /projects, whose default "All" filter
+  // shows that same list. Counting only the own workspace's open projects
+  // (stats.openProjects) undercounted for an invited member: mide saw a
+  // "3 Projects" tile above a 4-row Recent list, the 4th being the admin's
+  // shared Bamboo project (2026-12-01). The tile and the lists share one
+  // source array, so they cannot disagree again.
   const statCards: { label: string; value: number; icon: IconName; tone: string; href: Route }[] = [
-    { label: "Projects", value: stats.openProjects, icon: "projects", tone: "text-primary", href: "/projects" },
+    { label: "Projects", value: projects.length, icon: "projects", tone: "text-primary", href: "/projects" },
     {
       label: "Analyses run",
       value: stats.analyses,

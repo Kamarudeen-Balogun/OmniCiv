@@ -9,11 +9,6 @@ import { getDbContext } from "@/lib/db/context";
  */
 export type DashboardStats = {
   projects: number;
-  /** Open projects (draft + active). New projects start as drafts and only
-   *  become "active" when the owner moves them, so counting "active" alone
-   *  read 0 for a workspace whose only project is a fresh draft. Archived
-   *  projects are set aside and don't count. */
-  openProjects: number;
   datasets: number;
   analyses: number;
   reports: number;
@@ -37,7 +32,6 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
   if (error) throw new Error(`fetchDashboardStats.projects: ${error.message}`);
   const projects = projectRows ?? [];
   const projectIds = projects.map((p) => p.id);
-  const openProjects = projects.filter((p) => p.status !== "archived").length;
 
   // Child counts are scoped to this workspace's projects; guard the empty case
   // so we never issue an `.in(…, [])` that would match everything.
@@ -87,7 +81,6 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
 
   return {
     projects: projects.length,
-    openProjects,
     datasets,
     analyses,
     reports,

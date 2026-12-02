@@ -30,6 +30,7 @@ export const RC_BEAM_SHEAR_EXAMPLE: WorkedExample = {
     { label: "Design shear V_Ed", value: "400 kN" },
     { label: "Concrete strength f_ck", value: "30 MPa" },
     { label: "Link yield f_ywk", value: "500 MPa" },
+    { label: "Long-term coefficient α_cc", value: "0.85" },
     { label: "Longitudinal steel A_sl", value: "1470 mm²" },
   ],
   parameters: [
@@ -40,6 +41,7 @@ export const RC_BEAM_SHEAR_EXAMPLE: WorkedExample = {
     { symbol: "A_{sw}/s", name: "Link intensity", value: "0.9921", unit: "mm²/mm", role: "derived" },
     { symbol: "f_{ck}", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
     { symbol: "f_{ywk}", name: "Link yield strength", value: "500", unit: "MPa", role: "given" },
+    { symbol: "\\alpha_{cc}", name: "Concrete long-term coefficient", value: "0.85", unit: "", role: "given" },
     { symbol: "z", name: "Lever arm for shear", value: "405.000", unit: "mm", role: "derived" },
     { symbol: "\\theta", name: "Strut inclination", value: "23.59", unit: "°", role: "derived" },
     { symbol: "V_{Rd}", name: "Shear resistance", value: "400.00", unit: "kN", role: "derived" },
@@ -181,6 +183,7 @@ export const RC_BEAM_SHEAR_CAPACITY_EXAMPLE: WorkedExample = {
     { label: "Link spacing s", value: "200 mm" },
     { label: "Concrete strength f_ck", value: "30 MPa" },
     { label: "Link yield f_ywk", value: "500 MPa" },
+    { label: "Long-term coefficient α_cc", value: "0.85" },
   ],
   parameters: [
     { symbol: "code", name: "Design code", value: "BS EN 1992-1-1", unit: "", role: "given" },
@@ -191,6 +194,7 @@ export const RC_BEAM_SHEAR_CAPACITY_EXAMPLE: WorkedExample = {
     { symbol: "A_{sw}/s", name: "Link intensity", value: "0.7850", unit: "mm²/mm", role: "given" },
     { symbol: "f_{ck}", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
     { symbol: "f_{ywk}", name: "Link yield strength", value: "500", unit: "MPa", role: "given" },
+    { symbol: "\\alpha_{cc}", name: "Concrete long-term coefficient", value: "0.85", unit: "", role: "given" },
     { symbol: "z", name: "Lever arm for shear", value: "405.000", unit: "mm", role: "derived" },
     { symbol: "\\theta", name: "Strut inclination", value: "21.80", unit: "°", role: "derived" },
     { symbol: "V_{Rd}", name: "Shear resistance", value: "345.60", unit: "kN", role: "derived" },

@@ -7,7 +7,7 @@ import { fetchMaterials, fetchMaterial } from "@/lib/db/materials";
 import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { fetchAnalysisBySlug } from "@/lib/db/analyses";
 import { fetchInputTemplateById } from "@/lib/db/input-templates";
-import { methodByModuleKey } from "@/lib/data/methods";
+import { wizardMethodForModuleKey } from "@/lib/data/methods";
 import { prefillForMethod, type MaterialFill } from "@/lib/compute/material-prefill";
 import { resolveDatasetMethod, resolveDatasetGrid } from "@/lib/compute/dataset-prefill";
 import {
@@ -52,7 +52,7 @@ async function resolvePrefill(searchParams?: {
   if (!method) return null;
 
   const wizardMethodOf = (moduleKey: string): string | undefined =>
-    methodByModuleKey(moduleKey)?.id;
+    wizardMethodForModuleKey(moduleKey);
 
   if (typeof searchParams?.duplicate === "string" && searchParams.duplicate) {
     const project = typeof searchParams?.project === "string" ? searchParams.project : "";

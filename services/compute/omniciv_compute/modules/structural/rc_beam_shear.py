@@ -435,6 +435,12 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": ("f_{ywk}" if code == "EC2" else "f_{yt}"), "name": "Link yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
     if code == "EC2":
+        # α_cc is a real input to the run (the engine defaults to 1.0 when it
+        # is not sent) and it moves f_cd, so the Given table must state the
+        # value actually used — a run that reads as the worked example while
+        # computing with the EC2-recommended default is exactly the FAIL 1
+        # trap. ACI has no α_cc, so nothing is emitted there.
+        parameters.append({"symbol": r"\alpha_{cc}", "name": "Long-term coefficient", "value": f"{acc:g}", "unit": "", "role": "given"})
         parameters.append({"symbol": "z", "name": "Lever arm for shear", "value": f"{0.9 * d:.3f}", "unit": _MM, "role": "derived"})
         if theta_deg is not None:
             parameters.append({"symbol": r"\theta", "name": "Strut inclination", "value": f"{theta_deg:.2f}", "unit": _DEG, "role": "derived"})

@@ -1425,3 +1425,45 @@ export const CATALOG_STATS = {
 export function methodByModuleKey(moduleKey: string): Method | undefined {
   return METHODS.find((m) => m.moduleKey === moduleKey);
 }
+
+/**
+ * Wizard alias (?method= value) for an engine module key, read from the
+ * catalog entry's own href. The catalog `id` is a DIFFERENT namespace —
+ * "beam-simply-supported" vs the wizard alias "beam" — and must never be
+ * used as the ?method= value: the wizard only recognises its own aliases
+ * and silently falls back to triaxial for anything else, so a Duplicate
+ * link built on the catalog id opens the WRONG form (a beam duplicate
+ * landed on the triaxial CU specimen fields, 2026-12-01). First entry with
+ * an href wins — some modules share one wizard form across two catalog
+ * entries (consolidation: oedometer + time-rate; lateral earth pressure:
+ * Rankine + retaining-wall stability), and both hrefs agree.
+ */
+export function wizardMethodForModuleKey(moduleKey: string): string | undefined {
+  const entry = METHODS.find((m) => m.moduleKey === moduleKey && m.href);
+  if (!entry?.href) return undefined;
+  const match = /[?&]method=([^&]+)/.exec(entry.href);
+  return match ? decodeURIComponent(match[1]) : undefined;
+}
+
+/**
+ * Resolve a ?method= value to the wizard alias the NewAnalysisWizard
+ * recognises. Accepts the wizard alias itself, a catalog id
+ * ("beam-simply-supported" → "beam"), and the legacy truss/frame aliases —
+ * so a stale, bookmarked or hand-edited URL still lands on the right form
+ * instead of silently falling back to triaxial. Returns undefined for an
+ * empty value; anything else passes through for the wizard's own
+ * METHOD_CONFIGS check to accept or reject.
+ */
+export function resolveWizardMethod(requested: string): string | undefined {
+  if (!requested) return undefined;
+  if (["truss", "struct.truss", "method-of-joints", "method-of-sections"].includes(requested))
+    return "truss-joints";
+  if (["frame", "struct.frame_2d", "planar-frame", "frame-analysis"].includes(requested))
+    return "frame-2d";
+  const viaCatalog = METHODS.find((m) => m.id === requested)?.href;
+  if (viaCatalog) {
+    const match = /[?&]method=([^&]+)/.exec(viaCatalog);
+    if (match) return decodeURIComponent(match[1]);
+  }
+  return requested;
+}
