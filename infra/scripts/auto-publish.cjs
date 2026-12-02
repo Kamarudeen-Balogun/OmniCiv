@@ -234,9 +234,16 @@ async function getPlan() {
   const url = `${APP_URL}/api/dev/seed`;
   const { status, text, json } = await timedFetch(url, { headers: seedHeaders() });
   if (status === 401 || status === 403)
-    fail(`Plan GET: the seed endpoint rejected the token (HTTP ${status}). The SEED_TOKEN GitHub secret must match the SEED_TOKEN env var on the omniciv-web service in Render.`);
+    throw new Error(`Plan GET: the seed endpoint rejected the token (HTTP ${status}). The SEED_TOKEN GitHub secret must match the SEED_TOKEN env var on the omniciv-web service in Render.`);
   if (status < 200 || status >= 300 || !json || json.ok !== true)
-    fail(`Plan GET failed (HTTP ${status}): ${(json && json.error) || text.slice(0, 300)}`);
+    // Throw (do NOT fail()) so waitWeb can treat this as transient and keep
+    // polling to its deadline: during a Render deploy transition the site can
+    // briefly answer the plan GET with its HTML app shell (HTTP 200) instead
+    // of JSON. Failing fast here killed run #2 in 3s for exactly that. The
+    // token case above still fails fast via waitWeb's /rejected the token/ check.
+    // In publish()/refresh() a throw reaches main's .catch and fails the run,
+    // same as before.
+    throw new Error(`Plan GET failed (HTTP ${status}): ${(json && json.error) || text.slice(0, 300)}`);
   return json;
 }
 
