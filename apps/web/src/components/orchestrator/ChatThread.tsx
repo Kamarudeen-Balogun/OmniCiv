@@ -125,6 +125,7 @@ type Retry =
   | { type: "solve"; confirmTurnId: string }
   | { type: "narrate"; projectSlug: string; reportSlug: string; title: string }
   | { type: "narrate-result"; turnId: string }
+  | { type: "followup"; question: string }
   | { type: "ask-standards"; text: string };
 
 type Turn =
@@ -1250,6 +1251,12 @@ export function ChatThread({
       void narrateReport(retry.projectSlug, retry.reportSlug, retry.title);
     } else if (retry.type === "narrate-result") {
       void narrateResult(retry.turnId);
+    } else if (retry.type === "followup") {
+      // Re-ask the same follow-up against the same saved/on-screen result —
+      // the one-tap retry on a guarded (plain-summary) follow-up answer.
+      // askAboutResult re-resolves the base result, so the retry is a fresh
+      // orchestrator call, not a replay of the rejected draft.
+      void askAboutResult(retry.question);
     } else if (retry.type === "ask-standards") {
       void askStandardsFlow(retry.text);
     } else {
@@ -2126,10 +2133,20 @@ function ThreadTurn({
             </div>
           ) : null}
           {turn.answer.guarded ? (
-            <p className="mt-2 text-xs text-muted">
-              The draft was checked against the engine&apos;s numbers and replaced with a plain
-              summary, because it contained a number the engine did not produce.
-            </p>
+            <div className="mt-3 rounded-lg border border-border bg-surface px-3 py-2">
+              <p className="text-sm">
+                I couldn&apos;t check every number in the full answer against the engine, so
+                here&apos;s the engine&apos;s own summary instead.
+              </p>
+              <button
+                type="button"
+                onClick={() => onRetry({ type: "followup", question: turn.question })}
+                disabled={busy}
+                className="btn btn-soft mt-2 h-9 px-4 text-sm"
+              >
+                Try the full answer again
+              </button>
+            </div>
           ) : null}
           {turn.answer.citations.length > 0 ? (
             <p className="mt-2 text-xs text-faint">Sources: {turn.answer.citations.join(" · ")}</p>
