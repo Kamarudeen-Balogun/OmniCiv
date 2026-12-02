@@ -5,6 +5,49 @@ Current branch: **`main`**. Levelling implementation **`465db36`** was committed
 and pushed to both `origin/main` and `origin/feat/levelling-field-examples`.
 Main advanced by fast-forward from `8196323`; no merge conflicts or force pushes.
 
+## 12-course build — all gaps closed (2026-12-02)
+
+All 12 curriculum gaps built in level order, foundations first. **No gaps
+remain**: `CURRICULUM_GAPS` is now empty, 30 courses total (18 existing +
+12 new), tracks at their targets — Structures 10, Geotechnical 7, Water 6,
+Surveying 4. New files: `apps/web/src/lib/compute/{engineering-maths,
+strength-of-materials,fluid-mechanics,soil-index,hydrology,steel-design,
+deep-foundations,pavement-design,water-treatment}-examples.ts` and
+`apps/web/src/lib/data/{engineering-mathematics,strength-of-materials,
+fluid-mechanics,soil-index-properties,hydrology,steel-design,
+deep-foundations,pavement-design,water-treatment,design-project,
+professional-practice}-course.ts`. Edited: `lib/data/learn.ts` (refs,
+imports, `COURSES`, track lists, gaps removed),
+`lib/learn/checkpoints.ts` (`exampleByRef`), `lib/data/exam-questions-
+{structures,geotechnical,water-surveying}.ts` (3 theory + 6 calc per
+track course). No migration — no DB columns for curriculumLevel/
+prerequisites. Worked examples with no engine module are hand-verified
+and stated as such in summary, assumptions and provenance
+(`moduleKey: "hand.<topic>"`).
+
+Per course: 1 engineering-maths (100, no track, 4 lessons, 14-quiz);
+2 strength-of-materials (200, Structures); 3 fluid-mechanics (200,
+Water); 4 soil-index-properties (300, Geotechnical); 5 hydrology (300,
+Water); 6 indeterminate-structures (Structures — already built as
+FRAME_COURSE; track placement + exam bank only); 7 steel-design (400,
+Structures); 8 deep-foundations (400, Geotechnical); 9 pavement-design
+(400, Surveying); 10 water-treatment (400, Water); 11 design-project
+(500, capstone, no track, reuses frame/RC beam/RC column/bearing/
+Manning engine examples); 12 professional-practice (500, capstone, no
+track, theory-only — no worked examples, no checkpoints, MCQ-only quiz,
+same precedent as levelling's collimation-checks lesson).
+
+Verification actually run: course-build smoke
+`~/workspace/omniciv-diagnosis/course-build-smoke.mts` — final run
+**1,413 checks, 0 failures** (baseline 781). Typecheck + build:
+**OWED for courses 7–12** (and owed as re-confirmation for the batch) —
+the parent held all typecheck/build runs while doing the final clean
+check + push for the F2/phone/dataset fix batch (two `next build`s clash
+in `.next`). Run `pnpm -r typecheck` then `pnpm -r build` sequentially
+after that push lands. Publish: owed — the owner taps Publish in the
+app after the push (`syncReferenceCatalog` syncs COURSES → DB).
+**Not pushed** — the parent does the final clean check + push.
+
 ## Releases completed
 
 The user authorized committing/pushing the completed work and then continuing
@@ -160,8 +203,9 @@ behind a prerequisite — the path is the recommended order, not a gate.
 What changed (code only; no migration, no database change):
 - `apps/web/src/lib/data/learn.ts`: every course carries `curriculumLevel`
   (100–500) and `prerequisites` (course ids). New `CURRICULUM_LEVELS`,
-  `CURRICULUM_GAPS` (12 BMAS topics with no course yet, shown as planned
-  entries — never as live courses) and `CURRICULUM_PATH` (the full 30-step
+  `CURRICULUM_GAPS` (the 12 BMAS topics with no course yet, shown as
+  planned entries — never as live courses; **all 12 closed 2026-12-02,
+  the list is now empty**) and `CURRICULUM_PATH` (the full 30-step
   path in learning order, dependencies first). `CourseMeta` carries the same
   two fields.
 - `apps/web/src/lib/data/truss-course.ts`: truss-analysis is 200 level,
@@ -6332,3 +6376,372 @@ derivation, so the two can never drift.
   valid, all seeded datasets have data_payload NULL); sealed-report
   lock/delete/archive (no sealed report exists anywhere — separate
   decision).
+
+## 2026-12-02 — Riverside datasets fixed: BH-03/BH-06/BH-05 grids from the app's own samples + new consolidation import schema (NOT PUSHED — rides in the next push)
+
+Owner instruction 2026-12-02 ~11:28 WAT, superseding the 10:56 WAT hold
+("Hold off until the grids are ready"): find a way to fix the Riverside
+datasets using the access and data available — "that's why I gave you my
+logins". The way found: every grid already exists in the codebase as the
+app's own sample data. No measurements were invented; nothing was taken
+from outside the repo.
+
+### The problem (verified live by the parent, 2026-12-02)
+
+Riverside Bridge (id `d2526c2f-807c-4c16-9efb-a9433386e908`, admin
+workspace) has 6 seeded datasets, all with `data_payload` NULL
+(`hasData: false` in the seed static data) — the row_counts were metadata
+only. BH-01/02/04 show "Valid" but that is a seed label, not a validator
+verdict — NOT touched, NOT re-validated (re-validating them today would
+flip them to invalid on "no stored rows").
+
+- BH-03 · Atterberg limits (`bh03-atterberg`,
+  `2149de36-862f-4d68-996f-9d16f137fadf`): kind "Index", 12 rows claimed,
+  invalid — 'Kind "Index" doesn't match any calculation method'.
+- BH-06 · Particle grading (`bh06-grading`,
+  `97743706-6a46-41c2-b5f1-d1da57c6130f`): kind "Index", 22 rows claimed,
+  invalid (same kind failure).
+- BH-05 · Oedometer (`bh05-oedometer`,
+  `142580d3-aa0c-4217-bc45-b2e36b0f957e`): kind "Consolidation", 8 rows
+  claimed, invalid — and no consolidation/oedometer import schema
+  existed at all.
+
+### What grid data was found (per dataset)
+
+- BH-03 — `apps/web/src/lib/data/sample-datasets.ts` already ships
+  "Sample — BH-03 · Atterberg limits" (kind "atterberg", BS 1377-2,
+  4 rows): columns `Blows N, Empty tin m_c, Tin + wet soil m_tw,
+  Tin + dry soil m_td`; rows `15,12,40.4,32` / `20,12,39.8,32` /
+  `28,12,39.2,32` / `33,12,38.8,32`. These are the import resolver's
+  own atterberg sample values. 4 columns × 4 rows.
+- BH-06 — no sample existed, but the particle-size import schema
+  (`apps/web/src/lib/import/resolver.ts`) carries its own sample arrays:
+  sizes `[10, 6.3, 3.35, 2, 1.18, 0.6, 0.3, 0.15, 0.063]` mm paired
+  with retained `[40, 35, 75, 50, 60, 90, 60, 40, 30]` g. 2 columns ×
+  9 rows. Added as "Sample — BH-06 · Particle grading" (BS 1377-2) so
+  the sample list is the canonical source.
+- BH-05 — the engine HAS consolidation
+  (`services/compute/omniciv_compute/modules/geotechnical/consolidation.py`,
+  Terzaghi 1-D, flagship H0=6, e0=0.90, Cc=0.30, σ'₀=100, Δσ=120 →
+  Sc=0.3244 m) and the wizard HAS a consolidation method
+  (`/analyses/new?method=consolidation`, scalar form), but no import
+  schema existed. The flagship example
+  (`apps/web/src/lib/compute/consolidation-example.ts`) bundles
+  `COMPRESSION` — 16 (σ', e) points on the engine's own e–log σ' law,
+  σ' 33.333→660 kPa, e 1.0431→0.6541, with e = 0.90 at σ' = 100 kPa.
+  2 columns × 16 rows. Added as "Sample — BH-05 · Oedometer" (BS
+  1377-5), built from `COMPRESSION` so schema samples, example and
+  sample dataset share one source of truth.
+
+All three are seeded EXAMPLE datasets, so the app's own sample values
+are legitimate — the samples are documented as illustrative lab rows,
+labelled "Sample — …", never claimed as real-site records.
+
+### What was fixed (code, this batch)
+
+1. **New `consolidation` import schema**
+   (`apps/web/src/lib/import/resolver.ts`): fields Effective stress σ'
+   (kPa, min 0, max 100000) + Void ratio e (min 0, max 10), minRows 2,
+   samples from `COMPRESSION`. The kind "Consolidation" needed NO
+   change — it resolves via direct schema match once the schema exists.
+   `COMPRESSION` is now exported from `consolidation-example.ts`.
+2. **KIND_ALIASES entry** (`apps/web/src/lib/compute/dataset-prefill.ts`):
+   `consolidation: ["oedometer", "oedometertest",
+   "oedometerconsolidation"]` — so "oedometer" spellings resolve too.
+3. **Consolidation is validate-only, NOT wizard-loadable.** The
+   consolidation wizard form takes derived scalars (Cc, e₀, σ'₀, …);
+   it has no trial list and no `importTrials` branch, and deriving Cc
+   from the curve client-side would violate the no-compute rule (the
+   engine has no curve-fit endpoint). So:
+   - new `WIZARD_IMPORT_METHODS` set + `methodHasWizardImport()`
+     helper in `dataset-prefill.ts` (the 9 methods that have wizard
+     import branches);
+   - `toDataset` (`apps/web/src/lib/db/projects.ts`) now sets
+     `loadMethod` only when the method is wizard-importable — BH-05
+     shows no "Load into wizard" button, BH-03/BH-06 do;
+   - `resolvePrefill` (`apps/web/src/app/(app)/analyses/new/page.tsx`)
+     returns an honest error for hand-crafted
+     `?dataset=…&method=consolidation` URLs instead of silently
+     dropping the rows.
+   The consolidation form itself renders no ImportTrials, so the new
+   schema surfaces no broken import UI there.
+4. **Two new samples** in `sample-datasets.ts` (BH-06, BH-05) and an
+   updated header comment.
+5. **Static seed data fixed** (`apps/web/src/lib/data/projects.ts`,
+   Riverside rows only): BH-03 kind "Index"→"atterberg", rows 12→4,
+   "Pending"→"Validated", hasData true, loadMethod "atterberg"; BH-06
+   kind "Index"→"particle-size", rows 22→9, "Failed"→"Validated",
+   hasData true, loadMethod "particle-size"; BH-05 kind stays
+   "Consolidation", rows 8→16, "Pending"→"Validated", hasData true,
+   loadMethod null (validate-only). The seed upsert writes
+   `schema_key`/`row_count`/`validation_status` but NOT `data_payload`,
+   so fixing the static rows is what keeps a future re-seed from
+   reverting the fix. The static statuses describe the post-validation
+   state — they assume the live re-validation below passes.
+6. **BH-01/02/04 untouched** (still seed-label "Valid", still
+   `hasData: false`). Harbor "fill-grading" (kind "Index", 30 rows) has
+   the same wrong-kind pattern but is OUT of scope — Riverside only.
+
+### SQL for the parent to apply (NOT applied by this coordinator)
+
+File: `~/workspace/omniciv-diagnosis/riverside-dataset-fix.sql`
+(generator: `~/workspace/omniciv-diagnosis/gen-riverside-dataset-fix-sql.mts`
+— reads the grids from `SAMPLE_DATASETS`, no hand-transcribed numbers).
+Apply on Supabase project `fdphksquwusmblpiumwp`, table
+`public.datasets`. Three UPDATEs, each setting `schema_key` +
+`data_payload` + `row_count` together (the validator does not recompute
+row_count); `validation_status` is deliberately NOT touched — the app's
+own Validate action sets it on re-validation:
+
+- BH-03 `2149de36-862f-4d68-996f-9d16f137fadf`: schema_key
+  'atterberg', 4-row grid, row_count 4.
+- BH-06 `97743706-6a46-41c2-b5f1-d1da57c6130f`: schema_key
+  'particle-size', 9-row grid, row_count 9.
+- BH-05 `142580d3-aa0c-4217-bc45-b2e36b0f957e`: schema_key
+  'Consolidation', 16-point curve, row_count 16.
+
+### Checks run (all 0 failed, 2026-12-02 ~11:30–11:40 WAT)
+
+- New `dataset-fix-smoke.mts`
+  (`~/workspace/omniciv-diagnosis/dataset-fix-smoke.mts`): **54 passed,
+  0 failed** — kind resolution ("Index" still null; "Consolidation" /
+  "oedometer" → consolidation; "Triaxial" unchanged); consolidation
+  schema fields/minRows/samples; all three sample grids resolve via
+  the real `resolveDatasetGrid` with the right row counts and full
+  field mapping; BH-05 curve strictly increasing σ' / strictly
+  decreasing e with e = 0.90 at 100 kPa; wizard-import gate true for
+  the 9 loadable methods, false for consolidation and null; static
+  seed rows match the fix; and a round-trip check of the emitted SQL
+  file itself (each UPDATE's payload JSON parses and deep-equals the
+  sample grid, resolves via the real resolver, only the three ids).
+- `tsc --noEmit` (apps/web): **0 errors**.
+- `pnpm build`: **0 errors**; service worker 149 files precached,
+  0 warnings.
+- Typecheck and build run SEQUENTIALLY (never in parallel — a parallel
+  run can make tsc fail spuriously).
+- No engine change, so no pytest re-run (consolidation engine module
+  and its flagship test untouched). No migration needed (no schema
+  change — `data_payload` already exists).
+
+### Live verification owed (parent, after the push + SQL applied)
+
+- As admin on the device browser, Riverside Data tab: run Validate on
+  BH-03, BH-06 and BH-05 — all three must turn "Valid" via the app's
+  own validator (never hand-write validation_status).
+- BH-03 and BH-06 must show "Load into wizard" and load their trial
+  rows into the wizard; BH-05 must show NO "Load into wizard" button
+  (validate-only).
+- "Load sample datasets" on an empty project now offers BH-05 and
+  BH-06 samples alongside BH-03/BH-02 — spot-check one validates.
+- Still open and separate: sealed-report lock/delete/archive (no sealed
+  report exists anywhere — the owner still has to pick whether to seal
+  the Riverside Final report or a throwaway test report); Harbor
+  "fill-grading" kind "Index" (same pattern, out of scope here).
+
+## 2026-12-02 — F2 follow-up: compact form on the LIVE path (NOT PUSHED — rides in the next push with the phone-width + dataset fixes)
+
+### The problem (verified live by the parent, 2026-12-02 11:23–11:35 WAT)
+
+The bbdc6112 re-check (as mide) passed 5/6 — but the F2 follow-up
+still had no literal `wL²/8 = 10×6²/8 = 45` anywhere on the page:
+the live answer narrates only the mid-span derivation
+(M(x) = R_A·x − w·x²/2). Root cause (parent code check, not
+re-litigated): bbdc6112 fixed the compact form only in
+`answerFromOnScreenResult` (`lib/orchestrator/on-screen-answer.ts`),
+the last-resort client-side fallback in `ChatThread.tsx`
+`askAboutResult`'s catch block. It fires only when the orchestrator
+follow-up THROWS. The live follow-up goes
+`/api/analyses/follow-up` → `askFollowUp`
+(`lib/orchestrator/followup.ts`) → the orchestrator's /follow-up,
+which narrates the mid-span derivation and never includes the compact
+form. Nothing throws, so the fallback never fires — and the 22/22
+smoke on the fallback function could not catch it, because it tested
+the wrong path.
+
+### What was fixed (code, this batch)
+
+`lib/orchestrator/followup.ts` — the derivation is now appended
+server-side in the shared `postFollowUp`, which BOTH paths use:
+
+- `on-screen-answer.ts`: new exported `compactBeamDerivationForQuestion(question, example)` —
+  the named-result match + the existing `beamUdlMaxMomentDerivation`
+  gate, in one place. The gate itself is NOT duplicated and NOT
+  changed; `answerFromOnScreenResult` keeps calling the gate
+  directly, the follow-up path calls the shared helper.
+- `followup.ts`: new exported `withCompactBeamDerivation(answer, question, example)` —
+  appends the sentence to "explain" answers only, when the question
+  names M_max and the gate passes. Values come from the engine's own
+  plot/result and the closed form is checked against the engine's
+  M_max within tolerance, exactly as the fallback does. What-if and
+  declined answers are left untouched; a null example is left
+  untouched. No orchestrator change, no invented numbers.
+- `postFollowUp` takes the `WorkedExample` as an extra argument and
+  returns its answer through the helper. `askFollowUp` (saved path)
+  passes `detail.example`; `askFollowUpDirect` (direct path) passes
+  `example`.
+
+No double-up — verified in code, three ways: (1) the helper skips
+the append when the orchestrator's answer already contains the
+compact form, in either notation (`wL²/8` or `wL^2/8`); (2) the
+on-screen fallback cannot add a second copy, because it fires only
+when `postFollowUp` THROWS before returning — a successful
+orchestrator answer is appended here and never reaches the fallback,
+a thrown follow-up never reaches this append; (3) ChatThread's
+saved→direct fallback re-runs the whole path once, it never
+accumulates answers.
+
+### Checks run (all 0 failed, 2026-12-02 ~11:45 WAT)
+
+- New `f2-followup-compact-smoke.mts`: **12 passed, 0 failed**. It
+  drives the REAL direct path (`askFollowUpDirect`) with a stubbed
+  orchestrator returning the live-shaped mid-span answer, and checks
+  the exact literal `wL²/8 = 10×6²/8 = 45` appears; the already-
+  present form appears exactly once (both notations); the 8 m beam
+  with a point load, a reaction question and a partial UDL band get
+  no shortcut; the fresh-engine shape (udl + one matching band) gets
+  the literal; what-if / declined / null-example answers are
+  untouched. NOTE: run it WITHOUT `--conditions=react-server` — that
+  flag makes Node resolve `react` to its server entry point
+  (`react.shared-subset`), which throws; the stub loader already
+  stubs both `react` and `server-only`.
+- Existing `fixall-f2-smoke.mts` re-run: **22 passed, 0 failed** —
+  the on-screen fallback is untouched.
+- `tsc --noEmit` (apps/web): **0 errors**.
+- `pnpm build`: **0 errors**; service worker 163 files precached, 0
+  warnings (was 149 — the count grew because the parallel
+  coordinators' files are in the same tree; the parent's pre-push
+  clean check is the deciding one, not this run).
+- Typecheck and build run SEQUENTIALLY (never in parallel — a
+  parallel run can make tsc fail spuriously).
+
+### Live verification owed (parent, after the push)
+
+- In chat as mide, on a SAVED 6 m beam analysis (the "Verify
+  2026-12-01" beam, or a fresh 6 m / 10 kN/m save): ask how the max
+  bending moment was got — the answer must contain the literal
+  `wL²/8 = 10×6²/8 = 45` alongside the mid-span derivation, and the
+  sentence must appear exactly once. Same check on an UNSAVED fresh
+  6 m beam (direct path).
+- The saved path is smoke-covered only through the shared
+  `postFollowUp` seam (the smoke drives the direct path; the saved
+  path calls the same function with `detail.example`) — the live
+  saved-path check above is the real proof, do not skip it.
+
+## Phone-width defects on bbdc6112 — tab strip + RC 3D Side labels (2026-12-02 ~12:00 WAT)
+
+Two defects from the phone-width pass (device browser, admin session,
+2026-12-02 11:24–11:38 WAT, build bbdc6112). Both fixed, verified, NOT
+pushed — the parent pushes once this fix AND the F2 follow-up fix are
+both verified (one push, both fixes).
+
+### Defect 1 — project tab strip overflows on phone width
+
+On /projects/riverside the strip (Overview / Data / Analyses / Insights /
+Reports / Settings — six tabs, not seven) overflowed: Insights a sliver,
+Reports/Settings off-screen, no scroll indicator, reachable only via a
+hidden swipe. Fix in `components/projects/ProjectTabs.tsx` (desktop
+unchanged — when the row fits, nothing renders beyond the row itself):
+- Edge fades + chevron buttons appear only when the row overflows in
+  that direction; a chevron scrolls the strip by 80% of its visible
+  width. Fade colour is `var(--bg)` (the app-shell background), so it
+  reads in light and dark mode.
+- The strip declares `touch-action: pan-x` + `overscroll-x-contain`, so
+  a horizontal swipe scrolls the strip instead of fighting the page.
+- The active tab is scrolled into view on landing / navigation
+  (`scrollIntoView`, inline "nearest", block "nearest" — page scroll
+  untouched), so a deep link (e.g. …/reports) never opens on a strip
+  that hides where you are.
+- Scroll state is the pure exported `tabStripScrollState` (4px rounding
+  dead zone), so the smoke checks the affordance logic headlessly.
+
+### Defect 2 — RC beam 3D Side preset labels broken at phone width
+
+On the beam 3D view the Side preset piled all four labels ("b = 300 mm",
+"λx", "N.A.", "d = 450 mm") in a column on the beam's right edge,
+barely legible. Root cause: every label anchor sat on the front face
+(z = extrusion), so when a view axis collapses the anchors collapse
+with it — Side (yaw ±90°) collapses the width axis to one screen x;
+Top/underside (pitch ±90°) collapses the depth axis, so b and λx, which
+share x = 0, land on top of each other in the centre. The end-on
+pile-up the pass saw mid-drag is the same cause, fixed by the same
+change. The orbit behaviour is untouched (360° yaw, pitch, zoom,
+presets, Reset all still in `use-orbit`, unmodified).
+- New pure module `components/compute/rc-section-labels.ts`: regime
+  from the orbit angles (side |sin yaw| > 0.6, steep |sin pitch| >
+  0.6, else front); in side/steep views the anchors spread along the
+  extrusion (b front end, d back end, N.A./λx mid-length), and in the
+  steep regime N.A. keeps its width offset (x = topW/2) so it separates
+  from λx in screen x. The d label is nudged outward from the beam's
+  projected centre in screen space in spread views only.
+- In the side regime the N.A. line and the stress band are drawn along
+  the length (their front-face drawings are edge-on and invisible
+  there), so the labels still point at something drawn. The band is the
+  top λx of the section, full length — geometrically the same region.
+- `IsoView` now passes the orbit angles to its extras
+  (`children(toScreen, { yawDeg, pitchDeg })`); the other seven 3D
+  views pass no children, so nothing else changes. `RcSection3D` renders
+  its labels from `rcSectionLabels` and its fit points from
+  `rcSectionLabelFitPoints` (one source of truth, shared with the
+  smoke). Front/iso placements are pixel-identical to before — the
+  verified default view does not move.
+- No other coordinator's files touched (F2 lives in followup.ts /
+  on-screen-answer.ts; datasets in lib/db/projects.ts + lib/data/
+  projects.ts; courses in Learn data).
+
+### Checks run (all 0 failed, 2026-12-02 ~12:00 WAT)
+
+- New `phone-layout-smoke.mts` (`~/workspace/omniciv-diagnosis/`):
+  **172 passed, 0 failed**. It drives projectScene + the same layout
+  module the component renders from over the golden RC section (b=300,
+  d=450, x=156.65, λx=125.32) and asserts, at every preset, across a
+  yaw 0–345° / pitch −75–75° sweep and at zoom 0.6/2.5: all four label
+  boxes inside the 640×420 canvas, no two overlapping, none hitting the
+  hint line, and regime-appropriate spread (x ≥ 150px side, y ≥ 150px
+  steep). Regression checks prove the smoke catches the old layout: the
+  frozen old anchors cluster to a 6px x-spread at Side and overlap b×λx
+  at Top; the new layout at Front/Iso is pixel-identical to the old one.
+  The tab strip runs in jsdom as a byte-identical copy with only the
+  Next imports swapped for recording mocks (identity verified on every
+  run): all six tabs + hrefs, chevrons appear/disappear at the strip
+  ends, chevron clicks scroll 288px (80% of 360) and back, deep link
+  scrolls the active tab into view, fitting row shows no affordances.
+  Smoke gotcha (recorded for the next builder): tsx can load a mock
+  `.mjs` twice (once for the smoke, once for the under-test copy), so
+  mock state that must be shared has to live on `globalThis`, not in
+  module state — see `phone-layout-mock-navigation.mjs`.
+- `tsc --noEmit` (apps/web): **0 errors**.
+- `pnpm build`: **0 errors**; service worker 149 files precached, 0
+  warnings. NOTE: the first build run failed at the very last step
+  (trace collection, missing `_app.js.nft.json`) because another
+  coordinator's `next build` was running against the same tree at the
+  same time and the two builds clashed in `.next` — not a code failure.
+  Waited for that build to finish, re-ran alone, clean. Never run two
+  `next build`s against one tree at once.
+- Typecheck and build run SEQUENTIALLY (never in parallel).
+
+### Files changed (not pushed)
+
+- `apps/web/src/components/projects/ProjectTabs.tsx` (tab strip fix +
+  exported `tabStripScrollState`)
+- `apps/web/src/components/compute/rc-section-labels.ts` (new, pure
+  label layout)
+- `apps/web/src/components/compute/RcSection3D.tsx` (view-aware labels
+  + side overlays + fit points)
+- `apps/web/src/components/compute/IsoView.tsx` (orbit angles passed to
+  extras)
+- Smoke + harness in `~/workspace/omniciv-diagnosis/` (not part of the
+  push): `phone-layout-smoke.mts`, `project-tabs-under-test.tsx`,
+  `phone-layout-mock-navigation.mjs`, `phone-layout-mock-link.mjs`
+
+### Live verification owed (parent, after the push)
+
+- On a phone, /projects/riverside: the strip shows a right fade +
+  chevron; swipe and chevron both reveal Insights/Reports/Settings;
+  landing directly on …/reports shows the Reports tab in view.
+- On a phone, the Meridian RC beam flexure 3D view: Side preset shows
+  b at the front end, d at the back end clear of the beam, N.A. above
+  its line and λx inside the blue band at mid-length — all legible,
+  none clipped; Top preset shows b and λx apart, not piled in the
+  centre; dragging through the end-on angle shows no label pile-up.
+  Pinch zoom still needs a real two-finger check on the owner's phone
+  (device-browser automation is single-pointer; +/− buttons verified).

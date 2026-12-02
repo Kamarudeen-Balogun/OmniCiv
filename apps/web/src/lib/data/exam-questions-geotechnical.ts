@@ -3,8 +3,10 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
 /**
  * Track-exam questions for the Geotechnical track (5 courses).
  *
- * Every calculation `expected` is an engine value copied from the worked
- * example in that course's lessons — never invented, never re-computed.
+ * Every calculation `expected` is copied from a worked example in that
+ * course's lessons — never invented, never re-computed. Where a course's
+ * worked examples are hand-verified rather than engine runs (stated in
+ * that course's file), the exam values are those hand-verified values.
  * Each course has a single worked-example object, referenced from several
  * lessons, so the six calculation questions spread across the example's
  * distinct values (and the lessons that use them) rather than across
@@ -21,6 +23,44 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * numbers added to the engine example first.
  */
 export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
+  "soil-index-properties": [
+    {
+      id: "soil-index-properties-theory-1",
+      prompt:
+        "Explain the soil phase diagram: what water content, void ratio, porosity and degree of saturation each mean, how they are linked, and why a calculated degree of saturation above 100% must be wrong.",
+      guide: [
+        "Defines w as mass of water over mass of solids, e as volume of voids over volume of solids, n as volume of voids over total volume, and S_r as volume of water over volume of voids",
+        "States the links n = e/(1+e) and S_r = w·G_s/e",
+        "Explains that S_r cannot exceed 100% because the voids cannot hold more water than their own volume",
+        "Distinguishes dry unit weight (what compaction maximises) from bulk unit weight (what overburden stress uses)",
+      ],
+      points: 1,
+    },
+    {
+      id: "soil-index-properties-theory-2",
+      prompt:
+        "Explain the Atterberg limits: what the liquid limit and plastic limit are and how each is found, what the plasticity index and liquidity index mean, and how the Casagrande plasticity chart classifies a soil.",
+      guide: [
+        "States LL is the water content at 25 blows in the Casagrande cup and PL is where the soil crumbles rolled to a 3 mm thread",
+        "States PI = LL − PL and LI = (w − PL)/PI, explaining LI below 0 (brittle) and above 1 (flows)",
+        "Explains the plasticity chart: the A-line divides clays from silts, LL = 50% divides low from high plasticity",
+        "Notes that PI belongs to the fine fraction and classification must pair the limits with the grading",
+      ],
+      points: 1,
+    },
+    {
+      id: "soil-index-properties-theory-3",
+      prompt:
+        "Explain Proctor compaction: what the compaction curve shows, what the optimum moisture content and maximum dry density are, why the curve falls past the optimum, and what the zero-air-voids line means.",
+      guide: [
+        "States the compaction curve plots dry density against water content and peaks at OMC/MDD",
+        "Explains too dry means grains cannot slide past each other and too wet means water displaces solids",
+        "States the zero-air-voids line is the density with every void full of water — a line no curve can cross",
+        "Notes the field target is usually a percentage of the laboratory MDD (typically 95%), checked by a density test",
+      ],
+      points: 1,
+    },
+  ],
   "mohr-coulomb": [
     {
       id: "mohr-coulomb-theory-1",
@@ -211,9 +251,109 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       points: 1,
     },
   ],
+  "deep-foundations": [
+    {
+      id: "deep-foundations-theory-1",
+      prompt:
+        "Explain when a shallow footing cannot work and a deep foundation is needed — the three failure modes and what the numbers look like when the decision tips.",
+      guide: [
+        "Names the three ways a shallow footing fails: bearing capacity too low, settlement too large, or the ground itself unsuitable (soft clay, loose fill, high water table, scour)",
+        "Explains that a footing's allowable load is its pressure times its area, and gives the worked example: 222 kPa ≈ 444 kN per metre of strip footing",
+        "States that a heavy column load (e.g. 5,000 kN) would need an impractically long footing — the moment to go deep",
+        "Distinguishes piles (load taken down to a strong layer or along a shaft) from rafts (load spread over the whole footprint)",
+      ],
+      points: 1,
+    },
+    {
+      id: "deep-foundations-theory-2",
+      prompt:
+        "Explain how a single pile's capacity is calculated in clay: the two mechanisms, the α-method for shaft friction, the end-bearing factor, and what the factor of safety covers.",
+      guide: [
+        "States Q_u = Q_s + Q_b: shaft resistance plus end-bearing resistance",
+        "Explains the α-method f_s = α·c_u, with α below 1 because the clay remoulds against the pile wall, and higher for driven than bored piles",
+        "States end bearing q_b = N_c·c_u with N_c = 9 for deep foundations, far above shallow values because the soil at depth is confined",
+        "Explains that the factor of safety covers soil variability, α uncertainty and the fact that a load test proves only one pile",
+      ],
+      points: 1,
+    },
+    {
+      id: "deep-foundations-theory-3",
+      prompt:
+        "Explain pile group action: the two failure modes, how the block is sized, and why the group capacity is the smaller of the two.",
+      guide: [
+        "States the two modes: each pile failing alone (n × Q_u) and the whole group failing as one block",
+        "Explains the block: width B = 2s + D, shaft from the outer perimeter, base from the whole footprint",
+        "States the group capacity is the minimum of the two — the group is as weak as its weakest mode",
+        "Explains that tight spacing overlaps stress bulbs and loses efficiency, and that the block can govern in wide groups or weak clay",
+      ],
+      points: 1,
+    },
+  ],
 };
 
 export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
+  "soil-index-properties": [
+    {
+      id: "soil-index-properties-calc-1",
+      prompt:
+        "A soil has water content w = 30%, specific gravity G_s = 2.70 and void ratio e = 0.85. Calculate the degree of saturation S_r = w·G_s/e in %.",
+      expected: 95.3,
+      unit: "%",
+      tolerance: 0.02,
+      points: 1,
+      source: "soil-index-properties:soil-phase",
+    },
+    {
+      id: "soil-index-properties-calc-2",
+      prompt:
+        "A soil has specific gravity G_s = 2.70, void ratio e = 0.85 and unit weight of water γ_w = 9.81 kN/m³. Calculate the dry unit weight γ_d = G_s·γ_w/(1+e) in kN/m³.",
+      expected: 14.32,
+      unit: "kN/m³",
+      tolerance: 0.02,
+      points: 1,
+      source: "soil-index-properties:soil-phase",
+    },
+    {
+      id: "soil-index-properties-calc-3",
+      prompt:
+        "A soil has liquid limit LL = 36.9% and plastic limit PL = 22.0%. Calculate the plasticity index PI = LL − PL in %.",
+      expected: 14.9,
+      unit: "%",
+      tolerance: 0.02,
+      points: 1,
+      source: "soil-index-properties:soil-atterberg",
+    },
+    {
+      id: "soil-index-properties-calc-4",
+      prompt:
+        "A sieve analysis gives D10 = 0.15 mm and D60 = 2.0 mm. Calculate the uniformity coefficient C_u = D60/D10.",
+      expected: 13.33,
+      unit: "",
+      tolerance: 0.02,
+      points: 1,
+      source: "soil-index-properties:soil-psd",
+    },
+    {
+      id: "soil-index-properties-calc-5",
+      prompt:
+        "A sieve analysis gives D10 = 0.15 mm, D30 = 0.6 mm and D60 = 2.0 mm. Calculate the coefficient of curvature C_c = D30²/(D10·D60).",
+      expected: 1.2,
+      unit: "",
+      tolerance: 0.02,
+      points: 1,
+      source: "soil-index-properties:soil-psd",
+    },
+    {
+      id: "soil-index-properties-calc-6",
+      prompt:
+        "A Proctor compaction test peaks at a dry density of 1.92 Mg/m³. State the optimum moisture content in % at which that peak occurs.",
+      expected: 12.0,
+      unit: "%",
+      tolerance: 0.02,
+      points: 1,
+      source: "soil-index-properties:soil-compaction",
+    },
+  ],
   "mohr-coulomb": [
     {
       id: "mohr-coulomb-calc-1",
@@ -522,6 +662,68 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "consolidation:consolidation",
+    },
+  ],
+  "deep-foundations": [
+    {
+      id: "deep-foundations-calc-1",
+      prompt:
+        "A bored pile (D = 0.6 m, L = 15 m) in clay has unit shaft friction f_s = 42 kPa. The shaft area is A_s = 28.27 m². Calculate the shaft resistance Q_s = f_s·A_s in kN.",
+      expected: 1187.5,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pile",
+    },
+    {
+      id: "deep-foundations-calc-2",
+      prompt:
+        "A bored pile (D = 0.6 m) in clay has end-bearing pressure q_b = 720 kPa. The base area is A_b = 0.2827 m². Calculate the end-bearing resistance Q_b = q_b·A_b in kN.",
+      expected: 203.6,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pile",
+    },
+    {
+      id: "deep-foundations-calc-3",
+      prompt:
+        "A bored pile has shaft resistance Q_s = 1,187.5 kN and end-bearing resistance Q_b = 203.6 kN. Calculate its ultimate capacity Q_u = Q_s + Q_b in kN.",
+      expected: 1391.1,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pile",
+    },
+    {
+      id: "deep-foundations-calc-4",
+      prompt:
+        "A pile has ultimate capacity Q_u = 1,391.1 kN and a factor of safety FS = 2.5. Calculate its allowable capacity Q_a = Q_u/FS in kN.",
+      expected: 556.4,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pile",
+    },
+    {
+      id: "deep-foundations-calc-5",
+      prompt:
+        "A 3 × 3 pile group (spacing 1.8 m, pile diameter 0.6 m) has block width B = 4.2 m, shaft friction f_s = 42 kPa and end-bearing pressure q_b = 720 kPa. The block shaft resistance is 10,584 kN and the block base resistance is 12,700.8 kN. Calculate the block-failure capacity in kN.",
+      expected: 23284.8,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-group",
+    },
+    {
+      id: "deep-foundations-calc-6",
+      prompt:
+        "A 3 × 3 pile group has nine piles each with ultimate capacity 1,391.1 kN. Calculate the sum of the individual capacities in kN.",
+      expected: 12519.9,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-group",
     },
   ],
 };

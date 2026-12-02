@@ -33,6 +33,7 @@ const KIND_ALIASES: Record<string, string[]> = {
   "concrete-strength": ["concretestrength", "cube", "cubes", "compressive", "compressivestrength"],
   "flexural-strength": ["flexuralstrength", "flexural", "prism", "prisms", "modulusofrupture"],
   "traverse-bowditch": ["traverse", "traversebowditch", "bowditch", "traverselegs"],
+  consolidation: ["oedometer", "oedometertest", "oedometerconsolidation"],
 };
 
 /** Resolve a dataset's kind to the wizard method it loads into, or null. */
@@ -50,6 +51,32 @@ export function resolveDatasetMethod(schemaKey: string | null | undefined): stri
 /** Whether a method has an import schema (i.e. can take trial rows at all). */
 export function methodHasImportSchema(method: string): boolean {
   return Boolean(IMPORT_SCHEMAS[method]);
+}
+
+/**
+ * Methods whose trial rows the wizard can actually import — must match the
+ * importTrials branches in NewAnalysisWizard. A method can be validatable
+ * without being loadable: consolidation's oedometer curve is a lab record
+ * whose derived indices (Cc, e₀, σ'₀) the wizard takes as scalars, so it
+ * validates but offers no "Load into wizard" button. Keep this list in step
+ * with importTrials: a new schema without a wizard branch must NOT be added
+ * here, or the button would promise rows the form cannot take.
+ */
+const WIZARD_IMPORT_METHODS: ReadonlySet<string> = new Set([
+  "triaxial",
+  "beam",
+  "atterberg",
+  "compaction",
+  "particle-size",
+  "direct-shear",
+  "concrete-strength",
+  "flexural-strength",
+  "traverse-bowditch",
+]);
+
+/** True when the wizard has an import branch for this method's trial rows. */
+export function methodHasWizardImport(method: string | null | undefined): boolean {
+  return !!method && WIZARD_IMPORT_METHODS.has(method);
 }
 
 export type DatasetGrid = { columns: string[]; rows: string[][] };

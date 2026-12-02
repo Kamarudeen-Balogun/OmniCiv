@@ -34,8 +34,15 @@ const CITE = "Terzaghi & Peck / Das — Principles of Geotechnical Engineering";
  * representative subset is bundled here. The void ratio falls from e = 0.90 at
  * σ'₀ = 100 kPa to e = 0.7973 at σ'f = 220 kPa — the drop Δe = 0.1027 that the
  * settlement is built from.
+ *
+ * Exported (not just bundled into the example) because it is also the
+ * oedometer sample grid: the consolidation import schema's sample values and
+ * the "Sample — BH-05 · Oedometer" dataset both read from this one curve, so
+ * the three can never drift apart. These are engine-derived points on the
+ * flagship law, not measurements from a real site — exactly like the other
+ * sample datasets, which are illustrative rows, never claimed records.
  */
-const COMPRESSION: { sigma: number; e: number }[] = [
+export const COMPRESSION: { sigma: number; e: number }[] = [
   { sigma: 33.333, e: 1.0431 },
   { sigma: 40, e: 1.0194 },
   { sigma: 50, e: 0.9903 },

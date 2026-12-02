@@ -6,6 +6,82 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * in the course's own lessons (see `source`); nothing is computed here.
  */
 export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
+  "fluid-mechanics": [
+    {
+      id: "fluid-mechanics-theory-1",
+      prompt:
+        "Explain hydrostatic pressure: how pressure varies with depth, why the pressure distribution on a vertical surface is triangular, and how the total force on the surface is found — including the difference between gauge and absolute pressure.",
+      guide: [
+        "States p = ρgh and that pressure grows linearly with depth — about 9.81 kPa per metre of water",
+        "Explains the triangular distribution: zero at the free surface, maximum at the bottom",
+        "States F = p_c·A — the pressure at the centroid times the area",
+        "Explains gauge versus absolute pressure and that the atmosphere cancels on the dry side, so the force comes from gauge pressure",
+      ],
+      points: 1,
+    },
+    {
+      id: "fluid-mechanics-theory-2",
+      prompt:
+        "Explain continuity and Bernoulli's equation, what each head term means, and how a Venturi meter uses them to measure discharge — including the ideal-flow condition Bernoulli assumes.",
+      guide: [
+        "States continuity Q = AV: discharge is constant along the pipe",
+        "States Bernoulli's equation as pressure head + velocity head + elevation head = constant total head",
+        "Explains the Venturi: narrowing the pipe speeds the water up (continuity) and the pressure falls (Bernoulli), and the pressure drop measures the discharge",
+        "States that Bernoulli assumes no head loss, so a real meter reads slightly less than the ideal value",
+      ],
+      points: 1,
+    },
+    {
+      id: "fluid-mechanics-theory-3",
+      prompt:
+        "Explain the Reynolds number, what decides whether pipe flow is laminar or turbulent, and how the friction factor and head loss follow — including what happens to head loss when the velocity doubles.",
+      guide: [
+        "States Re = VD/ν and the thresholds: below ~2,000 laminar, above ~4,000 turbulent",
+        "Explains that the Darcy friction factor comes from the Colebrook equation, depending on Re and the relative roughness ε/D",
+        "States Darcy–Weisbach h_f = f·(L/D)·(V²/2g) and that head loss grows with the square of velocity",
+        "Explains that a head loss is energy spent to friction and does not come back",
+      ],
+      points: 1,
+    },
+  ],
+  "hydrology": [
+    {
+      id: "hydrology-theory-1",
+      prompt:
+        "Explain the rational method: what the runoff coefficient means, what the formula Q = C·i·A/3.6 assumes, and when the method is reasonable — including where its largest uncertainty sits.",
+      guide: [
+        "Defines C as the fraction of rainfall that becomes runoff, giving typical values (near 0.9 for roofs/asphalt, 0.2–0.4 for grass/forest)",
+        "States the formula and the 3.6 unit conversion from mm/hr over km² to m³/s",
+        "States the assumptions: uniform rainfall at constant intensity over the whole catchment — reasonable only for small catchments (under ~5 km²)",
+        "Identifies the runoff coefficient as the largest uncertainty, chosen from tables by land use, soil and slope, and states it must be reported with the result",
+      ],
+      points: 1,
+    },
+    {
+      id: "hydrology-theory-2",
+      prompt:
+        "Explain the time of concentration and the IDF curves: what Tc is, why the design storm duration is taken equal to Tc, and how the design intensity is read.",
+      guide: [
+        "Defines Tc as the travel time from the farthest point of the catchment to the outlet",
+        "Explains that at duration Tc the whole catchment contributes at the highest intensity that lasts that long — the worst case",
+        "Explains IDF curves (intensity–duration–frequency) as built from the local rain record, read at duration Tc for the chosen return period",
+        "Notes that short storms are more intense than long ones for the same return period",
+      ],
+      points: 1,
+    },
+    {
+      id: "hydrology-theory-3",
+      prompt:
+        "Explain flood frequency: what a return period means, how a Gumbel fit turns a record of annual maxima into a design flood, and why a short record makes the result uncertain.",
+      guide: [
+        "States that a 100-year flood has a 1% chance of being equalled or exceeded in any single year — not a schedule",
+        "Explains the Gumbel fit: scale and location from the record's mean and standard deviation, quantile from the reduced variate",
+        "States that extrapolating a short record (e.g. 20 years) to a 100-year flood is uncertain and must be flagged as an estimate",
+        "Distinguishes peak (what drains are sized on) from volume (what reservoirs and flood storage are sized on)",
+      ],
+      points: 1,
+    },
+  ],
   "open-channel": [
     {
       id: "open-channel-theory-1",
@@ -116,6 +192,44 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "The general drag law C_D = 24/Re_p + 3/sqrt(Re_p) + 0.34 spans all three: the 24/Re_p term is Stokes and the constant 0.34 is the Newton floor.",
         "In Stokes flow v_s is proportional to d^2 (the steep limb of the log-log curve); in Newton flow C_D is nearly constant and v_s is proportional to sqrt(d) (the shallow limb).",
         "Outside Stokes there is no closed form: C_D depends on Re_p, which depends on the velocity being solved for, so the engine iterates v_s to Re_p to C_D to v_s until it converges.",
+      ],
+      points: 1,
+    },
+  ],
+  "water-treatment": [
+    {
+      id: "water-treatment-theory-1",
+      prompt:
+        "Explain how raw-water quality decides the treatment train, and what the WHO guideline values require the treated water to meet.",
+      guide: [
+        "Names the qualities that decide: turbidity, colour, pathogens and chemistry (iron, manganese, hardness, pH)",
+        "Explains that a clear upland reservoir needs little more than disinfection while a turbid river needs the full train",
+        "States the WHO targets: zero E. coli in 100 mL, turbidity below 1 NTU, free chlorine residual 0.2–0.5 mg/L at the tap",
+        "Explains why turbidity is the master variable: it carries pathogens, shields them from disinfectant, and consumes chlorine",
+      ],
+      points: 1,
+    },
+    {
+      id: "water-treatment-theory-2",
+      prompt:
+        "Explain coagulation and flocculation: why colloids will not settle on their own, what each step does, and how the jar test sets the dose.",
+      guide: [
+        "Explains that colloids are held apart by negative surface charge and never settle unaided",
+        "States coagulation (alum or ferric chloride) neutralises the charge so particles can stick",
+        "States flocculation stirs gently for 20–30 minutes so particles collide and grow into settleable flocs — too fast breaks them, too slow never meets them",
+        "Explains the jar test: six beakers, six doses, the lowest dose that gets the turbidity down is the plant's dose, repeated whenever the raw water changes",
+      ],
+      points: 1,
+    },
+    {
+      id: "water-treatment-theory-3",
+      prompt:
+        "Explain filtration and disinfection as the final barriers: how a rapid sand filter is sized and run, and how the CT rule sets the chlorine dose.",
+      guide: [
+        "States filter area = flow ÷ rate, and that the worked plant needs 83.33 m² as four beds of 21 m² so one can be backwashed",
+        "Explains backwash: clean water up through the bed for ten minutes, taking 4.2% of production — the plant is sized on net production",
+        "States the CT rule (concentration × contact time) and the worked plant's CT = 45 mg·min/L against the 3-log Giardia requirement of 45 at 10 °C",
+        "Notes the requirement is met exactly with no margin, and that colder water raises it — a prudent design carries margin",
       ],
       points: 1,
     },
@@ -234,9 +348,171 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       points: 1,
     },
   ],
+  "pavement-design": [
+    {
+      id: "pavement-design-theory-1",
+      prompt:
+        "Explain what an ESAL is, why pavement damage is counted in ESALs rather than vehicles, and how a road's AADT becomes its design ESALs.",
+      guide: [
+        "Defines an ESAL as one 80 kN standard-axle pass and says a heavy vehicle is worth its truck factor in ESALs, while cars count for almost nothing",
+        "Explains the fourth-power law: damage grows with the fourth power of axle load, so a 10% overload is a 46% increase in damage",
+        "Walks the chain: AADT × % heavy × directional distribution × lane factor × truck factor gives the daily ESALs in the design lane",
+        "Applies the growth factor G = ((1+r)^n − 1)/r to get the design ESALs over the life, and uses the worked road's numbers (240/day, G = 26.87, 2.35 million)",
+      ],
+      points: 1,
+    },
+    {
+      id: "pavement-design-theory-2",
+      prompt:
+        "Explain the AASHTO structural number: what each layer contributes, what the drainage coefficients do, and how a section is judged adequate.",
+      guide: [
+        "States SN = a₁D₁ + a₂D₂m₂ + a₃D₃m₃, with thicknesses in inches and drainage coefficients on the granular layers",
+        "Explains the layer coefficients as each material's structural value per inch — asphalt 0.44, base 0.14, subbase 0.11 — and that the design trades expensive asphalt against cheap granular thickness",
+        "Says the required SN comes from the AASHTO nomograph for the design traffic, reliability and subgrade modulus",
+        "Judges the worked section: SN = 3.48 provided against 3.40 required — adequate, with 0.08 to spare",
+      ],
+      points: 1,
+    },
+    {
+      id: "pavement-design-theory-3",
+      prompt:
+        "Explain how a concrete slab carries a wheel load, what Westergaard's stress depends on, and what the stress ratio says about fatigue.",
+      guide: [
+        "Explains that a rigid pavement works by the slab bending and spreading the load itself, unlike a flexible pavement's layered spread",
+        "States Westergaard's interior stress and that it falls with the square of the slab thickness",
+        "Distinguishes interior, edge and corner loading, with interior the lowest and edge/corner higher, so all three must be checked",
+        "Interprets the stress ratio: below ~0.45 the concrete effectively never fatigues, so joint faulting and pumping govern the slab's life instead",
+      ],
+      points: 1,
+    },
+  ],
 };
 
 export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
+  "fluid-mechanics": [
+    {
+      id: "fluid-mechanics-calc-1",
+      prompt:
+        "Calculate the gauge pressure at a depth of 5 m in water (ρ = 1,000 kg/m³, g = 9.81 m/s²) in kPa, using p = ρgh.",
+      expected: 49.05,
+      unit: "kPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "fluid-mechanics:fluid-pressure",
+    },
+    {
+      id: "fluid-mechanics-calc-2",
+      prompt:
+        "A vertical gate 2 m tall × 1 m wide has its top edge 2 m below the water surface and its bottom edge 4 m below. The pressure at the gate's centroid (3 m depth) is 29.43 kPa. Calculate the total hydrostatic force on the gate in kN.",
+      expected: 58.86,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "fluid-mechanics:fluid-pressure",
+    },
+    {
+      id: "fluid-mechanics-calc-3",
+      prompt:
+        "A Venturi meter narrows from a 0.3 m pipe to a 0.15 m throat and carries Q = 0.1 m³/s. The throat area is A₂ = 0.017671 m². Calculate the throat velocity V₂ in m/s.",
+      expected: 5.6588,
+      unit: "m/s",
+      tolerance: 0.02,
+      points: 1,
+      source: "fluid-mechanics:fluid-venturi",
+    },
+    {
+      id: "fluid-mechanics-calc-4",
+      prompt:
+        "In a Venturi meter the upstream velocity is V₁ = 1.4147 m/s and the throat velocity is V₂ = 5.6588 m/s, carrying water (ρ = 1,000 kg/m³). Calculate the pressure drop to the throat in kPa, using Δp = ½ρ(V₂² − V₁²).",
+      expected: 15.01,
+      unit: "kPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "fluid-mechanics:fluid-venturi",
+    },
+    {
+      id: "fluid-mechanics-calc-5",
+      prompt:
+        "A 1 km pipe of diameter 0.3 m carries Q = 0.1 m³/s (mean velocity V = 1.4147 m/s). The Darcy friction factor is f = 0.01522. Calculate the friction head loss h_f = f·(L/D)·(V²/2g) in m.",
+      expected: 5.1768,
+      unit: "m",
+      tolerance: 0.02,
+      points: 1,
+      source: "fluid-mechanics:fluid-pipe",
+    },
+    {
+      id: "fluid-mechanics-calc-6",
+      prompt:
+        "A trapezoidal channel (bottom width 6 m, depth 2 m, side slopes 2H:1V, Manning n = 0.025, bed slope 0.001) has mean velocity V = 1.536 m/s and flow area A = 20 m². Calculate the discharge Q = VA in m³/s.",
+      expected: 30.723,
+      unit: "m³/s",
+      tolerance: 0.02,
+      points: 1,
+      source: "fluid-mechanics:fluid-manning",
+    },
+  ],
+  "hydrology": [
+    {
+      id: "hydrology-calc-1",
+      prompt:
+        "A 2.5 km² catchment has runoff coefficient C = 0.45 and design intensity i = 80 mm/hr. Calculate the peak discharge Q = C·i·A/3.6 in m³/s.",
+      expected: 25.0,
+      unit: "m³/s",
+      tolerance: 0.02,
+      points: 1,
+      source: "hydrology:hydro-rational",
+    },
+    {
+      id: "hydrology-calc-2",
+      prompt:
+        "A catchment has longest flow path L = 800 m and slope S = 0.02. Calculate the Kirpich time of concentration T_c = 0.01947·L^0.77·S^(−0.385) in minutes.",
+      expected: 15.1,
+      unit: "min",
+      tolerance: 0.02,
+      points: 1,
+      source: "hydrology:hydro-rational",
+    },
+    {
+      id: "hydrology-calc-3",
+      prompt:
+        "An 80 mm storm loses 30 mm to infiltration over a 2.5 km² catchment. Calculate the runoff volume V = excess × area in m³.",
+      expected: 125000,
+      unit: "m³",
+      tolerance: 0.02,
+      points: 1,
+      source: "hydrology:hydro-hydrograph",
+    },
+    {
+      id: "hydrology-calc-4",
+      prompt:
+        "A triangular hydrograph carries a runoff volume V = 125,000 m³ over a base time T_b = 6 hr. Calculate the peak discharge Q_p = 2V/T_b in m³/s.",
+      expected: 11.57,
+      unit: "m³/s",
+      tolerance: 0.02,
+      points: 1,
+      source: "hydrology:hydro-hydrograph",
+    },
+    {
+      id: "hydrology-calc-5",
+      prompt:
+        "A record of annual maximum flows has mean 45 m³/s and standard deviation 12 m³/s. The Gumbel scale is β = 9.36 m³/s, the location is u = 39.60 m³/s, and the reduced variate for T = 100 years is y = 4.60. Calculate the 100-year flood Q₁₀₀ = u + β·y in m³/s.",
+      expected: 82.6,
+      unit: "m³/s",
+      tolerance: 0.02,
+      points: 1,
+      source: "hydrology:hydro-flood",
+    },
+    {
+      id: "hydrology-calc-6",
+      prompt:
+        "A 60 mm storm over 3 hours produces 24 mm of runoff. Calculate the Φ-index Φ = losses/duration in mm/hr.",
+      expected: 12.0,
+      unit: "mm/hr",
+      tolerance: 0.02,
+      points: 1,
+      source: "hydrology:hydro-infiltration",
+    },
+  ],
   "open-channel": [
     {
       id: "open-channel-calc-1",
@@ -423,6 +699,68 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       source: "sedimentation-settling:sedimentation",
     },
   ],
+  "water-treatment": [
+    {
+      id: "water-treatment-calc-1",
+      prompt:
+        "A 0.02 mm fine-sand particle (density 2650 kg/m³) settles in water at 20 °C (density 998.2 kg/m³, viscosity 1.00175 × 10⁻³ Pa·s). Using Stokes' law v_s = g(ρ_p − ρ)d²/(18μ), calculate its settling velocity in mm/s.",
+      expected: 0.3595,
+      unit: "mm/s",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-treatment:water-sedimentation",
+    },
+    {
+      id: "water-treatment-calc-2",
+      prompt:
+        "A sedimentation basin treats Q = 8,000 m³/day over a surface area A = 200 m². Calculate the surface overflow rate v_o = Q/A in m/d.",
+      expected: 40,
+      unit: "m/d",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-treatment:water-sedimentation",
+    },
+    {
+      id: "water-treatment-calc-3",
+      prompt:
+        "A sedimentation basin has overflow rate v_o = 40 m/d and a particle settling velocity v_s = 0.3595 mm/s (31.057 m/d). Calculate the removal efficiency E = v_s/v_o in %.",
+      expected: 77.64,
+      unit: "%",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-treatment:water-sedimentation",
+    },
+    {
+      id: "water-treatment-calc-4",
+      prompt:
+        "A water treatment plant treats 10,000 m³/day and filters at 5 m/h. Calculate the total filter area needed in m².",
+      expected: 83.33,
+      unit: "m²",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-treatment:water-filtration",
+    },
+    {
+      id: "water-treatment-calc-5",
+      prompt:
+        "A plant doses chlorine at 1.5 mg/L with 30 minutes of contact time. Calculate the CT value in mg·min/L.",
+      expected: 45,
+      unit: "mg·min/L",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-treatment:water-disinfection",
+    },
+    {
+      id: "water-treatment-calc-6",
+      prompt:
+        "A river has saturation DO 9 mg/L and a critical deficit D_c = 5.556 mg/L at the bottom of the oxygen sag. Calculate the minimum dissolved oxygen DO_min = 9 − 5.556 in mg/L.",
+      expected: 3.444,
+      unit: "mg/L",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-treatment:water-dosag",
+    },
+  ],
   "levelling-reduction": [
     {
       id: "levelling-reduction-calc-1",
@@ -607,6 +945,68 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "horizontal-vertical-alignment:vertical-curve",
+    },
+  ],
+  "pavement-design": [
+    {
+      id: "pavement-design-calc-1",
+      prompt:
+        "A road has AADT 5,000, 8% heavy vehicles, directional distribution 0.5, lane factor 0.8 and truck factor 1.5 ESALs/truck. Calculate the daily ESALs in the design lane.",
+      expected: 240,
+      unit: "ESALs/day",
+      tolerance: 0.02,
+      points: 1,
+      source: "pavement-design:pavement-traffic",
+    },
+    {
+      id: "pavement-design-calc-2",
+      prompt:
+        "The traffic growth rate is 3% per year and the design life is 20 years. Calculate the growth factor G = ((1 + r)^n − 1)/r.",
+      expected: 26.87,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "pavement-design:pavement-traffic",
+    },
+    {
+      id: "pavement-design-calc-3",
+      prompt:
+        "A road carries 240 ESALs/day in the design lane with a growth factor G = 26.87 over 20 years. Calculate the design ESALs W₁₈ = 240 × 365 × 26.87, in millions of ESALs.",
+      expected: 2.353845,
+      unit: "million ESALs",
+      tolerance: 0.02,
+      points: 1,
+      source: "pavement-design:pavement-traffic",
+    },
+    {
+      id: "pavement-design-calc-4",
+      prompt:
+        "A flexible pavement has 100 mm asphalt (a₁ = 0.44), 150 mm base (a₂ = 0.14, m₂ = 1.0) and 200 mm subbase (a₃ = 0.11, m₃ = 1.0). Calculate the provided structural number SN = 0.44×4 + 0.14×6×1.0 + 0.11×8×1.0 (thicknesses in inches).",
+      expected: 3.48,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "pavement-design:pavement-flexible",
+    },
+    {
+      id: "pavement-design-calc-5",
+      prompt:
+        "A subgrade has CBR 7.5%. Using M_r = 10 × CBR, calculate its resilient modulus in MPa.",
+      expected: 75,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "pavement-design:pavement-flexible",
+    },
+    {
+      id: "pavement-design-calc-6",
+      prompt:
+        "A 200 mm concrete slab under a 50 kN wheel load has Westergaard interior stress σ = 1.65 MPa and flexural strength 4.5 MPa. Calculate the stress ratio SR = σ/f_r.",
+      expected: 0.37,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "pavement-design:pavement-rigid",
     },
   ],
 };

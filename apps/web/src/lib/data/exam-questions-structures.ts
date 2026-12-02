@@ -4,9 +4,11 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * Track-exam question bank — Structures & Concrete track.
  *
  * Theory questions are grounded in each course's own lessons. Calculation
- * questions use ONLY engine values from the worked examples in each
- * course's lessons (see `source`: course id + worked-example reference);
- * no value here was computed by hand or invented for the exam.
+ * questions use ONLY values from the worked examples in each course's
+ * lessons (see `source`: course id + worked-example reference); no value
+ * here was computed for the exam itself. Where a course's worked examples
+ * are hand-verified rather than engine runs (stated in that course's file),
+ * the exam values are those hand-verified values.
  */
 export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
   "concrete-strength-quality": [
@@ -85,6 +87,44 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       points: 1,
     },
   ],
+  "strength-of-materials": [
+    {
+      id: "strength-of-materials-theory-1",
+      prompt:
+        "Explain what stress and strain are, how Hooke's law links them, and what the modulus of elasticity E means — including the condition under which Hooke's law stops applying.",
+      guide: [
+        "Defines stress as load per unit area (σ = P/A) and strain as extension per unit length (ε = δ/L), noting strain has no units",
+        "States Hooke's law σ = Eε and explains E as the material's stiffness, giving steel ≈ 200 GPa as the reference value",
+        "States that Hooke's law holds only in the elastic range and stops applying past the yield strength",
+        "Explains that stress is decided by load and area while strain is decided by the material (E)",
+      ],
+      points: 1,
+    },
+    {
+      id: "strength-of-materials-theory-2",
+      prompt:
+        "A beam bends under a sagging moment. Explain where the bending stress is largest and where it is zero, what the neutral axis is, and what changes when the moment reverses to hogging.",
+      guide: [
+        "States that bending stress grows linearly with distance from the neutral axis: zero at the axis, maximum at the outer fibres",
+        "States that a sagging moment puts the bottom fibre in tension and the top in compression",
+        "Explains that a hogging moment reverses both — tension at the top, compression at the bottom — while the magnitude σ_max = M/Z is unchanged",
+        "Notes that for concrete, which face is in tension decides which face needs the steel",
+      ],
+      points: 1,
+    },
+    {
+      id: "strength-of-materials-theory-3",
+      prompt:
+        "Explain Euler buckling: why a long slender column fails by buckling sideways at a load below its squash load, what the effective length and slenderness decide, and why Euler's formula cannot be used on a short column.",
+      guide: [
+        "States P_cr = π²EI/L_e² and explains that buckling, not yielding, governs a slender column",
+        "Explains the effective length L_e = K·L and gives K for the common end conditions (1.0 pinned–pinned, 0.5 fixed–fixed, 2.0 fixed–free)",
+        "Explains the slenderness check λ against λ₁ = π√(E/f_y): λ ≥ λ₁ means slender and Euler governs",
+        "States that a short column (λ < λ₁) squashes first and Euler's formula would overstate its strength, so codes reduce the Euler load for real columns",
+      ],
+      points: 1,
+    },
+  ],
   "truss-analysis": [
     {
       id: "truss-analysis-theory-1",
@@ -119,6 +159,44 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "States that unknown member forces are assumed to pull away from the joint, so a positive result confirms tension and a negative result means compression",
         "States the zero-force rules: at an unloaded joint with only two non-collinear members both forces are zero, and at an unloaded joint with three members, two collinear, the third is zero",
         "Notes that a member can also be zero because of the wider load balance, and that a zero result in one load case does not mean the member never carries force",
+      ],
+      points: 1,
+    },
+  ],
+  "indeterminate-structures": [
+    {
+      id: "indeterminate-structures-theory-1",
+      prompt:
+        "Explain what makes a structure indeterminate, how the degree of indeterminacy is counted for a frame, and why equilibrium alone cannot solve it.",
+      guide: [
+        "States that a structure is indeterminate when the unknown reactions and member forces outnumber the equilibrium equations",
+        "States the frame count 3m + r − 3j and applies it to the worked portal frame (3 members, 6 reaction components, 4 joints → degree 3)",
+        "Explains that equilibrium alone cannot solve it — compatibility of deformations and material stiffness must also be used",
+        "States that indeterminate is not unstable: the frame stands, it is simply unsolvable by statics alone",
+      ],
+      points: 1,
+    },
+    {
+      id: "indeterminate-structures-theory-2",
+      prompt:
+        "Explain the direct stiffness idea Ku = F: what K, u and F are, how the structure's stiffness is assembled from its members, and what the boundary conditions do.",
+      guide: [
+        "States K is the structure stiffness matrix, u the joint displacements and F the applied loads",
+        "Explains that each member contributes its own stiffness, assembled into the global K by its joints",
+        "Explains that supports fix displacements (u = 0 at fixed bases), which makes K solvable",
+        "States that solving Ku = F gives the displacements, and member forces follow from the displacements",
+      ],
+      points: 1,
+    },
+    {
+      id: "indeterminate-structures-theory-3",
+      prompt:
+        "In the worked portal frame (fixed bases, 10 kN/m on the 6 m beam), the largest bending moment is a hogging −23.94 kN·m at the beam ends, larger than the sagging 21.06 kN·m at midspan, and horizontal reactions of 11.92 kN appear. Explain why.",
+      guide: [
+        "States that fixed bases restrain rotation, so the beam ends attract hogging moment — the frame carries the load by frame action, not as a simply-supported beam",
+        "Explains that the hogging end moments exceed the midspan sagging moment because the fixed ends restrain the beam's rotation",
+        "Explains the horizontal reactions as the frame's sidesway resistance: the UDL on the beam pushes the columns out, and the fixed bases push back",
+        "Notes that a simply-supported beam under the same load would have zero end moment and a 45 kN·m midspan moment instead",
       ],
       points: 1,
     },
@@ -195,6 +273,44 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "States that a large λ means the column is slender and buckling governs, while a small λ means crushing governs, with the transition a continuum",
         "States the practical limits: AISC 360 recommends KL/r preferably ≤ 200 for steel compression members, and EC2 treats a column as slender when λ exceeds λ_lim = 20·A·B·C/√n, so second-order effects must then be checked",
         "States the remedies when buckling governs: increase the section size (larger I), reduce the effective length (better end conditions), or switch to a material with higher E, then recalculate",
+      ],
+      points: 1,
+    },
+  ],
+  "steel-design": [
+    {
+      id: "steel-design-theory-1",
+      prompt:
+        "Explain how a tension member is designed to EC3: the two resistances checked, what the net area is and why the 0.9 factor appears, and which check usually governs.",
+      guide: [
+        "States the plastic resistance N_pl,Rd = A·f_y/γ_M0 for the gross section and the ultimate resistance N_u,Rd = 0.9·A_net·f_u/γ_M2 for the net section",
+        "Explains the net area A_net = (b − n·d₀)·t — the gross area minus the bolt holes at the critical section",
+        "Explains the 0.9 as the stress-concentration allowance at the holes",
+        "States the design resistance is the smaller of the two, and that the holes usually govern",
+      ],
+      points: 1,
+    },
+    {
+      id: "steel-design-theory-2",
+      prompt:
+        "Explain the EC3 buckling curves: why Euler alone is not enough, what the five curves represent, what λ̄ and χ are, and how the design buckling resistance is formed.",
+      guide: [
+        "Names initial bow, residual stresses and load eccentricity as the reasons real columns fall below the Euler load",
+        "Explains the five curves (a₀, a, b, c, d) as different imperfection levels for different sections, axes and manufacturing routes",
+        "States λ̄ = √(A·f_y/N_cr) and χ from the curve via Φ, with N_b,Rd = χ·A·f_y/γ_M1",
+        "Explains that χ = 1.0 for a stocky column and falls as λ̄ rises — the worked column's 0.4213 keeps 42% of the squash load",
+      ],
+      points: 1,
+    },
+    {
+      id: "steel-design-theory-3",
+      prompt:
+        "Explain how a bolted connection is checked: the two per-bolt checks, what decides each one, how the group resistance is found, and why the connection — not the member — usually governs the joint.",
+      guide: [
+        "States shear F_v,Rd = α_v·f_ub·A_s/γ_M2 and bearing F_b,Rd = k₁·α_b·f_u·d·t/γ_M2, checked per bolt",
+        "Explains shear grows with bolt grade and area, bearing with plate thickness, bolt diameter and plate strength",
+        "States the group resistance is n times the smaller per-bolt value, assuming equal load sharing",
+        "Explains that the connection governs when its resistance is below the member's — the worked joint fails at 376.3 kN against a 579.6 kN member",
       ],
       points: 1,
     },
@@ -402,6 +518,68 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       source: "beam-statics:beam",
     },
   ],
+  "strength-of-materials": [
+    {
+      id: "strength-of-materials-calc-1",
+      prompt:
+        "A steel bar carries an axial tensile load P = 120 kN over a cross-sectional area A = 600 mm². Calculate the axial stress σ in MPa.",
+      expected: 200,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "strength-of-materials:som-axial",
+    },
+    {
+      id: "strength-of-materials-calc-2",
+      prompt:
+        "A steel bar (E = 200 GPa, length L = 2 m) carries an axial tensile load P = 120 kN over a cross-sectional area A = 600 mm². Calculate the extension δ of the bar in mm, using δ = PL/AE.",
+      expected: 2.0,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "strength-of-materials:som-axial",
+    },
+    {
+      id: "strength-of-materials-calc-3",
+      prompt:
+        "A rectangular section (b = 100 mm, d = 200 mm) carries a sagging bending moment M = 20 kN·m. The section modulus is Z = 666,667 mm³. Calculate the maximum bending stress σ_max in MPa.",
+      expected: 30,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "strength-of-materials:som-bending",
+    },
+    {
+      id: "strength-of-materials-calc-4",
+      prompt:
+        "A rectangular section has width b = 100 mm and depth d = 200 mm. Calculate its section modulus Z = bd²/6 in mm³.",
+      expected: 666667,
+      unit: "mm³",
+      tolerance: 0.02,
+      points: 1,
+      source: "strength-of-materials:som-bending",
+    },
+    {
+      id: "strength-of-materials-calc-5",
+      prompt:
+        "A solid circular steel shaft of diameter d = 50 mm carries a torque T = 1 kN·m. The polar second moment of area is J = 613,592 mm⁴. Calculate the maximum shear stress τ_max in MPa, using τ = Tr/J with r the outer radius.",
+      expected: 40.7,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "strength-of-materials:som-torsion",
+    },
+    {
+      id: "strength-of-materials-calc-6",
+      prompt:
+        "A steel column has second moment of area I = 8,333,333 mm⁴, modulus E = 200 GPa and effective length L_e = 3,000 mm (pinned–pinned). Calculate the Euler critical buckling load P_cr = π²EI/L_e² in kN.",
+      expected: 1827.7,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "strength-of-materials:som-buckling",
+    },
+  ],
   "truss-analysis": [
     {
       id: "truss-analysis-calc-1",
@@ -462,6 +640,68 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "truss-analysis:truss",
+    },
+  ],
+  "indeterminate-structures": [
+    {
+      id: "indeterminate-structures-calc-1",
+      prompt:
+        "A portal frame has m = 3 members, r = 6 reaction components and j = 4 joints. Calculate its degree of indeterminacy using 3m + r − 3j.",
+      expected: 3,
+      unit: "",
+      tolerance: 0.02,
+      points: 1,
+      source: "indeterminate-structures:frame",
+    },
+    {
+      id: "indeterminate-structures-calc-2",
+      prompt:
+        "A portal frame with fixed bases at A and D carries a 10 kN/m UDL on its 6 m beam. Calculate the vertical reaction at A, R_Ay, in kN.",
+      expected: 30.0,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "indeterminate-structures:frame",
+    },
+    {
+      id: "indeterminate-structures-calc-3",
+      prompt:
+        "A portal frame with fixed bases at A and D carries a 10 kN/m UDL on its 6 m beam. Calculate the horizontal reaction at A, R_Ax, in kN.",
+      expected: 11.921,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "indeterminate-structures:frame",
+    },
+    {
+      id: "indeterminate-structures-calc-4",
+      prompt:
+        "A portal frame with fixed bases at A and D carries a 10 kN/m UDL on its 6 m beam. Calculate the fixing moment at A, M_A, in kN·m.",
+      expected: -11.821,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "indeterminate-structures:frame",
+    },
+    {
+      id: "indeterminate-structures-calc-5",
+      prompt:
+        "A portal frame with fixed bases at A and D carries a 10 kN/m UDL on its 6 m beam. The midspan sagging moment is 21.06 kN·m. Calculate the maximum bending moment in the frame (the hogging moment at the beam ends) in kN·m.",
+      expected: -23.94,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "indeterminate-structures:frame",
+    },
+    {
+      id: "indeterminate-structures-calc-6",
+      prompt:
+        "A portal frame with fixed bases at A and D carries a 10 kN/m UDL on its 6 m beam. Calculate the maximum deflection in mm (negative means downward).",
+      expected: -0.311,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "indeterminate-structures:frame",
     },
   ],
   "reinforced-concrete-beam": [
@@ -586,6 +826,68 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "column-buckling:column-buckling-aisc",
+    },
+  ],
+  "steel-design": [
+    {
+      id: "steel-design-calc-1",
+      prompt:
+        "A flat bar 200 × 12 mm in S275 (f_y = 275 MPa) carries tension. Calculate the plastic resistance N_pl,Rd = A·f_y/γ_M0 (γ_M0 = 1.0) in kN.",
+      expected: 660,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-tension",
+    },
+    {
+      id: "steel-design-calc-2",
+      prompt:
+        "A flat bar 200 × 12 mm in S275 (f_u = 430 MPa) has two 22 mm bolt holes across its section, giving a net area A_net = 1,872 mm². Calculate the ultimate resistance N_u,Rd = 0.9·A_net·f_u/γ_M2 (γ_M2 = 1.25) in kN.",
+      expected: 579.6,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-tension",
+    },
+    {
+      id: "steel-design-calc-3",
+      prompt:
+        "An M20 grade 8.8 bolt (f_ub = 800 MPa, tensile stress area A_s = 245 mm²) is in single shear with the threads in the shear plane (α_v = 0.6). Calculate its shear resistance F_v,Rd = α_v·f_ub·A_s/γ_M2 (γ_M2 = 1.25) in kN.",
+      expected: 94.1,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-connection",
+    },
+    {
+      id: "steel-design-calc-4",
+      prompt:
+        "An M20 bolt bears on a 12 mm S275 plate (f_u = 430 MPa) with k₁ = 2.5 and α_b = 1.0. Calculate the bearing resistance F_b,Rd = k₁·α_b·f_u·d·t/γ_M2 (γ_M2 = 1.25) in kN.",
+      expected: 206.4,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-connection",
+    },
+    {
+      id: "steel-design-calc-5",
+      prompt:
+        "A steel column (A = 10,000 mm², f_y = 275 MPa) has non-dimensional slenderness λ̄ = 1.227 and reduction factor χ = 0.4213 on buckling curve c. Calculate the design buckling resistance N_b,Rd = χ·A·f_y/γ_M1 (γ_M1 = 1.0) in kN.",
+      expected: 1158.46,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-ec3",
+    },
+    {
+      id: "steel-design-calc-6",
+      prompt:
+        "A steel column has squash load A·f_y = 2,750 kN and Euler critical load N_cr = 1,827.7 kN. Calculate its non-dimensional slenderness λ̄ = √(A·f_y/N_cr).",
+      expected: 1.227,
+      unit: "",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-ec3",
     },
   ],
   "rc-beam-shear": [

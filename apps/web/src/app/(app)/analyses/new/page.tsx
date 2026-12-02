@@ -9,7 +9,7 @@ import { fetchAnalysisBySlug } from "@/lib/db/analyses";
 import { fetchInputTemplateById } from "@/lib/db/input-templates";
 import { wizardMethodForModuleKey } from "@/lib/data/methods";
 import { prefillForMethod, type MaterialFill } from "@/lib/compute/material-prefill";
-import { resolveDatasetMethod, resolveDatasetGrid } from "@/lib/compute/dataset-prefill";
+import { resolveDatasetMethod, resolveDatasetGrid, methodHasWizardImport } from "@/lib/compute/dataset-prefill";
 import {
   NewAnalysisWizard,
   type WizardProject,
@@ -151,6 +151,16 @@ async function resolvePrefill(searchParams?: {
           id: loaded.id,
           name: loaded.name,
           error: `“${loaded.name}” has no method to load into — its kind is “${loaded.schemaKey ?? "—"}”, which doesn't match any analysis method.`,
+        };
+      } else if (!methodHasWizardImport(resolvedMethod)) {
+        // Validatable but not loadable: the dataset's rows are a record the
+        // validator can check, but this method's wizard form takes derived
+        // values, not trial rows — so there is nothing to fill. (Consolidation:
+        // the oedometer curve validates, the form takes Cc/e₀/σ'₀.)
+        prefill.dataset = {
+          id: loaded.id,
+          name: loaded.name,
+          error: `“${loaded.name}” validates as ${resolvedMethod} data, but its rows can't be loaded into the wizard — that form takes derived values, not trial rows.`,
         };
       } else if (resolvedMethod !== method) {
         prefill.dataset = {

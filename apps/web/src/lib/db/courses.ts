@@ -10,6 +10,7 @@ import type { Parameter, PlotSpec, WorkedExample } from "@/lib/compute/types";
 import type { IconName } from "@/components/ui/Icon";
 import type {
   CalculationQuestion,
+  CheckpointExampleRef,
   Course,
   CourseMeta,
   CurriculumLevel,
@@ -200,9 +201,10 @@ export function deserializeBlock(row: Tables<"lesson_blocks">): LessonBlock | nu
     case "checkpoint": {
       // The block only stores a reference to an engine step; the step itself
       // is resolved at render time (lib/learn/checkpoints.ts), so the stored
-      // numbers can never drift from the engine. Drop unresolvable refs.
+      // numbers can never drift from the engine. Drop unresolvable refs —
+      // exampleByRef below is the single source of truth for known refs.
       if (typeof c.key !== "string" || (c.type !== "fill-value" && c.type !== "pick-formula")) return null;
-      if ((c.exampleRef !== "triaxial" && c.exampleRef !== "frame") || typeof c.stepIndex !== "number") return null;
+      if (typeof c.stepIndex !== "number") return null;
       const example = exampleByRef(c.exampleRef);
       if (!example || !example.steps[c.stepIndex]) return null;
       if (c.type === "fill-value" && typeof example.steps[c.stepIndex].value !== "number") return null;
@@ -210,7 +212,7 @@ export function deserializeBlock(row: Tables<"lesson_blocks">): LessonBlock | nu
         kind: "checkpoint",
         key: c.key,
         type: c.type,
-        exampleRef: c.exampleRef as "triaxial" | "frame",
+        exampleRef: c.exampleRef as CheckpointExampleRef,
         stepIndex: c.stepIndex,
         formulaLatex: c.formulaLatex as string | undefined,
         formulaId: c.formulaId as string | undefined,

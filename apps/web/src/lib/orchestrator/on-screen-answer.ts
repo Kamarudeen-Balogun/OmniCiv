@@ -136,6 +136,23 @@ function beamUdlMaxMomentDerivation(
   return `For a simply supported beam under a full-span uniform load, M_max = wL²/8 = ${fmt(udl.w)}×${fmt(L)}²/8 = ${fmt(closed)}${unit}.`;
 }
 
+/**
+ * The compact closed-form derivation for this question, if it names the
+ * max bending moment of a simply supported beam under a full-span UDL
+ * AND the gate in beamUdlMaxMomentDerivation passes. One shared entry
+ * point for both the on-screen fallback below and the live follow-up
+ * path (followup.ts) — the gate itself lives in exactly one place, and
+ * neither caller duplicates it.
+ */
+export function compactBeamDerivationForQuestion(
+  question: string,
+  example: WorkedExample,
+): string | null {
+  const result = namedResult(question, example);
+  if (!result) return null;
+  return beamUdlMaxMomentDerivation(result, example);
+}
+
 export function answerFromOnScreenResult(question: string, example: WorkedExample): string | null {
   const result = namedResult(question, example);
   if (!result) return null;

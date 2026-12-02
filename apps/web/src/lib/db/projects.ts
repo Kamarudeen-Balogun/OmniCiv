@@ -9,7 +9,7 @@ import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Tables, TablesInsert } from "@/lib/db/database.types";
 import { MODULE_NAMES, resultSummary } from "@/lib/compute/result-meta";
-import { resolveDatasetMethod, resolveDatasetGrid, type DatasetGrid } from "@/lib/compute/dataset-prefill";
+import { resolveDatasetMethod, resolveDatasetGrid, methodHasWizardImport, type DatasetGrid } from "@/lib/compute/dataset-prefill";
 import { BLANK_TEMPLATE_KEY } from "@/lib/data/project-templates";
 import { isSeededProject } from "@/lib/data/projects";
 import type {
@@ -99,6 +99,7 @@ function toDataset(r: Tables<"datasets">): Dataset {
     payload.columns.length > 0 &&
     Array.isArray(payload.rows) &&
     payload.rows.length > 0;
+  const method = resolveDatasetMethod(r.schema_key);
   return {
     id: r.slug ?? r.id,
     name: r.name,
@@ -110,9 +111,11 @@ function toDataset(r: Tables<"datasets">): Dataset {
     order: r.sort_order,
     hasData,
     // The wizard button only appears for a dataset whose kind resolves to a
-    // method AND whose rows are stored; the wizard itself re-validates the
-    // columns before filling anything.
-    loadMethod: hasData ? resolveDatasetMethod(r.schema_key) : null,
+    // method the wizard can actually import AND whose rows are stored; the
+    // wizard itself re-validates the columns before filling anything. A
+    // validatable-but-not-loadable method (consolidation: the wizard takes
+    // derived indices, not trial rows) validates but shows no button.
+    loadMethod: hasData && methodHasWizardImport(method) ? method : null,
   };
 }
 

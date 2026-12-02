@@ -1,7 +1,59 @@
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
+import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
+import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
+import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
+import {
+  MATHS_BEAM_CALCULUS_EXAMPLE,
+  MATHS_BEAM_ODE_EXAMPLE,
+  MATHS_MATRIX_EXAMPLE,
+} from "@/lib/compute/engineering-maths-examples";
+import {
+  SOM_AXIAL_EXAMPLE,
+  SOM_BENDING_EXAMPLE,
+  SOM_SHEAR_EXAMPLE,
+  SOM_TORSION_EXAMPLE,
+} from "@/lib/compute/strength-of-materials-examples";
+import {
+  FLUID_PRESSURE_EXAMPLE,
+  FLUID_VENTURI_EXAMPLE,
+} from "@/lib/compute/fluid-mechanics-examples";
+import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
+import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
+import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
+import { SOIL_PHASE_EXAMPLE } from "@/lib/compute/soil-index-examples";
+import {
+  HYDRO_FLOOD_EXAMPLE,
+  HYDRO_HYDROGRAPH_EXAMPLE,
+  HYDRO_INFILTRATION_EXAMPLE,
+  HYDRO_RATIONAL_EXAMPLE,
+} from "@/lib/compute/hydrology-examples";
+import { COLUMN_BUCKLING_EC3_EXAMPLE } from "@/lib/compute/column-buckling-example";
+import {
+  STEEL_CONNECTION_EXAMPLE,
+  STEEL_TENSION_EXAMPLE,
+} from "@/lib/compute/steel-design-examples";
+import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
+import {
+  PILE_EXAMPLE,
+  PILE_GROUP_EXAMPLE,
+} from "@/lib/compute/deep-foundations-examples";
+import {
+  PAVEMENT_FLEXIBLE_EXAMPLE,
+  PAVEMENT_RIGID_EXAMPLE,
+  PAVEMENT_TRAFFIC_EXAMPLE,
+} from "@/lib/compute/pavement-design-examples";
+import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
+import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
+import {
+  WATER_DISINFECTION_EXAMPLE,
+  WATER_FILTRATION_EXAMPLE,
+} from "@/lib/compute/water-treatment-examples";
+import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import type { WorkedExample } from "@/lib/compute/types";
-import type { LessonBlock } from "@/lib/data/learn";
+import type { CheckpointExampleRef, LessonBlock } from "@/lib/data/learn";
 
 /**
  * Interactive lesson checkpoints (Learn step 1).
@@ -63,9 +115,48 @@ export function notifyCheckpointPassed(lessonId: string, key: string): void {
 
 /** The worked example a checkpoint checks against. Triaxial first, frame
  *  second — extend this map when another course grows checkpoints. */
-function exampleByRef(ref: string): WorkedExample | undefined {
+function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "triaxial") return TRIAXIAL_EXAMPLE;
   if (ref === "frame") return FRAME_EXAMPLE;
+  if (ref === "maths-calculus") return MATHS_BEAM_CALCULUS_EXAMPLE;
+  if (ref === "maths-matrix") return MATHS_MATRIX_EXAMPLE;
+  if (ref === "maths-ode") return MATHS_BEAM_ODE_EXAMPLE;
+  if (ref === "som-axial") return SOM_AXIAL_EXAMPLE;
+  if (ref === "som-bending") return SOM_BENDING_EXAMPLE;
+  if (ref === "som-shear") return SOM_SHEAR_EXAMPLE;
+  if (ref === "som-torsion") return SOM_TORSION_EXAMPLE;
+  if (ref === "som-buckling") return COLUMN_BUCKLING_EXAMPLE;
+  if (ref === "fluid-pressure") return FLUID_PRESSURE_EXAMPLE;
+  if (ref === "fluid-venturi") return FLUID_VENTURI_EXAMPLE;
+  if (ref === "fluid-pipe") return PIPE_FLOW_EXAMPLE;
+  if (ref === "fluid-manning") return MANNING_EXAMPLE;
+  if (ref === "fluid-jump") return HYDRAULIC_JUMP_EXAMPLE;
+  if (ref === "soil-phase") return SOIL_PHASE_EXAMPLE;
+  if (ref === "soil-atterberg") return ATTERBERG_EXAMPLE;
+  if (ref === "soil-psd") return PARTICLE_SIZE_EXAMPLE;
+  if (ref === "soil-compaction") return COMPACTION_EXAMPLE;
+  if (ref === "hydro-rational") return HYDRO_RATIONAL_EXAMPLE;
+  if (ref === "hydro-hydrograph") return HYDRO_HYDROGRAPH_EXAMPLE;
+  if (ref === "hydro-flood") return HYDRO_FLOOD_EXAMPLE;
+  if (ref === "hydro-infiltration") return HYDRO_INFILTRATION_EXAMPLE;
+  if (ref === "steel-tension") return STEEL_TENSION_EXAMPLE;
+  if (ref === "steel-ec3") return COLUMN_BUCKLING_EC3_EXAMPLE;
+  if (ref === "steel-connection") return STEEL_CONNECTION_EXAMPLE;
+  if (ref === "deep-bearing") return BEARING_CAPACITY_EXAMPLE;
+  if (ref === "deep-pile") return PILE_EXAMPLE;
+  if (ref === "deep-group") return PILE_GROUP_EXAMPLE;
+  if (ref === "pavement-traffic") return PAVEMENT_TRAFFIC_EXAMPLE;
+  if (ref === "pavement-flexible") return PAVEMENT_FLEXIBLE_EXAMPLE;
+  if (ref === "pavement-rigid") return PAVEMENT_RIGID_EXAMPLE;
+  if (ref === "water-sedimentation") return SEDIMENTATION_EXAMPLE;
+  if (ref === "water-filtration") return WATER_FILTRATION_EXAMPLE;
+  if (ref === "water-disinfection") return WATER_DISINFECTION_EXAMPLE;
+  if (ref === "water-dosag") return DO_SAG_EXAMPLE;
+  if (ref === "design-frame") return FRAME_EXAMPLE;
+  if (ref === "design-beam") return RC_BEAM_FLEXURE_EXAMPLE;
+  if (ref === "design-column") return RC_COLUMN_EXAMPLE;
+  if (ref === "design-bearing") return BEARING_CAPACITY_EXAMPLE;
+  if (ref === "design-drain") return MANNING_EXAMPLE;
   return undefined;
 }
 

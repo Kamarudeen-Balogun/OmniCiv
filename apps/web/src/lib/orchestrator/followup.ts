@@ -8,6 +8,7 @@ import {
   type VaryableInput,
 } from "@/lib/compute/what-if";
 import { toEngineResult } from "@/lib/orchestrator/narrate";
+import { compactBeamDerivationForQuestion } from "@/lib/orchestrator/on-screen-answer";
 import type { WorkedExample } from "@/lib/compute/types";
 
 /**
@@ -130,6 +131,43 @@ function mapVariantToExample(
   };
 }
 
+/**
+ * Append the compact closed form to an "explain" follow-up answer.
+ *
+ * The orchestrator narrates the mid-span derivation (M(x) = R_A·x −
+ * w·x²/2) and never includes the compact form M_max = wL²/8 — so the
+ * bbdc6112 gate fix, which lived only in the on-screen fallback, never
+ * showed on the live path: the fallback fires only when the
+ * orchestrator throws, and the live follow-up does not throw. This
+ * appends the sentence server-side on the live path, reusing the exact
+ * gate the fallback uses (compactBeamDerivationForQuestion) — values
+ * from the engine's own plot/result, closed form checked against the
+ * engine's M_max within tolerance. Nothing is computed here, nothing
+ * is invented.
+ *
+ * Only "explain" answers: what-if answers compare a re-run variant and
+ * declined answers refuse — the compact form belongs to neither.
+ *
+ * No double-up: the sentence is appended at most once. The guard
+ * below skips it when the orchestrator's answer already contains the
+ * compact form (either notation, wL²/8 or wL^2/8). And the on-screen
+ * fallback cannot add a second copy — it fires only when postFollowUp
+ * THROWS before returning, so the two paths are mutually exclusive:
+ * a successful orchestrator answer is appended here and never reaches
+ * the fallback; a thrown follow-up never reaches this append.
+ */
+export function withCompactBeamDerivation(
+  answer: FollowUpAnswer,
+  question: string,
+  example: WorkedExample | null,
+): FollowUpAnswer {
+  if (answer.kind !== "explain" || !example) return answer;
+  if (answer.answer.includes("L²/8") || answer.answer.includes("L^2/8")) return answer;
+  const derivation = compactBeamDerivationForQuestion(question, example);
+  if (!derivation) return answer;
+  return { ...answer, answer: `${answer.answer} ${derivation}` };
+}
+
 /** The shared POST to the orchestrator's /follow-up, used by both the
  * saved-analysis path and the chat's direct path (an unsaved result the
  * thread itself just solved). The numbers always come from the engine —
@@ -143,6 +181,7 @@ async function postFollowUp(
   computeResult: ReturnType<typeof toEngineResult>,
   inputPayload: Record<string, unknown>,
   varyable: VaryableInput[],
+  example: WorkedExample | null,
 ): Promise<FollowUpAnswer> {
   const res = await fetch(`${base}/follow-up`, {
     method: "POST",
@@ -198,24 +237,28 @@ async function postFollowUp(
           summarizeInputs({ ...inputPayload, [change.key]: change.newValue }),
         )
       : null;
-  return {
-    kind,
-    answer: body.answer,
-    provider:
-      typeof body.answered_by?.provider === "string"
-        ? body.answered_by.provider
-        : "template",
-    model:
-      typeof body.answered_by?.model === "string"
-        ? body.answered_by.model
-        : null,
-    guarded: body.guarded === true,
-    citations: Array.isArray(body.citations)
-      ? body.citations.filter((c): c is string => typeof c === "string")
-      : [],
-    change,
-    variant,
-  };
+  return withCompactBeamDerivation(
+    {
+      kind,
+      answer: body.answer,
+      provider:
+        typeof body.answered_by?.provider === "string"
+          ? body.answered_by.provider
+          : "template",
+      model:
+        typeof body.answered_by?.model === "string"
+          ? body.answered_by.model
+          : null,
+      guarded: body.guarded === true,
+      citations: Array.isArray(body.citations)
+        ? body.citations.filter((c): c is string => typeof c === "string")
+        : [],
+      change,
+      variant,
+    },
+    question,
+    example,
+  );
 }
 
 export async function askFollowUp(
@@ -244,6 +287,7 @@ export async function askFollowUp(
     toEngineResult(detail.example),
     payload,
     varyable,
+    detail.example,
   );
 }
 
@@ -271,5 +315,5 @@ export async function askFollowUpDirect(
     );
   }
   const varyable: VaryableInput[] = extractVaryableInputs(inputPayload as Json);
-  return postFollowUp(base, question, toEngineResult(example), inputPayload, varyable);
+  return postFollowUp(base, question, toEngineResult(example), inputPayload, varyable, example);
 }

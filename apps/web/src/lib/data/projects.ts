@@ -223,14 +223,14 @@ const DATASETS: Record<string, Dataset[]> = {
     { id: "bh04-triaxial", name: "BH-04 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "2h ago", order: 100, hasData: false, loadMethod: null },
     { id: "bh02-triaxial", name: "BH-02 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "1d ago", order: 90, hasData: false, loadMethod: null },
     { id: "bh01-spt", name: "BH-01 · SPT profile", kind: "SPT", rows: 18, status: "Validated", standard: "BS 1377-9", updated: "3d ago", order: 80, hasData: false, loadMethod: null },
-    { id: "bh03-atterberg", name: "BH-03 · Atterberg limits", kind: "Index", rows: 12, status: "Pending", standard: "BS 1377-2", updated: "3d ago", order: 70, hasData: false, loadMethod: null },
-    { id: "bh05-oedometer", name: "BH-05 · Oedometer", kind: "Consolidation", rows: 8, status: "Pending", standard: "BS 1377-5", updated: "4d ago", order: 60, hasData: false, loadMethod: null },
-    { id: "bh06-grading", name: "BH-06 · Particle grading", kind: "Index", rows: 22, status: "Failed", standard: "BS 1377-2", updated: "5d ago", order: 50, hasData: false, loadMethod: null },
+    { id: "bh03-atterberg", name: "BH-03 · Atterberg limits", kind: "atterberg", rows: 4, status: "Validated", standard: "BS 1377-2", updated: "3d ago", order: 70, hasData: true, loadMethod: "atterberg" },
+    { id: "bh05-oedometer", name: "BH-05 · Oedometer", kind: "Consolidation", rows: 16, status: "Validated", standard: "BS 1377-5", updated: "4d ago", order: 60, hasData: true, loadMethod: null },
+    { id: "bh06-grading", name: "BH-06 · Particle grading", kind: "particle-size", rows: 9, status: "Validated", standard: "BS 1377-2", updated: "5d ago", order: 50, hasData: true, loadMethod: "particle-size" },
   ],
   harbor: [
     { id: "cpt-01", name: "CPT-01 · Cone profile", kind: "CPT", rows: 240, status: "Validated", standard: "ASTM D5778", updated: "yesterday", order: 100, hasData: false, loadMethod: null },
     { id: "bh-q1-triaxial", name: "Quay-1 · Triaxial UU", kind: "Triaxial", rows: 3, status: "Validated", standard: "ASTM D2850", updated: "2d ago", order: 90, hasData: false, loadMethod: null },
-    { id: "fill-grading", name: "Reclaim fill · Grading", kind: "Index", rows: 30, status: "Pending", standard: "ASTM D6913", updated: "3d ago", order: 80, hasData: false, loadMethod: null },
+    { id: "fill-grading", name: "Reclaim fill · Grading", kind: "particle-size", rows: 9, status: "Validated", standard: "ASTM D6913", updated: "3d ago", order: 80, hasData: true, loadMethod: "particle-size" },
   ],
   ridgeline: [
     { id: "rl-triaxial", name: "Test pit 2 · Triaxial CD", kind: "Triaxial", rows: 3, status: "Validated", standard: "BS 1377-8", updated: "last week", order: 100, hasData: false, loadMethod: null },

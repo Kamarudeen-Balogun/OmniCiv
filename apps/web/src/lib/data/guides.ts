@@ -16,6 +16,7 @@ import { TRUSS_GUIDE } from "./truss-guide";
  * pipeline and no DB migration: guides are typed data rendered by a switch.
  */
 import type { Parameter, PlotSpec, WorkedExample } from "@/lib/compute/types";
+import type { CheckpointExampleRef } from "@/lib/data/learn";
 import type { IconName } from "@/components/ui/Icon";
 import { slugify } from "@/lib/knowledge-slug";
 import { DOMAINS, methodByModuleKey } from "@/lib/data/methods";
@@ -71,7 +72,7 @@ export type GuideBlock =
       kind: "checkpoint";
       key: string;
       type: "fill-value" | "pick-formula";
-      exampleRef: "triaxial" | "frame";
+      exampleRef: CheckpointExampleRef;
       stepIndex: number;
       formulaLatex?: string;
       formulaId?: string;

@@ -11,13 +11,19 @@ import { ORBIT_PRESETS, useOrbit } from "./use-orbit";
  * Top / Side preset buttons, drag-to-orbit and keyboard orbit, and renders
  * the projected faces. The figure itself supplies the faces (built from the
  * result payload) and, optionally, extras — labels and arrows drawn in
- * screen space from the same `toScreen` the faces use.
+ * screen space from the same `toScreen` the faces use. Extras also receive
+ * the current orbit angles, so a view can place its labels for the view in
+ * front of it (a label anchored to one face collapses when that face turns
+ * edge-on — see rc-section-labels).
  *
  * Controls mirror Frame3DView's conventions (same preset labels, same 44px
  * buttons, same drag/keys) so every 3D view in the app behaves the same.
  * The orbit itself lives in `useOrbit` — one shared interaction for all
  * 3D views (drag 360°, pitch −88°…88°, wheel + pinch zoom, presets + reset).
  */
+/** The orbit angles the extras are drawn for. */
+export type OrbitView = { yawDeg: number; pitchDeg: number };
+
 export function IsoView({
   faces,
   width = 640,
@@ -36,8 +42,8 @@ export function IsoView({
   extraPoints?: V3[];
   /** Note line under the figure (what is schematic, what is engine data). */
   footer?: ReactNode;
-  /** Extras drawn over the faces: labels, arrows — receives the projector. */
-  children?: (toScreen: Projector) => ReactNode;
+  /** Extras drawn over the faces: labels, arrows — receives the projector and the current orbit angles. */
+  children?: (toScreen: Projector, view: OrbitView) => ReactNode;
   className?: string;
 }) {
   const { yawDeg, pitchDeg, zoom, applyPreset, zoomIn, zoomOut, reset, surfaceProps } = useOrbit();
@@ -113,7 +119,7 @@ export function IsoView({
               strokeWidth={0.75}
             />
           ))}
-          {children ? children(scene.toScreen) : null}
+          {children ? children(scene.toScreen, { yawDeg, pitchDeg }) : null}
           <text x={width / 2} y={height - 8} textAnchor="middle" fontSize={11} fill="var(--text-faint)">
             Drag to orbit · scroll or pinch to zoom · Reset restores the view
           </text>

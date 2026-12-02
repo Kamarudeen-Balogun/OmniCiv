@@ -1,5 +1,16 @@
 import { TRUSS_COURSE } from "./truss-course";
 import { FRAME_COURSE } from "./frame-course";
+import { ENGINEERING_MATHEMATICS_COURSE } from "./engineering-mathematics-course";
+import { STRENGTH_OF_MATERIALS_COURSE } from "./strength-of-materials-course";
+import { FLUID_MECHANICS_COURSE } from "./fluid-mechanics-course";
+import { SOIL_INDEX_PROPERTIES_COURSE } from "./soil-index-properties-course";
+import { HYDROLOGY_COURSE } from "./hydrology-course";
+import { STEEL_DESIGN_COURSE } from "./steel-design-course";
+import { DEEP_FOUNDATIONS_COURSE } from "./deep-foundations-course";
+import { PAVEMENT_DESIGN_COURSE } from "./pavement-design-course";
+import { WATER_TREATMENT_COURSE } from "./water-treatment-course";
+import { DESIGN_PROJECT_COURSE } from "./design-project-course";
+import { PROFESSIONAL_PRACTICE_COURSE } from "./professional-practice-course";
 /**
  * Learn mode — the course catalog, lesson content, and end-of-course tests.
  *
@@ -59,6 +70,53 @@ import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 
 export type Level = "Beginner" | "Intermediate" | "Advanced";
 
+/** The worked example a checkpoint checks against. One source of truth for
+ *  every file that mentions a checkpoint ref (learn.ts, guides.ts,
+ *  checkpoints.ts, db/courses.ts) — add a new ref here, then add the example
+ *  to `exampleByRef` in lib/learn/checkpoints.ts. */
+export type CheckpointExampleRef =
+  | "triaxial"
+  | "frame"
+  | "maths-calculus"
+  | "maths-matrix"
+  | "maths-ode"
+  | "som-axial"
+  | "som-bending"
+  | "som-shear"
+  | "som-torsion"
+  | "som-buckling"
+  | "fluid-pressure"
+  | "fluid-venturi"
+  | "fluid-pipe"
+  | "fluid-manning"
+  | "fluid-jump"
+  | "soil-phase"
+  | "soil-atterberg"
+  | "soil-psd"
+  | "soil-compaction"
+  | "hydro-rational"
+  | "hydro-hydrograph"
+  | "hydro-flood"
+  | "hydro-infiltration"
+  | "steel-tension"
+  | "steel-ec3"
+  | "steel-connection"
+  | "deep-bearing"
+  | "deep-pile"
+  | "deep-group"
+  | "pavement-traffic"
+  | "pavement-flexible"
+  | "pavement-rigid"
+  | "water-sedimentation"
+  | "water-filtration"
+  | "water-disinfection"
+  | "water-dosag"
+  | "design-frame"
+  | "design-beam"
+  | "design-column"
+  | "design-bearing"
+  | "design-drain";
+
 /** A block of lesson content — a small discriminated union so lessons are
  *  structured (prose, math, nomenclature, diagrams, full worked examples)
  *  rather than one opaque string, and can reuse the compute components. */
@@ -74,7 +132,7 @@ export type LessonBlock =
       kind: "checkpoint";
       key: string; // stable per-lesson key, e.g. "eff-s3-1"
       type: "fill-value" | "pick-formula";
-      exampleRef: "triaxial" | "frame"; // the worked example the checkpoint checks against
+      exampleRef: CheckpointExampleRef; // the worked example the checkpoint checks against
       stepIndex: number; // index into that example's steps[]
       formulaLatex?: string; // pick-formula only: the correct choice when it is not a step expression — sourced from the example's provenance, never invented
       formulaId?: string; // pick-formula only: answer key when it differs from the step's formulaId
@@ -259,107 +317,7 @@ export type CurriculumGap = {
   dependsOn: string[];
 };
 
-export const CURRICULUM_GAPS: CurriculumGap[] = [
-  {
-    id: "engineering-mathematics",
-    title: "Engineering mathematics",
-    level: 100,
-    domain: "Foundations",
-    icon: "cpu",
-    summary: "Calculus, linear algebra and differential equations as a civil engineer uses them — the maths every later course stands on.",
-    dependsOn: [],
-  },
-  {
-    id: "strength-of-materials",
-    title: "Strength of materials",
-    level: 200,
-    domain: "Structural",
-    icon: "cube",
-    summary: "Stress and strain, axial load, bending stress, shear stress, torsion and deflection — how materials behave under load, behind every structure course.",
-    dependsOn: ["beam-statics"],
-  },
-  {
-    id: "fluid-mechanics",
-    title: "Fluid mechanics fundamentals",
-    level: 200,
-    domain: "Hydraulics",
-    icon: "activity",
-    summary: "Pressure, continuity, Bernoulli, Reynolds number and laminar versus turbulent flow — the foundation for pipe flow and open channels.",
-    dependsOn: ["engineering-mathematics"],
-  },
-  {
-    id: "soil-index-properties",
-    title: "Soil index properties & classification",
-    level: 300,
-    domain: "Geotechnical",
-    icon: "beaker",
-    summary: "Atterberg limits, particle-size grading, compaction and classification — what the soil is before you test its strength.",
-    dependsOn: [],
-  },
-  {
-    id: "hydrology",
-    title: "Hydrology & water resources",
-    level: 300,
-    domain: "Hydraulics",
-    icon: "activity",
-    summary: "Rainfall, runoff and hydrographs — how much water a catchment delivers to the channel.",
-    dependsOn: [],
-  },
-  {
-    id: "steel-design",
-    title: "Steel structures design",
-    level: 400,
-    domain: "Structural",
-    icon: "layers",
-    summary: "Tension and compression members, beams, connections and frames to Eurocode 3 — the steel counterpart to the RC design courses.",
-    dependsOn: ["column-buckling", "beam-statics"],
-  },
-  {
-    id: "deep-foundations",
-    title: "Deep foundations: piles & rafts",
-    level: 400,
-    domain: "Geotechnical",
-    icon: "shield",
-    summary: "Pile capacity, group action and raft design — what carries a building when shallow footings cannot.",
-    dependsOn: ["bearing-capacity", "mohr-coulomb"],
-  },
-  {
-    id: "pavement-design",
-    title: "Pavement design & highway materials",
-    level: 400,
-    domain: "Transportation",
-    icon: "grid",
-    summary: "Flexible and rigid pavement design and the materials they are built from.",
-    dependsOn: ["horizontal-vertical-alignment"],
-  },
-  {
-    id: "water-treatment",
-    title: "Water supply & treatment design",
-    level: 400,
-    domain: "Environmental",
-    icon: "beaker",
-    summary: "From source to tap: treatment trains, sizing and the hydraulics of a water works.",
-    dependsOn: ["sedimentation-settling", "pressure-pipe-flow"],
-  },
-  {
-    id: "design-project",
-    title: "Integrated design project",
-    level: 500,
-    domain: "Design",
-    icon: "award",
-    summary: "A full building designed end to end — structure, foundations and drainage — the capstone that pulls every level together.",
-    dependsOn: ["reinforced-concrete-beam", "rc-column", "bearing-capacity", "horizontal-vertical-alignment"],
-  },
-  {
-    id: "professional-practice",
-    title: "Professional practice & the final-year project",
-    level: 500,
-    domain: "Practice",
-    icon: "book",
-    summary: "How a project is actually run — procurement, site practice, ethics and the final-year project.",
-    dependsOn: ["design-project"],
-  },
-];
+export const CURRICULUM_GAPS: CurriculumGap[] = [];
 
 /** The full learning path in order (100 → 500, dependencies first): course
  *  ids and gap ids interleaved. 19 courses + 11 planned topics = 30 steps. */
@@ -443,9 +401,12 @@ export const TRACKS: DisciplineTrack[] = [
     courseIds: [
       "concrete-strength-quality",
       "beam-statics",
+      "strength-of-materials",
       "truss-analysis",
+      "indeterminate-structures",
       "reinforced-concrete-beam",
       "column-buckling",
+      "steel-design",
       "rc-beam-shear",
       "rc-column",
     ],
@@ -455,24 +416,26 @@ export const TRACKS: DisciplineTrack[] = [
     title: "Geotechnical",
     blurb: "Soil behaviour, stability and foundations — what the ground will carry, and for how long.",
     courseIds: [
+      "soil-index-properties",
       "mohr-coulomb",
       "slope-stability",
       "bearing-capacity",
       "lateral-earth-pressure",
       "consolidation",
+      "deep-foundations",
     ],
   },
   {
     slug: "water-hydraulics",
     title: "Water & Hydraulics",
     blurb: "Water moving and settling — channels, pipes and what drops out of suspension.",
-    courseIds: ["open-channel", "pressure-pipe-flow", "sedimentation-settling"],
+    courseIds: ["fluid-mechanics", "open-channel", "pressure-pipe-flow", "hydrology", "sedimentation-settling", "water-treatment"],
   },
   {
     slug: "surveying-highways",
     title: "Surveying & Highways",
     blurb: "Measuring the ground and setting out the road — levels, traverses and alignment.",
-    courseIds: ["levelling-reduction", "traverse-surveying", "horizontal-vertical-alignment"],
+    courseIds: ["levelling-reduction", "traverse-surveying", "horizontal-vertical-alignment", "pavement-design"],
   },
 ];
 
@@ -2763,7 +2726,7 @@ const SOON: Course[] = [
   },
 ];
 
-export const COURSES: Course[] = [MOHR_COULOMB, BEAM_STATICS, TRUSS_COURSE, FRAME_COURSE, ...SOON];
+export const COURSES: Course[] = [ENGINEERING_MATHEMATICS_COURSE, STRENGTH_OF_MATERIALS_COURSE, FLUID_MECHANICS_COURSE, SOIL_INDEX_PROPERTIES_COURSE, HYDROLOGY_COURSE, STEEL_DESIGN_COURSE, DEEP_FOUNDATIONS_COURSE, PAVEMENT_DESIGN_COURSE, WATER_TREATMENT_COURSE, DESIGN_PROJECT_COURSE, PROFESSIONAL_PRACTICE_COURSE, MOHR_COULOMB, BEAM_STATICS, TRUSS_COURSE, FRAME_COURSE, ...SOON];
 
 /* ── Selectors ─────────────────────────────────────────────────────────────── */
 export function getCourse(id: string): Course | undefined {

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
 import { extrudePolygon, memberBox, type IsoFace, type V3 } from "./iso-projection";
+import { rcSectionLabelFitPoints, rcSectionLabels } from "./rc-section-labels";
 
 /**
  * RcSection3D — the RC flexure section (struct.rc_beam_flexure) extruded
@@ -135,12 +136,11 @@ export function RcSection3D({
   }, [flanged, b, bf, hf, lambdaX, webX0, webW]);
 
   const topW = flanged ? bf! : b;
-  const extra: V3[] = [
-    [0, 60, EXTRUSION_MM],
-    [-topW / 2 - 60, -d / 2, EXTRUSION_MM],
-    [topW / 2 + 30, -x, EXTRUSION_MM],
-    [0, -lambdaX / 2, EXTRUSION_MM],
-  ];
+  // The fit must cover every label anchor in every regime — see
+  // rcSectionLabelFitPoints (one source of truth, shared with the smoke).
+  // The geometry already spans z 0…extrusion, so the fit does not grow;
+  // these points only stop a label from clipping at the canvas edge.
+  const extra: V3[] = rcSectionLabelFitPoints({ topW, d, x, lambdaX, extrusion: EXTRUSION_MM });
 
   return (
     <IsoView
@@ -158,7 +158,23 @@ export function RcSection3D({
         </>
       }
     >
-      {(toScreen) => {
+      {(toScreen, view) => {
+        // View-aware labels (rc-section-labels): in the front/iso regime
+        // these placements are exactly the old front-face anchors, so the
+        // verified default view does not move; in a side or steep view the
+        // anchors spread along the extrusion instead of piling up on one
+        // screen line.
+        const labels = rcSectionLabels(
+          toScreen,
+          view,
+          { topW, d, x, lambdaX, extrusion: EXTRUSION_MM },
+          {
+            b: `b = ${topW} ${lengthUnit}`,
+            d: `d = ${d} ${lengthUnit}`,
+            na: "N.A.",
+            lx: "λx",
+          },
+        );
         const poly = (pts: [number, number][], key: string) => {
           const sp = pts.map(([px, py]) => toScreen([px, py, EXTRUSION_MM]));
           return (
@@ -174,39 +190,62 @@ export function RcSection3D({
         };
         const naA = toScreen([-topW / 2, -x, EXTRUSION_MM]);
         const naB = toScreen([topW / 2, -x, EXTRUSION_MM]);
-        const bLabel = toScreen([0, 60, EXTRUSION_MM]);
-        const dLabel = toScreen([-topW / 2 - 60, -d / 2, EXTRUSION_MM]);
-        const lxLabel = toScreen([0, -lambdaX / 2, EXTRUSION_MM]);
+        // Side regime: the front-face drawings are edge-on and invisible,
+        // so the N.A. line and the stress band run along the length
+        // instead — the band is the top λx of the section, full length.
+        const naC = toScreen([0, -x, 0]);
+        const naD = toScreen([0, -x, EXTRUSION_MM]);
+        const band = (
+          [
+            [0, 0, 0],
+            [0, 0, EXTRUSION_MM],
+            [0, -lambdaX, EXTRUSION_MM],
+            [0, -lambdaX, 0],
+          ] as V3[]
+        ).map((p) => toScreen(p));
+        const naLine = labels.sideOverlays
+          ? { x1: naC.x, y1: naC.y, x2: naD.x, y2: naD.y }
+          : { x1: naA.x, y1: naA.y, x2: naB.x, y2: naB.y };
         return (
           <g>
-            {stressPolys.map((p, i) => poly(p, `sb-${i}`))}
+            {labels.sideOverlays ? (
+              <polygon
+                points={band.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ")}
+                fill="rgb(31,111,235)"
+                fillOpacity={0.45}
+                stroke="rgb(31,111,235)"
+                strokeWidth={1}
+              />
+            ) : (
+              stressPolys.map((p, i) => poly(p, `sb-${i}`))
+            )}
             <line
-              x1={naA.x}
-              y1={naA.y}
-              x2={naB.x}
-              y2={naB.y}
+              x1={naLine.x1}
+              y1={naLine.y1}
+              x2={naLine.x2}
+              y2={naLine.y2}
               stroke="rgb(31,111,235)"
               strokeWidth={1.5}
               strokeDasharray="5 3"
             />
-            <text x={naB.x + 6} y={naB.y + 3} fill="rgb(31,111,235)" fontSize={11} fontFamily={MONO}>
+            <text x={labels.na.x} y={labels.na.y} textAnchor={labels.na.anchor} fill="rgb(31,111,235)" fontSize={11} fontFamily={MONO}>
               N.A.
             </text>
-            <text x={bLabel.x} y={bLabel.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
+            <text x={labels.b.x} y={labels.b.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
               b = {topW} {lengthUnit}
             </text>
             <text
-              x={dLabel.x}
-              y={dLabel.y}
+              x={labels.d.x}
+              y={labels.d.y}
               textAnchor="middle"
               fill="var(--text-muted)"
               fontSize={11}
               fontFamily={MONO}
-              transform={`rotate(-90 ${dLabel.x} ${dLabel.y})`}
+              transform={`rotate(-90 ${labels.d.x} ${labels.d.y})`}
             >
               d = {d} {lengthUnit}
             </text>
-            <text x={lxLabel.x} y={lxLabel.y} textAnchor="middle" fill="rgb(31,111,235)" fontSize={11} fontFamily={MONO}>
+            <text x={labels.lx.x} y={labels.lx.y} textAnchor="middle" fill="rgb(31,111,235)" fontSize={11} fontFamily={MONO}>
               λx
             </text>
           </g>
