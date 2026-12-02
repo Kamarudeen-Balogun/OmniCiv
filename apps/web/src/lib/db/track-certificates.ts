@@ -19,9 +19,11 @@ import type { TrackCertificateRecord } from "@/lib/learn/certificates";
  *
  * Graceful degradation (the course-certificate pattern): the table only
  * exists once the owner applies the migration. Until then every read
- * returns empty/null and issuing is a silent no-op — the exam pass itself
- * is still recorded in track_exam_attempts, so the certificate can be
- * claimed later.
+ * returns empty/null and issuing reports "store-not-ready" — the exam pass
+ * itself is still recorded in track_exam_attempts, so the certificate can
+ * be claimed later. A missing table is the ONLY silent case: any other
+ * issue failure is logged server-side and returned as `failed`, so the
+ * claim path can say so plainly instead of blaming the migration.
  */
 type DbClient = SupabaseClient<Database>;
 
@@ -128,17 +130,47 @@ export type IssueTrackCertificateInput = {
 };
 
 /**
+ * What issuing a track certificate can come back with.
+ *
+ * - `{ code }` — issued now, or already issued earlier (idempotent).
+ * - `{ code: null, reason: "store-not-ready" }` — the table is absent
+ *   (the migration hasn't been applied). Graceful: the exam pass itself
+ *   is still recorded, so the certificate can be claimed later.
+ * - `{ code: null, reason: "failed", message }` — a REAL database error
+ *   (RLS denial, constraint, outage). This used to be swallowed and
+ *   reported as "store isn't ready yet", which sent the owner chasing a
+ *   migration that was already applied while the claim kept failing.
+ *   The failure is logged server-side here and the caller surfaces a
+ *   truthful message — never the store-not-ready one.
+ */
+export type IssueTrackCertificateResult =
+  | { code: string; reason: "issued" }
+  | { code: null; reason: "store-not-ready" }
+  | { code: null; reason: "failed"; message: string };
+
+/** True when a Supabase/Postgres error means "the table isn't there". */
+function isStoreNotReady(error: { code?: string; message?: string }): boolean {
+  if (error.code === "42P01" || error.code === "PGRST205") return true;
+  const msg = error.message ?? "";
+  return /could not find the table|relation .* does not exist/i.test(msg);
+}
+
+/**
  * Issue the certificate for (user, track) — or return the existing one.
- * Best-effort: when the migration hasn't been applied the table is absent
- * and this returns null; the exam pass itself is still recorded, so the
- * certificate can be claimed later. Returns the verification code, or null
- * when nothing was (or could be) issued.
+ * Idempotent — one row per (user, track) — so a retaken exam never creates
+ * a second certificate and never changes the first: the row snapshots the
+ * earner's name, the track title, the exam score and the course list at
+ * issue time.
+ *
+ * Only a missing table is a silent no-op. Every other failure is logged
+ * server-side and returned as `failed` so the claim path can say so
+ * plainly instead of blaming the migration.
  */
 export async function issueTrackCertificate(
   db: DbClient,
   userId: string,
   input: IssueTrackCertificateInput,
-): Promise<string | null> {
+): Promise<IssueTrackCertificateResult> {
   try {
     const { data, error } = await db
       .from("track_certificates")
@@ -153,7 +185,7 @@ export async function issueTrackCertificate(
       })
       .select("verification_code")
       .single();
-    if (!error && data) return data.verification_code;
+    if (!error && data) return { code: data.verification_code, reason: "issued" };
     // Already issued (unique user,track): hand back the existing code.
     if (error && error.code === "23505") {
       const { data: existing } = await db
@@ -162,11 +194,26 @@ export async function issueTrackCertificate(
         .eq("user_id", userId)
         .eq("track_slug", input.trackSlug)
         .maybeSingle();
-      return existing?.verification_code ?? null;
+      if (existing?.verification_code) return { code: existing.verification_code, reason: "issued" };
+      return { code: null, reason: "failed", message: "certificate already issued but could not be read back" };
     }
-    if (error) throw error;
-    return null;
-  } catch {
-    return null;
+    if (error) {
+      if (isStoreNotReady(error)) return { code: null, reason: "store-not-ready" };
+      console.error("[track-certificates] issue failed", {
+        trackSlug: input.trackSlug,
+        code: error.code,
+        message: error.message,
+      });
+      return { code: null, reason: "failed", message: error.message };
+    }
+    return { code: null, reason: "failed", message: "certificate insert returned no row" };
+  } catch (err) {
+    const error = err as { code?: string; message?: string };
+    if (error && (error.code === "42P01" || error.code === "PGRST205" || isStoreNotReady(error))) {
+      return { code: null, reason: "store-not-ready" };
+    }
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("[track-certificates] issue threw", { trackSlug: input.trackSlug, message });
+    return { code: null, reason: "failed", message };
   }
 }

@@ -1,21 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Math as Tex } from "@/components/compute/Math";
+import { ExamResultView } from "@/components/learn/ExamResultView";
 import {
   submitTrackExamAction,
-  claimTrackCertificateAction,
   type StartExamResult,
   type SubmitExamResult,
 } from "@/app/(app)/learn/exam-actions";
 import {
   formatDuration,
-  TRACK_EXAM_PASS_PCT,
   type ClientExamQuestion,
   type ExamSubmittedAnswer,
 } from "@/lib/learn/track-exam";
@@ -56,7 +53,6 @@ export function ExamRunner({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<Extract<SubmitExamResult, { ok: true }> | null>(null);
   const [certificateCode, setCertificateCode] = useState<string | null>(null);
-  const [claiming, setClaiming] = useState(false);
   const submittedRef = useRef(false);
 
   const questions = start.questions;
@@ -117,84 +113,24 @@ export function ExamRunner({
   const lowTime = secondsLeft > 0 && secondsLeft <= 5 * 60;
 
   if (result) {
-    const reviseTitles = result.reviseCourseSlugs.map((s) => courseTitles[s] ?? s);
+    // The same view the exam page renders server-side from the stored
+    // attempt — so the result survives the post-submit route refresh
+    // even if this runner unmounts. `key` resets the claim state per
+    // attempt.
     return (
-      <div className="space-y-4">
-        <section className="card p-5 text-center">
-          <span
-            className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${
-              result.passed ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"
-            }`}
-          >
-            <Icon name={result.passed ? "award" : "alert-triangle"} size={26} />
-          </span>
-          <h2 className="mt-3 text-xl font-bold">
-            {result.passed ? "You passed the exam" : "Not passed this time"}
-          </h2>
-          <p className="mono mt-2 text-4xl font-bold tracking-tight">
-            {result.scorePct}
-            <span className="text-xl text-muted"> / 100</span>
-          </p>
-          <p className="mt-1 text-sm text-muted">
-            Pass mark {TRACK_EXAM_PASS_PCT}% · Attempt {start.attemptNo} of 3
-            {result.expired ? " · time expired before you submitted" : ""}
-          </p>
-          {!result.passed && reviseTitles.length > 0 ? (
-            <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed">
-              Revise: <strong>{reviseTitles.join(", ")}</strong> — the questions you missed came
-              from {reviseTitles.length === 1 ? "this course" : "these courses"}.
-            </p>
-          ) : null}
-          {result.passed && certificateCode ? (
-            <Link href={`/c/${certificateCode}` as Route} className="btn btn-primary mt-4 h-11 w-full sm:w-auto">
-              <Icon name="award" size={17} /> View your certificate
-            </Link>
-          ) : result.passed ? (
-            <button
-              type="button"
-              className="btn btn-primary mt-4 h-11 w-full sm:w-auto"
-              disabled={claiming}
-              onClick={async () => {
-                setClaiming(true);
-                const res = await claimTrackCertificateAction(trackSlug);
-                setClaiming(false);
-                if (!res.ok) {
-                  toast.error("Could not claim the certificate", res.error);
-                  return;
-                }
-                setCertificateCode(res.code);
-              }}
-            >
-              <Icon name="award" size={17} />
-              {claiming ? "Claiming…" : "Claim your certificate"}
-            </button>
-          ) : null}
-          {!result.passed && start.attemptsLeft > 0 ? (
-            <Link href={`/certificates/${trackSlug}` as Route} className="btn btn-soft mt-4 h-11 w-full sm:w-auto">
-              Back to the track — {start.attemptsLeft} {start.attemptsLeft === 1 ? "attempt" : "attempts"} left
-            </Link>
-          ) : null}
-        </section>
-
-        <section className="card p-4 sm:p-5">
-          <h3 className="text-sm font-semibold">Score by course</h3>
-          <ul className="mt-3 space-y-2">
-            {result.perCourse.map((p) => (
-              <li key={p.courseSlug} className="flex items-center justify-between gap-3 text-sm">
-                <span className="min-w-0 truncate">{courseTitles[p.courseSlug] ?? p.courseSlug}</span>
-                <span className="mono shrink-0">
-                  {p.earned}/{p.total} · {p.pct}%
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs text-faint">
-            Written answers were marked against each question&apos;s marking guide — judged, not
-            engine-verified. Calculation answers were checked by the engine against the worked
-            values.
-          </p>
-        </section>
-      </div>
+      <ExamResultView
+        key={result.attemptId}
+        trackSlug={trackSlug}
+        courseTitles={courseTitles}
+        attemptNo={start.attemptNo}
+        scorePct={result.scorePct}
+        passed={result.passed}
+        expired={result.expired}
+        perCourse={result.perCourse}
+        reviseCourseSlugs={result.reviseCourseSlugs}
+        certificateCode={certificateCode}
+        attemptsLeft={start.attemptsLeft}
+      />
     );
   }
 

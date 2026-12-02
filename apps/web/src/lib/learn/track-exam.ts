@@ -365,3 +365,74 @@ export function scoreExam(
     reviseCourseSlugs: perCourse.filter((p) => p.failedQuestionIds.length > 0).map((p) => p.courseSlug),
   };
 }
+
+/** The attempt fields the exam page's view decision needs — a structural
+ *  subset of StoredExamAttempt (lib/db/track-exam.ts), so this stays pure
+ *  and importable from client components and the smoke script. */
+export type ExamAttemptSummary = {
+  attemptNo: number;
+  status: "in_progress" | "submitted" | "expired";
+  scorePct: number | null;
+  passed: boolean;
+  perCourse: PerCourseExamResult[];
+};
+
+/** The passed attempt a certificate claim rests on, if any — the newest
+ *  passed attempt. (A retake that passes again never changes the first
+ *  certificate, but the claim re-checks the pass itself.) */
+export function findPassedAttempt(
+  attempts: readonly ExamAttemptSummary[],
+): ExamAttemptSummary | null {
+  const passed = attempts.filter(
+    (a) => a.status !== "in_progress" && a.passed && a.scorePct != null,
+  );
+  if (passed.length === 0) return null;
+  return passed.reduce((a, b) => (b.attemptNo > a.attemptNo ? b : a));
+}
+
+/** The newest finished attempt (submitted or expired), if any. */
+export function latestFinishedAttempt(
+  attempts: readonly ExamAttemptSummary[],
+): ExamAttemptSummary | null {
+  const finished = attempts.filter((a) => a.status !== "in_progress");
+  if (finished.length === 0) return null;
+  return finished.reduce((a, b) => (b.attemptNo > a.attemptNo ? b : a));
+}
+
+/** Which view the exam start page shows.
+ *
+ * This is a VIEW DECISION, not just data — it is the fix for the
+ * 2026-12-02 live failure where attempt 3's result never rendered: the
+ * submit action's revalidatePath refreshes the current route, the page
+ * re-rendered into its "All 3 attempts used" branch, and the runner —
+ * which held the result only in local state — unmounted with it. The
+ * result now has a server-rendered branch of its own, read from the
+ * stored attempt, so it survives any refresh or reload.
+ *
+ * Order matters: an already-earned certificate first; an open attempt
+ * resumes (the student is mid-exam — the old result can wait); then the
+ * latest finished attempt's result, even when it used the last attempt
+ * (the result is the record — the "locked" view must never swallow it);
+ * then the locked start screen; otherwise the start screen.
+ */
+export type ExamPageView =
+  | { view: "earned" }
+  | { view: "resume"; openAttempt: ExamAttemptSummary }
+  | { view: "result"; attempt: ExamAttemptSummary; attemptsLeft: number }
+  | { view: "locked" }
+  | { view: "start"; attemptsLeft: number };
+
+export function resolveExamPageView(input: {
+  hasCertificate: boolean;
+  examReady: boolean;
+  attempts: readonly ExamAttemptSummary[];
+}): ExamPageView {
+  const attemptsLeft = Math.max(0, TRACK_EXAM_MAX_ATTEMPTS - input.attempts.length);
+  if (input.hasCertificate) return { view: "earned" };
+  const open = input.attempts.find((a) => a.status === "in_progress");
+  if (open) return { view: "resume", openAttempt: open };
+  const latest = latestFinishedAttempt(input.attempts);
+  if (latest) return { view: "result", attempt: latest, attemptsLeft };
+  if (!input.examReady) return { view: "locked" };
+  return { view: "start", attemptsLeft };
+}

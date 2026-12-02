@@ -20,6 +20,7 @@ import {
   TRACK_EXAM_MAX_ATTEMPTS,
   drawTrackExam,
   examDurationMinutes,
+  findPassedAttempt,
   gradeExamCalc,
   gradeExamMcq,
   scoreExam,
@@ -245,13 +246,24 @@ export async function submitTrackExamAction(
           return { slug, title: course?.title ?? slug };
         }),
       );
-      certificateCode = await issueTrackCertificate(db, userId, {
+      const issued = await issueTrackCertificate(db, userId, {
         recipientName: view?.name?.trim() || "OmniCiv Learner",
         trackTitle: track.title,
         trackSlug: track.slug,
         examScorePct: scored.scorePct,
         courses,
       });
+      if (issued.reason === "issued") {
+        certificateCode = issued.code;
+      } else if (issued.reason === "failed") {
+        // The pass is already recorded above; never fail the submit
+        // itself over the certificate — the runner offers the claim
+        // button as the recovery path.
+        console.error("[track-exam] certificate issue failed at submit", {
+          trackSlug: track.slug,
+          message: issued.message,
+        });
+      }
     }
   }
 
@@ -281,6 +293,11 @@ export async function submitTrackExamAction(
  * applied after the pass): the passed attempt is re-checked server-side,
  * and a track whose exam was never passed cannot be claimed. Idempotent:
  * a certificate already issued is handed back.
+ *
+ * The "isn't ready yet" error is only for the store genuinely not being
+ * there (migration unapplied). A real save failure — RLS denial, outage —
+ * says so plainly instead: the pass is recorded either way, and the
+ * student retries the claim rather than being sent to chase a migration.
  */
 export async function claimTrackCertificateAction(
   trackSlug: string,
@@ -289,7 +306,7 @@ export async function claimTrackCertificateAction(
   if (!track) return { ok: false, error: "Track not found." };
   const { db, userId } = await getDbContext();
   const attempts = await fetchTrackAttempts(trackSlug);
-  const passed = attempts.find((a) => a.passed && a.scorePct != null);
+  const passed = findPassedAttempt(attempts);
   if (!passed) {
     return { ok: false, error: "Pass the track exam first — the certificate is earned by passing it." };
   }
@@ -302,20 +319,23 @@ export async function claimTrackCertificateAction(
       return { slug, title: course?.title ?? slug };
     }),
   );
-  const code = await issueTrackCertificate(db, userId, {
+  const issued = await issueTrackCertificate(db, userId, {
     recipientName: view?.name?.trim() || "OmniCiv Learner",
     trackTitle: track.title,
     trackSlug: track.slug,
     examScorePct: passed.scorePct!,
     courses,
   });
-  if (!code) {
+  if (issued.reason !== "issued") {
     return {
       ok: false,
-      error: "The certificate store isn't ready yet — apply the database update, then claim again.",
+      error:
+        issued.reason === "store-not-ready"
+          ? "The certificate store isn't ready yet — apply the database update, then claim again."
+          : "The certificate could not be saved — your exam pass is recorded. Try again, and tell the owner if it keeps failing.",
     };
   }
   revalidatePath("/certificates");
   revalidatePath(`/certificates/${trackSlug}`);
-  return { ok: true, code };
+  return { ok: true, code: issued.code };
 }
