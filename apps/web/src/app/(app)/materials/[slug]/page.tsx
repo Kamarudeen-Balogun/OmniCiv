@@ -62,6 +62,12 @@ export default async function MaterialDetailPage({ params }: { params: { slug: s
           <div className="flex flex-wrap items-center gap-2">
             <Chip variant="neutral">{m.category}</Chip>
             <Chip variant={MATERIAL_SOURCE_VARIANT[m.source]}>{m.source}</Chip>
+            {/* Same "Seeded example" chip as the materials list (A14 detail
+                header, 2026-12-02): the list showed it, the detail header
+                showed only "Soil / Library". Same `seeded` derivation —
+                `fetchMaterialDetail` runs the same `toMaterial` as the list,
+                so no new derivation and no drift between the two. */}
+            {m.seeded ? <Chip variant="info">Seeded example</Chip> : null}
           </div>
         </div>
 

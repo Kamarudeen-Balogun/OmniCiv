@@ -82,6 +82,18 @@ function fmt(n: number): string {
  * a fixed end) skips this and leaves the step text alone. The 8 m beam
  * with a point load already shows its working in the substituted line,
  * so it never takes this branch.
+ *
+ * Dual-emission note (2026-12-02): the current engine emits the UDL
+ * twice — the legacy `udl` field AND the same band in
+ * `distributedLoads[]` (beam.py folds a legacy UDL into `bands`, and the
+ * plot carries both). A fresh full-span UDL run therefore always has
+ * one distributed-loads band; the first version of this gate rejected
+ * on ANY band, which silently disabled the compact form for every fresh
+ * run while the Dec-1 stored fixture (which predates the
+ * `distributed_loads` plot field) passed. The gate now allows the bands
+ * only when every one of them IS the same full-span uniform load the
+ * `udl` field describes; anything else (partial, tapered, extra band)
+ * still skips the shortcut.
  */
 function beamUdlMaxMomentDerivation(
   result: WorkedExample["results"][number],
@@ -98,7 +110,19 @@ function beamUdlMaxMomentDerivation(
   if (Math.abs(udl.from) > 1e-9 || Math.abs(udl.to - L) > 1e-9) return null;
   if ((plot.pointLoads?.length ?? 0) > 0) return null;
   if ((plot.appliedMoments?.length ?? 0) > 0) return null;
-  if ((plot.distributedLoads?.length ?? 0) > 0) return null;
+  // Distributed-load bands: allowed only when every band is exactly the
+  // same full-span uniform load the `udl` field describes (see the
+  // dual-emission note above) — a partial, tapered or extra band means
+  // the loading is not a single full-span UDL and the shortcut is wrong.
+  const wTol = Math.max(1e-9, Math.abs(udl.w) * 1e-9);
+  const extraBands = (plot.distributedLoads ?? []).filter(
+    (b) =>
+      Math.abs(b.start) > 1e-9 ||
+      Math.abs(b.end - L) > 1e-9 ||
+      Math.abs(b.wStart - b.wEnd) > wTol ||
+      Math.abs(b.wStart - udl.w) > wTol,
+  );
+  if (extraBands.length > 0) return null;
   if (plot.supports.length !== 2) return null;
   const kinds = plot.supports.map((s) => s.kind).sort();
   if (kinds[0] !== "pin" || kinds[1] !== "roller") return null;

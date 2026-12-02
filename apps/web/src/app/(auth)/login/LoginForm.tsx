@@ -13,6 +13,7 @@ import {
   resetRedirect,
 } from "@/lib/auth/email-flows";
 import { publicAppUrl } from "@/lib/app-url";
+import { resolveLoginDestination } from "@/lib/auth/login-destination";
 import { signUpAction } from "./actions";
 import type { HumanChallenge } from "@/lib/auth/human-check";
 
@@ -87,7 +88,11 @@ export function LoginForm({
   const [refreshing, setRefreshing] = useState(false);
   const challengeShownAt = useRef<number>(0); // min-time clock; set when the question appears
 
-  const dest = (next && next.startsWith("/") ? next : "/dashboard") as Route;
+  // Post-login destination, resolved through the shared allowlist
+  // (lib/auth/login-destination): an unknown or dead `next` target
+  // (2026-12-02: ?next=/app landed on a 404) falls back to /dashboard
+  // instead of honouring any path starting with "/".
+  const dest = resolveLoginDestination(next) as Route;
 
   /**
    * Post-auth navigation. A full document navigation (window.location),
@@ -213,7 +218,7 @@ export function LoginForm({
       email,
       password,
       fullName: fullName.trim() || undefined,
-      next,
+      next: dest,
       challengeToken: challenge.token,
       challengeAnswer: humanAnswer,
       contactPreference,

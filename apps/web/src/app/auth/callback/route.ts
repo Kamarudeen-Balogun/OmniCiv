@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
+import { resolveLoginDestination } from "@/lib/auth/login-destination";
 import { publicAppUrl } from "@/lib/app-url";
 
 /**
@@ -12,15 +13,16 @@ import { publicAppUrl } from "@/lib/app-url";
  * request URL: behind the Render proxy the request URL resolves to
  * localhost, which sent confirmed users to a dead localhost address
  * instead of the live site — the exact bug already fixed in
- * app/auth/signout/route.ts. `next` must be an internal path (a `//host`
- * value would be an open redirect, so it falls back to the dashboard).
+ * app/auth/signout/route.ts. `next` goes through the shared allowlist
+ * (lib/auth/login-destination): an unknown or dead target falls back to
+ * /dashboard instead of landing on a 404 (2026-12-02: ?next=/app).
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
   const next = searchParams.get("next") || "/dashboard";
   const siteUrl = publicAppUrl();
-  const dest = next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  const dest = resolveLoginDestination(next);
 
   if (code) {
     const supabase = getSupabaseServerClient();

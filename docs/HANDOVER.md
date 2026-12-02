@@ -6188,3 +6188,147 @@ skipped checks.
   consolidation method exists; BH-06 same wrong "Index" kind); NO sealed
   report exists anywhere in the admin workspace, so sealed lock /
   delete-disabled / Archive could not be verified.
+
+## 2026-12-02 — Sign-in lands on /app (404): login-destination hardening; F2 compact form on fresh runs; A14 detail header chip (NOT PUSHED — rides in the next push)
+
+Owner verified build da373a54 live as mide (2026-12-02 10:54–11:06 WAT):
+9/10 PASS; the one failure was sign-in landing on
+https://omniciv-web.onrender.com/app, which 404s (still 404 at 11:05) — a
+manual "Go to dashboard" click was needed. The sign-in hang itself is
+fixed (prompt, 5–10 s, no stuck state). Owner tapped "Fix all" on the
+findings; the A14 detail-header item was folded in by a second tap.
+Dataset kinds stay HELD (owner: hold off until the grids are ready);
+sealed-report checks are a separate decision, not in this batch. No
+migration to apply — no schema change in any item.
+
+### 1 — Sign-in lands on /app: login destination hardened (PASS)
+
+Investigation — how `?next=/app` arose: NO in-product producer exists.
+Grepped the whole web tree: no "/app" literal, no `href="/app"`, no
+redirect/rewrite in next.config.mjs, no /app entry in the sitemap
+(sitemap lists only /, /donate, /login, /docs + doc pages), no PWA
+manifest `start_url` (no manifest file exists), and the landing CTAs
+link to /analyses/new, /learn, /try and /login while SiteHeader /
+SiteFooter "Open the app" both link to /dashboard. There is no /app
+route (app dir has (app)/(auth) groups, api, docs, etc.). The only
+producer in the product is the middleware itself: it faithfully bounces
+an unauthenticated visitor to `/login?next=<whatever pathname they
+requested>` — and the requested pathname can be anything, including a
+dead one. Most likely producer is therefore outside the product: the
+verification browser agent itself navigated to /app (a common "app"
+URL guess) before signing in, and the middleware recorded it. No
+producer to fix in the product; the hardening below makes any such dead
+target harmless regardless of how it arises.
+
+The real defect was in the product: `LoginForm.tsx` honoured ANY `next`
+starting with "/" (`dest = next || "/dashboard"`), so a dead target
+landed on a 404 — and a `//host` value would have been an open
+redirect. Fix: one shared pure helper
+`lib/auth/login-destination.ts` — `resolveLoginDestination(raw)` —
+an allowlist of first path segments that are real routes of this app
+(dashboard, projects, analyses, chat, classes, custom-calcs,
+knowledge, learn, materials, methods, more, notifications, offline,
+reports, settings, certificates, try, verify, donate, docs, terms,
+privacy, invite, r, c). Anything else — dead path, `/api/...`,
+`/login` (loop), bare `/`, no leading slash, absolute URL,
+protocol-relative `//host` — falls back to /dashboard. Query string
+and hash of an allowed path are preserved. Wired in at all three
+places that consume `next`: `LoginForm.tsx` (`dest`, and the signup
+action now receives the resolved `dest` instead of the raw `next`),
+`login/actions.ts` (`safeNext` now delegates to the helper), and
+`app/auth/callback/route.ts` (its inline `//` check replaced).
+Middleware is untouched — it still records the requested path; the
+login side is the single chokepoint. Sign-in-hang behaviour unchanged:
+post-auth navigation is still the document `window.location.replace`,
+30 s timeout + "Continue to dashboard" escape intact; no auth check
+skipped, no auto-sign-in.
+
+### 2a — Engine "— rechecking" suffix: intended, NO CHANGE
+
+Investigated, not a leftover. The suffix renders only while
+`state === "checking"` AND a last-known version exists
+(`EngineStatusPill.tsx`, `EngineStatusInline.tsx`) — it is the
+deliberate honesty qualifier from the F10 fix: it stops the pill
+claiming a live "Engine online" before any probe has answered this
+page load. The state is transient: `/api/health` wraps
+`checkEngineHealth`, which aborts at a 2.5 s server timeout
+(`lib/compute/health.ts`), so the pill settles to "Engine online ·
+v0.1.0" within ~3 s of a fresh load (a cold web container can stretch
+that while Render boots it — still transient, still honest). The live
+check confirms it always settles and never sticks on "Checking
+engine…". Removing the suffix would reintroduce the false-live claim
+the F10 fix was built to avoid, so it stays. No code changed.
+
+### 2b — F2 compact form missing on FRESH runs: real gap, FIXED (PASS)
+
+Root cause (code, not the answer path): the fresh analysis DID get a
+full derivation via mid-span substitution from the engine's step —
+only the literal `wL²/8 = 10×6²/8 = 45` compact form was missing.
+The gate in `lib/orchestrator/on-screen-answer.ts`
+(`beamUdlMaxMomentDerivation`) rejected whenever
+`plot.distributedLoads` was non-empty — but the CURRENT engine emits
+the UDL twice: the legacy `udl` field AND the same band in
+`distributed_loads[]` (`services/compute/.../beam.py`: a legacy UDL
+folds into `bands` as `(0, L, w, w)`, and the plot carries both
+`udl` and `distributed_loads`). Every fresh full-span UDL run
+therefore has exactly one distributed-loads band, so the gate
+returned null for every fresh run — while the Dec-1 stored fixture
+(which predates the `distributed_loads` plot field) passed, which is
+why the earlier smoke passed and live failed. Fix: the gate now
+allows the bands only when every band IS the same full-span uniform
+load the `udl` field describes (start ≈ 0, end ≈ L, wStart ≈ wEnd ≈
+udl.w, within tolerance); a partial, tapered, extra or
+wrong-w band still skips the shortcut. The closed form is still
+verified against the engine's own M_max within tolerance before it is
+shown, so the derivation remains a restatement of engine data, not a
+new calculation. No engine change, no guardrail change.
+
+### 4 — A14 detail header: "Seeded example" chip (PASS)
+
+The materials LIST showed the chip (`MaterialsExplorer.tsx:165`)
+but the detail header showed only "Soil / Library". The detail page
+already had the value — `fetchMaterialDetail` runs the same
+`toMaterial` (the A14 `seeded` derivation) as the list — it just
+never rendered it. Fix: one line in
+`app/(app)/materials/[slug]/page.tsx` — the Identity chip row now
+renders `{m.seeded ? <Chip variant="info">Seeded example</Chip> :
+null}` beside the category + source chips, mirroring the list. Same
+derivation, so the two can never drift.
+
+### Checks run (all 0 failed, 2026-12-02 ~11:15 WAT)
+
+- New `login-destination-smoke.mts`: **28 passed, 0 failed** (14 real
+  routes pass through incl. query strings; 14 dead/unsafe targets —
+  /app, /app/anything, /admin, /api/health, /login, /reset-password,
+  bare /, empty, undefined, null, no leading slash, absolute URL,
+  //evil.com — all fall back to /dashboard).
+- Extended `fixall-f2-smoke.mts`: **22 passed, 0 failed** (previous
+  15 intact; fresh-engine shape — udl + one matching band — now shows
+  `wL²/8 = 10×6²/8 = 45`; two bands, partial band, tapered band and
+  band-w-mismatch all correctly refuse the shortcut).
+- `tsc --noEmit` (apps/web): **0 errors**.
+- `pnpm build`: **0 errors**; service worker 149 files precached, 0 warnings.
+- Sign-in-hang smoke from the previous batch was not re-run (LoginForm
+  change is a one-line `dest` computation + one argument; typecheck +
+  build + the 28-case destination smoke cover it; prompt navigation
+  via `window.location.replace` untouched).
+
+### Live verification owed (parent, after the next push)
+
+- Sign in as mide (or any account) with `?next=/app` — must land on
+  /dashboard, never a 404. Same for `?next=//evil.com` (must not leave
+  the site) and a normal `?next=/projects/<slug>` (must still land
+  there). Sign-in must stay prompt (the hang fix unchanged).
+- Fresh 6 m beam analysis (new run, not the stored fixture): ask in
+  chat how M_max 45 was got — the answer must include the literal
+  `wL²/8 = 10×6²/8 = 45` compact form.
+- Material detail (Stiff clay / Dense sand): header shows "Seeded
+  example" beside "Soil / Library", matching the list.
+- Engine pill: no change expected — "— rechecking" still appears
+  briefly on a fresh load while the probe runs, then settles to
+  "Engine online · v0.1.0".
+- NOT in this batch (held): dataset kinds (owner: hold off until the
+  grids are ready — fixing BH-03/BH-06 kinds alone cannot make them
+  valid, all seeded datasets have data_payload NULL); sealed-report
+  lock/delete/archive (no sealed report exists anywhere — separate
+  decision).

@@ -14,6 +14,7 @@ import {
   isAlreadyRegistered,
 } from "@/lib/auth/email-flows";
 import { publicAppUrl } from "@/lib/app-url";
+import { resolveLoginDestination } from "@/lib/auth/login-destination";
 import { seedExampleWorkspace } from "@/lib/db/onboarding";
 import { isPracticeCategoryId, type PracticeCategoryId } from "@/lib/data/practice-categories";
 
@@ -73,9 +74,11 @@ export type SignUpInput = {
   elapsedMs?: number;
 };
 
-/** Only ever redirect to an internal path. */
+/** Only ever redirect to a real route of this app (shared allowlist —
+    an unknown `next` falls back to /dashboard instead of landing on a
+    404; see lib/auth/login-destination). */
 function safeNext(next: string | undefined): string {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+  return resolveLoginDestination(next);
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
