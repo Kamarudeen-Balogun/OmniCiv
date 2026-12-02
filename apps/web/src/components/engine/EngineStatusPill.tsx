@@ -14,7 +14,7 @@ import { Icon } from "@/components/ui/Icon";
 // (and this pill with it) is desktop-only, so without it a phone had no way
 // to wake the engine.
 export function EngineStatusPill({ largeWake = false }: { largeWake?: boolean }) {
-  const { state, version, directUrl, countdown, reason, wake } = useEngineStatus({
+  const { state, version, directUrl, countdown, reason, lastKnownVersion, wake } = useEngineStatus({
     autoCheck: true,
     refreshMs: 60_000,
   });
@@ -53,10 +53,19 @@ export function EngineStatusPill({ largeWake = false }: { largeWake?: boolean })
       : state === "waking"
         ? `Starting engine… ${countdown}s`
         : state === "checking"
-          ? "Checking engine…"
+          ? // Keep the last-known-good version visible while re-checking
+            // (re-run failure 10): the pill no longer flaps between
+            // "Engine online · v0.1.0" and a bare "Checking engine…"
+            // across page loads — it says which version it last saw,
+            // and that it is re-checking it now.
+            lastKnownVersion
+            ? `Engine online · v${lastKnownVersion} — rechecking`
+            : "Checking engine…"
           : unreachable
             ? "Engine unreachable"
-            : "Engine asleep";
+            : lastKnownVersion
+              ? `Engine asleep · last seen v${lastKnownVersion}`
+              : "Engine asleep";
 
   const animate = state === "online" || state === "waking" || state === "checking";
 

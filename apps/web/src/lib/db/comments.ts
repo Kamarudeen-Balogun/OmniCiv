@@ -35,6 +35,12 @@ export type Comment = {
   resolvedByName: string | null;
   createdAt: string;
   isMine: boolean;
+  /** Result line this comment is about (e.g. M_max), when the author
+   *  linked one — the label is snapshotted at post time so the link
+   *  still reads if the analysis is re-run. Null for plain comments
+   *  and for every comment written before the migration. */
+  resultKey: string | null;
+  resultLabel: string | null;
   /** Client-only: the row is still being posted — shown with a "Posting…"
    *  chip until the server answers (shutdown chunk-1 improvement: the
    *  posted comment must be visible in the list while it posts, not only
@@ -53,15 +59,42 @@ export async function fetchComments(
   const { db, userId } = await getDbContext();
   // Target id is a uuid — globally unique — so no workspace filter is
   // needed; RLS (project access) decides visibility.
-  const { data } = await db
+  // The result-link columns arrive with migration 20261202120000: read
+  // them when they exist, and fall back to the pre-migration column set
+  // when they do not, so the card never breaks before the migration.
+  const withLink = await db
     .from("comments")
     .select(
-      "id, target_type, target_id, author_id, body, parent_id, resolved_at, resolved_by, created_at",
+      "id, target_type, target_id, author_id, body, parent_id, resolved_at, resolved_by, created_at, result_key, result_label",
     )
     .eq("target_type", targetType)
     .eq("target_id", targetId)
     .order("created_at", { ascending: true });
-  const rows = data ?? [];
+  const data = withLink.error
+    ? (
+        await db
+          .from("comments")
+          .select(
+            "id, target_type, target_id, author_id, body, parent_id, resolved_at, resolved_by, created_at",
+          )
+          .eq("target_type", targetType)
+          .eq("target_id", targetId)
+          .order("created_at", { ascending: true })
+      ).data
+    : withLink.data;
+  const rows = (data ?? []) as {
+    id: string;
+    target_type: string;
+    target_id: string;
+    author_id: string;
+    body: string;
+    parent_id: string | null;
+    resolved_at: string | null;
+    resolved_by: string | null;
+    created_at: string;
+    result_key?: string | null;
+    result_label?: string | null;
+  }[];
   const ids = [...new Set(rows.flatMap((r) => [r.author_id, r.resolved_by]).filter(Boolean))] as string[];
   const names = new Map<string, string>();
   if (ids.length) {
@@ -80,6 +113,8 @@ export async function fetchComments(
     resolvedByName: r.resolved_by ? (names.get(r.resolved_by) ?? null) : null,
     createdAt: r.created_at,
     isMine: r.author_id === userId,
+    resultKey: r.result_key ?? null,
+    resultLabel: r.result_label ?? null,
   }));
 }
 
@@ -88,6 +123,9 @@ export async function addComment(input: {
   targetId: string;
   body: string;
   parentId?: string | null;
+  /** Result line this comment is about (key + snapshot label). */
+  resultKey?: string | null;
+  resultLabel?: string | null;
 }): Promise<{ ok: true; comment: Comment } | { ok: false; error: string }> {
   const { db, userId, workspaceId } = await getDbContext();
   const body = input.body.trim();
@@ -114,19 +152,27 @@ export async function addComment(input: {
       .maybeSingle();
     if (!parent.data) return { ok: false, error: "That comment no longer exists." };
   }
-  const { data, error } = await db
-    .from("comments")
-    .insert({
-      workspace_id: target.workspaceId ?? workspaceId,
-      project_id: target.projectId,
-      target_type: input.targetType,
-      target_id: input.targetId,
-      author_id: userId,
-      body,
-      parent_id: input.parentId ?? null,
-    })
-    .select("id")
-    .single();
+  const insertRow = {
+    workspace_id: target.workspaceId ?? workspaceId,
+    project_id: target.projectId,
+    target_type: input.targetType,
+    target_id: input.targetId,
+    author_id: userId,
+    body,
+    parent_id: input.parentId ?? null,
+    result_key: input.resultKey ?? null,
+    result_label: input.resultLabel ?? null,
+  };
+  let { data, error } = await db.from("comments").insert(insertRow).select("id").single();
+  if (error && /result_key|result_label/i.test(error.message)) {
+    // Migration 20261202120000 not applied yet: the link columns don't
+    // exist — save the comment without the link instead of failing it.
+    ({ data, error } = await db
+      .from("comments")
+      .insert({ ...insertRow, result_key: undefined, result_label: undefined })
+      .select("id")
+      .single());
+  }
   if (error || !data) return { ok: false, error: error?.message ?? "Could not save the comment." };
   // Notify, best-effort: the target owner hears about a new comment, the
   // parent author hears about a reply, and @mentioned members hear too.
@@ -156,6 +202,8 @@ export async function addComment(input: {
       resolvedByName: null,
       createdAt: new Date().toISOString(),
       isMine: true,
+      resultKey: input.resultKey ?? null,
+      resultLabel: input.resultLabel ?? null,
     },
   };
 }

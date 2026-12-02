@@ -38,6 +38,11 @@ export function LoginForm({
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
+  /** What the button is doing right now (re-run improvement, Emeka on 2G:
+   *  a bare spinner for ~2 minutes reads as frozen — the button names the
+   *  step instead). Set per phase in the handlers below; cleared with
+   *  loading on failure, or left running while the page navigates. */
+  const [progress, setProgress] = useState<string | null>(null);
   const [error, setError] = useState<string | undefined>(initialError);
   const [info, setInfo] = useState<string | undefined>();
   const [agreed, setAgreed] = useState(false); // signup: Terms + Privacy consent
@@ -128,6 +133,7 @@ export function LoginForm({
       setError("Authentication isn't configured in this environment.");
       return false;
     }
+    setProgress("Checking credentials…");
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setError(error.message);
@@ -136,6 +142,9 @@ export function LoginForm({
       setShowResendConfirm(/email not confirmed/i.test(error.message));
       return false;
     }
+    // Credentials accepted — the session is being established and the
+    // dashboard fetched (cold start: this leg can take a minute).
+    setProgress("Credentials accepted — opening your dashboard…");
     goToDestination(dest);
     return true;
   }
@@ -352,10 +361,14 @@ export function LoginForm({
       // so the button never flickers back to idle and looks like nothing
       // happened. Only reset on failure, or on a success that stays on this
       // form (forgot-password's message, or the pending-confirmation panel).
-      if (ok === "pending" || !ok || mode === "forgot") setLoading(false);
+      if (ok === "pending" || !ok || mode === "forgot") {
+        setLoading(false);
+        setProgress(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
       setLoading(false);
+      setProgress(null);
     }
   }
 
@@ -716,11 +729,12 @@ export function LoginForm({
             {loading ? (
               <>
                 <Spinner />{" "}
-                {mode === "signin"
-                  ? "Signing in…"
-                  : mode === "signup"
-                    ? "Creating account…"
-                    : "Sending reset link…"}
+                {progress ??
+                  (mode === "signin"
+                    ? "Signing in…"
+                    : mode === "signup"
+                      ? "Creating account…"
+                      : "Sending reset link…")}
               </>
             ) : (
               <>
@@ -729,6 +743,12 @@ export function LoginForm({
               </>
             )}
           </button>
+          {loading && mode === "signin" ? (
+            <p className="mt-2 text-center text-xs text-muted" role="status">
+              On a slow connection this can take a minute — the app is waking up after idle.
+              Don&apos;t tap twice; your sign-in is still going.
+            </p>
+          ) : null}
         </form>
       )}
 

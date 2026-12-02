@@ -5,7 +5,12 @@ import { CompileReportButton } from "@/components/reports/CompileReportButton";
 export const dynamic = "force-dynamic";
 
 export default async function ProjectReportsPage({ params }: { params: { id: string } }) {
-  const [reports, project] = await Promise.all([fetchReports(params.id), fetchProject(params.id)]);
+  const [reports, project] = await Promise.all([
+    // includeArchived: the list itself decides what to show — its "All"
+    // filter hides archived reports, its "Archived" filter shows them.
+    fetchReports(params.id, { includeArchived: true }),
+    fetchProject(params.id),
+  ]);
   return (
     <div>
       <div className="mb-4 flex items-center justify-between gap-3">

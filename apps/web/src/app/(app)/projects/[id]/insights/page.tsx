@@ -7,7 +7,8 @@ import { fetchProjectInsights } from "@/lib/db/insights";
 import { fetchMyUnitPreferences } from "@/lib/db/profile";
 import { ResultComparison } from "@/components/insights/ResultComparison";
 import { PlotFrame } from "@/components/compute/PlotFrame";
-import { plotFigures } from "@/components/compute/plot-figures";
+import { FigureGroup } from "@/components/compute/FigureGroup";
+import { plotFigures, groupFigures } from "@/components/compute/plot-figures";
 import { plotFiguresOverlay, seriesColor } from "@/components/compute/plot-figures-overlay";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,13 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
           <p className="text-sm text-muted">
             Every verified result in this project, compared. Numbers come straight from the saved analyses — nothing
             here recomputes.
+            {insights.fallbackTotal > 0 ? (
+              <>
+                {" "}
+                Plus {insights.fallbackTotal} bundled example
+                {insights.fallbackTotal === 1 ? "" : "s"} below — not engine-verified.
+              </>
+            ) : null}
           </p>
         </div>
         <Link href="/analyses/new" className="btn btn-ghost h-10 shrink-0">
@@ -41,7 +49,7 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
         </Link>
       </div>
 
-      {insights.total === 0 ? (
+      {insights.total === 0 && insights.fallbackTotal === 0 ? (
         <div className="card flex flex-col items-center gap-3 px-6 py-16 text-center">
           <span className="grid h-12 w-12 place-items-center rounded-xl bg-info-soft text-info">
             <Icon name="sparkle" size={22} />
@@ -58,6 +66,16 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
         </div>
       ) : (
         <div className="space-y-5">
+          {/* No verified runs yet — but bundled examples exist, so say so
+              plainly above their (tagged) columns instead of showing the
+              "No verified analyses yet" empty state and hiding them. */}
+          {insights.total === 0 ? (
+            <p className="card border border-info bg-info-soft/60 px-4 py-3 text-sm text-muted">
+              No verified analyses yet — the comparison{insights.groups.length === 1 ? "" : "s"} below{" "}
+              {insights.groups.length === 1 ? "is" : "are"} bundled example{insights.fallbackTotal === 1 ? "" : "s"},
+              not engine runs. Run an analysis and save it to this project to compare verified results.
+            </p>
+          ) : null}
           {/* At-a-glance summary of the project's verified numbers. */}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-muted">
             <span className="inline-flex items-center gap-1.5">
@@ -67,8 +85,8 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Icon name="layers" size={14} className="text-faint" />
-              <span className="mono text-text">{insights.groups.length}</span>{" "}
-              {insights.groups.length === 1 ? "method" : "methods"}
+              <span className="mono text-text">{insights.verifiedGroups}</span>{" "}
+              {insights.verifiedGroups === 1 ? "method" : "methods"}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Icon name="activity" size={14} className="text-faint" />
@@ -140,10 +158,12 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
                             {c.label}
                           </span>
                         </div>
-                        {c.figures.map((f) => (
-                          <PlotFrame key={f.id} title={f.title} caption={f.caption} wide={f.wide}>
-                            {f.node}
-                          </PlotFrame>
+                        {/* Per-analysis figures: a figure group (2D + 3D)
+                            shows one view at a time behind the shared switch,
+                            like everywhere else. Overlay figures (comparison
+                            charts) keep no toggle — they are not spatial views. */}
+                        {groupFigures(c.figures).map((g) => (
+                          <FigureGroup key={g[0].id} figures={g} />
                         ))}
                       </div>
                     ))}

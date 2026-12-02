@@ -8,6 +8,7 @@ import { GuideArticle } from "@/components/knowledge/GuideArticle";
 import { GuideTOC } from "@/components/knowledge/GuideTOC";
 import { GuideFooterNav } from "@/components/knowledge/GuideFooterNav";
 import { GuideReadingControls } from "@/components/knowledge/GuideReadingControls";
+import { GuidePdfButton } from "@/components/knowledge/GuidePdfButton";
 import { ReadingProgress } from "@/components/knowledge/ReadingProgress";
 import { ScrollReveal } from "@/components/knowledge/ScrollReveal";
 import { GUIDES, getGuide, guideHeadings } from "@/lib/data/guides";
@@ -51,7 +52,7 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
 
       <Link
         href="/knowledge"
-        className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text"
+        className="mb-3 inline-flex items-center gap-1.5 text-xs font-medium text-muted hover:text-text print:hidden"
       >
         <Icon name="arrow-left" size={14} /> Knowledge
       </Link>
@@ -81,7 +82,7 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
         <h1 className="mt-3 text-3xl font-semibold tracking-tight">{guide.title}</h1>
         <p className="mt-2 max-w-2xl text-[0.95rem] leading-relaxed text-muted">{guide.summary}</p>
 
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="mt-5 flex flex-wrap items-center gap-2 print:hidden">
           {guide.methodHref ? (
             <Link href={guide.methodHref as Route} className="btn btn-primary h-10">
               <Icon name="play" size={15} /> Run this method
@@ -93,6 +94,7 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
             </Link>
           ) : null}
           <GuideReadingControls slug={guide.slug} />
+          <GuidePdfButton />
         </div>
 
         {guide.standards.length > 0 ? (
@@ -118,14 +120,16 @@ export default function GuidePage({ params }: { params: { slug: string } }) {
             <ScrollReveal>
               <GuideArticle blocks={guide.blocks} />
             </ScrollReveal>
-            <GuideFooterNav
+            <div className="print:hidden">
+              <GuideFooterNav
               prev={prev ? { slug: prev.slug, title: prev.title } : null}
               next={next ? { slug: next.slug, title: next.title } : null}
             />
+            </div>
           </div>
         </article>
 
-        <aside className="hidden lg:block">
+        <aside className="hidden lg:block print:hidden">
           <div className="sticky top-[4.5rem]">
             <GuideTOC items={headings} />
             <p className="mt-6 flex items-start gap-2 border-t border-border pt-4 text-xs leading-relaxed text-faint">

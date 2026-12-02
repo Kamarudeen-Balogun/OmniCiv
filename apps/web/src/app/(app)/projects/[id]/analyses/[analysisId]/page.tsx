@@ -263,12 +263,19 @@ export default async function AnalysisDetailPage({
         analysisSlug={detail.analysisSlug}
       />
 
-      {/* Discussion — comments on this analysis, visible to the workspace */}
+      {/* Discussion — comments on this analysis, visible to the workspace.
+          Each comment may link one result line (e.g. M_max) so the author
+          sees exactly which number the question is about. */}
       <CommentsCard
         targetType="analysis"
         targetId={detail.id}
         initial={analysisComments}
         heading="Comments"
+        resultLines={detail.example.results.map((r) => ({
+          key: r.key,
+          label: `${r.symbol} — ${r.label}`,
+          value: `${r.value} ${r.unit}`.trim(),
+        }))}
       />
 
       {variants.length > 0 ? (

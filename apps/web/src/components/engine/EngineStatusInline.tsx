@@ -22,7 +22,7 @@ export function EngineStatusInline({
   initialVersion?: string;
   initialDirectUrl?: string;
 }) {
-  const { state, version, countdown, directUrl, reason, wake } = useEngineStatus({
+  const { state, version, countdown, directUrl, reason, lastKnownVersion, wake } = useEngineStatus({
     autoCheck: true,
     refreshMs: 60_000,
     initialOnline,
@@ -67,7 +67,7 @@ export function EngineStatusInline({
       ) : state === "checking" ? (
         <span className="inline-flex items-center gap-1.5 text-faint">
           <span className="inline-flex h-2 w-2 animate-pulse rounded-full bg-border-strong" />
-          Checking…
+          {lastKnownVersion ? `Checking… (last seen v${lastKnownVersion})` : "Checking…"}
         </span>
       ) : (
         <span className="inline-flex items-center gap-2">

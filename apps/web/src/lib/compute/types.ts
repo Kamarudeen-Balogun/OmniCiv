@@ -456,6 +456,8 @@ export type BearingCapacityPlot = {
   shape: string; // "strip" | "square" | "circular" | "rectangular"
   mode: string; // solve_for: "capacity" | "footing_size"
   B: number; // analysed / required footing width (diameter for circular)
+  Df: number | null; // founding depth (null on pre-change stored runs / fallbacks)
+  L: number | null; // footing length (rectangular) — B for square, B for strip stand-in; null when unknown
   curve: { b: number; qUlt: number }[]; // q_ult(B) sweep, ascending in b
   marker: { b: number; qUlt: number; label: string }; // operating point
   terms: { cohesion: number; surcharge: number; selfWeight: number }; // q_ult split at B

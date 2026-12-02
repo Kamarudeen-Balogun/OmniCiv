@@ -11,6 +11,8 @@ import type { Database, Json, Tables, TablesInsert } from "@/lib/db/database.typ
 import { MODULE_NAMES, resultSummary } from "@/lib/compute/result-meta";
 import { resolveDatasetMethod, resolveDatasetGrid, type DatasetGrid } from "@/lib/compute/dataset-prefill";
 import { BLANK_TEMPLATE_KEY } from "@/lib/data/project-templates";
+import { SEEDED_PROJECT_SLUGS } from "@/lib/data/projects";
+import { DEMO_USER_ID } from "@/lib/demo";
 import type {
   Analysis,
   AnalysisStatus,
@@ -48,7 +50,7 @@ const REPORT_STATUS: Record<string, ReportStatus> = {
   approved: "Final",
   sealed: "Final",
   draft: "Draft",
-  in_review: "Draft",
+  in_review: "In review",
 };
 const ANALYSIS_STATUS: Record<string, AnalysisStatus> = {
   complete: "Verified",
@@ -61,6 +63,7 @@ function toProject(
   r: Tables<"projects">,
   counts: { datasets: number; analyses: number; reports: number },
   shared = false,
+  lastActivityAt: string | null = null,
 ): Project {
   return {
     id: r.slug ?? r.id,
@@ -69,8 +72,12 @@ function toProject(
     location: r.location ?? "",
     domain: r.domain_tags?.[0] ?? "General",
     status: PROJECT_STATUS[r.status] ?? "Draft",
-    updated: relativeTime(r.created_at),
+    // "Updated" is the last activity, not the creation date: a project
+    // worked on today reads as updated today even if it was created
+    // months ago.
+    updated: relativeTime(lastActivityAt ?? r.created_at),
     order: r.sort_order,
+    lastActivityAt: lastActivityAt ?? r.created_at ?? null,
     datasets: counts.datasets,
     analyses: counts.analyses,
     reports: counts.reports,
@@ -78,6 +85,10 @@ function toProject(
     description: r.description ?? "",
     templateKey: r.template_key ?? null,
     shared,
+    // Seeded demo example, not the owner's own work: a known seeded slug
+    // created by the demo identity (a user project that happens to share a
+    // slug is NOT labelled). No data is changed — the flag is derived on read.
+    seeded: SEEDED_PROJECT_SLUGS.has(r.slug ?? r.id) && r.created_by === DEMO_USER_ID,
   };
 }
 
@@ -114,6 +125,7 @@ function toReport(r: Tables<"reports">, pages: number): Report {
     pages,
     updated: relativeTime(r.created_at),
     order: r.sort_order,
+    archived: r.archived_at != null,
   };
 }
 
@@ -191,9 +203,9 @@ export async function fetchProjects(): Promise<Project[]> {
 
   const ids = rows.map((p) => p.id);
   const [ds, ax, rp] = await Promise.all([
-    db.from("datasets").select("project_id").in("project_id", ids),
-    db.from("analyses").select("project_id").in("project_id", ids),
-    db.from("reports").select("project_id").in("project_id", ids),
+    db.from("datasets").select("project_id,created_at").in("project_id", ids),
+    db.from("analyses").select("project_id,created_at").in("project_id", ids),
+    db.from("reports").select("project_id,created_at").in("project_id", ids),
   ]);
   const tally = (res: { data: { project_id: string }[] | null }) => {
     const m = new Map<string, number>();
@@ -203,6 +215,19 @@ export async function fetchProjects(): Promise<Project[]> {
   const dsBy = tally(ds);
   const axBy = tally(ax);
   const rpBy = tally(rp);
+  // Last activity per project: the newest child created_at (dataset,
+  // analysis or report) or the project's own creation when it has no
+  // children yet. This is what "Most recent" sorts by.
+  const lastActivity = new Map<string, string>();
+  for (const row of rows) lastActivity.set(row.id, row.created_at);
+  for (const res of [ds, ax, rp]) {
+    for (const row of (res.data ?? []) as { project_id: string; created_at: string }[]) {
+      const prev = lastActivity.get(row.project_id);
+      if (!prev || (row.created_at && row.created_at > prev)) {
+        lastActivity.set(row.project_id, row.created_at);
+      }
+    }
+  }
 
   return rows.map((p) =>
     toProject(
@@ -213,6 +238,7 @@ export async function fetchProjects(): Promise<Project[]> {
         reports: rpBy.get(p.id) ?? 0,
       },
       p.workspace_id !== workspaceId,
+      lastActivity.get(p.id) ?? null,
     ),
   );
 }
@@ -236,6 +262,16 @@ export async function fetchProject(slug: string): Promise<Project | null> {
     db.from("analyses").select("*", head).eq("project_id", row.id),
     db.from("reports").select("*", head).eq("project_id", row.id),
   ]);
+  // Last activity, as in fetchProjects: the newest child created_at.
+  const [dsAt, axAt, rpAt] = await Promise.all([
+    db.from("datasets").select("created_at").eq("project_id", row.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("analyses").select("created_at").eq("project_id", row.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    db.from("reports").select("created_at").eq("project_id", row.id).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const lastActivityAt = [row.created_at, dsAt.data?.created_at, axAt.data?.created_at, rpAt.data?.created_at]
+    .filter((v): v is string => typeof v === "string" && v.length > 0)
+    .sort()
+    .pop() ?? null;
   return toProject(
     row,
     {
@@ -244,6 +280,7 @@ export async function fetchProject(slug: string): Promise<Project | null> {
       reports: rp.count ?? 0,
     },
     row.workspace_id !== workspaceId,
+    lastActivityAt,
   );
 }
 
@@ -362,12 +399,18 @@ export type WorkspaceReport = {
   status: ReportStatus;
   updated: string;
   order: number;
+  /** Archived (hidden from the reports lists) — orthogonal to status. */
+  archived: boolean;
 };
 
 /** Every report across the workspace, most-recent first, joined to its project
  *  (name + standards) with a real `report_sections` count. Four queries total,
- *  no N+1. Honestly returns [] for a workspace with no reports yet. */
-export async function fetchWorkspaceReports(): Promise<WorkspaceReport[]> {
+ *  no N+1. Honestly returns [] for a workspace with no reports yet. Archived
+ *  reports are hidden by default; pass includeArchived to list them too (the
+ *  /reports Archived filter). */
+export async function fetchWorkspaceReports(opts?: {
+  includeArchived?: boolean;
+}): Promise<WorkspaceReport[]> {
   const { db, workspaceId } = await getDbContext();
   const { data: projectRows, error: pErr } = await db
     .from("projects")
@@ -386,7 +429,9 @@ export async function fetchWorkspaceReports(): Promise<WorkspaceReport[]> {
     .order("created_at", { ascending: false })
     .order("id", { ascending: false });
   if (rErr) throw new Error(`fetchWorkspaceReports.reports: ${rErr.message}`);
-  const reports = reportRows ?? [];
+  const reports = (reportRows ?? []).filter(
+    (r) => opts?.includeArchived || r.archived_at == null,
+  );
   if (reports.length === 0) return [];
 
   const { data: sections } = await db
@@ -408,6 +453,7 @@ export async function fetchWorkspaceReports(): Promise<WorkspaceReport[]> {
       status: REPORT_STATUS[r.status] ?? "Draft",
       updated: relativeTime(r.created_at),
       order: r.sort_order,
+      archived: r.archived_at != null,
     };
   });
 }
@@ -603,8 +649,15 @@ export async function fetchWorkspaceDatasets(): Promise<WorkspaceDataset[]> {
 }
 
 /** Reports for a project. "pages" is derived honestly from the number of
- *  report_sections (0 until sections are authored) — never a fabricated count. */
-export async function fetchReports(projectSlug: string): Promise<Report[]> {
+ *  report_sections (0 until sections are authored) — never a fabricated count.
+ *  Archived reports are hidden by default; pass includeArchived to list them
+ *  too (the Reports tab's Archived filter). select("*") expands over the
+ *  columns that exist, so before the archived_at migration the rows simply
+ *  carry no archived_at and read as not archived. */
+export async function fetchReports(
+  projectSlug: string,
+  opts?: { includeArchived?: boolean },
+): Promise<Report[]> {
   const { db, workspaceId } = await getDbContext();
   const projectId = await resolveProjectId(db, workspaceId, projectSlug);
   if (!projectId) return [];
@@ -616,7 +669,7 @@ export async function fetchReports(projectSlug: string): Promise<Report[]> {
     .order("created_at", { ascending: false })
     .order("id", { ascending: false });
   if (error) throw new Error(`fetchReports(${projectSlug}): ${error.message}`);
-  const rows = reports ?? [];
+  const rows = (reports ?? []).filter((r) => opts?.includeArchived || r.archived_at == null);
   if (rows.length === 0) return [];
 
   const ids = rows.map((r) => r.id);

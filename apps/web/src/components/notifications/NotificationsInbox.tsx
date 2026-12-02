@@ -81,7 +81,8 @@ export function NotificationsInbox({ items: initial }: { items: Notification[] }
             {filter === "unread" ? "No unread notifications." : "No notifications."}
           </p>
           <p className="mt-1 text-xs text-muted">
-            Notifications appear here when a teammate mentions you or a class changes
+            Notifications appear here when a teammate mentions you, comments on your work, shares a
+            project with you, or when a report moves through sign-off or an invite is accepted
           </p>
         </div>
       ) : (

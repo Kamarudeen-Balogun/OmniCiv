@@ -32,6 +32,15 @@ import { LevelProfileChart } from "./LevelProfileChart";
 import { TrussDiagram } from "./TrussDiagram";
 import { FrameDiagram } from "./FrameDiagram";
 import { Frame3DView } from "./Frame3DView";
+import { RcSection3D } from "./RcSection3D";
+import { ShearTruss3D } from "./ShearTruss3D";
+import { RcColumn3D } from "./RcColumn3D";
+import { ChannelSection3D } from "./ChannelSection3D";
+import { Wall3D } from "./Wall3D";
+import { Slope3D } from "./Slope3D";
+import { Layer3D } from "./Layer3D";
+import { FootingSection } from "./FootingSection";
+import { Footing3D } from "./Footing3D";
 import { beamPlotToFramePlot, trussPlotToFramePlot } from "@/lib/compute/plot-to-frame";
 import { Sci } from "./Sci";
 
@@ -48,8 +57,34 @@ export type PlotFigure = {
   caption: ReactNode;
   /** Wide figures (the beam trio) render full-width with horizontal scroll. */
   wide?: boolean;
+  /**
+   * Figure group (GUARDRAILS.md §9): the 2D figure(s) and the 3D sibling of
+   * one PlotSpec share a `group` id, and `FigureGroup` shows one view at a
+   * time behind the 2D/3D switch instead of stacking them. `view` marks
+   * which side a figure is (ungrouped figures are 2D-only by definition);
+   * `variantLabel` names a 2D variant inside a multi-variant group (the
+   * frame's Elevation | Moment | Shear | Deflection row).
+   */
+  group?: string;
+  view?: "2d" | "3d";
+  variantLabel?: string;
   node: ReactNode;
 };
+
+/**
+ * Group a plot's figures for display: consecutive figures sharing a `group`
+ * id become one group (shown behind one 2D/3D switch); figures without a
+ * group stay singletons and render as before, with no toggle.
+ */
+export function groupFigures(figures: PlotFigure[]): PlotFigure[][] {
+  const groups: PlotFigure[][] = [];
+  for (const f of figures) {
+    const last = groups[groups.length - 1];
+    if (f.group && last && last[0].group === f.group) last.push(f);
+    else groups.push([f]);
+  }
+  return groups;
+}
 
 /**
  * Map a compute-engine plot spec to the figures it should render. This is the
@@ -124,6 +159,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           id: "beam-diagram",
           title: "Loading, shear-force & bending-moment diagrams",
           wide: true,
+          group: "beam",
+          view: "2d",
           caption: (
             <>
               Reactions from static equilibrium (or, for an indeterminate beam, the compatibility
@@ -162,6 +199,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
                 id: "beam-3d",
                 title: "Beam — 3D view",
                 wide: true,
+                group: "beam",
+                view: "3d" as const,
                 caption: (
                   <>
                     The same beam in 3D, as a single-member frame: drag to orbit, or use Front / Iso /
@@ -283,6 +322,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
         {
           id: "rc-section",
           title: "Section, stress block & internal couple",
+          group: "rc-section",
+          view: "2d",
           caption: (
             <>
               The neutral axis sits at depth x; concrete above it carries a rectangular stress block
@@ -318,6 +359,49 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             />
           ),
         },
+        {
+          // The same section extruded 1 m (a stated nominal length — the
+          // payload carries no beam length or bar layout). The prism is
+          // drawn to the effective depth d; the blue block is the stress
+          // block over λx; the bars are schematic, at d and d′.
+          id: "rc-section-3d",
+          title: "Section — 3D view",
+          group: "rc-section",
+          view: "3d",
+          caption: (
+            <>
+              The same section in 3D, extruded 1 m — a stated nominal length, since the payload carries no
+              beam length or bar layout. The concrete prism is drawn to the effective depth d; the blue
+              block is the stress block over λx = {plot.lambdaX.toFixed(1)} {plot.lengthUnit}; the bars are
+              schematic, at d (tension) and d′ (compression), not a real cage. Every dimension is the
+              engine&apos;s; drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <RcSection3D
+              shape={plot.shape}
+              code={plot.code}
+              b={plot.b}
+              d={plot.d}
+              bf={plot.bf}
+              hf={plot.hf}
+              bw={plot.bw}
+              x={plot.x}
+              lambdaX={plot.lambdaX}
+              z={plot.z}
+              dPrime={plot.dPrime}
+              AsPrime={plot.AsPrime}
+              etaFcd={plot.etaFcd}
+              Fc={plot.Fc}
+              Fs={plot.Fs}
+              Fsc={plot.Fsc}
+              phi={plot.phi}
+              lengthUnit={plot.lengthUnit}
+              stressUnit={plot.stressUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
       ];
 
     case "shear_truss":
@@ -325,6 +409,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
         {
           id: "shear-truss",
           title: "Shear model — strut-and-tie truss",
+          group: "shear-truss",
+          view: "2d",
           caption: (
             <>
               Shear is carried by an internal truss over the lever arm z: the top compression chord and the
@@ -350,6 +436,40 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             />
           ),
         },
+        {
+          // The same strut-and-tie truss extruded across the web width bw —
+          // the extrusion is honest (bw is in the payload). A representative
+          // 4-panel length; the payload carries no beam length.
+          id: "shear-truss-3d",
+          title: "Shear model — 3D view",
+          group: "shear-truss",
+          view: "3d",
+          caption: (
+            <>
+              The same truss in 3D, extruded across the web width b_w = {plot.bw} {plot.lengthUnit} — no
+              nominal depth here, b_w is in the payload. Top compression chord and bottom tension chord z ={" "}
+              {plot.z.toFixed(0)} {plot.lengthUnit} apart, concrete struts at{" "}
+              {plot.thetaDeg != null ? <>θ = {plot.thetaDeg.toFixed(1)}°</> : <>45°</>}, vertical link ties.
+              A representative 4-panel length; drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <ShearTruss3D
+              code={plot.code}
+              shape={plot.shape}
+              bw={plot.bw}
+              d={plot.d}
+              z={plot.z}
+              thetaDeg={plot.thetaDeg}
+              VRd={plot.VRd}
+              VEd={plot.VEd}
+              aswS={plot.aswS}
+              mode={plot.mode}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
       ];
 
     case "channel_section":
@@ -357,6 +477,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
         {
           id: "channel-section",
           title: "Channel section & hydraulic properties",
+          group: "channel",
+          view: "2d",
           caption: (
             <>
               The shaded water body reaches the normal depth y; the heavy line is the wetted perimeter P — the
@@ -367,6 +489,40 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           ),
           node: (
             <ChannelSection
+              shape={plot.shape}
+              b={plot.b}
+              y={plot.y}
+              sideSlope={plot.sideSlope}
+              diameter={plot.diameter}
+              topWidth={plot.topWidth}
+              area={plot.area}
+              wettedPerimeter={plot.wettedPerimeter}
+              hydraulicRadius={plot.hydraulicRadius}
+              froude={plot.froude}
+              regime={plot.regime}
+              lengthUnit={plot.lengthUnit}
+            />
+          ),
+        },
+        {
+          // The same section extruded along a 1 m reach (stated nominal —
+          // the payload carries no reach length). The blue prism is the
+          // water body at normal depth y.
+          id: "channel-section-3d",
+          title: "Channel section — 3D view",
+          group: "channel",
+          view: "3d",
+          caption: (
+            <>
+              The same section in 3D, extruded along a 1 m reach — a stated nominal length, since the
+              payload carries no reach. The blue prism is the water body at normal depth y = {plot.y}{" "}
+              {plot.lengthUnit}; its boundary faces are the wetted perimeter P ={" "}
+              {plot.wettedPerimeter.toFixed(2)} {plot.lengthUnit}. Drag to orbit, or use Front / Iso / Top /
+              Side.
+            </>
+          ),
+          node: (
+            <ChannelSection3D
               shape={plot.shape}
               b={plot.b}
               y={plot.y}
@@ -622,18 +778,24 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               codeCurve={plot.codeCurve}
               yieldCut={plot.yieldCut}
               marker={plot.marker}
-              shape={plot.shape}
-              diameter={plot.diameter}
             />
           ),
         },
       ];
 
-    case "rc_interaction":
+    case "rc_interaction": {
+      const hasSection =
+        (plot.shape === "circular" ? plot.D != null && plot.D > 0 : plot.b != null && plot.h != null);
+      const sectionLabel =
+        plot.shape === "circular"
+          ? `diameter D = ${plot.D}`
+          : `b × h = ${plot.b} × ${plot.h}`;
       return [
         {
           id: "rc-interaction",
           title: "Axial–moment (N–M) interaction diagram",
+          group: "rc-interaction",
+          view: "2d",
           caption: (
             <>
               The strength envelope of this {plot.shape} section under the {plot.code === "ACI" ? "ACI 318" : "EC2"} code:
@@ -657,9 +819,50 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             />
           ),
         },
+        ...(hasSection
+          ? [
+              {
+                // The column section behind the envelope, extruded 1 m (a
+                // stated nominal length). No steel cage — no bar data in
+                // the payload.
+                id: "rc-interaction-3d",
+                title: "Column section — 3D view",
+                group: "rc-interaction",
+                view: "3d" as const,
+                caption: (
+                  <>
+                    The column section behind the envelope in 3D — {sectionLabel} mm, extruded 1 m (a stated
+                    nominal length, since the payload carries no column length). No steel cage is drawn: the
+                    payload carries no bar data. The N–M envelope in the 2D figure is the strength of this
+                    section. Drag to orbit, or use Front / Iso / Top / Side.
+                  </>
+                ),
+                node: (
+                  <RcColumn3D
+                    code={plot.code}
+                    shape={plot.shape}
+                    b={plot.b}
+                    h={plot.h}
+                    D={plot.D}
+                    lengthUnit="mm"
+                  />
+                ),
+              },
+            ]
+          : []),
       ];
+    }
 
-    case "bearing_capacity":
+    case "bearing_capacity": {
+      const hasFooting = plot.Df != null && plot.Df > 0;
+      const planLabel =
+        plot.shape === "rectangular" && plot.L != null
+          ? `B × L = ${plot.B} × ${plot.L} ${plot.bUnit}`
+          : plot.shape === "circular"
+            ? `⌀ ${plot.B} ${plot.bUnit}`
+            : plot.shape === "square"
+              ? `${plot.B} × ${plot.B} ${plot.bUnit}`
+              : `${plot.B} ${plot.bUnit} × 1 m (per metre run)`;
       return [
         {
           id: "bearing-capacity",
@@ -692,7 +895,64 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             />
           ),
         },
+        // Footing section + 3D block — only when the founding depth is in
+        // the plot (engine plots carry Df/L since Dec 2026; older stored
+        // runs show the chart alone). The slab thickness is schematic.
+        ...(hasFooting
+          ? [
+              {
+                id: "footing-section",
+                title: "Footing section — founding depth",
+                group: "footing",
+                view: "2d" as const,
+                caption: (
+                  <>
+                    The footing at its founding depth: ground level at the top, founding level D_f ={" "}
+                    {plot.Df} {plot.bUnit} below, footing {planLabel}. The slab thickness is schematic — the
+                    engine gives B, D_f and L, not the footing&apos;s structural depth.
+                  </>
+                ),
+                node: (
+                  <FootingSection
+                    method={plot.method}
+                    shape={plot.shape}
+                    mode={plot.mode}
+                    B={plot.B}
+                    Df={plot.Df}
+                    L={plot.L}
+                    qUnit={plot.qUnit}
+                    bUnit={plot.bUnit}
+                  />
+                ),
+              },
+              {
+                id: "footing-3d",
+                title: "Footing — 3D view",
+                group: "footing",
+                view: "3d" as const,
+                caption: (
+                  <>
+                    The footing block ({planLabel}) at founding depth D_f = {plot.Df} {plot.bUnit} in 3D.
+                    The soil is drawn short of the founding level to reveal the footing slab, whose
+                    thickness is schematic. Drag to orbit, or use Front / Iso / Top / Side.
+                  </>
+                ),
+                node: (
+                  <Footing3D
+                    method={plot.method}
+                    shape={plot.shape}
+                    mode={plot.mode}
+                    B={plot.B}
+                    Df={plot.Df}
+                    L={plot.L}
+                    bUnit={plot.bUnit}
+                  />
+                ),
+              },
+            ]
+          : []),
       ];
+    }
 
     case "earth_pressure": {
       const hasWater = plot.components.water > 1e-6 || plot.profile.some((p) => p.water > 1e-6);
@@ -735,6 +995,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
         figures.push({
           id: "wall-stability",
           title: "Gravity-wall stability — overturning, sliding & base bearing",
+          group: "wall",
+          view: "2d",
           caption: (
             <>
               The same wall checked as a rigid gravity block. Its self-weight <Sci>W</Sci> = {w.W} {plot.thrustUnit} acts
@@ -756,6 +1018,31 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             />
           ),
         });
+        // The wall + backfill extruded 1 m — the per-metre-run the wall is
+        // designed for, so this depth is honest, not nominal.
+        figures.push({
+          id: "wall-3d",
+          title: "Gravity wall — 3D view",
+          group: "wall",
+          view: "3d",
+          caption: (
+            <>
+              The same wall and its backfill in 3D, extruded 1 m — the per-metre-run the wall is designed
+              for, so this depth is honest, not nominal. The thrust P = {plot.resultant.P}{" "}
+              {plot.thrustUnit} acts at ȳ = {plot.resultant.yBar} {plot.depthUnit} above the base. Drag to
+              orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <Wall3D
+              wall={w}
+              resultant={plot.resultant}
+              pressureUnit={plot.pressureUnit}
+              depthUnit={plot.depthUnit}
+              thrustUnit={plot.thrustUnit}
+            />
+          ),
+        });
       }
       return figures;
     }
@@ -765,10 +1052,14 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
 
       if (plot.method === "slices") {
         const fs = plot.fsBishop ?? plot.fsFellenius ?? null;
+        const hasSlicesGeom =
+          !!plot.ground && plot.ground.length >= 2 && !!plot.circle && !!plot.geom;
         return [
           {
             id: "slope-slices",
             title: "Circular slip by the method of slices — Bishop & Fellenius",
+            group: "slope-slices",
+            view: "2d",
             caption: (
               <>
                 The trial slip circle drawn to scale (equal axes, so it is a true circle): the ground surface, the
@@ -794,6 +1085,37 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               />
             ),
           },
+          // The slope and sliding mass extruded 1 m — the per-metre-run the
+          // slices analysis assumes.
+          ...(hasSlicesGeom
+            ? [
+                {
+                  id: "slope-slices-3d",
+                  title: "Circular slip — 3D view",
+                  group: "slope-slices",
+                  view: "3d" as const,
+                  caption: (
+                    <>
+                      The same slope and sliding mass in 3D, extruded 1 m — the per-metre-run the slices
+                      analysis assumes. The slip arc, the slice dividers and FS(Bishop) ={" "}
+                      {plot.fsBishop ?? "—"} are the engine&apos;s. Drag to orbit, or use Front / Iso / Top /
+                      Side.
+                    </>
+                  ),
+                  node: (
+                    <Slope3D
+                      ground={plot.ground}
+                      circle={plot.circle}
+                      slices={plot.slices}
+                      geom={plot.geom}
+                      fsFellenius={plot.fsFellenius}
+                      fsBishop={plot.fsBishop}
+                      lengthUnit={plot.lengthUnit}
+                    />
+                  ),
+                },
+              ]
+            : []),
         ];
       }
 
@@ -961,6 +1283,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           {
             id: "consolidation-layer",
             title: "Layer settlement — before and after primary consolidation",
+            group: "consolidation-layer",
+            view: "2d",
             caption: (
               <>
                 The clay layer drawn to one scale before and after the load is applied. By the volume-compressibility
@@ -974,6 +1298,35 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             ),
             node: (
               <ConsolidationLayerSchematic
+                H0={plot.H0}
+                Sc={plot.Sc}
+                strain={plot.strain}
+                sigma0={plot.sigma0}
+                sigmaF={plot.sigmaF}
+                deltaSigma={plot.deltaSigma}
+                stressUnit={plot.stressUnit}
+                lengthUnit={plot.lengthUnit}
+              />
+            ),
+          },
+          {
+            // The layer as two blocks, before and after consolidation. The
+            // plan is a stated nominal 1 m × 1 m — no plan dims in the
+            // payload; the heights are the engine's.
+            id: "consolidation-layer-3d",
+            title: "Layer settlement — 3D view",
+            group: "consolidation-layer",
+            view: "3d",
+            caption: (
+              <>
+                The same clay layer in 3D, before and after consolidation — plan 1 m × 1 m (stated nominal;
+                the payload carries no plan dims). Heights H₀ = {plot.H0 ?? "—"} {plot.lengthUnit ?? "m"} →{" "}
+                H₀ − S_c are the engine&apos;s, as is the settlement S_c = {plot.Sc ?? "—"}{" "}
+                {plot.lengthUnit ?? "m"}. Drag to orbit, or use Front / Iso / Top / Side.
+              </>
+            ),
+            node: (
+              <Layer3D
                 H0={plot.H0}
                 Sc={plot.Sc}
                 strain={plot.strain}
@@ -1204,6 +1557,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           id: "truss-diagram",
           title: "Truss — geometry, member forces & reactions",
           wide: true,
+          group: "truss",
+          view: "2d",
           caption: (
             <>
               The truss drawn to scale (x right, y up). Each member is colour-coded — {" "}
@@ -1250,6 +1605,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
                 id: "truss-3d",
                 title: "Truss — 3D view",
                 wide: true,
+                group: "truss",
+                view: "3d" as const,
                 caption: (
                   <>
                     The same truss in 3D: drag to orbit, or use Front / Iso / Top / Side. Colour by
@@ -1277,6 +1634,9 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           id: "frame-elevation",
           title: "Frame — geometry, loads & reactions",
           wide: true,
+          group: "frame",
+          view: "2d",
+          variantLabel: "Elevation",
           caption: (
             <>
               The frame drawn to scale (x right, y up). {plot.joints.length} joints,{" "}
@@ -1291,6 +1651,9 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           id: "frame-moment",
           title: "Bending moment diagram",
           wide: true,
+          group: "frame",
+          view: "2d",
+          variantLabel: "Moment",
           caption: (
             <>
               Bending moment ({plot.forceUnit}·m), plotted on the tension side — sagging is +ve, so
@@ -1304,6 +1667,9 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           id: "frame-shear",
           title: "Shear force diagram",
           wide: true,
+          group: "frame",
+          view: "2d",
+          variantLabel: "Shear",
           caption: (
             <>
               Shear force ({plot.forceUnit}). The largest shear by magnitude is{" "}
@@ -1316,6 +1682,9 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           id: "frame-deflection",
           title: "Deflection diagram",
           wide: true,
+          group: "frame",
+          view: "2d",
+          variantLabel: "Deflection",
           caption: (
             <>
               Deflection (mm, exaggerated to be visible; +ve upward). The largest deflection by
@@ -1328,6 +1697,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           id: "frame-3d",
           title: "Frame — 3D view",
           wide: true,
+          group: "frame",
+          view: "3d",
           caption: (
             <>
               The same solved frame in 3D: drag to orbit, or use the Front / Iso / Top / Side

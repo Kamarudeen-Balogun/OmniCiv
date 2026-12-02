@@ -26,6 +26,7 @@ import type { Extraction } from "@/lib/orchestrator/extract";
 import type { PickResponse } from "@/lib/orchestrator/pick";
 import type { FollowUpAnswer } from "@/lib/orchestrator/followup";
 import { postFollowUpQuestion, type FollowUpReason } from "@/lib/orchestrator/followup-client";
+import { answerFromOnScreenResult } from "@/lib/orchestrator/on-screen-answer";
 import type { StandardsAnswer } from "@/lib/orchestrator/ask-standards";
 import { postStandardsQuestion } from "@/lib/orchestrator/ask-standards-client";
 import { diffResults, fmtNum } from "@/lib/compute/what-if";
@@ -832,19 +833,63 @@ export function ChatThread({
     if (!base || base.kind !== "assistant-result") return;
     setBusy({ label: "Asking the orchestrator…" });
     try {
-      const answer = base.saved
-        ? await postFollowUpQuestion("/api/analyses/follow-up", {
+      let answer: FollowUpAnswer;
+      if (base.saved) {
+        try {
+          // Saved results answer through the stored analysis — but a
+          // saved link can go stale (the analysis was deleted, or saved
+          // under a project this workspace can no longer resolve), and
+          // the re-run (failure 2, 2026-12-02) showed the follow-up
+          // failing twice with "Analysis not found." while the result
+          // sat directly above the question. Fall back to the direct
+          // route, which answers from the result already on screen.
+          answer = await postFollowUpQuestion("/api/analyses/follow-up", {
             projectSlug: base.saved.projectSlug,
             analysisSlug: base.saved.analysisSlug,
             question,
-          })
-        : await postFollowUpQuestion("/api/chat/follow-up", {
+          });
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "";
+          if (!msg.toLowerCase().includes("not found")) throw e;
+          answer = await postFollowUpQuestion("/api/chat/follow-up", {
             compute_result: base.example,
             body: base.body,
             question,
           });
+        }
+      } else {
+        answer = await postFollowUpQuestion("/api/chat/follow-up", {
+          compute_result: base.example,
+          body: base.body,
+          question,
+        });
+      }
       appendTurn({ id: uid(), kind: "assistant-followup", baseTurnId: base.id, question, answer });
     } catch (e) {
+      // Last resort: answer from the result already on screen, using
+      // the engine's own worked step — no orchestrator, no re-run, no
+      // invented numbers. Only when the question names a result in this
+      // calculation; otherwise the error below stands, honestly.
+      const onScreen = answerFromOnScreenResult(question, base.example);
+      if (onScreen) {
+        appendTurn({
+          id: uid(),
+          kind: "assistant-followup",
+          baseTurnId: base.id,
+          question,
+          answer: {
+            kind: "explain",
+            answer: onScreen,
+            provider: "on-screen result",
+            model: null,
+            guarded: true,
+            citations: [],
+            change: null,
+            variant: null,
+          },
+        });
+        return;
+      }
       const err = e as Error & { reason?: FollowUpReason };
       appendTurn({
         id: uid(),
@@ -1353,7 +1398,7 @@ export function ChatThread({
   const composerHint = pendingQuestion
     ? "Answering the question above — a number with its unit is enough (\"8 m\", \"10 kN/m\", \"none\")."
     : lastResult
-      ? "Asking about the last result — tap New calculation above for a different problem."
+      ? "Asking about the last result — tap New chat above for a different problem."
       : "Describe a problem, or snap a photo of one.";
 
   return (

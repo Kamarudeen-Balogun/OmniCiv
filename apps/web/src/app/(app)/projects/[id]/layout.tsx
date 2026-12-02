@@ -53,6 +53,10 @@ export default async function ProjectLayout({
                   stage change lands (D3), instead of waiting on the
                   refresh. */}
               <ProjectStatusChip slug={project.id} status={project.status} />
+              {/* Seeded demo example, not the owner's own work — labelled
+                  here as well as on the card, so the header never presents
+                  it as a real project. */}
+              {project.seeded ? <Chip variant="info">Seeded example</Chip> : null}
             </div>
             {headerMeta.length > 0 ? (
               <p className="mt-0.5 text-sm text-muted">{headerMeta.join(" · ")}</p>

@@ -24,6 +24,7 @@ import { SedimentationChart } from "@/components/compute/SedimentationChart";
 import { LevelProfileChart } from "@/components/compute/LevelProfileChart";
 import { TrussDiagram } from "@/components/compute/TrussDiagram";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { LessonFigure } from "@/components/learn/LessonFigure";
 import { CheckpointBlock } from "@/components/learn/CheckpointBlock";
 import { resolveCheckpoint, type CheckpointState } from "@/lib/learn/checkpoints";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -31,7 +32,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 /**
  * LessonContent — renders a lesson's structured blocks. Concepts are taught the
  * OmniCiv way: nomenclature first, then math, then a real diagram or a full
- * live Worked Calculation. Every visual is the *same* component the app uses
+ * worked calculation. Every visual is the *same* component the app uses
  * for production results, so what the learner sees is exactly what the engine
  * produces — the UI never re-derives a number. Pure/SSR (KaTeX renders on the
  * server), so lessons ship almost no client JS.
@@ -72,9 +73,11 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
       // viewBox-based diagram: on a phone let it scale to the full column width
       // (min-w-0) so it's big and fully visible with no sideways swipe; restore
       // the intrinsic min-width from sm up, scrolling inside this box there.
-      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
-        <div className="min-w-0 sm:min-w-[520px]">
-          <BeamDiagram
+      // The 3D view comes along behind the shared switch (LessonFigure).
+      <LessonFigure plot={plot} group="beam">
+        <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+          <div className="min-w-0 sm:min-w-[520px]">
+            <BeamDiagram
             length={plot.length}
             lengthUnit={plot.lengthUnit}
             forceUnit={plot.forceUnit}
@@ -94,17 +97,19 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             maxDeflection={plot.maxDeflection}
             deflectionUnit={plot.deflectionUnit}
           />
+          </div>
         </div>
-      </div>
+      </LessonFigure>
     );
   }
   if (plot.kind === "channel_section") {
     return (
       // Same responsive treatment as the beam diagram: full column width on a
       // phone, intrinsic width from sm up (scrolls inside the box there).
-      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
-        <div className="min-w-0 sm:min-w-[360px]">
-          <ChannelSection
+      <LessonFigure plot={plot} group="channel">
+        <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+          <div className="min-w-0 sm:min-w-[360px]">
+            <ChannelSection
             shape={plot.shape}
             b={plot.b}
             y={plot.y}
@@ -120,15 +125,17 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
           />
         </div>
       </div>
+      </LessonFigure>
     );
   }
   if (plot.kind === "rc_section") {
     return (
       // Same responsive treatment: full column width on a phone, intrinsic
       // width from sm up (the two-panel section + stress block is ~360px wide).
-      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
-        <div className="min-w-0 sm:min-w-[360px]">
-          <RcSection
+      <LessonFigure plot={plot} group="rc-section">
+        <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+          <div className="min-w-0 sm:min-w-[360px]">
+            <RcSection
             shape={plot.shape}
             code={plot.code}
             b={plot.b}
@@ -152,15 +159,17 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
           />
         </div>
       </div>
+      </LessonFigure>
     );
   }
   if (plot.kind === "shear_truss") {
     return (
       // Same responsive treatment: full column width on a phone, intrinsic width
       // from sm up (the strut-and-tie truss is ~360px wide).
-      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
-        <div className="min-w-0 sm:min-w-[360px]">
-          <ShearTruss
+      <LessonFigure plot={plot} group="shear-truss">
+        <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+          <div className="min-w-0 sm:min-w-[360px]">
+            <ShearTruss
             code={plot.code}
             shape={plot.shape}
             bw={plot.bw}
@@ -176,6 +185,7 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
           />
         </div>
       </div>
+      </LessonFigure>
     );
   }
   if (plot.kind === "column_curve") {
@@ -194,8 +204,6 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
             codeCurve={plot.codeCurve}
             yieldCut={plot.yieldCut}
             marker={plot.marker}
-            shape={plot.shape}
-            diameter={plot.diameter}
           />
         </div>
       </div>
@@ -205,9 +213,10 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
     return (
       // Same responsive treatment: full column width on a phone, intrinsic width
       // from sm up (the N–M interaction diagram is ~400px wide).
-      <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
-        <div className="min-w-0 sm:min-w-[400px]">
-          <RcInteraction
+      <LessonFigure plot={plot} group="rc-interaction">
+        <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+          <div className="min-w-0 sm:min-w-[400px]">
+            <RcInteraction
             code={plot.code}
             shape={plot.shape}
             mode={plot.mode}
@@ -219,6 +228,7 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
           />
         </div>
       </div>
+      </LessonFigure>
     );
   }
   if (plot.kind === "bearing_capacity") {
@@ -264,17 +274,19 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
           </div>
         </div>
         {plot.wall ? (
-          <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
-            <div className="min-w-0 sm:min-w-[480px]">
-              <GravityWallSchematic
-                wall={plot.wall}
-                resultant={plot.resultant}
-                pressureUnit={plot.pressureUnit}
-                depthUnit={plot.depthUnit}
-                thrustUnit={plot.thrustUnit}
-              />
+          <LessonFigure plot={plot} group="wall">
+            <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
+              <div className="min-w-0 sm:min-w-[480px]">
+                <GravityWallSchematic
+                  wall={plot.wall}
+                  resultant={plot.resultant}
+                  pressureUnit={plot.pressureUnit}
+                  depthUnit={plot.depthUnit}
+                  thrustUnit={plot.thrustUnit}
+                />
+              </div>
             </div>
-          </div>
+          </LessonFigure>
         ) : null}
       </div>
     );
@@ -282,7 +294,10 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
   if (plot.kind === "slope_stability") {
     // Method of slices → the circle-and-slices schematic (equal-aspect, ~460px);
     // infinite / planar → the FS-vs-angle curve. Same responsive frame.
+    // The slices schematic gets the 3D switch (LessonFigure finds no 3D
+    // sibling for the FS curve, so that mode renders unchanged, 2D-only).
     return (
+      <LessonFigure plot={plot} group="slope-slices">
       <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
         <div className="min-w-0 sm:min-w-[460px]">
           {plot.method === "slices" ? (
@@ -307,6 +322,7 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
           )}
         </div>
       </div>
+      </LessonFigure>
     );
   }
   if (plot.kind === "horizontal_curve") {
@@ -335,7 +351,10 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
     // One-dimensional consolidation. settlement → e–log σ' compression curve;
     // layer (mv) → before/after settlement schematic; time / degree / cv →
     // Terzaghi U–T_v rate curve. Same responsive frame as the other geotech plots.
+    // Only the layer schematic gets the 3D switch (the other modes are pure
+    // charts — LessonFigure renders them unchanged, 2D-only).
     return (
+      <LessonFigure plot={plot} group="consolidation-layer">
       <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
         <div className="min-w-0 sm:min-w-[460px]">
           {plot.mode === "settlement" ? (
@@ -373,6 +392,7 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
           )}
         </div>
       </div>
+      </LessonFigure>
     );
   }
   if (plot.kind === "pipe_flow") {
@@ -450,6 +470,7 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
     // (tension / compression / zero-force) and weighted by |force|, with supports,
     // applied loads, reactions and the method-of-sections cut. Same responsive frame.
     return (
+      <LessonFigure plot={plot} group="truss">
       <div className="overflow-x-auto rounded-md border border-border bg-surface p-3">
         <div className="min-w-0 sm:min-w-[460px]">
           <TrussDiagram
@@ -464,6 +485,7 @@ function PlotFigure({ plot }: { plot: PlotSpec }) {
           />
         </div>
       </div>
+      </LessonFigure>
     );
   }
   return null;
@@ -539,7 +561,7 @@ function Block({
         <div>
           <div className="mb-2 flex items-center gap-2 text-xs font-medium text-faint">
             <Icon name="cpu" size={14} />
-            Live from the verified engine
+            Worked calculation from the verified engine
           </div>
           <VerifiablePanel example={block.example} />
           {block.note ? (
@@ -549,7 +571,7 @@ function Block({
       );
 
     case "checkpoint": {
-      // Resolved against the live engine example at render time; an
+      // Resolved against the bundled engine example at render time; an
       // unresolvable reference drops the block rather than showing a broken
       // check (same rule as figure/worked).
       const data = resolveCheckpoint(block);

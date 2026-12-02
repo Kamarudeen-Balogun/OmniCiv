@@ -7,13 +7,18 @@ import { guidesByDomain, type Guide } from "@/lib/data/guides";
 /**
  * GuidesShelf — the "OmniCiv Guides" section on the Knowledge tab: original,
  * on-site chapters that open like a textbook, grouped by department. This is
- * content OmniCiv authors and hosts (each grounded in a live method), distinct
+ * content OmniCiv authors and hosts (most chapters grounded in a live
+ * method; the rest are concept chapters that build the theory), distinct
  * from the reference archive below it, which catalogues the external standards
  * and textbooks we cite but cannot legally reproduce.
  */
 export function GuidesShelf() {
   const groups = guidesByDomain();
   const total = groups.reduce((n, g) => n + g.guides.length, 0);
+  const grounded = groups.reduce(
+    (n, g) => n + g.guides.filter((g) => g.status === "grounded").length,
+    0,
+  );
 
   return (
     <section className="mb-10">
@@ -24,8 +29,8 @@ export function GuidesShelf() {
             OmniCiv Guides
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-muted">
-            {total} chapters you can read on-site — each grounded in a live, verified method, with typeset math,
-            real figures, and a worked example you can check by hand.
+            {total} chapters you can read on-site — {grounded} of them grounded in a live, verified
+            method, the rest concept chapters that build the theory behind them.
           </p>
         </div>
         <Chip variant="verified" icon="shield">

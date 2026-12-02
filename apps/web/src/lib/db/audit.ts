@@ -18,8 +18,11 @@ export type AuditAction =
   | "report_submitted"
   | "report_reviewed"
   | "report_approved"
+  | "report_sealed"
   | "report_sent_back"
   | "report_reopened"
+  | "report_archived"
+  | "report_unarchived"
   | "report_verified"
   | "analysis_restored";
 

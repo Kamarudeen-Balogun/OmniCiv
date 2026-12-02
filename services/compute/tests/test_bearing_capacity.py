@@ -155,6 +155,10 @@ def test_worked_calculation_and_plot_present():
     assert plot["kind"] == "bearing_capacity"
     assert len(plot["curve"]) >= 10
     assert math.isclose(plot["marker"]["B"], 2.0, abs_tol=1e-6)
+    # the plot carries the founding depth and footing length for the footing
+    # section / 3D block (MEY_STRIP: Df = 1.0 m; strip → L defaults to B)
+    assert math.isclose(plot["Df"], 1.0, abs_tol=1e-6)
+    assert math.isclose(plot["L"], 2.0, abs_tol=1e-6)
     # the three terms sum to q_ult
     t = plot["terms"]
     assert math.isclose(t["cohesion"] + t["surcharge"] + t["self_weight"], _vals(out)["q_ult"], abs_tol=0.5)

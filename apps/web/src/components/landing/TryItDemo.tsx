@@ -36,8 +36,9 @@ import {
  * Layout is one numbered flow, top to bottom, so it is findable at a glance:
  * 1 beam → 2 loads → 3 stiffness (optional) → run. Every input and button is
  * at least 44px tall, rows are stacked cards on phones (no horizontal scroll,
- * nothing clipped), and the result shows the 2D diagram first and the 3D view
- * right after it — both always visible, nothing hidden behind a toggle.
+ * nothing clipped), and the result shows one view at a time behind the shared
+ * 2D/3D switch (2D by default) — GUARDRAILS.md §9, one view at a time, never
+ * stacked.
  *
  * Honesty rules, same as the wizard: when the engine can't compute, the
  * bundled worked example is NEVER shown as the visitor's result — the
@@ -120,6 +121,10 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
   const [history, setHistory] = useState<LoadSupportSnapshot[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  /** Seconds the current run has been waiting — the visible progress
+   *  while the engine wakes (re-run improvement, Chinedu on a slow
+   *  connection: a frozen spinner with no note reads as a dead page). */
+  const [runElapsedS, setRunElapsedS] = useState(0);
   const [hasRun, setHasRun] = useState(false);
   const [result, setResult] = useState<WorkedExample | null>(null);
   const [unavailable, setUnavailable] = useState<ComputeUnavailable | null>(null);
@@ -239,8 +244,13 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
     }
     setError(null);
     setRunning(true);
+    setRunElapsedS(0);
     setUnavailable(null);
     setResult(null);
+    const startedAt = Date.now();
+    const elapsedTimer = window.setInterval(() => {
+      setRunElapsedS(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
     const body: ComputeBody = buildTryBeamBody(input);
     try {
       const res = await fetch("/api/compute", {
@@ -267,6 +277,7 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
         message: "Couldn't reach OmniCiv to run this calculation. Check your connection and try again.",
       });
     } finally {
+      window.clearInterval(elapsedTimer);
       setHasRun(true);
       setRunning(false);
     }
@@ -567,10 +578,33 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
           </p>
         )}
         {running && (
-          <p className="mt-3 text-sm text-muted">
-            Running the engine… on the free tier the engine may be waking up, which can take about a
-            minute the first time.
-          </p>
+          <div
+            className="mt-3 rounded-md border border-border bg-surface-2 p-3"
+            role="status"
+            aria-live="polite"
+          >
+            <p className="text-sm font-medium">
+              Engine waking up — {runElapsedS}s elapsed, usually about 60 s the first time.
+            </p>
+            <div
+              className="mt-2 h-2 overflow-hidden rounded-full bg-border"
+              role="progressbar"
+              aria-valuenow={Math.min(60, runElapsedS)}
+              aria-valuemin={0}
+              aria-valuemax={60}
+              aria-label="Engine wake-up progress"
+            >
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-1000 ease-linear"
+                style={{ width: `${Math.min(100, Math.round((runElapsedS / 60) * 100))}%` }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              {runElapsedS < 60
+                ? "The engine sleeps after 15 minutes idle on the free tier — this wait is the container starting, not a stuck page. Your inputs are kept."
+                : "Still waking after a minute — the container can take up to about 90 s. Please wait a little longer."}
+            </p>
+          </div>
         )}
 
         {hasRun && result ? (

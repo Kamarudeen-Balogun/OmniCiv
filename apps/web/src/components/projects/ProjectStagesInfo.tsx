@@ -11,11 +11,13 @@ const PROJECT_STAGES: StageRow[] = [
   { label: "Archived", variant: "neutral", how: "Closed out and kept for reference. Nothing is deleted." },
 ];
 
-/** Analysis stages — set automatically by the compute engine, not by hand. */
+/** Analysis stages — set automatically by the compute engine, not by hand.
+ *  Only two ever occur: persistAnalysis writes complete or failed, and no
+ *  code path ever writes queued/running — so there is no Draft/queued stage
+ *  to explain and "Review" never means "still running". */
 const ANALYSIS_STAGES: StageRow[] = [
   { label: "Verified", variant: "verified", how: "The computation ran and passed every check — each value is cross-checkable." },
-  { label: "Review", variant: "danger", how: "Still running, or a check failed. It needs a look before you rely on it." },
-  { label: "Draft", variant: "assumption", how: "Queued — saved, but the engine hasn't produced a result yet." },
+  { label: "Review", variant: "danger", how: "A check failed. It needs a look before you rely on it." },
 ];
 
 function StageList({ title, note, rows }: { title: string; note: string; rows: StageRow[] }) {

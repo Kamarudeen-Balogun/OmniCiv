@@ -697,7 +697,15 @@ export function ApiAccessCard({
                           <div className="min-w-0">
                             <p className="flex flex-wrap items-center gap-2">
                               <span className="mono font-medium">{d.event}</span>
-                              <span className={d.status === "delivered" ? "text-success" : "text-danger"}>
+                              <span
+                                className={
+                                  d.status === "delivered"
+                                    ? "text-success"
+                                    : d.status === "pending"
+                                      ? "text-muted"
+                                      : "text-danger"
+                                }
+                              >
                                 {d.status}
                                 {d.response_status !== null ? ` · HTTP ${d.response_status}` : ""}
                               </span>
@@ -705,7 +713,7 @@ export function ApiAccessCard({
                             {d.error && <p className="mt-0.5 text-muted">{d.error}</p>}
                             <p className="mt-0.5 text-faint">{formatDate(d.created_at)}</p>
                           </div>
-                          {d.status === "failed" && (
+                          {(d.status === "failed" || d.status === "pending") && (
                             <button
                               type="button"
                               onClick={() => redeliver(d.id, e.id)}

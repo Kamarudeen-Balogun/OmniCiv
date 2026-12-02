@@ -34,11 +34,25 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
   const projectIds = projects.map((p) => p.id);
 
   // Child counts are scoped to this workspace's projects; guard the empty case
-  // so we never issue an `.in(…, [])` that would match everything.
+  // so we never issue an `.in(…, [])` that would match everything. The reports
+  // tile links to /reports, whose default list hides archived reports — so the
+  // count excludes them too, or the tile would disagree with the list it opens.
+  // Pre-migration the archived_at column does not exist: a column-missing
+  // error falls back to the unfiltered count (nothing can be archived yet).
   const childCount = async (
     table: "datasets" | "analyses" | "reports",
   ): Promise<number> => {
     if (projectIds.length === 0) return 0;
+    if (table === "reports") {
+      const filtered = await db
+        .from(table)
+        .select("*", head)
+        .in("project_id", projectIds)
+        .is("archived_at", null);
+      if (!filtered.error) return filtered.count ?? 0;
+      if (!/archived_at/i.test(filtered.error.message))
+        throw new Error(`fetchDashboardStats.${table}: ${filtered.error.message}`);
+    }
     const { count, error: e } = await db.from(table).select("*", head).in("project_id", projectIds);
     if (e) throw new Error(`fetchDashboardStats.${table}: ${e.message}`);
     return count ?? 0;

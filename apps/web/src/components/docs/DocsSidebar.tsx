@@ -39,15 +39,16 @@ function DocsNav() {
         }))
         .filter((g) => g.docs.length > 0)
     : groups;
-  // As-you-type suggestions: the top 3 matches (title hits first) with
-  // their group + summary, above the full filtered list — the full list
-  // stays the complete result, the suggestions are the fast path
-  // (shutdown chunk-1 improvement).
+  // As-you-type suggestions: EVERY match (title hits first), not just the
+  // top 3 — the old top-3 cut hid "Run a computation" (api-compute) for
+  // "beam" even though it matched (re-run failure 5, 2026-12-02). The
+  // list below is the same complete set, grouped; the "See all matches"
+  // button below is a real control that scrolls to it.
   const flat = indexed.flatMap((g) =>
     g.docs.map((d) => ({ ...d, groupName: g.group.name })),
   );
-  const suggestions = topDocMatches(q, flat, 3);
   const totalMatches = visible.reduce((n, g) => n + g.docs.length, 0);
+  const suggestions = topDocMatches(q, flat, Math.max(totalMatches, 1));
 
   return (
     <nav aria-label="Documentation" className="px-3 py-5">
@@ -77,9 +78,9 @@ function DocsNav() {
       ) : (
         <>
           {suggestions.length > 0 ? (
-            <div className="mb-5 px-1">
+            <div className="mb-5 max-h-[24rem] overflow-y-auto px-1">
               <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-faint">
-                Top matches
+                {totalMatches} {totalMatches === 1 ? "match" : "matches"}
               </p>
               <ul className="space-y-1">
                 {suggestions.map(({ doc, groupName }) => (
@@ -96,13 +97,16 @@ function DocsNav() {
                   </li>
                 ))}
               </ul>
-              {totalMatches > suggestions.length ? (
-                <p className="px-2 pt-2 text-xs text-faint">
-                  {totalMatches - suggestions.length} more {totalMatches - suggestions.length === 1 ? "match" : "matches"} below
-                </p>
-              ) : null}
+              <a
+                href="#docs-all-matches"
+                className="mt-2 inline-flex items-center gap-1 px-2 text-xs font-medium text-primary hover:underline"
+              >
+                See all {totalMatches} {totalMatches === 1 ? "match" : "matches"} below
+                <Icon name="chevron-down" size={12} />
+              </a>
             </div>
           ) : null}
+          <div id="docs-all-matches">
           {visible.map(({ group, docs }) => (
           <div key={group.name} className="mb-5">
             <p className="flex items-center gap-1.5 px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-faint">
@@ -135,6 +139,7 @@ function DocsNav() {
             </ul>
           </div>
         ))}
+          </div>
         </>
       )}
     </nav>

@@ -33,6 +33,12 @@ export type Method = {
   status: MethodStatus;
   moduleKey?: string; // engine module key when live
   href?: string; // where "Run" goes when live
+  /** When a planned method is expected to go live (e.g. "Dec 2026").
+   *  Null/absent means no date is known — the card says so honestly
+   *  ("date not set") rather than inventing one. No planned method has
+   *  a known date today (checked 2026-12-02: none in ROADMAP.md or in
+   *  this file), so every card reads "date not set" until one is set. */
+  expectedLive?: string | null;
 };
 
 export const DOMAINS: Domain[] = [

@@ -17,9 +17,14 @@ import { deleteReportAction } from "@/app/(app)/reports/actions";
 export function DeleteReportButton({
   projectSlug,
   reportSlug,
+  isSealed,
 }: {
   projectSlug: string;
   reportSlug: string;
+  /** A sealed report is the source of truth and can never be deleted — the
+   *  button renders disabled with the reason instead of opening a dialog
+   *  that could only fail. The server guard is the backstop. */
+  isSealed?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -50,6 +55,24 @@ export function DeleteReportButton({
     }
   }
 
+  if (isSealed) {
+    return (
+      <div>
+        <button
+          type="button"
+          disabled
+          className="btn btn-ghost h-11 text-danger opacity-50"
+          title="Sealed reports cannot be deleted — archive it instead"
+        >
+          <Icon name="x" size={15} /> Delete
+        </button>
+        <p className="mt-2 text-sm text-muted">
+          Sealed reports are the source of truth and cannot be deleted — archive it instead.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <>
       <button
@@ -64,7 +87,7 @@ export function DeleteReportButton({
           // land at once instead of fetching cold.
           router.prefetch(`/projects/${projectSlug}/reports` as Route);
         }}
-        className="btn btn-ghost h-9 text-danger hover:bg-danger/10"
+        className="btn btn-ghost h-11 text-danger hover:bg-danger/10"
         title="Delete this report"
       >
         <Icon name="x" size={15} /> Delete

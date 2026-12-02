@@ -11,6 +11,7 @@ import {
   submitReportForReviewAction,
   markReportReviewedAction,
   approveReportAction,
+  sealReportAction,
   sendReportBackAction,
   reopenReportAction,
   type SignOffWriteResult,
@@ -22,15 +23,18 @@ export type DbReportStatus = "draft" | "in_review" | "approved" | "sealed";
 /**
  * Sign-off — the report workflow card on the detail page.
  *
- * Draft → In review → Final (approved), with the person and the time recorded
- * at each step. Approval requires a recorded review first — the one step the
- * workflow refuses. Reopening a final report clears every sign-off, so a
+ * Draft → In review → Final (approved) → Sealed (locked), with the person
+ * and the time recorded at each step. Approval requires a recorded review
+ * first — the one step the workflow refuses. An approved report can still
+ * be reopened for a correction, or sealed; a sealed report is locked — its
+ * contents cannot be edited, recompiled or reopened, so it stands as the
+ * citable record. Reopening an approved report clears every sign-off, so a
  * correction starts a fresh review round instead of carrying the old approval.
  * Every step is written to the audit trail (who, when, what changed).
  *
- * Nothing here is a hard lock on the content: the author can always send a
- * report back or reopen it. The workflow records judgement, it doesn't gate
- * the numbers — those are the engine's.
+ * Sealing is the hard lock on the content; approval on its own is not.
+ * The workflow records judgement, it doesn't gate the numbers — those are
+ * the engine's.
  */
 export function SignOffControl({
   projectSlug,
@@ -53,6 +57,8 @@ export function SignOffControl({
     canApprove: boolean;
     reviewHint: string | null;
     approveHint: string | null;
+    canSeal?: boolean;
+    sealHint?: string | null;
   };
 }) {
   const router = useRouter();
@@ -63,7 +69,7 @@ export function SignOffControl({
   // with the ConfirmDialog steps, so the two direct buttons name their own
   // action instead of sharing a bare "Sending…".
   const [running, setRunning] = useState<"send" | "review" | null>(null);
-  const [confirm, setConfirm] = useState<null | "approve" | "send-back" | "reopen">(null);
+  const [confirm, setConfirm] = useState<null | "approve" | "seal" | "send-back" | "reopen">(null);
 
   const input = { projectSlug, reportSlug };
 
@@ -199,15 +205,31 @@ export function SignOffControl({
             </button>
           </>
         ) : null}
-        {liveStatus === "approved" || liveStatus === "sealed" ? (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => setConfirm("reopen")}
-            className="btn btn-soft h-9 text-xs disabled:opacity-50"
-          >
-            <Icon name="refresh" size={14} /> Reopen for changes
-          </button>
+        {liveStatus === "approved" ? (
+          <>
+            <button
+              type="button"
+              disabled={pending || (permissions && !permissions.canSeal)}
+              title={permissions?.sealHint ?? "Seal this report — lock its contents as the final record"}
+              onClick={() => setConfirm("seal")}
+              className="btn btn-primary h-9 text-xs disabled:opacity-50"
+            >
+              <Icon name="lock" size={14} /> Seal report
+            </button>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() => setConfirm("reopen")}
+              className="btn btn-soft h-9 text-xs disabled:opacity-50"
+            >
+              <Icon name="refresh" size={14} /> Reopen for changes
+            </button>
+          </>
+        ) : null}
+        {liveStatus === "sealed" ? (
+          <p className="flex items-center gap-2 text-sm font-medium">
+            <Icon name="lock" size={15} className="text-primary" /> Sealed — locked
+          </p>
         ) : null}
       </div>
 
@@ -226,10 +248,19 @@ export function SignOffControl({
       {liveStatus === "in_review" && liveSignOff.reviewed && permissions?.approveHint ? (
         <p className="mt-2 text-xs text-muted">{permissions.approveHint}</p>
       ) : null}
+      {liveStatus === "approved" && permissions?.sealHint ? (
+        <p className="mt-2 text-xs text-muted">{permissions.sealHint}</p>
+      ) : null}
+      {liveStatus === "sealed" ? (
+        <p className="mt-2 text-xs text-faint">
+          This report is sealed and locked — its contents cannot be edited, recompiled or reopened.
+        </p>
+      ) : null}
       {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
       <p className="mt-3 text-xs text-faint">
-        Every step is written to the audit trail with who did it and when. Reopening a final report clears
-        the sign-off — a correction starts a fresh review round.
+        {liveStatus === "sealed"
+          ? "Sealing is final — the audit trail keeps who sealed it and when."
+          : "Every step is written to the audit trail with who did it and when. Reopening a final report clears the sign-off — a correction starts a fresh review round."}
       </p>
 
       <ConfirmDialog
@@ -244,6 +275,19 @@ export function SignOffControl({
         pending={pending}
         error={error}
         icon="award"
+      />
+      <ConfirmDialog
+        open={confirm === "seal"}
+        onClose={() => { if (!pending) setConfirm(null); }}
+        onConfirm={() => run("Could not seal", () => sealReportAction(input), "Report sealed — locked")}
+        title="Seal this report?"
+        description="Sealing locks the report — its contents cannot be edited, recompiled or reopened afterwards. Only seal a report you are ready to cite as final."
+        confirmLabel="Seal report"
+        busyLabel="Sealing…"
+        tone="primary"
+        pending={pending}
+        error={error}
+        icon="lock"
       />
       <ConfirmDialog
         open={confirm === "send-back"}

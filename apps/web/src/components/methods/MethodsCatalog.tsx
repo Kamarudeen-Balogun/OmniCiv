@@ -456,8 +456,14 @@ function MethodCard({
             </Link>
           </span>
         ) : (
-          <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-dashed border-border px-3 text-xs text-faint">
-            <Icon name="clock" size={14} /> Coming soon
+          <span className="inline-flex h-9 shrink-0 flex-col items-end justify-center gap-0.5 rounded-md border border-dashed border-border px-3 text-xs text-faint">
+            <span className="inline-flex items-center gap-1.5">
+              <Icon name="clock" size={14} /> Coming soon
+            </span>
+            {/* Expected live date (shutdown re-run improvement, Kofi): the
+                date when one is known, "date not set" when it isn't — never
+                invented. No planned method has a date today. */}
+            <span>Expected live: {m.expectedLive ?? "date not set"}</span>
           </span>
         )}
       </div>

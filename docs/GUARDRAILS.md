@@ -83,6 +83,15 @@ Impossible inputs are rejected with a specific message; suspicious-but-possible 
 | Sanity checks | Compute engine validators |
 | Standard separation | KB schema + retrieval filters |
 
+## 9. 2D/3D views on diagrams (standing rule, owner 2026-12-02)
+
+- Every analysis whose diagrams can use 2D and 3D views has them — this applies to **any calculation or feature that comes next**, not just the ones that have them today. Wherever a diagram can use them, they are always applied.
+- Lesson diagrams get the same treatment: Learn lesson figures use 2D/3D views with the same switch.
+- Landing page diagrams get the same treatment: the hero/try-it demo and any figures on the landing page use 2D/3D views with the same switch.
+- Anywhere else a diagram appears — shared reports, chat results, report pages, dashboard, verify pages — the same rule applies. If a diagram shows up there, the 2D/3D switch applies there too.
+- One view at a time: a **2D/3D switch button** selects the view — 2D and 3D are never stacked one after the other making the page longer. Default is 2D.
+- Views only draw from the result payload; they never compute (same rule as §1).
+
 ---
 
 *See also: [PROJECT_BRIEF.md](PROJECT_BRIEF.md) · [ARCHITECTURE.md](ARCHITECTURE.md) · [COMPUTE_MODULES.md](COMPUTE_MODULES.md) · [UI_DESIGN.md](UI_DESIGN.md)*

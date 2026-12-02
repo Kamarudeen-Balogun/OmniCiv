@@ -4,6 +4,7 @@ import { Chip } from "@/components/ui/Chip";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
+import { LandingBeamSolver } from "@/components/landing/LandingBeamSolver";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { DOMAINS as METHOD_DOMAINS, methodsByDomain, CATALOG_STATS } from "@/lib/data/methods";
@@ -122,22 +123,28 @@ export default function HomePage() {
           midspan. */}
       <section className="border-b border-border bg-accent-soft/50">
         <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-          <div className="card flex flex-col gap-4 border-accent p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-faint">Start here</p>
-              <h2 className="mt-1 text-xl font-semibold tracking-tight">
-                Solve your first beam in 60 seconds
-              </h2>
-              <p className="mt-1 max-w-xl text-sm text-muted">
-                An 8 m simply-supported beam, 10 kN/m over the full span and a 40 kN point load at
-                midspan (4 m) — already filled in. Press Run the calculation and check the
-                reactions, shear and moment diagrams. No account needed.
-              </p>
+          <div className="card flex flex-col gap-4 border-accent p-5">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-faint">Start here</p>
+                <h2 className="mt-1 text-xl font-semibold tracking-tight">
+                  Solve your first beam in 60 seconds
+                </h2>
+                <p className="mt-1 max-w-xl text-sm text-muted">
+                  An 8 m simply-supported beam, 10 kN/m over the full span and a 40 kN point load at
+                  midspan (4 m) — already filled in. Press Run the calculation and check the
+                  reactions, shear and moment diagrams. No account needed — solve it right here,
+                  or open the full demo.
+                </p>
+              </div>
+              <Link href="/try?highlight=run" className="btn btn-soft h-11 shrink-0 px-5">
+                Solve the 8 m beam
+                <Icon name="arrow-right" size={17} />
+              </Link>
             </div>
-            <Link href="/try?highlight=run" className="btn btn-primary h-11 shrink-0 px-5">
-              Solve the 8 m beam
-              <Icon name="arrow-right" size={17} />
-            </Link>
+            {/* Inline solver — the same demo as /try, mounted here so the
+                beam runs without leaving the page. */}
+            <LandingBeamSolver />
           </div>
         </div>
       </section>

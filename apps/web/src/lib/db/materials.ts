@@ -3,6 +3,8 @@ import { getDbContext } from "@/lib/db/context";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { Json, Tables, TablesInsert } from "@/lib/db/database.types";
 import type { Material, MaterialCategory, MaterialParam, MaterialSource } from "@/lib/data/materials";
+import { SEEDED_MATERIAL_SLUGS } from "@/lib/data/materials";
+import { DEMO_WORKSPACE_ID } from "@/lib/demo";
 
 /**
  * Live reads for the Materials library. Returns the exact `Material` shape the
@@ -25,6 +27,10 @@ function toMaterial(r: Row): Material {
     params: Array.isArray(r.params) ? (r.params as unknown as MaterialParam[]) : [],
     updated: relativeTime(r.updated_at ?? r.created_at),
     order: r.sort_order,
+    // Seeded demo example, not the owner's own definition: a known seeded
+    // slug living in the demo workspace (a user material that happens to
+    // share a slug is NOT labelled). No data is changed — derived on read.
+    seeded: SEEDED_MATERIAL_SLUGS.has(r.slug ?? r.id) && r.workspace_id === DEMO_WORKSPACE_ID,
   };
 }
 

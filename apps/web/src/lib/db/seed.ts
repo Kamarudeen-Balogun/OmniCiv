@@ -78,7 +78,7 @@ import { persistAnalysis } from "@/lib/db/analyses";
 // ── Write-direction status maps (UI label → canonical DB value / CHECK) ───────
 const PROJECT_STATUS_DB = { Active: "active", Draft: "draft", Archived: "archived" } as const;
 const DATASET_STATUS_DB = { Validated: "valid", Pending: "pending", Failed: "invalid" } as const;
-const REPORT_STATUS_DB = { Final: "approved", Draft: "draft" } as const;
+const REPORT_STATUS_DB = { Final: "approved", Draft: "draft", "In review": "in_review" } as const;
 const LEVEL_DB = { Beginner: "intro", Intermediate: "core", Advanced: "advanced" } as const;
 
 // ── Live-example reference tags (identity → stable string the DB stores) ──────

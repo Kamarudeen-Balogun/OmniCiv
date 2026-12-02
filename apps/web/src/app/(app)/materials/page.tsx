@@ -13,7 +13,7 @@ export default async function MaterialsPage() {
       <PageHeader
         eyebrow="Library"
         title="Materials"
-        subtitle="Reusable soil, rock, and structural material definitions — each parameter tied to a source standard, ready to drop into any analysis."
+        subtitle="Reusable soil, rock, and structural material definitions — methods that take material values can pre-fill from them, and a source standard is recorded for each material that has one."
         actions={
           <Link href="/materials/new" className="btn btn-primary h-10">
             <Icon name="plus" size={17} />

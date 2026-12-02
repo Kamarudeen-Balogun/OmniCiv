@@ -73,6 +73,15 @@ type SharedEngineSnapshot = {
   directUrl?: string;
   reason?: string;
   /**
+   * Version of the last engine seen online (from localStorage, or from a
+   * probe this session) — shown while re-checking so the pill never
+   * flaps back to a bare "Checking engine…" on every page load (re-run
+   * failure 10, 2026-12-02). It is labelled as last-known, never as
+   * live: the live state is `state`, and the pill says "rechecking"
+   * while a probe is in flight.
+   */
+  lastKnownVersion?: string;
+  /**
    * Seconds left in the wake window. WAKE_WINDOW_S before a wake starts, so a
    * wake panel's first paint already reads "~90s" instead of "~0s"; 0 otherwise.
    * The driver publishes it as the seconds change, so every surface shows the
@@ -88,8 +97,52 @@ const SERVER_SNAPSHOT: SharedEngineSnapshot = {
   countdown: WAKE_WINDOW_S,
 };
 
-let sharedSnapshot: SharedEngineSnapshot = SERVER_SNAPSHOT; // same reference
-// until the first publish, so hydration reads the identical snapshot
+/** Last engine seen online, persisted across page loads so a fresh load
+ *  can show the last-known-good version while it re-checks (failure 10).
+ *  Read once at module init, client-side only — the server snapshot above
+ *  stays bare, and useSyncExternalStore reconciles the two after
+ *  hydration, so there is no hydration mismatch. Entries older than 7
+ *  days are dropped: a version from a week ago is not "known good". */
+const STORED_ENGINE_KEY = "omniciv:engine-status:v1";
+const STORED_ENGINE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+type StoredEngineStatus = { version?: string; directUrl?: string; at?: number };
+function loadStoredEngineStatus(): StoredEngineStatus | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(STORED_ENGINE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredEngineStatus;
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.at === "number" && Date.now() - parsed.at > STORED_ENGINE_MAX_AGE_MS) return null;
+    if (!parsed.version && !parsed.directUrl) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function storeEngineStatus(version?: string, directUrl?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      STORED_ENGINE_KEY,
+      JSON.stringify({ version, directUrl, at: Date.now() }),
+    );
+  } catch {
+    /* private mode — the pill just re-checks from scratch */
+  }
+}
+
+const storedEngine = loadStoredEngineStatus();
+let sharedSnapshot: SharedEngineSnapshot = storedEngine
+  ? {
+      ...SERVER_SNAPSHOT,
+      // Last-known only — `version` stays unset until a live probe
+      // confirms the engine, so no surface can mistake the stored
+      // version for a live one.
+      lastKnownVersion: storedEngine.version,
+      directUrl: storedEngine.directUrl,
+    }
+  : SERVER_SNAPSHOT; // same reference until the first publish, so hydration reads the identical snapshot
 const sharedListeners = new Set<() => void>();
 function getSharedSnapshot(): SharedEngineSnapshot {
   return sharedSnapshot;
@@ -149,10 +202,13 @@ function publishProbeResult(r: ProbeResult) {
   const cur = sharedSnapshot;
   if (cur.state === "waking") {
     if (r.online) {
+      const version = r.version ?? cur.version;
+      storeEngineStatus(version, r.directUrl ?? cur.directUrl);
       publishShared({
         known: true,
         state: "online",
-        version: r.version ?? cur.version,
+        version,
+        lastKnownVersion: version ?? cur.lastKnownVersion,
         directUrl: r.directUrl ?? cur.directUrl,
         countdown: 0,
         reason: undefined,
@@ -160,10 +216,13 @@ function publishProbeResult(r: ProbeResult) {
     }
     return;
   }
+  const version = r.online ? (r.version ?? cur.version) : cur.version;
+  if (r.online) storeEngineStatus(version, r.directUrl ?? cur.directUrl);
   publishShared({
     known: true,
     state: r.online ? "online" : "offline",
-    version: r.online ? (r.version ?? cur.version) : cur.version,
+    version,
+    lastKnownVersion: r.online ? (version ?? cur.lastKnownVersion) : cur.lastKnownVersion,
     directUrl: r.directUrl ?? cur.directUrl,
     countdown: 0,
     reason: r.online ? undefined : cur.reason,
@@ -202,6 +261,9 @@ export type UseEngineStatus = {
   state: EngineState;
   version?: string;
   directUrl?: string;
+  /** Version of the last engine seen online (this session or a previous
+   *  page load) — for display while re-checking, never as a live claim. */
+  lastKnownVersion?: string;
   /** Seconds left in the current wake window; 0 when not waking. */
   countdown: number;
   /**
@@ -260,7 +322,7 @@ export function useEngineStatus(options?: {
   // Every instance renders the same shared snapshot — this is what makes the
   // sidebar pill and the Settings status agree at all times.
   const snapshot = useSyncExternalStore(subscribeShared, getSharedSnapshot, getServerSnapshot);
-  const { state, version, directUrl, countdown, reason } = snapshot;
+  const { state, version, directUrl, countdown, reason, lastKnownVersion } = snapshot;
 
   const onOnlineRef = useRef(onOnline);
   onOnlineRef.current = onOnline;
@@ -312,10 +374,13 @@ export function useEngineStatus(options?: {
         driverTokenRef.current = null;
         clearWakeTimers();
       }
+      const version = v ?? sharedSnapshot.version;
+      storeEngineStatus(version, d ?? sharedSnapshot.directUrl);
       publishShared({
         known: true,
         state: "online",
-        version: v ?? sharedSnapshot.version,
+        version,
+        lastKnownVersion: version ?? sharedSnapshot.lastKnownVersion,
         directUrl: d ?? sharedSnapshot.directUrl,
         countdown: 0,
         reason: undefined,
@@ -465,10 +530,15 @@ export function useEngineStatus(options?: {
   useEffect(() => {
     cancelledRef.current = false;
     if (initialOnline !== undefined && !sharedSnapshot.known) {
+      const version = initialVersion ?? sharedSnapshot.version;
+      if (initialOnline) storeEngineStatus(version, initialDirectUrl ?? sharedSnapshot.directUrl);
       publishShared({
         known: true,
         state: initialOnline ? "online" : "offline",
-        version: initialVersion ?? sharedSnapshot.version,
+        version,
+        lastKnownVersion: initialOnline
+          ? (version ?? sharedSnapshot.lastKnownVersion)
+          : sharedSnapshot.lastKnownVersion,
         directUrl: initialDirectUrl ?? sharedSnapshot.directUrl,
         countdown: 0,
         reason: undefined,
@@ -527,5 +597,5 @@ export function useEngineStatus(options?: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { state, version, directUrl, countdown, reason, refresh, wake };
+  return { state, version, directUrl, countdown, reason, lastKnownVersion, refresh, wake };
 }

@@ -77,7 +77,7 @@ const REPORT_STATUS: Record<string, ReportStatus> = {
   approved: "Final",
   sealed: "Final",
   draft: "Draft",
-  in_review: "Draft",
+  in_review: "In review",
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -124,26 +124,55 @@ async function resolveProject(
   return { id: data.id, name: data.name, standards: data.standards ?? [], slug: data.slug ?? data.id, workspaceId: data.workspace_id };
 }
 
-/** Resolve a report slug (uuid fallback) → its row, scoped to a project. */
+/** Resolve a report slug (uuid fallback) → its row, scoped to a project.
+ *  `archived_at` is read best-effort: before migration
+ *  20261202091500_reports_archived_at is applied the column does not exist,
+ *  so a column-missing error retries without it (nothing can be archived
+ *  yet, so archived_at reads as null) instead of failing the page. */
 async function resolveReport(
   db: DbClient,
   projectId: string,
   reportSlug: string,
-): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null; share_token: string | null; created_by: string | null; reviewed_by: string | null; approved_by: string | null; sealed_at: string | null } | null> {
-  const cols = "id,slug,title,status,created_at,template_key,share_token,created_by,reviewed_by,approved_by,sealed_at";
-  const { data, error } = await db
-    .from("reports")
-    .select(cols)
-    .eq("project_id", projectId)
-    .eq("slug", reportSlug)
-    .maybeSingle();
-  if (error) throw new Error(`resolveReport(${reportSlug}): ${error.message}`);
-  if (data) return data;
-  if (UUID_RE.test(reportSlug)) {
-    const byId = await db.from("reports").select(cols).eq("project_id", projectId).eq("id", reportSlug).maybeSingle();
-    if (byId.error) throw new Error(`resolveReport.byId(${reportSlug}): ${byId.error.message}`);
-    return byId.data;
+): Promise<{ id: string; slug: string | null; title: string; status: string; created_at: string; template_key: string | null; share_token: string | null; created_by: string | null; reviewed_by: string | null; approved_by: string | null; sealed_at: string | null; archived_at: string | null } | null> {
+  const cols = "id,slug,title,status,created_at,template_key,share_token,created_by,reviewed_by,approved_by,sealed_at,archived_at";
+  const colsKnown = cols.replace(",archived_at", "");
+  async function selectOne(by: "slug" | "id") {
+    const { data, error } = await db
+      .from("reports")
+      .select(cols)
+      .eq("project_id", projectId)
+      .eq(by, reportSlug)
+      .maybeSingle();
+    if (!error) return data;
+    if (!/archived_at/i.test(error.message)) throw new Error(`resolveReport(${reportSlug}): ${error.message}`);
+    const retry = await db
+      .from("reports")
+      .select(colsKnown)
+      .eq("project_id", projectId)
+      .eq(by, reportSlug)
+      .maybeSingle();
+    if (retry.error) throw new Error(`resolveReport(${reportSlug}): ${retry.error.message}`);
+    if (!retry.data) return null;
+    // colsKnown is a computed string, so the typed client cannot infer the
+    // row shape — spell the known columns out rather than spreading blind.
+    const d = retry.data as unknown as {
+      id: string;
+      slug: string | null;
+      title: string;
+      status: string;
+      created_at: string;
+      template_key: string | null;
+      share_token: string | null;
+      created_by: string | null;
+      reviewed_by: string | null;
+      approved_by: string | null;
+      sealed_at: string | null;
+    };
+    return { ...d, archived_at: null };
   }
+  const data = await selectOne("slug");
+  if (data) return data;
+  if (UUID_RE.test(reportSlug)) return selectOne("id");
   return null;
 }
 
@@ -222,6 +251,10 @@ export type ReportDetail = {
   shareToken: string | null;
   /** Raw DB status — the sign-off card needs in_review distinct from draft. */
   dbStatus: "draft" | "in_review" | "approved" | "sealed";
+  /** Archived (hidden from the reports lists) — orthogonal to status: a
+   *  sealed report can be archived and stays sealed. Null when active. */
+  archived: boolean;
+  archivedAtISO: string | null;
   /** The recorded sign-off (who did each step, and when) for the formal export. */
   signOff: ReportSignOff;
   /** Project analyses not yet in this report — the "add analysis" picker. */
@@ -449,6 +482,8 @@ export async function fetchReportDetail(
     branding,
     shareToken: report.share_token,
     dbStatus: toDbStatus(report.status),
+    archived: report.archived_at != null,
+    archivedAtISO: report.archived_at ?? null,
     signOff: await resolveSignOff(db, report),
     sections: resolved,
     candidates,
@@ -456,20 +491,33 @@ export async function fetchReportDetail(
 }
 
 /** Reports in a project (slug + title + section count) — the add-to-report
- *  picker's "add to existing" list. Newest first. */
+ *  picker's "add to existing" list. Newest first. Archived reports are
+ *  excluded: a report put away is not a live target for new sections.
+ *  archived_at is read best-effort (pre-migration retry, as in
+ *  resolveReport) so the picker keeps working before the migration lands. */
 export async function listProjectReports(
   projectSlug: string,
 ): Promise<{ slug: string; title: string; sections: number }[]> {
   const { db, workspaceId } = await getDbContext();
   const project = await resolveProject(db, workspaceId, projectSlug);
   if (!project) return [];
-  const { data: rows, error } = await db
+  const { data, error } = await db
     .from("reports")
-    .select("id,slug,title")
+    .select("id,slug,title,archived_at")
     .eq("project_id", project.id)
     .order("sort_order", { ascending: false });
-  if (error) throw new Error(`listProjectReports(${projectSlug}): ${error.message}`);
-  const reports = rows ?? [];
+  let rows: { id: string; slug: string | null; title: string; archived_at: string | null }[] | null = data as typeof data;
+  if (error) {
+    if (!/archived_at/i.test(error.message)) throw new Error(`listProjectReports(${projectSlug}): ${error.message}`);
+    const retry = await db
+      .from("reports")
+      .select("id,slug,title")
+      .eq("project_id", project.id)
+      .order("sort_order", { ascending: false });
+    if (retry.error) throw new Error(`listProjectReports(${projectSlug}): ${retry.error.message}`);
+    rows = (retry.data ?? []).map((r) => ({ ...r, archived_at: null }));
+  }
+  const reports = (rows ?? []).filter((r) => r.archived_at == null);
   if (reports.length === 0) return [];
   const { data: secs } = await db
     .from("report_sections")
@@ -682,6 +730,8 @@ export async function addAnalysisSection(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
+  const sealed = sealedError(report);
+  if (sealed) return { ok: false, error: sealed };
 
   const analysis = await resolveAnalysis(db, project.id, input.analysisSlug);
   if (!analysis) return { ok: false, error: "Analysis not found." };
@@ -733,6 +783,8 @@ export async function addAnalysisSections(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
+  const sealed = sealedError(report);
+  if (sealed) return { ok: false, error: sealed };
 
 
   const slugs = [...new Set(input.analysisSlugs.filter(Boolean))];
@@ -799,6 +851,8 @@ export async function addBoqSection(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
+  const sealed = sealedError(report);
+  if (sealed) return { ok: false, error: sealed };
 
   const { data: existing, error: exErr } = await db
     .from("report_sections")
@@ -849,6 +903,8 @@ export async function updateBoqSection(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
+  const sealed = sealedError(report);
+  if (sealed) return { ok: false, error: sealed };
 
   const { data: row, error: rowErr } = await db
     .from("report_sections")
@@ -1059,6 +1115,8 @@ export async function renameReport(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
+  const sealed = sealedError(report);
+  if (sealed) return { ok: false, error: sealed };
   const { error } = await db.from("reports").update({ title }).eq("id", report.id);
   if (error) return { ok: false, error: `Could not rename: ${error.message}` };
   return { ok: true };
@@ -1081,6 +1139,8 @@ export async function setReportTemplate(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
+  const sealed = sealedError(report);
+  if (sealed) return { ok: false, error: sealed };
   const templateKey = normalizeTemplateKey(input.templateKey);
   const { error } = await db.from("reports").update({ template_key: templateKey }).eq("id", report.id);
   if (error) return { ok: false, error: `Could not update template: ${error.message}` };
@@ -1092,6 +1152,9 @@ export async function setReportTemplate(input: {
  * only a report under a project this workspace owns can be removed. Sections are
  * deleted first so the write succeeds whether or not the FK cascades. The source
  * analyses are untouched — a report is only a curated view over them.
+ *
+ * A sealed report is never deleted: it is the source of truth, so the only way
+ * to put one away is to archive it (`archiveReport`).
  */
 export async function deleteReport(input: {
   projectSlug: string;
@@ -1104,11 +1167,109 @@ export async function deleteReport(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
+  if (report.status === "sealed")
+    return {
+      ok: false,
+      error: "Sealed reports are the source of truth and cannot be deleted — archive it instead.",
+    };
 
   const { error: secErr } = await db.from("report_sections").delete().eq("report_id", report.id);
   if (secErr) return { ok: false, error: `Could not delete report: ${secErr.message}` };
   const { error } = await db.from("reports").delete().eq("id", report.id);
   if (error) return { ok: false, error: `Could not delete report: ${error.message}` };
+  return { ok: true };
+}
+
+/** Write archived_at (or clear it). Before migration
+ *  20261202091500_reports_archived_at is applied the column does not exist,
+ *  so the write fails honestly naming the migration instead of pretending
+ *  the report was archived. */
+async function updateReportArchived(
+  db: DbClient,
+  reportId: string,
+  projectId: string,
+  archivedAt: string | null,
+): Promise<SimpleWriteResult> {
+  const { error } = await db
+    .from("reports")
+    .update({ archived_at: archivedAt })
+    .eq("id", reportId)
+    .eq("project_id", projectId);
+  if (error) {
+    if (/archived_at/i.test(error.message))
+      return {
+        ok: false,
+        error:
+          "Archiving needs the database update applied — run migration 20261202091500_reports_archived_at.sql in the Supabase dashboard, then try again.",
+      };
+    return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+/** Archive a report: hide it from the reports lists without touching its
+ *  status — a sealed report stays sealed, a draft stays a draft, and the
+ *  share link keeps working (archiving is tidiness, not revocation).
+ *  Archiving is reversible housekeeping (the replacement for deleting a
+ *  sealed report), so the gate is the editor role (owner/editor), the same
+ *  roles that may seal — without the sign-off separation-of-duties rules,
+ *  which exist to keep sign-off independent, not to gate tidiness.
+ *  Idempotent: archiving an already-archived report keeps its original
+ *  archived_at. */
+export async function archiveReport(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
+  if (report.archived_at) return { ok: true };
+  const now = new Date().toISOString();
+  const res = await updateReportArchived(db, report.id, project.id, now);
+  if (!res.ok) return res;
+  await recordAudit({
+    action: "report_archived",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId: project.workspaceId,
+    actorId: userId,
+    before: { status: report.status },
+    after: { status: report.status, archived_at: now },
+  });
+  return { ok: true };
+}
+
+/** Bring an archived report back: clears archived_at and nothing else, so
+ *  the report returns to its exact prior state (status, seal and share link
+ *  untouched). Same editor gate as archiving. Idempotent: unarchiving a
+ *  report that isn't archived is a no-op success. */
+export async function unarchiveReport(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  const editError = await requireProjectEditor(db, userId, project.id);
+  if (editError) return { ok: false, error: editError };
+  if (!report.archived_at) return { ok: true };
+  const res = await updateReportArchived(db, report.id, project.id, null);
+  if (!res.ok) return res;
+  await recordAudit({
+    action: "report_unarchived",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId: project.workspaceId,
+    actorId: userId,
+    before: { status: report.status, archived_at: report.archived_at },
+    after: { status: report.status },
+  });
   return { ok: true };
 }
 
@@ -1125,6 +1286,8 @@ export async function removeReportSection(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
+  const sealed = sealedError(report);
+  if (sealed) return { ok: false, error: sealed };
   const { error } = await db
     .from("report_sections")
     .delete()
@@ -1222,12 +1385,22 @@ export async function fetchSharedReport(token: string): Promise<ReportDetail | n
   if (!SHARE_TOKEN_RE.test(token)) return null;
   const db = getAdminClient();
 
-  const { data: report, error: rErr } = await db
+  // archived_at is read best-effort (same pre-migration retry as
+  // resolveReport): an archived report's share page says so honestly.
+  const baseCols =
+    "id,slug,title,status,created_at,template_key,share_token,project_id,created_by,reviewed_by,approved_by";
+  const { data, error: rErr } = await db
     .from("reports")
-    .select("id,slug,title,status,created_at,template_key,share_token,project_id,created_by,reviewed_by,approved_by")
+    .select(`${baseCols},archived_at`)
     .eq("share_token", token)
     .maybeSingle();
-  if (rErr) throw new Error(`fetchSharedReport: ${rErr.message}`);
+  let report: (typeof data & { archived_at: string | null }) | null = data as typeof data & { archived_at: string | null };
+  if (rErr) {
+    if (!/archived_at/i.test(rErr.message)) throw new Error(`fetchSharedReport: ${rErr.message}`);
+    const retry = await db.from("reports").select(baseCols).eq("share_token", token).maybeSingle();
+    if (retry.error) throw new Error(`fetchSharedReport: ${retry.error.message}`);
+    report = retry.data ? { ...retry.data, archived_at: null } : null;
+  }
   if (!report) return null;
 
   const { data: project, error: pErr } = await db
@@ -1276,6 +1449,8 @@ export async function fetchSharedReport(token: string): Promise<ReportDetail | n
     branding: parseBranding(wsRes.data?.branding),
     shareToken: report.share_token,
     dbStatus: toDbStatus(report.status),
+    archived: report.archived_at != null,
+    archivedAtISO: report.archived_at ?? null,
     signOff: await resolveSignOff(db, report),
     sections,
     candidates: [],
@@ -1414,6 +1589,19 @@ async function updateReportSignOff(
 }
 
 /**
+ * A sealed report is locked: no edit of any kind may touch it server-side.
+ * The detail page hides the edit controls for a sealed report, but the
+ * guard lives here so a direct action call can never mutate one — rename,
+ * template, section add/remove and bill edits all check it after the
+ * editor check. Sharing a sealed report stays allowed (read-only).
+ */
+function sealedError(report: { status: string }): string | null {
+  return report.status === "sealed"
+    ? "This report is sealed and locked — it cannot be edited."
+    : null;
+}
+
+/**
  * Review + approval gates (collaboration rules, docs/HANDOVER.md).
  *
  * A report's author never reviews or approves their own work while another
@@ -1486,19 +1674,20 @@ async function approveGate(
   projectId: string,
   userId: string,
   report: GateReport,
+  verb: "approve" | "seal" = "approve",
 ): Promise<SimpleWriteResult> {
   const people = await projectPeople(db, projectId);
   const me = people.find((m) => m.user_id === userId);
   if (!me || (me.role !== "owner" && me.role !== "editor")) {
     return {
       ok: false,
-      error: "Only the project owner or an editor can approve this report.",
+      error: `Only the project owner or an editor can ${verb} this report.`,
     };
   }
   if (people.length > 1 && report.created_by === userId) {
     return {
       ok: false,
-      error: "The report's author can't approve it — ask another project member to approve.",
+      error: `The report's author can't ${verb} it — ask another project member to ${verb}.`,
     };
   }
   if (people.length > 1 && report.reviewed_by === userId) {
@@ -1511,7 +1700,7 @@ async function approveGate(
     if (others.length > 0) {
       return {
         ok: false,
-        error: "The reviewer can't also approve — ask another project member to approve.",
+        error: `The reviewer can't also ${verb} — ask another project member to ${verb}.`,
       };
     }
   }
@@ -1523,6 +1712,9 @@ export type SignOffPermissions = {
   canApprove: boolean;
   reviewHint: string | null;
   approveHint: string | null;
+  /** Sealing uses the same role gate as approval, on an approved report. */
+  canSeal: boolean;
+  sealHint: string | null;
   memberCount: number;
   isCreator: boolean;
 };
@@ -1552,11 +1744,20 @@ export async function fetchSignOffPermissions(input: {
       approveHint = approve.ok ? null : approve.error;
     }
   }
+  let sealOk = false;
+  let sealHint: string | null = null;
+  if (report.status === "approved") {
+    const seal = await approveGate(db, project.id, userId, report, "seal");
+    sealOk = seal.ok;
+    sealHint = seal.ok ? null : seal.error;
+  }
   return {
     canReview: report.status === "in_review" && review.ok,
     canApprove: report.status === "in_review" && Boolean(report.reviewed_by) && approveOk,
     reviewHint: report.status === "in_review" ? (review.ok ? null : review.error) : null,
     approveHint,
+    canSeal: report.status === "approved" && sealOk,
+    sealHint,
     memberCount: people.length,
     isCreator: report.created_by === userId,
   };
@@ -1609,7 +1810,7 @@ async function notifyReportEvent(input: {
 
 /** Outbound webhook for a report status change — same best-effort contract
  *  as the notification above it: the actor's endpoints hear the transition.
- *  One helper so the four transitions (submit / approve / send-back /
+ *  One helper so the five transitions (submit / approve / seal / send-back /
  *  reopen) emit identically. */
 async function emitReportStatusChanged(input: {
   userId: string;
@@ -1730,7 +1931,9 @@ export async function markReportReviewed(input: {
  *  not be the report's author, and must differ from the reviewer, whenever
  *  another eligible person exists; in a one-person project the author may
  *  approve their own work. Approval also prefers an owner/editor: a viewer
- *  can never approve. */
+ *  can never approve. Approval is NOT sealing: the report stays editable
+ *  and reopenable until it is sealed (`sealReport`), so no `sealed_at` is
+ *  stamped here. */
 export async function approveReport(input: {
   projectSlug: string;
   reportSlug: string;
@@ -1751,7 +1954,6 @@ export async function approveReport(input: {
     status: "approved",
     approved_by: userId,
     approved_at: now,
-    sealed_at: now,
   });
   if (!res.ok) return res;
   await recordAudit({
@@ -1781,6 +1983,53 @@ export async function approveReport(input: {
     title: report.title,
     fromStatus: "in_review",
     toStatus: "approved",
+  });
+  return { ok: true };
+}
+
+/** Approved → Sealed (locked). The final lock: a sealed report cannot be
+ *  edited, recompiled or reopened — its contents are frozen as the citable
+ *  record. Same role gate as approval (owner/editor, with the author and
+ *  reviewer separation-of-duties rules whenever another eligible member
+ *  exists). Stamps `sealed_at`; the audit entry and the webhook carry
+ *  to_status "sealed". There is no unseal — a sealed report stays sealed.
+ *  (The DB CHECK already allows 'sealed' — 0001_init.sql — so no migration
+ *  was needed for this state.) */
+export async function sealReport(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const { db, userId, workspaceId } = await getDbContext();
+  const project = await resolveProject(db, workspaceId, input.projectSlug);
+  if (!project) return { ok: false, error: "Project not found." };
+  const report = await resolveReport(db, project.id, input.reportSlug);
+  if (!report) return { ok: false, error: "Report not found." };
+  if (report.status !== "approved")
+    return { ok: false, error: "Only an approved report can be sealed." };
+  const gate = await approveGate(db, project.id, userId, report, "seal");
+  if (!gate.ok) return gate;
+  const now = new Date().toISOString();
+  const res = await updateReportSignOff(report.id, project.id, {
+    status: "sealed",
+    sealed_at: now,
+  });
+  if (!res.ok) return res;
+  await recordAudit({
+    action: "report_sealed",
+    targetType: "report",
+    targetId: report.id,
+    workspaceId: project.workspaceId,
+    actorId: userId,
+    before: { status: "approved", approved_by: report.approved_by },
+    after: { status: "sealed", sealed_at: now },
+  });
+  await emitReportStatusChanged({
+    userId,
+    projectSlug: input.projectSlug,
+    reportSlug: report.slug ?? input.reportSlug,
+    title: report.title,
+    fromStatus: "approved",
+    toStatus: "sealed",
   });
   return { ok: true };
 }
@@ -1837,8 +2086,10 @@ export async function sendReportBack(input: {
   return { ok: true };
 }
 
-/** Final → Draft, all sign-off cleared. A correction after approval starts a
- *  fresh review round — the old approval does not carry over. */
+/** Approved → Draft, all sign-off cleared. A correction after approval starts a
+ *  fresh review round — the old approval does not carry over. A sealed report
+ *  is locked and can never be reopened; only an approved (unsealed) report
+ *  comes back to draft. */
 export async function reopenReport(input: {
   projectSlug: string;
   reportSlug: string;
@@ -1850,7 +2101,9 @@ export async function reopenReport(input: {
   if (!report) return { ok: false, error: "Report not found." };
   const editError = await requireProjectEditor(db, userId, project.id);
   if (editError) return { ok: false, error: editError };
-  if (report.status !== "approved" && report.status !== "sealed")
+  if (report.status === "sealed")
+    return { ok: false, error: "A sealed report is locked and cannot be reopened." };
+  if (report.status !== "approved")
     return { ok: false, error: "Only a final report can be reopened." };
   const res = await updateReportSignOff(report.id, project.id, {
     status: "draft",

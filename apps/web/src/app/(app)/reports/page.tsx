@@ -13,7 +13,9 @@ export default async function ReportsPage() {
   // Light display rows for every report + render-ready bundles for the ones that
   // have verified sections (so several can be combined into one export).
   const [reports, exportData, unitPreferences] = await Promise.all([
-    fetchWorkspaceReports(),
+    // includeArchived: the list itself decides what to show — its "All"
+    // filter hides archived reports, its "Archived" filter shows them.
+    fetchWorkspaceReports({ includeArchived: true }),
     fetchWorkspaceReportsForExport(),
     fetchMyUnitPreferences(),
   ]);
@@ -25,7 +27,7 @@ export default async function ReportsPage() {
         title="Reports"
         subtitle="Reports compile your cited results and their Worked Calculations into a reviewable, exportable document — every figure traceable to its source. Select several to export as one combined pack."
         actions={
-          <Link href="/projects" className="btn btn-primary h-10">
+          <Link href="/reports/new" className="btn btn-primary h-10">
             <Icon name="plus" size={17} />
             New report
           </Link>

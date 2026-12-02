@@ -45,7 +45,7 @@ export function ReadingProgress({ slug }: { slug?: string }) {
   }, []);
 
   return (
-    <div className="reading-progress" aria-hidden="true">
+    <div className="reading-progress print:hidden" aria-hidden="true">
       <div className="reading-progress-bar" style={{ width: `${pct}%` }} />
     </div>
   );

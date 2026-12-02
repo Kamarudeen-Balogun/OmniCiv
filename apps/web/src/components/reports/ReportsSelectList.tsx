@@ -8,6 +8,7 @@ import { Chip } from "@/components/ui/Chip";
 import { BatchReportExport, type BatchReportItem } from "@/components/compute/BatchReportExport";
 import type { UnitPreferences } from "@/lib/units";
 import type { ReportBranding } from "@/components/compute/report-doc";
+import type { ReportStatus } from "@/lib/data/projects";
 
 /** Light display row — the workspace reports list shape (from fetchWorkspaceReports). */
 export type ReportListRow = {
@@ -17,8 +18,10 @@ export type ReportListRow = {
   projectSlug: string;
   sections: number;
   standards: string[];
-  status: "Draft" | "Final";
+  status: ReportStatus;
   updated: string;
+  /** Archived (hidden from the reports lists) — orthogonal to status. */
+  archived?: boolean;
 };
 
 const keyOf = (projectSlug: string, reportSlug: string) => `${projectSlug}::${reportSlug}`;
@@ -62,11 +65,19 @@ export function ReportsSelectList({
   // the project list's Explorer has both). Selection follows the filter:
   // "select all" takes only the rows currently shown.
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"all" | "Final" | "Draft">("all");
+  // "Archived" is a separate filter: the default "All" shows only live
+  // reports — an archived report is found by choosing Archived, never by
+  // accident in the main list.
+  const [status, setStatus] = useState<"all" | ReportStatus | "archived">("all");
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return rows.filter((r) => {
-      if (status !== "all" && r.status !== status) return false;
+      if (status === "archived") {
+        if (!r.archived) return false;
+      } else {
+        if (r.archived) return false;
+        if (status !== "all" && r.status !== status) return false;
+      }
       if (!q) return true;
       return `${r.title} ${r.project} ${r.standards.join(" ")}`.toLowerCase().includes(q);
     });
@@ -125,7 +136,9 @@ export function ReportsSelectList({
             [
               ["all", "All"],
               ["Final", "Final"],
+              ["In review", "In review"],
               ["Draft", "Draft"],
+              ["archived", "Archived"],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -219,7 +232,12 @@ export function ReportsSelectList({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-medium">{r.title}</h2>
-                <Chip variant={r.status === "Final" ? "verified" : "assumption"}>{r.status}</Chip>
+                <Chip
+                  variant={r.status === "Final" ? "verified" : r.status === "In review" ? "info" : "assumption"}
+                >
+                  {r.status}
+                </Chip>
+                {r.archived ? <Chip variant="neutral">Archived</Chip> : null}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                 {r.project ? (

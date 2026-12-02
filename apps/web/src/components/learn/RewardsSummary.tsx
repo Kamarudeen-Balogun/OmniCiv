@@ -20,7 +20,10 @@ import { formatMultiplier } from "@/lib/learn/rewards";
  * by exactly one missed day can be restored by learning the next day.
  * While the migration is unapplied the totals are flagged honestly
  * (points count test bests only, streak unavailable) instead of showing
- * a made-up zero.
+ * a made-up zero. The same honesty applies when the ledger exists but
+ * its total is short of what the learner's saved achievements should
+ * have banked (pointsMayBeIncomplete): the total is shown as possibly
+ * incomplete, never asserted as complete.
  */
 export function RewardsSummary({
   summary,
@@ -38,7 +41,9 @@ export function RewardsSummary({
       <p className="mt-0.5 text-xs text-faint">
         {summary.pointsIncomplete
           ? "Test points only for now — check and lesson points count once the database update is applied."
-          : "From tests, checks and lessons — retakes never double-count."}
+          : summary.pointsMayBeIncomplete
+            ? "This total looks short of what your passed checks, lessons and tests should have earned — some awards may not have been recorded."
+            : "From tests, checks and lessons — retakes never double-count."}
       </p>
       {summary.pointsToday ? (
         <p className="mt-1 text-xs text-muted">

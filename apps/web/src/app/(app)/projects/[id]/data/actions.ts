@@ -3,11 +3,13 @@
 import { revalidatePath } from "next/cache";
 import {
   createDataset,
+  fetchDatasets,
   validateDataset,
   type CreateDatasetInput,
   type CreateDatasetResult,
   type ValidateDatasetResult,
 } from "@/lib/db/projects";
+import { SAMPLE_DATASETS } from "@/lib/data/sample-datasets";
 
 /**
  * Register a dataset from the "New dataset" form. The server owns the write:
@@ -41,4 +43,46 @@ export async function validateDatasetAction(input: {
     revalidatePath("/dashboard");
   }
   return res;
+}
+
+/**
+ * Load the sample datasets into this project (empty-state button on the
+ * Data tab). Each sample is registered through the same createDataset
+ * path as a paste, so slugs, row counts and stored grids behave exactly
+ * like a real upload. Idempotent per sample: a sample whose name already
+ * exists in the project is skipped, so tapping twice never duplicates.
+ * Samples are ordinary datasets — delete them like any other.
+ */
+export async function loadSampleDatasetsAction(input: {
+  projectSlug: string;
+}): Promise<{ ok: boolean; loaded: string[]; skipped: string[]; error?: string }> {
+  // Skip samples already in the project (by name) so tapping twice never
+  // duplicates them — createDataset would otherwise just mint a -2 slug.
+  const existing = await fetchDatasets(input.projectSlug).catch(() => []);
+  const existingNames = new Set(existing.map((d) => d.name));
+  const loaded: string[] = [];
+  const skipped: string[] = [];
+  for (const sample of SAMPLE_DATASETS) {
+    if (existingNames.has(sample.name)) {
+      skipped.push(sample.name);
+      continue;
+    }
+    const res = await createDataset({
+      projectSlug: input.projectSlug,
+      name: sample.name,
+      kind: sample.kind,
+      standard: sample.standard,
+      data: sample.data,
+    });
+    if (!res.ok) {
+      return { ok: false, loaded, skipped, error: res.error };
+    }
+    loaded.push(sample.name);
+  }
+  if (loaded.length > 0) {
+    revalidatePath(`/projects/${input.projectSlug}/data`);
+    revalidatePath(`/projects/${input.projectSlug}`);
+    revalidatePath("/dashboard");
+  }
+  return { ok: true, loaded, skipped };
 }

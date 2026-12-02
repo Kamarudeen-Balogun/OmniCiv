@@ -35,7 +35,16 @@ export type Material = {
   params: MaterialParam[];
   updated: string;
   order: number;
+  /** True when the material is a seeded demo example, not the owner's own
+   *  definition — rendered as a "Seeded example" chip in the explorer. */
+  seeded?: boolean;
 };
+
+/** Slugs (fixture ids) of the demo materials `runSeed` copied into the live
+ *  DB. They are labelled, never deleted. A slug alone is not proof of
+ *  seeding: the DB layer also requires the row to live in the demo
+ *  workspace. */
+export const SEEDED_MATERIAL_SLUGS: ReadonlySet<string> = new Set(["silt-soft", "aggregate-type1"]);
 
 export const MATERIALS: Material[] = [
   {
@@ -88,6 +97,7 @@ export const MATERIALS: Material[] = [
     ],
     updated: "3d ago",
     order: 80,
+    seeded: true,
   },
   {
     id: "rock-sandstone",
@@ -152,6 +162,7 @@ export const MATERIALS: Material[] = [
     ],
     updated: "1mo ago",
     order: 30,
+    seeded: true,
   },
 ];
 

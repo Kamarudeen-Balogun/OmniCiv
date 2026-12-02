@@ -35,17 +35,28 @@ export function CommentsCard({
   targetId,
   initial,
   heading,
+  /** Result lines the comment can link to (analysis detail only): each
+   *  comment may name one, so the author sees exactly which number the
+   *  question is about (shutdown re-run improvement, Yusuf). Reports
+   *  pass none — their comments stay plain. */
+  resultLines,
 }: {
   targetType: CommentTarget;
   targetId: string;
   initial: Comment[];
   heading: string;
+  resultLines?: { key: string; label: string; value: string }[];
 }) {
   const router = useRouter();
   const toast = useToast();
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [replyBody, setReplyBody] = useState("");
+  // Which result line this comment is about (analysis only) — the select
+  // below the composer. Replies inherit the thread's link instead.
+  const [resultKey, setResultKey] = useState<string>("");
+  const resultLabelFor = (key: string | null | undefined) =>
+    resultLines?.find((r) => r.key === key)?.label ?? null;
   const [pending, startTransition] = useTransition();
   // Which write is running — the transition's `pending` is shared across
   // post/reply/resolve/delete, so a bare `pending ? "Posting…"` would lie
@@ -66,6 +77,15 @@ export function CommentsCard({
   function post(parentId: string | null, text: string, clear: () => void) {
     if (!text.trim()) return;
     setBusy({ kind: parentId ? "reply" : "post", id: parentId ?? undefined });
+    // A top-level comment may link one result line; a reply inherits its
+    // parent's link (shown on the thread, not re-picked per reply).
+    const parent = parentId ? liveComments.find((c) => c.id === parentId) : null;
+    const linkKey = parentId ? (parent?.resultKey ?? null) : resultKey || null;
+    const linkLabel = parentId
+      ? (parent?.resultLabel ?? null)
+      : resultKey
+        ? (resultLabelFor(resultKey) ?? null)
+        : null;
     // Show the comment in the list at once, with a "Posting…" state, so
     // the author never stares at "No comments yet" while the write is in
     // flight and re-posts (shutdown chunk-1 improvement). The pending row
@@ -84,17 +104,27 @@ export function CommentsCard({
       createdAt: new Date().toISOString(),
       isMine: true,
       pending: true,
+      resultKey: linkKey,
+      resultLabel: linkLabel,
     };
     setLiveComments((cs) => [...cs, pendingRow]);
     startTransition(async () => {
       try {
-        const res = await addCommentAction({ targetType, targetId, body: text, parentId });
+        const res = await addCommentAction({
+          targetType,
+          targetId,
+          body: text,
+          parentId,
+          resultKey: linkKey,
+          resultLabel: linkLabel,
+        });
         if (!res.ok) {
           setLiveComments((cs) => cs.filter((c) => c.id !== pendingId));
           toast.error("Could not post the comment", res.error);
           return;
         }
         clear();
+        if (!parentId) setResultKey("");
         // Replace the pending row with the saved row (same position, real
         // id) instead of appending — the refresh still runs as the backup:
         // it re-seeds the list from the server, replacing this row with
@@ -178,6 +208,7 @@ export function CommentsCard({
               key={c.id}
               comment={c}
               replies={replies(c.id)}
+              resultLines={resultLines}
               pending={pending}
               busy={busy}
               replyTo={replyTo}
@@ -205,6 +236,26 @@ export function CommentsCard({
           placeholder="Add a comment…"
           className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary"
         />
+        {resultLines && resultLines.length > 0 ? (
+          <div className="mt-2 flex items-center gap-2">
+            <label htmlFor="comment-result" className="shrink-0 text-xs text-muted">
+              About a result:
+            </label>
+            <select
+              id="comment-result"
+              value={resultKey}
+              onChange={(e) => setResultKey(e.target.value)}
+              className="h-9 min-w-0 flex-1 rounded-md border border-border bg-surface px-2 text-sm outline-none focus:border-primary"
+            >
+              <option value="">Whole calculation</option>
+              {resultLines.map((r) => (
+                <option key={r.key} value={r.key}>
+                  {r.label} — {r.value}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
         <div className="mt-2 flex items-center justify-between gap-2">
           <span className="text-xs text-faint">{body.length}/4000</span>
           <button
@@ -243,6 +294,7 @@ export function CommentsCard({
 function CommentRow({
   comment,
   replies,
+  resultLines,
   pending,
   busy,
   replyTo,
@@ -255,6 +307,7 @@ function CommentRow({
 }: {
   comment: Comment;
   replies: Comment[];
+  resultLines?: { key: string; label: string; value: string }[];
   pending: boolean;
   /** Which write is running, so this row names its own action. */
   busy: { kind: "post" | "reply" | "resolve"; id?: string } | null;
@@ -271,8 +324,21 @@ function CommentRow({
     month: "short",
     year: "numeric",
   });
+  // The result line this comment is about — the stored label if the
+  // analysis has since been re-run, else the live value from the page.
+  const linked = comment.resultKey
+    ? (resultLines?.find((r) => r.key === comment.resultKey) ?? null)
+    : null;
+  const linkText = linked
+    ? `${linked.label} — ${linked.value}`
+    : (comment.resultLabel ?? null);
   return (
     <li className="rounded-md border border-border px-3 py-2">
+      {linkText ? (
+        <p className="mb-1.5">
+          <Chip variant="info">Re: {linkText}</Chip>
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm">
           <span className="font-medium">

@@ -699,6 +699,10 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       shape: (p.shape as string) ?? "strip",
       mode: (p.mode as string) ?? "capacity",
       B: (p.B as number) ?? m.B,
+      // Df/L arrived in the engine plot dict in Dec 2026; older stored runs
+      // and fallbacks have neither — the footing figures are omitted then.
+      Df: (p.Df as number | null) ?? null,
+      L: (p.L as number | null) ?? null,
       curve: rawCurve.map((pt) => ({ b: pt.B, qUlt: pt.q_ult })),
       marker: { b: m.B, qUlt: m.q_ult, label: m.label },
       terms: {

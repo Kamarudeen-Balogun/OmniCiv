@@ -228,6 +228,44 @@ export function diffResults(baseline: ResultValue[], variant: ResultValue[]): Re
   return out;
 }
 
+/** One governing check whose status changed between two runs. */
+export type CheckDiff = {
+  name: string;
+  baseline: boolean | null;
+  variant: boolean | null;
+  detail: string;
+};
+
+/**
+ * Which governing checks changed between a baseline and a variant.
+ * Checks are matched by name; a check counts as changed when it newly
+ * fails, newly passes, appears, or disappears. Pure — no engine call.
+ * The caller names the newly-failing check as the one that now governs
+ * ("M_max now controls"); when nothing changed, the same checks govern
+ * as before.
+ */
+export function diffChecks(
+  baseline: { name: string; passed: boolean; detail: string }[] | null | undefined,
+  variant: { name: string; passed: boolean; detail: string }[] | null | undefined,
+): CheckDiff[] {
+  const base = new Map((baseline ?? []).map((c) => [c.name, c]));
+  const seen = new Set<string>();
+  const out: CheckDiff[] = [];
+  for (const v of variant ?? []) {
+    seen.add(v.name);
+    const b = base.get(v.name);
+    if (!b || b.passed !== v.passed) {
+      out.push({ name: v.name, baseline: b?.passed ?? null, variant: v.passed, detail: v.detail });
+    }
+  }
+  for (const b of baseline ?? []) {
+    if (!seen.has(b.name)) {
+      out.push({ name: b.name, baseline: b.passed, variant: null, detail: b.detail });
+    }
+  }
+  return out;
+}
+
 /** Display a number the way the comparison table does (max 4 decimals). */
 export function fmtNum(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n)) return "—";

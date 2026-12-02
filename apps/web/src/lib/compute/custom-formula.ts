@@ -71,6 +71,21 @@ export const SAMPLE_CUSTOM_DEFINITION: CustomDefinition = {
 };
 
 /**
+ * A blank definition — one empty input row and one empty step row, no
+ * checks. New calculations start from this so "Save & run" can never save
+ * the sample as the user's own; the sample is loaded only from the
+ * builder's explicit "Load sample" action. Values use 0 (like the
+ * builder's "Add input" rows) because validateDefinition requires a
+ * finite number per input.
+ */
+export const EMPTY_CUSTOM_DEFINITION: CustomDefinition = {
+  title: "",
+  inputs: [{ key: "x1", label: "", value: 0, unit: "" }],
+  steps: [{ key: "y1", label: "", expression: "", unit: "" }],
+  checks: [],
+};
+
+/**
  * Client-side shape check for a definition. Returns the problems, empty
  * when the shape is sound. The engine re-checks everything (names, units,
  * dimensions) before it runs — this only catches typos early in the form.

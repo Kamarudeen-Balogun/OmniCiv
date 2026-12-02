@@ -276,3 +276,24 @@ export function safeFilename(title: string): string {
       .slice(0, 60) || "figure"
   );
 }
+
+/**
+ * Human-readable report filename: project + title + download date,
+ * untruncated (re-run failure 4, 2026-12-02 — the old
+ * safeFilename(`${project}-${title}`) cut the title mid-word at 60 chars
+ * and carried no date, e.g. "…analysis-or-desi.pdf"). Only filesystem-
+ * illegal characters are replaced; the words, spaces and dashes stay, so
+ * e.g. "Testing — RC beam flexure — 2026-12-02.pdf". The date is appended
+ * last and can never be cut off, because nothing here truncates.
+ */
+export function reportFilename(projectName: string, reportTitle: string, date = new Date()): string {
+  const clean = (part: string): string =>
+    part
+      .replace(/[/\\:*?"<>|]/g, "-")
+      .replace(/[\u0000-\u001f\u007f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/[. ]+$/, "") || "report";
+  const day = date.toISOString().slice(0, 10);
+  return `${clean(projectName)} — ${clean(reportTitle)} — ${day}`;
+}

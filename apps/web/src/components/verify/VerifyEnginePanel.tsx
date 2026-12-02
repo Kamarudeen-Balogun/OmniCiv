@@ -7,6 +7,7 @@ import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { Math as Tex } from "@/components/compute/Math";
 import type { PublishedExampleDisplay } from "@/lib/compute/verify-examples";
 import { valuesAgree, type ResultCheck } from "@/lib/compute/verify";
+import { convertUnit } from "@/lib/compute/unit-convert";
 import type { WorkedExample } from "@/lib/compute/types";
 
 /**
@@ -59,15 +60,34 @@ function formatValue(value: number): string {
 const NUMBER_RE =
   /-?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+-]?\d+)?|-?\.\d+(?:[eE][+-]?\d+)?/g;
 
-/** The numbers on one line. Thousand separators ("1,495") stay one number;
- *  a comma followed by a space ("60, 60") is two. */
-function extractNumbers(line: string): number[] {
-  const out: number[] = [];
-  for (const token of line.match(NUMBER_RE) ?? []) {
-    const value = Number(token.replace(/,/g, ""));
-    if (Number.isFinite(value)) out.push(value);
+/** One number on a line, with the unit written after it, if any
+ *  ("60 kN" → { value: 60, unit: "kN" }; "60" → { value: 60, unit: null }).
+ *  Thousand separators ("1,495") stay one number; a comma followed by a
+ *  space ("60, 60") is two. */
+type PastedNumber = { value: number; unit: string | null };
+function extractNumbers(line: string): PastedNumber[] {
+  const out: PastedNumber[] = [];
+  const matches = [...line.matchAll(NUMBER_RE)];
+  for (let i = 0; i < matches.length; i += 1) {
+    const m = matches[i];
+    const value = Number(m[0].replace(/,/g, ""));
+    if (!Number.isFinite(value)) continue;
+    // The unit is the token right after this number, up to the next
+    // number, a comma, or the end of the line — "kN" in "60 kN",
+    // "kN·m" in "160 kN·m", "kN/m" in "10 kN/m".
+    const after = line.slice((m.index ?? 0) + m[0].length, matches[i + 1]?.index ?? line.length);
+    const unitMatch = after.match(/^\s*[=:\-–]?\s*([A-Za-zµ]+(?:[·*/^]?[A-Za-z0-9²³]+)*)/);
+    out.push({ value, unit: unitMatch?.[1] ?? null });
   }
   return out;
+}
+
+/** A pasted number expressed in its result's unit — "60000 N" for a kN
+ *  result becomes 60. An unknown or foreign-dimension unit is left as-is
+ *  (assumed already in the result's unit) rather than converted wrongly. */
+function inResultUnit(n: PastedNumber, resultUnit: string): number {
+  if (!n.unit || !resultUnit) return n.value;
+  return convertUnit(n.value, n.unit, resultUnit) ?? n.value;
 }
 
 /** Letters and digits only, so "R_A", "R A" and "ra" all match each other. */
@@ -110,7 +130,7 @@ function parsePastedResults(
   if (lines.length === 0) return { error: `Paste your results first. ${hint}` };
 
   const values = new Map<string, number>();
-  const bareNumbers: number[] = [];
+  const bareNumbers: PastedNumber[] = [];
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     const shown = line.length > 60 ? `${line.slice(0, 60)}…` : line;
@@ -145,7 +165,9 @@ function parsePastedResults(
           error: `“${result.label}” appears more than once. Give each result once.`,
         };
       }
-      values.set(result.key, numbers[j]);
+      // Values with units are converted into the result's unit here —
+      // "60000 N" for a kN result counts as 60.
+      values.set(result.key, inResultUnit(numbers[j], result.unit));
     }
   }
 
@@ -156,7 +178,7 @@ function parsePastedResults(
     };
   }
   missing.forEach((r, i) => {
-    if (i < bareNumbers.length) values.set(r.key, bareNumbers[i]);
+    if (i < bareNumbers.length) values.set(r.key, inResultUnit(bareNumbers[i], r.unit));
   });
   const stillMissing = results.filter((r) => !values.has(r.key));
   if (stillMissing.length > 0) {
@@ -439,7 +461,8 @@ export function VerifyEnginePanel({
               One value per line, in this order:{" "}
               {selected.results.map((r) => `${r.label} (${r.unit})`).join(", ")} — or label
               each line, for example “{selected.results[0]?.label} = &lt;your value&gt;{" "}
-              {selected.results[0]?.unit}”.
+              {selected.results[0]?.unit}”. Units are accepted and converted: “60 kN” and
+              “60000 N” count as the same answer.
             </p>
           </div>
           <div className="mt-4">

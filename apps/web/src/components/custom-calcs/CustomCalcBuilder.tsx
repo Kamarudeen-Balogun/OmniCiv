@@ -12,6 +12,7 @@ import {
 } from "@/lib/compute/custom-formula";
 import { saveCustomCalcAction } from "@/app/(app)/custom-calcs/actions";
 import { CustomCalcActions } from "@/components/custom-calcs/CustomCalcActions";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 
 /**
@@ -56,9 +57,17 @@ export function CustomCalcBuilder({
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [definition, setDefinition] = useState<CustomDefinition>(initialDefinition);
+  // The values this calc was saved with, captured once on mount — the
+  // "range it was built for" is derived from them (shutdown re-run
+  // improvement, Zainab): an input edited to 2× or more, or half or less,
+  // of its saved value warns inline. No invented range: the calc carries
+  // no range of its own, so the saved value is the honest baseline, and a
+  // saved 0 has no meaningful ratio and never warns.
+  const savedValuesRef = useRef<number[]>(initialDefinition.inputs.map((i) => i.value));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [sampleConfirmOpen, setSampleConfirmOpen] = useState(false);
 
   /**
    * Read the values the fields actually show right now. A field's value can
@@ -117,6 +126,50 @@ export function CustomCalcBuilder({
   const setInputs = (inputs: CustomInput[]) => setDefinition((d) => ({ ...d, inputs }));
   const setSteps = (steps: CustomStep[]) => setDefinition((d) => ({ ...d, steps }));
   const setChecks = (checks: CustomCheck[]) => setDefinition((d) => ({ ...d, checks }));
+
+  /**
+   * Is the builder holding anything the user typed that isn't saved yet?
+   * Compared against the props the builder opened with, using the live DOM
+   * values (see readLive) so a typed-but-unflushed field still counts.
+   * The definition is normalised field-by-field first: the stored JSON's
+   * key order can differ from the form's, and that alone must not read
+   * as a draft.
+   */
+  function normalizeDefinition(d: CustomDefinition): CustomDefinition {
+    return {
+      title: d.title,
+      inputs: d.inputs.map((i) => ({ key: i.key, label: i.label, value: i.value, unit: i.unit })),
+      steps: d.steps.map((s) => ({
+        key: s.key,
+        label: s.label,
+        expression: s.expression,
+        unit: s.unit,
+      })),
+      checks: d.checks.map((c) => ({ name: c.name, expression: c.expression, message: c.message })),
+    };
+  }
+
+  function isDirty(): boolean {
+    const live = readLive();
+    if (live.name.trim() !== initialName.trim()) return true;
+    if (live.description.trim() !== initialDescription.trim()) return true;
+    return (
+      JSON.stringify(normalizeDefinition(live.definition)) !==
+      JSON.stringify(normalizeDefinition(initialDefinition))
+    );
+  }
+
+  function loadSample() {
+    setDefinition(SAMPLE_CUSTOM_DEFINITION);
+    setError(null);
+  }
+
+  /** "Load sample" replaces the whole definition, so a dirty draft gets a
+   *  ConfirmDialog first; a blank/pristine builder loads it straight away. */
+  function trySample() {
+    if (isDirty()) setSampleConfirmOpen(true);
+    else loadSample();
+  }
 
   async function save() {
     setError(null);
@@ -247,6 +300,19 @@ export function CustomCalcBuilder({
             >
               <Icon name="x" size={17} />
             </button>
+            {(() => {
+              const saved = savedValuesRef.current[i];
+              if (!Number.isFinite(saved) || saved === 0 || !Number.isFinite(inp.value)) return null;
+              const ratio = inp.value / saved;
+              if (ratio < 2 && ratio > 0.5) return null;
+              return (
+                <p className="text-xs text-warning sm:col-span-5" role="alert">
+                  Outside the range this calc was built for — {inp.label || inp.key} was saved as{" "}
+                  {saved} {inp.unit}, now {inp.value} {inp.unit} ({ratio.toFixed(1)}×). The formula
+                  still runs, but check the result still applies at this size.
+                </p>
+              );
+            })()}
           </div>
         ))}
         <button
@@ -375,17 +441,22 @@ export function CustomCalcBuilder({
         <button type="button" className="btn btn-primary min-h-10 disabled:opacity-60" disabled={saving} onClick={save}>
           {saving ? "Saving…" : calcId ? "Save & re-run" : "Save & run"}
         </button>
-        <button
-          type="button"
-          className="btn btn-ghost min-h-10"
-          onClick={() => {
-            setDefinition(SAMPLE_CUSTOM_DEFINITION);
-            setError(null);
-          }}
-        >
-          Try the sample
+        <button type="button" className="btn btn-ghost min-h-10" onClick={trySample}>
+          Load sample
         </button>
       </div>
+      <ConfirmDialog
+        open={sampleConfirmOpen}
+        onClose={() => setSampleConfirmOpen(false)}
+        onConfirm={() => {
+          setSampleConfirmOpen(false);
+          loadSample();
+        }}
+        title="Replace your draft with the sample?"
+        description="Your current calculation will be replaced by the sample beam moment (wL²/8). Anything you typed will be lost."
+        confirmLabel="Load sample"
+        tone="danger"
+      />
     </div>
   );
 }

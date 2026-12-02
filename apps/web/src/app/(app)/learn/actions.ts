@@ -25,8 +25,10 @@ import { gradeAttempt, questionKind, type SubmittedAnswer } from "@/lib/learn/qu
 /**
  * Learn-mode progress writes. These replace the old per-browser localStorage
  * store: lesson completion, test attempts, and retakes now persist to the
- * `course_progress` table (the aggregate the UI reads) and, for completion, to
- * the normalised per-lesson `progress` table as well.
+ * `course_progress` table (the aggregate the UI reads). A per-lesson
+ * `progress` mirror table also exists in the schema, but nothing ever read
+ * its `status` — the writes stopped mirroring into it in Dec 2026
+ * (audit finding #18) — so it is no longer written here.
  *
  * Trust model: the user identity always comes from `getDbContext()` — never
  * from the client — and the target course is resolved through the same
@@ -167,8 +169,7 @@ function revalidateLearn(courseSlug: string): void {
  */
 
 /**
- * Mark one lesson complete. Adds it to the course's completed set (deduped) and
- * mirrors a `status = complete` row into the normalised per-lesson table.
+ * Mark one lesson complete. Adds it to the course's completed set (deduped).
  * Lessons with checkpoints can only be completed once every checkpoint in
  * them is passed — the server re-checks, so the footer disable is only UX.
  */
@@ -222,15 +223,6 @@ export async function completeLessonAction(courseSlug: string, lessonId: string)
         // course's track (see the note above).
       }
     }
-  }
-
-  // Best-effort normalised mirror — never let it fail the primary write.
-  if (lessonUuid) {
-    const { error } = await db.from("progress").upsert(
-      { user_id: userId, lesson_id: lessonUuid, status: "complete", updated_at: new Date().toISOString() },
-      { onConflict: "user_id,lesson_id" },
-    );
-    if (error) throw new Error(`mirror progress: ${error.message}`);
   }
 
   // Learn step 3 — a first completion pays lesson points and counts as an
@@ -756,8 +748,7 @@ export async function recordAttemptAction(
 /**
  * Retake the course: clear lesson completion and the pass flag so the learner
  * works through it again. Best score, points, and attempt history are kept
- * (retaking never erases what you've earned). The normalised per-lesson rows
- * for this course are reset from complete → in_progress to match.
+ * (retaking never erases what you've earned).
  */
 export async function retakeCourseAction(courseSlug: string): Promise<ActionResult> {
   if (!courseSlug) return { ok: false, error: "Missing course." };
@@ -769,17 +760,11 @@ export async function retakeCourseAction(courseSlug: string): Promise<ActionResu
   const next: CourseProgress = { ...current, completedLessons: [], passed: false };
   await writeProgress(db, userId, pathId, next);
 
-  // Reset this course's per-lesson rows to in_progress (best-effort mirror).
+  // Retaking also clears checkpoint attempts, so the lessons are worked
+  // through again from scratch (matching the cleared completion).
   const { data: lessons } = await db.from("lessons").select("id").eq("path_id", pathId);
   const lessonIds = (lessons ?? []).map((l) => l.id);
   if (lessonIds.length > 0) {
-    await db
-      .from("progress")
-      .update({ status: "in_progress", updated_at: new Date().toISOString() })
-      .eq("user_id", userId)
-      .in("lesson_id", lessonIds);
-    // Retaking also clears checkpoint attempts, so the lessons are worked
-    // through again from scratch (matching the cleared completion).
     await db
       .from("lesson_checkpoints")
       .delete()

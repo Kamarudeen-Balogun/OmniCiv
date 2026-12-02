@@ -51,7 +51,7 @@ export function AppShell({
       <OfflineSyncer />
 
       {/* Top app bar */}
-      <header className="sticky top-0 z-40 border-b border-border bg-surface/80 backdrop-blur">
+      <header className="sticky top-0 z-40 border-b border-border bg-surface/80 backdrop-blur print:hidden">
         <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-3 px-4 sm:px-6">
           <Link href="/dashboard" className="flex items-center gap-2">
             <Logo size={26} />
@@ -84,16 +84,16 @@ export function AppShell({
 
       <div className="mx-auto flex w-full max-w-[1600px] flex-1">
         {/* Sidebar — desktop only */}
-        <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 overflow-y-auto border-r border-border px-3 py-5 lg:block">
+        <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-60 shrink-0 overflow-y-auto border-r border-border px-3 py-5 lg:block print:hidden">
           <SideNav user={user} />
         </aside>
 
         {/* Main content */}
-        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8">{children}</main>
+        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8 print:p-0 print:pb-0">{children}</main>
 
         {/* Right inspector — xl+ */}
         {inspector ? (
-          <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-80 shrink-0 overflow-y-auto border-l border-border p-5 xl:block">
+          <aside className="sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-80 shrink-0 overflow-y-auto border-l border-border p-5 xl:block print:hidden">
             {inspector}
           </aside>
         ) : null}
@@ -104,7 +104,7 @@ export function AppShell({
           tap away. The mobile bottom padding clears the fixed TabBar;
           desktop needs none. On short pages flex-1 above pins the footer
           to the bottom. */}
-      <div className="pb-24 lg:pb-0">
+      <div className="pb-24 lg:pb-0 print:hidden">
         <footer className="border-t border-border">
           <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-6">
             <p className="text-xs text-faint">© {year} OmniCiv</p>
@@ -130,7 +130,9 @@ export function AppShell({
         </footer>
       </div>
 
-      <TabBar />
+      <div className="print:hidden">
+        <TabBar />
+      </div>
     </div>
   );
 }

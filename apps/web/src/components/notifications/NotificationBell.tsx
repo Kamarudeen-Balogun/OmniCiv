@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import type { Notification } from "@/lib/db/notifications";
@@ -20,6 +21,7 @@ import {
  * item or "Mark all read" does, so nothing is silently cleared.
  */
 export function NotificationBell({ initialUnread }: { initialUnread: number }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Notification[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -116,9 +118,22 @@ export function NotificationBell({ initialUnread }: { initialUnread: number }) {
                   {markingAll ? "Marking…" : "Mark all read"}
                 </button>
               ) : null}
-              <Link href={"/notifications" as Route} className="text-sm text-accent hover:underline" onClick={() => setOpen(false)}>
+              {/* "View all" is a button that pushes, not a Link: the
+                  dropdown's outside-click handler unmounts the panel on
+                  mousedown, which could swallow a Link's click before
+                  navigation fired (re-run failure 11c, 2026-12-02 — the
+                  dropdown closed without navigating). router.push runs
+                  in the handler itself, so it cannot be lost. */}
+              <button
+                type="button"
+                className="text-sm text-accent hover:underline"
+                onClick={() => {
+                  setOpen(false);
+                  router.push("/notifications");
+                }}
+              >
                 View all
-              </Link>
+              </button>
             </div>
           </div>
           <div className="max-h-[24rem] overflow-y-auto">

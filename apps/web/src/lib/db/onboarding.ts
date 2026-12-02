@@ -48,8 +48,9 @@ const EXAMPLE_PROJECT: Omit<TablesInsert<"projects">, "workspace_id" | "created_
 
 /**
  * Golden inputs → bundled, hand-verified examples. Persisted in order, so the
- * LAST one is the most recent and becomes the dashboard's "Latest verified
- * result". Triaxial is last on purpose — its Mohr-circle plot is the richest
+ * LAST one is the most recent and becomes the dashboard's "Example verified
+ * result" (labelled as the example's, not the user's own — audit #10).
+ * Triaxial is last on purpose — its Mohr-circle plot is the richest
  * first impression.
  */
 const EXAMPLE_ANALYSES: ComputeBody[] = [

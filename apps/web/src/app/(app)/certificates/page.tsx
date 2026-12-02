@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { Route } from "next";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
+import { AchievementsPdfButton } from "@/components/certificates/AchievementsPdfButton";
+import type { AchievementsData } from "@/lib/achievements-pdf";
 import { TRACKS } from "@/lib/data/learn";
 import { fetchCourseProgressMap } from "@/lib/db/learn-progress";
 import { fetchAllTrackAttempts } from "@/lib/db/track-exam";
@@ -41,6 +43,31 @@ export default async function CertificatesHubPage() {
     list.push(a);
     attemptsByTrack.set(a.trackSlug, list);
   }
+  // One-page achievements PDF (shutdown re-run improvement, Fatima):
+  // certificates + best scores, built from the same reads above.
+  const trackBySlug = new Map(TRACKS.map((t) => [t.slug, t]));
+  const achievements: AchievementsData = {
+    trackCerts: trackCerts.map((c) => ({
+      title: trackBySlug.get(c.trackSlug)?.title ?? c.trackSlug,
+      detail: `Exam ${c.examScorePct}%`,
+      date: formatIssuedDate(c.issuedAt),
+    })),
+    courseCerts: courseCerts.map((c) => ({
+      title: c.courseTitle,
+      detail: masteryEvidence(c),
+      date: formatIssuedDate(c.issuedAt),
+    })),
+    bestScores: TRACKS.map((track) => {
+      const trackAttempts = attemptsByTrack.get(track.slug) ?? [];
+      const scored = trackAttempts.filter((a) => a.status !== "in_progress" && a.scorePct != null);
+      const best = scored.length ? Math.max(...scored.map((a) => a.scorePct ?? 0)) : null;
+      return {
+        track: track.title,
+        best: best != null ? `${best}%` : "No exam yet",
+        attemptsLeft: Math.max(0, 3 - trackAttempts.length),
+      };
+    }),
+  };
 
   return (
     <>
@@ -49,6 +76,13 @@ export default async function CertificatesHubPage() {
         title="Certificates"
         subtitle="One certificate per completed discipline track: pass every course test in the track, then the track exam at 70% or better. Course certificates issued before the move to tracks stay valid and are listed below."
       />
+
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <AchievementsPdfButton data={achievements} />
+        <p className="text-xs text-muted">
+          One page for a CV — your certificates and best scores, with the not-accredited note on it.
+        </p>
+      </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         {TRACKS.map((track) => {

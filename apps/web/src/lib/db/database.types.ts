@@ -618,6 +618,8 @@ export type Database = {
           project_id: string | null
           resolved_at: string | null
           resolved_by: string | null
+          result_key: string | null
+          result_label: string | null
           target_id: string
           target_type: string
           updated_at: string
@@ -632,6 +634,8 @@ export type Database = {
           project_id?: string | null
           resolved_at?: string | null
           resolved_by?: string | null
+          result_key?: string | null
+          result_label?: string | null
           target_id: string
           target_type: string
           updated_at?: string
@@ -646,6 +650,8 @@ export type Database = {
           project_id?: string | null
           resolved_at?: string | null
           resolved_by?: string | null
+          result_key?: string | null
+          result_label?: string | null
           target_id?: string
           target_type?: string
           updated_at?: string
@@ -2106,6 +2112,7 @@ export type Database = {
         Row: {
           approved_at: string | null
           approved_by: string | null
+          archived_at: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -2123,6 +2130,7 @@ export type Database = {
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -2140,6 +2148,7 @@ export type Database = {
         Update: {
           approved_at?: string | null
           approved_by?: string | null
+          archived_at?: string | null
           created_at?: string
           created_by?: string | null
           id?: string

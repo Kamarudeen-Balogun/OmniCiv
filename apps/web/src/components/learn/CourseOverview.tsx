@@ -56,8 +56,13 @@ export function CourseOverview({
   // halves rather than trusting the stored flag: rows passed before the
   // mastery rule (Learn step 2) were recorded on the test alone, so the
   // stored flag can still say "passed" at 33% with lessons unfinished.
+  // The one exception is the track-certificate override in
+  // fetchCourseProgress (re-run failure 9): a held track certificate
+  // proves the gate was met at issue time, so progress.passed already
+  // carries it — honour it here, or the course page would contradict the
+  // track page about the same course.
   const testPassed = progress.bestScorePct != null && progress.bestScorePct >= course.passPct;
-  const passed = testPassed && checkpointsComplete;
+  const passed = (testPassed && checkpointsComplete) || progress.passed;
   // In class mode the score that counts is the class one — a personal pass
   // never shows as passed here.
   const shownTestPassed = classTest
@@ -67,6 +72,12 @@ export function CourseOverview({
 
   // Next lesson to resume = first not-yet-completed, else the first.
   const nextLesson = course.lessons.find((l) => !doneSet.has(l.id)) ?? course.lessons[0];
+  const nextLessonNumber = course.lessons.findIndex((l) => l.id === nextLesson.id) + 1;
+  // Has the learner attempted the test at least once (personal: a best
+  // score exists; class: a trial was used)? A failed attempt is when the
+  // next-step line below shows — it names the concrete retry, not just
+  // "try again".
+  const attempted = classTest ? classTest.attempts > 0 : progress.bestScorePct != null;
   // Checkpoint questions defined anywhere in this course (0 for beam and
   // truss — only mohr-coulomb and indeterminate-structures define any).
   // The pass rule is test + every check; with none defined the test alone
@@ -199,6 +210,36 @@ export function CourseOverview({
               </Link>
             )}
           </div>
+          {/* Next best step after a failed test (shutdown re-run improvement,
+              Sarah): names the lesson to retry and the retake, with the
+              trials left in class mode — personal tests have no trial cap,
+              so the copy says so instead of inventing one. */}
+          {!shownPassed && attempted ? (
+            <div className="border-t border-border bg-surface-2/50 px-5 py-3">
+              <p className="text-sm">
+                <span className="font-semibold">Your next best step: </span>
+                {!allDone ? (
+                  <>
+                    retry lesson {nextLessonNumber} —{" "}
+                    <Link
+                      href={`/learn/${course.id}/lessons/${nextLesson.id}` as Route}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {nextLesson.title}
+                    </Link>
+                    , then retake the test
+                  </>
+                ) : !checkpointsComplete ? (
+                  <>finish the remaining checkpoint questions, then retake the test</>
+                ) : (
+                  <>retake the test — the lessons and checks are done</>
+                )}
+                {classTest
+                  ? ` — ${classTest.trialsLeft} of ${classTest.maxTrials} ${classTest.trialsLeft === 1 ? "trial" : "trials"} left.`
+                  : " — you can retake as often as you need."}
+              </p>
+            </div>
+          ) : null}
         </div>
       </div>
 

@@ -167,6 +167,8 @@ export const BEARING_CAPACITY_EXAMPLE: WorkedExample = {
     shape: "strip",
     mode: "capacity",
     B: 2.0,
+    Df: 1.0,
+    L: 2.0,
     curve: BEARING_CAPACITY_CURVE,
     marker: { b: 2.0, qUlt: 666.35, label: "given B" },
     terms: { cohesion: 0.0, surcharge: 359.9, selfWeight: 306.45 },

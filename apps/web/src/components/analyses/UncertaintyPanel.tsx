@@ -119,9 +119,14 @@ export function UncertaintyPanel({
                 className="h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary"
                 aria-label="What the plus-minus means"
               >
-                <option value="normal">95% range (± is the 95% expanded uncertainty)</option>
-                <option value="uniform">Anywhere in the range (± is the half-width)</option>
+                <option value="normal">95% range</option>
+                <option value="uniform">Anywhere in the range</option>
               </select>
+              <span className="mt-1 block text-xs text-faint">
+                {distribution === "normal"
+                  ? "± is the 95% expanded uncertainty (σ = ±/2)."
+                  : "± is the half-width — the true value lies anywhere inside."}
+              </span>
             </label>
             <button
               type="button"

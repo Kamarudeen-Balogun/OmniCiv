@@ -3,8 +3,8 @@ import type { PlotSpec } from "@/lib/compute/types";
 import { Math } from "@/components/compute/Math";
 import { ParametersTable } from "@/components/compute/ParametersTable";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
-import { PlotFrame } from "@/components/compute/PlotFrame";
-import { plotFigures } from "@/components/compute/plot-figures";
+import { FigureGroup } from "@/components/compute/FigureGroup";
+import { plotFigures, groupFigures } from "@/components/compute/plot-figures";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { guideHeadings, type GuideBlock } from "@/lib/data/guides";
 
@@ -43,30 +43,27 @@ const CALLOUT: Record<
   tip: { cls: "border-info/30 bg-info-soft/50 text-info", icon: "target", label: "In practice" },
 };
 
-/** A diagram block — reuses the production compute figures, each in a PlotFrame
- *  so the reader can enlarge and download it. A single plot can expand to more
+/** A diagram block — reuses the production compute figures, each in a FigureGroup
+ *  (PlotFrame inside, so the reader can enlarge and download it). A single plot can expand to more
  *  than one figure (e.g. effective + total Mohr circles); wide ones stack, the
- *  rest sit in a responsive grid. */
+ *  rest sit in a responsive grid. A figure group (2D + 3D) shows one view at a
+ *  time behind the shared 2D/3D switch, like everywhere else. */
 function FigureBlock({ plot, title, caption }: { plot: PlotSpec; title?: string; caption?: string }) {
-  const figures = plotFigures(plot);
-  const wide = figures.filter((f) => f.wide);
-  const narrow = figures.filter((f) => !f.wide);
+  const groups = groupFigures(plotFigures(plot));
+  const wide = groups.filter((g) => g[0].wide);
+  const narrow = groups.filter((g) => !g[0].wide);
   return (
     <figure className="space-y-3">
       {title ? (
         <figcaption className="text-xs font-medium uppercase tracking-wide text-faint">{title}</figcaption>
       ) : null}
-      {wide.map((f) => (
-        <PlotFrame key={f.id} title={f.title} caption={f.caption} wide>
-          {f.node}
-        </PlotFrame>
+      {wide.map((g) => (
+        <FigureGroup key={g[0].id} figures={g} />
       ))}
       {narrow.length > 0 ? (
         <div className={narrow.length > 1 ? "grid gap-3 sm:grid-cols-2" : undefined}>
-          {narrow.map((f) => (
-            <PlotFrame key={f.id} title={f.title} caption={f.caption}>
-              {f.node}
-            </PlotFrame>
+          {narrow.map((g) => (
+            <FigureGroup key={g[0].id} figures={g} />
           ))}
         </div>
       ) : null}
@@ -125,7 +122,7 @@ function Block({ block }: { block: GuideBlock }) {
         <div>
           <div className="mb-2 flex items-center gap-2 text-xs font-medium text-faint">
             <Icon name="cpu" size={14} />
-            Live from the verified engine
+            Worked calculation from the verified engine
           </div>
           <VerifiablePanel example={block.example} />
           {block.note ? (

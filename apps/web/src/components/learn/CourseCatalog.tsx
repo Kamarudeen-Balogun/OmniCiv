@@ -31,7 +31,8 @@ import { ProgressRing } from "./ProgressRing";
  * reconcile to the totals. "Soon" courses are authored but not yet published;
  * "Planned" entries are BMAS topics with no course written yet — they are
  * not courses, never link anywhere, and exist so the next course builds know
- * what to write.
+ * what to write. "Not published" courses are DB rows whose status is null
+ * (publish never ran) — they are not "coming soon", and the card says so.
  *
  * Search + filters are live, client-side, and never disturb the path: a
  * filtered view shows the matching entries in path order, the "Step N of 30"
@@ -41,7 +42,7 @@ import { ProgressRing } from "./ProgressRing";
  * featured course joins the grid instead of vanishing from the results.
  */
 
-type StatusFilter = "all" | "available" | "soon" | "planned";
+type StatusFilter = "all" | "available" | "soon" | "planned" | "unpublished";
 
 /** Every word of the query must appear as a substring of title + summary +
  *  domain — the same rule as the ⌘K palette, so a multi-word search narrows
@@ -77,6 +78,9 @@ export function CourseCatalog({
 
   const available = courses.filter((c) => c.status === "available");
   const soon = courses.filter((c) => c.status === "soon");
+  // Rows whose status is null in the DB (publish never ran) — labelled
+  // "Not published yet", never "Coming soon" (audit finding #16).
+  const unpublished = courses.filter((c) => c.status === "unpublished");
 
   // Departments present in the path (courses + planned topics), for the
   // filter pills — derived from the data, never hardcoded.
@@ -113,7 +117,7 @@ export function CourseCatalog({
   type PathEntry = { kind: "course"; course: CourseMeta } | { kind: "gap"; gap: CurriculumGap };
 
   const entryStatus = (entry: PathEntry): Exclude<StatusFilter, "all"> =>
-    entry.kind === "gap" ? "planned" : entry.course.status === "available" ? "available" : "soon";
+    entry.kind === "gap" ? "planned" : entry.course.status;
 
   // The featured course already has its own banner above — showing it again
   // in the grid below put it on the page twice. Level headers still count it
@@ -137,6 +141,7 @@ export function CourseCatalog({
     const entries: PathEntry[] = [
       ...pool.filter((c) => c.curriculumLevel === lv).map((course) => ({ kind: "course" as const, course })),
       ...soon.filter((c) => c.curriculumLevel === lv).map((course) => ({ kind: "course" as const, course })),
+      ...unpublished.filter((c) => c.curriculumLevel === lv).map((course) => ({ kind: "course" as const, course })),
       ...CURRICULUM_GAPS.filter((g) => g.level === lv).map((gap) => ({ kind: "gap" as const, gap })),
     ];
     entries.sort((a, b) => curriculumIndex(a.kind === "course" ? a.course.id : a.gap.id) - curriculumIndex(b.kind === "course" ? b.course.id : b.gap.id));
@@ -161,16 +166,20 @@ export function CourseCatalog({
     if (!filtering) {
       const a = available.filter((c) => c.curriculumLevel === lv).length;
       const s = soon.filter((c) => c.curriculumLevel === lv).length;
+      const u = unpublished.filter((c) => c.curriculumLevel === lv).length;
       const g = CURRICULUM_GAPS.filter((g) => g.level === lv).length;
       if (a > 0) parts.push(`${a} available`);
       if (s > 0) parts.push(`${s} coming`);
+      if (u > 0) parts.push(`${u} not published`);
       if (g > 0) parts.push(`${g} planned`);
     } else {
       const a = entries.filter((e) => entryStatus(e) === "available").length;
       const s = entries.filter((e) => entryStatus(e) === "soon").length;
+      const u = entries.filter((e) => entryStatus(e) === "unpublished").length;
       const g = entries.filter((e) => entryStatus(e) === "planned").length;
       if (a > 0) parts.push(`${a} available`);
       if (s > 0) parts.push(`${s} coming`);
+      if (u > 0) parts.push(`${u} not published`);
       if (g > 0) parts.push(`${g} planned`);
     }
     return parts.join(" · ");
@@ -266,6 +275,9 @@ export function CourseCatalog({
           <Pill active={status === "soon"} onClick={() => setStatus("soon")}>
             Coming
           </Pill>
+          <Pill active={status === "unpublished"} onClick={() => setStatus("unpublished")}>
+            Not published
+          </Pill>
           <Pill active={status === "planned"} onClick={() => setStatus("planned")}>
             Planned
           </Pill>
@@ -295,7 +307,7 @@ export function CourseCatalog({
         </p>
       ) : (
         <p className="text-sm text-muted">
-          {`Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design. ${courses.length} ${courses.length === 1 ? "course" : "courses"} in total: ${available.length} available now · ${soon.length} coming · ${CURRICULUM_GAPS.length} more topics planned.`}
+          {`Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design. ${courses.length} ${courses.length === 1 ? "course" : "courses"} in total: ${available.length} available now · ${soon.length} coming${unpublished.length > 0 ? ` · ${unpublished.length} not published` : ""} · ${CURRICULUM_GAPS.length} more topics planned.`}
         </p>
       )}
 
@@ -349,7 +361,7 @@ export function CourseCatalog({
                   }
                   const c = entry.course;
                   const p = byCourse[c.id];
-                  if (c.status === "soon") {
+                  if (c.status !== "available") {
                     return (
                       <div key={c.id} className="card flex items-start gap-3 p-4 opacity-80">
                         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2 text-faint">
@@ -358,7 +370,12 @@ export function CourseCatalog({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <h3 className="truncate text-sm font-medium">{c.title}</h3>
-                            <Icon name="lock" size={14} className="shrink-0 text-faint" />
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              <Chip variant="neutral">
+                                {c.status === "soon" ? "Coming soon" : "Not published yet"}
+                              </Chip>
+                              <Icon name="lock" size={14} className="shrink-0 text-faint" />
+                            </span>
                           </div>
                           <p className="mt-0.5 line-clamp-2 text-xs text-muted">{c.summary}</p>
                           <p className="mt-1.5 text-[0.7rem] text-faint">
@@ -366,6 +383,9 @@ export function CourseCatalog({
                           </p>
                           <span className="mt-1.5 inline-block text-[0.7rem] font-medium text-faint">
                             {c.domain} · {c.curriculumLevel} level
+                            {c.status === "unpublished"
+                              ? " · Publish reference content in Settings to make it available"
+                              : ""}
                           </span>
                         </div>
                       </div>

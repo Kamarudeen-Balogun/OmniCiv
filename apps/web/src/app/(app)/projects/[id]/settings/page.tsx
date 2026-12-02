@@ -21,8 +21,8 @@ export default async function ProjectSettingsPage({ params }: { params: { id: st
           Permanently delete “{project.name}” and everything in it —{" "}
           {project.analyses} {project.analyses === 1 ? "analysis" : "analyses"},{" "}
           {project.datasets} {project.datasets === 1 ? "dataset" : "datasets"} and{" "}
-          {project.reports} {project.reports === 1 ? "report" : "reports"}. This cannot be
-          undone.
+          {project.reports} {project.reports === 1 ? "report" : "reports"}. You have 30
+          seconds to undo after confirming — after that the delete is permanent.
         </p>
         <div className="mt-4">
           <DeleteProjectButton

@@ -19,6 +19,7 @@ import type {
   QuizQuestion,
   TheoryQuestion,
 } from "@/lib/data/learn";
+import { courseStatusOf } from "@/lib/classes/course-status";
 import { getCourse, quizAskCount, quizAskPoints } from "@/lib/data/learn";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
@@ -240,7 +241,7 @@ function toCourseMeta(
     quizCount: quizAskCount(quiz.length),
     totalPoints: quizAskPoints(quiz),
     passPct: p.pass_pct,
-    status: (p.status as "available" | "soon") ?? "soon",
+    status: courseStatusOf(p.status),
     lessons: lessons.map((l) => ({
       id: publicLessonId(l.slug, slug, l.id),
       title: l.title,
@@ -351,7 +352,7 @@ export async function fetchCourse(slug: string): Promise<Course | null> {
     examTheory: parseExamTheory(path.exam_theory),
     examCalc: parseExamCalc(path.exam_calc),
     passPct: path.pass_pct,
-    status: (path.status as "available" | "soon") ?? "soon",
+    status: courseStatusOf(path.status),
     curriculumLevel,
     prerequisites,
   };

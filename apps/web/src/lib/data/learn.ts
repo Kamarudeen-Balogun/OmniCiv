@@ -171,6 +171,11 @@ export type CalculationQuestion = {
   source: string; // lesson id + worked-example reference, e.g. "beam-statics:beam"
 };
 
+/** Publish state of a course. "soon" is an authored coming-soon course;
+    "unpublished" is a DB row whose status is null — publish never ran
+    for it, so it is not "coming soon", it simply was never published. */
+export type CourseStatus = "available" | "soon" | "unpublished";
+
 export type Course = {
   id: string;
   title: string;
@@ -182,7 +187,7 @@ export type Course = {
   lessons: Lesson[];
   quiz: QuizQuestion[];
   passPct: number; // pass mark, e.g. 70
-  status: "available" | "soon";
+  status: CourseStatus;
   /** NUC BMAS B.Eng year this course belongs to (100 = foundations … 500 =
    *  capstone design & practice). The Learn hub groups by this, not by `level`
    *  (which is difficulty: Beginner / Intermediate / Advanced). */
@@ -469,7 +474,7 @@ export function trackOfCourse(courseId: string): DisciplineTrack | undefined {
 
 /* ──────────────────────────────────────────────────────────────────────────
    Course 1 — Mohr–Coulomb failure & the triaxial test  (Geotechnical)
-   Grounded in the live triaxial module: the same circles, φ′ and c′.
+   Grounded in the triaxial module: the same circles, φ′ and c′.
    ────────────────────────────────────────────────────────────────────────── */
 const MOHR_COULOMB: Course = {
   id: "mohr-coulomb",
@@ -480,7 +485,7 @@ const MOHR_COULOMB: Course = {
   prerequisites: [],
   icon: "layers",
   summary:
-    "How soil shear strength is defined, why effective stress governs it, and how φ′ and c′ are recovered from a set of triaxial tests — verified against the live engine.",
+    "How soil shear strength is defined, why effective stress governs it, and how φ′ and c′ are recovered from a set of triaxial tests — verified against the engine.",
   outcomes: [
     "Compute effective stress and state the Mohr–Coulomb strength criterion",
     "Draw the Mohr circle of stress and read its centre and radius",
@@ -540,7 +545,7 @@ const MOHR_COULOMB: Course = {
         {
           kind: "worked",
           example: TRIAXIAL_EXAMPLE,
-          note: "The live triaxial result makes the effective-stress relationship concrete: follow the engine's inputs, transformations, and verified strength output.",
+          note: "The triaxial result makes the effective-stress relationship concrete: follow the engine's inputs, transformations, and verified strength output.",
         },
         // Check yourself — the teaching above is what these check.
         {
@@ -613,7 +618,7 @@ const MOHR_COULOMB: Course = {
         {
           kind: "worked",
           example: TRIAXIAL_EXAMPLE,
-          note: "The same live result supplies both the circles and the numeric stress values. Use the panel to check the centre and radius calculations.",
+          note: "The same result supplies both the circles and the numeric stress values. Use the panel to check the centre and radius calculations.",
         },
         // Check yourself — the teaching above is what these check.
         {
@@ -678,7 +683,7 @@ const MOHR_COULOMB: Course = {
         {
           kind: "worked",
           example: TRIAXIAL_EXAMPLE,
-          note: "The live engine result for two tests. Follow the Worked Calculation — the same s and t from the last lesson, fitted and converted to φ′ = 24.27° and c′ = 25.26 kPa. Every number is cross-checkable by hand.",
+          note: "The engine result for two tests. Follow the Worked Calculation — the same s and t from the last lesson, fitted and converted to φ′ = 24.27° and c′ = 25.26 kPa. Every number is cross-checkable by hand.",
         },
         // Check yourself — the teaching above is what these check.
         {
@@ -938,7 +943,7 @@ const MOHR_COULOMB: Course = {
 
 /* ──────────────────────────────────────────────────────────────────────────
    Course 2 — Beam statics: reactions, SFD & BMD  (Structural)
-   Grounded in the live beam module: the same reactions and diagrams.
+   Grounded in the beam module: the same reactions and diagrams.
    ────────────────────────────────────────────────────────────────────────── */
 const BEAM_STATICS: Course = {
   id: "beam-statics",
@@ -949,7 +954,7 @@ const BEAM_STATICS: Course = {
   prerequisites: [],
   icon: "activity",
   summary:
-    "Solve any prismatic beam — determinate (simply-supported, overhanging, cantilever) or indeterminate (continuous, propped-cantilever, fixed-fixed): find the reactions, build the shear-force and bending-moment diagrams, locate the maximum moment and the points of contraflexure, and compute the deflected shape δ(x) once the flexural rigidity EI is known — all verified against the live engine.",
+    "Solve any prismatic beam — determinate (simply-supported, overhanging, cantilever) or indeterminate (continuous, propped-cantilever, fixed-fixed): find the reactions, build the shear-force and bending-moment diagrams, locate the maximum moment and the points of contraflexure, and compute the deflected shape δ(x) once the flexural rigidity EI is known — all verified against the engine.",
   outcomes: [
     "Classify supports and test a beam for static determinacy",
     "Find support reactions from ΣM = 0 and ΣFy = 0",
@@ -1005,7 +1010,7 @@ const BEAM_STATICS: Course = {
         {
           kind: "worked",
           example: BEAM_EXAMPLE,
-          note: "The live beam result ties the support model to a complete equilibrium solution. Inspect the verified reactions before moving on.",
+          note: "The beam result ties the support model to a complete equilibrium solution. Inspect the verified reactions before moving on.",
         },
       ],
     },
@@ -1047,7 +1052,7 @@ const BEAM_STATICS: Course = {
         {
           kind: "worked",
           example: BEAM_EXAMPLE,
-          note: "Use the live result to reproduce the resultant-load and support-reaction checks described above.",
+          note: "Use the result to reproduce the resultant-load and support-reaction checks described above.",
         },
       ],
     },
@@ -1080,7 +1085,7 @@ const BEAM_STATICS: Course = {
         {
           kind: "worked",
           example: BEAM_EXAMPLE,
-          note: "The live engine result: L = 8 m, w = 10 kN/m and a 40 kN load at mid-span. Reactions of 60 kN each (symmetry), and M_max = wL²/8 + PL/4 = 80 + 80 = 160 kN·m at the centre, where the shear passes through zero. The diagrams are drawn to scale from the sampled V(x) and M(x).",
+          note: "The engine result: L = 8 m, w = 10 kN/m and a 40 kN load at mid-span. Reactions of 60 kN each (symmetry), and M_max = wL²/8 + PL/4 = 80 + 80 = 160 kN·m at the centre, where the shear passes through zero. The diagrams are drawn to scale from the sampled V(x) and M(x).",
         },
       ],
     },
@@ -1485,7 +1490,7 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: ["mohr-coulomb"],
     icon: "layers",
-    summary: "Build the ultimate bearing capacity of a shallow footing from the three-term equation q_ult = c·N_c + q·N_q + ½γB·N_γ — for any footing shape, drained or undrained, by Terzaghi, Meyerhof or Eurocode 7 — then find the allowable capacity or size the least footing for a load, grounded in the live engine.",
+    summary: "Build the ultimate bearing capacity of a shallow footing from the three-term equation q_ult = c·N_c + q·N_q + ½γB·N_γ — for any footing shape, drained or undrained, by Terzaghi, Meyerhof or Eurocode 7 — then find the allowable capacity or size the least footing for a load, grounded in the engine.",
     outcomes: [
       "Explain the general shear-failure mechanism and the three-term bearing-capacity equation",
       "Compute the factors N_c, N_q, N_γ and apply shape, depth and inclination corrections",
@@ -1512,7 +1517,7 @@ const SOON: Course[] = [
             { symbol: "N_c, N_q, N_\\gamma", name: "Bearing-capacity factors", role: "derived", unit: "—" },
             { symbol: "q_{ult}", name: "Ultimate bearing capacity", role: "derived", unit: "kPa" },
           ] },
-          { kind: "worked", example: BEARING_CAPACITY_EXAMPLE, note: "The live bearing_capacity result assembles the three-term equation for a 2 m strip footing 1 m deep in a drained sand (φ′ = 30°): every factor, the surcharge and self-weight terms and the ultimate capacity are shown and cross-checkable." },
+          { kind: "worked", example: BEARING_CAPACITY_EXAMPLE, note: "The bearing_capacity result assembles the three-term equation for a 2 m strip footing 1 m deep in a drained sand (φ′ = 30°): every factor, the surcharge and self-weight terms and the ultimate capacity are shown and cross-checkable." },
         ],
       },
       {
@@ -1567,7 +1572,7 @@ const SOON: Course[] = [
     prerequisites: ["mohr-coulomb"],
     icon: "layers",
     summary:
-      "How hard retained soil pushes on a wall — active, passive or at-rest — by Rankine and Coulomb, with cohesion and its tension crack, a surcharge, a water table, wall friction and a battered face. Integrate the pressure into the resultant thrust at its line of action, then check a gravity wall against overturning, sliding and base bearing, all grounded in the live engine.",
+      "How hard retained soil pushes on a wall — active, passive or at-rest — by Rankine and Coulomb, with cohesion and its tension crack, a surcharge, a water table, wall friction and a battered face. Integrate the pressure into the resultant thrust at its line of action, then check a gravity wall against overturning, sliding and base bearing, all grounded in the engine.",
     outcomes: [
       "Distinguish the active, passive and at-rest states and the wall movement each needs",
       "Compute K_a, K_p and K₀ by Rankine, Coulomb and Jaky for any backfill",
@@ -1594,7 +1599,7 @@ const SOON: Course[] = [
             { symbol: "\\delta", name: "Wall friction (Coulomb)", role: "given", unit: "°" },
             { symbol: "K_a, K_p, K_0", name: "Active / passive / at-rest coefficient", role: "derived", unit: "—" },
           ] },
-          { kind: "worked", example: LATERAL_EARTH_PRESSURE_EXAMPLE, note: "The live lateral_earth_pressure result computes K_a = ⅓ for a 5 m wall retaining a sand at φ′ = 30° by Rankine active — the coefficient, the pressure profile and the resultant thrust are all shown and cross-checkable." },
+          { kind: "worked", example: LATERAL_EARTH_PRESSURE_EXAMPLE, note: "The lateral_earth_pressure result computes K_a = ⅓ for a 5 m wall retaining a sand at φ′ = 30° by Rankine active — the coefficient, the pressure profile and the resultant thrust are all shown and cross-checkable." },
         ],
       },
       {
@@ -1662,7 +1667,7 @@ const SOON: Course[] = [
         blocks: [
           { kind: "prose", text: "In uniform flow, depth and velocity remain constant along a prismatic channel. The bed slope supplies the energy lost to resistance, and Manning's equation captures that balance through roughness and hydraulic radius." },
           { kind: "math", latex: "Q = \\dfrac{1}{n}\\,A\\,R^{2/3}\\,S^{1/2}", caption: "Manning's equation for discharge Q." },
-          { kind: "worked", example: MANNING_EXAMPLE, note: "The live Manning result computes the discharge and hydraulic quantities for the worked channel geometry." },
+          { kind: "worked", example: MANNING_EXAMPLE, note: "The Manning result computes the discharge and hydraulic quantities for the worked channel geometry." },
         ],
       },
       {
@@ -1676,7 +1681,7 @@ const SOON: Course[] = [
           { kind: "math", latex: "\\theta = 2\\arccos\\!\\left(1 - \\dfrac{2y}{D}\\right), \\quad A = \\dfrac{D^2}{8}(\\theta - \\sin\\theta), \\quad P = \\dfrac{D\\,\\theta}{2}", caption: "Part-full circular geometry from the fill angle θ (radians)." },
           { kind: "callout", tone: "warn", title: "Peak discharge is near 94% full", text: "As a pipe nears full bore its wetted perimeter grows faster than its area, so Q(y) peaks around y ≈ 0.94D then dips to the full-bore value. Normal depth is read on the sub-maximum branch." },
           { kind: "prose", text: "Real problems usually give the discharge and ask for the depth. Manning's Q(y) is monotone on the sub-maximum branch, so the **normal depth** is bracketed and squeezed by **bisection** — an iterative solve shown step by step. The **bed slope** S = (Qn/AR^{2/3})² and the **roughness** n = AR^{2/3}√S / Q invert the equation in closed form." },
-          { kind: "worked", example: MANNING_CIRCULAR_EXAMPLE, note: "The live Manning result solves for normal depth in a 1.2 m pipe carrying 1.5 m³/s: y_n = 0.676 m, found by the bisection trace shown, then the full hydraulic picture follows — every value cross-checkable from its worked steps." },
+          { kind: "worked", example: MANNING_CIRCULAR_EXAMPLE, note: "The Manning result solves for normal depth in a 1.2 m pipe carrying 1.5 m³/s: y_n = 0.676 m, found by the bisection trace shown, then the full hydraulic picture follows — every value cross-checkable from its worked steps." },
         ],
       },
       {
@@ -1708,7 +1713,7 @@ const SOON: Course[] = [
         blocks: [
           { kind: "callout", tone: "define", title: "Hydraulic jump", text: "A hydraulic jump is a rapid transition from shallow, fast supercritical flow to deeper, slower subcritical flow, accompanied by substantial energy loss." },
           { kind: "prose", text: "The jump is governed by momentum rather than conservation of specific energy. Its controlled energy dissipation is useful downstream of spillways and outlets." },
-          { kind: "worked", example: HYDRAULIC_JUMP_EXAMPLE, note: "The live hydraulic-jump result gives the paired sequent depths and the energy dissipated across the jump — the exact transition described above, every value cross-checkable from its worked steps." },
+          { kind: "worked", example: HYDRAULIC_JUMP_EXAMPLE, note: "The hydraulic-jump result gives the paired sequent depths and the energy dissipated across the jump — the exact transition described above, every value cross-checkable from its worked steps." },
         ],
       },
     ],
@@ -1734,7 +1739,7 @@ const SOON: Course[] = [
     curriculumLevel: 300,
     prerequisites: ["mohr-coulomb"],
     icon: "layers",
-    summary: "Grade any slope against shear failure — the infinite slope, Culmann's planar wedge, or a circular slip by the Fellenius and Bishop method of slices — carrying cohesion, friction, pore pressure and a surcharge, and either reporting the factor of safety or inverting for the critical height, grounded in the live engine.",
+    summary: "Grade any slope against shear failure — the infinite slope, Culmann's planar wedge, or a circular slip by the Fellenius and Bishop method of slices — carrying cohesion, friction, pore pressure and a surcharge, and either reporting the factor of safety or inverting for the critical height, grounded in the engine.",
     outcomes: [
       "Define the factor of safety as resistance over demand along a slip surface",
       "Apply the infinite-slope formula and show how pore pressure lowers FS",
@@ -1751,7 +1756,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "A slope fails when the **shear stress** along some surface exceeds the **shear strength** the soil can mobilise there. The **factor of safety** is the ratio of the two, evaluated along the most dangerous surface: FS > 1 stands with margin, FS = 1 is limiting equilibrium, FS < 1 has already moved." },
           { kind: "math", latex: "\\tau_f = c' + (\\sigma_n - u)\\tan\\varphi', \\qquad FS = \\dfrac{\\sum \\text{resisting}}{\\sum \\text{driving}}", caption: "Mohr–Coulomb drained strength on the slip surface, and FS as resistance over demand." },
           { kind: "callout", tone: "warn", title: "Water is the usual culprit", text: "Pore pressure u cuts the effective normal stress σ_n − u, so it removes frictional strength without touching cohesion or the driving shear. Most slope failures follow rain or a rising water table — the numerator of FS shrinks while the demand stays put." },
-          { kind: "worked", example: SLOPE_STABILITY_EXAMPLE, note: "The live slope_stability result forms FS from first principles for a cohesionless slope at 18° with a pore-pressure ratio r_u = 0.3: σ_n = 72.36 kPa, u = 24 kPa, τ_f = 25.71 kPa against a driving τ = 23.51 kPa, giving FS = 1.094 — every value cross-checkable from its worked steps." },
+          { kind: "worked", example: SLOPE_STABILITY_EXAMPLE, note: "The slope_stability result forms FS from first principles for a cohesionless slope at 18° with a pore-pressure ratio r_u = 0.3: σ_n = 72.36 kPa, u = 24 kPa, τ_f = 25.71 kPa against a driving τ = 23.51 kPa, giving FS = 1.094 — every value cross-checkable from its worked steps." },
         ],
       },
       {
@@ -1802,7 +1807,7 @@ const SOON: Course[] = [
     curriculumLevel: 300,
     prerequisites: [],
     icon: "activity",
-    summary: "Head loss in a full-bore pipe running under pressure — the velocity from continuity, the regime from the Reynolds number, the friction factor from Colebrook–White (or Swamee–Jain), and the loss from Darcy–Weisbach; the Hazen–Williams shortcut for water; minor fitting losses; and solving for whichever quantity is unknown — all grounded in the live engine.",
+    summary: "Head loss in a full-bore pipe running under pressure — the velocity from continuity, the regime from the Reynolds number, the friction factor from Colebrook–White (or Swamee–Jain), and the loss from Darcy–Weisbach; the Hazen–Williams shortcut for water; minor fitting losses; and solving for whichever quantity is unknown — all grounded in the engine.",
     outcomes: [
       "Turn a discharge into a velocity and a Reynolds number, and read the flow regime",
       "Pick the right friction-factor law — laminar 64/Re, Colebrook–White or Swamee–Jain — and apply Darcy–Weisbach",
@@ -1830,7 +1835,7 @@ const SOON: Course[] = [
           ] },
           { kind: "math", latex: "A = \\dfrac{\\pi}{4}D^2, \\quad V = \\dfrac{Q}{A}, \\quad Re = \\dfrac{V\\,D}{\\nu}", caption: "Flow area, mean velocity from continuity, and the Reynolds number." },
           { kind: "math", latex: "h_f = f\\,\\dfrac{L}{D}\\,\\dfrac{V^2}{2g}", caption: "The Darcy–Weisbach friction head loss — general for any fluid once f is known." },
-          { kind: "worked", example: PIPE_FLOW_EXAMPLE, note: "The live pipe-flow result works a 1 km, 300 mm cast-iron main carrying Q = 0.1 m³/s: continuity gives V = 0.1/0.070686 = 1.4147 m/s, the Reynolds number Re = 1.4147·0.3/1.004e-6 = 422,724 is turbulent, and Darcy–Weisbach turns f = 0.015218 into hf = 5.175 m — every step cross-checkable." },
+          { kind: "worked", example: PIPE_FLOW_EXAMPLE, note: "The pipe-flow result works a 1 km, 300 mm cast-iron main carrying Q = 0.1 m³/s: continuity gives V = 0.1/0.070686 = 1.4147 m/s, the Reynolds number Re = 1.4147·0.3/1.004e-6 = 422,724 is turbulent, and Darcy–Weisbach turns f = 0.015218 into hf = 5.175 m — every step cross-checkable." },
           { kind: "figure", title: "The Moody chart with this pipe's operating point", caption: "The friction factor against Reynolds number on log–log axes: the laminar f = 64/Re line, the turbulent Colebrook–White curve for ε/D = 1.5×10⁻⁴, and the transitional band. The operating point Re = 422,724, f = 0.015218 is the value Darcy–Weisbach turns into 5.175 m of loss.", plot: PIPE_FLOW_EXAMPLE.plot as PlotSpec },
         ],
       },
@@ -1883,7 +1888,7 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: ["mohr-coulomb"],
     icon: "layers",
-    summary: "Predict how much a saturated clay layer settles under load and how long it takes — the primary settlement Sc from the e–log σ' compression law (Cc/Cr, normally- or over-consolidated) or from mv, and Terzaghi's time factor Tv for the rate, the degree U, and cv from an oedometer — grounded in the live engine.",
+    summary: "Predict how much a saturated clay layer settles under load and how long it takes — the primary settlement Sc from the e–log σ' compression law (Cc/Cr, normally- or over-consolidated) or from mv, and Terzaghi's time factor Tv for the rate, the degree U, and cv from an oedometer — grounded in the engine.",
     outcomes: [
       "Form the primary consolidation settlement from the change in void ratio over the layer",
       "Account for stress history with the preconsolidation stress σ'p and the recompression index Cr",
@@ -1900,7 +1905,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "Load saturated clay and the water takes the strain first: the excess pore pressure carries the new stress, then bleeds away slowly, transferring load to the soil skeleton. As the **effective stress** rises the **void ratio** falls and the layer settles. In one dimension the soil cannot spread sideways, so all the volume change is vertical: the strain is the void-ratio change spread over the initial solids, **ε_v = Δe/(1+e₀)**, and the settlement is that strain over the layer, **Sc = H₀·Δe/(1+e₀)**." },
           { kind: "prose", text: "Everything reduces to finding Δe. On a plot of void ratio against the **logarithm** of effective stress a clay follows a straight **virgin compression line** of slope Cc — the **compression index** — so the void ratio lost as the stress climbs from σ'₀ to σ'f is Δe = Cc·log₁₀(σ'f/σ'₀)." },
           { kind: "math", latex: "\\varepsilon_v = \\dfrac{\\Delta e}{1+e_0}, \\qquad S_c = \\dfrac{H_0}{1+e_0}\\,C_c\\,\\log_{10}\\dfrac{\\sigma'_f}{\\sigma'_0}", caption: "Primary consolidation settlement of a normally-consolidated clay from the virgin compression line." },
-          { kind: "worked", example: CONSOLIDATION_EXAMPLE, note: "The live consolidation result forms Sc from first principles for a 6 m normally-consolidated clay (e₀ = 0.90, Cc = 0.30) loaded from 100 to 220 kPa: Δe = 0.30·log₁₀(2.2) = 0.1027, Sc = 6·0.1027/1.90 = 0.324 m, a vertical strain of 5.4 % — every step cross-checkable." },
+          { kind: "worked", example: CONSOLIDATION_EXAMPLE, note: "The consolidation result forms Sc from first principles for a 6 m normally-consolidated clay (e₀ = 0.90, Cc = 0.30) loaded from 100 to 220 kPa: Δe = 0.30·log₁₀(2.2) = 0.1027, Sc = 6·0.1027/1.90 = 0.324 m, a vertical strain of 5.4 % — every step cross-checkable." },
           { kind: "figure", title: "The e–log σ′ compression curve", caption: "The void ratio falls from 0.90 at σ'₀ = 100 kPa to 0.797 at σ'f = 220 kPa along the Cc = 0.30 virgin line; that drop of Δe = 0.1027, spread over the 6 m layer, is the 0.324 m of settlement.", plot: CONSOLIDATION_EXAMPLE.plot as PlotSpec },
         ],
       },
@@ -1953,7 +1958,7 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: ["beam-statics", "concrete-strength-quality"],
     icon: "activity",
-    summary: "Analyse and design reinforced-concrete sections for bending — rectangular or flanged, singly or doubly reinforced, to Eurocode 2 or ACI 318 — grounded in the live engine.",
+    summary: "Analyse and design reinforced-concrete sections for bending — rectangular or flanged, singly or doubly reinforced, to Eurocode 2 or ACI 318 — grounded in the engine.",
     outcomes: [
       "Relate reinforcement to moment of resistance via the lever arm",
       "Analyse a section's capacity, or design the steel for a given moment",
@@ -1976,7 +1981,7 @@ const SOON: Course[] = [
             { symbol: "z", name: "Lever arm (distance between force resultants)", role: "derived", unit: "mm" },
           ] },
           { kind: "math", latex: "M_R = A_s \\,f_y\\,z", caption: "Moment of resistance: steel area × yield strength × lever arm." },
-          { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "The live RC beam result shows the steel force, concrete compression, and the verified lever arm from the worked section analysis." },
+          { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "The RC beam result shows the steel force, concrete compression, and the verified lever arm from the worked section analysis." },
           {
             kind: "callout",
             tone: "note",
@@ -1995,7 +2000,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "Once you know the lever arm and steel area, the moment of resistance M_R is fixed. A capacity check confirms M_R ≥ applied moment; the ratio M_R / M_applied is the capacity margin." },
           { kind: "math", latex: "\\text{Capacity ratio} = \\dfrac{M_R}{M_{applied}}", caption: "A ratio > 1.0 means the section is adequate; closer to 1.0 means a more efficient design." },
           { kind: "callout", tone: "note", title: "Design vs. check", text: "A capacity check verifies a proposed section. If the ratio < 1.0, increase steel area, concrete depth, or both and recalculate." },
-          { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "Use the live engine result to verify the moment capacity and see how the utilization is reported." },
+          { kind: "worked", example: RC_BEAM_FLEXURE_EXAMPLE, note: "Use the engine result to verify the moment capacity and see how the utilization is reported." },
           {
             kind: "callout",
             tone: "note",
@@ -2014,7 +2019,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "Shear reinforcement — usually small-diameter vertical bars (stirrups) around the beam perimeter — carries the shear force that concrete alone cannot resist. Stirrup spacing is tighter near supports where shear is highest." },
           { kind: "math", latex: "V_s = \\dfrac{A_{sv}\\,f_y\\,d}{s}", caption: "Shear capacity from stirrups, ACI 318 form (fixed 45° strut, z ≈ d). EC2 uses V_Rd,s = (A_sw/s)·z·f_ywd·cot θ — see the shear course." },
           { kind: "callout", tone: "warn", title: "Spacing limits", text: "Stirrups cannot be spaced too far apart or the concrete between them will crack in shear. ACI 318 limits spacing to d/2 (and to 600 mm) when V_s ≤ 0.33√f′_c·b_w·d, tightening to d/4 above that; EC2 allows 0.75d for vertical links. Either way the spacing must be small enough that a diagonal crack is crossed by a stirrup." },
-          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "Shear is a separate limit state from bending. The live RC beam shear result sizes the links on a 300 × 500 C30 section for V_Ed = 400 kN — the dedicated shear module (its own course) sizes links to EC2's variable-strut truss or ACI 318's V_c + V_s, or checks the resistance of given links. The shear worked example uses α_cc = 0.85 (UK National Annex), so f_cd = 17 MPa for C30 here, the same as the flexure lessons; the engine defaults to the EC2 recommended α_cc = 1.0." },
+          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "Shear is a separate limit state from bending. The RC beam shear result sizes the links on a 300 × 500 C30 section for V_Ed = 400 kN — the dedicated shear module (its own course) sizes links to EC2's variable-strut truss or ACI 318's V_c + V_s, or checks the resistance of given links. The shear worked example uses α_cc = 0.85 (UK National Annex), so f_cd = 17 MPa for C30 here, the same as the flexure lessons; the engine defaults to the EC2 recommended α_cc = 1.0." },
         ],
       },
       {
@@ -2078,7 +2083,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "Concrete strength is measured by crushing samples in a testing machine. The **cube test** (150 mm sides, UK and EU) and **cylinder test** (φ 150 mm × 300 mm, US and Canada) produce slightly different results because of shape — platen restraint confines the squat cube (1:1) far more than the slender cylinder (2:1), so cube strength is typically 20–25% higher than cylinder strength for the same concrete (f′c ≈ 0.8 × f_cube)." },
           { kind: "math", latex: "f'_c \\approx 0.8–0.85\\,f_{cube}", caption: "Approximate conversion: cylinder strength is 80–85% of cube strength." },
           { kind: "callout", tone: "note", title: "Age of test", text: "Standard tests are performed at 28 days, unless otherwise specified. Early tests (7 days) can give clues but must not be used for acceptance." },
-          { kind: "worked", example: CONCRETE_STRENGTH_EXAMPLE, note: "The live cube-test result shows the crush load, calculated strength, and quality evaluation against the specified grade." },
+          { kind: "worked", example: CONCRETE_STRENGTH_EXAMPLE, note: "The cube-test result shows the crush load, calculated strength, and quality evaluation against the specified grade." },
         ],
       },
       {
@@ -2091,7 +2096,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "Concrete is not uniform — samples from the same batch vary slightly. **Characteristic strength** is the value below which no more than 5% of future results are expected to fall. It is calculated from a batch of test cubes as the mean minus 1.64 standard deviations." },
           { kind: "math", latex: "f_k = \\bar{f} - 1.64\\,s", caption: "Characteristic strength: mean minus 1.64 standard deviations (5% exclusion level)." },
           { kind: "callout", tone: "warn", title: "Do not confuse test result with strength", text: "A single test result is not the characteristic strength. Batch acceptance needs a defined sample set under the governing standard (e.g. EN 206), and the characteristic value is derived statistically." },
-          { kind: "worked", example: CONCRETE_STRENGTH_EXAMPLE, note: "Use the live test summary to see how sample variation is handled and the characteristic strength is reported." },
+          { kind: "worked", example: CONCRETE_STRENGTH_EXAMPLE, note: "Use the test summary to see how sample variation is handled and the characteristic strength is reported." },
         ],
       },
       {
@@ -2104,7 +2109,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "Concrete strength depends on cement content, water/cement ratio, curing temperature, and workmanship. Small changes in any of these can shift results. Good quality control reduces scatter; poor control produces large variability and lower characteristic strength." },
           { kind: "callout", tone: "define", title: "Quality assurance", text: "A quality plan specifies how materials are sourced, mix design is verified, samples are taken, and results are reported. Compliance with the plan is prerequisite to batch acceptance." },
           { kind: "prose", text: "If a batch result falls below the characteristic strength requirement, the concrete is rejected. If results scatter widely, the producer must investigate — curing, water content, or material issues may be to blame." },
-          { kind: "worked", example: FLEXURAL_STRENGTH_EXAMPLE, note: "The live flexural-test result demonstrates another quality metric — modulus of rupture — and how strength is verified for acceptance." },
+          { kind: "worked", example: FLEXURAL_STRENGTH_EXAMPLE, note: "The flexural-test result demonstrates another quality metric — modulus of rupture — and how strength is verified for acceptance." },
         ],
       },
     ],
@@ -2127,7 +2132,7 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: ["beam-statics"],
     icon: "activity",
-    summary: "Predict the elastic (Euler) buckling load, interpret slenderness, and get the real design resistance to Eurocode 3 and AISC 360 — for any section — verified against the live engine.",
+    summary: "Predict the elastic (Euler) buckling load, interpret slenderness, and get the real design resistance to Eurocode 3 and AISC 360 — for any section — verified against the engine.",
     outcomes: ["Calculate the Euler critical load", "Define and interpret slenderness ratio", "Compute the EC3 design resistance N_b,Rd and the AISC design strength φ_c·P_n", "Read the slenderness curve and solve for the maximum length"],
     lessons: [
       {
@@ -2146,7 +2151,7 @@ const SOON: Course[] = [
             { symbol: "K", name: "Effective length factor (end conditions)", role: "given", unit: "—" },
           ] },
           { kind: "callout", tone: "note", title: "Effective length K·L", text: "The effective length depends on how the column ends are supported. Fixed–fixed (K = 0.5), pin–pin (K = 1.0), and cantilever (K = 2.0) give very different critical loads for the same length." },
-          { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "The live column-buckling result shows the critical load for a given geometry and material, cross-checkable by hand calculation." },
+          { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "The column-buckling result shows the critical load for a given geometry and material, cross-checkable by hand calculation." },
         ],
       },
       {
@@ -2160,7 +2165,7 @@ const SOON: Course[] = [
           { kind: "math", latex: "\\lambda = \\dfrac{K\\,L}{r}, \\quad r = \\sqrt{\\dfrac{I}{A}}", caption: "Slenderness ratio: effective length ÷ radius of gyration." },
           { kind: "callout", tone: "warn", title: "Limits vary by code", text: "AISC 360 §E2 recommends KL/r preferably ≤ 200 for steel compression members (a recommendation, not a strength limit). EC2 has no fixed limit: a column is slender when λ > λ_lim = 20·A·B·C/√n (§5.8.3.1) and second-order effects must then be checked." },
           { kind: "prose", text: "The transition from crushing (low λ) to buckling (high λ) is a continuum. Modern codes use interaction formulas that blend both modes smoothly." },
-          { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "Use the live result to see slenderness calculated and evaluated against practical limits." },
+          { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "Use the result to see slenderness calculated and evaluated against practical limits." },
         ],
       },
       {
@@ -2174,7 +2179,7 @@ const SOON: Course[] = [
           { kind: "math", latex: "P_{\\text{applied}} \\leq \\min(P_{\\text{crush}}, P_{\\text{cr}})", caption: "Capacity must satisfy both crushing and buckling." },
           { kind: "callout", tone: "note", title: "Iteration", text: "If buckling governs, increase the section size (larger I), reduce effective length (better end conditions), or switch materials (higher E). Then recalculate." },
           { kind: "prose", text: "The Euler load is the ideal ceiling. The real **design resistance** — the next lesson — reduces it for imperfections and yielding via a code buckling curve. That reduced capacity, not P_cr, is what the applied load is checked against in practice." },
-          { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "The live engine result shows the effective length, slenderness and Euler critical load; the design-resistance reduction is applied in the next lesson." },
+          { kind: "worked", example: COLUMN_BUCKLING_EXAMPLE, note: "The engine result shows the effective length, slenderness and Euler critical load; the design-resistance reduction is applied in the next lesson." },
         ],
       },
       {
@@ -2218,7 +2223,7 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: ["reinforced-concrete-beam"],
     icon: "cube",
-    summary: "Size the shear links of a reinforced-concrete beam, or check the shear resistance of a given section — by Eurocode 2's variable-strut-inclination truss or ACI 318's V_c + V_s, for any section — grounded in the live engine.",
+    summary: "Size the shear links of a reinforced-concrete beam, or check the shear resistance of a given section — by Eurocode 2's variable-strut-inclination truss or ACI 318's V_c + V_s, for any section — grounded in the engine.",
     outcomes: [
       "Explain shear as an internal strut-and-tie truss",
       "Design the links for a given shear, or check the resistance of a section with given links",
@@ -2242,7 +2247,7 @@ const SOON: Course[] = [
             { symbol: "A_{sw}, s", name: "Link area per set & spacing", role: "given", unit: "mm², mm" },
           ] },
           { kind: "math", latex: "V_{Rd,s} = \\dfrac{A_{sw}}{s}\\,z\\,f_{ywd}\\,\\cot\\theta", caption: "The links act as the ties: the shear they carry rises with their intensity A_sw/s, the lever arm z and how many cracks each set crosses (cot θ)." },
-          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "The live shear result shows the truss geometry and the link intensity for a 300 × 500 C30 section under V_Ed = 400 kN — the same strut-and-tie model drawn in the figure." },
+          { kind: "worked", example: RC_BEAM_SHEAR_EXAMPLE, note: "The shear result shows the truss geometry and the link intensity for a 300 × 500 C30 section under V_Ed = 400 kN — the same strut-and-tie model drawn in the figure." },
           {
             kind: "callout",
             tone: "note",
@@ -2316,7 +2321,7 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: ["reinforced-concrete-beam", "column-buckling"],
     icon: "cube",
-    summary: "Build the axial–moment interaction diagram of a short reinforced-concrete column from strain compatibility, find the moment capacity at a given axial load, and check a demand point against the envelope — for a rectangular or circular section by Eurocode 2 or ACI 318, grounded in the live engine.",
+    summary: "Build the axial–moment interaction diagram of a short reinforced-concrete column from strain compatibility, find the moment capacity at a given axial load, and check a demand point against the envelope — for a rectangular or circular section by Eurocode 2 or ACI 318, grounded in the engine.",
     outcomes: [
       "Explain why a column's strength is an interaction diagram, not a single number",
       "Locate the four anchor points — squash load, balanced point, pure bending and pure tension",
@@ -2340,7 +2345,7 @@ const SOON: Course[] = [
             { symbol: "\\varepsilon_{cu}", name: "Ultimate concrete strain", role: "derived", unit: "—" },
             { symbol: "M_{Rd}", name: "Moment capacity at N_Ed", role: "derived", unit: "kN·m" },
           ] },
-          { kind: "worked", example: RC_COLUMN_EXAMPLE, note: "The live rc_column result builds the whole envelope for a 300 × 500 mm EC2 column and returns the moment capacity at the axial demand — every anchor and the neutral-axis depth shown and cross-checkable." },
+          { kind: "worked", example: RC_COLUMN_EXAMPLE, note: "The rc_column result builds the whole envelope for a 300 × 500 mm EC2 column and returns the moment capacity at the axial demand — every anchor and the neutral-axis depth shown and cross-checkable." },
           {
             kind: "callout",
             tone: "note",
@@ -2412,7 +2417,7 @@ const SOON: Course[] = [
     curriculumLevel: 200,
     prerequisites: ["levelling-reduction"],
     icon: "folder",
-    summary: "Measure a closed traverse loop, calculate closure error, apply the Bowditch correction, and compute coordinates — verified against the live engine.",
+    summary: "Measure a closed traverse loop, calculate closure error, apply the Bowditch correction, and compute coordinates — verified against the engine.",
     outcomes: ["Understand closed-loop traverse methodology", "Calculate and distribute closure error", "Compute final coordinates and enclosed area"],
     lessons: [
       {
@@ -2426,7 +2431,7 @@ const SOON: Course[] = [
           { kind: "math", latex: "\\text{Angular misclosure} = \\sum \\text{angles} - (n-2)\\times 180°", caption: "The sum of interior angles should equal this geometric total. This is theory: the calculator below takes whole-circle bearings, not observed angles, so it performs no angular-closure check." },
           { kind: "math", latex: "\\text{Linear misclosure} = \\sqrt{(\\Sigma E)^2 + (\\Sigma N)^2}", caption: "East and north components should each sum to zero; their residuals define the closing error. The calculator derives each leg's latitude ΔN = L·cos θ and departure ΔE = L·sin θ from its bearing and length." },
           { kind: "callout", tone: "note", title: "Acceptable tolerances", text: "There is no universal tolerance. A project states its own minimum relative precision (for example 1:5000 for control work); the calculator judges the RAW closure against the limit you enter and withholds the adjustment when it fails. Angular limits, where a project states them, are checked against observed angles — not by this calculator, which takes bearings." },
-          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live traverse result shows the raw latitudes and departures, the linear misclosure and the relative precision. With no project limit supplied, no acceptance assessment is shown — enter a limit to judge the raw closure before any adjustment." },
+          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The traverse result shows the raw latitudes and departures, the linear misclosure and the relative precision. With no project limit supplied, no acceptance assessment is shown — enter a limit to judge the raw closure before any adjustment." },
         ],
       },
       {
@@ -2440,7 +2445,7 @@ const SOON: Course[] = [
           { kind: "math", latex: "\\text{Correction to leg } i = -\\dfrac{\\ell_i}{\\ell_{\\text{total}}} \\times \\text{misclosure}", caption: "Bowditch rule: distribute total error proportionally to segment length." },
           { kind: "callout", tone: "define", title: "Transit rule", text: "The transit rule corrects based on the latitude and departure (projected coordinates) rather than measured length. It assumes the angles are markedly more precise than the distances, so the error lives in the distances. It is theory here: this calculator implements the Bowditch rule only." },
           { kind: "prose", text: "After corrections are applied, coordinates are recomputed from the adjusted leg lengths and angles, ensuring the loop closes exactly. When the raw closure fails the project limit, the adjustment is withheld instead — no adjusted coordinates or area are presented as accepted output." },
-          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live Bowditch result shows the corrections applied to each leg and the final adjusted coordinates — per leg, raw latitude/departure, correction, adjusted components and the station reached." },
+          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The Bowditch result shows the corrections applied to each leg and the final adjusted coordinates — per leg, raw latitude/departure, correction, adjusted components and the station reached." },
         ],
       },
       {
@@ -2454,7 +2459,7 @@ const SOON: Course[] = [
           { kind: "math", latex: "\\text{Area} = \\frac{1}{2}\\left|\\sum_{i=1}^{n} (E_i\\,N_{i+1} - E_{i+1}\\,N_i)\\right|", caption: "Shoelace formula: area from the sequence of coordinates." },
           { kind: "callout", tone: "note", title: "Sign convention", text: "Traverse vertices traversed counterclockwise give positive area; clockwise give negative. Take the absolute value." },
           { kind: "prose", text: "The final report includes a coordinate table (latitudes, departures, cumulative northing/easting) and the enclosed area, ready for mapping or further design. The area is computed from coordinates translated to the start station, so a large coordinate origin does not distort it. When the adjustment is withheld, no area is reported — there is no accepted closed polygon to measure." },
-          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The live traverse result includes the full coordinate table and computed area, cross-checkable by hand — whenever the adjustment is performed." },
+          { kind: "worked", example: TRAVERSE_BOWDITCH_EXAMPLE, note: "The traverse result includes the full coordinate table and computed area, cross-checkable by hand — whenever the adjustment is performed." },
         ],
       },
       TRAVERSE_FIELD_LESSON,
@@ -2479,7 +2484,7 @@ const SOON: Course[] = [
     curriculumLevel: 300,
     prerequisites: ["traverse-surveying"],
     icon: "arrow-right",
-    summary: "Design circular curves for horizontal alignment and parabolic curves for vertical alignment — verified against the live engine.",
+    summary: "Design circular curves for horizontal alignment and parabolic curves for vertical alignment — verified against the engine.",
     outcomes: ["Design circular horizontal curves with proper geometry", "Compute vertical parabolic curves and sight-distance checks", "Integrate superelevation and spiral transitions"],
     lessons: [
       {
@@ -2492,7 +2497,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "A circular horizontal curve connects two straight-line tangents. The **curve radius** R is chosen to limit centripetal acceleration for the design speed. From R and the deflection angle Δ (the angle between the two tangents), all curve geometry follows." },
           { kind: "math", latex: "T = R\\,\\tan(\\Delta/2), \\quad L = \\dfrac{\\pi\\,R\\,\\Delta}{180°}, \\quad C = 2R\\,\\sin(\\Delta/2)", caption: "Tangent length T, arc length L, and chord length C in terms of radius R and deflection Δ." },
           { kind: "callout", tone: "note", title: "Superelevation", text: "Steeper curves and higher speeds require superelevation (banking) to help vehicles stay on the curve. AASHTO sets e_max between 4% and 12% depending on climate and area type (commonly 6–8%); the design e_max is a project input to the e + f balance." },
-          { kind: "worked", example: CIRCULAR_CURVE_EXAMPLE, note: "The live circular-curve result shows the curve parameters, setout angles, and staking table for field implementation." },
+          { kind: "worked", example: CIRCULAR_CURVE_EXAMPLE, note: "The circular-curve result shows the curve parameters, setout angles, and staking table for field implementation." },
         ],
       },
       {
@@ -2513,7 +2518,7 @@ const SOON: Course[] = [
           { kind: "heading", text: "Minimum radius" },
           { kind: "prose", text: "The sharpest (smallest-radius) curve a design speed allows uses up *both* the maximum banking e_max the standard permits and the maximum side friction f_max. A gentler, larger radius exists — R_nc — beyond which the curve needs no super-elevation on a flat pavement (e = 0); with a normal 2% adverse crown the radius is larger still." },
           { kind: "math", latex: "R_{\\min} = \\dfrac{V^2}{K\\,(e_{\\max} + f_{\\max})}, \\qquad R_{nc} = \\dfrac{V^2}{K\\,f_{\\max}}", caption: "Minimum radius spends the full super-elevation and side-friction budget; R_nc = V²/(K·f_max) is the largest radius that needs no super-elevation on a flat pavement (e = 0). With a normal 2% adverse crown the radius is larger, V²/(K·(f_max − 0.02)); the engine and this lesson use the flat-pavement (e = 0) definition." },
-          { kind: "worked", example: HORIZONTAL_CURVE_EXAMPLE, note: "The live horizontal_curve result designs a 80 km/h curve with e_max = 0.07 and f_max = 0.15 (K = 127): R_min = 6400 / (127 × 0.22) = 229.06 m, the no-super-elevation radius R_nc = 6400 / (127 × 0.15) = 335.96 m, and the design super-elevation e_design = 0.07 — every value cross-checkable from its worked steps." },
+          { kind: "worked", example: HORIZONTAL_CURVE_EXAMPLE, note: "The horizontal_curve result designs a 80 km/h curve with e_max = 0.07 and f_max = 0.15 (K = 127): R_min = 6400 / (127 × 0.22) = 229.06 m, the no-super-elevation radius R_nc = 6400 / (127 × 0.15) = 335.96 m, and the design super-elevation e_design = 0.07 — every value cross-checkable from its worked steps." },
           { kind: "figure", title: "Required super-elevation versus radius", caption: "As R shrinks the required e climbs; where it would exceed the e_max ceiling the curve is infeasible without a sharper standard. The R_min and R_nc markers bracket the design: below R_min the curve cannot be built at 80 km/h, above R_nc it needs no super-elevation.", plot: HORIZONTAL_CURVE_EXAMPLE.plot as PlotSpec },
           { kind: "callout", tone: "warn", title: "This sets the envelope, not the set-out", text: "Solving e + f = V²/(KR) fixes the radius-and-banking envelope; it does not stake the curve. Combine R with the deflection Δ and the tangent/arc/chord geometry from the circular-curve lesson to lay it out, and ramp the super-elevation in over a runoff length (next lesson) so the banking is never applied abruptly." },
         ],
@@ -2532,7 +2537,7 @@ const SOON: Course[] = [
             latex: "L = \\dfrac{A\\,S^2}{120 + 3.5S}, \\quad K = \\dfrac{S^2}{120 + 3.5S} \\;\\; (S < L)",
             caption: "Sag curve, sight distance S shorter than the curve length L (headlight sight distance). If S > L, use L = 2S − (120 + 3.5S)/A instead." },
           { kind: "callout", tone: "warn", title: "Minimum sight distance", text: "Stopping sight distance must be checked first; passing sight distance (where applicable) is much longer. Inadequate length on a **crest** blocks sight lines; on a **sag** the controls are headlight range, comfort and drainage." },
-          { kind: "worked", example: VERTICAL_CURVE_EXAMPLE, note: "The live vertical-curve result sets out the parabola (elevations, turning point, K = L/A). It does **not** check sight distance or the AASHTO minimum K — compare the geometric K against the sight-distance K in the table separately." },
+          { kind: "worked", example: VERTICAL_CURVE_EXAMPLE, note: "The vertical-curve result sets out the parabola (elevations, turning point, K = L/A). It does **not** check sight distance or the AASHTO minimum K — compare the geometric K against the sight-distance K in the table separately." },
         ],
       },
       {
@@ -2546,7 +2551,7 @@ const SOON: Course[] = [
           { kind: "math", latex: "r\\,s = A^2", caption: "Clothoid spiral: radius times arc length equals constant A² (the spiral parameter)." },
           { kind: "callout", tone: "note", title: "Superelevation runoff", text: "The banking (superelevation) is ramped along the spiral length, increasing gradually from 0 on the tangent to full value on the circular curve. Runoff length is set by the relative gradient (AASHTO: 1:200 maximum for the design speed) — the banking is ramped over that length, never applied abruptly." },
           { kind: "prose", text: "Modern road standards often require spirals for safety and rider comfort; older standards sometimes omit them for simple low-speed curves." },
-          { kind: "worked", example: CIRCULAR_CURVE_EXAMPLE, note: "The live result shows both the circular curve and any spiral transitions, with superelevation ramping shown along the alignment." },
+          { kind: "worked", example: CIRCULAR_CURVE_EXAMPLE, note: "The result shows both the circular curve and any spiral transitions, with superelevation ramping shown along the alignment." },
         ],
       },
     ],
@@ -2572,7 +2577,7 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: [],
     icon: "sparkle",
-    summary: "How a grit chamber, plain settling tank or primary clarifier removes discrete (Type I) particles — the terminal settling velocity from a force balance (Stokes' law, then the general drag law across the transitional and Newton regimes), the particle Reynolds number that sorts the regime, and the ideal-basin overflow rate vo = Q/A that turns settling velocity into removal — all grounded in the live engine.",
+    summary: "How a grit chamber, plain settling tank or primary clarifier removes discrete (Type I) particles — the terminal settling velocity from a force balance (Stokes' law, then the general drag law across the transitional and Newton regimes), the particle Reynolds number that sorts the regime, and the ideal-basin overflow rate vo = Q/A that turns settling velocity into removal — all grounded in the engine.",
     outcomes: [
       "Derive a particle's terminal settling velocity from the balance of submerged weight and drag",
       "Use the particle Reynolds number to pick the regime — Stokes, transitional or Newton — and the right drag law",
@@ -2603,7 +2608,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "In the **laminar** range the drag coefficient is simply C_D = 24/Re_p, and substituting it collapses the general law to a closed form independent of velocity — **Stokes' law**. It is the workhorse for the fine particles (silts and very fine sands, d ≲ 0.1 mm) that dominate plain sedimentation — grit and coarse sand fall outside Stokes (Re_p > 1) and need the general drag law." },
           { kind: "math", latex: "C_D = \\dfrac{24}{Re_p} \\;\\Rightarrow\\; v_s = \\dfrac{g\\,(\\rho_p-\\rho)\\,d^2}{18\\,\\mu}, \\qquad Re_p = \\dfrac{v_s\\,d}{\\nu}", caption: "Stokes' law (laminar, Re_p ≤ 1) and the particle Reynolds number that must confirm it." },
           { kind: "callout", tone: "warn", title: "Always check Re_p", text: "Stokes' law assumes creeping (laminar) flow around the particle, Re_p ≤ 1. Compute vs, then Re_p = vs·d/ν, and confirm it. For coarse sand and grit Re_p exceeds 1 and Stokes over-predicts the velocity — the general drag law is needed instead." },
-          { kind: "worked", example: SEDIMENTATION_EXAMPLE, note: "The live result works fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settling in water at 20 °C: fluid properties from temperature (ρ = 998.2 kg/m³, μ = 1.00175×10⁻³ Pa·s), Stokes' law vs = 9.81·1651.8·(2×10⁻⁵)²/(18·1.00175×10⁻³) = 0.3595 mm/s, and Re_p = 7.16×10⁻³ ≤ 1 confirming the laminar regime — every step cross-checkable." },
+          { kind: "worked", example: SEDIMENTATION_EXAMPLE, note: "The result works fine sand (ρp = 2650 kg/m³, d = 0.02 mm) settling in water at 20 °C: fluid properties from temperature (ρ = 998.2 kg/m³, μ = 1.00175×10⁻³ Pa·s), Stokes' law vs = 9.81·1651.8·(2×10⁻⁵)²/(18·1.00175×10⁻³) = 0.3595 mm/s, and Re_p = 7.16×10⁻³ ≤ 1 confirming the laminar regime — every step cross-checkable." },
           { kind: "figure", title: "Settling velocity vs particle diameter (log–log)", caption: "The engine's v_s–d sweep for fine sand in water at 20 °C: the Stokes d² slope below Re_p = 1 (≈ 0.104 mm) bending through the transitional band toward the Newton √d slope. The operating particle (0.02 mm, 0.3595 mm/s) sits on the Stokes limb; the overflow-rate cut-off vo = 40 m/d fixes the critical fully-removed size d* ≈ 0.0227 mm.", plot: SEDIMENTATION_EXAMPLE.plot as PlotSpec },
         ],
       },
@@ -2659,7 +2664,7 @@ const SOON: Course[] = [
     curriculumLevel: 200,
     prerequisites: [],
     icon: "activity",
-    summary: "How a line of levels becomes reduced levels — the horizontal line of collimation and the backsight / intermediate / foresight readings taken from it, the two standard reductions (rise-and-fall and height of collimation), the three arithmetic checks that prove the book is self-consistent, and the misclosure-and-adjustment that closes a run onto a benchmark — every number grounded in the live engine.",
+    summary: "How a line of levels becomes reduced levels — the horizontal line of collimation and the backsight / intermediate / foresight readings taken from it, the two standard reductions (rise-and-fall and height of collimation), the three arithmetic checks that prove the book is self-consistent, and the misclosure-and-adjustment that closes a run onto a benchmark — every number grounded in the engine.",
     outcomes: [
       "Read a level book — datum, backsight, intermediate sight, foresight, change point — and see why each reading is where it is",
       "Reduce a full run by rise-and-fall and by height of collimation, and know why they must agree",
@@ -2688,7 +2693,7 @@ const SOON: Course[] = [
           { kind: "prose", text: "In the **rise-and-fall** method you compare each reading with the one before it *at the same set-up*. A smaller reading means the ground rose (a **rise**); a larger reading means it fell (a **fall**). Add the rise or subtract the fall from the previous reduced level and you have the next one." },
           { kind: "math", latex: "\\text{rise/fall} = r_{i-1} - r_i \\;(>0\\ \\text{rise},\\ <0\\ \\text{fall}), \\qquad RL_i = RL_{i-1} + \\text{rise} - \\text{fall}", caption: "Rise-and-fall reduction: difference successive readings, then carry the reduced level forward." },
           { kind: "callout", tone: "note", title: "Why a change point is read twice", text: "The reduced level can only be carried across an instrument move through a point read from both set-ups. The FS closes the old set-up onto the change point; the BS on the same point re-establishes the line of collimation for the new set-up. Miss it and the two set-ups float free of each other." },
-          { kind: "worked", example: LEVELLING_EXAMPLE, note: "The live result reduces a two-set-up book from a datum RL of 100.000 m at BM. Rise-and-fall gives 100.500 (A), 101.000 (B), 101.200 (CP1), 101.800 (C) and 100.500 m (D); e.g. at A, BS 2.000 − IS 1.500 = +0.500 rise, so RL = 100.000 + 0.500 = 100.500 m — every step cross-checkable." },
+          { kind: "worked", example: LEVELLING_EXAMPLE, note: "The result reduces a two-set-up book from a datum RL of 100.000 m at BM. Rise-and-fall gives 100.500 (A), 101.000 (B), 101.200 (CP1), 101.800 (C) and 100.500 m (D); e.g. at A, BS 2.000 − IS 1.500 = +0.500 rise, so RL = 100.000 + 0.500 = 100.500 m — every step cross-checkable." },
           { kind: "figure", title: "Reduced-level profile along the run", caption: "The engine's reduced level at every station plotted against chainage: rising from the datum RL = 100.000 m at BM to 101.800 m at C then falling to 100.500 m at D. The square marks the datum, the diamond the change point CP1, open circles the intermediate sights and the filled circle the closing foresight; the dashed line is the profile after the misclosure is distributed onto the 100.480 m benchmark.", plot: LEVELLING_EXAMPLE.plot as PlotSpec },
         ],
       },
@@ -2800,7 +2805,7 @@ export type CourseMeta = {
   quizCount: number;
   totalPoints: number;
   passPct: number;
-  status: "available" | "soon";
+  status: CourseStatus;
   lessons: { id: string; title: string; minutes: number; summary: string; checkpointCount: number }[];
   /** NUC BMAS year + prerequisite course ids (see Course). The Learn hub
    *  groups and orders by these. */

@@ -4,10 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
-import {
-  DEFAULT_PREFERENCES,
-  type NotificationPreferences,
-} from "@/lib/notifications/preferences";
+import { type NotificationPreferences } from "@/lib/notifications/preferences";
 import { updateNotificationPreferencesAction } from "@/app/(app)/notifications/actions";
 
 /**
@@ -18,8 +15,18 @@ import { updateNotificationPreferencesAction } from "@/app/(app)/notifications/a
  * share events are inbox-only and are never emailed. When the preferences
  * table isn't there yet (migration pending) the save fails honestly with
  * the error instead of pretending it stuck.
+ *
+ * The footer states the user's actual saved preference — never the
+ * hardcoded default. `hasSaved` is false until the user saves once; then
+ * the footer says so instead of presenting the default as their setting.
  */
-export function NotificationPreferencesCard({ initial }: { initial: NotificationPreferences }) {
+export function NotificationPreferencesCard({
+  initial,
+  hasSaved,
+}: {
+  initial: NotificationPreferences;
+  hasSaved: boolean;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [value, setValue] = useState<NotificationPreferences>(initial);
@@ -104,8 +111,10 @@ export function NotificationPreferencesCard({ initial }: { initial: Notification
       {error ? <p className="px-4 py-3 text-sm text-danger">{error}</p> : null}
       <p className="border-t border-border px-4 py-3 text-xs text-muted">
         In-app notifications cannot be turned off. Invite and share events are inbox-only and are
-        never emailed. Defaults: {DEFAULT_PREFERENCES.emailEnabled ? "email on" : "email off"} for
-        everything.
+        never emailed.{" "}
+        {hasSaved
+          ? `Your saved preference: email ${initial.emailEnabled ? "on" : "off"}.`
+          : "No preference saved yet — email is on by default."}
       </p>
     </details>
   );

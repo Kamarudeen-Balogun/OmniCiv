@@ -4,10 +4,12 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { GuidesShelf } from "@/components/knowledge/GuidesShelf";
 import { GuideBookmarks } from "@/components/knowledge/GuideBookmarks";
 import { Icon } from "@/components/ui/Icon";
+import { guidesByDomain } from "@/lib/data/guides";
 
 export const metadata: Metadata = {
   title: "OmniCiv Guides",
-  description: "Original, on-site chapters — each grounded in a live, verified method.",
+  description:
+    "Original, on-site chapters — those marked Live method are grounded in a live, verified method; the rest are concept chapters that build the theory behind them.",
 };
 
 /**
@@ -16,6 +18,12 @@ export const metadata: Metadata = {
  * reusing the same department-grouped shelf shown on the Knowledge tab.
  */
 export default function GuidesIndexPage() {
+  const groups = guidesByDomain();
+  const total = groups.reduce((n, g) => n + g.guides.length, 0);
+  const grounded = groups.reduce(
+    (n, g) => n + g.guides.filter((g) => g.status === "grounded").length,
+    0,
+  );
   return (
     <>
       <Link
@@ -27,7 +35,7 @@ export default function GuidesIndexPage() {
       <PageHeader
         eyebrow="Read on-site"
         title="OmniCiv Guides"
-        subtitle="Original chapters that open like a textbook — each grounded in a live, verified method, with typeset math, real figures, and a worked example you can check by hand."
+        subtitle={`Original chapters that open like a textbook — ${grounded} of ${total} grounded in a live, verified method, the rest concept chapters that build the theory behind them.`}
       />
       <GuideBookmarks />
       <GuidesShelf />

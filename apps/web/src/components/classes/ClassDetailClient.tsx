@@ -22,6 +22,7 @@ import {
   CLASS_TEST_TRIALS_MAX,
   CLASS_TEST_TRIALS_MIN,
 } from "@/lib/classes/class-test";
+import type { CourseStatus } from "@/lib/data/learn";
 
 /**
  * The interactive bits of the class detail page: the lecturer's join code
@@ -132,10 +133,13 @@ export function AssignCourseForm({
   courses,
 }: {
   classId: string;
-  courses: { slug: string; title: string; lessonCount: number; status: "available" | "soon" }[];
+  courses: { slug: string; title: string; lessonCount: number; status: CourseStatus }[];
 }) {
   const toast = useToast();
-  const [slug, setSlug] = useState(courses[0]?.slug ?? "");
+  // Default to the first AVAILABLE course — courses[0] can be a "soon"
+  // or "unpublished" course, and assigning one 404s for students.
+  const available = courses.filter((c) => c.status === "available");
+  const [slug, setSlug] = useState(available[0]?.slug ?? "");
   const [due, setDue] = useState("");
   const [trials, setTrials] = useState("");
   const [pending, start] = useTransition();
@@ -144,6 +148,25 @@ export function AssignCourseForm({
     return (
       <p className="text-sm text-muted">
         Every course in the catalog is already assigned to this class.
+      </p>
+    );
+  }
+
+  if (available.length === 0) {
+    const soonCount = courses.filter((c) => c.status === "soon").length;
+    const unpublishedCount = courses.length - soonCount;
+    return (
+      <p className="text-sm text-muted">
+        No course can be assigned right now — the remaining{" "}
+        {courses.length === 1 ? "course is" : "courses are"}{" "}
+        {soonCount > 0 && unpublishedCount > 0
+          ? "coming soon or not published yet"
+          : soonCount > 0
+            ? "coming soon"
+            : "not published yet"}
+        .{unpublishedCount > 0
+          ? " Run Publish reference content in Settings to make an unpublished course available, then assign it."
+          : " Check back once a course is ready."}
       </p>
     );
   }
@@ -193,8 +216,13 @@ export function AssignCourseForm({
             aria-label="Course to assign"
           >
             {courses.map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {c.title} — {c.lessonCount} lessons{c.status === "soon" ? " (coming soon)" : ""}
+              <option key={c.slug} value={c.slug} disabled={c.status !== "available"}>
+                {c.title} — {c.lessonCount} lessons
+                {c.status === "soon"
+                  ? " (coming soon — can't assign yet)"
+                  : c.status === "unpublished"
+                    ? " (not published yet — publish it first)"
+                    : ""}
               </option>
             ))}
           </select>
@@ -239,7 +267,8 @@ export function AssignCourseForm({
       <p className="text-xs text-muted">
         Leave the due date blank for no deadline. Leave trials blank for the usual{" "}
         {CLASS_TEST_MAX_TRIALS} — enter {CLASS_TEST_TRIALS_MIN}–{CLASS_TEST_TRIALS_MAX} to set a
-        different budget.
+        different budget. Courses marked coming soon or not published can&apos;t be assigned
+        yet — students would hit a dead page.
       </p>
     </div>
   );

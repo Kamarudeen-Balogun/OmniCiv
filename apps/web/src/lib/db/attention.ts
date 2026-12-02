@@ -3,6 +3,8 @@ import type { Route } from "next";
 import { getDbContext } from "@/lib/db/context";
 import type { Json } from "@/lib/db/database.types";
 import { MODULE_NAMES } from "@/lib/compute/result-meta";
+import { SEEDED_PROJECT_SLUGS } from "@/lib/data/projects";
+import { DEMO_USER_ID } from "@/lib/demo";
 
 /**
  * The Needs-attention layer — the app surfacing unfinished or off-nominal work
@@ -65,7 +67,7 @@ export async function fetchAttention(scope?: { projectSlug?: string }): Promise<
 
   // Projects in scope — their ids scope every child query below, exactly like
   // the childCount pattern in stats.ts.
-  let projectQuery = db.from("projects").select("id,slug,name").eq("workspace_id", workspaceId);
+  let projectQuery = db.from("projects").select("id,slug,name,created_by").eq("workspace_id", workspaceId);
   if (scope?.projectSlug) projectQuery = projectQuery.eq("slug", scope.projectSlug);
   const { data: projectRows, error: pErr } = await projectQuery;
   if (pErr) throw new Error(`fetchAttention.projects: ${pErr.message}`);
@@ -192,8 +194,25 @@ export async function fetchAttention(scope?: { projectSlug?: string }): Promise<
   }
 
   // (4) Silent engine fallback — a saved result with no engine_version. This is
-  // the honesty guard: it should never appear in a healthy DB.
+  // the honesty guard: it should never appear in a healthy DB. Seeded demo
+  // projects are EXCLUDED: their analyses are bundled examples by design
+  // (labelled "Seeded example" wherever they are listed), so flagging them
+  // put a permanent "2 Needs attention" on the example project — 3
+  // Verified analyses, 0 reports, 0 datasets — with nothing for the
+  // owner to fix (re-run failure 1a, 2026-12-02). A seeded analysis that
+  // a user re-runs and saves as their own is a new row in their own
+  // project, so it is still guarded.
+  const seededProjectIds = new Set(
+    projects
+      .filter(
+        (p) =>
+          SEEDED_PROJECT_SLUGS.has((p as { slug?: string | null }).slug ?? (p as { id: string }).id) &&
+          (p as { created_by?: string | null }).created_by === DEMO_USER_ID,
+      )
+      .map((p) => p.id),
+  );
   for (const a of fallbackRes.data ?? []) {
+    if (seededProjectIds.has(a.project_id)) continue;
     const proj = projectById.get(a.project_id);
     if (!proj) continue;
     const analysisSlug = a.slug ?? a.id;

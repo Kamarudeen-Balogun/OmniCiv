@@ -10,6 +10,18 @@
 
 export type ProjectStatus = "Active" | "Draft" | "Archived";
 
+/** Slugs of the demo projects `runSeed` copied from the fixtures below into
+ *  the live DB (Riverside Bridge, Harbor Extension, Ridgeline Slope Study,
+ *  Meridian Tower). They carry live test analyses, so they are labelled —
+ *  never deleted. A slug alone is not proof of seeding: the DB layer also
+ *  requires the row to be created by the demo identity. */
+export const SEEDED_PROJECT_SLUGS: ReadonlySet<string> = new Set([
+  "riverside",
+  "harbor",
+  "ridgeline",
+  "meridian",
+]);
+
 export type Project = {
   id: string;
   name: string;
@@ -19,6 +31,13 @@ export type Project = {
   status: ProjectStatus;
   updated: string;
   order: number;
+  /** ISO timestamp of the project's last activity (its own creation or
+   *  its newest dataset / analysis / report) — what "Most recent" sorts
+   *  by (re-run failure 3, 2026-12-02: `order`/`sort_order` is set once
+   *  at creation and never moves, so a 3-month-old project outranked one
+   *  worked on 2 hours ago). Optional: the static fixtures carry no real
+   *  timestamp, so they sort by `order` alone. */
+  lastActivityAt?: string | null;
   datasets: number;
   analyses: number;
   reports: number;
@@ -30,10 +49,28 @@ export type Project = {
   /** True when the project lives in someone else's workspace and was
    *  shared with the viewer (per-project invite). */
   shared?: boolean;
+  /** True when the project is a seeded demo example, not the owner's own
+   *  work — rendered as a "Seeded example" chip wherever it is listed. */
+  seeded?: boolean;
 };
 
-export type DatasetStatus = "Validated" | "Pending" | "Failed";
-export type Dataset = {
+/**
+ * "Most recent" sort for the projects list (re-run failure 3, 2026-12-02):
+ * last ACTIVITY (newest dataset / analysis / report, else creation) —
+ * not `order`, which is set once at creation and never moves, so a
+ * 3-month-old project outranked one worked on 2 hours ago. Ties (or
+ * missing timestamps, as in the static fixtures) fall back to `order`
+ * so the sort is still deterministic. Pure, so the smoke test can
+ * exercise it directly.
+ */
+export function compareProjectsByRecent(a: Project, b: Project): number {
+  const at = a.lastActivityAt ? Date.parse(a.lastActivityAt) : NaN;
+  const bt = b.lastActivityAt ? Date.parse(b.lastActivityAt) : NaN;
+  if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return bt - at;
+  return b.order - a.order;
+}
+
+export type DatasetStatus = "Validated" | "Pending" | "Failed";export type Dataset = {
   id: string;
   name: string;
   kind: string;
@@ -59,7 +96,7 @@ export type Analysis = {
   order: number;
 };
 
-export type ReportStatus = "Final" | "Draft";
+export type ReportStatus = "Final" | "Draft" | "In review";
 export type Report = {
   id: string;
   name: string;
@@ -67,6 +104,8 @@ export type Report = {
   pages: number;
   updated: string;
   order: number;
+  /** Archived (hidden from the reports lists) — orthogonal to status. */
+  archived?: boolean;
 };
 
 export const PROJECTS: Project[] = [
@@ -86,6 +125,7 @@ export const PROJECTS: Project[] = [
     description:
       "Foundation and abutment assessment for a 4-span river crossing. Triaxial and SPT campaigns across six boreholes.",
     templateKey: null,
+    seeded: true,
   },
   {
     id: "harbor",
@@ -103,6 +143,7 @@ export const PROJECTS: Project[] = [
     description:
       "Bearing capacity and settlement study for a new deep-water quay and container yard on reclaimed ground.",
     templateKey: null,
+    seeded: true,
   },
   {
     id: "ridgeline",
@@ -120,6 +161,7 @@ export const PROJECTS: Project[] = [
     description:
       "Slope stability and drained-shear characterization for a proposed cut adjacent to an active rail corridor.",
     templateKey: null,
+    seeded: true,
   },
   {
     id: "meridian",
@@ -137,6 +179,7 @@ export const PROJECTS: Project[] = [
     description:
       "Completed pile-group capacity and consolidation study for a 32-storey mixed-use tower. Archived on handover.",
     templateKey: null,
+    seeded: true,
   },
 ];
 

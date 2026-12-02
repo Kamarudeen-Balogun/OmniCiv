@@ -526,6 +526,18 @@ export async function markAllNotificationsRead(): Promise<{ ok: true; count: num
 }
 
 export async function fetchNotificationPreferences(): Promise<NotificationPreferences> {
+  return (await fetchNotificationPreferencesState()).prefs;
+}
+
+/**
+ * The saved preference plus whether a row actually exists. The footer in
+ * Settings must not present the default as the user's setting: when no
+ * row is saved yet it says so honestly instead of "email on".
+ */
+export async function fetchNotificationPreferencesState(): Promise<{
+  prefs: NotificationPreferences;
+  hasSaved: boolean;
+}> {
   try {
     const { db, userId } = await getDbContext();
     const { data } = await db
@@ -533,14 +545,17 @@ export async function fetchNotificationPreferences(): Promise<NotificationPrefer
       .select("email_enabled, email_on_comments, email_on_signoff")
       .eq("user_id", userId)
       .maybeSingle();
-    if (!data) return DEFAULT_PREFERENCES;
+    if (!data) return { prefs: DEFAULT_PREFERENCES, hasSaved: false };
     return {
-      emailEnabled: data.email_enabled ?? true,
-      emailOnComments: data.email_on_comments ?? true,
-      emailOnSignoff: data.email_on_signoff ?? true,
+      prefs: {
+        emailEnabled: data.email_enabled ?? true,
+        emailOnComments: data.email_on_comments ?? true,
+        emailOnSignoff: data.email_on_signoff ?? true,
+      },
+      hasSaved: true,
     };
   } catch {
-    return DEFAULT_PREFERENCES;
+    return { prefs: DEFAULT_PREFERENCES, hasSaved: false };
   }
 }
 

@@ -16,6 +16,8 @@ export async function addCommentAction(input: {
   targetId: string;
   body: string;
   parentId?: string | null;
+  resultKey?: string | null;
+  resultLabel?: string | null;
 }): Promise<{ ok: true; comment: Comment } | { ok: false; error: string }> {
   const res = await addComment(input);
   if (res.ok) revalidatePath("/", "layout");

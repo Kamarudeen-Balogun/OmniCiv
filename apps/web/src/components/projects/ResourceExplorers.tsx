@@ -11,6 +11,7 @@ import {
   type DatasetValidationOutcome,
 } from "@/components/projects/ValidateDatasetButton";
 import type { Dataset, Analysis, Report } from "@/lib/data/projects";
+import { isSampleDataset } from "@/lib/data/sample-datasets";
 
 const DATASET_STATUS_VARIANT = {
   Validated: "verified",
@@ -22,7 +23,7 @@ const ANALYSIS_STATUS_VARIANT = {
   Review: "danger",
   Draft: "assumption",
 } as const;
-const REPORT_STATUS_VARIANT = { Final: "verified", Draft: "assumption" } as const;
+const REPORT_STATUS_VARIANT = { Final: "verified", Draft: "assumption", "In review": "info" } as const;
 
 const byRecent = <T extends { order: number }>(a: T, b: T) => b.order - a.order;
 const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name);
@@ -102,9 +103,12 @@ export function DatasetsExplorer({ items, projectSlug }: { items: Dataset[]; pro
               sub={`${d.kind} · ${d.rows} rows · ${d.standard}`}
               when={d.updated}
               chip={
-                <Chip variant={DATASET_STATUS_VARIANT[outcome?.status ?? d.status]}>
-                  {outcome?.status ?? d.status}
-                </Chip>
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {isSampleDataset(d.name) ? <Chip variant="info">Sample</Chip> : null}
+                  <Chip variant={DATASET_STATUS_VARIANT[outcome?.status ?? d.status]}>
+                    {outcome?.status ?? d.status}
+                  </Chip>
+                </span>
               }
               action={
                 <span className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
@@ -152,11 +156,15 @@ export function DatasetsExplorer({ items, projectSlug }: { items: Dataset[]; pro
 
 /* ── Analyses ─────────────────────────────────────────────── */
 export function AnalysesExplorer({ items, projectSlug }: { items: Analysis[]; projectSlug: string }) {
+  // No Draft filter: no code path ever writes a queued/running analysis —
+  // persistAnalysis writes complete or failed only — so a Draft filter could
+  // never match and an empty list would read as "nothing in flight". "Needs
+  // review" is the failed runs only (the "Review" status): nothing in flight
+  // is invented here.
   const filters: FilterSpec<Analysis>[] = [
     { value: "all", label: "All", predicate: () => true },
     { value: "verified", label: "Verified", predicate: (a) => a.status === "Verified" },
-    { value: "review", label: "Review", predicate: (a) => a.status === "Review" },
-    { value: "draft", label: "Draft", predicate: (a) => a.status === "Draft" },
+    { value: "review", label: "Needs review", predicate: (a) => a.status === "Review" },
   ];
   const sorts: SortSpec<Analysis>[] = [
     { value: "recent", label: "Most recent", compare: byRecent },
@@ -201,10 +209,16 @@ export function AnalysesExplorer({ items, projectSlug }: { items: Analysis[]; pr
 
 /* ── Reports ──────────────────────────────────────────────── */
 export function ReportsExplorer({ items, projectSlug }: { items: Report[]; projectSlug: string }) {
+  // "All" and the status filters show live reports only — an archived
+  // report is found by choosing Archived, never by accident in the main list.
   const filters: FilterSpec<Report>[] = [
-    { value: "all", label: "All", predicate: () => true },
-    { value: "final", label: "Final", predicate: (r) => r.status === "Final" },
-    { value: "draft", label: "Draft", predicate: (r) => r.status === "Draft" },
+    { value: "all", label: "All", predicate: (r) => !r.archived },
+    { value: "final", label: "Final", predicate: (r) => r.status === "Final" && !r.archived },
+    // "In review" is its own status — it used to collapse into Draft, so a
+    // report already sent for review read as never started.
+    { value: "in-review", label: "In review", predicate: (r) => r.status === "In review" && !r.archived },
+    { value: "draft", label: "Draft", predicate: (r) => r.status === "Draft" && !r.archived },
+    { value: "archived", label: "Archived", predicate: (r) => r.archived === true },
   ];
   const sorts: SortSpec<Report>[] = [
     { value: "recent", label: "Most recent", compare: byRecent },
@@ -233,7 +247,12 @@ export function ReportsExplorer({ items, projectSlug }: { items: Report[]; proje
               title={r.name}
               sub={`${r.pages} ${r.pages === 1 ? "section" : "sections"}`}
               when={r.updated}
-              chip={<Chip variant={REPORT_STATUS_VARIANT[r.status]}>{r.status}</Chip>}
+              chip={
+                <>
+                  {r.archived ? <Chip variant="neutral">Archived</Chip> : null}
+                  <Chip variant={REPORT_STATUS_VARIANT[r.status]}>{r.status}</Chip>
+                </>
+              }
             />
           </div>
           <Icon

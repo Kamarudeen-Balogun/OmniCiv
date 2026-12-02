@@ -22,11 +22,15 @@ import type { WebhookEventData, WebhookEventPayload } from "@/lib/webhooks/event
  * v1 scope: endpoints belong to a user and fire for that user's own
  * projects. The caller passes the subscriber user ids explicitly — the
  * actor for their own actions, the project owners when someone joins.
- * No automatic retry in v1: a failed delivery can be re-sent from
- * Settings (redeliverWebhook).
+ * A failed delivery can be re-sent from Settings (redeliverWebhook), and
+ * so can a stuck "pending" one: a row whose fire-and-forget attempt died
+ * with the invocation (or the process) is re-driven on the next emit for
+ * that endpoint once it is older than STALE_PENDING_MS — old enough that
+ * no delivery can still be in flight, so it is never sent twice.
  */
 
 const DELIVERY_TIMEOUT_MS = 5_000;
+const STALE_PENDING_MS = 10 * 60 * 1_000;
 
 type DeliveryRow = {
   id: string;
@@ -51,6 +55,28 @@ export async function emitWebhookEvent<E extends WebhookEvent>(input: {
       (e.events ?? []).includes(input.event),
     );
     if (targets.length === 0) return;
+    // Re-drive stale "pending" rows for these endpoints (see the header
+    // comment): a delivery whose attempt died with its invocation would
+    // otherwise sit pending forever. Only rows older than the delivery
+    // timeout window can be re-driven, so a delivery still in flight is
+    // never sent twice.
+    const staleCutoff = new Date(Date.now() - STALE_PENDING_MS).toISOString();
+    const { data: stale } = await admin
+      .from("webhook_deliveries")
+      .select("id, endpoint_id, event, payload")
+      .in(
+        "endpoint_id",
+        targets.map((e) => e.id),
+      )
+      .eq("status", "pending")
+      .lt("created_at", staleCutoff);
+    for (const row of stale ?? []) {
+      const endpoint = targets.find((e) => e.id === row.endpoint_id);
+      if (!endpoint) continue;
+      void deliverOne(row as DeliveryRow, endpoint.url, endpoint.secret).catch(
+        () => undefined,
+      );
+    }
     const payload: WebhookEventPayload<E> = {
       event: input.event,
       delivered_at: new Date().toISOString(),
@@ -131,6 +157,8 @@ async function deliverOne(
 /** Re-send a stored delivery (from Settings → webhook deliveries). The
  *  stored payload is re-signed with a fresh timestamp and posted again;
  *  the row is updated in place so the history shows the latest attempt.
+ *  Any non-delivered row can be re-sent — a failed one, or a "pending"
+ *  one whose first attempt never finished.
  *
  *  Ownership: the delivery is looked up through the admin client (RLS
  *  can't scope it — the row carries no user id), so the endpoint's owner

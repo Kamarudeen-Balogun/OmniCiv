@@ -43,12 +43,21 @@ export type InsightGroup = {
 export type ProjectInsights = {
   projectName: string;
   projectSlug: string;
-  /** One group per method present, comparable groups (≥2) first. */
+  /** One group per method present, comparable groups (≥2) first. Groups still
+   *  list bundled fallback columns (each tagged "fallback — not
+   *  engine-verified" in the UI); the counts below never count them. */
   groups: InsightGroup[];
   /** Flat list of every analysis, for the at-a-glance matrix. */
   all: InsightAnalysis[];
+  /** Verified analyses only — fallback rows are NOT counted here, so the
+   *  header "Every verified result in this project, compared" is true. */
   total: number;
-  /** How many methods have ≥2 analyses (i.e. something to compare). */
+  /** Bundled fallback examples in the project (engine_version NULL) — shown
+   *  with their per-column tag, counted here and nowhere as verified. */
+  fallbackTotal: number;
+  /** Groups holding at least one verified analysis (the "methods" count). */
+  verifiedGroups: number;
+  /** How many methods have ≥2 verified analyses (i.e. something to compare). */
   comparableGroups: number;
 };
 
@@ -114,11 +123,13 @@ export async function fetchProjectInsights(projectSlug: string): Promise<Project
     groups.push({ methodKey, testType: testTypeOf(methodKey), analyses: list });
   }
 
-  // Comparable groups (≥2) first so the interesting comparisons surface at the
-  // top; then alphabetical by test type for a stable order.
+  // Comparable groups (≥2 verified) first so the interesting comparisons
+  // surface at the top; then alphabetical by test type for a stable order.
+  // Fallback-only groups never count as comparable — they are examples, not
+  // runs to compare.
   groups.sort((a, b) => {
-    const ca = a.analyses.length >= 2 ? 1 : 0;
-    const cb = b.analyses.length >= 2 ? 1 : 0;
+    const ca = a.analyses.filter((x) => !x.fallback).length >= 2 ? 1 : 0;
+    const cb = b.analyses.filter((x) => !x.fallback).length >= 2 ? 1 : 0;
     if (ca !== cb) return cb - ca;
     return a.testType.localeCompare(b.testType);
   });
@@ -128,7 +139,13 @@ export async function fetchProjectInsights(projectSlug: string): Promise<Project
     projectSlug: project.slug ?? project.id,
     groups,
     all,
-    total: all.length,
-    comparableGroups: groups.filter((g) => g.analyses.length >= 2).length,
+    // Verified-only counts: a bundled fallback (engine_version NULL) is a
+    // legacy seeded example, not an engine run — it stays visible in the
+    // groups with its per-column tag, but it is never counted as a verified
+    // result, method, or comparison.
+    total: all.filter((a) => !a.fallback).length,
+    fallbackTotal: all.filter((a) => a.fallback).length,
+    verifiedGroups: groups.filter((g) => g.analyses.some((a) => !a.fallback)).length,
+    comparableGroups: groups.filter((g) => g.analyses.filter((a) => !a.fallback).length >= 2).length,
   };
 }

@@ -16,6 +16,7 @@ import {
 } from "@/components/classes/ClassDetailClient";
 import { ClassReportExport } from "@/components/classes/ClassReportExport";
 import { fetchAssignableCourses, fetchClassDetail } from "@/lib/db/classes";
+import { isOverdueAtEndOfDay } from "@/lib/dates";
 import type { RosterStudentProgress } from "@/lib/classes/progress";
 
 export const dynamic = "force-dynamic";
@@ -116,23 +117,46 @@ export default async function ClassDetailPage({
               <ul className="space-y-3">
                 {detail.assignments.map((a) => {
                   const due = formatDue(a.dueAt);
-                  const overdue =
-                    !!a.dueAt && new Date(a.dueAt).getTime() < Date.now();
+                  // Overdue only once the due DATE has passed — a course
+                  // due today is due, not overdue (re-run failure 8,
+                  // 2026-12-02: due 2 Dec flagged Overdue on 2 Dec
+                  // itself). The due day runs to end of day, local time.
+                  // The rule lives in lib/dates.ts so the smoke test can
+                  // exercise it without rendering the page.
+                  const overdue = isOverdueAtEndOfDay(a.dueAt);
                   const mine = myProgress.find((p) => p.courseSlug === a.courseSlug);
                   return (
                     <li key={a.courseSlug} className="rounded-lg border border-border p-3 sm:p-4">
                       <div className="space-y-3">
                         <div className="flex items-start justify-between gap-2">
-                          <Link
-                            href={`/learn/${a.courseSlug}?class=${detail.id}` as Route}
-                            className="min-w-0 font-medium hover:underline"
-                          >
-                            {a.title}
-                          </Link>
+                          <div className="flex min-w-0 flex-wrap items-center gap-2">
+                            {a.status === "available" ? (
+                              <Link
+                                href={`/learn/${a.courseSlug}?class=${detail.id}` as Route}
+                                className="min-w-0 font-medium hover:underline"
+                              >
+                                {a.title}
+                              </Link>
+                            ) : (
+                              <span className="min-w-0 font-medium">{a.title}</span>
+                            )}
+                            {a.status !== "available" ? (
+                              <Chip variant="neutral">
+                                {a.status === "soon" ? "Coming soon" : "Not published yet"}
+                              </Chip>
+                            ) : null}
+                          </div>
                           {overdue && mine && !mine.passed ? (
                             <Chip variant="danger">Overdue</Chip>
                           ) : null}
                         </div>
+                        {a.status !== "available" ? (
+                          <p className="text-xs text-muted">
+                            {a.status === "soon"
+                              ? "Coming soon — students can't open this course yet."
+                              : "Not published yet — students can't open this course until it is published. Run Publish reference content in Settings, or unassign it below."}
+                          </p>
+                        ) : null}
                         <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border bg-surface-2 text-center">
                           <div className="px-2 py-2">
                             <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
@@ -430,18 +454,51 @@ function YourIdentityCard({
   );
 }
 
-/** One student's state on one course: lessons, class test score, trials, passed. */
+/** One student's state on one course: lessons, class test score, trials, passed.
+ *  The numbers are backed by inline bars (shutdown re-run improvement, Mrs.
+ *  Okonkwo): a lecturer scanning 40 students reads a bar at a glance where
+ *  "7/12 lessons, best 61%" needs a parse per row. */
 function ProgressLine({ row }: { row: RosterStudentProgress }) {
+  const lessonsPct =
+    row.lessonsTotal > 0 ? Math.round((row.lessonsDone / row.lessonsTotal) * 100) : 0;
   return (
-    <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-      <span>
-        {row.lessonsDone}/{row.lessonsTotal} lessons
+    <span className="mt-1.5 block">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        <span>
+          {row.lessonsDone}/{row.lessonsTotal} lessons
+        </span>
+        {row.bestScorePct != null ? <span>best {row.bestScorePct}%</span> : <span className="text-muted">no test yet</span>}
+        <span className="text-muted">
+          {row.classAttempts}/{row.maxTrials} trials
+        </span>
+        {row.passed ? <Chip variant="verified">Passed</Chip> : null}
       </span>
-      {row.bestScorePct != null ? <span>best {row.bestScorePct}%</span> : <span className="text-muted">no test yet</span>}
-      <span className="text-muted">
-        {row.classAttempts}/{row.maxTrials} trials
+      <span className="mt-1.5 flex flex-col gap-1 sm:flex-row sm:gap-3">
+        <span className="flex min-w-0 flex-1 items-center gap-2" title={`${lessonsPct}% of lessons done`}>
+          <span className="w-12 shrink-0 text-xs text-faint">Lessons</span>
+          <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+            <span
+              className="block h-full rounded-full bg-primary"
+              style={{ width: `${lessonsPct}%` }}
+            />
+          </span>
+          <span className="w-8 shrink-0 text-right text-xs tabular-nums text-faint">{lessonsPct}%</span>
+          <span className="sr-only">{row.lessonsDone} of {row.lessonsTotal} lessons done</span>
+        </span>
+        {row.bestScorePct != null ? (
+          <span className="flex min-w-0 flex-1 items-center gap-2" title={`Best test score ${row.bestScorePct}%`}>
+            <span className="w-12 shrink-0 text-xs text-faint">Score</span>
+            <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" aria-hidden="true">
+              <span
+                className={`block h-full rounded-full ${row.passed ? "bg-accent" : "bg-warning"}`}
+                style={{ width: `${Math.min(100, row.bestScorePct)}%` }}
+              />
+            </span>
+            <span className="w-8 shrink-0 text-right text-xs tabular-nums text-faint">{row.bestScorePct}%</span>
+            <span className="sr-only">Best test score {row.bestScorePct} percent</span>
+          </span>
+        ) : null}
       </span>
-      {row.passed ? <Chip variant="verified">Passed</Chip> : null}
     </span>
   );
 }

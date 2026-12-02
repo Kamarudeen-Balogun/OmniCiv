@@ -39,8 +39,6 @@ export function ColumnCurve({
   ],
   yieldCut = 1.0,
   marker = { x: 1.227, y: 0.421, label: "this column" },
-  shape = "custom",
-  diameter = null,
   className,
 }: {
   title?: string;
@@ -52,8 +50,6 @@ export function ColumnCurve({
   codeCurve?: Pt[] | null;
   yieldCut?: number | null;
   marker?: { x: number; y: number; label: string };
-  shape?: string;
-  diameter?: number | null;
   className?: string;
 }) {
   const W = 380;

@@ -115,13 +115,33 @@ export function DeleteProjectButton({
   // itself (the dialog is already closed and the toast alone does not
   // explain why the deleted settings page is still showing): D4 was the
   // app sitting on the deleted page with no sign it was leaving. The
-  // delete itself is scheduled 30 s out, so the copy says "scheduled".
+  // delete itself is scheduled 30 s out, so the copy says "scheduled" —
+  // and the Undo lives here too (shutdown re-run improvement, Solomon),
+  // not only on the toast after landing on /projects: cancelling before
+  // the timer fires keeps the project and returns this button to idle.
   if (status === "done") {
     return (
-      <p className="flex items-center justify-center gap-2 rounded-md border border-border px-3 py-2.5 text-sm text-muted">
-        <Icon name="activity" size={15} className="animate-spin" />
-        Delete scheduled — going back to Projects…
-      </p>
+      <div className="flex flex-wrap items-center justify-center gap-2 rounded-md border border-border px-3 py-2.5 text-sm text-muted">
+        <span className="inline-flex items-center gap-2">
+          <Icon name="activity" size={15} className="animate-spin" />
+          Delete scheduled — going back to Projects…
+        </span>
+        <button
+          type="button"
+          onClick={() => {
+            if (cancelProjectDelete(slug)) {
+              setStatus("idle");
+              toast.success("Delete cancelled", `"${name}" was kept.`);
+              router.refresh();
+            } else {
+              toast.error("Too late to undo", "The delete already ran.");
+            }
+          }}
+          className="btn btn-soft h-8 px-3 text-xs"
+        >
+          Undo delete
+        </button>
+      </div>
     );
   }
 

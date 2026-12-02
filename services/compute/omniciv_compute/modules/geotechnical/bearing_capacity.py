@@ -485,6 +485,12 @@ def run(model: BearingCapacityInput, standard_citation: str | None = None) -> di
         "shape": shape,
         "mode": model.solve_for,
         "B": round(B, 3),
+        # Founding depth and footing length — both already solved/known in this
+        # module (Df is a model input, L the solved/derived length); the web
+        # tier draws the footing section and 3D block from them. No new
+        # computation: these are pass-throughs of existing values.
+        "Df": round(model.Df, 3),
+        "L": round(L, 3),
         "curve": curve,
         "marker": {"B": round(B, 3), "q_ult": round(q_ult, 2),
                    "label": ("required B" if model.solve_for == "footing_size" else "given B")},

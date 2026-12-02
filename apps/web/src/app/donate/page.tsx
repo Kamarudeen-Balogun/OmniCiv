@@ -135,16 +135,48 @@ export default async function DonatePage() {
 
         {/* Give — gated by DONATIONS_OPEN: while donations are closed this
             section is only a short coming-soon note (no Donate button, no
-            donate-by-email link). */}
+            donate-by-email link). The "Sponsor one month" button names the
+            month it covers (shutdown re-run improvement, Tunde: one tap,
+            $21 = one month of always-on hosting). While donations are
+            closed the button is disabled and says so honestly — it names
+            the month it WILL cover and takes no money. */}
         <section className="card mt-6 p-5" aria-label="How to donate">
           <h2 className="font-semibold">Give</h2>
+          <div className="mt-3">
+            <p className="text-sm font-medium">Sponsor one month — {summary.monthLabel} · $21</p>
+            <p className="mt-1 text-sm text-muted">
+              One tap covers {summary.monthLabel} of always-on hosting for all three services.
+            </p>
+            {!DONATIONS_OPEN ? (
+              <>
+                <button type="button" disabled className="btn btn-primary mt-4 h-11 px-5 disabled:cursor-not-allowed disabled:opacity-50">
+                  Sponsor {summary.monthLabel} — $21 · Coming soon
+                </button>
+                <p className="mt-2 text-xs text-faint">
+                  Donations are not open yet — this will cover {summary.monthLabel} once they open.
+                  No payment is taken.
+                </p>
+              </>
+            ) : DONATE_URL ? (
+              <a href={DONATE_URL} target="_blank" rel="noreferrer" className="btn btn-primary mt-4 h-11 px-5">
+                Sponsor {summary.monthLabel} — $21
+              </a>
+            ) : (
+              <a
+                href={`mailto:kamarudeen@codeflowx.dev?subject=${encodeURIComponent(`Sponsor ${summary.monthLabel} — OmniCiv hosting ($21)`)}`}
+                className="btn btn-primary mt-4 h-11 px-5"
+              >
+                Sponsor {summary.monthLabel} — $21
+              </a>
+            )}
+          </div>
           {!DONATIONS_OPEN ? (
-            <p className="mt-2 text-sm text-muted">
+            <p className="mt-4 text-sm text-muted">
               Donations are not open yet — check back soon.
             </p>
           ) : DONATE_URL ? (
             <>
-              <p className="mt-2 text-sm text-muted">
+              <p className="mt-4 text-sm text-muted">
                 Donations go through the payment link below. The gift is recorded on this page once it is
                 received.
               </p>
@@ -161,7 +193,7 @@ export default async function DonatePage() {
             </>
           ) : (
             <>
-              <p className="mt-2 text-sm text-muted">
+              <p className="mt-4 text-sm text-muted">
                 The online donation link is being set up. To give in the meantime, write to the project
                 owner — every gift is recorded on this page once it is received, under your name or as
                 Anonymous, whichever you prefer.

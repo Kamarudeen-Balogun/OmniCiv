@@ -3,6 +3,7 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { fetchDatasets } from "@/lib/db/projects";
 import { DatasetsExplorer } from "@/components/projects/ResourceExplorers";
+import { LoadSampleDatasetsButton } from "@/components/projects/LoadSampleDatasetsButton";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,19 @@ export default async function ProjectDataPage({ params }: { params: { id: string
           <Icon name="upload" size={16} /> Upload
         </Link>
       </div>
+      {datasets.length === 0 ? (
+        <div className="card mb-4 p-5">
+          <h3 className="text-sm font-semibold">No datasets yet</h3>
+          <p className="mt-1 max-w-xl text-sm text-muted">
+            See what a validated record looks like first: load two sample datasets (Atterberg
+            limits and triaxial, labelled as samples) and run Validate on one — or upload your
+            own test data.
+          </p>
+          <div className="mt-3">
+            <LoadSampleDatasetsButton projectSlug={params.id} />
+          </div>
+        </div>
+      ) : null}
       <DatasetsExplorer items={datasets} projectSlug={params.id} />
     </div>
   );

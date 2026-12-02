@@ -10,6 +10,7 @@ import { fetchDashboardStats } from "@/lib/db/stats";
 import { fetchProjects } from "@/lib/db/projects";
 import { fetchAttention } from "@/lib/db/attention";
 import { fetchLatestVerifiedResult } from "@/lib/db/analyses";
+import { EXAMPLE_PROJECT_SLUG } from "@/lib/db/onboarding";
 import { fetchCourseMetas } from "@/lib/db/courses";
 import { fetchCourseProgressMap } from "@/lib/db/learn-progress";
 import { fetchLearnSummary } from "@/lib/db/learn-rewards";
@@ -17,6 +18,7 @@ import { fetchOnboardingProgress } from "@/lib/db/onboarding-progress";
 import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist";
 import { RewardsSummary } from "@/components/learn/RewardsSummary";
 import { STATUS_VARIANT } from "@/lib/data/projects";
+import { plural } from "@/lib/text";
 import { getCurrentUserView } from "@/lib/auth-server";
 import { fetchMyUnitPreferences } from "@/lib/db/profile";
 
@@ -53,8 +55,18 @@ export default async function DashboardPage() {
   // "3 Projects" tile above a 4-row Recent list, the 4th being the admin's
   // shared Bamboo project (2026-12-01). The tile and the lists share one
   // source array, so they cannot disagree again.
+  // Stat labels pluralise on the count (re-run failure 7, 2026-12-02:
+  // "1 Reports" read wrong). "Analyses run" is already a plural noun
+  // phrase, so it never changes. The helper lives in lib/text.ts so the
+  // smoke test can exercise it without rendering the page.
   const statCards: { label: string; value: number; icon: IconName; tone: string; href: Route }[] = [
-    { label: "Projects", value: projects.length, icon: "projects", tone: "text-primary", href: "/projects" },
+    {
+      label: plural(projects.length, "Project", "Projects"),
+      value: projects.length,
+      icon: "projects",
+      tone: "text-primary",
+      href: "/projects",
+    },
     {
       label: "Analyses run",
       value: stats.analyses,
@@ -64,8 +76,20 @@ export default async function DashboardPage() {
         ? (`/projects/${latest.projectSlug}/analyses/${latest.analysisSlug}` as Route)
         : "/projects",
     },
-    { label: "Reports", value: stats.reports, icon: "reports", tone: "text-info", href: "/reports" },
-    { label: "Live modules", value: stats.methodsLive, icon: "cpu", tone: "text-warning", href: "/methods" },
+    {
+      label: plural(stats.reports, "Report", "Reports"),
+      value: stats.reports,
+      icon: "reports",
+      tone: "text-info",
+      href: "/reports",
+    },
+    {
+      label: plural(stats.methodsLive, "Live module", "Live modules"),
+      value: stats.methodsLive,
+      icon: "cpu",
+      tone: "text-warning",
+      href: "/methods",
+    },
   ];
 
   const recentProjects = projects.slice(0, 5);
@@ -126,7 +150,12 @@ export default async function DashboardPage() {
           <div data-tour="verified">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-muted">
-                {latest ? "Latest verified result" : "Example verified result"}
+                {/* The seeded example project carries genuine saved rows, so
+                    "latest" is non-null on a brand-new account — but it is
+                    the example's result, not the user's own (audit #10). */}
+                {latest && latest.projectSlug !== EXAMPLE_PROJECT_SLUG
+                  ? "Latest verified result"
+                  : "Example verified result"}
               </h2>
             </div>
             <VerifiablePanel example={latest?.example ?? TRIAXIAL_EXAMPLE} collapsible unitPreferences={unitPrefs} />

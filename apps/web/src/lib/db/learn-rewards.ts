@@ -6,6 +6,8 @@ import { fetchCourseProgressMap } from "@/lib/db/learn-progress";
 import {
   currentStreak,
   evaluateBadges,
+  expectedPointsMinimum,
+  ledgerIsShort,
   streakMultiplier,
   streakState,
   summarizePointsToday,
@@ -50,6 +52,13 @@ export type LearnSummary = {
   /** True when the points ledger is missing: the total counts test bests
    *  only — checkpoint and lesson points are not in it yet. */
   pointsIncomplete: boolean;
+  /** True when the ledger exists but its total is below the minimum the
+   *  learner's saved achievements should have banked (see
+   *  `expectedPointsMinimum`): some awards may never have landed — the
+   *  Dec-1 failure mode, where writes were blocked while the aggregates
+   *  kept recording. False when the ledger is absent (pointsIncomplete
+   *  covers that) or the total meets the floor. */
+  pointsMayBeIncomplete: boolean;
   /** Null when the activity table is missing (migration not applied). */
   streak: number | null;
   /** Points multiplier for today's streak (×1 when the table is absent). */
@@ -175,6 +184,17 @@ export async function fetchLearnSummary(): Promise<LearnSummary> {
 
   const pointsIncomplete = ledgerTotal == null;
   const points = pointsIncomplete ? testBestTotal : ledgerTotal;
+  // Write-health signal (audit #17): the ledger total must at least cover
+  // the base value of every saved achievement — checkpoint 10, lesson 20,
+  // test best-attempt points — because the streak multiplier only ever
+  // adds. Below the floor, awards failed to land (or were never
+  // backfilled); the UI must say so instead of asserting a confident 0.
+  // Class test attempts never reach course_progress or the ledger, so
+  // they cannot inflate the floor.
+  const pointsMayBeIncomplete = ledgerIsShort(
+    ledgerTotal,
+    expectedPointsMinimum({ checkpointsPassed, lessonsCompleted, testBestTotal }),
+  );
   const state =
     activitySets == null ? null : streakState(activitySets.dates, activitySets.restoreDates);
   const streak =
@@ -194,6 +214,7 @@ export async function fetchLearnSummary(): Promise<LearnSummary> {
   return {
     points,
     pointsIncomplete,
+    pointsMayBeIncomplete,
     streak,
     multiplier,
     streakState: state,

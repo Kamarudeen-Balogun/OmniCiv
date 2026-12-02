@@ -15,12 +15,15 @@ import {
   setReportTemplate,
   removeReportSection,
   deleteReport,
+  archiveReport,
+  unarchiveReport,
   listProjectReports,
   createShareLink,
   revokeShareLink,
   submitReportForReview,
   markReportReviewed,
   approveReport,
+  sealReport,
   sendReportBack,
   reopenReport,
   fetchReportSignOffState,
@@ -236,6 +239,34 @@ export async function deleteReportAction(input: {
   return res;
 }
 
+/** Archive a report (hide it from the lists; status untouched) or bring it
+ *  back. The detail page stays put — the archived banner + Manage card
+ *  re-render from the revalidated route — and the lists revalidate so the
+ *  report leaves (or rejoins) them at once. */
+export async function archiveReportAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await archiveReport(input);
+  if (res.ok) {
+    revalidateReportLists(input.projectSlug);
+    revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  }
+  return res;
+}
+
+export async function unarchiveReportAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SimpleWriteResult> {
+  const res = await unarchiveReport(input);
+  if (res.ok) {
+    revalidateReportLists(input.projectSlug);
+    revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  }
+  return res;
+}
+
 /** ── Sign-off workflow ───────────────────────────────────────────────
  *  Each step revalidates the detail route so the sign-off card reflects the
  *  new state immediately. The audit entry is written inside the layer
@@ -284,6 +315,17 @@ export async function approveReportAction(input: {
   reportSlug: string;
 }): Promise<SignOffWriteResult> {
   const res = await approveReport(input);
+  if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
+  return withFreshSignOff(input, res);
+}
+
+/** Approved → Sealed (locked). Same role gate as approval; a sealed report
+ *  cannot be edited, recompiled or reopened. */
+export async function sealReportAction(input: {
+  projectSlug: string;
+  reportSlug: string;
+}): Promise<SignOffWriteResult> {
+  const res = await sealReport(input);
   if (res.ok) revalidatePath(`/projects/${input.projectSlug}/reports/${input.reportSlug}`);
   return withFreshSignOff(input, res);
 }

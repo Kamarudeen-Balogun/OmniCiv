@@ -5580,3 +5580,340 @@ Same code as the D1–D15 defects coordinator is editing right now; build after 
 ### Deployment note
 
 NOT PUSHED — the parent holds the push until the admin verification sequence finishes, so the deploy does not swap the build mid-check. (The admin sequence itself passed ~08:19 WAT: student exhaustion test, refresh 37/37, Riverside 14/14.) Owner also ordered a FULL shutdown re-run from the beginning after the push lands (every page/tab/button/status/claim, deeper than chunk 1) — that supersedes the chunk-by-chunk plan; the chunk-1 desktop report stays as the record of the first pass.
+
+## 2026-12-02 — New-analysis entry cards removed (owner feedback, NOT PUSHED — rides with the audit fixes)
+
+Source: owner screenshot of /analyses/new on the new build (5680b085): "the top first card is already doing all the work". Verified in code: the chat composer takes plain-words descriptions AND photo attachments (PhotoPicker; image-solve is a run of chat turns), and the chat's own empty state says "Describe a problem, snap a photo of one, or ask about a result — in one conversation". So "Describe a problem" (/analyses/method-picker) and "Solve from a photo" (/analyses/solve-from-photo) duplicate the "Chat with OmniCiv" card. The two cards were NOT touched by the 5680b085 push — they predate it — but they are redundant now.
+
+### What changed
+
+- `app/(app)/analyses/new/page.tsx`: the two cards removed; the page is now the "Chat with OmniCiv" card + the manual wizard (Domain → 6 steps).
+- `app/(app)/analyses/method-picker/page.tsx` and `app/(app)/analyses/solve-from-photo/page.tsx`: both routes now redirect to /chat, so old links and bookmarks land on the working flow instead of a dead end. The MethodPicker and SolveFromPhoto components stay in the tree (unused for now — the chat is the single entry).
+
+### Verification
+
+- `pnpm typecheck`: 0 errors. Full build + live check owed with the next push (open /analyses/new: one card + wizard; open both old URLs: land on /chat).
+
+---
+
+## 2026-12-02 — Half-built audit: all 19 findings fixed (NOT PUSHED — rides in the next push)
+
+Source: the read-only audit `~/workspace/omniciv-diagnosis/audit-looks-complete-2026-12-02.md` (19 findings, ranked). Owner approved all 19 twice ("Fix all 19" ~08:39 WAT, then "All approved" ~08:40 WAT). Five fix groups worked in parallel on disjoint file sets; the parent verified the whole batch alone and did the #15 learn.ts follow-up itself. No migration to apply (#3's CHECK already allows `sealed`). No DB change, no engine change, no behaviour change beyond the fixes below.
+
+### What changed
+
+- **#1 Assign gate** (`lib/classes/course-status.ts` new, `lib/db/classes.ts`, `components/classes/ClassDetailClient.tsx`, `app/(app)/classes/[id]/page.tsx`, `lib/data/learn.ts`): new pure `assignCourseRefusal()`; `assignCourse()` refuses any non-`available` course (soon → "…is coming soon, so it cannot be assigned yet"; unpublished → "…is not published yet — run Publish reference content in Settings…"). Only `assignCourseAction` calls it (verified by grep). Form defaults to the first *available* course; soon/unpublished options disabled with the reason visible; no available course → form replaced by an explanation. Already-assigned non-available courses render as plain text with a chip, no `/learn/<slug>` link. Live DB check (read-only): no soon/null course is currently assigned; all 20 `learning_paths` rows are `available`.
+- **#16 "soon" fallback** (same files + `components/learn/CourseCatalog.tsx`): new shared `CourseStatus = "available" | "soon" | "unpublished"`; `courseStatusOf()` maps null/unknown DB status → `"unpublished"`, never `"soon"` (both fallbacks replaced, `lib/db/courses.ts:243` and `:354`). Catalog shows unpublished courses as locked cards with a "Not published yet" chip + filter pill + separate counts. Status is set only by catalog sync/seed or Settings Publish.
+- **#3 Real sealed state** (`lib/db/reports.ts`, `lib/db/audit.ts`, `app/(app)/reports/actions.ts`, `components/reports/SignOffControl.tsx`): new `sealReport()` — Approved → Sealed only, same role gate as approval (`approveGate` with a `verb` parameter); writes `status: "sealed"` + `sealed_at`, audit entry `report_sealed`, webhook `report.status_changed` with `to_status: "sealed"`. `approveReport()` no longer stamps `sealed_at`. `reopenReport()` refuses sealed reports ("A sealed report is locked and cannot be reopened") and only reopens `approved`. New `sealedError()` guard on all 7 edit/compile paths (`addAnalysisSection`, `addAnalysisSections`, `addBoqSection`, `updateBoqSection`, `renameReport`, `setReportTemplate`, `removeReportSection`). `fetchSignOffPermissions()` gains `canSeal`/`sealHint`. UI: approved reports show **Seal report** (primary, ConfirmDialog, lock icon) + Reopen; sealed reports show "Sealed — locked" with no reopen/approve/edit path. No migration: the CHECK in `0001_init.sql:171-176` already allows `'sealed'`. Deliberate scope calls: `deleteReport` is NOT guarded on sealed reports (deletion isn't edit/compile — needs an owner call on whether a sealed report may ever be deleted); detail-page edit controls (Rename/Template/BoQ) are NOT hidden client-side for sealed reports — the server guard returns an honest error instead.
+- **#4 /reports New report** (`app/(app)/reports/new/page.tsx` new, `app/(app)/reports/page.tsx`): "New report" now goes to a project picker (user's projects via `fetchProjects()`, name + counts, 44px rows) linking each to that project's Reports tab where Compile lives; zero projects → honest empty state linking to `/projects/new`. No new creation API. Dashboard → /reports → "New report" now ends at a working creation step.
+- **#2 Seeded projects labelled** (`lib/data/projects.ts`, `lib/db/projects.ts`, `components/projects/ProjectsExplorer.tsx`, `app/(app)/projects/[id]/layout.tsx`): `seeded?: boolean` on `Project` + exported `SEEDED_PROJECT_SLUGS`; `toProject` derives it as slug-in-set **and** `created_by === DEMO_USER_ID`, so a user project sharing a slug is never mislabelled. Visible `Seeded example` chip on project cards and the detail header. Verified live (read-only): slugs `riverside`, `harbor`, `ridgeline`, `meridian` exist in the demo workspace, all `created_by` = demo user. Correction to the audit: "Cascadia DOT" is Riverside Bridge's *client*, not a project — there are 4 seeded projects. Nothing deleted; seed behaviour untouched; static fixtures marked `seeded: true`.
+- **#14 Seeded materials labelled** (`lib/data/materials.ts`, `lib/db/materials.ts`, `components/materials/MaterialsExplorer.tsx`): same treatment — `seeded?: boolean` + `SEEDED_MATERIAL_SLUGS`, derived as slug-in-set **and** `workspace_id === DEMO_WORKSPACE_ID`; `Seeded example` chip in the explorer. Verified live: `silt-soft` ("Soft silt (ML)") and `aggregate-type1` ("Type 1 granular fill") exist in the demo workspace. Nothing deleted, no migration.
+- **#5 Insights verified totals** (`lib/db/insights.ts`, `app/(app)/projects/[id]/insights/page.tsx`): `total` is now verified-only; added `fallbackTotal` and `verifiedGroups`; groups/sort count verified only. Header keeps "Every verified result…" and adds "Plus N bundled example(s) below — not engine-verified" when fallbacks exist; empty state "No verified analyses yet" fires only with zero verified *and* zero fallbacks — fallbacks-only shows an info banner above their (still tagged) columns. Per-column fallback tag untouched.
+- **#6 Draft filter removed** (`components/projects/ResourceExplorers.tsx`, `components/projects/ProjectStagesInfo.tsx`): Draft filter deleted; "Review" relabelled **"Needs review"** (only failed runs ever land there). Same false promise in prose fixed (Draft row + "still running" claim dropped). `ANALYSIS_STATUS` map and `AnalysisStatus` type left alone (dead `queued → Draft` entries, no live effect). No fake in-flight state invented.
+- **#7 "In review" label** (`lib/data/projects.ts`, `lib/db/projects.ts`, `lib/db/reports.ts:80` one line, `components/projects/ResourceExplorers.tsx`, `components/reports/ReportsSelectList.tsx`, `lib/db/seed.ts`): `ReportStatus` widened to `"Final" | "Draft" | "In review"`; both status maps fixed (`in_review: "In review"`); new "In review" filter in both explorers; Draft matches Draft only. `seed.ts` `REPORT_STATUS_DB` gained the `"In review"` key so the widened union typechecks (seed only writes Final/Draft in practice).
+- **#8 Knowledge header scoped** (`components/knowledge/GuidesShelf.tsx`, `app/(app)/knowledge/guides/page.tsx`): header now counts live — "{total} chapters … {grounded} of them grounded in a live, verified method, the rest concept chapters…"; subtitle uses the same dynamic count; metadata description scoped the same way (no count, so it can't go stale). "Concept" chips untouched.
+- **#9 Notifications empty state** (`components/notifications/NotificationsInbox.tsx`): now lists only real producers — mentions, comments, shares, report sign-off steps, invite-accepted. The "class changes" line the previous batch had added is gone. Bell/header copy untouched.
+- **#10 Example result labelled** (`app/(app)/dashboard/page.tsx`, `lib/db/onboarding.ts` comment): dashboard panel reads **"Example verified result"** when `latest.projectSlug === "example-project"` (seeded "Example project — Riverside Bridge"); genuine results keep "Latest verified result". The per-project page's own "Latest verified result" heading was left — it sits inside the example project itself, whose name says Example.
+- **#11 Webhook pending Re-send + sweeper** (`components/settings/ApiAccessCard.tsx`, `lib/webhooks/deliver.ts`): Re-send renders for `failed` **or** `pending`; pending no longer renders red (`text-muted`), delivered green, failed red. `redeliverWebhook` needed no guard change (owner-only check only). Sweeper added: `emitWebhookEvent` re-drives `pending` rows older than 10 min (`STALE_PENDING_MS`) for the endpoints being emitted to — 10 min is far beyond the 5 s delivery timeout, so an in-flight delivery is never sent twice.
+- **#12 Materials copy scoped** (`app/(app)/materials/page.tsx`): subtitle now says methods that take material values can pre-fill from them, and a source standard is recorded for each material that has one. No behaviour change.
+- **#13 Custom-calcs sample** (`lib/compute/custom-formula.ts`, `app/(app)/custom-calcs/new/page.tsx`, `components/custom-calcs/CustomCalcBuilder.tsx`): new `EMPTY_CUSTOM_DEFINITION` (one empty input row, one empty step row); `/custom-calcs/new` starts blank with "Start blank, or load the sample from the builder below". "Try the sample" renamed to the explicit **Load sample** action: if the live form differs from the opened baseline (read via `readLive()`, so typed-but-unflushed fields count), a shared ConfirmDialog asks "Replace your draft with the sample? … Anything you typed will be lost."; a blank/pristine draft loads with no confirm. Comparison normalises field-by-field so JSON key order never reads as a draft. Protects the edit page too.
+- **#15 "Live" worked-calculation copy** (`app/(app)/learn/page.tsx`, `components/learn/LessonContent.tsx`, `components/knowledge/GuideArticle.tsx`, `lib/data/learn.ts` — last one by the parent coordinator): "see the live worked calculation" → "see the worked calculation"; "Live from the verified engine" → "Worked calculation from the verified engine"; same fix in GuideArticle's identical bundled-snapshot label; 51 replacements in `lib/data/learn.ts` ("Grounded in the live X module" → "Grounded in the X module", "verified against the live engine" → "verified against the engine", "The live X result" → "The X result", etc.). Deliberately left: "Try it on the live engine" callouts (they send the learner to run the real wizard engine — honest), "Search + filters are live, client-side" (UI liveness), "live courses"/"live DB" (real availability). No live re-run built.
+- **#17 Points write-health signal** (`lib/learn/rewards.ts`, `lib/db/learn-rewards.ts`, `components/learn/RewardsSummary.tsx`): floor design, no new table. Every award pays its base or more (multiplier ≥ ×1), so `expectedPointsMinimum = checkpointsPassed×10 + lessonsCompleted×20 + Σ course_progress.bestPoints` is a sound lower bound on the ledger. If the ledger exists but totals below the floor, `LearnSummary.pointsMayBeIncomplete` is true and the UI replaces the confident line with "This total looks short of what your passed checks, lessons and tests should have earned — some awards may not have been recorded." False-positive check: class test attempts write only to `class_test_attempts`, never to `bestPoints`/ledger; retake clears `completedLessons` and `lesson_checkpoints` together; no `learn_points` delete path exists. New smoke `apps/web/scripts/smoke-points-health.mts`.
+- **#18 progress.status mirror removed** (`app/(app)/learn/actions.ts`, `lib/db/learn-progress.ts` comment): whole-repo grep (src + supabase + services + packages) found only the two writes and zero readers, including RLS policies — so the writes were removed rather than wiring a read (wiring one would invent semantics for a redundant mirror of `course_progress.completed_lessons`). The `progress` table stays in the schema (no migration; nothing touches it now) and its generated type stays. Side benefit: the removed complete-lesson mirror `throw`ed on error despite its "best-effort" comment — a mirror failure after the primary write succeeded would have shown the learner a failure for a completion that saved. The retake's `lesson_checkpoints` delete (the real reset) is untouched.
+- **#19 Prefs footer** (`lib/db/notifications.ts`, `components/settings/NotificationPreferencesCard.tsx`, `app/(app)/settings/page.tsx`): new `fetchNotificationPreferencesState()` returning `{ prefs, hasSaved }`; footer shows "Your saved preference: email on/off." when a row exists, "No preference saved yet — email is on by default." when nothing is saved. `DEFAULT_PREFERENCES` import removed from the card; email gating untouched.
+
+### Verification (coordinator, 2026-12-02 ~08:52 WAT)
+
+- Smokes: class-assign-gate **25/25** (`~/workspace/omniciv-diagnosis/class-assign-gate-smoke.mts`); points-health **10/10** (`apps/web/scripts/smoke-points-health.mts`); report-sealed **20/20** (`apps/web/scripts/smoke-report-sealed.mjs`, static invariants); class-test **108/108**; deferred-improvements **38/38**; dataset-validate **21/21** (first run errored with an uncaught loader exception under parallel load; two clean reruns both ALL PASS — treated as transient, recorded honestly).
+- Spot-checks by the parent in the tree: `status: "sealed"` writer + audit entry present; `assignCourseRefusal` wired in `assignCourse`; `Seeded example` chips in ProjectsExplorer, MaterialsExplorer and the project layout; `ReportStatus` union widened; `/reports/new` exists; Re-send renders for failed-or-pending; `pointsMayBeIncomplete` plumbed; `lib/data/learn.ts` "live engine" count now 2 (only the two deliberate "Try it on the live engine" callouts).
+- Final typecheck + production build (parent, single clean `.next` build, 2026-12-02 ~08:56 WAT): **typecheck 0 errors, build exit 0** (full route table, service worker written: 147 files precached, 0 warnings). Workers ran typecheck only, no concurrent builds.
+
+### Still owed live (parent, after push + deploy)
+
+Per finding: assign a soon/unpublished course via a test row and confirm the refusal + labels; seal an approved report live (reopen refuses, edit/compile attempts fail with the locked error, picker → Compile works end to end); seeded chips on Riverside/Harbor/Ridgeline/Meridian cards + detail headers and on the two materials; Insights totals on a project with fallback rows; Analyses tab with no Draft filter; an in-review report reading "In review" in both explorers and the workspace list; Knowledge shelf count copy; notifications empty state; a stuck-pending webhook row showing Re-send; `/custom-calcs/new` blank start + Load-sample confirm on a dirty draft; prefs footer for a never-saved user and one who saved email off; fresh-signup dashboard "Example verified result"; Learn hub/lesson labels; a learner with achievements but an empty/short ledger seeing the warning line; lesson-complete and retake with no `progress` writes.
+
+### Deployment note
+
+NOT PUSHED — rides in the next push. No migration to apply. The full shutdown re-run from the beginning is running live on the 5680b085 build; these fixes land after it, and its checklist should re-verify the sealed/report-creation/assign-gate paths on the new deploy.
+
+## 2026-12-02 — 2D/3D diagram audit (PHASE 1, read-only — no code changed)
+
+Owner (2026-12-02 ~08:59 WAT): "I thought you said you added the 2d and 3d to all the diagrams that can use them, what about diagrams like rc beam etc". He is right: only beam, truss and frame have a 3D view. This audit covers every diagram and graph, plus the lessons and every other surface a diagram appears on.
+
+Standing rule (GUARDRAILS.md §9, owner 2026-12-02, widened twice the same morning): 2D/3D views with the 2D/3D switch apply **anywhere a diagram appears** — analyses, lessons, landing page, shared reports, chat results, report pages and report studio, dashboard widgets, verify pages, and any calculation or feature that comes next. Default is 2D. Views only draw from the result payload; they never compute.
+
+### What exists today
+
+- `Frame3DView` (`components/compute/Frame3DView.tsx`): dependency-free SVG isometric projection — no WebGL, phone-safe. Orbit by drag + Front/Iso/Top/Side presets, colour-by (geometry/moment/shear/axial/deflection), deflection modes, member isolation, M/V ribbons overlaid on members, load/reaction arrows, 44px controls, keyboard support. Takes a `FramePlot` (joints + members with sampled M/V/N/d arrays).
+- `plot-to-frame.ts`: maps `BeamPlot`/`TrussPlot` → `FramePlot` (re-expression only, no new numbers; missing data reads zero and the captions say so).
+- `plotFigures()` (`components/compute/plot-figures.tsx`) is the single dispatcher for all 27 `PlotSpec` kinds (1:1 with the 27 engine modules). Only three kinds return a 3D figure: `beam_diagram` → [2D BeamDiagram, 3D Frame3DView], `truss_diagram` → [2D TrussDiagram, 3D Frame3DView], `frame_diagram` → [elevation, moment, shear, deflection 2D variants + 3D Frame3DView]. The other 24 kinds are 2D-only.
+- Rendering today is STACKED: `VerifiablePanel` renders wide figures then narrow figures, each in its own `PlotFrame` (Enlarge + Download). A frame result is 5 stacked frames; beam/truss are 2. That is the page-length problem the switch fixes.
+- Render sites (the switch applies everywhere a figure renders): `VerifiablePanel` is used in 16 places — analysis detail, dashboard latest-result, shared report `/r/[token]`, chat results (`ChatThread`), verify panel, report pages, custom-calcs detail, the wizard, TryItDemo (landing /try demo), landing example panels (RC beam flexure + triaxial), lesson `worked` blocks (48 of them), `ResultComparison`, `MethodPicker`, `SolveFromPhoto`. `GuideArticle` FigureBlock renders `plotFigures` directly (wide stacked, narrow gridded). The Insights page renders `plotFigures` + overlay figures directly. `LessonContent` has its own local `PlotFigure` (single 2D figures per kind; returns null for 11 kinds — see lessons note). `QuizRunner` read-graph questions render `MohrCircle` or `FrameDiagram` (moment) directly. `ReportExport`/`BatchReportExport` render ALL figures off-screen for PDF export.
+
+### Per-method audit (27 PlotSpec kinds)
+
+Have 2D+3D already (toggle only): `beam_diagram` (structural/beam.py), `truss_diagram` (structural/truss.py), `frame_diagram` (structural/frame.py — 4× 2D variants + 3D).
+
+New 3D to build (2D exists, spatial geometry in the payload):
+- `rc_section` (structural/rc_beam_flexure.py) — THE case the owner named. 2D cross-section + stress block today. 3D: extruded section schematic — concrete prism + stress block + steel bars at d/d′. No length and no bar layout in the payload, so the extrusion depth is a stated nominal (recommend 1 m, captioned as schematic); bars drawn schematically at d, not a real cage.
+- `shear_truss` (structural/rc_beam_shear.py) — 2D strut-and-tie truss today. 3D: extrude the truss across bw — the web width IS in the payload, so the extrusion is honest. 3D truss-cage schematic.
+- `rc_interaction` (structural/rc_column.py) — 2D N–M chart today. 3D: extruded column segment (b×h or D are in the payload; length nominal 1 m, stated). Steel cage NOT drawable (no bar data in the payload).
+- `channel_section` (hydraulics/manning.py) — 2D cross-section + water body today. 3D: extrude the section along a nominal reach length (stated) with the water prism.
+- `earth_pressure` (geotechnical/lateral_earth_pressure.py) — 2D pressure diagram + gravity-wall schematic today. 3D: extrude wall + backfill wedge 1 m. The 1 m is honest, not invented: retaining walls are designed per metre run.
+- `slope_stability` slices (geotechnical/slope_stability.py) — 2D circle-and-slices schematic today. 3D: extrude the slope cross-section 1 m (per-metre-run analysis). Planar/infinite modes render only the FS curve — a 2D wedge schematic would be new 2D work; 3D follows the same 1 m extrusion. Recommend slices first; planar/infinite schematic as a second step (the FS curve is the answer there).
+- `consolidation` layer mode (geotechnical/consolidation.py) — 2D before/after layer schematic today. 3D: extruded layer block, nominal plan dims stated (no plan dims in the payload). Settlement (e–log σ′) and rate (U–Tv) modes are pure charts — not candidates.
+
+New 3D after a small engine change:
+- `bearing_capacity` (geotechnical/bearing_capacity.py) — 2D chart today (q vs B + terms bar); NO footing drawing. The plot spec lacks Df and L (both exist in the module and in the parameters list, just not in the plot dict). Engine change: add `Df` (+ `L` for rectangular) to the plot dict — no new computation. Then 2D NEW: footing cross-section (B × Df); 3D NEW: footing block (fully honest dims, no nominal needed).
+
+Optional / low value:
+- `vertical_curve` (transportation/vertical_curve.py) — 2D profile today. 3D feasible only as a schematic road ribbon (nominal width); the profile IS the information. Recommend SKIP unless the owner confirms.
+
+Weak / no 3D:
+- `column_curve` (structural/column_buckling.py) — 2D chart today. A straight extruded column is decorative; a buckled-shape 3D needs mode-shape data not in the payload. Recommend NO 3D. Note: its `shape`/`diameter` props are declared but never used in the drawing (dead props) — leave as is.
+
+Not 3D candidates (spatial but flat — an isometric tilt adds no information):
+- `traverse` (surveying/traverse_bowditch.py) — 2D plan, x/y only, no z.
+- `circular_curve` (surveying/circular_curve.py) — 2D plan + schedule, no z.
+- `level_profile` (surveying/levelling.py) — single-line profile, no second spatial dimension.
+
+Pure data charts — explicitly NOT 3D candidates: `mohr_circles`, `plasticity_chart`, `compaction_curve`, `grading_curve`, `shear_envelope`, `concrete_strength`, `do_sag`, `hydraulic_jump`, `horizontal_curve`, `pipe_flow`, `sedimentation` (11 kinds). A 3D version of a data chart would be decoration, not engineering.
+
+Count check: 3 have both + 7 new 3D + 1 after engine change + 1 optional + 1 weak + 3 flat + 11 pure charts = 27.
+
+### Lessons
+
+- `worked` blocks (48): full `VerifiablePanel` — they inherit the toggle automatically once VerifiablePanel is updated. No per-lesson work.
+- `figure` blocks (11): all pure-data charts (Mohr, bearing capacity, earth pressure, slope FS curve, Moody, e–log σ′, N–M interaction, super-elevation, settling velocity, level profile) — no 3D candidates among them, no work.
+- `LessonContent`'s local `PlotFigure` renders single 2D figures for 16 kinds (beam, channel, rc_section, shear_truss, truss, column_curve, rc_interaction, bearing_capacity, earth_pressure, slope, horizontal_curve, consolidation, pipe_flow, sedimentation, level_profile, mohr). It needs the same toggle for its spatial kinds (beam, channel, rc_section, shear_truss, truss, earth wall schematic, slope slices, consolidation layer). It returns null for 11 kinds (frame, traverse, circular, vertical, do_sag, hydraulic_jump, plasticity, compaction, grading, shear_envelope, concrete_strength) — latent gap, not a live defect (no lesson figure uses them today).
+- `read-graph` checkpoints (`QuizRunner`): render 2D ONLY, NO toggle — the student must read the value off the figure the question was written against; switching mid-question would change what is readable. Only mohr + frame-moment appear today.
+
+### Landing page
+
+- Hero: no diagram (icons only) — nothing to do.
+- TryItDemo (`/try` demo): renders its result through `VerifiablePanel`, so the beam toggle comes automatically. NOTE: its header comment says "the result shows the 2D diagram first and the 3D view right after it — both always visible, nothing hidden behind a toggle" — that comment is superseded by GUARDRAILS §9 and must be updated in phase 2.
+- Landing example panels (`app/page.tsx`): RC beam flexure + triaxial, both through `VerifiablePanel` — RC gets the new 3D + toggle; triaxial stays 2D (pure chart).
+
+### The toggle design
+
+- New shared component (e.g. `components/compute/DiagramViewToggle.tsx`): a segmented control [2D | 3D], 44px targets, `aria-pressed`, keyboard-accessible, reusing the `btn` + `aria-pressed` pattern `Frame3DView` already uses for its view presets. No shared segmented control exists today — this is new.
+- Placement: one toggle per figure GROUP (per PlotSpec), at the top of the group's frame (in/above the PlotFrame header area), controlling which view renders. Default 2D — the clearer engineering view (dimensions and labels read first; 3D is for spatial understanding). No persistence in v1 (default 2D on every load); remembering the last choice per method is a possible later step.
+- Behaviour: ONE view at a time — only the active view renders, so the page gets shorter, not longer. Mobile: full-width two-half segmented control above the figure, 44px tall.
+- Frame case: the 2D side keeps its 4 variants — the toggle's 2D position shows a second row of small variant buttons (Elevation | Moment | Shear | Deflection, 44px); 3D shows the Frame3DView. (Alternative considered: a 5-way segmented control. The 2-way switch + variant row matches the owner's "switch button" ask and keeps 3D one tap away.)
+- Multi-figure kinds: the toggle is per spatial figure, not per whole result. Pure charts keep rendering as today with no toggle. Earth pressure: pressure diagram stays 2D-only; the wall schematic gets the toggle. Consolidation: only the layer mode gets a toggle.
+- Exports: the toggle is DISPLAY-ONLY. `ReportExport`/`BatchReportExport` render all figures off-screen and must keep exporting BOTH views — the export path must never read toggle state. PlotFrame Enlarge/Download downloads the currently visible view (you download what you see); report export includes both.
+- Insights overlay figures (multi-series comparisons) get no toggle — they are comparison charts, not spatial views. Per-analysis figures on Insights get the toggle like everywhere else.
+
+### 3D construction approach (phase 2)
+
+- Reuse the `Frame3DView` isometric engine (SVG, no WebGL, phone-safe): extract a small shared projection helper (rotation/projection/painter's order/face shading) from it so new 3D views share the projection instead of duplicating it. New small components per candidate (e.g. `RcSection3D`, `ShearTruss3D`, `ChannelSection3D`, `Wall3D`, `Slope3D`, `Layer3D`, `Footing3D`, `RcColumn3D`) build boxes/prisms from the plot payload and project them with the shared helper.
+- Extrusion-depth rule: where the payload lacks a third dimension, use the design unit (1 m for per-metre-run analyses: earth pressure, slope) or a stated nominal depth (1 m for RC section, channel, consolidation layer; bw for the shear truss). Every 3D caption states what is schematic vs engine data. No new numbers: every dimension shown comes from the payload; nominal depths are display choices, labelled as such.
+- Keep `Frame3DView`'s interaction conventions: orbit presets (Front/Iso/Top/Side), 44px controls, keyboard support where feasible.
+
+### Build plan (phase 2, in order)
+
+1. Shared toggle component + figure-group wiring in `VerifiablePanel` (covers analyses, chat, dashboard, verify, shared reports, report pages, wizard, TryItDemo, landing panels, lesson worked blocks) — beam/truss/frame move from stacked to toggle. Update the TryItDemo comment.
+2. New 3D components, one per firm candidate (rc_section, shear_truss, channel_section, earth-pressure wall, slope slices, consolidation layer, rc_interaction), each wired into `plotFigures` as the 3D sibling of its 2D figure + toggle.
+3. Bearing: engine plot-spec extension (Df + L in the plot dict) first, then 2D footing section + 3D footing block.
+4. `GuideArticle` FigureBlock + Insights figures: apply the same toggle (share the figure-group component with VerifiablePanel if feasible).
+5. `LessonContent` PlotFigure: toggle for spatial kinds; leave pure charts and read-graph questions alone.
+6. Export paths: verify `ReportExport`/`BatchReportExport` still export both views.
+7. Column curve: no 3D (decision recorded above). Vertical curve: only if the owner confirms.
+8. Verify: typecheck 0, build 0, relevant smokes; hand-check geometry against known results (standard beam 60/60/160/60; RC section M_Rd 247.561). No push. Live verification owed afterwards (toggle on every surface, one view at a time, 3D geometry matching the 2D numbers).
+
+### Open decisions for the owner (confirm with the phase-2 go-ahead)
+
+- Default 2D — recommended, confirm.
+- Nominal extrusion depths (1 m stated schematic; bw for the shear truss; 1 m unit for wall/slope) — confirm the approach.
+- Vertical-curve 3D: skip (recommended) or build.
+- Column curve: no 3D (recommended).
+
+### Phase-1 note
+
+Read-only audit — no code changed, only this handover section (docs are not compiled, so the running verification build was not affected). The audit-fix coordinator's fixes and the sealed/archive work were in flight in the same tree; this section appends at the tail and touches none of their files.
+
+## 2026-12-02 — 2D/3D phase 2 BUILD (NOT PUSHED — rides in the next push with the audit fixes + sealed archive)
+
+Owner go-ahead with decisions: default 2D; nominal 1 m extrusions as described, every 3D caption stating what is schematic vs engine data; SKIP vertical-curve 3D; NO 3D for column-curve. Standing rule GUARDRAILS.md §9: 2D/3D with the switch anywhere a diagram appears.
+
+### What was built
+
+**Shared pieces** (`apps/web/src/components/compute/`):
+- `iso-projection.ts` — pure shared projection helper extracted from `Frame3DView`: `deg`, `rot` (yaw about Y then pitch about X), `lerp`, `contourColor`, `shade`, `fmt`, `IsoFace`, `extrudePolygon` (winding normalised to anticlockwise; `caps` option — false for the open pipe tube), `axisBox`, `memberBox`, `projectScene` (back-face cull at 0.02, shade steps 1/0.82/0.66, fit-to-viewBox, painter's order far-first, returns `drawn` + `toScreen`). Constants are Frame3DView's own.
+- `IsoView.tsx` — orbit state, Front/Iso/Top/Side presets + zoom, drag-to-orbit, keyboard, renders projected faces + extras via `toScreen` render prop + footer.
+- `DiagramViewToggle.tsx` — segmented [2D | 3D], 44px, full-width halves on phones, active = `btn-primary` + `aria-pressed`.
+- `FigureGroup.tsx` — one figure group: toggle + active PlotFrame; frame variant row when 2D active with >1 2D figure; no-3D groups render exactly as before.
+- `Frame3DView.tsx` — keeps its own geometry memo (ribbons/deflection/arrows are member-specific); only its pure helpers moved to `iso-projection.ts` and are now imported. No behaviour change.
+
+**Eight new 3D components** (all draw from the plot payload only; all captions state schematic vs engine data):
+- `RcSection3D.tsx` — concrete prism extruded 1000 mm (nominal 1 m) to effective depth d; stress block as front-face overlay over λx; 3 tension bars at d + 2 compression bars at d′ when doubly reinforced (schematic, 26 mm square bars); flanged T/L outlines handled.
+- `ShearTruss3D.tsx` — 4-panel truss (advance z·cot θ per panel), chords/struts/ties as memberBox, depth = bw (in the payload — honest, not nominal).
+- `RcColumn3D.tsx` — rectangular b×h box or 24-gon cylinder of diameter D, extruded 1 m nominal; guards null dims; no steel cage (no bar data).
+- `ChannelSection3D.tsx` — trapezoidal water prism extruded 1 m nominal reach + ground block under the bed; circular pipe: water-segment prism + open tube (caps off); full-pipe guard (y = D → water is the whole bore).
+- `Wall3D.tsx` — wall block B×H + backfill wedge + ground, extruded 1 m (per-metre-run, honest); thrust arrow on the back face at ȳ.
+- `Slope3D.tsx` — ground block + sliding-mass prism extruded 1 m per-metre-run; arc polyline + slice dividers on the front face.
+- `Layer3D.tsx` — before block (1×1 m plan, height H₀) + after block (height H₀−S_c), load arrows, S_c bracket; plan nominal 1 m × 1 m stated.
+- `FootingSection.tsx` (pure 2D SVG) + `Footing3D.tsx` — soil B × Df, footing slab at the base (thickness schematic); 3D: soil block + slab band; plan strip B×1 m / square B×B / circular cylinder of diameter B / rectangular B×L; soil drawn short by slab thickness t = 0.12·Df to reveal the slab (captioned).
+
+**Engine change (bearing first)**: `services/compute/omniciv_compute/modules/geotechnical/bearing_capacity.py` plot dict gains `Df` and `L` (both already in the module). Test asserts `plot["Df"] == 1.0`, `plot["L"] == 2.0` (MEY_STRIP golden: Meyerhof strip B=2, Df=1). Web: `BearingCapacityPlot` gains `Df: number | null; L: number | null`; `run.ts` normalizer maps them (null on pre-change stored runs — footing figures omitted then); `bearing-capacity-example.ts` plot gains `Df: 1.0, L: 2.0`.
+
+**Wiring**:
+- `plot-figures.tsx` — `PlotFigure` gains `group?`, `view? ("2d"|"3d")`, `variantLabel?`; new export `groupFigures()` (consecutive same-group figures merge; ungrouped are singletons). Beam/truss/frame tagged with groups + variantLabels (frame: Elevation/Moment/Shear/Deflection). 3D siblings added for rc_section, shear_truss, rc_interaction (guarded on b/h/D), channel_section, earth-pressure wall (group "wall", only when `plot.wall` exists; pressure diagram stays ungrouped), slope slices (group "slope-slices", slices method only), consolidation layer (group "consolidation-layer", layer mode only); bearing chart stays ungrouped, footing 2D + 3D added only when Df != null.
+- `VerifiablePanel.tsx` — both branches (progressiveSteps + plain/collapsible) render figure groups via FigureGroup; wide groups in the wide slot, narrow in the side column. Covers analysis detail, dashboard latest-result, shared report /r/[token], chat results, verify panel, report pages, custom-calcs, wizard, TryItDemo, landing example panels, lesson worked blocks, ResultComparison, MethodPicker, SolveFromPhoto.
+- `GuideArticle.tsx` FigureBlock — groups figures, wide groups stack, narrow groups grid, via FigureGroup.
+- Insights page — per-analysis figures via `groupFigures` + FigureGroup; overlay figures untouched (no toggle — comparison charts).
+- `LessonContent.tsx` + new `components/learn/LessonFigure.tsx` — 2D/3D switch for spatial kinds: beam, channel, rc_section, shear_truss, truss, rc_interaction, earth wall schematic only (group "wall"), slope slices only, consolidation layer only. When a plot has no 3D sibling for that group (FS curve, settlement/rate modes, thrust-only earth pressure) the 2D node renders unchanged with no toggle. Read-graph checkpoints untouched (2D-only). Bearing lesson figure stays the chart only.
+- `TryItDemo.tsx` — header comment updated: the superseded "both always visible, nothing hidden behind a toggle" now reads one view at a time behind the shared 2D/3D switch, 2D by default (GUARDRAILS §9).
+- `ColumnCurve.tsx` — dead `shape`/`diameter` props removed from the component + both call sites (`plot-figures.tsx`, `LessonContent.tsx`). Kept in the `ColumnCurvePlot` type + run.ts normalizer (engine payload).
+
+**Exports**: `ReportExport`/`BatchReportExport` render `plotFigures()` off-screen with no toggle state, so they still export BOTH views — verified in the smoke (grouped list contains the 2D and the 3D figure for every spatial kind). PlotFrame download gives the view you see.
+
+### Verification (2026-12-02 ~09:20 WAT)
+
+- `pnpm typecheck` — 0 errors. `pnpm build` — 0 errors (SW 146 files precached, 0 warnings).
+- New smoke `~/workspace/omniciv-diagnosis/diagram-toggle-3d-smoke.mts` — **46/46**: grouping (merge/split/singleton); beam still [beam-diagram, beam-3d] with the 3D node receiving the same frame plot as the mapper; beam example still the standard 8 m 60/60/160/60; truss/frame groups + variant labels; each new 3D figure present with the right group/view and receiving the same payload as its 2D sibling (RC b=300/d=450/λx=125.32; shear bw=300/z=405; interaction b=300/h=500; channel b=6/y=2; wall B=2.5/H=5.0/P=75; slope same circle + 3 slices; layer H₀=4/S_c=0.4); bearing [chart, footing-section, footing-3d] with Df=1.0/L=2.0, and chart-alone when Df is null; Mohr/column-curve/vertical-curve/slope-infinite/consolidation-settlement/interaction-without-dims get no 3D; `projectScene` unit checks (rot values, shade, painter's order far-first); exports see both views. Run from `apps/web`: `npx tsx --import ~/workspace/omniciv-diagnosis/stub-react-register.mjs --conditions=react-server <smoke>` (the `--import` register is what makes the React stub apply; plain `--conditions=react-server` alone resolves `react` to the shared subset without hooks and fails — same for the old smoke, whose header was corrected to this invocation).
+- Updated smoke `try-beam-3d-smoke.mts` — **51/51** (was 50; the "RC section gets no 3D figure" check is now the opposite: it gets `rc-section-3d` in group `rc-section`).
+- Engine pytest: bearing file 19/19; **full suite 547 passed** (1 warning).
+- `traverse-field-smoke.mts` still cannot run here — pre-existing import-graph issue (react-server CJS resolution), unchanged by this work; traverse is a flat plan with no 3D candidate.
+- Hand-checks: standard beam 60/60/160/60 (smoke, via example plot + mapper equality); RC section golden payload b=300/d=450/x=156.65/λx=125.32/z=387.34, M_Rd 247.561 kN·m (the value lives in the results, not the plot — the plot payload checks cover it).
+- Did NOT touch report archive/delete code (separate coordinator owns those files); stayed in diagram files + the bearing engine plot dict.
+- **Not pushed.** Live verification owed after the next push: toggle on every surface, one view at a time, 3D geometry matching the 2D numbers. Note: the re-run fixes coordinator (failures 1–12 + 24 ideas, approved 2026-12-02 ~09:17 WAT) is working in the same tree — no file collisions observed at handover time (nothing written after 09:17 WAT when this section was written); the push must carry both batches.
+
+### Per-method report (added = 2D/3D/both + toggle; n/a with reason)
+
+| Method / plot kind | 2D | 3D | Toggle | Note |
+|---|---|---|---|---|
+| beam_diagram | ✓ | ✓ (was already) | ✓ group "beam" | Was stacked; now one view at a time |
+| truss_diagram | ✓ | ✓ (was already) | ✓ group "truss" | Same |
+| frame_diagram | ✓ ×4 variants | ✓ (was already) | ✓ group "frame" | Variant row (Elevation/Moment/Shear/Deflection) when 2D active |
+| rc_section | ✓ | ✓ NEW | ✓ group "rc-section" | Extruded 1 m nominal; stress block over λx; schematic bars at d/d′ |
+| shear_truss | ✓ | ✓ NEW | ✓ group "shear-truss" | Extruded across bw (in payload — honest) |
+| rc_interaction | ✓ | ✓ NEW | ✓ group "rc-interaction" | Extruded 1 m nominal; no steel cage (no bar data); guarded on b/h/D |
+| channel_section | ✓ | ✓ NEW | ✓ group "channel" | Extruded 1 m nominal reach; water prism at y |
+| earth_pressure | ✓ | ✓ NEW (wall only) | ✓ group "wall" | Wall + backfill extruded 1 m per-metre-run (honest); pressure diagram stays 2D-only |
+| slope_stability | ✓ | ✓ NEW (slices only) | ✓ group "slope-slices" | Extruded 1 m per-metre-run; planar/infinite are FS-curve only — n/a |
+| consolidation | ✓ | ✓ NEW (layer only) | ✓ group "consolidation-layer" | Layer block, plan 1×1 m nominal; settlement/rate are pure charts — n/a |
+| bearing_capacity | ✓ chart | ✓ NEW footing block | ✓ group "footing" | Engine plot dict gained Df + L; 2D footing section (B × Df) + 3D block, fully honest dims; omitted when Df is null (pre-change stored runs) |
+| column_curve | ✓ | — | — | NO 3D by owner decision; dead shape/diameter props removed (trivial fix done) |
+| vertical_curve | ✓ | — | — | 3D SKIPPED by owner decision (profile IS the information) |
+| traverse / circular_curve / level_profile | ✓ | — | — | Flat plans, no z — n/a |
+| mohr_circles, plasticity_chart, compaction_curve, grading_curve, shear_envelope, concrete_strength, do_sag, hydraulic_jump, horizontal_curve, pipe_flow, sedimentation | ✓ | — | — | Pure data charts — a 3D data chart would be decoration, n/a |
+| Lessons | ✓ | ✓ (spatial kinds) | ✓ via LessonFigure | 48 worked blocks inherit via VerifiablePanel; 11 figure blocks: spatial kinds toggled, pure charts unchanged; read-graph checkpoints stay 2D-only by design |
+| Landing | ✓ | ✓ | ✓ via VerifiablePanel | Hero has no diagram; TryItDemo + example panels inherit the toggle; TryItDemo comment updated |
+
+## 2026-12-02 — Sealed reports are never deleted — archive instead (NOT PUSHED — rides in the next push with the audit fixes)
+
+Owner decision (2026-12-02 ~09:00 WAT): a sealed report serves as a source of truth, so it must never be deletable. Archive it instead and bring it back when wanted. This closes the open question the audit-fix batch left deliberately: `deleteReport` was unguarded on sealed reports pending this call.
+
+### Design
+
+- Archiving is orthogonal to status: a report can be sealed AND archived. Archiving never unseals, never changes status, never touches the share link — it is tidiness, not revocation. Unarchiving restores the exact prior state.
+- Storage: `reports.archived_at timestamptz` (null = live), mirroring the `sealed_at` pattern. Migration `supabase/migrations/20261202091500_reports_archived_at.sql` — **written, NOT applied (parent applies migrations)**. Until it lands, archive writes fail honestly naming the migration, and every read degrades to "not archived" (nothing can be archived yet).
+- Gate: `requireProjectEditor` (owner/editor, the same roles that may seal) — WITHOUT the sign-off separation-of-duties rules. Archiving is reversible housekeeping, like delete's gate. Idempotent both ways (archiving an already-archived report keeps its original `archived_at`; unarchiving a live report is a no-op success).
+- Audit: `report_archived` / `report_unarchived` (added to the `AuditAction` union), recorded next to the change like the other transitions. No webhook on archive (not a status change).
+- Lists: archived reports are hidden from the project Reports tab and /reports by default, visible via an Archived filter; archived rows carry a neutral "Archived" chip. The add-to-report picker (`listProjectReports`) excludes archived reports always. The dashboard reports tile excludes archived reports so it agrees with the list it opens. Global search (`/api/search`) uses the same default — archived reports do not surface there.
+- Sealed behaviour untouched: `reopenReport` still refuses sealed; all 7 edit/compile guards stay; detail-page Rename/Template/BoQ controls are still not hidden client-side for sealed reports (server guard errors honestly).
+
+### What was built
+
+- `lib/db/reports.ts`: `deleteReport` refuses sealed ("Sealed reports are the source of truth and cannot be deleted — archive it instead."); `updateReportArchived` helper (honest pre-migration error); `archiveReport` / `unarchiveReport`; `resolveReport` / `fetchSharedReport` read `archived_at` with a retry-without-column fallback; `ReportDetail` gains `archived` + `archivedAtISO`; `listProjectReports` excludes archived (retry fallback).
+- `lib/db/projects.ts`: `Report` type gains `archived?`; `fetchReports` / `fetchWorkspaceReports` gain `includeArchived` (default false — archived hidden); `toReport` maps the flag.
+- `lib/db/stats.ts`: dashboard reports count excludes archived, with a pre-migration fallback to the unfiltered count.
+- `lib/db/audit.ts` + `lib/db/database.types.ts`: `report_archived` / `report_unarchived` actions; reports Row/Insert/Update carry `archived_at`.
+- `app/(app)/reports/actions.ts`: `archiveReportAction` / `unarchiveReportAction` (revalidate lists + detail route).
+- `components/reports/ArchiveReportButton.tsx` (new): ConfirmDialog (never native confirm), "Archive" / "Bring back", toasts, stays on the page and refreshes.
+- `components/reports/DeleteReportButton.tsx`: `isSealed` prop — on sealed reports the button renders disabled with the reason, no dialog that could only fail. Also bumped to h-11 (44px) to match the Archive button.
+- Detail page `app/(app)/projects/[id]/reports/[reportId]/page.tsx`: Archived banner (status/seal/share link untouched, way back is the Manage card) + reworked Manage card (Archive + Delete; sealed copy explains archiving is the way to put one away).
+- Shared page `app/r/[token]/page.tsx`: archived reports carry an "Archived" chip next to the status chip; the share link keeps working.
+- `components/projects/ResourceExplorers.tsx` (Reports tab): "All" + status filters show live reports only; new "Archived" filter; Archived chip on archived rows.
+- `components/reports/ReportsSelectList.tsx` (/reports): same — "All" hides archived, "Archived" filter shows them, chip on rows.
+- List pages pass `includeArchived: true` (the list filters, not the fetch): project Reports tab + /reports.
+- `scripts/smoke-report-sealed.mjs` extended (+22 checks; `fnBody` now also finds private helpers): migration adds `archived_at`; helper writes it + honest pre-migration error; archive/unarchive stamp/clear via the helper + audit + idempotent; sealed delete refused; audit union; picker excludes archived; detail returns the flag; actions exported; Archive button uses ConfirmDialog + both actions; Delete button sealed-disabled; detail banner + Manage card; both fetchers hide archived by default; dashboard count excludes archived; both explorers have the Archived filter + chip; both list pages fetch with `includeArchived: true`; shared page marks archived.
+
+### Checks (all run, 0 failed)
+
+- `node scripts/smoke-report-sealed.mjs`: 42/42 PASS (20 sealed/creation + 22 archive).
+- `pnpm typecheck`: 0 errors. One real fix on the way: `resolveReport`'s pre-migration retry spread `retry.data` where the computed select string leaves the row type uninferable (TS2698) — the known columns are now spelled out explicitly.
+- `pnpm build`: 0 errors; service worker 146 files precached, 0 warnings.
+- NOT pushed — rides in the next push with the audit fixes, after the full shutdown re-run finishes (push held so the deploy does not swap the build mid-check).
+
+### Live verification (for the parent, after the deploy lands + migration applied)
+
+- Seal a report, confirm Delete is disabled with the archive explanation, and that calling delete server-side still refuses.
+- Archive the sealed report: it leaves both lists, the detail page shows the Archived banner, the status still reads Final/sealed, the share link still opens (with the Archived chip).
+- Unarchive it: it returns to both lists in its exact prior state (still sealed).
+- Archive a draft report and unarchive it the same way (status untouched).
+- Confirm the Archived filter on both lists shows only archived reports, and the dashboard reports tile count matches the default list.
+
+## 2026-12-02 — Full shutdown re-run fixes — all 12 failures + all 24 improvements (NOT PUSHED — rides in the next push with the 2D/3D build)
+
+Owner tapped "Fix all" (2026-12-02 ~09:17 WAT) on the full-shutdown re-run report (`~/workspace/omniciv-diagnosis/shutdown-test-rerun-2026-12-02.md`, build 5680b085). Failures first (HIGH→LOW), then the 24 improvement ideas in rank order. Nothing left out. Do NOT push — this rides in the next push after the 2D/3D build finishes.
+
+### Failures — all fixed or recorded
+
+- **F1 (HIGH) — BH-03/BH-05 "missing": checker error, not a code bug.** DB probes confirmed BH-03 (Atterberg, pending) and BH-05 (Oedometer, pending) DO exist on the admin's Riverside Bridge (`d2526c2f-…`, slug `riverside`); BH-01/BH-02/BH-04 valid, BH-06 invalid. The checker opened mide's seeded copy "Example project — Riverside Bridge" (slug `example-project`, 0 datasets) by mistake. (a) The "2 Needs attention" on that example project: with 0 reports and 0 datasets the only attention signal that can fire is the silent-fallback (analyses with `engine_version` NULL + `result_payload` non-null) — the seeded analyses are bundled examples with no engine version. Fixed in `lib/db/attention.ts`: the silent-fallback now skips analyses in seeded projects (`SEEDED_PROJECT_SLUGS` + `DEMO_USER_ID`, `created_by` selected). This rests on the deduction that the 2 items are silent-fallback rows — live DB verification of the seeded analyses' `engine_version` is still owed. (b) "Seeded example" chip verified in code: `app/(app)/projects/[id]/layout.tsx:59` and `components/projects/ProjectsExplorer.tsx:125` render it for `project.seeded` (seeded slug AND `created_by === DEMO_USER_ID`) — covers the Riverside name collision once live. (c) Validate live check on BH-03/BH-05 (admin's Riverside) is OWED after the push — admin login via phone takeover, never ask for the admin password. Smoke-tested in code now: `scripts/smoke-rerun-fixes.mts` runs both sample datasets through the same resolver the Validate action uses (Atterberg 4/4 rows, triaxial 2/2 rows; unknown kind → no method; wrong columns fail honestly).
+- **F2 (HIGH) — Chat follow-up "Why is M_max 45?" → "Analysis not found."** Root cause: `askAboutResult` used the saved-analysis route when the turn had `saved` set, and `fetchAnalysisBySlug` throws when that link is stale. New `lib/orchestrator/on-screen-answer.ts`: `answerFromOnScreenResult` answers purely from the result already on screen (named headline result + the worked step that produced it, formula flattened via `latexToText`, with citation; null when no result is named). `components/orchestrator/ChatThread.tsx`: saved route → on "not found" falls back to `/api/chat/follow-up` with the on-screen `example`+`body` → on further failure tries the on-screen template (`provider: "on-screen result"`, `guarded: true`) → else the honest error turn. Smoke: "Why is M_max 45?" over a 30/30/45/30 fixture returns "Maximum moment is 45 kN·m … M_max = 10 × 6² / 8"; unrelated question returns null.
+- **F3 (MEDIUM) — /projects "Most recent" didn't sort by recency.** Sort used `Project.order` (set once at creation). Now `lib/data/projects.ts` `compareProjectsByRecent` sorts by `lastActivityAt` (max of project creation + newest dataset/analysis/report, computed in `lib/db/projects.ts` `fetchProjects`/`fetchProject`), tie-break `order`. `components/projects/ProjectsExplorer.tsx` uses it. Smoke: 2h-old project sorts before 3-month-old one; ties/missing timestamps fall back to `order`.
+- **F4 (MEDIUM) — Report PDF filename truncated, no date.** New `reportFilename` in `components/compute/plot-export.ts`: strips only filesystem-illegal chars, keeps the full title, appends `YYYY-MM-DD`, never truncates. `components/compute/ReportExport.tsx` uses it for PDF, Word and Excel. Smoke: long title stays whole with the date appended.
+- **F5 (MEDIUM) — Docs search "beam" top-3 missed api-compute; "5 more matches below" not a control.** `components/docs/DocsSidebar.tsx`: suggestions now list ALL matches (scrollable, header shows the total), and the footer is a real anchor button "See all N matches below" linking to `#docs-all-matches`. Smoke over the real docs: "beam" has 8 matches incl. api-compute; title hits order before body hits (checked synthetically — no doc title contains "beam").
+- **F6 (LOW, perf) — Render free-tier cold starts (~2 min sign-in spinner, ~60 s runs): hosting, not code — no code chase.** UX side done: /try progress note (below) and sign-in real-progress copy (below).
+- **F7 (LOW) — Dashboard "1 Reports".** `app/(app)/dashboard/page.tsx` pluralises via shared `lib/text.ts` `plural` ("1 Report", "1 Project", "1 Live module"); smoke covers 0/1/2.
+- **F8 (LOW) — Class assignments due TODAY showed "Overdue".** Overdue only after end of the due day, local time. Rule extracted to `lib/dates.ts` `isOverdueAtEndOfDay` and used in `app/(app)/classes/[id]/page.tsx`; smoke: due today at noon not overdue, due yesterday at noon overdue, 23:59:59 on the due day not overdue.
+- **F9 (LOW) — Surveying cert "Earned" with 2/3 courses passed.** Certificate itself is legitimate (exam 90%, all 3 courses recorded, issued 2026-12-02 06:11) — untouched. The count was a stale derivation: `lib/db/learn-progress.ts` `fetchCourseProgressMap`/`fetchCourseProgress` now OR in `certifiedCourseSlugs` read from `track_certificates.courses` (can only add passes). `components/learn/CourseOverview.tsx` agrees (`passed = (testPassed && checkpointsComplete) || progress.passed`).
+- **F10 (LOW) — Sidebar engine status flapped to "Checking engine…" on every load.** `components/engine/useEngineStatus.ts` persists the last-known-good snapshot to localStorage (`omniciv:engine-status:v1`, 7-day max age, client-only read); `EngineStatusPill` shows "Engine online · vX — rechecking" while rechecking and "Engine asleep · last seen vX" offline; `EngineStatusInline` shows "Checking… (last seen vX)".
+- **F11 (MINOR)** — (a) "What ± means" select clipped: `components/analyses/UncertaintyPanel.tsx` labels shortened ("95% range" / "Anywhere in the range"), full explanation as helper text under the select. (b) Chat hint said "tap New calculation above" with no such button: `components/orchestrator/ChatThread.tsx` now says "tap New chat above for a different problem." (c) "View all" closed the bell without navigating: `components/notifications/NotificationBell.tsx` is now a button calling `setOpen(false); router.push("/notifications")` (the document mousedown handler + panel unmount swallowed the Link click). (d) "Bamboo Fiber Reinfoced" typo: **fixed in the live DB** (see "Database changes actually applied" below) — display name corrected, slug left alone so links don't break.
+- **F12 (INFO) — recorded, no fix.** (a) Global /analyses and /insights 404s are by design: no `app/(app)/analyses/page.tsx` and no `app/(app)/insights/` route exist; analyses/insights exist only as project tabs; no sidebar link points at the global routes. (b) Getting-started checklist not visible: `components/onboarding/OnboardingChecklist.tsx:90` returns null when `dismissed || allDone` — mide had completed all 5, so hidden-by-design.
+
+### Improvements — all 24 built
+
+- **Landing (Adaeze):** new `components/landing/LandingBeamSolver.tsx` — "Solve it here" mounts `TryItDemo` inline on the landing page (only on first open, so the landing stays light); `app/page.tsx` card restructured with the solver full-width below the header row.
+- **/try (Chinedu):** `components/landing/TryItDemo.tsx` — running state now shows a `role="status"` box with elapsed seconds, a progress bar (capped at 60 s) and copy that changes after 60 s ("up to about 90 s").
+- **/verify (Funke):** new `lib/compute/unit-convert.ts` (`normalizeUnit`, `convertUnit` — force/length/moment/pressure/area/volume/load/mass/time; unknown or cross-dimension returns null, never converts wrongly). `components/verify/VerifyEnginePanel.tsx` captures the unit after each pasted number and converts into the result's unit ("60 kN" and "60000 N" count as the same answer). Smoke: 60000 N → 60 kN; unknown/cross-dimension → null.
+- **/donate (Tunde):** `app/donate/page.tsx` — "Sponsor one month — {monthLabel} · $21" block; while `DONATIONS_OPEN = false` the button is disabled, "Coming soon", and takes no payment; when open it links to `DONATE_URL` or a mailto with the month named. Existing Donate paths unchanged.
+- **Docs (Blessing):** same build as F5.
+- **Sign-in (Emeka):** `app/(auth)/login/LoginForm.tsx` — `progress` state: "Checking credentials…" then "Credentials accepted — opening your dashboard…"; note under the button while signing in ("On a slow connection this can take a minute — the app is waking up after idle. Don't tap twice…").
+- **Projects sort:** same build as F3.
+- **Data tab (Ibrahim):** new `lib/data/sample-datasets.ts` (2 labelled samples: "Sample — BH-03 · Atterberg limits" BS 1377-2, "Sample — BH-02 · Triaxial CU" BS 1377-8, using the resolver's own sample values) + `app/(app)/projects/[id]/data/actions.ts` `loadSampleDatasetsAction` (idempotent by name, via the same `createDataset` path as a paste). New `components/projects/LoadSampleDatasetsButton.tsx` in the Data tab empty state; `DatasetsExplorer` shows a "Sample" chip (`isSampleDataset`). Samples are ordinary datasets — deletable like any other.
+- **Stage control (Aisha):** `components/projects/ProjectStatusControl.tsx` — optimistic confirm: badge, buttons and "Saved" tick move at once; the server write finishes behind them with a "Saving…" note; on failure the stage reverts and the error shows inline + toast, so the tick never claims a save that didn't happen.
+- **Comments (Yusuf):** comments can link one result line. Migration `supabase/migrations/20261202120000_comments_result_key.sql` — **written, NOT applied (parent applies migrations)** — adds nullable `result_key` + `result_label` to `comments`. `lib/db/comments.ts` reads/writes them best-effort pre-migration (retry without the columns); `lib/db/database.types.ts` comments Row/Insert/Update carry them; `components/collab/actions.ts` passes them through; `components/collab/CommentsCard.tsx` gains an optional `resultLines` prop (select in the composer, "Re: M_max — 45 kN·m" chip on rows; replies inherit the thread's link); analysis detail page passes `detail.example.results`. Do NOT touch `VerifiablePanel` (2D/3D freeze) — untouched.
+- **What-if (Grace):** new `diffChecks` in `lib/compute/what-if.ts` (pure; checks matched by name, status changed / appeared / disappeared). `components/analyses/WhatIfCompare.tsx` renders the governing line: newly failing check named ("M_max now controls this variation" + detail), newly passing named, else "No check changed — the same checks govern as before" (+ any still-failing check). Smoke: identical checks → 0 diffs; one newly failing → named with variant=false.
+- **Chat on-screen fallback:** same build as F2.
+- **Notifications "View all":** same build as F11c.
+- **Settings branding preview (Peter):** ALREADY PRESENT — no build needed. `components/settings/BrandingCard.tsx` already renders a live cover preview (logo + org name + tagline + accent bar) from the unsaved field state above the fields; verified in code 2026-12-02.
+- **Learn (Sarah):** `components/learn/CourseOverview.tsx` — after a failed test attempt, a "Your next best step" strip names the lesson to retry (first incomplete lesson, linked) then the retake, plus trials left in class mode ("— 1 of 3 trials left") or "you can retake as often as you need" in personal mode (no trial cap exists there). Shown only when an attempt exists and the course isn't passed.
+- **Classes (Mrs. Okonkwo):** `app/(app)/classes/[id]/page.tsx` `ProgressLine` — inline lessons bar + score bar per student per course (numbers kept alongside; score bar is accent when passed, warning otherwise).
+- **Materials (David):** `components/materials/MaterialsExplorer.tsx` — "Compare two materials" card above the grid: two selects (defaults to the first two concretes when the library has them) + union-of-params table with differing rows highlighted and "—" for a parameter a material doesn't carry.
+- **Custom calcs (Zainab):** `components/custom-calcs/CustomCalcBuilder.tsx` — captures the saved input values on mount (`savedValuesRef`); an edited input at ≥2× or ≤½× its saved value warns inline ("Outside the range this calc was built for — … was saved as 8 m, now 20 m (2.5×). The formula still runs, but check the result still applies at this size."). No invented range: the saved value is the baseline; a saved 0 never warns. (The run page runs the saved definition as-is — the builder is the only place values change.)
+- **Methods (Kofi):** `Method` in `lib/data/methods.ts` gains optional `expectedLive?: string | null`; planned cards in `components/methods/MethodsCatalog.tsx` show "Expected live: date not set". Checked `docs/ROADMAP.md` first: no planned method has a known date anywhere — nothing invented.
+- **Knowledge (Amara):** new `components/knowledge/GuidePdfButton.tsx` ("Download guide as PDF" → `window.print()`); print CSS in `styles/globals.css` (`@media print` — scroll-reveal forced visible, links inherit colour, figures/tables avoid splitting) + `print:hidden` on the app chrome (`components/layout/AppShell.tsx`: header, both asides, footer, TabBar wrapper; main padding removed in print) and the guide chrome (back link, hero actions, TOC aside, footer nav, `ReadingProgress`). pdfme can't render the rich guide content (KaTeX, diagrams), so print is the honest route.
+- **Reports PDF filename:** same build as F4.
+- **Achievements PDF (Fatima):** new `lib/achievements-pdf.ts` (one A4 pdfme page: track certificates, earlier course certificates, best track-exam scores; caps rows to the page and says how many were left out; prints the not-accredited disclaimer) + `components/certificates/AchievementsPdfButton.tsx` (dynamic import, downloads `omniciv-achievements.pdf`), wired into `app/(app)/certificates/page.tsx` from the page's existing reads. Verified: generates a valid PDF (10,206 bytes with data, 7,074 empty).
+- **Delete/Undo (Solomon):** `components/projects/DeleteProjectButton.tsx` done state now shows an "Undo delete" button next to "Delete scheduled — going back to Projects…" (cancels the 30 s timer, returns the button to idle, stays on the page; honest "Too late to undo" if the timer already fired). `app/(app)/projects/[id]/settings/page.tsx` copy fixed: "This cannot be undone" → "You have 30 seconds to undo after confirming — after that the delete is permanent." (agrees with the dialog).
+
+### Database changes actually applied
+
+- **Bamboo rename (F11d) — APPLIED live via the Supabase Management API** (`fdphksquwusmblpiumwp`, 2026-12-02): `public.projects` id `157c8960-a2f3-45ae-aa20-1118aba742da` — name `"Bamboo Fiber Reinfoced, saw dust ash , laterite."` → `"Bamboo Fiber Reinforced, saw dust ash , laterite."`. Slug `bamboo-fiber-reinfoced-saw-dust-ash-laterite` deliberately UNCHANGED (it carries the same typo, but links must not break). Only the one character sequence was corrected; spacing/punctuation left as-is.
+- **Migration written, NOT applied (parent applies):** `supabase/migrations/20261202120000_comments_result_key.sql` (`comments.result_key` + `result_label`, nullable). All comment link code degrades gracefully until it lands (best-effort reads/writes with retry-without-column fallbacks).
+- Nothing else written to the DB by this batch. Standing fixtures untouched ("Verify 2026-12-01" project/analysis/report, TEST class, revoked test key); Publish never tapped.
+
+### Checks (all run, 0 failed)
+
+- `pnpm typecheck`: 0 errors. One real fix on the way: `lib/achievements-pdf.ts` template schemas needed the same `as unknown as Schema[][]` cast as `branded-pdf.ts`.
+- `pnpm build`: 0 errors; service worker 149 files precached, 0 warnings.
+- New `apps/web/scripts/smoke-rerun-fixes.mts` (run: `npx tsx --tsconfig apps/web/tsconfig.json apps/web/scripts/smoke-rerun-fixes.mts` from the repo root): **37/37 PASS** — F3 sort (3), F4 filename (2), F5 docs (3 + synthetic ordering), F7 plural (3), F8 overdue (5), units (5), what-if diffChecks (4), F2 on-screen fallback (4, incl. standard beam 30/30/45/30), F1c Validate over both samples + unknown kind + wrong columns (8). One assertion corrected during the run: no doc title contains "beam" (all 8 matches are body hits), so title-before-body ordering is asserted synthetically.
+- Achievements PDF generation verified separately (`/tmp/achievements-check.mts`, not kept): valid `%PDF-` output with data and empty.
+- NOT pushed — rides in the next push with the 2D/3D build, after the full shutdown re-run finishes.
+
+### Live verification (for the parent, after the deploy lands + migration applied)
+
+- F1a: on the seeded example project, confirm "Needs attention" is now 0 (silent-fallback rows excluded) — and DB-verify the seeded analyses' `engine_version` is NULL as deduced.
+- F1b: open both Riverside projects; confirm the "Seeded example" chip distinguishes mide's copy from the admin's.
+- F1c: on the admin's Riverside (phone-takeover login), run Validate on BH-03 (Atterberg) and BH-05 (Oedometer) — both should validate; BH-06 should fail honestly.
+- F2: in chat, ask "Why is M_max 45?" on a saved 6 m beam result and confirm the on-screen answer appears (then confirm the saved route still works when the link is fresh).
+- F3: /projects "Most recent" — the 2-hour-old project sorts above the 3-month-old one.
+- F5: docs search "beam" — dropdown lists all 8 matches incl. api-compute; "See all 8 matches below" jumps to the list.
+- F8: a class assignment due today shows "Due" (not "Overdue") until end of day.
+- F9: certificates hub Surveying track reads 3/3 courses passed.
+- F10: reload the sidebar twice — status stays "Engine online · v0.1.0" (or "rechecking") instead of flashing "Checking engine…".
+- F11c: bell "View all" opens /notifications. F11d: the Bamboo project name reads "Reinforced" in the list (already live in the DB).
+- Improvements (spot-check each on the live build): landing inline solver; /try elapsed-time note; /verify "60000 N" accepted; /donate Sponsor button disabled + "Coming soon" with December 2026 named; sign-in progress copy; Data tab "Load sample datasets" → two Sample chips, Validate one, delete one; stage change shows "Saved" at once; comment with an M_max link shows the "Re:" chip (after the migration lands); what-if shows the governing check; Learn next-step strip after a failed test; roster bars; materials compare (C32/40 vs C25/30 differ); custom-calc warning at 2×; planned method cards read "date not set"; guide "Download guide as PDF" prints the chapter without chrome; achievements PDF downloads; delete shows Undo on the project page itself and the settings copy agrees.

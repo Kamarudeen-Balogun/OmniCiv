@@ -48,23 +48,35 @@ export function ProjectStatusControl({ slug, status }: { slug: string; status: P
   // itself changes — same stale-UI pattern as SignOffControl.
   const [liveStatus, setLiveStatus] = useState<ProjectStatus>(status);
   useEffect(() => setLiveStatus(status), [status]);
+  // Last failed change, shown inline so a failed optimistic update is
+  // visible on the control itself, not only in a toast.
+  const [failed, setFailed] = useState<string | null>(null);
 
   async function choose(next: ProjectStatus) {
     if (next === liveStatus || busy) return;
+    const prev = liveStatus;
+    setFailed(null);
     setDone(null);
+    // Optimistic confirm (re-run improvement, Aisha: under 5 s with an
+    // inline "Saved" tick): the badge, the buttons and the tick move at
+    // once — the server write (~40 s on a cold server) finishes behind
+    // them. The "Saving…" note says the write is still in flight; if it
+    // fails, the stage reverts to what it was and the failure is shown
+    // inline, so the tick never claims a save that did not happen.
+    setLiveStatus(next);
+    setDone(next);
+    notifyProjectStatus(slug, next);
     setBusy(next);
     const res = await setProjectStatusAction({ slug, status: next });
     setBusy(null);
     if (!res.ok) {
+      setLiveStatus(prev);
+      setDone(null);
+      notifyProjectStatus(slug, prev);
+      setFailed(res.error);
       toast.error("Could not update stage", res.error);
       return;
     }
-    setLiveStatus(next);
-    setDone(next);
-    // The heading badge lives in the project layout (a server render), so
-    // tell it at once via the project-status event — same pattern as the
-    // report header badge (ReportStatusChip).
-    notifyProjectStatus(slug, next);
     toast.success("Stage updated", `Project moved to ${next}.`);
     router.refresh();
   }
@@ -97,13 +109,19 @@ export function ProjectStatusControl({ slug, status }: { slug: string; status: P
                 className={isBusy ? "animate-spin" : ""}
               />
               <span className="text-xs font-medium">
-                {isBusy ? "Updating…" : isDone ? "Updated" : s.status}
+                {isDone ? "Saved" : isBusy ? "Saving…" : s.status}
               </span>
             </button>
           );
         })}
       </div>
-      <p className="mt-2 text-xs text-muted">{busy ? "Updating…" : `${activeHint}.`}</p>
+      <p className="mt-2 text-xs text-muted">
+        {failed
+          ? `Couldn't save — stage is still ${liveStatus}. ${failed}`
+          : busy
+            ? "Saving… the stage above is already showing — it will be confirmed once the server answers."
+            : `${activeHint}.`}
+      </p>
     </div>
   );
 }

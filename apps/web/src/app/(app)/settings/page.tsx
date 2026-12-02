@@ -6,7 +6,7 @@ import { PracticeCategoryCard } from "@/components/settings/PracticeCategoryCard
 import { UnitPreferencesCard } from "@/components/settings/UnitPreferencesCard";
 import { NotificationPreferencesCard } from "@/components/settings/NotificationPreferencesCard";
 import { ApiAccessCard } from "@/components/settings/ApiAccessCard";
-import { fetchNotificationPreferences } from "@/lib/db/notifications";
+import { fetchNotificationPreferencesState } from "@/lib/db/notifications";
 import { listApiKeys } from "@/lib/db/api-keys";
 import { listWebhookEndpoints } from "@/lib/db/webhooks";
 import { BrandingCard } from "@/components/settings/BrandingCard";
@@ -53,7 +53,7 @@ export default async function SettingsPage() {
     fetchDashboardStats(),
     fetchMyPracticeCategory(),
     fetchMyUnitPreferences(),
-    fetchNotificationPreferences(),
+    fetchNotificationPreferencesState(),
     listApiKeys(),
     listWebhookEndpoints(),
     listDonationsAdmin(),
@@ -106,7 +106,7 @@ export default async function SettingsPage() {
             workspace is just the account container. */}
 
         {/* Notifications — email is the only switch; the inbox is always on. */}
-        <NotificationPreferencesCard initial={notifPrefs} />
+        <NotificationPreferencesCard initial={notifPrefs.prefs} hasSaved={notifPrefs.hasSaved} />
 
         {/* API keys + outbound webhooks — personal keys for /api/v1 and
             signed event deliveries for the owner's own projects. */}

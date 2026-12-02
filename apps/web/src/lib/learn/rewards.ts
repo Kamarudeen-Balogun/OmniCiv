@@ -13,6 +13,39 @@ import type { IconName } from "@/components/ui/Icon";
 export const CHECKPOINT_POINTS = 10;
 export const LESSON_POINTS = 20;
 
+/**
+ * Write-health floor for the points ledger (audit finding 17, Dec 2026):
+ * the minimum lifetime total a learner's saved achievements should have
+ * banked. Every award pays its base or more — a checkpoint 10, a lesson
+ * 20, a test its best-attempt points — because the streak multiplier is
+ * always ≥ ×1 and only ever increases what is banked. So a ledger total
+ * below this floor means some award never landed (the Dec-1 failure mode:
+ * RLS blocked the writes while the aggregates kept recording the
+ * achievements), not that the learner earned less. Achievements from
+ * before the ledger existed that were never backfilled also sit below
+ * the floor — which is why the signal says "may be incomplete", never
+ * "is broken".
+ */
+export function expectedPointsMinimum(args: {
+  checkpointsPassed: number;
+  lessonsCompleted: number;
+  /** Sum of best-attempt points across courses (course_progress). */
+  testBestTotal: number;
+}): number {
+  return (
+    args.checkpointsPassed * CHECKPOINT_POINTS +
+    args.lessonsCompleted * LESSON_POINTS +
+    args.testBestTotal
+  );
+}
+
+/** True when a ledger total that exists is below the floor its saved
+ *  achievements imply. Null (ledger absent) is not short — it is
+ *  unknown, and the caller already flags that separately. */
+export function ledgerIsShort(ledgerTotal: number | null, expectedMinimum: number): boolean {
+  return ledgerTotal != null && ledgerTotal < expectedMinimum;
+}
+
 /** Days in a row needed for the streak badge. */
 export const STREAK_BADGE_DAYS = 7;
 /** Lifetime points needed for the points badge. */

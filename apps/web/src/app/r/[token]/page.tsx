@@ -136,6 +136,7 @@ export default async function SharedReportPage({ params }: { params: { token: st
             <Chip variant={report.status === "Final" ? "verified" : "assumption"}>
               {report.status}
             </Chip>
+            {report.archived ? <Chip variant="neutral">Archived</Chip> : null}
             <span className="mono">
               {orderedSections.length} {orderedSections.length === 1 ? "section" : "sections"}
             </span>

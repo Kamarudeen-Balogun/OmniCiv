@@ -20,6 +20,7 @@ import { ReportStatusChip } from "@/components/reports/ReportStatusChip";
 import { CommentsCard } from "@/components/collab/CommentsCard";
 import { RemoveSectionButton } from "@/components/reports/RemoveSectionButton";
 import { DeleteReportButton } from "@/components/reports/DeleteReportButton";
+import { ArchiveReportButton } from "@/components/reports/ArchiveReportButton";
 
 export const dynamic = "force-dynamic";
 
@@ -156,6 +157,19 @@ export default async function ReportDetailPage({
           </div>
         </div>
       </header>
+
+      {/* Archived — hidden from the reports lists, but still the same report:
+          its status, seal and share link are untouched. The way back is the
+          Manage report card below. */}
+      {report.archived ? (
+        <div className="card border-border bg-surface-2 p-4 sm:p-5">
+          <p className="text-sm font-medium">Archived — hidden from the reports lists</p>
+          <p className="mt-1 text-sm text-muted">
+            Nothing about this report changed: same status, same seal, same share link. Bring it
+            back any time from Manage report below.
+          </p>
+        </div>
+      ) : null}
 
       {/* Sign-off workflow — Draft → In review → Final, recorded with who + when */}
       <SignOffControl
@@ -300,16 +314,28 @@ export default async function ReportDetailPage({
           </div>
         </div>
       ) : null}
-      {/* Manage report — delete lives down here, away from Download (the
-          most-used action), so a stray tap can never remove the document. */}
+      {/* Manage report — archive/delete live down here, away from Download (the
+          most-used action), so a stray tap can never remove the document. A
+          sealed report can never be deleted: it is the source of truth, so
+          archiving is the way to put one away. */}
       <div className="card border-danger/30 p-4 sm:p-5">
         <h2 className="text-sm font-semibold text-danger">Manage report</h2>
         <p className="mt-1 text-sm text-muted">
-          Permanently delete this report and all of its sections. The source analyses are not
-          affected — only this compiled document.
+          {report.dbStatus === "sealed"
+            ? "This report is sealed — it is the source of truth and cannot be deleted. Archive it to hide it from the reports lists, and bring it back any time."
+            : "Archive this report to hide it from the reports lists, or permanently delete it and all of its sections. The source analyses are not affected — only this compiled document."}
         </p>
-        <div className="mt-3">
-          <DeleteReportButton projectSlug={report.projectSlug} reportSlug={report.reportSlug} />
+        <div className="mt-3 flex flex-wrap items-start gap-2">
+          <ArchiveReportButton
+            projectSlug={report.projectSlug}
+            reportSlug={report.reportSlug}
+            archived={report.archived}
+          />
+          <DeleteReportButton
+            projectSlug={report.projectSlug}
+            reportSlug={report.reportSlug}
+            isSealed={report.dbStatus === "sealed"}
+          />
         </div>
       </div>
     </div>

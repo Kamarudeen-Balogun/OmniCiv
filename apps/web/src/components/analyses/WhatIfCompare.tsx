@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import {
+  diffChecks,
   diffResults,
   fmtInputValue,
   fmtNum,
@@ -47,6 +48,15 @@ export function WhatIfCompare({
   // fmtInputValue renders engine quantity objects ({value, unit}) as
   // "8 m" — a bare String() here used to print "[object Object]".
   const fmtValue = fmtInputValue;
+  // Governing checks (shutdown re-run improvement, Grace): which check
+  // changed status between the baseline and this variation. A newly
+  // failing check is the one that now governs the design.
+  const checkDiffs = diffChecks(baseline.checks, variant.checks);
+  const newlyFailing = checkDiffs.filter((c) => c.variant === false);
+  const newlyPassing = checkDiffs.filter((c) => c.variant === true);
+  const stillFailing = (variant.checks ?? []).filter(
+    (c) => !c.passed && !checkDiffs.some((d) => d.name === c.name),
+  );
 
   return (
     <div className="space-y-3 rounded-lg border border-accent/40 bg-accent-soft/30 p-4">
@@ -84,6 +94,50 @@ export function WhatIfCompare({
 
       {rows.length > 0 ? (
         <>
+          {/* Governing check — which check now controls the design. */}
+          <div className="rounded-md border border-border bg-surface p-3">
+            {newlyFailing.length > 0 ? (
+              <p className="text-sm">
+                <span className="font-semibold text-danger">
+                  {newlyFailing.map((c) => c.name).join(", ")} now{" "}
+                  {newlyFailing.length === 1 ? "controls" : "control"} this variation
+                </span>
+                {" — "}
+                {newlyFailing.map((c) => c.detail).join(" ")}
+              </p>
+            ) : checkDiffs.length > 0 ? (
+              <p className="text-sm">
+                {newlyPassing.length > 0 ? (
+                  <>
+                    <span className="font-semibold">
+                      {newlyPassing.map((c) => c.name).join(", ")} now pass
+                      {newlyPassing.length === 1 ? "es" : ""}
+                    </span>
+                    {stillFailing.length > 0 ? (
+                      <>
+                        {" — "}
+                        {stillFailing.map((c) => c.name).join(", ")} still{" "}
+                        {stillFailing.length === 1 ? "fails" : "fail"} and govern the design.
+                      </>
+                    ) : (
+                      " — no check fails in this variation."
+                    )}
+                  </>
+                ) : (
+                  "A check changed, but none newly fails — see the numbers below."
+                )}
+              </p>
+            ) : (
+              <p className="text-sm text-muted">
+                No check changed — the same checks govern as before
+                {stillFailing.length > 0
+                  ? `, and ${stillFailing.map((c) => c.name).join(", ")} still ${
+                      stillFailing.length === 1 ? "fails" : "fail"
+                    }.`
+                  : "."}
+              </p>
+            )}
+          </div>
           {/* Phones: one stacked card per result — the 5-column table needs
               sideways scrolling at phone width, so it is desktop-only. */}
           <div className="space-y-2 sm:hidden">

@@ -6,7 +6,7 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { Explorer, type FilterSpec, type SortSpec } from "@/components/ui/Explorer";
-import { STATUS_VARIANT, type Project } from "@/lib/data/projects";
+import { STATUS_VARIANT, compareProjectsByRecent, type Project } from "@/lib/data/projects";
 import {
   clearRecentlyCreatedProject,
   getRecentlyCreatedProjectId,
@@ -20,7 +20,13 @@ const FILTERS: FilterSpec<Project>[] = [
 ];
 
 const SORTS: SortSpec<Project>[] = [
-  { value: "recent", label: "Most recent", compare: (a, b) => b.order - a.order },
+  // "Most recent" means last ACTIVITY — see compareProjectsByRecent in
+  // lib/data/projects.ts (re-run failure 3, 2026-12-02).
+  {
+    value: "recent",
+    label: "Most recent",
+    compare: compareProjectsByRecent,
+  },
   { value: "name", label: "Name (A–Z)", compare: (a, b) => a.name.localeCompare(b.name) },
   { value: "analyses", label: "Most analyses", compare: (a, b) => b.analyses - a.analyses },
 ];
@@ -122,6 +128,7 @@ export function ProjectsExplorer({ projects }: { projects: Project[] }) {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <Chip variant={STATUS_VARIANT[p.status]}>{p.status}</Chip>
+                  {p.seeded ? <Chip variant="info">Seeded example</Chip> : null}
                   {isPinned ? <Chip variant="info">Recently created</Chip> : null}
                 </div>
               </div>

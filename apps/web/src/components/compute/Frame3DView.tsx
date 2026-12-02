@@ -23,8 +23,7 @@
  */
 import { useMemo, useRef, useState } from "react";
 import type { FramePlot } from "@/lib/compute/types";
-
-type V3 = [number, number, number];
+import { deg, rot, lerp, contourColor, shade, fmt, type V3 } from "./iso-projection";
 
 const MONO = "JetBrains Mono, monospace";
 
@@ -46,48 +45,8 @@ const VIEW_PRESETS: { label: string; yaw: number; pitch: number }[] = [
   { label: "Side", yaw: 90, pitch: 0 },
 ];
 
-const deg = (d: number) => (d * Math.PI) / 180;
-
-/** Rotate a point (or a direction) by yaw about Y, then pitch about X. */
-function rot(p: V3, yaw: number, pitch: number): V3 {
-  const cy = Math.cos(yaw);
-  const sy = Math.sin(yaw);
-  const cp = Math.cos(pitch);
-  const sp = Math.sin(pitch);
-  const [x, y, z] = p;
-  const x1 = x * cy + z * sy;
-  const z1 = -x * sy + z * cy;
-  const y2 = y * cp - z1 * sp;
-  const z2 = y * sp + z1 * cp;
-  return [x1, y2, z2];
-}
-
-function lerp(a: number, b: number, t: number) {
-  return Math.round(a + (b - a) * t);
-}
-
-/** Diverging contour colour: blue (negative) -> grey (zero) -> red (positive). t in [-1, 1]. */
-function contourColor(t: number): string {
-  const neg: V3 = [37, 99, 235];
-  const zero: V3 = [156, 163, 175];
-  const pos: V3 = [220, 38, 38];
-  const c = t >= 0 ? [lerp(zero[0], pos[0], t), lerp(zero[1], pos[1], t), lerp(zero[2], pos[2], t)] : [lerp(zero[0], neg[0], -t), lerp(zero[1], neg[1], -t), lerp(zero[2], neg[2], -t)];
-  return `rgb(${c[0]},${c[1]},${c[2]})`;
-}
-
-/** Darken an rgb() colour string by a factor (face shading). */
-function shade(rgb: string, f: number): string {
-  const m = rgb.match(/rgb\((\d+),(\d+),(\d+)\)/);
-  if (!m) return rgb;
-  return `rgb(${Math.round(+m[1] * f)},${Math.round(+m[2] * f)},${Math.round(+m[3] * f)})`;
-}
-
-function fmt(v: number): string {
-  const a = Math.abs(v);
-  if (a === 0) return "0";
-  return a < 10 ? v.toFixed(2) : a < 100 ? v.toFixed(1) : v.toFixed(0);
-}
-
+// Shared projection helpers (deg/rot/lerp/contourColor/shade/fmt) now live in
+// ./iso-projection — the same code, one home, shared with the other 3D views.
 type Face = {
   pts: V3[]; // model-space corners, in order
   normal: V3; // model-space outward normal

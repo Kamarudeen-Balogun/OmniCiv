@@ -11,8 +11,8 @@ import { Icon } from "@/components/ui/Icon";
 import { WorkedCalculation } from "./WorkedCalculation";
 import { ParametersTable } from "./ParametersTable";
 import { CopyButton } from "./CopyButton";
-import { PlotFrame } from "./PlotFrame";
-import { plotFigures } from "./plot-figures";
+import { FigureGroup } from "./FigureGroup";
+import { plotFigures, groupFigures } from "./plot-figures";
 import { Math as Tex } from "./Math";
 import { displayQuantity, type UnitPreferences } from "@/lib/units";
 
@@ -271,15 +271,11 @@ export function VerifiablePanel({
             and the one thing the user asked never to fold. */}
         {hasFigures ? (
           <div className="space-y-4 border-b border-border p-4 sm:p-5">
-            {wideFigures.map((f) => (
-              <PlotFrame key={f.id} wide title={f.title} caption={f.caption}>
-                {f.node}
-              </PlotFrame>
+            {groupFigures(wideFigures).map((g) => (
+              <FigureGroup key={g[0].id} figures={g} />
             ))}
-            {narrowFigures.map((f) => (
-              <PlotFrame key={f.id} title={f.title} caption={f.caption}>
-                {f.node}
-              </PlotFrame>
+            {groupFigures(narrowFigures).map((g) => (
+              <FigureGroup key={g[0].id} figures={g} />
             ))}
           </div>
         ) : null}
@@ -354,12 +350,11 @@ export function VerifiablePanel({
     )
   ) : null;
 
-  // Wide figures (the beam SFD/BMD trio) span the full panel width.
-  const wide = wideFigures.map((f) => (
-    <div key={f.id} className="border-b border-border px-4 py-4 sm:px-5">
-      <PlotFrame wide title={f.title} caption={f.caption}>
-        {f.node}
-      </PlotFrame>
+  // Wide figures (the beam SFD/BMD trio) span the full panel width. A
+  // figure group (2D + 3D behind one switch) renders as one frame.
+  const wide = groupFigures(wideFigures).map((g) => (
+    <div key={g[0].id} className="border-b border-border px-4 py-4 sm:px-5">
+      <FigureGroup figures={g} />
     </div>
   ));
 
@@ -393,10 +388,8 @@ export function VerifiablePanel({
             : "min-w-0 space-y-4 border-t border-border bg-surface-2/40 p-4 sm:p-5 lg:col-span-2 lg:border-t-0"
         }
       >
-        {narrowFigures.map((f) => (
-          <PlotFrame key={f.id} title={f.title} caption={f.caption}>
-            {f.node}
-          </PlotFrame>
+        {groupFigures(narrowFigures).map((g) => (
+          <FigureGroup key={g[0].id} figures={g} />
         ))}
 
         {checksNode}

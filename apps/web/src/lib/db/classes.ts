@@ -34,6 +34,8 @@ import {
 } from "@/lib/classes/overall";
 import { fetchCheckpointsCompleteForUsers } from "@/lib/db/learn-progress";
 import { fetchCourseMetas } from "@/lib/db/courses";
+import type { CourseStatus } from "@/lib/data/learn";
+import { assignCourseRefusal } from "@/lib/classes/course-status";
 
 type DbClient = SupabaseClient<Database>;
 
@@ -68,7 +70,7 @@ export type ClassAssignmentView = {
   title: string;
   lessonsTotal: number;
   passPct: number;
-  status: "available" | "soon";
+  status: CourseStatus;
   dueAt: string | null;
   assignedBy: string | null;
   /** Trials this assignment allows — the lecturer's setting, 3 unless set. */
@@ -519,7 +521,10 @@ export async function fetchClassDetail(classId: string): Promise<{
         title: meta?.title ?? a.course_slug,
         lessonsTotal: meta?.lessonCount ?? 0,
         passPct: meta?.passPct ?? 70,
-        status: meta?.status ?? "soon",
+        // No catalog meta (course removed, or the catalog read failed):
+        // the course cannot be opened, so it reads as unpublished, never
+        // "coming soon" — the lecturer's fix is to publish it, not wait.
+        status: meta?.status ?? "unpublished",
         dueAt: a.due_at,
         assignedBy: a.assigned_by,
         maxTrials: resolveMaxTrials(
@@ -1339,9 +1344,11 @@ export async function assignCourse(
     return { ok: false, error: "Only the lecturer can assign courses." };
   }
   const metas = await fetchCourseMetas().catch(() => []);
-  if (!metas.some((m) => m.id === courseSlug)) {
-    return { ok: false, error: "That course is not in the catalog." };
-  }
+  // Assign gate (audit finding #1): only an "available" course can be
+  // assigned — a "soon" or "unpublished" course 404s for students, so
+  // refusing here keeps the "Course assigned" toast honest.
+  const refusal = assignCourseRefusal(metas.find((m) => m.id === courseSlug));
+  if (refusal) return { ok: false, error: refusal };
   if (maxTrials != null && !isValidMaxTrials(maxTrials)) {
     return {
       ok: false,
@@ -1484,7 +1491,7 @@ export async function setAssignmentDueDate(
 
 /** Courses the lecturer can assign, in catalog order. */
 export async function fetchAssignableCourses(): Promise<
-  { slug: string; title: string; lessonCount: number; status: "available" | "soon" }[]
+  { slug: string; title: string; lessonCount: number; status: CourseStatus }[]
 > {
   const metas = await fetchCourseMetas().catch(() => []);
   return metas.map((m) => ({
