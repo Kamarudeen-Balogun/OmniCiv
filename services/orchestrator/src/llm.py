@@ -117,6 +117,21 @@ PROVIDERS = (
 
 LLM_TIMEOUT_S = 60.0
 
+# Output cap for every LLM completion (narration + vision extraction).
+# 1200 cut long follow-up answers off mid-derivation (the saved-path F2
+# failures, 2026-12-02): the service's own step 4 was still writing when
+# the cap hit. The model never computes — it narrates the engine's
+# results and answers follow-up / conditional questions about them
+# (what-if a longer span, a different load, a design check), so the cap
+# has to leave room for a full step-by-step derivation plus citations
+# and a conditional answer. 4000 does that, and every lane's model
+# supports far more. Override in Render with LLM_MAX_TOKENS; a bad
+# value falls back to the default, never to an uncapped call.
+try:
+    MAX_TOKENS = max(256, int(os.environ.get("LLM_MAX_TOKENS", "4000").strip() or "4000"))
+except ValueError:
+    MAX_TOKENS = 4000
+
 
 class AllProvidersFailed(Exception):
     """Every configured provider failed (or none is configured)."""
@@ -169,7 +184,7 @@ def _complete_one(
     kwargs: dict = {
         "model": _litellm_model(provider, model),
         "messages": messages,
-        "max_tokens": 1200,
+        "max_tokens": MAX_TOKENS,
         "timeout": LLM_TIMEOUT_S,
         "api_key": key,
         "extra_headers": headers,
