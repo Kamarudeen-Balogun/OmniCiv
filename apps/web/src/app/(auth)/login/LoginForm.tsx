@@ -71,6 +71,19 @@ export function LoginForm({
 
   const dest = (next && next.startsWith("/") ? next : "/dashboard") as Route;
 
+  /**
+   * Post-auth navigation. `replace` (not `push`) so the back button never
+   * returns to /login — and, critically, with NO `router.refresh()` in the
+   * same tick: a refresh right after the navigation re-fetches the current
+   * route and races the navigation's URL commit, so the destination rendered
+   * while the address bar stayed on /login?next=… . The replace fetches the
+   * destination's server components fresh (the new session cookie rides along
+   * in the request), so no refresh is needed.
+   */
+  function goToDestination(target: Route) {
+    router.replace(target);
+  }
+
   /** Pull a fresh, unexpired question and reset the min-time clock + answer. */
   async function refreshChallenge() {
     setRefreshing(true);
@@ -123,8 +136,7 @@ export function LoginForm({
       setShowResendConfirm(/email not confirmed/i.test(error.message));
       return false;
     }
-    router.push(dest);
-    router.refresh();
+    goToDestination(dest);
     return true;
   }
 
@@ -154,8 +166,7 @@ export function LoginForm({
         setPendingEmail(res.email);
         return "pending";
       }
-      router.push(res.next as Route);
-      router.refresh();
+      goToDestination(res.next as Route);
       return true;
     }
     setError(res.error);
@@ -225,8 +236,7 @@ export function LoginForm({
         setError("That code didn't sign you in — try the link in the email instead.");
         return;
       }
-      router.push(dest);
-      router.refresh();
+      goToDestination(dest);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again.");
     } finally {

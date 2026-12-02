@@ -49,7 +49,13 @@ export function VersionHistory({
    */
   unitPreferences?: UnitPreferences | null;
 }) {
-  if (versions.length === 0) return null;
+  // The section always renders — even with no versions yet. A what-if
+  // variation is a NEW analysis row, not a version, and a version only
+  // appears when this analysis is re-saved (persistAnalysis archives the
+  // outgoing row first); an analysis saved once therefore legitimately
+  // has zero versions. Hiding the section entirely read as "no version
+  // history exists" (shutdown test D14, 2026-12-02) — the empty state
+  // says so plainly instead.
   return (
     <div className="rounded-lg border border-border p-4">
       <p className="flex items-center gap-2 text-sm font-semibold">
@@ -59,6 +65,12 @@ export function VersionHistory({
         Every re-save keeps the previous version — view it or restore it. The current analysis is
         always the latest.
       </p>
+      {versions.length === 0 ? (
+        <p className="mt-3 text-sm text-faint">
+          No previous versions yet — this analysis has been saved once. Re-saving it keeps the
+          earlier run here, so you can view it or restore it.
+        </p>
+      ) : (
       <ul className="mt-3 space-y-3">
         {versions.map((v) => {
           const inputChanges = diffInputPayloads(v.inputPayload, currentInputPayload);
@@ -131,6 +143,7 @@ export function VersionHistory({
           );
         })}
       </ul>
+      )}
     </div>
   );
 }

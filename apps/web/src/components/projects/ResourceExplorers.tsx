@@ -1,10 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { Explorer, type FilterSpec, type SortSpec } from "@/components/ui/Explorer";
+import {
+  ValidateDatasetButton,
+  type DatasetValidationOutcome,
+} from "@/components/projects/ValidateDatasetButton";
 import type { Dataset, Analysis, Report } from "@/lib/data/projects";
 
 const DATASET_STATUS_VARIANT = {
@@ -69,6 +74,11 @@ export function DatasetsExplorer({ items, projectSlug }: { items: Dataset[]; pro
     { value: "recent", label: "Most recent", compare: byRecent },
     { value: "name", label: "Name (A–Z)", compare: byName },
   ];
+  // Latest Validate outcome per dataset, so the chip and the summary render
+  // at once from the run — router.refresh() in the button re-seeds the list
+  // from the server afterwards, and this state survives the refresh.
+  const [results, setResults] = useState<Record<string, DatasetValidationOutcome>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
   return (
     <Explorer<Dataset>
       items={items}
@@ -81,27 +91,61 @@ export function DatasetsExplorer({ items, projectSlug }: { items: Dataset[]; pro
       defaultSort="recent"
       searchPlaceholder="Search datasets…"
       emptyLabel="No datasets yet. Upload test data to get started."
-      renderItem={(d) => (
-        <Row
-          icon="table"
-          title={d.name}
-          sub={`${d.kind} · ${d.rows} rows · ${d.standard}`}
-          when={d.updated}
-          chip={<Chip variant={DATASET_STATUS_VARIANT[d.status]}>{d.status}</Chip>}
-          action={
-            d.hasData && d.loadMethod ? (
-              <Link
-                href={
-                  `/analyses/new?method=${d.loadMethod}&dataset=${d.id}&project=${projectSlug}` as Route
-                }
-                className="btn btn-soft h-8 shrink-0 px-2.5 text-xs"
-              >
-                <Icon name="upload" size={14} /> Load into wizard
-              </Link>
-            ) : undefined
-          }
-        />
-      )}
+      renderItem={(d) => {
+        const outcome = results[d.id];
+        const error = errors[d.id];
+        return (
+          <div>
+            <Row
+              icon="table"
+              title={d.name}
+              sub={`${d.kind} · ${d.rows} rows · ${d.standard}`}
+              when={d.updated}
+              chip={
+                <Chip variant={DATASET_STATUS_VARIANT[outcome?.status ?? d.status]}>
+                  {outcome?.status ?? d.status}
+                </Chip>
+              }
+              action={
+                <span className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
+                  <ValidateDatasetButton
+                    projectSlug={projectSlug}
+                    datasetSlug={d.id}
+                    datasetName={d.name}
+                    onResult={(next, nextError) => {
+                      setResults((prev) => ({ ...prev, [d.id]: next ?? prev[d.id] }));
+                      setErrors((prev) => ({ ...prev, [d.id]: nextError ?? "" }));
+                    }}
+                  />
+                  {d.hasData && d.loadMethod ? (
+                    <Link
+                      href={
+                        `/analyses/new?method=${d.loadMethod}&dataset=${d.id}&project=${projectSlug}` as Route
+                      }
+                      className="btn btn-soft h-8 shrink-0 px-2.5 text-xs"
+                    >
+                      <Icon name="upload" size={14} /> Load into wizard
+                    </Link>
+                  ) : undefined}
+                </span>
+              }
+            />
+            {outcome ? (
+              <p className="px-4 pb-3 pl-16 text-xs leading-relaxed text-muted">
+                {outcome.status === "Validated"
+                  ? `Validated — ${outcome.rowsValid} of ${outcome.rowsChecked} rows fit the ${
+                      outcome.method ?? "method"
+                    } schema${
+                      outcome.rowsSkipped > 0 ? `, ${outcome.rowsSkipped} skipped` : ""
+                    }${outcome.warnings.length > 0 ? ` · ${outcome.warnings[0]}` : ""}`
+                  : `Failed — ${outcome.reason ?? "the rows don't fit the method."}`}
+              </p>
+            ) : error ? (
+              <p className="px-4 pb-3 pl-16 text-xs leading-relaxed text-danger">{error}</p>
+            ) : null}
+          </div>
+        );
+      }}
     />
   );
 }

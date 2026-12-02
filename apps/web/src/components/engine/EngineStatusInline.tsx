@@ -3,13 +3,16 @@
 import { useEngineStatus } from "./useEngineStatus";
 import { Icon } from "@/components/ui/Icon";
 
-// Live compute-engine status for the dashboard "System status" card. Replaces a
-// server-rendered snapshot that was truthful but frozen at page-load — so a
-// engine that slept afterwards still read "Ready". Seeded with the server's
-// check (no "checking…" flash), it re-verifies on mount, refreshes every 60s,
-// and — when asleep — offers a one-tap Wake with a live countdown, then flips to
-// "Ready" the moment the container answers. Mirrors the sidebar pill and the
-// run-failure panel so every place the engine is used behaves the same way.
+// Live compute-engine status for the Settings → System status card. Reads the
+// one shared engine status the sidebar pill reads too (see useEngineStatus),
+// so the two can never disagree: no "Checking…" here while the sidebar
+// already says "Engine online". A visit to Settings with the sidebar already
+// resolved shows the known state at once and probes nothing; when nothing
+// knows yet it shows "Checking…" only until the single shared probe answers.
+// Refreshes every 60s while online, and — when asleep — offers a one-tap Wake
+// with a live countdown, then flips to "Ready" the moment the container
+// answers. Mirrors the sidebar pill and the run-failure panel so every place
+// the engine is used behaves the same way.
 export function EngineStatusInline({
   initialOnline,
   initialVersion,

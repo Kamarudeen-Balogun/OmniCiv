@@ -131,6 +131,53 @@ export function formatMultiplier(multiplier: number): string {
   return `×${Number.isInteger(multiplier) ? String(multiplier) : multiplier.toFixed(1)}`;
 }
 
+/** One day's new awards from the `learn_points` ledger. */
+export type PointsToday = {
+  /** Sum of points on rows first created today. */
+  total: number;
+  /** The latest new award today, or null when there is none. */
+  last: {
+    points: number;
+    source: "checkpoint" | "lesson" | "test";
+    /** Course slug — the first segment of the row's source_id. */
+    courseSlug: string;
+    /** ISO timestamp the award was created. */
+    at: string;
+  } | null;
+};
+
+/**
+ * Pure summary of one day's new awards from ledger rows. Only rows first
+ * created today count: a test row whose best improves later keeps its
+ * original created_at, and the improvement delta is not stored anywhere,
+ * so counting it would invent a number. The day is the learner's local
+ * day (toLocaleDateString), so "today" and the displayed time agree.
+ */
+export function summarizePointsToday(
+  rows: { source: string; source_id: string; points: number; created_at: string }[],
+  todayIso: string,
+): PointsToday | null {
+  // Compare local days on both sides: created_at is a UTC timestamp, so
+  // slice(0, 10) would be the UTC day, not the learner's day.
+  const today = rows.filter(
+    (r) => new Date(r.created_at).toLocaleDateString("en-CA") === todayIso,
+  );
+  if (today.length === 0) return null;
+  const total = today.reduce((s, r) => s + (r.points ?? 0), 0);
+  const latest = today.reduce((a, b) => (b.created_at > a.created_at ? b : a));
+  const source =
+    latest.source === "lesson" || latest.source === "test" ? latest.source : "checkpoint";
+  return {
+    total,
+    last: {
+      points: latest.points ?? 0,
+      source,
+      courseSlug: (latest.source_id ?? "").split(":")[0] ?? "",
+      at: latest.created_at,
+    },
+  };
+}
+
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
 /**

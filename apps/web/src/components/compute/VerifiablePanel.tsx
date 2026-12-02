@@ -168,11 +168,19 @@ export function VerifiablePanel({
     display: displayQuantity(r.value, r.unit, unitPreferences),
   }));
   const anyConverted = displayedResults.some((r) => r.display.converted);
+  // An odd result count in a 2-column grid leaves the last slot empty —
+  // and the gap-px + bg-border trick paints that empty slot as a grey
+  // box. The last result spans the full row instead, so no empty cell
+  // ever renders (single column below sm has no such slot).
+  const oddResults = displayedResults.length % 2 === 1;
   const resultsGrid = (
     <>
       <div className="grid gap-px bg-border sm:grid-cols-2">
-        {displayedResults.map((r) => (
-          <div key={r.key} className="min-w-0 bg-surface px-4 py-4 sm:px-5">
+        {displayedResults.map((r, i) => (
+          <div
+            key={r.key}
+            className={`min-w-0 bg-surface px-4 py-4 sm:px-5${oddResults && i === displayedResults.length - 1 ? " sm:col-span-2" : ""}`}
+          >
             <div className="flex flex-wrap items-baseline gap-2">
               {/* Symbol → <Math> (KaTeX), the same convention as the
                   ParametersTable below: the engine emits LaTeX symbols

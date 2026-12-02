@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 // Shared client-side engine status + wake orchestration, used by the sidebar
-// status pill, the dashboard inline status, and the two wizard wake panels.
+// status pill, the Settings system status, and the two wizard wake panels.
 //
 // THE WAKE MECHANISM (hard-won — see the wake saga in [[engine-cold-start-wake]]):
 // Render's free tier hibernates a service after ~15 min idle. The documented — and
@@ -22,7 +22,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 //   3. FLIP to "online" the instant a poll answers, and call onOnline() once
 //      (the wizard passes its run()/save() here, so a boot auto-continues).
 // We never poll a *sleeping* engine on a fast loop again — that was the bug.
-// All timers are cleared on unmount; setState after unmount is guarded.
+// All timers are cleared on unmount; the shared store is updated, never a
+// setState after unmount (there is no per-instance state left to leak).
+//
+// SINGLE SHARED SOURCE OF TRUTH (2026-12-02, P2): every instance reads ONE
+// module-level snapshot via useSyncExternalStore, so the sidebar pill and the
+// Settings status can never disagree — no "Checking…" in one place while the
+// other already says "Engine online". A surface that mounts after another one
+// already resolved (e.g. navigating to Settings with the sidebar online)
+// starts from that known state at once and probes nothing. Concurrent probes
+// share ONE in-flight /api/health fetch, and the 60 s online heartbeat is a
+// single module-level interval no matter how many surfaces are mounted.
+// Only the wake driver may move the shared state out of "waking": a probe that
+// resolves while a wake is in progress can flip the store to online (the engine
+// is up — the wake is over), never back to offline, so a wake is never
+// clobbered by a stray probe answer.
 
 export type EngineState = "checking" | "online" | "offline" | "waking";
 
@@ -49,19 +63,140 @@ const FIRST_POLL_MS = 5_000;
 /** Cadence of readiness polls during a wake. Gentle — they hit a booting engine. */
 const POLL_EVERY_MS = 6_000;
 
-// ── Cross-instance online signal (in-process, zero network) ─────────────────
-// The sidebar pill, the dashboard inline status, and a wake panel can all be
-// mounted at once, each its own hook instance. When any ONE confirms the engine
-// is online — above all just after a wake — the others should reflect it at once.
-// But they must not each fire a probe to find out: probing a sleeping engine is
-// exactly what trips Render's hibernate rate-limit. So the confirming instance
-// announces in-process and its siblings adopt "online" for free. Only the real
-// offline→online transition announces, so this converges immediately (siblings
-// already online ignore it) with no network and no loop.
-const onlineSubscribers = new Set<(version?: string) => void>();
-function announceOnline(version?: string) {
-  onlineSubscribers.forEach((fn) => fn(version));
+// ── Shared snapshot: the one source of truth ───────────────────────────────
+
+type SharedEngineSnapshot = {
+  /** True once any probe, seed or wake has resolved at least once. */
+  known: boolean;
+  state: EngineState;
+  version?: string;
+  directUrl?: string;
+  reason?: string;
+  /**
+   * Seconds left in the wake window. WAKE_WINDOW_S before a wake starts, so a
+   * wake panel's first paint already reads "~90s" instead of "~0s"; 0 otherwise.
+   * The driver publishes it as the seconds change, so every surface shows the
+   * same live countdown.
+   */
+  countdown: number;
+};
+
+/** What the server renders before any client knowledge exists. */
+const SERVER_SNAPSHOT: SharedEngineSnapshot = {
+  known: false,
+  state: "checking",
+  countdown: WAKE_WINDOW_S,
+};
+
+let sharedSnapshot: SharedEngineSnapshot = SERVER_SNAPSHOT; // same reference
+// until the first publish, so hydration reads the identical snapshot
+const sharedListeners = new Set<() => void>();
+function getSharedSnapshot(): SharedEngineSnapshot {
+  return sharedSnapshot;
 }
+function getServerSnapshot(): SharedEngineSnapshot {
+  return SERVER_SNAPSHOT;
+}
+function subscribeShared(fn: () => void): () => void {
+  sharedListeners.add(fn);
+  return () => {
+    sharedListeners.delete(fn);
+  };
+}
+function publishShared(patch: Partial<SharedEngineSnapshot>) {
+  sharedSnapshot = { ...sharedSnapshot, ...patch };
+  sharedListeners.forEach((fn) => fn());
+}
+
+// ── Shared probe: one in-flight /api/health fetch ──────────────────────────
+
+type ProbeResult = { online: boolean; version?: string; directUrl?: string };
+let sharedProbePromise: Promise<ProbeResult> | null = null;
+
+/**
+ * Single health probe against our own proxy. Concurrent callers share the one
+ * in-flight fetch instead of each firing their own — probing a sleeping engine
+ * twice at once is exactly the kind of burst that trips Render's hibernate
+ * rate-limit. Never throws. The in-flight slot clears once settled, so a probe
+ * started afterwards fetches fresh.
+ */
+function sharedProbe(): Promise<ProbeResult> {
+  if (sharedProbePromise) return sharedProbePromise;
+  sharedProbePromise = (async (): Promise<ProbeResult> => {
+    try {
+      const res = await fetch("/api/health", { cache: "no-store" });
+      const data = (await res.json().catch(() => null)) as HealthResponse | null;
+      return { online: data?.online === true, version: data?.version, directUrl: data?.directUrl };
+    } catch {
+      return { online: false };
+    }
+  })();
+  // Settles before .then continuations run, so a probe started from a
+  // continuation correctly gets a new fetch rather than the settled one.
+  void sharedProbePromise.finally(() => {
+    sharedProbePromise = null;
+  });
+  return sharedProbePromise;
+}
+
+/**
+ * Fold a probe answer into the shared store. A probe that resolves while a
+ * wake is in progress may only end it early with "online" — an offline answer
+ * there just means "not up yet", and the wake driver's own polls decide when
+ * the wake is over. Never clobbers "waking" with "offline".
+ */
+function publishProbeResult(r: ProbeResult) {
+  const cur = sharedSnapshot;
+  if (cur.state === "waking") {
+    if (r.online) {
+      publishShared({
+        known: true,
+        state: "online",
+        version: r.version ?? cur.version,
+        directUrl: r.directUrl ?? cur.directUrl,
+        countdown: 0,
+        reason: undefined,
+      });
+    }
+    return;
+  }
+  publishShared({
+    known: true,
+    state: r.online ? "online" : "offline",
+    version: r.online ? (r.version ?? cur.version) : cur.version,
+    directUrl: r.directUrl ?? cur.directUrl,
+    countdown: 0,
+    reason: r.online ? undefined : cur.reason,
+  });
+}
+
+// ── Shared online heartbeat: one interval, however many surfaces ───────────
+// Runs ONLY while online, to notice the engine going to sleep — that hits an
+// awake engine, no rate-limit. We never poll while offline/asleep: repeatedly
+// touching a hibernating Render service trips its wake rate-limit, and an
+// asleep engine only changes when someone wakes it (a wake through our UI
+// publishes to the store, no probe needed).
+const heartbeatWanters = new Map<object, number>();
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+function restartHeartbeat() {
+  if (heartbeatTimer !== null) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+  if (heartbeatWanters.size === 0) return;
+  const ms = Math.min(...heartbeatWanters.values());
+  heartbeatTimer = setInterval(() => {
+    if (sharedSnapshot.state !== "online") return;
+    void sharedProbe().then(publishProbeResult);
+  }, ms);
+}
+
+// ── Wake driver: exactly one instance drives a wake at a time ──────────────
+// The driver owns the countdown interval and the trigger + readiness polls;
+// every other instance just renders the shared "waking" state (with the same
+// live countdown) and its Wake button stays hidden — it only renders while
+// offline — so a second wake can never start on top of the first.
+let wakeDriverToken: object | null = null;
 
 export type UseEngineStatus = {
   state: EngineState;
@@ -83,19 +218,24 @@ export type UseEngineStatus = {
 };
 
 export function useEngineStatus(options?: {
-  /** Probe health once on mount (sidebar pill). */
+  /** Probe health once on mount (sidebar pill). Skipped when the shared store
+   * already knows the state — a surface mounting onto known state renders it
+   * at once and probes nothing. */
   autoCheck?: boolean;
   /** Trigger a wake immediately on mount (run-failure panel). */
   autoWake?: boolean;
-  /** Re-probe on this interval while ONLINE (ms) to notice it sleeping; 0 disables. */
+  /** Re-probe on this interval while ONLINE (ms) to notice it sleeping; 0 disables.
+   * The interval is shared: one probe per tick no matter how many surfaces mount. */
   refreshMs?: number;
   /** Called once on each transition into "online". */
   onOnline?: () => void;
   /**
    * Seed from a server-side check so a surface that already knows the status
    * (e.g. the dashboard, rendered with checkEngineHealth) shows the truth
-   * immediately instead of a "checking…" flash. The hook still re-verifies in
-   * the background on mount when autoCheck is set, so a stale seed self-corrects.
+   * immediately instead of a "checking…" flash. The seed only applies while
+   * nothing is known yet — live shared knowledge wins over a seed rendered
+   * seconds ago. The hook still re-verifies in the background on mount when
+   * autoCheck is set, so a stale seed self-corrects.
    */
   initialOnline?: boolean;
   initialVersion?: string;
@@ -117,162 +257,118 @@ export function useEngineStatus(options?: {
     initialDirectUrl,
   } = options ?? {};
 
-  const [state, setState] = useState<EngineState>(
-    // A server seed is authoritative: initialOnline===false means "checked, and
-    // it's asleep" → show offline (with a Wake button) immediately, NOT "checking"
-    // (which, with no offline heartbeat, would stick forever). Only fall to
-    // "checking" when there's no seed and we'll probe on mount.
-    autoWake
-      ? "waking"
-      : initialOnline === true
-        ? "online"
-        : initialOnline === false
-          ? "offline"
-          : autoCheck
-            ? "checking"
-            : "offline",
-  );
-  const [version, setVersion] = useState<string | undefined>(initialVersion);
-  const [directUrl, setDirectUrl] = useState<string | undefined>(initialDirectUrl);
-  const [countdown, setCountdown] = useState(autoWake ? WAKE_WINDOW_S : 0);
-  const [reason, setReason] = useState<string | undefined>();
+  // Every instance renders the same shared snapshot — this is what makes the
+  // sidebar pill and the Settings status agree at all times.
+  const snapshot = useSyncExternalStore(subscribeShared, getSharedSnapshot, getServerSnapshot);
+  const { state, version, directUrl, countdown, reason } = snapshot;
 
-  const mounted = useRef(true);
-  // Display/heartbeat intervals (setInterval ids).
-  const timers = useRef<ReturnType<typeof setInterval>[]>([]);
-  // The recursive readiness-poll timeout during a wake (setTimeout id).
-  const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const inFlight = useRef(false);
-  // When we last actually hit the engine, so the online heartbeat can throttle.
-  const lastProbeAt = useRef(0);
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  const directUrlRef = useRef(directUrl);
-  directUrlRef.current = directUrl;
   const onOnlineRef = useRef(onOnline);
   onOnlineRef.current = onOnline;
+  const prevStateRef = useRef(state);
+  // The wake this instance drives, if any (module token — see wakeDriverToken).
+  const driverTokenRef = useRef<object | null>(null);
+  // Display/heartbeat intervals (setInterval ids).
+  const timersRef = useRef<ReturnType<typeof setInterval>[]>([]);
+  // The recursive readiness-poll timeout during a wake (setTimeout id).
+  const pollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelledRef = useRef(false);
 
-  const clearTimers = useCallback(() => {
-    timers.current.forEach((t) => clearInterval(t));
-    timers.current = [];
-    if (pollTimer.current) {
-      clearTimeout(pollTimer.current);
-      pollTimer.current = null;
+  // Fire onOnline once per transition into "online", for every instance that
+  // asked for it — whoever woke the engine (sidebar Wake, Settings Wake, or
+  // this panel's own wake), the wizard panels rerun.
+  useEffect(() => {
+    if (snapshot.state === "online" && prevStateRef.current !== "online") {
+      onOnlineRef.current?.();
+    }
+    prevStateRef.current = snapshot.state;
+  }, [snapshot.state]);
+
+  const clearWakeTimers = useCallback(() => {
+    timersRef.current.forEach((t) => clearInterval(t));
+    timersRef.current = [];
+    if (pollTimerRef.current) {
+      clearTimeout(pollTimerRef.current);
+      pollTimerRef.current = null;
     }
   }, []);
 
+  const stopDriving = useCallback(
+    (token: object) => {
+      if (wakeDriverToken !== token) return;
+      wakeDriverToken = null;
+      if (driverTokenRef.current === token) driverTokenRef.current = null;
+      clearWakeTimers();
+    },
+    [clearWakeTimers],
+  );
+
   const becomeOnline = useCallback(
     (v?: string, d?: string) => {
-      if (!mounted.current) return;
-      clearTimers();
-      setCountdown(0);
-      setReason(undefined);
-      if (v !== undefined) setVersion(v);
-      if (d !== undefined) setDirectUrl(d);
-      const wasOnline = stateRef.current === "online";
-      stateRef.current = "online";
-      setState("online");
-      if (!wasOnline) {
-        onOnlineRef.current?.();
-        announceOnline(v); // let sibling surfaces adopt online without a probe
+      // The engine is up, whoever observed it. If this instance was driving
+      // the wake, hand it over — its loops see the shared state leave
+      // "waking" and stop. onOnline fires from the transition effect above.
+      if (driverTokenRef.current && wakeDriverToken === driverTokenRef.current) {
+        wakeDriverToken = null;
+        driverTokenRef.current = null;
+        clearWakeTimers();
       }
+      publishShared({
+        known: true,
+        state: "online",
+        version: v ?? sharedSnapshot.version,
+        directUrl: d ?? sharedSnapshot.directUrl,
+        countdown: 0,
+        reason: undefined,
+      });
     },
-    [clearTimers],
+    [clearWakeTimers],
   );
 
-  const endWakeOffline = useCallback(
-    (why?: string) => {
-      if (!mounted.current) return;
-      clearTimers();
-      setCountdown(0);
-      setReason(why);
-      stateRef.current = "offline";
-      setState("offline");
-    },
-    [clearTimers],
-  );
-
-  // Single health probe against our own proxy. Resolves to whether the engine is
-  // online, and refreshes directUrl. Never throws.
-  const probe = useCallback(async (): Promise<boolean> => {
-    if (inFlight.current) return stateRef.current === "online";
-    inFlight.current = true;
-    lastProbeAt.current = Date.now();
-    try {
-      const res = await fetch("/api/health", { cache: "no-store" });
-      const data = (await res.json().catch(() => null)) as HealthResponse | null;
-      if (data?.directUrl && mounted.current) setDirectUrl(data.directUrl);
-      if (data?.online) {
-        becomeOnline(data.version, data.directUrl);
-        return true;
+  const endWake = useCallback(
+    (token: object, why?: string) => {
+      if (wakeDriverToken !== token) return;
+      wakeDriverToken = null;
+      if (driverTokenRef.current === token) driverTokenRef.current = null;
+      clearWakeTimers();
+      if (sharedSnapshot.state === "waking") {
+        publishShared({ state: "offline", countdown: 0, reason: why });
       }
-      return false;
-    } catch {
-      return false;
-    } finally {
-      inFlight.current = false;
-    }
-  }, [becomeOnline]);
+    },
+    [clearWakeTimers],
+  );
 
   const refresh = useCallback(() => {
-    if (stateRef.current === "waking") return; // don't fight a wake in progress
-    if (mounted.current && stateRef.current !== "online") {
-      stateRef.current = "checking";
-      setState("checking");
-    }
-    void probe().then((online) => {
-      if (!online && mounted.current && stateRef.current !== "waking") {
-        stateRef.current = "offline";
-        setState("offline");
-      }
-    });
-  }, [probe]);
+    const cur = sharedSnapshot;
+    if (cur.state === "waking") return; // don't fight a wake in progress
+    if (cur.state !== "online") publishShared({ state: "checking" });
+    void sharedProbe().then(publishProbeResult);
+  }, []);
 
-  const wake = useCallback(() => {
-    if (stateRef.current === "waking" || !mounted.current) return;
-    clearTimers();
-    setReason(undefined);
-    stateRef.current = "waking";
-    setState("waking");
-    setCountdown(WAKE_WINDOW_S);
-    const endAt = Date.now() + WAKE_WINDOW_S * 1000;
+  // Kick off trigger + readiness detection for a wake this instance drives
+  // (async, self-cleaning). See the wake-mechanism comment at the top.
+  const runWakeDetection = useCallback(
+    async (token: object, endAt: number) => {
+      const stillDriving = () =>
+        !cancelledRef.current && wakeDriverToken === token && sharedSnapshot.state === "waking";
 
-    // Display-only countdown; also the safety net that ends the wake if nothing
-    // else resolved it (still booting past the window).
-    const display = setInterval(() => {
-      if (!mounted.current) return;
-      const remain = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
-      setCountdown(remain);
-      if (remain <= 0 && stateRef.current === "waking") {
-        endWakeOffline("booting");
-      }
-    }, 250);
-    timers.current = [display];
-
-    // Kick off trigger + readiness detection (async, self-cleaning).
-    void (async () => {
       // Learn the engine's public URL if we don't have it yet (and catch an
       // engine that's already up). directUrl comes from env server-side, so this
-      // works even if the engine itself doesn't answer.
-      let url = directUrlRef.current;
+      // works even if the engine itself doesn't answer. The probe is shared,
+      // so this joins — never duplicates — any probe already in flight.
+      let url = sharedSnapshot.directUrl;
       if (!url) {
-        try {
-          const res = await fetch("/api/health", { cache: "no-store" });
-          const d = (await res.json().catch(() => null)) as HealthResponse | null;
-          if (!mounted.current || stateRef.current !== "waking") return;
-          if (d?.online) {
-            becomeOnline(d.version, d.directUrl);
-            return;
-          }
-          if (d?.directUrl) {
-            url = d.directUrl;
-            setDirectUrl(d.directUrl);
-          }
-        } catch {
-          /* fall through — we'll try the server fallback below */
+        const r = await sharedProbe();
+        if (!stillDriving()) return;
+        if (r.online) {
+          becomeOnline(r.version, r.directUrl);
+          return;
+        }
+        if (r.directUrl) {
+          url = r.directUrl;
+          publishShared({ directUrl: url });
         }
       }
-      if (!mounted.current || stateRef.current !== "waking") return;
+      if (!stillDriving()) return;
 
       if (url) {
         // THE TRIGGER: one real request from this browser to the engine, like a
@@ -294,15 +390,15 @@ export function useEngineStatus(options?: {
         try {
           const res = await fetch("/api/engine/wake", { method: "POST", cache: "no-store" });
           const d = (await res.json().catch(() => null)) as WakeResponse | null;
-          if (!mounted.current || stateRef.current !== "waking") return;
-          if (d?.directUrl) setDirectUrl(d.directUrl);
+          if (!stillDriving()) return;
+          if (d?.directUrl) publishShared({ directUrl: d.directUrl });
           if (d?.online) {
             becomeOnline(d.version, d.directUrl);
             return;
           }
           if (d?.reason && d.reason !== "booting") {
             // Hard stop (unreachable / not-configured / throttled) — surface it.
-            endWakeOffline(d.reason);
+            endWake(token, d.reason);
             return;
           }
         } catch {
@@ -311,59 +407,125 @@ export function useEngineStatus(options?: {
       }
 
       // DETECT: gentle readiness polls. First a few seconds in (let the trigger
-      // land), then every POLL_EVERY_MS. probe() flips us online and clears the
-      // timers the instant the engine answers.
+      // land), then every POLL_EVERY_MS. A shared probe flips us online and
+      // clears the timers the instant the engine answers.
       const tick = async () => {
-        if (!mounted.current || stateRef.current !== "waking") return;
+        if (!stillDriving()) return;
         if (Date.now() >= endAt) return; // the display countdown ends the wake
-        const online = await probe();
-        if (online || !mounted.current || stateRef.current !== "waking") return;
-        pollTimer.current = setTimeout(tick, POLL_EVERY_MS);
+        const r = await sharedProbe();
+        if (r.online) {
+          becomeOnline(r.version, r.directUrl);
+          return;
+        }
+        if (!stillDriving()) return;
+        pollTimerRef.current = setTimeout(tick, POLL_EVERY_MS);
       };
-      pollTimer.current = setTimeout(tick, FIRST_POLL_MS);
-    })();
-  }, [becomeOnline, endWakeOffline, clearTimers, probe]);
+      pollTimerRef.current = setTimeout(tick, FIRST_POLL_MS);
+    },
+    [becomeOnline, endWake],
+  );
 
-  // Mount behaviour: auto-wake (panel) or auto-check (pill). We skip the on-mount
-  // probe when a server seed is present (the dashboard already checked health as
-  // it rendered) — one less request at page load, which matters when the engine
-  // is asleep and every hit counts toward Render's hibernate rate-limit.
+  const wake = useCallback(() => {
+    if (cancelledRef.current) return;
+    const cur = sharedSnapshot;
+    // Already waking (another instance drives) or already up: nothing to do.
+    // The waking surface renders the shared countdown; the online transition
+    // fires onOnline for every instance that asked for it.
+    if (cur.state === "waking" || cur.state === "online") return;
+    const token: object = {};
+    driverTokenRef.current = token;
+    wakeDriverToken = token;
+    publishShared({ known: true, state: "waking", countdown: WAKE_WINDOW_S, reason: undefined });
+    const endAt = Date.now() + WAKE_WINDOW_S * 1000;
+
+    // Display-only countdown; also the safety net that ends the wake if nothing
+    // else resolved it (still booting past the window). Published only when the
+    // displayed second changes, so the other surfaces re-render once a second.
+    const display = setInterval(() => {
+      if (cancelledRef.current || wakeDriverToken !== token) return;
+      if (sharedSnapshot.state !== "waking") {
+        stopDriving(token);
+        return;
+      }
+      const remain = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      if (remain !== sharedSnapshot.countdown) publishShared({ countdown: remain });
+      if (remain <= 0) endWake(token, "booting");
+    }, 250);
+    timersRef.current = [display];
+
+    void runWakeDetection(token, endAt);
+  }, [endWake, runWakeDetection, stopDriving]);
+
+  // Mount behaviour: seed, auto-wake (panel) or auto-check (pill). We skip the
+  // on-mount probe when the shared store already knows the state (the sidebar
+  // already checked health as it rendered, or a sibling probe resolved) — one
+  // less request at page load, which matters when the engine is asleep and
+  // every hit counts toward Render's hibernate rate-limit. A server seed only
+  // applies while nothing is known yet.
   useEffect(() => {
-    mounted.current = true;
-    if (autoWake) wake();
-    else if (autoCheck && initialOnline === undefined) refresh();
+    cancelledRef.current = false;
+    if (initialOnline !== undefined && !sharedSnapshot.known) {
+      publishShared({
+        known: true,
+        state: initialOnline ? "online" : "offline",
+        version: initialVersion ?? sharedSnapshot.version,
+        directUrl: initialDirectUrl ?? sharedSnapshot.directUrl,
+        countdown: 0,
+        reason: undefined,
+      });
+    } else if (initialDirectUrl && !sharedSnapshot.directUrl) {
+      publishShared({ directUrl: initialDirectUrl });
+    }
+
+    if (autoWake) {
+      const cur = sharedSnapshot;
+      if (cur.state === "online") {
+        // Already up (another surface woke it) — rerun now, no wake needed.
+        onOnlineRef.current?.();
+      } else if (cur.state !== "waking") {
+        wake();
+      }
+      // Waking already: another instance drives; the online transition
+      // fires onOnline for us.
+    } else if (autoCheck && !sharedSnapshot.known) {
+      refresh();
+    } else if (!autoCheck && !autoWake && initialOnline === undefined && !sharedSnapshot.known && !sharedProbePromise) {
+      // No probe, no seed, nothing known and nothing in flight: the old
+      // behaviour for a bare hook was "offline", not a "checking…" that
+      // would stick forever with no heartbeat to resolve it.
+      publishShared({ state: "offline" });
+    }
+
+    // Shared online heartbeat: one interval for all mounted surfaces.
+    let heartbeatToken: object | null = null;
+    if (refreshMs > 0) {
+      heartbeatToken = {};
+      heartbeatWanters.set(heartbeatToken, refreshMs);
+      restartHeartbeat();
+    }
+
     return () => {
-      mounted.current = false;
-      clearTimers();
+      cancelledRef.current = true;
+      clearWakeTimers();
+      // Abandoning a wake we drove: say so in the shared store, or every other
+      // surface would read "Starting…" forever. The engine may still be
+      // booting; the next Wake tap starts a fresh window.
+      if (
+        driverTokenRef.current &&
+        wakeDriverToken === driverTokenRef.current &&
+        sharedSnapshot.state === "waking"
+      ) {
+        wakeDriverToken = null;
+        driverTokenRef.current = null;
+        publishShared({ state: "offline", countdown: 0, reason: "booting" });
+      }
+      if (heartbeatToken) {
+        heartbeatWanters.delete(heartbeatToken);
+        restartHeartbeat();
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Adopt an "engine is online" signal broadcast by a sibling instance (e.g. the
-  // user woke it from the dashboard while this sidebar pill still reads "asleep").
-  // becomeOnline is a no-op past the first transition, so this is safe and cheap.
-  useEffect(() => {
-    const adopt = (v?: string) => becomeOnline(v);
-    onlineSubscribers.add(adopt);
-    return () => {
-      onlineSubscribers.delete(adopt);
-    };
-  }, [becomeOnline]);
-
-  // Online heartbeat (pill/dashboard). Runs ONLY while online, to notice the
-  // engine going to sleep — that hits an awake engine, no rate-limit. We never
-  // poll while offline/asleep: repeatedly touching a hibernating Render service
-  // trips its wake rate-limit, and an asleep engine only changes when someone
-  // wakes it (a wake through our UI broadcasts in-process, no probe needed).
-  useEffect(() => {
-    if (!refreshMs) return;
-    const id = setInterval(() => {
-      if (stateRef.current !== "online") return;
-      if (Date.now() - lastProbeAt.current < refreshMs) return;
-      refresh();
-    }, refreshMs);
-    return () => clearInterval(id);
-  }, [refreshMs, refresh]);
 
   return { state, version, directUrl, countdown, reason, refresh, wake };
 }

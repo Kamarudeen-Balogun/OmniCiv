@@ -104,6 +104,9 @@ export function CommandPalette() {
   const { open, setOpen } = useCommandPalette();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
+  // Type filter: null = All types. One tap narrows the shown results to a
+  // single result group (Methods / Analyses / Reports / …); All clears it.
+  const [typeFilter, setTypeFilter] = useState<string | null>(null);
   const [index, setIndex] = useState<SearchIndex | null>(null);
   const [indexLoaded, setIndexLoaded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -245,14 +248,41 @@ export function CommandPalette() {
     return [...nav, ...actions, ...projects, ...materials, ...courses, ...methods, ...analyses, ...reports, ...datasets, ...standards];
   }, [router, index]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const results = useMemo(() => {
+  // All query matches, before the type filter is applied.
+  const scored = useMemo(() => {
     const q = query.trim();
-    const scored = commands
+    const matched = commands
       .map((c) => ({ c, s: score(`${c.label} ${c.sublabel ?? ""} ${c.keywords ?? ""}`, q) }))
       .filter((x) => x.s !== null) as { c: Command; s: number }[];
-    if (q) scored.sort((a, b) => b.s - a.s);
-    return scored.map((x) => x.c);
+    if (q) matched.sort((a, b) => b.s - a.s);
+    return matched.map((x) => x.c);
   }, [commands, query]);
+
+  // The type filter narrows the shown results to one group; All clears it.
+  // Nav ("Go to") and "Actions" are not result types, so they are hidden
+  // while a filter is active.
+  const results = useMemo(
+    () => (typeFilter ? scored.filter((c) => c.group === typeFilter) : scored),
+    [scored, typeFilter],
+  );
+
+  // Match counts per result type, for the chips. Only types with at least
+  // one match for the current query get a chip.
+  const typeCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of scored) counts.set(c.group, (counts.get(c.group) ?? 0) + 1);
+    return counts;
+  }, [scored]);
+
+  // Chip order: the three types a lecturer filters by most, then the rest
+  // in the palette's display order.
+  const typeFilterOptions = useMemo(
+    () =>
+      ["Methods", "Analyses", "Reports", "Projects", "Datasets", "Materials", "Standards", "Learn"].filter(
+        (g) => (typeCounts.get(g) ?? 0) > 0,
+      ),
+    [typeCounts],
+  );
 
   // Group in display order while preserving relevance sort within.
   const grouped = useMemo(() => {
@@ -286,6 +316,7 @@ export function CommandPalette() {
   useEffect(() => {
     if (open) {
       setQuery("");
+      setTypeFilter(null);
       setActive(0);
       const t = setTimeout(() => inputRef.current?.focus(), 20);
       document.body.style.overflow = "hidden";
@@ -298,7 +329,15 @@ export function CommandPalette() {
 
   useEffect(() => {
     setActive(0);
-  }, [query]);
+  }, [query, typeFilter]);
+
+  // Picking a type re-focuses the search input, so arrow-key navigation
+  // keeps working on the filtered list without an extra tap.
+  function chooseTypeFilter(group: string | null) {
+    setTypeFilter(group);
+    setActive(0);
+    inputRef.current?.focus();
+  }
 
   // Keep the selection on a visible row when the filtered list shrinks
   // (e.g. the index loads while a query is typed).
@@ -361,11 +400,62 @@ export function CommandPalette() {
           <span className="kbd hidden sm:inline-flex">Esc</span>
         </div>
 
+        {/* Type filter — one tap narrows the results to a single type.
+            Only types with a match for the current query get a chip. */}
+        {typeFilterOptions.length > 0 ? (
+          <div
+            className="flex gap-2 overflow-x-auto border-b border-border px-3 py-2"
+            role="group"
+            aria-label="Filter results by type"
+          >
+            <button
+              type="button"
+              onClick={() => chooseTypeFilter(null)}
+              aria-pressed={typeFilter === null}
+              className={[
+                "min-h-11 shrink-0 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors",
+                typeFilter === null ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted hover:bg-primary-soft",
+              ].join(" ")}
+            >
+              All
+            </button>
+            {typeFilterOptions.map((g) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => chooseTypeFilter(g)}
+                aria-pressed={typeFilter === g}
+                className={[
+                  "min-h-11 shrink-0 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors",
+                  typeFilter === g ? "bg-primary text-primary-fg" : "bg-surface-2 text-muted hover:bg-primary-soft",
+                ].join(" ")}
+              >
+                {g} <span className="opacity-75">{typeCounts.get(g)}</span>
+              </button>
+            ))}
+          </div>
+        ) : null}
+
         {/* Results */}
         <div ref={listRef} className="flex-1 overflow-y-auto p-2">
           {flat.length === 0 ? (
             <div className="px-3 py-10 text-center text-sm text-muted">
-              No matches for “{query}”.
+              {typeFilter ? (
+                <>
+                  <p>
+                    No {typeFilter.toLowerCase()} match{query.trim() ? ` for “${query}”` : ""}.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => chooseTypeFilter(null)}
+                    className="mt-3 min-h-11 rounded-full bg-surface-2 px-4 text-xs font-medium text-muted transition-colors hover:bg-primary-soft"
+                  >
+                    Show all types
+                  </button>
+                </>
+              ) : (
+                <p>No matches for “{query}”.</p>
+              )}
             </div>
           ) : (
             grouped.map((g) => (

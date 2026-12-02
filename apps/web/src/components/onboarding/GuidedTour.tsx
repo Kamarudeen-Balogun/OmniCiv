@@ -19,6 +19,14 @@ import { useTour } from "@/lib/stores/tour";
  *
  *   • Auto-starts ONCE per device (localStorage flag) on first visit to the
  *     dashboard; re-launchable any time via the `useTour().start()` store.
+ *     Once the tour has been seen or skipped — finished, skipped, Esc, or
+ *     dismissed by tapping outside it — it never auto-starts again, on any
+ *     later dashboard visit. The flag is written by `finish()` (the single
+ *     exit path), never by merely opening the tour, and is kept both in
+ *     localStorage and as an in-session fallback so a blocked-storage tab
+ *     still cannot re-pop the tour. The last step's Done button finishes
+ *     through the same `finish()` call, not through a state-updater side
+ *     effect, so completing the tour always records it.
  *   • Anchors to real elements by their `[data-tour="…"]` attribute. When two
  *     variants of an anchor exist (desktop + mobile), it spotlights whichever is
  *     actually visible. Steps whose target is absent are skipped; steps with no
@@ -41,6 +49,20 @@ export type TourStep = {
 };
 
 const DONE_KEY = "omniciv:tour:v1";
+/** Same-session fallback for when storage is unavailable: once the tour has
+ *  been seen or skipped in this tab, never auto-start it again here. */
+let seenThisSession = false;
+
+/** True once the tour has been seen or skipped — localStorage, or the
+ *  in-session flag when storage cannot be read (private mode, disabled). */
+function hasSeenTour(): boolean {
+  if (seenThisSession) return true;
+  try {
+    return window.localStorage.getItem(DONE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 /** breathing room (px) painted around a highlighted element */
 const PAD = 8;
 
@@ -138,10 +160,15 @@ export function GuidedTour({ steps = DEFAULT_STEPS }: { steps?: TourStep[] }) {
     setActive(false);
     setRect(null);
     setCardPos(null);
+    // The single exit path: every way out of the tour (Done, Skip, the X,
+    // Esc, tapping outside) records that it was seen, so it can never
+    // auto-start again on a later dashboard visit.
+    seenThisSession = true;
     try {
       window.localStorage.setItem(DONE_KEY, "1");
     } catch {
-      /* private mode / disabled storage — tour simply re-offers next visit */
+      /* private mode / disabled storage — the in-session flag above still
+         stops the tour re-offering on this tab's later dashboard visits */
     }
   }, []);
 
@@ -157,40 +184,40 @@ export function GuidedTour({ steps = DEFAULT_STEPS }: { steps?: TourStep[] }) {
     setActive(true);
   }, [steps]);
 
+  // The last step finishes through finish() directly. The previous shape
+  // called finish() inside the setPos updater — a side effect inside a
+  // state updater, which React may invoke more than once or discard, so
+  // completing the tour did not reliably record that it was seen.
   const next = useCallback(() => {
-    setPos((p) => {
-      if (p + 1 >= order.length) {
-        finish();
-        return p;
-      }
-      return p + 1;
-    });
-  }, [order.length, finish]);
+    if (pos + 1 >= order.length) {
+      finish();
+      return;
+    }
+    setPos(pos + 1);
+  }, [pos, order.length, finish]);
 
   const back = useCallback(() => setPos((p) => Math.max(0, p - 1)), []);
 
-  // Auto-start: once per device, only on the dashboard (richest anchor set).
+  // Auto-start: once per device, only on the dashboard (richest anchor set),
+  // and only if the tour has never been seen or skipped. The flag is
+  // re-checked when the timer fires, not just when it is scheduled.
   useEffect(() => {
     if (!mounted) return;
     if (pathname !== "/dashboard") return;
-    let seen = false;
-    try {
-      seen = window.localStorage.getItem(DONE_KEY) === "1";
-    } catch {
-      /* treat unreadable storage as "not seen" */
-    }
-    if (seen) return;
-    const t = window.setTimeout(begin, 700);
+    if (hasSeenTour()) return;
+    const t = window.setTimeout(() => {
+      if (!hasSeenTour()) begin();
+    }, 700);
     return () => window.clearTimeout(t);
   }, [mounted, pathname, begin]);
 
-  // Replay: store's start() bumps runId (skip the initial 0).
-  const firstRun = useRef(true);
+  // Replay: store's start() bumps runId. Only a real bump re-launches —
+  // a (re)mount, a StrictMode double-effect, or a re-render with the same
+  // runId must never start the tour unprompted.
+  const lastRunIdRef = useRef(runId);
   useEffect(() => {
-    if (firstRun.current) {
-      firstRun.current = false;
-      return;
-    }
+    if (runId === lastRunIdRef.current) return;
+    lastRunIdRef.current = runId;
     begin();
   }, [runId, begin]);
 

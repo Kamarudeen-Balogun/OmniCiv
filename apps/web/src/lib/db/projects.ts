@@ -9,7 +9,7 @@ import { relativeTime } from "@/lib/db/relative-time";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, Tables, TablesInsert } from "@/lib/db/database.types";
 import { MODULE_NAMES, resultSummary } from "@/lib/compute/result-meta";
-import { resolveDatasetMethod, type DatasetGrid } from "@/lib/compute/dataset-prefill";
+import { resolveDatasetMethod, resolveDatasetGrid, type DatasetGrid } from "@/lib/compute/dataset-prefill";
 import { BLANK_TEMPLATE_KEY } from "@/lib/data/project-templates";
 import type {
   Analysis,
@@ -856,6 +856,122 @@ export async function createDataset(input: CreateDatasetInput): Promise<CreateDa
   }
   if (error) return { ok: false, error: `Could not create dataset: ${error.message}` };
   return { ok: true, slug, name };
+}
+
+export type ValidateDatasetResult =
+  | {
+      ok: true;
+      /** The status the row now carries. */
+      status: "Validated" | "Failed";
+      /** Wizard method the kind resolved to, or null when it matched none. */
+      method: string | null;
+      rowsChecked: number;
+      rowsValid: number;
+      rowsSkipped: number;
+      warnings: string[];
+      /** Honest reason when the verdict is Failed, null when Validated. */
+      reason: string | null;
+    }
+  | { ok: false; error: string };
+
+/**
+ * Validate a dataset against the calculation method its kind points to.
+ *
+ * This is the write half that was missing: datasets were created "pending"
+ * and nothing ever moved them. Validation runs the stored grid through the
+ * same column resolver the wizard's "Load into wizard" uses, so a dataset
+ * and a file import are judged identically. The verdict is written to the
+ * row (validation_status + validation_report) — never valid unless the
+ * resolver actually passed: a kind that matches no method, a dataset with
+ * no stored rows, and columns that don't fit all land in "invalid" with
+ * the reason in the report. Editor-only (same gate as createDataset);
+ * the RLS "datasets: update edit" policy allows owner/editor updates.
+ */
+export async function validateDataset(input: {
+  projectSlug: string;
+  datasetSlug: string;
+}): Promise<ValidateDatasetResult> {
+  const { db, workspaceId, userId } = await getDbContext();
+  const projectId = await resolveProjectId(db, workspaceId, input.projectSlug);
+  if (!projectId) return { ok: false, error: "Project not found." };
+  const editError = await requireProjectEditor(db, userId, projectId);
+  if (editError) return { ok: false, error: editError };
+
+  const { data: row, error: fetchError } = await db
+    .from("datasets")
+    .select("id, schema_key, data_payload")
+    .eq("project_id", projectId)
+    .eq("slug", input.datasetSlug)
+    .maybeSingle();
+  if (fetchError) return { ok: false, error: `Could not load dataset: ${fetchError.message}` };
+  if (!row) return { ok: false, error: "Dataset not found." };
+
+  const kind = row.schema_key?.trim() || "";
+  const method = kind ? resolveDatasetMethod(kind) : null;
+  const payload = (row.data_payload as unknown as DatasetGrid | null) ?? null;
+  const columns = payload && Array.isArray(payload.columns) ? payload.columns : [];
+  const storedRows = payload && Array.isArray(payload.rows) ? payload.rows.length : 0;
+
+  let status: "valid" | "invalid";
+  let reason: string | null = null;
+  let rowsValid = 0;
+  let rowsSkipped = 0;
+  let warnings: string[] = [];
+
+  if (!kind) {
+    status = "invalid";
+    reason =
+      "No kind set — give the dataset a kind (e.g. triaxial-cu, sieve) so it can be matched to a calculation method.";
+  } else if (!method) {
+    status = "invalid";
+    reason = `Kind "${kind}" doesn't match any calculation method — check the spelling against a method the wizard supports.`;
+  } else if (storedRows === 0) {
+    status = "invalid";
+    reason = "No stored rows to validate — this dataset was registered without pasted rows.";
+  } else {
+    const result = resolveDatasetGrid(payload, method);
+    if (!result.ok) {
+      status = "invalid";
+      reason = result.error ?? "The stored columns don't fit this method.";
+      warnings = result.warnings ?? [];
+    } else {
+      status = "valid";
+      rowsValid = result.rows.length;
+      rowsSkipped = Math.max(0, storedRows - result.rows.length);
+      warnings = result.warnings ?? [];
+    }
+  }
+
+  const report: Json = {
+    mode: "schema-check",
+    method,
+    kind: kind || null,
+    columns,
+    rows_checked: storedRows,
+    rows_valid: rowsValid,
+    rows_skipped: rowsSkipped,
+    warnings,
+    reason,
+    validated_at: new Date().toISOString(),
+  };
+  const { error: updateError } = await db
+    .from("datasets")
+    .update({ validation_status: status, validation_report: report })
+    .eq("id", row.id);
+  if (updateError) {
+    return { ok: false, error: `Could not save the validation result: ${updateError.message}` };
+  }
+
+  return {
+    ok: true,
+    status: status === "valid" ? "Validated" : "Failed",
+    method,
+    rowsChecked: storedRows,
+    rowsValid,
+    rowsSkipped,
+    warnings,
+    reason,
+  };
 }
 
 /**

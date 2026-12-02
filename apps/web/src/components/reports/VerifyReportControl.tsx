@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
@@ -18,27 +18,95 @@ import { Math as Tex } from "@/components/compute/Math";
  * section that can't be re-run (engine asleep, or no stored inputs) is
  * reported as such, never as a pass. Verification never changes the report,
  * and the visitor's identity is never collected.
+ *
+ * A passing run ("All sections check out") is cached on this device, per
+ * share token, so a later visit — including offline, when the engine can't
+ * be reached — still shows that outcome with its timestamp, clearly labelled
+ * as a cached verification from that time rather than a fresh run. A fresh
+ * re-verify replaces the cache when it passes, and clears it when it
+ * doesn't, so a stale pass can never outlive a failing live check.
  */
+const cacheKey = (token: string) => `omniciv:shared-report-verification:${token}`;
+
+type CachedVerification = { token: string; result: ReportVerification };
+
+function readCached(token: string): ReportVerification | null {
+  try {
+    const raw = window.localStorage.getItem(cacheKey(token));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedVerification> | null;
+    if (!parsed || parsed.token !== token || !parsed.result || parsed.result.allMatch !== true) return null;
+    if (!Array.isArray(parsed.result.sections) || Number.isNaN(Date.parse(parsed.result.verifiedAtISO))) return null;
+    return parsed.result;
+  } catch {
+    return null;
+  }
+}
+
+function writeCached(token: string, result: ReportVerification): void {
+  try {
+    window.localStorage.setItem(cacheKey(token), JSON.stringify({ token, result } satisfies CachedVerification));
+  } catch {
+    // Storage full / unavailable (e.g. private mode) — verification still
+    // shows; it just won't survive the next visit.
+  }
+}
+
+function clearCached(token: string): void {
+  try {
+    window.localStorage.removeItem(cacheKey(token));
+  } catch {
+    // Best-effort only.
+  }
+}
+
 export function VerifyReportControl({ token }: { token: string }) {
   const [result, setResult] = useState<ReportVerification | null>(null);
+  // True when `result` came from this device's cache, not a fresh engine run.
+  const [fromCache, setFromCache] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
 
+  // A later visit restores the cached passing verification — including
+  // offline, where the engine can't be reached at all.
+  useEffect(() => {
+    const cached = readCached(token);
+    if (cached) {
+      setResult(cached);
+      setFromCache(true);
+    }
+  }, [token]);
+
   const run = () => {
     setError(null);
     startTransition(async () => {
-      const res = await verifySharedReportAction(token);
+      let res: ReportVerification | null;
+      try {
+        res = await verifySharedReportAction(token);
+      } catch {
+        // Offline (or the server unreachable): keep whatever is on screen —
+        // a cached pass stays visible — and say so honestly.
+        setError("Couldn’t reach the engine — check your connection and try again.");
+        toast.error("Verification failed", "Couldn’t reach the engine — check your connection and try again.");
+        return;
+      }
       if (!res) {
         setError("Verification failed — the report could not be loaded.");
         toast.error("Verification failed", "The report could not be loaded.");
         return;
       }
       setResult(res);
+      setFromCache(false);
       if (res.allMatch) {
+        writeCached(token, res);
         toast.success("All sections check out", "The re-run matches the report exactly.");
-      } else if (res.engineAvailable) {
-        toast.error("Verification found differences", "At least one section did not match the re-run.");
+      } else {
+        // A failing live check invalidates any cached pass.
+        clearCached(token);
+        if (res.engineAvailable) {
+          toast.error("Verification found differences", "At least one section did not match the re-run.");
+        }
       }
     });
   };
@@ -57,7 +125,7 @@ export function VerifyReportControl({ token }: { token: string }) {
           type="button"
           disabled={pending}
           onClick={run}
-          className="btn btn-primary mt-3 h-9 text-xs disabled:opacity-50"
+          className="btn btn-primary mt-3 h-11 min-h-11 text-xs disabled:opacity-50"
         >
           <Icon name="shield" size={14} /> {pending ? "Re-running the engine…" : "Verify against the engine"}
         </button>
@@ -103,6 +171,15 @@ export function VerifyReportControl({ token }: { token: string }) {
           {result.engineVersion ? ` · engine ${result.engineVersion}` : ""}
         </span>
       </p>
+
+      {fromCache ? (
+        <p className="mt-2 rounded-md bg-surface-2 px-3 py-2 text-xs text-muted">
+          Cached verification — this result was saved on this device when it was verified on{" "}
+          {verifiedAt}
+          {result.engineVersion ? ` (engine ${result.engineVersion})` : ""}. It is not a fresh
+          re-run: tap “Verify again” below for a live check.
+        </p>
+      ) : null}
 
       <ul className="mt-3 space-y-3">
         {result.sections.map((s) => (
@@ -176,7 +253,7 @@ export function VerifyReportControl({ token }: { token: string }) {
           type="button"
           disabled={pending}
           onClick={run}
-          className="btn btn-soft h-9 text-xs disabled:opacity-50"
+          className="btn btn-soft h-11 min-h-11 text-xs disabled:opacity-50"
         >
           <Icon name="refresh" size={14} /> {pending ? "Re-running…" : "Verify again"}
         </button>
@@ -184,6 +261,7 @@ export function VerifyReportControl({ token }: { token: string }) {
           {matched} matched · {mismatched} differ · {unrun} not re-run
         </span>
       </div>
+      {error ? <p className="mt-2 text-xs text-danger">{error}</p> : null}
     </div>
   );
 }

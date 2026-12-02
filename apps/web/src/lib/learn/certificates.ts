@@ -94,13 +94,23 @@ export function certificateTitle(cert: CertificateRecord): string {
   return `Certificate of completion — ${cert.courseTitle}`;
 }
 
-/** The accomplishment statement, in plain words. Never a claim beyond it. */
+/** The accomplishment statement, in plain words. Never a claim beyond it.
+ *  A course with no checkpoints (checkpointsTotal 0) earns no "completed
+ *  every checkpoint" clause at all — boasting about zero checks is a lie,
+ *  so the statement names the test and the lessons only. */
 export function certificateStatement(cert: CertificateRecord): string {
+  const lessons = `${cert.lessonsTotal} ${cert.lessonsTotal === 1 ? "lesson" : "lessons"}`;
+  if (cert.checkpointsTotal > 0) {
+    return (
+      `This records that ${cert.recipientName} completed ${cert.courseTitle} on OmniCiv, ` +
+      `passing the end-of-course test with ${cert.scorePct}% and completing every checkpoint ` +
+      `in the course (${cert.checkpointsTotal} of ${cert.checkpointsTotal} checks on the worked ` +
+      `calculations, across ${lessons}).`
+    );
+  }
   return (
     `This records that ${cert.recipientName} completed ${cert.courseTitle} on OmniCiv, ` +
-    `passing the end-of-course test with ${cert.scorePct}% and completing every checkpoint ` +
-    `in the course (${cert.checkpointsTotal} of ${cert.checkpointsTotal} checks on the worked ` +
-    `calculations, across ${cert.lessonsTotal} ${cert.lessonsTotal === 1 ? "lesson" : "lessons"}).`
+    `passing the end-of-course test with ${cert.scorePct}% and finishing all ${lessons} of the course.`
   );
 }
 
@@ -108,9 +118,45 @@ export function certificateStatement(cert: CertificateRecord): string {
 export const CERTIFICATE_DISCLAIMER =
   "This certificate records an accomplishment on OmniCiv. OmniCiv is not an accredited institution, and this certificate is not a professional qualification, licence or accreditation.";
 
-/** Short mastery evidence, for the verification page and the hub list. */
+/** Short mastery evidence, for the verification page and the hub list.
+ *  The checkpoints segment is omitted entirely when the course has none —
+ *  "0 of 0 checkpoints" claims a completion that never happened. */
 export function masteryEvidence(cert: CertificateRecord): string {
-  return `Test ${cert.scorePct}% (pass mark ${cert.passPct}%) · ${cert.checkpointsTotal} of ${cert.checkpointsTotal} checkpoints · ${cert.lessonsTotal} lessons`;
+  const checkpoints =
+    cert.checkpointsTotal > 0
+      ? ` · ${cert.checkpointsTotal} of ${cert.checkpointsTotal} checkpoints`
+      : "";
+  return `Test ${cert.scorePct}% (pass mark ${cert.passPct}%)${checkpoints} · ${cert.lessonsTotal} lessons`;
+}
+
+/** The "What was demonstrated" bullets for a course certificate, as plain
+ *  strings — never JSX-interpolated prose, so no JSX whitespace rule can
+ *  eat a space around a number. The checkpoints bullet is omitted entirely
+ *  when the course has no checkpoints. */
+export function certificateEvidenceLines(cert: CertificateRecord): string[] {
+  const lines = [
+    `Passed the end-of-course test with ${cert.scorePct}% (pass mark ${cert.passPct}%).`,
+  ];
+  if (cert.checkpointsTotal > 0) {
+    lines.push(
+      `Completed every checkpoint in the course — ${cert.checkpointsTotal} of ${cert.checkpointsTotal} checks on the worked calculations.`,
+    );
+  }
+  lines.push(
+    `Finished all ${cert.lessonsTotal} ${cert.lessonsTotal === 1 ? "lesson" : "lessons"} of the course, issued ${formatIssuedDate(cert.issuedAt)}.`,
+  );
+  return lines;
+}
+
+/** The "What was demonstrated" bullets for a track certificate, as plain
+ *  strings — same whitespace-proof shape as certificateEvidenceLines. */
+export function trackCertificateEvidenceLines(cert: TrackCertificateRecord): string[] {
+  const courseNames = cert.courses.map((c) => c.title).join(", ");
+  return [
+    `Passed every course test in the ${cert.trackTitle} track — ${courseNames}.`,
+    `Passed the track exam with ${cert.examScorePct}% (pass mark ${cert.passPct}%) — written answers were marked against the questions' marking guides, not engine-verified.`,
+    `Issued ${formatIssuedDate(cert.issuedAt)}.`,
+  ];
 }
 
 export function formatIssuedDate(iso: string): string {

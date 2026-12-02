@@ -121,9 +121,10 @@ export default async function SettingsPage() {
           <div className="divide-y divide-border">
             <div className="flex items-start justify-between gap-4 px-4 py-3 text-sm">
               <span className="pt-0.5 text-muted">Compute engine</span>
-              {/* No server seed: the status is probed from the browser on
-                  mount (see the note on the page's data load above), so this
-                  shows "checking…" briefly instead of a frozen snapshot. */}
+              {/* Shared engine-status store (see useEngineStatus): this shows
+                  "checking…" only while no surface knows the state yet — if
+                  the sidebar already resolved it, this reads the known
+                  state at once instead of a frozen snapshot. */}
               <EngineStatusInline initialDirectUrl={publicEngineUrl()} />
             </div>
             <Row label="Live modules" value={<span className="mono">{stats.methodsLive}</span>} />

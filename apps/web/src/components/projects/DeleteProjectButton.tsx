@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { deleteProjectAction } from "@/app/(app)/projects/actions";
+import {
+  PROJECT_DELETE_UNDO_MS,
+  cancelProjectDelete,
+  scheduleProjectDelete,
+} from "@/lib/projects/pending-delete";
 
 /**
  * DeleteProjectButton — permanently remove a whole project and everything under
@@ -16,7 +21,12 @@ import { deleteProjectAction } from "@/app/(app)/projects/actions";
  *
  *   1. a centered confirmation modal (never an inline swap),
  *   2. the blast radius shown up front (how many analyses/datasets/reports go),
- *   3. a type-the-exact-name gate so it can never be triggered by a stray click.
+ *   3. a type-the-exact-name gate so it can never be triggered by a stray click,
+ *   4. a 30-second Undo on the toast after confirming (shutdown chunk-1
+ *      improvement) — the delete is scheduled, not run, so Undo cancels the
+ *      timer and the project was never deleted (see
+ *      lib/projects/pending-delete.ts for why a post-delete restore is not
+ *      feasible: the hard delete cascades the whole tree away).
  *
  * On success the page navigates back to the projects list. A real failure is
  * surfaced inside the dialog, never swallowed.
@@ -43,6 +53,16 @@ export function DeleteProjectButton({
   const total = counts.analyses + counts.datasets + counts.reports;
   const confirmed = typed.trim() === name;
 
+  // The dialog-open prefetch can expire (a dynamic prefetch lives ~30 s)
+  // while the member types the name; refresh it the moment the name
+  // matches, so the push after delete reuses warm data instead of
+  // fetching /projects cold — shutdown test D4 (2026-12-02): the app sat
+  // on the deleted project's settings page until the cold navigation
+  // landed, with nothing saying it was leaving.
+  useEffect(() => {
+    if (open && confirmed) router.prefetch("/projects");
+  }, [open, confirmed, router]);
+
   function close() {
     if (pending) return;
     setOpen(false);
@@ -50,25 +70,39 @@ export function DeleteProjectButton({
     setError(null);
   }
 
-  async function remove() {
+  function remove() {
     if (!confirmed || status !== "idle") return;
     setError(null);
     setStatus("busy");
-    const res = await deleteProjectAction({ slug });
-    if (res.ok) {
-      setOpen(false);
-      setTyped("");
-      toast.success("Project deleted", `"${name}" and all of its contents were removed.`);
-      setStatus("done");
-      // Push alone — never follow it with router.refresh(). The refresh
-      // re-renders the CURRENT (now deleted) route and cancels/leaves the
-      // navigation, so the app stayed on the deleted project's settings
-      // page (2026-12-01). The push itself fetches fresh data for /projects.
-      router.push("/projects");
-    } else {
-      setError(res.error);
-      setStatus("idle");
-    }
+    // Schedule, don't delete: the undo window (shutdown chunk-1
+    // improvement) runs 30 s from now, and the toast's Undo cancels it —
+    // the project was never deleted, so there is nothing to restore. The
+    // list on /projects still shows the project during the window, which
+    // is honest: the toast says it "will be deleted", not that it is gone.
+    setOpen(false);
+    setTyped("");
+    setStatus("done");
+    scheduleProjectDelete(slug, name, { run: deleteProjectAction });
+    toast({
+      title: "Project will be deleted",
+      description: `"${name}" and everything in it will be permanently deleted in 30 seconds.`,
+      tone: "success",
+      duration: PROJECT_DELETE_UNDO_MS,
+      action: {
+        label: "Undo",
+        onAction: () => {
+          if (cancelProjectDelete(slug)) {
+            toast.success("Delete cancelled", `"${name}" was kept.`);
+            router.refresh();
+          }
+        },
+      },
+    });
+    // Push alone — never follow it with router.refresh(). The refresh
+    // re-renders the CURRENT (now deleted) route and cancels/leaves the
+    // navigation, so the app stayed on the deleted project's settings
+    // page (2026-12-01). The push itself fetches fresh data for /projects.
+    router.push("/projects");
   }
 
   const parts = [
@@ -76,6 +110,20 @@ export function DeleteProjectButton({
     counts.datasets > 0 ? `${counts.datasets} ${counts.datasets === 1 ? "dataset" : "datasets"}` : null,
     counts.reports > 0 ? `${counts.reports} ${counts.reports === 1 ? "report" : "reports"}` : null,
   ].filter(Boolean) as string[];
+
+  // Deleted — the push to /projects is in flight. Say so on the page
+  // itself (the dialog is already closed and the toast alone does not
+  // explain why the deleted settings page is still showing): D4 was the
+  // app sitting on the deleted page with no sign it was leaving. The
+  // delete itself is scheduled 30 s out, so the copy says "scheduled".
+  if (status === "done") {
+    return (
+      <p className="flex items-center justify-center gap-2 rounded-md border border-border px-3 py-2.5 text-sm text-muted">
+        <Icon name="activity" size={15} className="animate-spin" />
+        Delete scheduled — going back to Projects…
+      </p>
+    );
+  }
 
   return (
     <>
@@ -108,7 +156,7 @@ export function DeleteProjectButton({
         error={error}
         title="Delete this project?"
         confirmLabel="Delete project"
-        busyLabel={status === "done" ? "Deleted — going back…" : "Deleting…"}
+        busyLabel="Deleting…"
         description={
           <div className="space-y-3">
             <p>
@@ -122,7 +170,7 @@ export function DeleteProjectButton({
               ) : (
                 <>. It has no analyses, datasets, or reports yet.</>
               )}{" "}
-              This cannot be undone.
+              You will have 30 seconds to undo this after confirming.
             </p>
             <div>
               <label htmlFor="delete-project-confirm" className="text-xs font-medium text-text">

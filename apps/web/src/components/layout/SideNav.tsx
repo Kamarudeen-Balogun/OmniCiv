@@ -5,7 +5,6 @@ import type { Route } from "next";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { EngineStatusPill } from "@/components/engine/EngineStatusPill";
-import { useCommandPalette } from "@/lib/stores/command";
 import type { UserView } from "@/lib/auth";
 
 type Item = { href: Route; label: string; icon: IconName };
@@ -72,21 +71,9 @@ function NavLink({ item, active }: { item: Item; active: boolean }) {
 
 export function SideNav({ user }: { user?: UserView | null }) {
   const pathname = usePathname() ?? "";
-  const setOpen = useCommandPalette((s) => s.setOpen);
 
   return (
     <div className="flex h-full flex-col">
-      {/* Palette launcher */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="mb-5 flex items-center gap-2 rounded-md border border-border bg-surface-2 px-3 py-2 text-sm text-muted transition-colors hover:border-border-strong hover:text-text"
-      >
-        <Icon name="search" size={16} />
-        <span className="flex-1 text-left">Search…</span>
-        <span className="kbd">⌘K</span>
-      </button>
-
       <nav className="flex flex-col gap-6">
         {GROUPS.map((group) => (
           <div key={group.label}>
@@ -116,7 +103,9 @@ export function SideNav({ user }: { user?: UserView | null }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-text">{user.name}</span>
-              <span className="block break-all text-xs text-faint">{user.email}</span>
+              <span className="block truncate text-xs text-faint" title={user.email}>
+                {user.email}
+              </span>
             </span>
             <Icon name="settings" size={16} className="shrink-0 text-faint" />
           </Link>

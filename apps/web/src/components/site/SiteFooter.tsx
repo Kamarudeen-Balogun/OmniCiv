@@ -109,7 +109,10 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5 sm:mt-8 sm:pt-6">
-          <p className="text-xs text-faint">© {year} OmniCiv · verifiable engineering · Built by <a href="https://codeflowx.dev" target="_blank" rel="noreferrer" className="text-muted transition-colors hover:text-text">Balogun Kamarudeen</a> · <a href="https://github.com/Kamarudeen-Balogun" target="_blank" rel="noreferrer" className="text-muted transition-colors hover:text-text">GitHub</a></p>
+          {/* One string, not "© " + {year} + " OmniCiv": JSX whitespace
+              around the interpolated year rendered as "©2026OmniCiv" in
+              text extraction. */}
+          <p className="text-xs text-faint">{`© ${year} OmniCiv`} · verifiable engineering · Built by <a href="https://codeflowx.dev" target="_blank" rel="noreferrer" className="text-muted transition-colors hover:text-text">Balogun Kamarudeen</a> · <a href="https://github.com/Kamarudeen-Balogun" target="_blank" rel="noreferrer" className="text-muted transition-colors hover:text-text">GitHub</a></p>
           <p className="text-xs text-faint">Python computes · cited to standards · you verify.</p>
         </div>
       </div>

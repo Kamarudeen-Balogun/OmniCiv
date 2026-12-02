@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { useOnlineStatus } from "@/lib/offline/useOnlineStatus";
+import { recordRecentlyCreatedProject } from "@/lib/projects/recent-project";
 import { QueueRunCard } from "@/components/offline/QueueRunCard";
 import { Chip } from "@/components/ui/Chip";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
@@ -191,7 +192,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
   beam: {
     alias: "beam",
     moduleKey: "struct.beam_simply_supported",
-    version: "0.3.0",
+    version: "0.3.1",
     domainKey: "structural",
     domainName: "Structural",
     domainIcon: "cube",
@@ -3714,6 +3715,7 @@ export function NewAnalysisWizard({
         datasetId: usedDataset?.id ?? null,
       });
       if (res.ok) {
+        recordRecentlyCreatedProject(res.projectSlug);
         setSaveState({ kind: "saved", projectSlug: res.projectSlug, projectName: trimmed, analysisSlug: res.slug });
         toast.success("Analysis saved", `${cfg.name} → ${trimmed}`);
       } else {

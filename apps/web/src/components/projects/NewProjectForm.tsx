@@ -14,6 +14,7 @@ import {
   resolveTemplateMethods,
 } from "@/lib/data/project-templates";
 import { createProjectAction } from "@/app/(app)/projects/actions";
+import { recordRecentlyCreatedProject } from "@/lib/projects/recent-project";
 
 /**
  * Create-and-name a project. Only the name is required; client, location,
@@ -64,6 +65,10 @@ export function NewProjectForm() {
     const res = await createProjectAction({ name, client, location, domain, description, templateKey });
     if (res.ok) {
       toast.success("Project created", name.trim());
+      // Pin it in the projects list so it stays findable there until the
+      // user opens it from the explorer (the landing on the hub below does
+      // not clear the pin — see lib/projects/recent-project.ts).
+      recordRecentlyCreatedProject(res.slug);
       setStatus("done");
       router.push(`/projects/${res.slug}` as Route);
     } else {

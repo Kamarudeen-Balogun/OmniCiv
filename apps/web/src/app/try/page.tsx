@@ -22,8 +22,16 @@ export const metadata: Metadata = {
  * calculation lives here now, so the homepage stays compact: the same
  * live-engine beam demo, nothing saved, no account needed. Listed in the
  * middleware public paths and the footer Product column, like /verify.
+ *
+ * `?highlight=run` (linked from the homepage's guided first step) rings the
+ * Run button and scrolls it into view. The demo is always prefilled with
+ * the standard 8 m beam, so no example parameter is needed.
  */
-export default function TryItPage() {
+export default function TryItPage({
+  searchParams,
+}: {
+  searchParams?: { highlight?: string };
+}) {
   return (
     <div className="min-h-dvh bg-bg text-text">
       <SiteHeader />
@@ -43,7 +51,7 @@ export default function TryItPage() {
               screenshot.
             </p>
             </div>
-            <TryItDemo />
+            <TryItDemo highlightRun={searchParams?.highlight === "run"} />
           </div>
         </section>
       </main>

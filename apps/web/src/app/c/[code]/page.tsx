@@ -14,8 +14,9 @@ import {
 } from "@/lib/learn/assertion";
 import {
   assertionUrl,
-  formatIssuedDate,
+  certificateEvidenceLines,
   masteryEvidence,
+  trackCertificateEvidenceLines,
   trackMasteryEvidence,
 } from "@/lib/learn/certificates";
 
@@ -93,42 +94,20 @@ export default async function VerifyCertificatePage({ params }: { params: { code
           <p className="mt-2 text-sm text-muted">
             {cert ? masteryEvidence(cert) : trackMasteryEvidence(trackCert!)}
           </p>
-          {cert ? (
-            <ul className="mt-3 space-y-2 text-sm">
-              <li className="flex items-start gap-2">
-                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-                Passed the end-of-course test with {cert.scorePct}% (pass mark {cert.passPct}%).
-              </li>
-              <li className="flex items-start gap-2">
-                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-                Completed every checkpoint in the course — {cert.checkpointsTotal} of{" "}
-                {cert.checkpointsTotal} checks on the worked calculations.
-              </li>
-              <li className="flex items-start gap-2">
-                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-                Finished all {cert.lessonsTotal} {cert.lessonsTotal === 1 ? "lesson" : "lessons"} of the
-                course, issued {formatIssuedDate(cert.issuedAt)}.
-              </li>
-            </ul>
-          ) : (
-            <ul className="mt-3 space-y-2 text-sm">
-              <li className="flex items-start gap-2">
-                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-                Passed every course test in the {trackCert!.trackTitle} track —{" "}
-                {trackCert!.courses.map((c) => c.title).join(", ")}.
-              </li>
-              <li className="flex items-start gap-2">
-                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-                Passed the track exam with {trackCert!.examScorePct}% (pass mark {trackCert!.passPct}%)
-                — written answers were marked against the questions&apos; marking guides, not
-                engine-verified.
-              </li>
-              <li className="flex items-start gap-2">
-                <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
-                Issued {formatIssuedDate(trackCert!.issuedAt)}.
-              </li>
-            </ul>
-          )}
+          {/* The bullets are plain strings from the shared lib helpers —
+              never JSX-interpolated prose, so no JSX whitespace rule can
+              eat a space around a number. The checkpoints bullet is omitted
+              entirely when the course has no checkpoints. */}
+          <ul className="mt-3 space-y-2 text-sm">
+            {(cert ? certificateEvidenceLines(cert) : trackCertificateEvidenceLines(trackCert!)).map(
+              (line) => (
+                <li key={line} className="flex items-start gap-2">
+                  <Icon name="check" size={15} className="mt-0.5 shrink-0 text-accent" />
+                  {line}
+                </li>
+              ),
+            )}
+          </ul>
         </div>
 
         {/* How to verify — the hosted record is the authority */}

@@ -7,10 +7,14 @@
  * - `omniciv:favourite-methods` — string[] of method ids, most recent first.
  * - `omniciv:recent-methods` — string[] of method ids, most recent first,
  *   capped at 6.
+ * - `omniciv:methods-catalog-visited` — "1" once the methods catalog page
+ *   has been visited on this device (visiting the catalog counts as
+ *   exploring it, even when no single method is opened).
  */
 
 const FAVOURITES_KEY = "omniciv:favourite-methods";
 const RECENT_KEY = "omniciv:recent-methods";
+const CATALOG_VISIT_KEY = "omniciv:methods-catalog-visited";
 const RECENT_MAX = 6;
 
 function readList(key: string): string[] {
@@ -54,4 +58,24 @@ export function getRecentMethods(): string[] {
 export function recordRecentMethod(id: string): void {
   const next = [id, ...readList(RECENT_KEY).filter((s) => s !== id)].slice(0, RECENT_MAX);
   writeList(RECENT_KEY, next);
+}
+
+/** Record that the methods catalog page was visited. Visiting the catalog
+ *  counts as exploring it — no single method needs to be opened for the
+ *  onboarding checklist's "Explore the methods catalog" item to complete. */
+export function recordMethodsCatalogVisit(): void {
+  try {
+    window.localStorage.setItem(CATALOG_VISIT_KEY, "1");
+  } catch {
+    // Best-effort.
+  }
+}
+
+/** Whether the methods catalog page has been visited on this device. */
+export function hasVisitedMethodsCatalog(): boolean {
+  try {
+    return window.localStorage.getItem(CATALOG_VISIT_KEY) === "1";
+  } catch {
+    return false;
+  }
 }

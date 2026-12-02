@@ -24,6 +24,10 @@ import {
  */
 export function CertificateView({ cert }: { cert: CertificateRecord | TrackCertificateRecord }) {
   const isTrack = "trackSlug" in cert;
+  // A course with no checkpoints shows no Checkpoints stat at all — "0 / 0"
+  // claims a completion that never happened. Dropping it leaves 3 stats,
+  // so the grid goes 3-across from sm up and the last stat spans the full
+  // row on phones (otherwise the gap-px grid paints an empty grey cell).
   const stats = isTrack
     ? [
         { value: `${cert.examScorePct}%`, label: "Exam score" },
@@ -33,10 +37,13 @@ export function CertificateView({ cert }: { cert: CertificateRecord | TrackCerti
       ]
     : [
         { value: `${cert.scorePct}%`, label: "Test score" },
-        { value: `${cert.checkpointsTotal} / ${cert.checkpointsTotal}`, label: "Checkpoints" },
+        ...(cert.checkpointsTotal > 0
+          ? [{ value: `${cert.checkpointsTotal} / ${cert.checkpointsTotal}`, label: "Checkpoints" }]
+          : []),
         { value: String(cert.lessonsTotal), label: "Lessons" },
         { value: formatIssuedDate(cert.issuedAt), label: "Issued" },
       ];
+  const oddCount = stats.length % 2 === 1;
   return (
     <div className="overflow-hidden rounded-xl border-2 border-double border-accent/70 bg-surface">
       <div className="border-b border-border px-5 pb-4 pt-5 sm:px-8">
@@ -54,9 +61,14 @@ export function CertificateView({ cert }: { cert: CertificateRecord | TrackCerti
           {isTrack ? trackCertificateStatement(cert) : certificateStatement(cert)}
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-        {stats.map((s) => (
-          <div key={s.label} className="bg-surface px-3 py-4 text-center">
+      <div
+        className={`grid grid-cols-2 gap-px bg-border ${stats.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-4"}`}
+      >
+        {stats.map((s, i) => (
+          <div
+            key={s.label}
+            className={`bg-surface px-3 py-4 text-center${oddCount && i === stats.length - 1 ? " col-span-2 sm:col-span-1" : ""}`}
+          >
             <p className="mono text-lg font-semibold tracking-tight">{s.value}</p>
             <p className="mt-0.5 text-[0.7rem] font-medium uppercase tracking-wider text-faint">{s.label}</p>
           </div>

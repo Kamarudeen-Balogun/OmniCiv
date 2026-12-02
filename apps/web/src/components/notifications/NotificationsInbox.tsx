@@ -76,9 +76,14 @@ export function NotificationsInbox({ items: initial }: { items: Notification[] }
         ) : null}
       </div>
       {shown.length === 0 ? (
-        <p className="px-4 py-8 text-center text-sm text-muted">
-          {filter === "unread" ? "No unread notifications." : "No notifications."}
-        </p>
+        <div className="px-4 py-8 text-center">
+          <p className="text-sm text-muted">
+            {filter === "unread" ? "No unread notifications." : "No notifications."}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            Notifications appear here when a teammate mentions you or a class changes
+          </p>
+        </div>
       ) : (
         <ul>
           {shown.map((n) => (

@@ -99,6 +99,7 @@ export default async function DonatePage() {
             </h2>
             <p className="text-sm text-muted">{reached ? "Goal reached — thank you." : `${pct}% of the month`}</p>
           </div>
+          <p className="mt-1 text-sm font-medium">$21 = one month of always-on hosting</p>
           <div
             className="mt-3 h-3 overflow-hidden rounded-full bg-surface-2"
             role="progressbar"

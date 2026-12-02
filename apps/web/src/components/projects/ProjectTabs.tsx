@@ -20,13 +20,19 @@ const TABS: Tab[] = [
  * Per-project sub-navigation. Datasets, analyses and reports live INSIDE the
  * project here rather than as global tabs — this is what lets the workspace
  * scale to many projects each holding lots of content.
+ *
+ * The row scrolls horizontally when it genuinely cannot fit (a narrow
+ * phone) but never paints a scrollbar: `no-scrollbar` keeps the swipe /
+ * scroll-wheel reachable while the bar stays invisible at every width,
+ * desktop included. All six tabs stay in the row — none is dropped to
+ * make it fit.
  */
 export function ProjectTabs({ projectId }: { projectId: string }) {
   const pathname = usePathname() ?? "";
   const base = `/projects/${projectId}`;
 
   return (
-    <div className="mb-6 flex gap-1 overflow-x-auto border-b border-border">
+    <div className="no-scrollbar mb-6 flex gap-1 overflow-x-auto border-b border-border">
       {TABS.map((t) => {
         const href = (t.seg ? `${base}/${t.seg}` : base) as Route;
         const active = t.seg ? pathname === href : pathname === base;

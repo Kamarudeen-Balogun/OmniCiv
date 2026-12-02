@@ -120,45 +120,77 @@ export default async function ClassDetailPage({
                     !!a.dueAt && new Date(a.dueAt).getTime() < Date.now();
                   const mine = myProgress.find((p) => p.courseSlug === a.courseSlug);
                   return (
-                    <li key={a.courseSlug} className="rounded-lg border border-border p-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
+                    <li key={a.courseSlug} className="rounded-lg border border-border p-3 sm:p-4">
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
                           <Link
                             href={`/learn/${a.courseSlug}?class=${detail.id}` as Route}
-                            className="font-medium hover:underline"
+                            className="min-w-0 font-medium hover:underline"
                           >
                             {a.title}
                           </Link>
-                          <p className="text-xs text-muted">
-                            {a.lessonsTotal} lessons · {a.maxTrials}{" "}
-                            {a.maxTrials === 1 ? "trial" : "trials"}
-                            {due ? ` · due ${due}` : ""}
-                            {overdue && mine && !mine.passed ? (
-                              <span className="font-medium text-danger"> · overdue</span>
-                            ) : null}
-                          </p>
+                          {overdue && mine && !mine.passed ? (
+                            <Chip variant="danger">Overdue</Chip>
+                          ) : null}
                         </div>
+                        <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border bg-surface-2 text-center">
+                          <div className="px-2 py-2">
+                            <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                              Lessons
+                            </dt>
+                            <dd className="mt-0.5 text-sm font-medium">{a.lessonsTotal}</dd>
+                          </div>
+                          <div className="px-2 py-2">
+                            <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                              Trials
+                            </dt>
+                            <dd className="mt-0.5 text-sm font-medium">
+                              {a.maxTrials} {a.maxTrials === 1 ? "trial" : "trials"}
+                            </dd>
+                          </div>
+                          <div className="px-2 py-2">
+                            <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                              Due
+                            </dt>
+                            <dd
+                              className={`mt-0.5 truncate text-sm font-medium ${
+                                overdue && mine && !mine.passed ? "text-danger" : ""
+                              }`}
+                            >
+                              {due ?? "No due date"}
+                            </dd>
+                          </div>
+                        </dl>
                         {isLecturer ? (
-                          <span className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-                            <DueDateEditButton
-                              classId={detail.id}
-                              courseSlug={a.courseSlug}
-                              dueAt={a.dueAt}
-                            />
-                            <TrialsEditButton
-                              classId={detail.id}
-                              courseSlug={a.courseSlug}
-                              maxTrials={a.maxTrials}
-                            />
-                            <AssignmentRemoveButton
-                              classId={detail.id}
-                              courseSlug={a.courseSlug}
-                              title={a.title}
-                            />
-                          </span>
+                          <div>
+                            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
+                              Manage
+                            </p>
+                            <div className="grid gap-2 sm:grid-cols-3">
+                              <DueDateEditButton
+                                classId={detail.id}
+                                courseSlug={a.courseSlug}
+                                dueAt={a.dueAt}
+                              />
+                              <TrialsEditButton
+                                classId={detail.id}
+                                courseSlug={a.courseSlug}
+                                maxTrials={a.maxTrials}
+                              />
+                              <AssignmentRemoveButton
+                                classId={detail.id}
+                                courseSlug={a.courseSlug}
+                                title={a.title}
+                              />
+                            </div>
+                          </div>
+                        ) : null}
+                        {mine ? (
+                          <div className="border-t border-border pt-3">
+                            <ProgressLine row={mine} />
+                          </div>
                         ) : null}
                       </div>
-                      {mine ? <ProgressLine row={mine} /> : null}
                     </li>
                   );
                 })}
@@ -199,11 +231,20 @@ export default async function ClassDetailPage({
                   <ul className="space-y-3">
                   {students.map((s) => {
                     const rows = progressByStudent.get(s.userId) ?? [];
+                    // Same aggregates as the class-report roster, over the
+                    // same rows: lessons done/total, courses passed, trials
+                    // used/budget. Only courses the student has touched
+                    // have a row, so the strip hides until there is one.
+                    const lessonsDone = rows.reduce((a, r) => a + r.lessonsDone, 0);
+                    const lessonsTotal = rows.reduce((a, r) => a + r.lessonsTotal, 0);
+                    const passedCount = rows.filter((r) => r.passed).length;
+                    const trialsUsed = rows.reduce((a, r) => a + r.classAttempts, 0);
+                    const trialsBudget = rows.reduce((a, r) => a + r.maxTrials, 0);
                     return (
-                      <li key={s.userId} className="rounded-lg border border-border p-3">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate font-medium">
+                      <li key={s.userId} className="rounded-lg border border-border p-3 sm:p-4">
+                        <div className="space-y-3">
+                          <div>
+                            <p className="font-medium">
                               {s.name ?? s.email ?? "Student"}
                               {s.isYou ? " (you)" : ""}
                             </p>
@@ -220,31 +261,69 @@ export default async function ClassDetailPage({
                               <p className="truncate text-xs text-muted">{s.email}</p>
                             ) : null}
                           </div>
-                          <MemberRemoveButton
-                            classId={detail.id}
-                            userId={s.userId}
-                            name={s.name ?? s.email ?? "this student"}
-                          />
-                        </div>
-                        {detail.assignments.length === 0 ? (
-                          <p className="mt-2 text-xs text-muted">No courses assigned yet.</p>
-                        ) : (
-                          <div className="mt-2 space-y-1.5">
-                            {detail.assignments.map((a) => {
-                              const row = rows.find((r) => r.courseSlug === a.courseSlug);
-                              return (
-                                <div key={a.courseSlug} className="text-sm">
-                                  <span className="text-muted">{a.title}: </span>
-                                  {row ? (
-                                    <ProgressLine row={row} />
-                                  ) : (
-                                    <span className="text-muted">not started</span>
-                                  )}
-                                </div>
-                              );
-                            })}
+                          {rows.length > 0 ? (
+                            <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border bg-surface-2 text-center">
+                              <div className="px-2 py-2">
+                                <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                                  Lessons
+                                </dt>
+                                <dd className="mt-0.5 text-sm font-medium">
+                                  {lessonsDone}/{lessonsTotal}
+                                </dd>
+                              </div>
+                              <div className="px-2 py-2">
+                                <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                                  Passed
+                                </dt>
+                                <dd className="mt-0.5 text-sm font-medium">
+                                  {passedCount}/{rows.length}
+                                </dd>
+                              </div>
+                              <div className="px-2 py-2">
+                                <dt className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                                  Trials used
+                                </dt>
+                                <dd className="mt-0.5 text-sm font-medium">
+                                  {trialsUsed}/{trialsBudget}
+                                </dd>
+                              </div>
+                            </dl>
+                          ) : null}
+                          {detail.assignments.length === 0 ? (
+                            <p className="text-xs text-muted">No courses assigned yet.</p>
+                          ) : (
+                            <div>
+                              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
+                                Progress
+                              </p>
+                              <div className="space-y-2.5">
+                                {detail.assignments.map((a) => {
+                                  const row = rows.find((r) => r.courseSlug === a.courseSlug);
+                                  return (
+                                    <div key={a.courseSlug}>
+                                      <p className="text-sm font-medium">{a.title}</p>
+                                      {row ? (
+                                        <ProgressLine row={row} />
+                                      ) : (
+                                        <p className="mt-0.5 text-sm text-muted">not started</p>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+                          <div>
+                            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">
+                              Manage
+                            </p>
+                            <MemberRemoveButton
+                              classId={detail.id}
+                              userId={s.userId}
+                              name={s.name ?? s.email ?? "this student"}
+                            />
                           </div>
-                        )}
+                        </div>
                       </li>
                     );
                   })}

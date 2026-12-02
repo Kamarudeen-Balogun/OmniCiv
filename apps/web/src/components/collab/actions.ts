@@ -6,6 +6,7 @@ import {
   addComment,
   deleteComment,
   resolveComment,
+  type Comment,
   type CommentTarget,
 } from "@/lib/db/comments";
 import { acceptProjectInvite } from "@/lib/db/project-members";
@@ -15,10 +16,10 @@ export async function addCommentAction(input: {
   targetId: string;
   body: string;
   parentId?: string | null;
-}): Promise<{ ok: true } | { ok: false; error: string }> {
+}): Promise<{ ok: true; comment: Comment } | { ok: false; error: string }> {
   const res = await addComment(input);
   if (res.ok) revalidatePath("/", "layout");
-  return res.ok ? { ok: true } : res;
+  return res;
 }
 
 export async function deleteCommentAction(commentId: string) {

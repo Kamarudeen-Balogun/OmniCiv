@@ -8,7 +8,9 @@ import {
   evaluateBadges,
   streakMultiplier,
   streakState,
+  summarizePointsToday,
   type BadgeDef,
+  type PointsToday,
   type StreakState,
 } from "@/lib/learn/rewards";
 import { countCertificates } from "@/lib/db/certificates";
@@ -62,7 +64,30 @@ export type LearnSummary = {
   certificates: number;
   badges: { def: BadgeDef; earned: boolean }[];
   earnedBadges: number;
+  /** Points earned today, with the latest new award — null when the ledger
+   *  is missing or nothing was earned today (shutdown chunk-1
+   *  improvement: the lifetime total must be auditable). Display-only:
+   *  it reads the ledger, it never awards or stores points. */
+  pointsToday: PointsToday | null;
 };
+
+/** One day's new awards from the `learn_points` ledger — see
+ *  `summarizePointsToday` in lib/learn/rewards.ts for the shape. */
+
+/** Today's new awards, or null when the ledger is absent / nothing today. */
+async function readPointsToday(db: DbClient, userId: string): Promise<PointsToday | null> {
+  try {
+    const { data, error } = await db
+      .from("learn_points")
+      .select("source,source_id,points,created_at")
+      .eq("user_id", userId);
+    if (error) throw error;
+    const todayIso = new Date().toLocaleDateString("en-CA");
+    return summarizePointsToday(data ?? [], todayIso);
+  } catch {
+    return null;
+  }
+}
 
 /** Ledger total, or null when the table is absent. */
 async function readPointsTotal(db: DbClient, userId: string): Promise<number | null> {
@@ -117,13 +142,14 @@ async function readCorrectCheckpointCount(db: DbClient, userId: string): Promise
 
 export async function fetchLearnSummary(): Promise<LearnSummary> {
   const { db, userId, workspaceId } = await getDbContext();
-  const [progressMap, ledgerTotal, activitySets, checkpointsPassed, certificates] = await Promise.all([
+  const [progressMap, ledgerTotal, activitySets, checkpointsPassed, certificates, pointsToday] = await Promise.all([
     fetchCourseProgressMap(),
     readPointsTotal(db, userId),
     readActivitySets(db, userId),
     readCorrectCheckpointCount(db, userId),
     // Certificate count is course (grandfathered) + track certificates.
     Promise.all([countCertificates(), countTrackCertificates()]).then(([a, b]) => a + b),
+    readPointsToday(db, userId),
   ]);
 
   // Pass marks for the test-passed count (the progress map carries the
@@ -178,6 +204,7 @@ export async function fetchLearnSummary(): Promise<LearnSummary> {
     certificates,
     badges,
     earnedBadges: badges.filter((b) => b.earned).length,
+    pointsToday,
   };
 }
 

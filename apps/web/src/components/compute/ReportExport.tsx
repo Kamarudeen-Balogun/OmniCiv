@@ -210,6 +210,15 @@ export function ReportExport({
       );
       const fname = safeFilename(`${meta.projectName}-${meta.reportTitle}`);
       if (kind === "pdf") {
+        // Single-analysis PDF (only AnalysisReportBar passes `excel`): name
+        // the file by project slug + analysis slug + download date, e.g.
+        // quiz-fix-verification-2026-12-02-beam-2026-12-02.pdf. Each slug is
+        // sanitised on its own so the trailing date can never be cut off by
+        // safeFilename's length cap. Compiled reports (no `excel`) keep the
+        // existing project–title name; the PDF contents are unchanged either way.
+        const pdfFname = excel
+          ? `${safeFilename(excel.projectSlug)}-${safeFilename(excel.analysisSlug)}-${new Date().toISOString().slice(0, 10)}`
+          : fname;
         // Branded pdfme PDF — cover, styled tables, worked calculation,
         // sign-off, verification footer. Downloads directly; no print window.
         // pdfme is loaded on demand here (see the note at the top of this
@@ -229,8 +238,8 @@ export function ReportExport({
           docSections,
           { branding, templateKey, verifyUrl: meta.verifyUrl, unitPreferences },
         );
-        downloadBlob(new Blob([pdf as BlobPart], { type: "application/pdf" }), `${fname}.pdf`);
-        toast.success("PDF downloaded", `${fname}.pdf`);
+        downloadBlob(new Blob([pdf as BlobPart], { type: "application/pdf" }), `${pdfFname}.pdf`);
+        toast.success("PDF downloaded", `${pdfFname}.pdf`);
         return;
       }
 

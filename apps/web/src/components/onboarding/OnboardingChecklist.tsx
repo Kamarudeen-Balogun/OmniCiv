@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { useToast } from "@/components/ui/Toast";
 import { PracticeCategoryPicker } from "@/components/onboarding/PracticeCategoryPicker";
-import { getRecentMethods } from "@/lib/methods/method-lists";
+import { getRecentMethods, hasVisitedMethodsCatalog } from "@/lib/methods/method-lists";
 import { practiceCategoryById, type PracticeCategoryId } from "@/lib/data/practice-categories";
 import type { OnboardingProgress } from "@/lib/db/onboarding-progress";
 import { updatePracticeCategoryAction } from "@/app/(app)/settings/actions";
@@ -22,8 +22,10 @@ import { useTour } from "@/lib/stores/tour";
  * the first four items come from the server (profile category, own project,
  * own analysis, lesson started — the seeded example project never counts);
  * the fifth — exploring the methods catalog — has no server trace, so it is
- * derived client-side from the browser's own "recently used" record, the
- * same list the catalog already keeps.
+ * derived client-side from the browser's own records: a visit to the methods
+ * catalog page (a flag set when the catalog mounts) or an entry in the
+ * "recently used" list the catalog already keeps. Visiting the catalog
+ * alone completes it — opening a method is not required.
  *
  * Dismissible (localStorage, per device, like the tour) and gone once every
  * item is done. The GuidedTour stays as the separate "show me around"
@@ -49,7 +51,7 @@ export function OnboardingChecklist({ progress }: { progress: OnboardingProgress
     } catch {
       /* unreadable storage — checklist simply shows */
     }
-    setCatalogDone(getRecentMethods().length > 0);
+    setCatalogDone(getRecentMethods().length > 0 || hasVisitedMethodsCatalog());
   }, []);
 
   const category = practiceCategoryById(progress.category);

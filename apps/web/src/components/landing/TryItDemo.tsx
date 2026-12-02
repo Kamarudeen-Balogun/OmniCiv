@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
@@ -12,6 +12,7 @@ import {
   TRY_BEAM_PREFILL,
   TRY_BEAM_TYPES,
   buildTryBeamBody,
+  cleanDecimal,
   tryBeamDeterminacy,
   tryBeamFullDeterminacy,
   tryBeamStiffness,
@@ -52,6 +53,30 @@ function freshPrefill(): TryBeamInput {
   };
 }
 
+/** How many load-builder changes Undo can step back through. */
+const HISTORY_LIMIT = 20;
+
+/**
+ * The load-builder state Undo restores: loads + supports (+ beam type,
+ * which picks the supports). Span, E and the section are not load-builder
+ * state and are never recorded or undone.
+ */
+type LoadSupportSnapshot = {
+  beamType: TryBeamType;
+  supports: TrySupportRow[];
+  points: TryPointRow[];
+  bands: TryBandRow[];
+};
+
+function snapshotLoadSupport(input: TryBeamInput): LoadSupportSnapshot {
+  return {
+    beamType: input.beamType,
+    supports: input.supports.map((s) => ({ ...s })),
+    points: input.points.map((p) => ({ ...p })),
+    bands: input.bands.map((b) => ({ ...b })),
+  };
+}
+
 function NumField({
   label,
   value,
@@ -89,8 +114,10 @@ function fmtNum(n: number): string {
     : Number(n.toPrecision(4)).toString();
 }
 
-export function TryItDemo() {
+export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) {
   const [input, setInput] = useState<TryBeamInput>(freshPrefill);
+  /** Past load/support states, oldest first — Undo pops the most recent. */
+  const [history, setHistory] = useState<LoadSupportSnapshot[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [hasRun, setHasRun] = useState(false);
@@ -103,12 +130,66 @@ export function TryItDemo() {
   const det = tryBeamDeterminacy(supports);
   const detFull = tryBeamFullDeterminacy(supports);
   const stiffness = tryBeamStiffness(input);
+  /** The Run button, scrolled into view when the guided first step links here. */
+  const runButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (highlightRun) {
+      runButtonRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [highlightRun]);
   const hasInteriorFixed = supports.some(
     (s) => s.kind === "fixed" && s.position > 1e-6 && s.position < input.span - 1e-6,
   );
 
+  /**
+   * Apply a load-builder change (add / edit / remove a load, change a
+   * support or the beam type) and remember the state before it, so Undo
+   * can restore it exactly. Span, E and the section are not load-builder
+   * state: their edits go through setInput directly and are never recorded
+   * or undone. One entry per change, oldest dropped past HISTORY_LIMIT.
+   */
+  function changeLoads(updater: (prev: TryBeamInput) => TryBeamInput) {
+    setHistory((h) => [...h.slice(-(HISTORY_LIMIT - 1)), snapshotLoadSupport(input)]);
+    setInput(updater);
+  }
+
+  /**
+   * Step back one load-builder change. Results are never touched — the
+   * shown result (if any) stays until the user re-runs, and the button
+   * copy says so.
+   */
+  function undoLastChange() {
+    const prev = history[history.length - 1];
+    if (!prev) return;
+    setHistory(history.slice(0, -1));
+    setInput((cur) => ({
+      ...cur,
+      beamType: prev.beamType,
+      supports: prev.supports.map((s) => ({ ...s })),
+      points: prev.points.map((p) => ({ ...p })),
+      bands: prev.bands.map((b) => ({ ...b })),
+    }));
+  }
+
+  /**
+   * Collapse a pasted float32 artefact in a stiffness field to the clean
+   * decimal (0.20000000298023224 → "0.2") when the field loses focus.
+   * Done on blur, not on change, so typing is never fought; the parse-time
+   * rounding in tryBeamStiffness is what the engine-bound values always
+   * go through.
+   */
+  function healStiffnessField(raw: string): string {
+    const t = raw.trim();
+    if (t === "") return raw;
+    const n = Number(t);
+    if (!Number.isFinite(n) || n <= 0) return raw;
+    const clean = cleanDecimal(n);
+    return clean > 0 ? String(clean) : raw;
+  }
+
   function chooseType(t: TryBeamType) {
-    setInput((prev) => ({
+    changeLoads((prev) => ({
       ...prev,
       beamType: t,
       // Custom opens with a sensible simply-supported pair to adjust, not a blank.
@@ -123,19 +204,19 @@ export function TryItDemo() {
   }
 
   function setSupport(i: number, patch: Partial<TrySupportRow>) {
-    setInput((prev) => ({
+    changeLoads((prev) => ({
       ...prev,
       supports: prev.supports.map((s, idx) => (idx === i ? { ...s, ...patch } : s)),
     }));
   }
   function setPoint(i: number, patch: Partial<TryPointRow>) {
-    setInput((prev) => ({
+    changeLoads((prev) => ({
       ...prev,
       points: prev.points.map((p, idx) => (idx === i ? { ...p, ...patch } : p)),
     }));
   }
   function setBand(i: number, patch: Partial<TryBandRow>) {
-    setInput((prev) => ({
+    changeLoads((prev) => ({
       ...prev,
       bands: prev.bands.map((b, idx) => (idx === i ? { ...b, ...patch } : b)),
     }));
@@ -143,6 +224,7 @@ export function TryItDemo() {
 
   function reset() {
     setInput(freshPrefill());
+    setHistory([]);
     setError(null);
     setResult(null);
     setUnavailable(null);
@@ -238,7 +320,7 @@ export function TryItDemo() {
                     type="button"
                     className="btn btn-ghost h-11 px-3"
                     onClick={() =>
-                      setInput((prev) => ({ ...prev, supports: prev.supports.filter((_, idx) => idx !== i) }))
+                      changeLoads((prev) => ({ ...prev, supports: prev.supports.filter((_, idx) => idx !== i) }))
                     }
                   >
                     Remove
@@ -265,7 +347,7 @@ export function TryItDemo() {
               type="button"
               className="btn btn-soft h-11 w-full sm:w-auto"
               onClick={() =>
-                setInput((prev) => ({
+                changeLoads((prev) => ({
                   ...prev,
                   supports: [...prev.supports, { position: prev.span / 2, kind: "roller" as const }],
                 }))
@@ -299,6 +381,21 @@ export function TryItDemo() {
           Add as many as you want. Positions are measured from the left end (0 to L); downward loads
           are positive.
         </p>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <button
+            type="button"
+            className="btn btn-soft h-11 shrink-0 px-4 disabled:opacity-60"
+            onClick={undoLastChange}
+            disabled={history.length === 0 || running}
+          >
+            Undo last change
+          </button>
+          <p className="text-sm text-muted">
+            {history.length === 0
+              ? "Nothing to undo yet — change a load or a support and Undo will bring it back."
+              : "Undoes the last load or support change. Run the calculation again to update the results."}
+          </p>
+        </div>
         <div className="mt-3 space-y-2">
           {input.points.map((p, i) => (
             <div key={i} className="rounded-md border border-border p-3">
@@ -308,7 +405,7 @@ export function TryItDemo() {
                   type="button"
                   className="btn btn-ghost h-11 px-3"
                   onClick={() =>
-                    setInput((prev) => ({ ...prev, points: prev.points.filter((_, idx) => idx !== i) }))
+                    changeLoads((prev) => ({ ...prev, points: prev.points.filter((_, idx) => idx !== i) }))
                   }
                 >
                   Remove
@@ -324,7 +421,7 @@ export function TryItDemo() {
             type="button"
             className="btn btn-soft h-11 w-full sm:w-auto"
             onClick={() =>
-              setInput((prev) => ({
+              changeLoads((prev) => ({
                 ...prev,
                 points: [...prev.points, { magnitude: 20, position: prev.span / 2 }],
               }))
@@ -342,7 +439,7 @@ export function TryItDemo() {
                   type="button"
                   className="btn btn-ghost h-11 px-3"
                   onClick={() =>
-                    setInput((prev) => ({ ...prev, bands: prev.bands.filter((_, idx) => idx !== i) }))
+                    changeLoads((prev) => ({ ...prev, bands: prev.bands.filter((_, idx) => idx !== i) }))
                   }
                 >
                   Remove
@@ -377,7 +474,7 @@ export function TryItDemo() {
             type="button"
             className="btn btn-soft h-11 w-full sm:w-auto"
             onClick={() =>
-              setInput((prev) => ({
+              changeLoads((prev) => ({
                 ...prev,
                 bands: [...prev.bands, { start: 0, end: prev.span / 2, wStart: 10, wEnd: null }],
               }))
@@ -404,6 +501,7 @@ export function TryItDemo() {
               step="any"
               placeholder="e.g. 200"
               onChange={(e) => setInput((p) => ({ ...p, e: e.target.value }))}
+              onBlur={(e) => setInput((p) => ({ ...p, e: healStiffnessField(e.target.value) }))}
             />
           </label>
           <label className="block">
@@ -416,6 +514,7 @@ export function TryItDemo() {
               step="any"
               placeholder="e.g. 0.2"
               onChange={(e) => setInput((p) => ({ ...p, b: e.target.value }))}
+              onBlur={(e) => setInput((p) => ({ ...p, b: healStiffnessField(e.target.value) }))}
             />
           </label>
           <label className="block">
@@ -428,6 +527,7 @@ export function TryItDemo() {
               step="any"
               placeholder="e.g. 0.4"
               onChange={(e) => setInput((p) => ({ ...p, h: e.target.value }))}
+              onBlur={(e) => setInput((p) => ({ ...p, h: healStiffnessField(e.target.value) }))}
             />
           </label>
         </div>
@@ -440,13 +540,26 @@ export function TryItDemo() {
         )}
 
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-          <button type="button" className="btn btn-primary h-11 px-6 disabled:opacity-60" onClick={run} disabled={running}>
+          <button
+            type="button"
+            ref={runButtonRef}
+            className={`btn btn-primary h-11 px-6 disabled:opacity-60${
+              highlightRun ? " ring-2 ring-accent ring-offset-2 ring-offset-surface" : ""
+            }`}
+            onClick={run}
+            disabled={running}
+          >
             <Icon name="activity" size={18} /> {running ? "Running…" : "Run the calculation"}
           </button>
           <button type="button" className="btn btn-soft h-11 px-6" onClick={reset} disabled={running}>
             Reset to the worked example
           </button>
         </div>
+        {highlightRun ? (
+          <p className="mt-2 text-sm font-medium">
+            Start here — the beam above is already filled in. Press Run the calculation.
+          </p>
+        ) : null}
 
         {error && (
           <p role="alert" className="mt-3 rounded-md border border-danger bg-danger-soft p-3 text-sm text-danger">

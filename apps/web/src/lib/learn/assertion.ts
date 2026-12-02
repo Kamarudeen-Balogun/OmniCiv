@@ -162,6 +162,15 @@ function withProof(
 
 /** The full assertion for a stored course certificate, proof included. */
 export function buildAssertion(cert: CertificateRecord): OpenBadgeAssertion {
+  // A course with no checkpoints earns no checkpoints claim anywhere in
+  // the assertion — neither the description nor the criteria narrative
+  // may boast about zero checks.
+  const checkpointsDescription =
+    cert.checkpointsTotal > 0 ? " and completed every checkpoint on the worked calculations" : "";
+  const checkpointsNarrative =
+    cert.checkpointsTotal > 0
+      ? ` and completed every checkpoint in the course (${cert.checkpointsTotal} of ${cert.checkpointsTotal} checks)`
+      : "";
   const body = buildAssertionBody({
     code: cert.code,
     userId: cert.userId,
@@ -171,13 +180,12 @@ export function buildAssertion(cert: CertificateRecord): OpenBadgeAssertion {
     achievementId: courseUrl(cert.courseSlug),
     achievementName: cert.courseTitle,
     achievementDescription:
-      `Completed the ${cert.courseTitle} course on OmniCiv: passed the end-of-course test ` +
-      `and completed every checkpoint on the worked calculations. ${CERTIFICATE_DISCLAIMER}`,
+      `Completed the ${cert.courseTitle} course on OmniCiv: passed the end-of-course test` +
+      `${checkpointsDescription}. ${CERTIFICATE_DISCLAIMER}`,
     criteriaId: `${courseUrl(cert.courseSlug)}#criteria`,
     criteriaNarrative:
       `To earn this record the learner passed the end-of-course test with ${cert.scorePct}% ` +
-      `(pass mark ${cert.passPct}%) and completed every checkpoint in the course ` +
-      `(${cert.checkpointsTotal} of ${cert.checkpointsTotal} checks).`,
+      `(pass mark ${cert.passPct}%)${checkpointsNarrative}.`,
   });
   return withProof(body, cert.issuedAt, cert.code);
 }

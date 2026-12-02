@@ -35,6 +35,11 @@ export type Comment = {
   resolvedByName: string | null;
   createdAt: string;
   isMine: boolean;
+  /** Client-only: the row is still being posted — shown with a "Posting…"
+   *  chip until the server answers (shutdown chunk-1 improvement: the
+   *  posted comment must be visible in the list while it posts, not only
+   *  after the save lands). Never set by the server. */
+  pending?: boolean;
 };
 
 export type SimpleWriteResult = { ok: true } | { ok: false; error: string };
@@ -83,7 +88,7 @@ export async function addComment(input: {
   targetId: string;
   body: string;
   parentId?: string | null;
-}): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+}): Promise<{ ok: true; comment: Comment } | { ok: false; error: string }> {
   const { db, userId, workspaceId } = await getDbContext();
   const body = input.body.trim();
   if (!body) return { ok: false, error: "Write something first." };
@@ -133,7 +138,26 @@ export async function addComment(input: {
     body,
     parentId: input.parentId ?? null,
   });
-  return { ok: true, id: data.id };
+  // Return the saved row as a Comment so the card can show it at once
+  // (optimistic insert) instead of waiting on the post-write refresh —
+  // the refresh alone did not surface a new comment until a hard reload
+  // (shutdown test D1, 2026-12-02).
+  return {
+    ok: true,
+    comment: {
+      id: data.id,
+      targetType: input.targetType,
+      targetId: input.targetId,
+      authorId: userId,
+      authorName: await fetchDisplayName(userId),
+      body,
+      parentId: input.parentId ?? null,
+      resolvedAt: null,
+      resolvedByName: null,
+      createdAt: new Date().toISOString(),
+      isMine: true,
+    },
+  };
 }
 
 /**

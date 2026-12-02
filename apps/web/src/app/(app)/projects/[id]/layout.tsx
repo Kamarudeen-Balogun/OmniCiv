@@ -3,9 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
+import { ProjectStatusChip } from "@/components/projects/ProjectStatusChip";
 import { ProjectTabs } from "@/components/projects/ProjectTabs";
 import { fetchProject } from "@/lib/db/projects";
-import { STATUS_VARIANT } from "@/lib/data/projects";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +48,11 @@ export default async function ProjectLayout({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-2xl font-semibold tracking-tight">{project.name}</h1>
-              <Chip variant={STATUS_VARIANT[project.status]}>{project.status}</Chip>
+              {/* Client chip, seeded from the server: it follows the
+                  project-status event so the badge moves the moment a
+                  stage change lands (D3), instead of waiting on the
+                  refresh. */}
+              <ProjectStatusChip slug={project.id} status={project.status} />
             </div>
             {headerMeta.length > 0 ? (
               <p className="mt-0.5 text-sm text-muted">{headerMeta.join(" · ")}</p>

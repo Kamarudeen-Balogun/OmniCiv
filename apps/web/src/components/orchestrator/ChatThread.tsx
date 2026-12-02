@@ -430,6 +430,13 @@ export function ChatThread({
   const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
   const [savingVariation, setSavingVariation] = useState<string | null>(null);
   const [narratingResultId, setNarratingResultId] = useState<string | null>(null);
+  /** Last confirmed inputs per method, keyed by methodKey — switching the
+   *  calculation on a confirm turn stashes the current method's inputs here
+   *  and restores the target method's stashed inputs, so going beam →
+   *  Manning → beam brings the beam values back instead of emptying the
+   *  form (shutdown-test D5). Session-only: the thread's own turns are the
+   *  durable record; this is just the switch-back memory. */
+  const [methodInputs, setMethodInputs] = useState<Record<string, Record<string, number | string>>>({});
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -1306,13 +1313,25 @@ export function ChatThread({
   const changeConfirmMethod = (turnId: string, key: string) => {
     const next = photoMethod(key);
     if (!next) return;
+    const current = turns.find((t) => t.id === turnId && t.kind === "assistant-confirm");
+    if (!current || current.kind !== "assistant-confirm" || current.specKey === next.key) return;
+    // Stash the method being left, so switching back restores its confirmed
+    // inputs (including edits typed into this form) instead of emptying it.
+    const stash = { ...methodInputs, [current.specKey]: { ...current.values } };
+    setMethodInputs(stash);
+    const saved = stash[next.key];
     setTurns((ts) =>
       ts.map((t) => {
         if (t.id !== turnId || t.kind !== "assistant-confirm") return t;
         const fresh = valuesFromExtraction(next, t.extraction?.parameters ?? []);
         const merged = { ...fresh };
         for (const p of next.params) {
-          if (t.values[p.name] !== undefined && t.values[p.name] !== "") {
+          // Prefer the stashed inputs for this method (they carry the user's
+          // confirmed values and edits); fall back to same-named values
+          // already on the form, as before.
+          if (saved?.[p.name] !== undefined && saved[p.name] !== "") {
+            merged[p.name] = saved[p.name];
+          } else if (t.values[p.name] !== undefined && t.values[p.name] !== "") {
             merged[p.name] = t.values[p.name];
           }
         }

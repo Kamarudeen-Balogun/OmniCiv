@@ -115,6 +115,33 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Guided first step — one path for a first-time visitor: the standard
+          8 m beam, already prefilled on /try, with the Run button highlighted
+          on arrival. The numbers below are the verified worked example
+          (beam-example.ts): 8 m span, 10 kN/m over the full span, 40 kN at
+          midspan. */}
+      <section className="border-b border-border bg-accent-soft/50">
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+          <div className="card flex flex-col gap-4 border-accent p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-faint">Start here</p>
+              <h2 className="mt-1 text-xl font-semibold tracking-tight">
+                Solve your first beam in 60 seconds
+              </h2>
+              <p className="mt-1 max-w-xl text-sm text-muted">
+                An 8 m simply-supported beam, 10 kN/m over the full span and a 40 kN point load at
+                midspan (4 m) — already filled in. Press Run the calculation and check the
+                reactions, shear and moment diagrams. No account needed.
+              </p>
+            </div>
+            <Link href="/try?highlight=run" className="btn btn-primary h-11 shrink-0 px-5">
+              Solve the 8 m beam
+              <Icon name="arrow-right" size={17} />
+            </Link>
+          </div>
+        </div>
+      </section>
+
       {/* Try it — the interactive demo lives on its own public page (/try)
           now; the homepage keeps a compact entry pointing at it. */}
       <section className="border-t border-border bg-surface-2/40">

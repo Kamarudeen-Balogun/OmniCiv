@@ -110,11 +110,28 @@ export type TryStiffness = {
   h: number | null;
 };
 
+/**
+ * Round a parsed number to 6 decimal places. Float32 artefacts (b
+ * 0.20000000298023224, h 0.4000000059604645) were observed live in the
+ * section fields although no float32/fround path exists anywhere in web or
+ * engine — the same class of phantom as the α_cc 0.8500000238418579 case,
+ * which is normalised at every boundary. Healing at parse time guarantees
+ * the stored value is the clean decimal the user typed (0.2, 0.4, 200):
+ * 6 dp is far finer than any E / section value needs, and every
+ * normally-typed value passes through untouched.
+ */
+export function cleanDecimal(n: number): number {
+  if (!Number.isFinite(n)) return n;
+  return Math.round(n * 1e6) / 1e6;
+}
+
 function parsePositive(raw: string): number | null {
   const t = raw.trim();
   if (t === "") return null;
   const n = Number(t);
-  return Number.isFinite(n) && n > 0 ? n : null;
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const clean = cleanDecimal(n);
+  return clean > 0 ? clean : null;
 }
 
 export function tryBeamStiffness(input: TryBeamInput): TryStiffness {

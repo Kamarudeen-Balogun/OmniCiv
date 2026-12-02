@@ -72,12 +72,73 @@ function words(block: DocBlock): number {
   }
 }
 
+/** Searchable text for one doc — title + summary + every body block's text,
+ *  so the sidebar search matches body content (e.g. "beam" finds the
+ *  api-compute worked example), not just titles. Entries carry no keywords,
+ *  so the body text itself is the index. */
+export function docSearchText(doc: Doc): string {
+  const parts = [doc.title, doc.summary];
+  for (const b of doc.blocks) {
+    switch (b.kind) {
+      case "prose":
+      case "heading":
+        parts.push(b.text);
+        break;
+      case "callout":
+        if (b.title) parts.push(b.title);
+        parts.push(b.text);
+        break;
+      case "list":
+        parts.push(...b.items);
+        break;
+      case "steps":
+        for (const i of b.items) parts.push(i.title, i.text);
+        break;
+      case "stat":
+        for (const i of b.items) parts.push(i.value, i.label);
+        break;
+      case "faq":
+        for (const i of b.items) parts.push(i.q, i.a);
+        break;
+      case "code":
+        parts.push(b.label, b.code);
+        break;
+      case "table":
+        parts.push(...b.headers, ...b.rows.flat());
+        break;
+      case "endpoint":
+        parts.push(b.method, b.path, b.summary, b.auth);
+        break;
+    }
+  }
+  return parts.join(" ");
+}
+
 /**
- * Sidebar groups, in display order. DOCS order is the sidebar order within
- * a group; `section` on each doc must be one of these names. There is no
- * Integrations group — OmniCiv has no third-party integrations yet, and an
- * empty group would be a placeholder.
+ * Top matches for the as-you-type docs suggestions: title matches first
+ * (the query names the page), then body-only matches, in sidebar order
+ * within each rank. The sidebar shows the first three under the search
+ * box while the full filtered list stays below (shutdown chunk-1
+ * improvement: "show the top 3 matches as they type"). Returns the
+ * matched entries, so the caller keeps each doc's group.
  */
+export function topDocMatches<T extends { doc: Doc; haystack: string }>(
+  query: string,
+  indexed: T[],
+  limit = 3,
+): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const titleHits: T[] = [];
+  const bodyHits: T[] = [];
+  for (const entry of indexed) {
+    if (!entry.haystack.includes(q)) continue;
+    if (entry.doc.title.toLowerCase().includes(q)) titleHits.push(entry);
+    else bodyHits.push(entry);
+  }
+  return [...titleHits, ...bodyHits].slice(0, limit);
+}
+
 export const DOC_GROUPS: { name: string; icon: IconName; blurb: string }[] = [
   { name: "Getting Started", icon: "sparkle", blurb: "What OmniCiv is and why you can trust its numbers." },
   { name: "Guides", icon: "book", blurb: "The day-to-day workflows: compute, projects, Learn, and more." },

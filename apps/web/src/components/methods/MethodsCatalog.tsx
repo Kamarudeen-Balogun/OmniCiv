@@ -15,6 +15,7 @@ import {
 import {
   getFavouriteMethods,
   getRecentMethods,
+  recordMethodsCatalogVisit,
   recordRecentMethod,
   toggleFavouriteMethod,
 } from "@/lib/methods/method-lists";
@@ -73,6 +74,10 @@ export function MethodsCatalog({
   useEffect(() => {
     setFavourites(getFavouriteMethods());
     setRecent(getRecentMethods());
+    // Visiting the catalog counts as exploring it — the onboarding
+    // checklist's catalog item completes on a visit, not only when a
+    // method is opened (shutdown-test D7).
+    recordMethodsCatalogVisit();
   }, []);
 
   const favouriteMethods = useMemo(

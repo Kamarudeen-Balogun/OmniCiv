@@ -179,55 +179,75 @@ export function AssignCourseForm({
   }
 
   const field =
-    "h-10 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
+    "h-11 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row">
-      <select
-        value={slug}
-        onChange={(e) => setSlug(e.target.value)}
-        className={`${field} sm:flex-1`}
-        aria-label="Course to assign"
-      >
-        {courses.map((c) => (
-          <option key={c.slug} value={c.slug}>
-            {c.title} — {c.lessonCount} lessons{c.status === "soon" ? " (coming soon)" : ""}
-          </option>
-        ))}
-      </select>
-      <input
-        type="date"
-        value={due}
-        onChange={(e) => setDue(e.target.value)}
-        aria-label="Due date (optional)"
-        className={`${field} sm:w-44`}
-      />
-      <input
-        type="number"
-        value={trials}
-        onChange={(e) => setTrials(e.target.value)}
-        min={CLASS_TEST_TRIALS_MIN}
-        max={CLASS_TEST_TRIALS_MAX}
-        step={1}
-        inputMode="numeric"
-        placeholder={`Trials (${CLASS_TEST_MAX_TRIALS})`}
-        aria-label="Trials allowed (optional, default 3)"
-        className={`${field} sm:w-28`}
-      />
-      <button
-        type="button"
-        onClick={submit}
-        disabled={!slug || pending}
-        className="btn btn-primary h-10 shrink-0 disabled:opacity-60"
-      >
-        <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
-        {pending ? "Assigning…" : "Assign"}
-      </button>
+    <div className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:items-end">
+        <label className="block min-w-0">
+          <span className="mb-1 block text-xs font-medium text-muted">Course</span>
+          <select
+            value={slug}
+            onChange={(e) => setSlug(e.target.value)}
+            className={field}
+            aria-label="Course to assign"
+          >
+            {courses.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.title} — {c.lessonCount} lessons{c.status === "soon" ? " (coming soon)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-muted">Due date (optional)</span>
+          <input
+            type="date"
+            value={due}
+            onChange={(e) => setDue(e.target.value)}
+            aria-label="Due date (optional)"
+            className={`${field} sm:w-44`}
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-muted">
+            Trials (optional, default {CLASS_TEST_MAX_TRIALS})
+          </span>
+          <input
+            type="number"
+            value={trials}
+            onChange={(e) => setTrials(e.target.value)}
+            min={CLASS_TEST_TRIALS_MIN}
+            max={CLASS_TEST_TRIALS_MAX}
+            step={1}
+            inputMode="numeric"
+            placeholder={`Trials (${CLASS_TEST_MAX_TRIALS})`}
+            aria-label="Trials allowed (optional, default 3)"
+            className={`${field} sm:w-28`}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={!slug || pending}
+          className="btn btn-primary h-11 w-full shrink-0 disabled:opacity-60 sm:w-auto"
+        >
+          <Icon name={pending ? "activity" : "plus"} size={16} className={pending ? "animate-spin" : ""} />
+          {pending ? "Assigning…" : "Assign"}
+        </button>
+      </div>
+      <p className="text-xs text-muted">
+        Leave the due date blank for no deadline. Leave trials blank for the usual{" "}
+        {CLASS_TEST_MAX_TRIALS} — enter {CLASS_TEST_TRIALS_MIN}–{CLASS_TEST_TRIALS_MAX} to set a
+        different budget.
+      </p>
     </div>
   );
 }
 
-/** Lecturer sets or clears an assignment's due date, in place. */
+/** Lecturer sets or clears an assignment's due date, in place. On a phone
+    the trigger is a full-width row that shows the date it holds; the editor
+    stacks its input above full-width Save / Clear / Cancel buttons. */
 export function DueDateEditButton({
   classId,
   courseSlug,
@@ -255,6 +275,7 @@ export function DueDateEditButton({
   }
 
   if (!editing) {
+    const label = formatDue(dueAt);
     return (
       <button
         type="button"
@@ -262,59 +283,76 @@ export function DueDateEditButton({
           setDue(dueAt ? dueAt.slice(0, 10) : "");
           setEditing(true);
         }}
-        className="btn btn-ghost h-8 shrink-0 px-2 text-xs disabled:opacity-60"
+        className="btn btn-ghost h-11 w-full justify-start disabled:opacity-60"
       >
-        {dueAt ? "Change due date" : "Set due date"}
+        <Icon name="clock" size={16} className="shrink-0 text-muted" />
+        <span className="min-w-0 truncate">
+          {label ? `Due date · ${label}` : "Set due date"}
+        </span>
       </button>
     );
   }
 
   const field =
-    "h-8 rounded-md border border-border bg-surface px-2 text-xs outline-none focus:border-primary";
+    "h-11 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
   return (
-    <span className="flex shrink-0 items-center gap-1.5">
-      <input
-        type="date"
-        value={due}
-        onChange={(e) => setDue(e.target.value)}
-        aria-label="Due date"
-        className={field}
-      />
-      <button
-        type="button"
-        onClick={() => save(due || null)}
-        disabled={pending}
-        className="btn btn-primary h-8 px-2 text-xs disabled:opacity-60"
-      >
-        {pending ? "Saving…" : "Save"}
-      </button>
-      {dueAt ? (
+    <div className="space-y-2 sm:col-span-3">
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted">Due date</span>
+        <input
+          type="date"
+          value={due}
+          onChange={(e) => setDue(e.target.value)}
+          aria-label="Due date"
+          className={field}
+        />
+      </label>
+      <div className="flex gap-2">
         <button
           type="button"
-          onClick={() => save(null)}
+          onClick={() => save(due || null)}
           disabled={pending}
-          className="btn btn-ghost h-8 px-2 text-xs disabled:opacity-60"
+          className="btn btn-primary h-11 flex-1 disabled:opacity-60"
         >
-          Clear
+          {pending ? "Saving…" : "Save"}
         </button>
-      ) : null}
-      <button
-        type="button"
-        onClick={() => setEditing(false)}
-        disabled={pending}
-        className="btn btn-ghost h-8 px-2 text-xs disabled:opacity-60"
-      >
-        Cancel
-      </button>
-    </span>
+        {dueAt ? (
+          <button
+            type="button"
+            onClick={() => save(null)}
+            disabled={pending}
+            className="btn btn-ghost h-11 flex-1 disabled:opacity-60"
+          >
+            Clear
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => setEditing(false)}
+          disabled={pending}
+          className="btn btn-ghost h-11 flex-1 disabled:opacity-60"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
   );
+}
+
+function formatDue(dueAt: string | null): string | null {
+  if (!dueAt) return null;
+  const d = new Date(dueAt);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
 /** Lecturer sets or clears an assignment's trial budget, in place.
     Mirrors the due-date editor: a number from 1 to 10, or back to the
     default 3. Students keep the trials they already used — lowering the
     budget below the trials used leaves them exhausted until it is
-    raised again. */
+    raised again. On a phone the trigger is a full-width row that shows
+    the budget it holds; the editor stacks its input above full-width
+    Save / Default (3) / Cancel buttons. */
 export function TrialsEditButton({
   classId,
   courseSlug,
@@ -363,57 +401,74 @@ export function TrialsEditButton({
           setTrials(String(maxTrials));
           setEditing(true);
         }}
-        className="btn btn-ghost h-8 shrink-0 px-2 text-xs disabled:opacity-60"
+        className="btn btn-ghost h-11 w-full justify-start disabled:opacity-60"
       >
-        Change trials
+        <Icon name="refresh" size={16} className="shrink-0 text-muted" />
+        <span className="min-w-0 truncate">
+          Trials · {maxTrials} {maxTrials === 1 ? "trial" : "trials"}
+        </span>
       </button>
     );
   }
 
   const field =
-    "h-8 w-16 rounded-md border border-border bg-surface px-2 text-xs outline-none focus:border-primary";
+    "h-11 w-full rounded-md border border-border bg-surface px-3 text-sm outline-none focus:border-primary";
   return (
-    <span className="flex shrink-0 items-center gap-1.5">
-      <input
-        type="number"
-        value={trials}
-        onChange={(e) => setTrials(e.target.value)}
-        min={CLASS_TEST_TRIALS_MIN}
-        max={CLASS_TEST_TRIALS_MAX}
-        step={1}
-        inputMode="numeric"
-        aria-label="Trials allowed"
-        className={field}
-      />
-      <button
-        type="button"
-        onClick={() => save(trials.trim() === "" ? null : Number(trials))}
-        disabled={pending}
-        className="btn btn-primary h-8 px-2 text-xs disabled:opacity-60"
-      >
-        {pending ? "Saving…" : "Save"}
-      </button>
-      <button
-        type="button"
-        onClick={() => save(null)}
-        disabled={pending}
-        className="btn btn-ghost h-8 px-2 text-xs disabled:opacity-60"
-      >
-        Default (3)
-      </button>
-      <button
-        type="button"
-        onClick={() => setEditing(false)}
-        disabled={pending}
-        className="btn btn-ghost h-8 px-2 text-xs disabled:opacity-60"
-      >
-        Cancel
-      </button>
-    </span>
+    <div className="space-y-2 sm:col-span-3">
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium text-muted">
+          Trials allowed — {CLASS_TEST_TRIALS_MIN} to {CLASS_TEST_TRIALS_MAX}
+        </span>
+        <input
+          type="number"
+          value={trials}
+          onChange={(e) => setTrials(e.target.value)}
+          min={CLASS_TEST_TRIALS_MIN}
+          max={CLASS_TEST_TRIALS_MAX}
+          step={1}
+          inputMode="numeric"
+          aria-label="Trials allowed"
+          className={field}
+        />
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => save(trials.trim() === "" ? null : Number(trials))}
+          disabled={pending}
+          className="btn btn-primary h-11 flex-1 disabled:opacity-60"
+        >
+          {pending ? "Saving…" : "Save"}
+        </button>
+        <button
+          type="button"
+          onClick={() => save(null)}
+          disabled={pending}
+          className="btn btn-ghost h-11 flex-1 disabled:opacity-60"
+        >
+          Default (3)
+        </button>
+        <button
+          type="button"
+          onClick={() => setEditing(false)}
+          disabled={pending}
+          className="btn btn-ghost h-11 flex-1 disabled:opacity-60"
+        >
+          Cancel
+        </button>
+      </div>
+      <p className="text-xs text-muted">
+        Students keep the trials they already used — lowering the budget below the trials
+        used leaves them exhausted until it is raised again.
+      </p>
+    </div>
   );
 }
 
-/** Lecturer removes one student from the roster. */
+/** Lecturer removes one student from the roster. On a phone the trigger
+    is a full-width 44px row in the card's Manage section, mirroring the
+    unassign row — the old h-8 button next to the name was too small to
+    tap reliably. The confirm dialog is unchanged. */
 export function MemberRemoveButton({
   classId,
   userId,
@@ -442,9 +497,10 @@ export function MemberRemoveButton({
         type="button"
         onClick={() => setConfirming(true)}
         disabled={pending}
-        className="btn btn-ghost h-8 px-2 text-xs text-danger disabled:opacity-60"
+        className="btn btn-ghost h-11 w-full justify-start text-danger disabled:opacity-60"
       >
-        {pending ? "Removing…" : "Remove"}
+        <Icon name="x" size={16} className="shrink-0" />
+        {pending ? "Removing…" : "Remove student"}
       </button>
       <ConfirmDialog
         open={confirming}
@@ -488,9 +544,10 @@ export function AssignmentRemoveButton({
         type="button"
         onClick={() => setConfirming(true)}
         disabled={pending}
-        className="btn btn-ghost h-8 px-2 text-xs text-danger disabled:opacity-60"
+        className="btn btn-ghost h-11 w-full justify-start text-danger disabled:opacity-60"
       >
-        {pending ? "Removing…" : "Unassign"}
+        <Icon name="x" size={16} className="shrink-0" />
+        {pending ? "Removing…" : "Unassign course"}
       </button>
       <ConfirmDialog
         open={confirming}

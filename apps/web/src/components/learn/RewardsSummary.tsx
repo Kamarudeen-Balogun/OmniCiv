@@ -40,6 +40,27 @@ export function RewardsSummary({
           ? "Test points only for now — check and lesson points count once the database update is applied."
           : "From tests, checks and lessons — retakes never double-count."}
       </p>
+      {summary.pointsToday ? (
+        <p className="mt-1 text-xs text-muted">
+          +{summary.pointsToday.total} earned today
+          {summary.pointsToday.last ? (
+            <>
+              {" · "}
+              {summary.pointsToday.last.source === "test"
+                ? "Test passed"
+                : summary.pointsToday.last.source === "lesson"
+                  ? "Lesson completed"
+                  : "Checkpoint passed"}
+              {summary.pointsToday.last.courseSlug ? ` · ${summary.pointsToday.last.courseSlug}` : ""}
+              {", "}
+              {new Date(summary.pointsToday.last.at).toLocaleTimeString("en-GB", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 

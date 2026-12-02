@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
+import type { Route } from "next";
 import { Icon, type IconName } from "@/components/ui/Icon";
 
 /**
@@ -28,17 +30,32 @@ import { Icon, type IconName } from "@/components/ui/Icon";
  *
  * Dependency-free (no sonner/react-hot-toast): a portaled host, a small stack,
  * per-toast auto-dismiss with a manual close, and reduced-motion-safe CSS
- * animations (globals.css `.toast-in` / `.toast-out`).
+ * animations (globals.css `.toast-in` / `.toast-out`). A toast may also
+ * carry one action link ("Open the variation") so a success toast is a way
+ * out, not a dead end — it stays up longer while it has one.
  */
 
 export type ToastTone = "success" | "error" | "info";
+
+/** One tappable way out of a toast — a link to the thing the toast is
+ *  about (e.g. "Open the variation" after a what-if re-run), or a button
+ *  that runs code in place (e.g. "Undo" cancelling a scheduled delete).
+ *  Exactly one of `href` / `onAction` must be set. The toast stays up
+ *  longer when it carries one, so the action can actually be tapped
+ *  before it dismisses. */
+export type ToastAction = {
+  label: string;
+  href?: string;
+  onAction?: () => void;
+};
 
 export type ToastOptions = {
   title: string;
   description?: string;
   tone?: ToastTone;
-  /** ms before auto-dismiss; 0 keeps it until dismissed. Default 4000 (errors 6000). */
+  /** ms before auto-dismiss; 0 keeps it until dismissed. Default 4000 (errors 6000, with an action 8000). */
   duration?: number;
+  action?: ToastAction;
 };
 
 type ToastItem = {
@@ -46,6 +63,7 @@ type ToastItem = {
   title: string;
   description?: string;
   tone: ToastTone;
+  action?: ToastAction;
   leaving: boolean;
 };
 
@@ -91,9 +109,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback(
     (opts: ToastOptions) => {
       const tone = opts.tone ?? "info";
-      const duration = opts.duration ?? (tone === "error" ? 6000 : 4000);
+      const duration =
+        opts.duration ?? (opts.action ? 8000 : tone === "error" ? 6000 : 4000);
       const id = ++idRef.current;
-      setToasts((list) => [...list, { id, title: opts.title, description: opts.description, tone, leaving: false }]);
+      setToasts((list) => [
+        ...list,
+        { id, title: opts.title, description: opts.description, tone, action: opts.action, leaving: false },
+      ]);
       if (duration > 0) {
         timers.current.set(id, setTimeout(() => dismiss(id), duration));
       }
@@ -158,6 +180,28 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: () => vo
         <p className="text-sm font-medium text-text">{toast.title}</p>
         {toast.description ? (
           <p className="mt-0.5 break-words text-xs leading-relaxed text-muted">{toast.description}</p>
+        ) : null}
+        {toast.action ? (
+          toast.action.onAction ? (
+            <button
+              type="button"
+              onClick={() => {
+                toast.action?.onAction?.();
+                onDismiss();
+              }}
+              className="btn btn-primary mt-2 h-7 px-2.5 text-xs"
+            >
+              {toast.action.label}
+            </button>
+          ) : toast.action.href ? (
+            <Link
+              href={toast.action.href as Route}
+              onClick={onDismiss}
+              className="btn btn-primary mt-2 h-7 px-2.5 text-xs"
+            >
+              {toast.action.label}
+            </Link>
+          ) : null
         ) : null}
       </div>
       <button

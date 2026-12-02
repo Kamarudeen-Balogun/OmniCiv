@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Icon } from "@/components/ui/Icon";
 import { ProjectsExplorer } from "@/components/projects/ProjectsExplorer";
+import { ProjectDeletedListener } from "@/components/projects/ProjectDeletedListener";
 import { fetchProjects } from "@/lib/db/projects";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,7 @@ export default async function ProjectsPage() {
   const projects = await fetchProjects();
   return (
     <>
+      <ProjectDeletedListener />
       <PageHeader
         eyebrow="Workspace"
         title="Projects"

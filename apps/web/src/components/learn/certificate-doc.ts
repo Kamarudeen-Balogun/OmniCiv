@@ -57,7 +57,7 @@ export function buildCertificateHtml(cert: CertificateRecord | TrackCertificateR
     <td><span class="v">${cert.passPct}%</span><span class="k">Pass mark</span></td>
     <td><span class="v">${esc(formatIssuedDate(cert.issuedAt))}</span><span class="k">Issued</span></td>`
     : `<td><span class="v">${cert.scorePct}%</span><span class="k">Test score</span></td>
-    <td><span class="v">${cert.checkpointsTotal} / ${cert.checkpointsTotal}</span><span class="k">Checkpoints</span></td>
+    ${cert.checkpointsTotal > 0 ? `<td><span class="v">${cert.checkpointsTotal} / ${cert.checkpointsTotal}</span><span class="k">Checkpoints</span></td>` : ""}
     <td><span class="v">${cert.lessonsTotal}</span><span class="k">Lessons</span></td>
     <td><span class="v">${esc(formatIssuedDate(cert.issuedAt))}</span><span class="k">Issued</span></td>`;
   return `<html lang="en"><head><meta charset="utf-8" />

@@ -5,32 +5,49 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
-import { docGroups } from "@/lib/data/docs";
+import { docGroups, docSearchText, topDocMatches } from "@/lib/data/docs";
 
 /**
  * Grouped docs sidebar — the same pattern as the app shell's sidebar, for
  * the public docs. Groups in DOC_GROUPS order, an icon per entry, the active
  * page highlighted. On desktop it sticks under the header and scrolls on its
  * own; on phones it becomes a hamburger drawer (the owner reads docs on his
- * phone). The search box filters entries by title or summary.
+ * phone). The search box filters entries by title, summary or body text.
  */
 
 function DocsNav() {
   const pathname = usePathname();
   const [query, setQuery] = useState("");
   const groups = useMemo(() => docGroups(), []);
+  // One lowercased haystack per entry, built once — the filter below then
+  // stays a plain substring check per keystroke.
+  const indexed = useMemo(
+    () =>
+      groups.map((g) => ({
+        ...g,
+        docs: g.docs.map((d) => ({ doc: d, haystack: docSearchText(d).toLowerCase() })),
+      })),
+    [groups],
+  );
 
   const q = query.trim().toLowerCase();
   const visible = q
-    ? groups
+    ? indexed
         .map((g) => ({
           ...g,
-          docs: g.docs.filter(
-            (d) => d.title.toLowerCase().includes(q) || d.summary.toLowerCase().includes(q),
-          ),
+          docs: g.docs.filter((d) => d.haystack.includes(q)).map((d) => d.doc),
         }))
         .filter((g) => g.docs.length > 0)
     : groups;
+  // As-you-type suggestions: the top 3 matches (title hits first) with
+  // their group + summary, above the full filtered list — the full list
+  // stays the complete result, the suggestions are the fast path
+  // (shutdown chunk-1 improvement).
+  const flat = indexed.flatMap((g) =>
+    g.docs.map((d) => ({ ...d, groupName: g.group.name })),
+  );
+  const suggestions = topDocMatches(q, flat, 3);
+  const totalMatches = visible.reduce((n, g) => n + g.docs.length, 0);
 
   return (
     <nav aria-label="Documentation" className="px-3 py-5">
@@ -58,7 +75,35 @@ function DocsNav() {
       {visible.length === 0 ? (
         <p className="px-2 py-4 text-sm text-muted">No docs match “{query.trim()}”.</p>
       ) : (
-        visible.map(({ group, docs }) => (
+        <>
+          {suggestions.length > 0 ? (
+            <div className="mb-5 px-1">
+              <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-faint">
+                Top matches
+              </p>
+              <ul className="space-y-1">
+                {suggestions.map(({ doc, groupName }) => (
+                  <li key={doc.slug}>
+                    <Link
+                      href={`/docs/${doc.slug}` as Route}
+                      className="block rounded-md border border-border bg-surface-2/60 px-2 py-2 hover:border-primary"
+                    >
+                      <span className="block text-sm font-medium text-text">{doc.title}</span>
+                      <span className="mt-0.5 block text-xs text-faint">
+                        {groupName} — {doc.summary.length > 80 ? `${doc.summary.slice(0, 80)}…` : doc.summary}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {totalMatches > suggestions.length ? (
+                <p className="px-2 pt-2 text-xs text-faint">
+                  {totalMatches - suggestions.length} more {totalMatches - suggestions.length === 1 ? "match" : "matches"} below
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {visible.map(({ group, docs }) => (
           <div key={group.name} className="mb-5">
             <p className="flex items-center gap-1.5 px-2 pb-2 text-xs font-semibold uppercase tracking-wider text-faint">
               <Icon name={group.icon} size={13} /> {group.name}
@@ -89,7 +134,8 @@ function DocsNav() {
               })}
             </ul>
           </div>
-        ))
+        ))}
+        </>
       )}
     </nav>
   );

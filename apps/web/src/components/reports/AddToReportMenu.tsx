@@ -171,7 +171,7 @@ export function AddToReportMenu({
               {reports === null ? (
                 <p className="px-3 py-3 text-xs text-muted">Loading…</p>
               ) : reports.length === 0 ? (
-                <p className="px-3 py-3 text-xs text-muted">No reports in this project yet.</p>
+                <p className="px-3 py-3 text-xs text-muted">No reports yet — name one above to create your first</p>
               ) : (
                 reports.map((r) => (
                   <button

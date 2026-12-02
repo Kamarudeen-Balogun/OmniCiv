@@ -22,10 +22,13 @@ import {
  * or resolve a comment — the server re-checks on every action.
  *
  * The card renders server-loaded comments (`initial`) and keeps a live copy
- * of the list: a delete removes the comment (and its replies) at once and
- * toasts, instead of leaving it on screen until the refresh lands
- * (2026-12-01). The page refresh after each write still re-seeds the list
- * from the server, so the live copy never drifts from the truth.
+ * of the list: every write updates the live list at once — a post inserts
+ * the saved comment, a delete removes the comment (and its replies), a
+ * resolve flips the chip — and toasts, instead of leaving the old list on
+ * screen until the refresh lands (2026-12-01 delete; 2026-12-02 post, D1:
+ * the refresh alone did not surface a new comment until a hard reload).
+ * The page refresh after each write still re-seeds the list from the
+ * server, so the live copy never drifts from the truth.
  */
 export function CommentsCard({
   targetType,
@@ -63,14 +66,41 @@ export function CommentsCard({
   function post(parentId: string | null, text: string, clear: () => void) {
     if (!text.trim()) return;
     setBusy({ kind: parentId ? "reply" : "post", id: parentId ?? undefined });
+    // Show the comment in the list at once, with a "Posting…" state, so
+    // the author never stares at "No comments yet" while the write is in
+    // flight and re-posts (shutdown chunk-1 improvement). The pending row
+    // is replaced by the saved row on success and removed on failure.
+    const pendingId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const pendingRow: Comment = {
+      id: pendingId,
+      targetType,
+      targetId,
+      authorId: "",
+      authorName: null,
+      body: text,
+      parentId,
+      resolvedAt: null,
+      resolvedByName: null,
+      createdAt: new Date().toISOString(),
+      isMine: true,
+      pending: true,
+    };
+    setLiveComments((cs) => [...cs, pendingRow]);
     startTransition(async () => {
       try {
         const res = await addCommentAction({ targetType, targetId, body: text, parentId });
         if (!res.ok) {
+          setLiveComments((cs) => cs.filter((c) => c.id !== pendingId));
           toast.error("Could not post the comment", res.error);
           return;
         }
         clear();
+        // Replace the pending row with the saved row (same position, real
+        // id) instead of appending — the refresh still runs as the backup:
+        // it re-seeds the list from the server, replacing this row with
+        // the stored one (same id, no duplicate).
+        setLiveComments((cs) => cs.map((c) => (c.id === pendingId ? res.comment : c)));
+        toast.success(parentId ? "Reply posted" : "Comment posted");
         refresh();
       } finally {
         setBusy(null);
@@ -104,6 +134,21 @@ export function CommentsCard({
           toast.error("Could not update the comment", res.error);
           return;
         }
+        // Flip the chip at once — same live-list contract as post/delete —
+        // instead of leaving the old state until the refresh lands. The
+        // resolver's name arrives with the refresh; until then the chip
+        // reads "Resolved" without a byline.
+        setLiveComments((cs) =>
+          cs.map((c) =>
+            c.id === id
+              ? {
+                  ...c,
+                  resolvedAt: resolved ? new Date().toISOString() : null,
+                  resolvedByName: resolved ? c.resolvedByName : null,
+                }
+              : c,
+          ),
+        );
         refresh();
       } finally {
         setBusy(null);
@@ -230,8 +275,17 @@ function CommentRow({
     <li className="rounded-md border border-border px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm">
-          <span className="font-medium">{comment.authorName ?? "Project member"}</span>
+          <span className="font-medium">
+            {comment.pending ? "You" : (comment.authorName ?? "Project member")}
+          </span>
           <span className="ml-2 text-xs text-faint">{date}</span>
+          {comment.pending ? (
+            <Chip variant="neutral">
+              <span className="inline-flex items-center gap-1">
+                <Icon name="activity" size={11} className="animate-spin" /> Posting…
+              </span>
+            </Chip>
+          ) : null}
           {comment.resolvedAt ? (
             <Chip variant="verified">
               Resolved{comment.resolvedByName ? ` by ${comment.resolvedByName}` : ""}
@@ -274,10 +328,17 @@ function CommentRow({
           {replies.map((r) => (
             <li key={r.id}>
               <p className="text-sm">
-                <span className="font-medium">{r.authorName ?? "Project member"}</span>
+                <span className="font-medium">{r.pending ? "You" : (r.authorName ?? "Project member")}</span>
                 <span className="ml-2 text-xs text-faint">
                   {new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                 </span>
+                {r.pending ? (
+                  <Chip variant="neutral">
+                    <span className="inline-flex items-center gap-1">
+                      <Icon name="activity" size={11} className="animate-spin" /> Posting…
+                    </span>
+                  </Chip>
+                ) : null}
               </p>
               <p className="mt-0.5 whitespace-pre-wrap text-sm leading-relaxed">{r.body}</p>
             </li>

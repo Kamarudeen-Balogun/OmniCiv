@@ -228,6 +228,20 @@
   .chip-danger { background: var(--danger-soft); color: var(--danger); }
   .chip-neutral { background: var(--surface-2); color: var(--text-muted); }
 
+  /* Scrollable rows (e.g. the project tab bar) that must never show a
+     scrollbar: the row stays swipe/scroll-wheel reachable on a narrow
+     phone, but no bar is painted at any width. Overrides the slim
+     scrollbars set on `*` in the base layer. */
+  .no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
   /* Buttons */
   .btn {
     display: inline-flex;

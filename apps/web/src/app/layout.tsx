@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@/styles/globals.css";
 import { Providers } from "./providers";
+import { NavigationProgress } from "@/components/layout/NavigationProgress";
 
 const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://omniciv-web.onrender.com";
 
@@ -66,23 +67,32 @@ export const viewport: Viewport = {
  * Pre-paint theme resolution: applies the saved theme before first paint so
  * there's no flash of the wrong palette. Mirrors the key used by ThemeToggle
  * ("omniciv-theme"). Kept tiny and dependency-free on purpose.
+ *   • Stored "light"/"dark" → data-theme + color-scheme, so the page and the
+ *     browser chrome (scrollbars, form controls) match at once.
+ *   • Stored "system" (or nothing / an unknown value) → no data-theme
+ *     attribute, so the CSS prefers-color-scheme rule and useTheme's
+ *     "system" preference keep working; only color-scheme is set, from the
+ *     media query, so the chrome still matches before paint.
+ * It sits first in <head> so a slow font stylesheet can never delay it.
  */
-const themeScript = `(function(){try{var t=localStorage.getItem('omniciv-theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();`;
+const themeScript = `(function(){try{var t=localStorage.getItem('omniciv-theme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches;if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);document.documentElement.style.colorScheme=t;}else{document.documentElement.style.colorScheme=d?'dark':'light';}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Theme first: it must run before any stylesheet can delay it. */}
+        {/* eslint-disable-next-line react/no-danger */}
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
           rel="stylesheet"
         />
-        {/* eslint-disable-next-line react/no-danger */}
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body>
+        <NavigationProgress />
         <Providers>{children}</Providers>
       </body>
     </html>

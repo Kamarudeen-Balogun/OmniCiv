@@ -52,7 +52,21 @@ export function WhatIfPanel({
           "Saved as a new analysis, but the baseline link needs the pending database update — apply the migration to link it.",
         );
       } else {
-        toast.success("Variation saved", "Re-run complete — comparing against the baseline.");
+        // The toast carries the way out: the push below is a cold
+        // navigation on the free tier and can sit on the baseline page
+        // for seconds with no feedback (shutdown test D2, 2026-12-02 —
+        // the toast claimed success while the page still showed the
+        // baseline with no link to the variation), so the toast itself
+        // links to the new analysis and stays up longer.
+        toast({
+          title: "Variation saved",
+          description: "Re-run complete — comparing against the baseline.",
+          tone: "success",
+          action: {
+            label: "Open the variation",
+            href: `/projects/${res.projectSlug}/analyses/${res.slug}`,
+          },
+        });
       }
       router.push(`/projects/${res.projectSlug}/analyses/${res.slug}` as Route);
     } finally {
