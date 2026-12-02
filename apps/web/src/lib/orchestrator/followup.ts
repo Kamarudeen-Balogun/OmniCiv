@@ -8,7 +8,7 @@ import {
   type VaryableInput,
 } from "@/lib/compute/what-if";
 import { toEngineResult } from "@/lib/orchestrator/narrate";
-import { compactBeamDerivationForQuestion } from "@/lib/orchestrator/on-screen-answer";
+import { missingBeamDerivationParts } from "@/lib/orchestrator/on-screen-answer";
 import type { WorkedExample } from "@/lib/compute/types";
 
 /**
@@ -132,25 +132,34 @@ function mapVariantToExample(
 }
 
 /**
- * Append the compact closed form to an "explain" follow-up answer.
+ * Append the beam derivation to an "explain" follow-up answer.
  *
  * The orchestrator narrates the mid-span derivation (M(x) = R_A·x −
  * w·x²/2) and never includes the compact form M_max = wL²/8 — so the
  * bbdc6112 gate fix, which lived only in the on-screen fallback, never
  * showed on the live path: the fallback fires only when the
  * orchestrator throws, and the live follow-up does not throw. This
- * appends the sentence server-side on the live path, reusing the exact
- * gate the fallback uses (compactBeamDerivationForQuestion) — values
- * from the engine's own plot/result, closed form checked against the
- * engine's M_max within tolerance. Nothing is computed here, nothing
- * is invented.
+ * appends the missing pieces server-side on the live path, reusing the
+ * exact gate the fallback uses — values from the engine's own
+ * plot/result, closed form checked against the engine's M_max within
+ * tolerance. Nothing is computed here, nothing is invented.
+ *
+ * Two pieces, each appended only when the orchestrator's answer lacks
+ * it: the mid-span evaluation (M = R_A·x − w·x²/2 with the engine's
+ * numbers, ending at the engine's M_max) and the compact form
+ * (M_max = wL²/8). The mid-span piece exists because the orchestrator
+ * caps every completion at 1200 output tokens and a saved beam's
+ * verbose answer hits that cap mid-derivation — two live saved-path
+ * samples (2026-12-02 12:32, 12:37 WAT) both stopped inside step 4,
+ * so the literal alone left the answer without its working.
  *
  * Only "explain" answers: what-if answers compare a re-run variant and
- * declined answers refuse — the compact form belongs to neither.
+ * declined answers refuse — the derivation belongs to neither.
  *
- * No double-up: the sentence is appended at most once. The guard
- * below skips it when the orchestrator's answer already contains the
- * compact form (either notation, wL²/8 or wL^2/8). And the on-screen
+ * No double-up: each piece is appended at most once. The guard skips
+ * a piece when the orchestrator's answer already carries it (the
+ * compact form in either notation, wL²/8 or wL^2/8; the evaluation by
+ * its numbers, "90 − 45 = 45" for the 6 m beam). And the on-screen
  * fallback cannot add a second copy — it fires only when postFollowUp
  * THROWS before returning, so the two paths are mutually exclusive:
  * a successful orchestrator answer is appended here and never reaches
@@ -162,10 +171,9 @@ export function withCompactBeamDerivation(
   example: WorkedExample | null,
 ): FollowUpAnswer {
   if (answer.kind !== "explain" || !example) return answer;
-  if (answer.answer.includes("L²/8") || answer.answer.includes("L^2/8")) return answer;
-  const derivation = compactBeamDerivationForQuestion(question, example);
-  if (!derivation) return answer;
-  return { ...answer, answer: `${answer.answer} ${derivation}` };
+  const missing = missingBeamDerivationParts(answer.answer, question, example);
+  if (!missing) return answer;
+  return { ...answer, answer: `${answer.answer} ${missing}` };
 }
 
 /** The shared POST to the orchestrator's /follow-up, used by both the

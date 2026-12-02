@@ -73,32 +73,35 @@ function fmt(n: number): string {
 }
 
 /**
- * Closed-form derivation M_max = wL²/8, shown ONLY for a simply supported
- * beam under a full-span uniform load — and only when the engine's own
- * inputs prove the case AND the closed form reproduces the engine's
- * value within tolerance. Nothing is computed from thin air: w and L
- * come from the engine's plot, the value is checked against the engine's
- * result, and any other loading (a point load, a couple, a partial UDL,
- * a fixed end) skips this and leaves the step text alone. The 8 m beam
- * with a point load already shows its working in the substituted line,
- * so it never takes this branch.
+ * The gate shared by the closed-form literal and the mid-span
+ * evaluation below: a simply supported beam under a single full-span
+ * uniform load, with the closed form reproducing the engine's value.
+ * Returns the load and span the derivations are built from, or null
+ * when the loading is anything else.
+ *
+ * Nothing is computed from thin air: w and L come from the engine's
+ * plot, the value is checked against the engine's result, and any
+ * other loading (a point load, a couple, a partial UDL, a fixed end)
+ * skips this and leaves the step text alone. The 8 m beam with a
+ * point load already shows its working in the substituted line, so it
+ * never takes this branch.
  *
  * Dual-emission note (2026-12-02): the current engine emits the UDL
  * twice — the legacy `udl` field AND the same band in
- * `distributedLoads[]` (beam.py folds a legacy UDL into `bands`, and the
- * plot carries both). A fresh full-span UDL run therefore always has
- * one distributed-loads band; the first version of this gate rejected
- * on ANY band, which silently disabled the compact form for every fresh
- * run while the Dec-1 stored fixture (which predates the
- * `distributed_loads` plot field) passed. The gate now allows the bands
- * only when every one of them IS the same full-span uniform load the
- * `udl` field describes; anything else (partial, tapered, extra band)
- * still skips the shortcut.
+ * `distributedLoads[]` (beam.py folds a legacy UDL into `bands`, and
+ * the plot carries both). A fresh full-span UDL run therefore always
+ * has one distributed-loads band; the first version of this gate
+ * rejected on ANY band, which silently disabled the compact form for
+ * every fresh run while the Dec-1 stored fixture (which predates the
+ * `distributed_loads` plot field) passed. The gate now allows the
+ * bands only when every one of them IS the same full-span uniform load
+ * the `udl` field describes; anything else (partial, tapered, extra
+ * band) still skips the shortcut.
  */
-function beamUdlMaxMomentDerivation(
+function beamUdlGate(
   result: WorkedExample["results"][number],
   example: WorkedExample,
-): string | null {
+): { w: number; L: number; closed: number } | null {
   if (example.provenance?.moduleKey !== "struct.beam_simply_supported") return null;
   if (result.key !== "M_max" && result.symbol !== "M_max") return null;
   const plot = example.plot;
@@ -132,8 +135,134 @@ function beamUdlMaxMomentDerivation(
   if (!atEnds) return null;
   const closed = (udl.w * L * L) / 8;
   if (Math.abs(closed - result.value) > Math.max(0.01, Math.abs(result.value) * 0.01)) return null;
+  return { w: udl.w, L, closed };
+}
+
+/**
+ * Closed-form derivation M_max = wL²/8, shown ONLY for a simply supported
+ * beam under a full-span uniform load — and only when the engine's own
+ * inputs prove the case AND the closed form reproduces the engine's
+ * value within tolerance. Nothing is computed from thin air: w and L
+ * come from the engine's plot, the value is checked against the engine's
+ * result, and any other loading (a point load, a couple, a partial UDL,
+ * a fixed end) skips this and leaves the step text alone. The 8 m beam
+ * with a point load already shows its working in the substituted line,
+ * so it never takes this branch.
+ */
+function beamUdlMaxMomentDerivation(
+  result: WorkedExample["results"][number],
+  example: WorkedExample,
+): string | null {
+  const gate = beamUdlGate(result, example);
+  if (!gate) return null;
   const unit = result.unit ? ` ${result.unit}` : "";
-  return `For a simply supported beam under a full-span uniform load, M_max = wL²/8 = ${fmt(udl.w)}×${fmt(L)}²/8 = ${fmt(closed)}${unit}.`;
+  return `For a simply supported beam under a full-span uniform load, M_max = wL²/8 = ${fmt(gate.w)}×${fmt(gate.L)}²/8 = ${fmt(gate.closed)}${unit}.`;
+}
+
+/** The engine's left-reaction result, if the example carries one. */
+function raResult(example: WorkedExample) {
+  return (
+    example.results.find((r) => r.symbol === "R_A" || r.key === "R_A") ??
+    example.results.find((r) => squash(r.label).includes("leftreaction")) ??
+    null
+  );
+}
+
+/**
+ * The two numbers the mid-span evaluation is built from: R_A·x and
+ * w·x²/2 at x = L/2. Both are engine data (the reaction result and the
+ * plot's load and span), and the difference is checked against the
+ * engine's M_max before anything is emitted — a restatement, not a
+ * new calculation, same as the closed form above.
+ */
+function midspanNumbers(
+  result: WorkedExample["results"][number],
+  example: WorkedExample,
+): { a: number; b: number; x: number } | null {
+  const gate = beamUdlGate(result, example);
+  if (!gate) return null;
+  const ra = raResult(example);
+  if (!ra) return null;
+  const x = gate.L / 2;
+  const a = ra.value * x;
+  const b = (gate.w * x * x) / 2;
+  if (Math.abs(a - b - result.value) > Math.max(0.01, Math.abs(result.value) * 0.01)) return null;
+  return { a, b, x };
+}
+
+/**
+ * The mid-span evaluation as a sentence: M = R_A·x − w·x²/2 with the
+ * engine's numbers substituted, ending at the engine's M_max.
+ *
+ * Why this exists (2026-12-02): the orchestrator caps every LLM
+ * completion at 1200 output tokens (services/orchestrator/src/llm.py),
+ * and a saved beam's follow-up answer is verbose enough to hit that
+ * cap mid-derivation — two live saved-path samples (12:32, 12:37 WAT)
+ * both stopped inside step 4 ("= 90", "at the mid-") while the
+ * unsaved path's shorter answer finished its derivation first. The
+ * compact literal alone cannot fix that: it is appended after the
+ * cut, so the answer still lacks the working. The evaluation sentence
+ * carries the working in the append itself, so the answer shows the
+ * literal alongside a complete derivation whatever the LLM's text did.
+ */
+function beamUdlMidspanEvaluation(
+  result: WorkedExample["results"][number],
+  example: WorkedExample,
+): string | null {
+  const gate = beamUdlGate(result, example);
+  const nums = midspanNumbers(result, example);
+  if (!gate || !nums) return null;
+  const ra = raResult(example);
+  if (!ra) return null;
+  const unit = result.unit ? ` ${result.unit}` : "";
+  return `At mid-span (x = L/2 = ${fmt(nums.x)} m), M = R_A·x − w·x²/2 = ${fmt(ra.value)}×${fmt(nums.x)} − ${fmt(gate.w)}×${fmt(nums.x)}²/2 = ${fmt(nums.a)} − ${fmt(nums.b)} = ${fmt(result.value)}${unit}.`;
+}
+
+/** Normalise formula text so the same numbers match across notations. */
+function normalizeFormula(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/kn·m/g, "")
+    .replace(/knm/g, "")
+    .replace(/kn\/m/g, "")
+    .replace(/kn/g, "")
+    .replace(/[−–]/g, "-")
+    .replace(/·/g, "");
+}
+
+/** Whether the answer already shows the mid-span evaluation to the end. */
+function answerHasMidspanEvaluation(
+  answerText: string,
+  result: WorkedExample["results"][number],
+  example: WorkedExample,
+): boolean {
+  const nums = midspanNumbers(result, example);
+  if (!nums) return true; // no evaluation exists to add, so nothing is missing
+  const signature = `${fmt(nums.a)}-${fmt(nums.b)}=${fmt(result.value)}`;
+  return normalizeFormula(answerText).includes(normalizeFormula(signature));
+}
+
+/**
+ * The pieces of the beam derivation this answer is still missing, as
+ * the text to append — only the parts the orchestrator's answer does
+ * not already carry, so nothing is ever shown twice. The live
+ * follow-up path (followup.ts) uses this; the on-screen fallback below
+ * keeps the compact form only, as before.
+ */
+export function missingBeamDerivationParts(
+  answerText: string,
+  question: string,
+  example: WorkedExample,
+): string | null {
+  const result = namedResult(question, example);
+  if (!result) return null;
+  const parts: string[] = [];
+  const midspan = beamUdlMidspanEvaluation(result, example);
+  if (midspan && !answerHasMidspanEvaluation(answerText, result, example)) parts.push(midspan);
+  const compact = beamUdlMaxMomentDerivation(result, example);
+  if (compact && !answerText.includes("L²/8") && !answerText.includes("L^2/8")) parts.push(compact);
+  return parts.length ? parts.join(" ") : null;
 }
 
 /**

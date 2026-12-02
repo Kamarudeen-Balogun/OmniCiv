@@ -6745,3 +6745,40 @@ presets, Reset all still in `use-orbit`, unmodified).
   centre; dragging through the end-on angle shows no label pile-up.
   Pinch zoom still needs a real two-finger check on the owner's phone
   (device-browser automation is single-pointer; +/− buttons verified).
+
+## F2 follow-up: mid-span evaluation now appended too — the literal alone could not survive the orchestrator's 1200-token cap (2026-12-02 ~12:40 WAT, NOT PUSHED — rides in the next push)
+
+### The problem (verified live by the parent, 2026-12-02 12:23–12:38 WAT)
+
+The ac1bedd2 live re-check (as mide, cloud Env 2) split: the UNSAVED path PASSED (literal exactly once + full mid-span derivation), but the SAVED path FAILED twice — 12:32 WAT the answer's step 4 stopped at "= 90", 12:37 WAT it stopped at "at the mid-" — the literal was present exactly once in both, but the concluding "−45 = 45" never appeared. A re-run confirmed it was not a one-off: both saved samples cut off where the literal sentence is spliced in, while the unsaved sample completed its derivation.
+
+Root cause (parent code check): the orchestrator caps EVERY LLM completion at 1200 output tokens (`services/orchestrator/src/llm.py`, `_complete_one`, `"max_tokens": 1200`). A saved beam's follow-up answer is verbose enough to hit that cap mid-derivation. The unsaved path's shorter answer also hits the cap, but only in its trailing citations, after the derivation finished. `withCompactBeamDerivation` appends at the END of the answer, so the truncation is the orchestrator LLM's own answer ending mid-formula — the helper never cut anything. The literal alone cannot fix this: it is appended after the cut, so the answer still lacks the working.
+
+### What was fixed (code, this batch)
+
+`apps/web/src/lib/orchestrator/on-screen-answer.ts` + `apps/web/src/lib/orchestrator/followup.ts` (parent):
+
+- The gate in `beamUdlMaxMomentDerivation` was factored into a shared `beamUdlGate` (same checks, same outputs — the literal sentence is byte-identical).
+- New `beamUdlMidspanEvaluation`: the mid-span evaluation as a sentence — "At mid-span (x = L/2 = 3 m), M = R_A·x − w·x²/2 = 30×3 − 10×3²/2 = 90 − 45 = 45 kN·m." — built from the engine's own data (R_A result, plot w/L) with the difference checked against the engine's M_max before anything is emitted: a restatement, not a new calculation, same precedent as the compact form. Returns null when the example carries no R_A result or the check fails.
+- New `missingBeamDerivationParts(answerText, question, example)`: returns only the pieces the orchestrator's answer does not already carry — the evaluation (detected by its numbers, "90 − 45 = 45", normalised across notations) and/or the literal (detected as before, wL²/8 or wL^2/8) — so nothing is ever shown twice. `withCompactBeamDerivation` now uses it instead of the literal-only gate.
+- The on-screen fallback (`answerFromOnScreenResult`) is UNCHANGED — compact form only, as before; its smoke still passes 22/22.
+
+Raising the orchestrator's 1200-token cap was NOT done here: it is a separate service deploy and a longer answer could still hit any cap. The append now guarantees the requirement whatever the LLM's text did. Raising the cap is a follow-up improvement for the owner's yes/no.
+
+### Checks run (all 0 failed, 2026-12-02 ~12:40–12:44 WAT)
+
+- Typecheck: 0 errors (final tree).
+- F2 smoke `~/workspace/omniciv-diagnosis/f2-followup-compact-smoke.mts` (extended: +6 checks): **18 passed, 0 failed** — truncated answer gains both the evaluation and the literal; literal-present-but-derivation-cut gains the evaluation only; complete derivation is not duplicated; already-has-both stays untouched; all gate refusals (8 m point load, R_A question, partial band) and what-if/declined/null cases unchanged.
+- Fallback smoke `fixall-f2-smoke.mts`: **22 passed, 0 failed** (unchanged).
+- Build: exit 0, SW 148 files precached, 0 warnings.
+
+### Files changed (not pushed)
+
+- `apps/web/src/lib/orchestrator/on-screen-answer.ts` (gate factored, mid-span evaluation + missing-parts logic)
+- `apps/web/src/lib/orchestrator/followup.ts` (withCompactBeamDerivation uses missingBeamDerivationParts)
+- `docs/HANDOVER.md` (this section)
+
+### Live verification owed (parent, after the push + deploy)
+
+- Saved path (cloud, as mide): fresh saved 6 m beam, ask how M_max was got — the literal must appear exactly once AND the mid-span evaluation "M = 30×3 − 10×3²/2 = 90 − 45 = 45" must be present. This is the check that failed twice on ac1bedd2.
+- Unsaved path: same, must still pass with no duplicated evaluation.
