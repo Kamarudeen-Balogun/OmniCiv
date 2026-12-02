@@ -181,3 +181,184 @@ export const RC_COLUMN_EXAMPLE: WorkedExample = {
     standard: "BS EN 1992-1-1:2004, §6.1",
   },
 };
+
+/**
+ * The N–M interaction envelope the engine sampled for the BS 8110 example
+ * (50 points, pure tension → squash), shared with the plot. Copied verbatim
+ * from the engine golden.
+ */
+const RC_INTERACTION_CURVE_BS8110: { M: number; N: number }[] = [
+  { M: 0.45, N: -1286.19 }, { M: 71.06, N: -954.42 }, { M: 238.09, N: -121.06 },
+  { M: 308.57, N: 249.04 }, { M: 347.86, N: 482.65 }, { M: 361.56, N: 607.79 },
+  { M: 371.36, N: 732.92 }, { M: 377.27, N: 858.06 }, { M: 378.78, N: 985.71 },
+  { M: 339.84, N: 1296.16 }, { M: 304.4, N: 1569.59 }, { M: 270.45, N: 1816.1 },
+  { M: 236.65, N: 2042.41 }, { M: 202.06, N: 2253.16 }, { M: 166.02, N: 2451.7 },
+  { M: 131.99, N: 2620.77 }, { M: 91.7, N: 2801.58 }, { M: 80.37, N: 2856.74 },
+  { M: 71.64, N: 2900.42 }, { M: 63.82, N: 2939.51 }, { M: 56.78, N: 2974.69 },
+  { M: 50.42, N: 3006.52 }, { M: 44.63, N: 3035.46 }, { M: 39.34, N: 3061.88 },
+  { M: 34.5, N: 3086.11 }, { M: 30.04, N: 3108.39 }, { M: 25.93, N: 3128.97 },
+  { M: 22.12, N: 3148.02 }, { M: 18.58, N: 3165.71 }, { M: 15.29, N: 3182.18 },
+  { M: 12.21, N: 3197.55 }, { M: 9.33, N: 3211.93 }, { M: 6.64, N: 3225.42 },
+  { M: 4.1, N: 3238.08 }, { M: 1.72, N: 3250.01 }, { M: 0.0, N: 3258.6 },
+  { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 },
+  { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 },
+  { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 },
+  { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 },
+  { M: 0.0, N: 3258.6 }, { M: 0.0, N: 3258.6 },
+];
+
+/**
+ * Verifiable example: the same 300 × 500 column analysed to BS 8110-1:1997
+ * §3.8.4 (module struct.rc_column, code = "BS8110"). The simplified stress
+ * block (0.67f_cu/γ_m over 0.9x) drives the same strain-compatibility kernel
+ * as the EC2 example; the minimum steel is the Table 3.25 0.4% of the gross
+ * area, and §3.8.4.3 eq 38 (the lower axial limit for columns without
+ * significant moments) is reported alongside the squash load. With
+ * N_Ed = 981.69 kN the point sits exactly on the balanced point, so
+ * M_Rd = M_bal = 379.28 kN·m. Every value is copied from the engine's golden
+ * output.
+ */
+export const RC_COLUMN_BS8110_EXAMPLE: WorkedExample = {
+  title: "RC column N–M interaction (BS 8110-1) — moment capacity at N_Ed",
+  summary:
+    "Builds the axial–moment (N–M) interaction diagram of a short rectangular RC column to BS 8110-1 §3.8.4 — every point is a different neutral-axis depth found by strain compatibility, with the concrete crushing at ε_cu = 0.0035. It reports the anchor points (squash load N₀, the balanced point, pure bending M₀ and pure tension N_t), then returns the moment capacity M_Rd at the factored axial load N_Ed. Here N_Ed sits exactly on the balanced point, so M_Rd equals the balanced moment.",
+  status: "ok",
+  inputs: [
+    { label: "Design code", value: "BS 8110-1:1997" },
+    { label: "Section / solve for", value: "rectangular · moment capacity at N_Ed" },
+    { label: "Section b × h", value: "300 × 500 mm" },
+    { label: "Steel per face A_s", value: "1470 mm² (tension) / 1470 mm² (compression, symmetric)" },
+    { label: "Cover to bar centre", value: "50 mm" },
+    { label: "Axial demand N_Ed", value: "981.69 kN" },
+    { label: "Concrete cube strength f_cu", value: "30 MPa" },
+    { label: "Steel yield f_y", value: "460 MPa" },
+  ],
+  parameters: [
+    { symbol: "code", name: "Design code", value: "BS 8110-1", unit: "", role: "given" },
+    { symbol: "b", name: "Section width", value: "300", unit: "mm", role: "given" },
+    { symbol: "h", name: "Section depth", value: "500", unit: "mm", role: "given" },
+    { symbol: "A_{st}", name: "Total longitudinal steel", value: "2940", unit: "mm²", role: "given" },
+    { symbol: "f_{cu}", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
+    { symbol: "f_y", name: "Steel yield strength", value: "460", unit: "MPa", role: "given" },
+    { symbol: "N_{Ed}", name: "Axial demand", value: "981.69", unit: "kN", role: "given" },
+    { symbol: "0.67 f_{cu}/\\gamma_m", name: "Design concrete stress", value: "13.400", unit: "MPa", role: "derived" },
+    { symbol: "N_0", name: "Squash load", value: "3258.6", unit: "kN", role: "derived" },
+    { symbol: "N_{bal}", name: "Balanced axial load", value: "981.7", unit: "kN", role: "derived" },
+    { symbol: "M_{bal}", name: "Balanced moment", value: "379.3", unit: "kN·m", role: "derived" },
+    { symbol: "M_{Rd}", name: "Moment capacity at N_Ed", value: "379.28", unit: "kN·m", role: "derived" },
+  ],
+  results: [
+    { key: "M_Rd", symbol: "M_{Rd}", label: "Design moment of resistance", value: 379.28, unit: "kN·m", classification: "result" },
+    { key: "N_Ed", symbol: "N_{Ed}", label: "Factored axial load", value: 981.69, unit: "kN", classification: "result" },
+    { key: "c", symbol: "c", label: "Neutral-axis depth", value: 276.78, unit: "mm", classification: "intermediate" },
+    { key: "e", symbol: "e = M/N", label: "Load eccentricity (M/N)", value: 386.4, unit: "mm", classification: "intermediate" },
+    { key: "N_0", symbol: "N_0", label: "Squash load (pure axial)", value: 3258.6, unit: "kN", classification: "intermediate" },
+    { key: "N_bal", symbol: "N_{bal}", label: "Balanced-point axial load", value: 981.7, unit: "kN", classification: "intermediate" },
+    { key: "M_bal", symbol: "M_{bal}", label: "Balanced-point moment", value: 379.3, unit: "kN·m", classification: "intermediate" },
+    { key: "M_0", symbol: "M_0", label: "Pure-bending moment capacity", value: 261.7, unit: "kN·m", classification: "intermediate" },
+    { key: "N_t", symbol: "N_t", label: "Pure tension capacity", value: -1288.0, unit: "kN", classification: "intermediate" },
+  ],
+  assumptions: [
+    "rectangular short RC column, symmetric reinforcement",
+    "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x); plane sections remain plane",
+    "steel elastic–perfectly-plastic to ±f_yd; concrete tensile strength neglected",
+    "interaction diagram built by strain compatibility over the neutral-axis depth",
+  ],
+  steps: [
+    {
+      label: "Design strengths and simplified stress block (BS 8110-1 §3.8.4.1)",
+      expression: "\\sigma = \\dfrac{0.67\\,f_{cu}}{\\gamma_m},\\quad f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\varepsilon_{cu}=0.0035",
+      substituted: "σ = 0.67·30/1.50 = 13.400 MPa over 0.9x;  f_yd = 460/1.05 = 438.095 MPa;  ε_cu = 0.0035",
+      value: 13.4,
+      unit: "MPa",
+      formulaId: "bs8110_col_stress",
+      citation: "BS 8110-1:1997, §3.8.4",
+    },
+    {
+      label: "Section properties and reinforcement layers",
+      expression: "A_g,\\ A_{st},\\ \\text{layers }(A_{si}, d_i),\\ y_c",
+      substituted: "rectangular: b×h = 300×500;  A_g = 150000 mm²;  A_st = 2940 mm²;  y_c = 250.0 mm;  [A=1470 mm² @ d=50.0 mm; A=1470 mm² @ d=450.0 mm]",
+      value: 2940.0,
+      unit: "mm²",
+      formulaId: "rc_col_section",
+      citation: "BS 8110-1:1997, §3.8.4",
+    },
+    {
+      label: "Minimum compression steel (BS 8110-1 Table 3.25)",
+      expression: "A_{st} \\ge 0.4\\%\\,A_g",
+      substituted: "A_st,min = 0.4%·150000 = 600.0 mm² → A_st = 2940 mm² ≥ A_st,min",
+      value: 2940.0,
+      unit: "mm²",
+      formulaId: "bs8110_col_min_steel",
+      citation: "BS 8110-1:1997, §3.8.4",
+    },
+    {
+      label: "Squash load and pure-tension anchors",
+      expression: "N_0 = \\sigma(A_g-A_{st}) + f_{yd}A_{st},\\quad N_t = -f_{yd}A_{st}",
+      substituted: "N₀ = 13.400(150000−2940) + 438.095·2940 = 3258.6 kN;  N_t = −438.095·2940 = -1288.0 kN;  max design axial ≈ 3258.6 kN [N₀ (BS 8110-1 §3.8.4.3 eq 38 gives a lower axial limit for columns without significant moments — apply separately)];  eq 38 (no significant moment): N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y = 2881.9 kN",
+      value: 3258.6,
+      unit: "kN",
+      formulaId: "rc_col_squash",
+      citation: "BS 8110-1:1997, §3.8.4",
+    },
+    {
+      label: "Balanced point (extreme steel yields as concrete crushes)",
+      expression: "c_{bal} = \\dfrac{\\varepsilon_{cu}}{\\varepsilon_{cu}+\\varepsilon_{y}}\\,d",
+      substituted: "c_bal = 0.0035/(0.0035+0.00219)·450.0 = 276.78 mm → (M_bal, N_bal) = (379.3 kN·m, 981.7 kN)",
+      value: 276.78,
+      unit: "mm",
+      formulaId: "rc_col_balanced",
+      citation: "BS 8110-1:1997, §3.8.4",
+    },
+    {
+      label: "Pure-bending capacity (N = 0)",
+      expression: "\\text{find } c:\\; N_{d}(c) = 0 \\Rightarrow M_0",
+      substituted: "c = 79.01 mm → M₀ = 261.7 kN·m",
+      value: 261.7,
+      unit: "kN·m",
+      formulaId: "rc_col_pure_bending",
+      citation: "BS 8110-1:1997, §3.8.4",
+    },
+    {
+      label: "Moment capacity at the axial demand",
+      expression: "\\text{find } c:\\; N_d(c) = N_{Ed} \\Rightarrow M_{Rd} = M_d(c)",
+      substituted: "c = 276.78 mm → M_Rd = 379.3 kN·m at N_Ed = 981.69 kN;  at the balanced point;  short-column strength only — slenderness / second-order effects not included",
+      value: 379.28,
+      unit: "kN·m",
+      formulaId: "rc_col_capacity",
+      citation: "BS 8110-1:1997, §3.8.4",
+    },
+  ],
+  plot: {
+    kind: "rc_interaction",
+    code: "BS8110",
+    shape: "rectangular",
+    mode: "moment",
+    b: 300.0,
+    h: 500.0,
+    D: null,
+    curve: RC_INTERACTION_CURVE_BS8110,
+    anchors: {
+      squash: { M: 0.0, N: 3258.6 },
+      squashNominal: { M: 0.0, N: 3258.6 },
+      balanced: { M: 379.28, N: 981.69 },
+      pureBending: { M: 261.73, N: 0.0 },
+      pureTension: { M: 0.0, N: -1288.0 },
+    },
+    marker: { M: 379.28, N: 981.69, label: "capacity at N_Ed" },
+    momentUnit: "kN·m",
+    axialUnit: "kN",
+  },
+  checks: [
+    { name: "minimum_reinforcement", passed: true, detail: "A_st must be ≥ 0.4%·A_g = 600.0 mm² (BS 8110-1 Table 3.25)" },
+    { name: "axial_within_capacity", passed: true, detail: "N_Ed lies within the pure-tension … axial-cap window" },
+    { name: "moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 379.28)" },
+  ],
+  provenance: {
+    moduleKey: "struct.rc_column",
+    moduleVersion: "0.2.0",
+    formulaId: "rc_col_capacity",
+    formulaLatex: "M_{Rd} = M(c)\\big|_{N(c) = N_{Ed}}",
+    standard: "BS 8110-1:1997, §3.8.4",
+  },
+};

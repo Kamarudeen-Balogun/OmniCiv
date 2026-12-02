@@ -9,26 +9,37 @@ import type { Method } from "@/lib/data/methods";
  * Nigerian curriculum, and there is no alternate path to switch to yet.
  *
  * Categories are grounded in the standards the catalog actually cites
- * (measured 2026-11-30 against lib/data/methods.ts — 120 parsed methods):
+ * (measured 2026-12-02 against lib/data/methods.ts — 122 parsed methods):
  *
- *   • nigeria — the BS family (49 methods): BS 1377 test standards + BS EN,
- *     i.e. BS & Eurocode as used in Nigerian practice. Nigeria's practice IS
- *     the British family, so this pack and the Eurocode pack genuinely overlap
- *     — the difference is scope, not a different code base.
- *   • eurocode — the Eurocodes proper, BS EN 199x (15 methods): EC2/EC3/EC7
+ *   • nigeria — the BS family (55 methods): BS 1377 test standards + BS EN
+ *     + BS 8110-1 and BS 8004, i.e. BS & Eurocode as used in Nigerian
+ *     practice. Nigeria's practice IS the British family, so this pack and
+ *     the Eurocode pack genuinely overlap — the difference is scope, not a
+ *     different code base.
+ *   • eurocode — the Eurocodes proper, BS EN 199x (18 methods): EC2/EC3/EC7
  *     design codes, without the BS test standards.
- *   • us — ACI / ASTM / AASHTO (47 methods): the US code family.
+ *   • us — ACI / ASTM / AASHTO (49 methods): the US code family.
  *
- * 57 methods cite neither family — first-principles and classical-theory
+ * 56 methods cite neither family — first-principles and classical-theory
  * methods (beam, truss, frame, Manning, …) that belong to no code. They match
  * no pack and are never hidden; they show in the full catalog below the pack,
  * as they should.
  *
  * A method can sit in more than one pack (most geotech methods cite both
  * BS 1377 and an ASTM twin) — packs are "cites this family", not exclusive
- * membership. No Nigerian-only standard (NIS / SON / BS 8110) is cited by any
- * method yet, so none is claimed here; the Nigeria pack is the BS/Eurocode
- * practice as taught and used in Nigeria, and Learn follows the NUC BMAS path.
+ * membership. BS 8110-1 is cited by the RC design methods and the
+ * load-combinations method, and NIS 87 (sandcrete blocks) is cited by
+ * masonry-compressive — the first Nigerian-only standard in the catalog; the
+ * Nigeria pack is the BS/Eurocode practice as taught and used in Nigeria, and
+ * Learn follows the NUC BMAS path.
+ *
+ * The category also sets the DEFAULT design code on a calculation form
+ * (nothing more): Nigeria → BS 8110, Europe → EC2, US → ACI 318 — and for
+ * load combinations Nigeria → BS 8110, Europe → EN 1990, US → ASCE 7. The
+ * user can still switch code by hand on the form, and a stored run's code
+ * wins when a run is duplicated or a template applied. Calculations with no
+ * design-code choice (first-principles, or a test method) have nothing to
+ * default — they simply cite all their applicable codes.
  */
 
 export type PracticeCategoryId = "nigeria" | "eurocode" | "us";

@@ -24,6 +24,7 @@ import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import {
   RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_ACI_EXAMPLE,
+  RC_BEAM_FLEXURE_BS8110_EXAMPLE,
   RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_EXAMPLE,
 } from "@/lib/compute/rc-beam-flexure-example";
@@ -37,15 +38,16 @@ import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
-import { LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
-import { RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
+import { LOAD_COMBINATIONS_BS8110_EXAMPLE, LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
+import { RC_SECTION_BS8110_EXAMPLE, RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
 import {
   RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE,
   RC_BEAM_SHEAR_ACI_EXAMPLE,
+  RC_BEAM_SHEAR_BS8110_EXAMPLE,
   RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
   RC_BEAM_SHEAR_EXAMPLE,
 } from "@/lib/compute/rc-beam-shear-example";
-import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { RC_COLUMN_BS8110_EXAMPLE, RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
 import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
@@ -65,6 +67,7 @@ import { defaultFrameInputs, frameInputError, frameReviewRows } from "@/lib/comp
 import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.json";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import type { WorkedExample } from "@/lib/compute/types";
+import type { PracticeCategoryId } from "@/lib/data/practice-categories";
 import type { ComputeBody, ComputeUnavailable } from "@/lib/compute/run";
 import { DOMAINS, METHODS, resolveWizardMethod } from "@/lib/data/methods";
 import { ImportTrials } from "@/components/analyses/ImportTrials";
@@ -328,35 +331,35 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
   "rc-beam-flexure": {
     alias: "rc-beam-flexure",
     moduleKey: "struct.rc_beam_flexure",
-    version: "0.1.0",
+    version: "0.3.0",
     domainKey: "structural",
     domainName: "Structural",
     domainIcon: "cube",
-    name: "RC beam flexure (M_Rd, EC2)",
+    name: "RC beam flexure (M_Rd, EC2 / ACI / BS 8110)",
     summary:
-      "Solves the ultimate moment of resistance of a singly-reinforced rectangular section with the EC2 rectangular stress block: the neutral-axis depth from equilibrium, a ductility check, and M_Rd as the steel force over the lever arm.",
+      "Solves the ultimate moment of resistance of a singly-reinforced rectangular section — the EC2 rectangular stress block, the ACI 318 Whitney block, or the BS 8110-1 simplified block: the neutral-axis depth from equilibrium, a ductility check, and M_Rd as the steel force over the lever arm.",
     outputs: "M_Rd, x, z, x_over_d, rho",
     standardHeader: "Governing standard",
     standard: RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
     standardBlurb:
-      "BS EN 1992-1-1 (Eurocode 2) §6.1 — bending of reinforced-concrete sections at the ultimate limit state. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "BS EN 1992-1-1 (Eurocode 2) §6.1 — bending of reinforced-concrete sections at the ultimate limit state; ACI 318 §22.2 for the Whitney-block alternative; BS 8110-1 §3.4.4 for the simplified-block alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_BEAM_FLEXURE_EXAMPLE,
   },
   "rc-beam-shear": {
     alias: "rc-beam-shear",
     moduleKey: "struct.rc_beam_shear",
-    version: "0.1.0",
+    version: "0.2.0",
     domainKey: "structural",
     domainName: "Structural",
     domainIcon: "cube",
-    name: "RC beam shear (any section, EC2 / ACI)",
+    name: "RC beam shear (any section, EC2 / ACI / BS 8110)",
     summary:
-      "Designs or checks the shear reinforcement of any RC section by the EC2 variable-strut-inclination truss or the ACI 318 V_c + V_s model. Solve for the required links A_sw/s given a design shear, or the shear resistance V_Rd given the links — with the strut angle θ, the web-crushing limit and the code minimum all worked through.",
+      "Designs or checks the shear reinforcement of any RC section by the EC2 variable-strut-inclination truss, the ACI 318 V_c + V_s model, or the BS 8110-1 Table 3.8 v_c + Table 3.7 links model. Solve for the required links A_sw/s given a design shear, or the shear resistance V_Rd given the links — with the strut angle θ, the web-crushing limit and the code minimum all worked through.",
     outputs: "V_Rd, A_sw/s, θ, V_Rd,max, V_c, V_s",
     standardHeader: "Governing standard",
     standard: RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
     standardBlurb:
-      "BS EN 1992-1-1 (Eurocode 2) §6.2 — shear, on the variable-strut-inclination truss; ACI 318 §22.5 for the V_c + V_s alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "BS EN 1992-1-1 (Eurocode 2) §6.2 — shear, on the variable-strut-inclination truss; ACI 318 §22.5 for the V_c + V_s alternative; BS 8110-1 §3.4.5 for the v_c + links alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_BEAM_SHEAR_EXAMPLE,
   },
   "column-buckling": {
@@ -379,52 +382,52 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
   "load-combinations": {
     alias: "load-combinations",
     moduleKey: "struct.load_combinations",
-    version: "0.1.0",
+    version: "0.2.0",
     domainKey: "structural",
     domainName: "Structural",
     domainIcon: "cube",
     name: "Load combinations (load-linking)",
     summary:
-      "Combines the characteristic effects of your load cases — dead, imposed, wind, snow and more — into code design combinations: EN 1990 Eq. 6.10 (ULS, γG = 1.35 / 1.0) with the SLS characteristic, frequent and quasi-permanent sets, or ASCE 7 LRFD and ASD. Each case value can be typed in or linked from a saved analysis result, so the moment from a dead-load run and the same moment from a live-load run combine into one governing design effect.",
+      "Combines the characteristic effects of your load cases — dead, imposed, wind, snow and more — into code design combinations: EN 1990 Eq. 6.10 (ULS, γG = 1.35 / 1.0) with the SLS characteristic, frequent and quasi-permanent sets, ASCE 7 LRFD and ASD, or BS 8110-1 Table 2.1 (ULS combinations 1–3 with γ_f, SLS unfactored). Each case value can be typed in or linked from a saved analysis result, so the moment from a dead-load run and the same moment from a live-load run combine into one governing design effect.",
     outputs: "Governing ULS, Governing SLS, Governing LRFD, Governing ASD",
     standardHeader: "Governing standard",
     standard: LOAD_COMBINATIONS_EXAMPLE.provenance.standard,
     standardBlurb:
-      "BS EN 1990 (Eurocode — Basis of structural design) §6.4.3.2 Eq. 6.10 and §6.5.3, with ψ factors from Table A1.1; ASCE/SEI 7-16 §2.3 (LRFD) and §2.4 (ASD) for the American sets. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "BS EN 1990 (Eurocode — Basis of structural design) §6.4.3.2 Eq. 6.10 and §6.5.3, with ψ factors from Table A1.1; ASCE/SEI 7-16 §2.3 (LRFD) and §2.4 (ASD) for the American sets; BS 8110-1:1997 Table 2.1 (§2.4.3.1) for the BS sets. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: LOAD_COMBINATIONS_EXAMPLE,
   },
   "rc-section": {
     alias: "rc-section",
     moduleKey: "struct.rc_section",
-    version: "0.1.0",
+    version: "0.2.0",
     domainKey: "structural",
     domainName: "Structural",
     domainIcon: "cube",
     name: "RC section analysis",
     summary:
-      "One reinforced-concrete section, entered once, analysed for flexure, shear and axial–moment together: moment capacity M_Rd, shear resistance V_Rd with the links, and the N–M capacity at the axial load — with a combined utilisation verdict for the stated demands. Rectangular sections with links, to EC2 or ACI 318.",
+      "One reinforced-concrete section, entered once, analysed for flexure, shear and axial–moment together: moment capacity M_Rd, shear resistance V_Rd with the links, and the N–M capacity at the axial load — with a combined utilisation verdict for the stated demands. Rectangular sections with links, to EC2, ACI 318 or BS 8110-1.",
     outputs: "M_Rd, V_Rd, M_Rd at N_Ed, utilisation, verdict",
     standardHeader: "Governing standard",
     standard: RC_SECTION_EXAMPLE.provenance.standard,
     standardBlurb:
-      "BS EN 1992-1-1 (Eurocode 2) §6.1/§6.2/§5.8 — flexure, shear and combined axial force and bending of RC sections; ACI 318 for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "BS EN 1992-1-1 (Eurocode 2) §6.1/§6.2/§5.8 — flexure, shear and combined axial force and bending of RC sections; ACI 318 for the US alternative; BS 8110-1 §3.4.4/§3.4.5/§3.8.4 for the BS alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_SECTION_EXAMPLE,
   },
   "rc-column": {
     alias: "rc-column",
     moduleKey: "struct.rc_column",
-    version: "0.1.0",
+    version: "0.2.0",
     domainKey: "structural",
     domainName: "Structural",
     domainIcon: "cube",
-    name: "RC column N–M interaction (any section, EC2 / ACI)",
+    name: "RC column N–M interaction (any section, EC2 / ACI / BS 8110)",
     summary:
-      "Builds the axial–moment (N–M) interaction diagram of a short RC column from strain compatibility — squash load, balanced point, pure bending and pure tension anchors — for a rectangular or circular section by EC2 or ACI 318. Solve for the moment capacity M_Rd at a given axial load, or check a demand pair (N_Ed, M_Ed) against the envelope.",
+      "Builds the axial–moment (N–M) interaction diagram of a short RC column from strain compatibility — squash load, balanced point, pure bending and pure tension anchors — for a rectangular or circular section by EC2, ACI 318 or BS 8110-1. Solve for the moment capacity M_Rd at a given axial load, or check a demand pair (N_Ed, M_Ed) against the envelope.",
     outputs: "M_Rd, N_bal, M_bal, N_0, M_0, utilization",
     standardHeader: "Governing standard",
     standard: RC_COLUMN_EXAMPLE.provenance.standard,
     standardBlurb:
-      "BS EN 1992-1-1 (Eurocode 2) §6.1 — combined axial force and bending of RC sections; ACI 318 §22.4 for the US strength-reduction alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "BS EN 1992-1-1 (Eurocode 2) §6.1 — combined axial force and bending of RC sections; ACI 318 §22.4 for the US strength-reduction alternative; BS 8110-1 §3.8.4 for the simplified-block alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_COLUMN_EXAMPLE,
   },
   manning: {
@@ -834,6 +837,7 @@ export function NewAnalysisWizard({
   materials = [],
   prefill = null,
   unitPreferences = null,
+  practiceCategory = null,
 }: {
   projects: WizardProject[];
   materials?: Material[];
@@ -846,11 +850,30 @@ export function NewAnalysisWizard({
    * the stored run is the record, so its units win over the preference.
    */
   unitPreferences?: UnitPreferences | null;
+  /**
+   * The practice category the user picked after signing up (Settings →
+   * Practice pack; null when never picked). It sets ONLY the default design
+   * code on the RC and load-combination forms — Nigeria → BS 8110, Europe →
+   * EC2 / EN 1990, US → ACI 318 / ASCE 7. The user can still switch code by
+   * hand on the form, and a saved template or duplicated analysis refills
+   * its stored code afterwards — the stored run is the record, so its code
+   * wins over the category default.
+   */
+  practiceCategory?: PracticeCategoryId | null;
 }) {
   // The preference, resolved once: every kind to one display unit (system
   // default, then the user's per-kind override). Used only for DEFAULTS —
   // nothing here converts a typed value.
   const prefUnits = useMemo(() => resolvedUnits(unitPreferences), [unitPreferences]);
+  // Default design codes from the practice category (see the prop comment).
+  // "BS8110" is the code token the engine takes; the display name is "BS 8110-1".
+  const defaultRcCode = practiceCategory === "nigeria" ? "BS8110" : practiceCategory === "us" ? "ACI" : "EC2";
+  const defaultLcCode = practiceCategory === "nigeria" ? "BS8110" : practiceCategory === "us" ? "ASCE7" : "EC0";
+  // Short display names for the design-code selectors and review panels.
+  const rcCodeLabel = (code: "EC2" | "ACI" | "BS8110"): string =>
+    code === "BS8110" ? "BS 8110" : code === "ACI" ? "ACI 318" : "EC2";
+  const lcCodeLabel = (code: "EC0" | "ASCE7" | "BS8110"): string =>
+    code === "BS8110" ? "BS 8110" : code === "ASCE7" ? "ASCE 7-16" : "EN 1990";
   const params = useSearchParams();
   const requestedMethod = params.get("method") ?? "";
   // resolveWizardMethod accepts the wizard alias itself, a catalog id
@@ -995,7 +1018,7 @@ export function NewAnalysisWizard({
 
   // RC beam flexure inputs — a single section (scalar properties), not a table.
   // Defaults reproduce the golden example (M_Rd = 247.56 kN·m).
-  const [rcCode, setRcCode] = useState<"EC2" | "ACI">("EC2");
+  const [rcCode, setRcCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
   const [rcShape, setRcShape] = useState<"rectangular" | "T" | "L">("rectangular");
   const [rcSolveFor, setRcSolveFor] = useState<"moment" | "steel">("moment");
   const [rcB, setRcB] = useState<number>(300);
@@ -1018,7 +1041,7 @@ export function NewAnalysisWizard({
   // golden example instead uses d = 500 with the α_cc = 1.0 default
   // (EC2 recommended) → θ = 21.8°, A_sw/s = 0.8178 mm²/mm; that golden is
   // pinned by the engine tests and the ShearTruss defaults, not by this form.
-  const [rsCode, setRsCode] = useState<"EC2" | "ACI">("EC2");
+  const [rsCode, setRsCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
   const [rsShape, setRsShape] = useState<"rectangular" | "T" | "L">("rectangular");
   const [rsSolveFor, setRsSolveFor] = useState<"links" | "capacity">("links");
   const [rsBw, setRsBw] = useState<number>(300);
@@ -1072,7 +1095,7 @@ export function NewAnalysisWizard({
   // A case value can be typed in or linked from a saved analysis result
   // (linkLabel names the source); the linked value is the engine's number,
   // never a re-typed copy.
-  const [lcCode, setLcCode] = useState<"EC0" | "ASCE7">("EC0");
+  const [lcCode, setLcCode] = useState<"EC0" | "ASCE7" | "BS8110">(defaultLcCode);
   const [lcEffectLabel, setLcEffectLabel] = useState<string>("Bending moment at midspan");
   // Effect unit defaults to the preferred moment unit (kN·m metric, kip·ft
   // imperial) — it is a free-text label, so no clamping is needed.
@@ -1109,7 +1132,7 @@ export function NewAnalysisWizard({
   // RC column N–M interaction (struct.rc_column) inputs — a single section.
   // Defaults reproduce the flagship EC2 golden: 300×500 rectangular, As1 = As2 =
   // 1470, cover 50, N_Ed = 1107.57 (the balanced point) → M_Rd = 408.0 kN·m.
-  const [rcolCode, setRcolCode] = useState<"EC2" | "ACI">("EC2");
+  const [rcolCode, setRcolCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
   const [rcolShape, setRcolShape] = useState<"rectangular" | "circular">("rectangular");
   const [rcolSolveFor, setRcolSolveFor] = useState<"moment" | "check">("moment");
   const [rcolB, setRcolB] = useState<number>(300); // rectangular width b (mm)
@@ -1130,7 +1153,7 @@ export function NewAnalysisWizard({
   // (300×500, d 450, As 1470, fck 30, fyk 500; M_Rd = 247.56 kN·m) with
   // 2-leg R10 links at 200 mm (Asw 157 mm²) and no demands, so the run reports
   // capacities and a verdict of adequate with no utilisations.
-  const [rcSecCode, setRcSecCode] = useState<"EC2" | "ACI">("EC2");
+  const [rcSecCode, setRcSecCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
   const [rcSecB, setRcSecB] = useState<number>(300);
   const [rcSecH, setRcSecH] = useState<number>(500);
   const [rcSecD, setRcSecD] = useState<number>(450);
@@ -1426,25 +1449,45 @@ export function NewAnalysisWizard({
   // EC2 design golden, so an ACI or capacity run reviewed against it would
   // show the EC2 truss assumption and the design title. The default variant
   // keeps the saved engine-mapped golden; every other variant uses its own
-  // authored example (same numbers the live engine returns for it).
+  // authored example (same numbers the live engine returns for it). A BS 8110
+  // run uses its own BS 8110 example the same way — the design/capacity
+  // variants fall back to the BS 8110 analysis example (same code, same
+  // section) rather than the EC2 one, since no BS 8110 design example is
+  // authored yet.
   const variantExample =
     method === "rc-beam-shear"
       ? rsCode === "ACI"
         ? rsSolveFor === "capacity"
           ? RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE
           : RC_BEAM_SHEAR_ACI_EXAMPLE
-        : rsSolveFor === "capacity"
-          ? RC_BEAM_SHEAR_CAPACITY_EXAMPLE
-          : RC_BEAM_SHEAR_EXAMPLE
+        : rsCode === "BS8110"
+          ? RC_BEAM_SHEAR_BS8110_EXAMPLE
+          : rsSolveFor === "capacity"
+            ? RC_BEAM_SHEAR_CAPACITY_EXAMPLE
+            : RC_BEAM_SHEAR_EXAMPLE
       : method === "rc-beam-flexure"
         ? rcCode === "ACI"
           ? rcSolveFor === "steel"
             ? RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE
             : RC_BEAM_FLEXURE_ACI_EXAMPLE
-          : rcSolveFor === "steel"
-            ? RC_BEAM_FLEXURE_DESIGN_EXAMPLE
-            : RC_BEAM_FLEXURE_EXAMPLE
-        : null;
+          : rcCode === "BS8110"
+            ? RC_BEAM_FLEXURE_BS8110_EXAMPLE
+            : rcSolveFor === "steel"
+              ? RC_BEAM_FLEXURE_DESIGN_EXAMPLE
+              : RC_BEAM_FLEXURE_EXAMPLE
+        : method === "rc-column"
+          ? rcolCode === "BS8110"
+            ? RC_COLUMN_BS8110_EXAMPLE
+            : null
+          : method === "rc-section"
+            ? rcSecCode === "BS8110"
+              ? RC_SECTION_BS8110_EXAMPLE
+              : null
+            : method === "load-combinations"
+              ? lcCode === "BS8110"
+                ? LOAD_COMBINATIONS_BS8110_EXAMPLE
+                : null
+              : null;
   const fallbackExample =
     variantExample != null && variantExample !== cfg.example
       ? variantExample
@@ -1534,30 +1577,45 @@ export function NewAnalysisWizard({
 
   // The citation the Run step promises ("fully cited to …") and the body
   // sends to the engine must follow the code actually selected: an ACI run
-  // cites ACI 318, never the EC2 default the method config carries. run.ts
-  // derives the same citation from the canonical inputs (and overrides a
-  // stored EC2 standard on re-runs); this is the copy the user reads before
-  // the run, so it must agree. Column/section have no ACI worked example
-  // yet, so their citation is "ACI 318" (the flexure ACI standard) until
-  // one is authored — the title gap on section stays open (see run.ts).
+  // cites ACI 318, a BS 8110 run cites BS 8110-1, never the EC2 default the
+  // method config carries. run.ts derives the same citation from the canonical
+  // inputs (and overrides a stored EC2 standard on re-runs); this is the copy
+  // the user reads before the run, so it must agree. Column/section/lc have no
+  // ACI worked example yet, so an ACI run's citation is "ACI 318" until one is
+  // authored — the title gap on section stays open (see run.ts). BS 8110 has
+  // its own worked example on all five methods.
   const standard =
     method === "rc-beam-shear"
       ? rsCode === "ACI"
         ? "ACI 318-19, §22.5"
-        : cfg.standard
+        : rsCode === "BS8110"
+          ? "BS 8110-1:1997, §3.4.5"
+          : cfg.standard
       : method === "rc-beam-flexure"
         ? rcCode === "ACI"
           ? "ACI 318"
-          : cfg.standard
+          : rcCode === "BS8110"
+            ? "BS 8110-1:1997, §3.4.4"
+            : cfg.standard
         : method === "rc-column"
           ? rcolCode === "ACI"
             ? "ACI 318"
-            : cfg.standard
+            : rcolCode === "BS8110"
+              ? "BS 8110-1:1997, §3.8.4"
+              : cfg.standard
           : method === "rc-section"
             ? rcSecCode === "ACI"
               ? "ACI 318"
-              : cfg.standard
-            : cfg.standard;
+              : rcSecCode === "BS8110"
+                ? "BS 8110-1:1997"
+                : cfg.standard
+            : method === "load-combinations"
+              ? lcCode === "ASCE7"
+                ? "ASCE/SEI 7-16, §2.3 (LRFD) / §2.4 (ASD)"
+                : lcCode === "BS8110"
+                  ? "BS 8110-1:1997, Table 2.1"
+                  : cfg.standard
+              : cfg.standard;
 
   // Field-mode queue card — the same card on the Run step and in the
   // unreachable-failure branch, shown only while the browser is offline.
@@ -2129,7 +2187,7 @@ export function NewAnalysisWizard({
         })),
       );
     } else if (targetMethod === "rc-beam-flexure") {
-      setRcCode(oneOf(pick("code", "rcCode"), ["EC2", "ACI"] as const, "EC2"));
+      setRcCode(oneOf(pick("code", "rcCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode));
       setRcShape(oneOf(pick("shape", "rcShape"), ["rectangular", "T", "L"] as const, "rectangular"));
       setRcSolveFor(oneOf(pick("solve_for", "rcSolveFor"), ["moment", "steel"] as const, "moment"));
       setRcB(num(pick("b", "b"), 300));
@@ -2145,7 +2203,7 @@ export function NewAnalysisWizard({
       setRcDPrime(num(pick("d_prime", "rcDPrime"), 50));
       setRcMEd(num(pick("M_Ed", "rcMEd"), 247.56));
     } else if (targetMethod === "rc-beam-shear") {
-      setRsCode(oneOf(pick("code", "rsCode"), ["EC2", "ACI"] as const, "EC2"));
+      setRsCode(oneOf(pick("code", "rsCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode));
       setRsShape(oneOf(pick("shape", "rsShape"), ["rectangular", "T", "L"] as const, "rectangular"));
       setRsSolveFor(oneOf(pick("solve_for", "rsSolveFor"), ["links", "capacity"] as const, "links"));
       const shape = oneOf(pick("shape", "rsShape"), ["rectangular", "T", "L"] as const, "rectangular");
@@ -2191,7 +2249,7 @@ export function NewAnalysisWizard({
       setColAxial(colAxial != null ? num(colAxial, 0) : 0);
       setColTarget(num(pick("target_load", "colTargetLoad"), 1000));
     } else if (targetMethod === "load-combinations") {
-      setLcCode(oneOf(pick("code", "lcCode"), ["EC0", "ASCE7"] as const, "EC0"));
+      setLcCode(oneOf(pick("code", "lcCode"), ["EC0", "ASCE7", "BS8110"] as const, defaultLcCode));
       setLcEffectLabel(str(pick("effect_label", "lcEffectLabel"), "Design effect"));
       setLcEffectUnit(str(pick("effect_unit", "lcEffectUnit"), "kN"));
       setLcCategory(
@@ -2206,7 +2264,7 @@ export function NewAnalysisWizard({
         })),
       );
     } else if (targetMethod === "rc-column") {
-      setRcolCode(oneOf(pick("code", "rcolCode"), ["EC2", "ACI"] as const, "EC2"));
+      setRcolCode(oneOf(pick("code", "rcolCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode));
       setRcolShape(
         oneOf(pick("shape", "rcolShape"), ["rectangular", "circular"] as const, "rectangular"),
       );
@@ -2227,7 +2285,7 @@ export function NewAnalysisWizard({
       setRcolAsTotal(num(pick("As_total", "rcolAsTotal"), 3216));
       setRcolMEd(num(pick("M_Ed", "rcolMEd"), 300));
     } else if (targetMethod === "rc-section") {
-      setRcSecCode(oneOf(pick("code", "rcCode"), ["EC2", "ACI"] as const, "EC2"));
+      setRcSecCode(oneOf(pick("code", "rcCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode));
       setRcSecB(num(pick("b", "rcSecB"), 300));
       setRcSecH(num(pick("h", "rcSecH"), 500));
       setRcSecD(num(pick("d", "rcSecD"), 450));
@@ -2791,7 +2849,10 @@ export function NewAnalysisWizard({
     }
     if (method === "rc-beam-shear") {
       const matOk =
-        rsBw > 0 && rsD > 0 && rsFck > 0 && rsFywk > 0 && (rsCode === "ACI" || (rsAlphaCc > 0 && rsAlphaCc <= 1));
+        rsBw > 0 && rsD > 0 && rsFck > 0 && rsFywk > 0 && (rsCode !== "EC2" || (rsAlphaCc > 0 && rsAlphaCc <= 1)) &&
+        // BS 8110 v_c (Table 3.8) needs the longitudinal steel — the engine
+        // rejects a BS 8110 run without it, so the form must ask for it.
+        (rsCode !== "BS8110" || rsAsl > 0);
       // Design (links) needs the demand shear; analysis (capacity) needs the links.
       const demandOk = rsSolveFor === "links" ? rsVEd > 0 : rsAsw > 0 && rsS > 0;
       return matOk && demandOk;
@@ -2853,8 +2914,8 @@ export function NewAnalysisWizard({
         const key = name.toLowerCase();
         if (names.has(key)) return false;
         names.add(key);
-        // EN 1990 has no combination factors for rain or seismic in this module.
-        if (lcCode === "EC0" && (c.type === "rain" || c.type === "seismic")) return false;
+        // EN 1990 and BS 8110 have no combination factors for rain or seismic in this module.
+        if ((lcCode === "EC0" || lcCode === "BS8110") && (c.type === "rain" || c.type === "seismic")) return false;
       }
       return true;
     }
@@ -3147,8 +3208,10 @@ export function NewAnalysisWizard({
         body.rsAsw = rsAsw;
         body.rsS = rsS;
       }
-      // Optional EC2 concrete-alone check needs the longitudinal steel.
-      if (rsCode === "EC2" && rsAsl > 0) body.rsAsl = rsAsl;
+      // The longitudinal steel: optional for the EC2 concrete-alone check,
+      // required for the BS 8110 v_c (Table 3.8) — the form only lets a
+      // BS 8110 run through with A_sl given (see inputsValid).
+      if ((rsCode === "EC2" || rsCode === "BS8110") && rsAsl > 0) body.rsAsl = rsAsl;
       return body;
     }
     if (method === "column-buckling") {
@@ -5505,14 +5568,18 @@ export function NewAnalysisWizard({
               <p className="mb-1 text-xs font-medium text-faint">Design code</p>
               <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
                 EC2 uses the λ/η rectangular block with partial factors (f_cd = α_cc·f_ck/γ_c, f_yd = f_yk/γ_s).
-                ACI 318 uses the Whitney block (0.85 f′_c over β₁c) and a strength-reduction factor φ. Under ACI,
-                f_ck is read as f′_c and f_yk as f_y.
+                ACI 318 uses the Whitney block (0.85 f′_c over β₁c) and a strength-reduction factor φ.{" "}
+                <strong className="font-semibold text-text">BS 8110-1</strong> uses the simplified block
+                (0.67f_cu/γ_m over 0.9x, γ_m = 1.50 concrete / 1.05 steel) with the ductility limit x ≤ d/2.
+                Under ACI, f_ck is read as f′_c and f_yk as f_y; under BS 8110, f_ck is read as the cube
+                strength f_cu and f_yk as f_y.
               </p>
               <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
                 {(
                   [
                     ["EC2", "EC2 (BS EN 1992-1-1)"],
                     ["ACI", "ACI 318"],
+                    ["BS8110", "BS 8110-1"],
                   ] as const
                 ).map(([c, label]) => (
                   <button
@@ -5715,7 +5782,7 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" ? "Concrete f′_c (MPa)" : "Concrete f_ck (MPa)"}</span>
+                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" ? "Concrete f′_c (MPa)" : rcCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
                   <input
                     type="number"
                     step="1"
@@ -5726,7 +5793,7 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
+                  <span className="text-xs font-medium text-faint">{rcCode === "ACI" || rcCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
                   <input
                     type="number"
                     step="10"
@@ -5768,13 +5835,17 @@ export function NewAnalysisWizard({
                 <strong className="font-semibold text-text">EC2</strong> (BS EN 1992-1-1 §6.2) uses the
                 variable-strut-inclination truss: the flattest strut (θ = 21.8°, cot θ = 2.5) the web-crushing limit
                 V_Rd,max allows, minimising links. <strong className="font-semibold text-text">ACI 318</strong> §22.5
-                uses V_n = V_c + V_s with φ = 0.75. Under ACI, f_ck is read as f′_c and f_ywk as f_yt.
+                uses V_n = V_c + V_s with φ = 0.75. <strong className="font-semibold text-text">BS 8110-1</strong>{" "}
+                §3.4.5 uses v_c from Table 3.8 plus links from Table 3.7, capped at min(0.8f_cu, 5) N/mm². Under
+                ACI, f_ck is read as f′_c and f_ywk as f_yt; under BS 8110, f_ck is read as the cube strength f_cu,
+                f_ywk as f_yv (capped at 460), and A_sl is required.
               </p>
               <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
                 {(
                   [
                     ["EC2", "EC2 (BS EN 1992-1-1)"],
                     ["ACI", "ACI 318"],
+                    ["BS8110", "BS 8110-1"],
                   ] as const
                 ).map(([c, label]) => (
                   <button
@@ -5918,7 +5989,7 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Concrete f′_c (MPa)" : "Concrete f_ck (MPa)"}</span>
+                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Concrete f′_c (MPa)" : rsCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
                   <input
                     type="number"
                     step="1"
@@ -5929,7 +6000,7 @@ export function NewAnalysisWizard({
                   />
                 </label>
                 <label className="block">
-                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Stirrup yield f_yt (MPa)" : "Link yield f_ywk (MPa)"}</span>
+                  <span className="text-xs font-medium text-faint">{rsCode === "ACI" ? "Stirrup yield f_yt (MPa)" : rsCode === "BS8110" ? "Link yield f_yv (MPa)" : "Link yield f_ywk (MPa)"}</span>
                   <input
                     type="number"
                     step="10"
@@ -5939,9 +6010,11 @@ export function NewAnalysisWizard({
                     className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                   />
                 </label>
-                {rsCode === "EC2" && (
+                {(rsCode === "EC2" || rsCode === "BS8110") && (
                   <label className="block">
-                    <span className="text-xs font-medium text-faint">Longitudinal steel A_sl (mm², optional)</span>
+                    <span className="text-xs font-medium text-faint">
+                      {rsCode === "BS8110" ? "Longitudinal steel A_sl (mm², required)" : "Longitudinal steel A_sl (mm², optional)"}
+                    </span>
                     <input
                       type="number"
                       step="10"
@@ -5950,7 +6023,11 @@ export function NewAnalysisWizard({
                       onChange={(e) => setRsAsl(Number(e.target.value))}
                       className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
                     />
-                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Drives the concrete-alone check V_Rd,c only; the truss resistance ignores it.</span>
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                      {rsCode === "BS8110"
+                        ? "Drives v_c (Table 3.8) — a BS 8110 run needs it."
+                        : "Drives the concrete-alone check V_Rd,c only; the truss resistance ignores it."}
+                    </span>
                   </label>
                 )}
                 {rsCode === "EC2" && (
@@ -5977,6 +6054,7 @@ export function NewAnalysisWizard({
                 Give a positive web width b_w, effective depth d, both material strengths, and{" "}
                 {rsSolveFor === "links" ? "a positive design shear V_Ed." : "positive links (A_sw at spacing s)."}
                 {rsCode === "EC2" ? " α_cc must be between 0 and 1." : ""}
+                {rsCode === "BS8110" ? " A_sl (longitudinal steel) is required for BS 8110." : ""}
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
@@ -5984,10 +6062,14 @@ export function NewAnalysisWizard({
                 {rsSolveFor === "links"
                   ? rsCode === "ACI"
                     ? "The concrete contribution V_c, the required stirrup shear V_s, the stirrup intensity A_v/s and the minimum-steel check"
-                    : "The lever arm z, the strut angle θ, the web-crushing limit V_Rd,max, the required link intensity A_sw/s and the minimum-link check"
+                    : rsCode === "BS8110"
+                      ? "The concrete shear stress v_c (Table 3.8), the shear band (Table 3.7), the required link intensity A_sw/s and the minimum-link check"
+                      : "The lever arm z, the strut angle θ, the web-crushing limit V_Rd,max, the required link intensity A_sw/s and the minimum-link check"
                   : rsCode === "ACI"
                     ? "The concrete contribution V_c, the stirrup contribution V_s and the shear resistance φV_n"
-                    : "The lever arm z, the strut angle θ, the link tie resistance V_Rd,s, the web-crushing limit V_Rd,max and the shear resistance V_Rd"}{" "}
+                    : rsCode === "BS8110"
+                      ? "The concrete shear contribution V_c, the link contribution V_s and the shear resistance V_Rd"
+                      : "The lever arm z, the strut angle θ, the link tie resistance V_Rd,s, the web-crushing limit V_Rd,max and the shear resistance V_Rd"}{" "}
                 are computed inside the sandboxed engine — not here in the browser.
               </p>
             )}
@@ -6349,13 +6431,17 @@ export function NewAnalysisWizard({
                 leading in turn — ULS Eq. 6.10 (γG = 1.35 unfavourable, 1.0 favourable) plus the SLS
                 characteristic, frequent and quasi-permanent sets, with ψ factors from Table A1.1.{" "}
                 <strong className="font-semibold text-text">ASCE 7-16</strong> gives the §2.3 LRFD and §2.4 ASD
-                sets instead. One effect per run: every case value must be the same effect in the same unit.
+                sets instead. <strong className="font-semibold text-text">BS 8110-1</strong> Table 2.1 gives ULS
+                combinations 1–3 (γ_f 1.4/1.6, 1.4/1.4 and 1.2/1.2/1.2, each with its 1.0G variant) and the SLS
+                characteristic combination unfactored — no ψ factors. One effect per run: every case value must be
+                the same effect in the same unit.
               </p>
               <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
                 {(
                   [
                     ["EC0", "EN 1990 (Eurocode)"],
                     ["ASCE7", "ASCE 7-16 (LRFD + ASD)"],
+                    ["BS8110", "BS 8110-1 (Table 2.1)"],
                   ] as const
                 ).map(([c, label]) => (
                   <button
@@ -6436,7 +6522,12 @@ export function NewAnalysisWizard({
               <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
                 One characteristic effect per case — all the same effect in the same unit. Type a value in, or
                 link it from a saved analysis result: the linked value is the engine&apos;s number, never a
-                re-typed copy. {lcCode === "EC0" ? "Rain and seismic cases are not combined under EN 1990 here." : ""}
+                re-typed copy.{" "}
+                {lcCode === "EC0"
+                  ? "Rain and seismic cases are not combined under EN 1990 here."
+                  : lcCode === "BS8110"
+                    ? "Rain and seismic cases are not combined under BS 8110 here; snow and roof live join the imposed load."
+                    : ""}
               </p>
               <div className="space-y-3">
                 {lcCases.map((c, i) => (
@@ -6588,14 +6679,21 @@ export function NewAnalysisWizard({
               <p className="flex items-start gap-2 text-xs text-danger">
                 <Icon name="shield" size={15} className="mt-px shrink-0" />
                 Give the effect a label and unit, at least one named case with a finite value, and unique case
-                names{lcCode === "EC0" ? " (rain and seismic cases are not combined under EN 1990 here)" : ""}.
+                names
+                {lcCode === "EC0"
+                  ? " (rain and seismic cases are not combined under EN 1990 here)"
+                  : lcCode === "BS8110"
+                    ? " (rain and seismic cases are not combined under BS 8110 here)"
+                    : ""}.
               </p>
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
                 {lcCode === "EC0"
                   ? "The ULS 6.10 combinations (each variable case leading, γG = 1.35 and 1.0) and the SLS characteristic, frequent and quasi-permanent sets"
-                  : "The seven ASCE 7-16 LRFD combinations and the nine ASD combinations"}{" "}
+                  : lcCode === "BS8110"
+                    ? "The BS 8110-1 Table 2.1 ULS combinations 1–3 (each with its 1.0G variant) and the unfactored SLS characteristic combination"
+                    : "The seven ASCE 7-16 LRFD combinations and the nine ASD combinations"}{" "}
                 are computed inside the sandboxed engine — not here in the browser.
               </p>
             )}
@@ -6611,14 +6709,17 @@ export function NewAnalysisWizard({
                 <strong className="font-semibold text-text">EC2</strong> (BS EN 1992-1-1 §6.1) uses the rectangular
                 stress block (depth λ·x, stress η·f_cd) with f_cd = α_cc·f_ck/γ_c and f_yd = f_yk/γ_s.{" "}
                 <strong className="font-semibold text-text">ACI 318</strong> uses the Whitney block (depth a = β₁·c,
-                stress 0.85·f′_c) with the strength-reduction factor φ and the tied-column axial cap. Both build the
-                same N–M interaction envelope by strain compatibility.
+                stress 0.85·f′_c) with the strength-reduction factor φ and the tied-column axial cap.{" "}
+                <strong className="font-semibold text-text">BS 8110-1</strong> §3.8.4 uses the simplified block
+                (0.67f_cu/γ_m over 0.9x) and reports the §3.8.4.3 eq 38 axial limit alongside the squash load.
+                All three build the same N–M interaction envelope by strain compatibility.
               </p>
               <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
                 {(
                   [
                     ["EC2", "EC2 (BS EN 1992-1-1)"],
                     ["ACI", "ACI 318"],
+                    ["BS8110", "BS 8110-1"],
                   ] as const
                 ).map(([c, label]) => (
                   <button
@@ -6770,7 +6871,7 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    {rcolCode === "ACI" ? "Concrete strength f′_c (MPa)" : "Concrete strength f_ck (MPa)"}
+                    {rcolCode === "ACI" ? "Concrete strength f′_c (MPa)" : rcolCode === "BS8110" ? "Concrete strength f_cu (MPa)" : "Concrete strength f_ck (MPa)"}
                   </span>
                   <input
                     type="number"
@@ -6783,7 +6884,7 @@ export function NewAnalysisWizard({
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    {rcolCode === "ACI" ? "Steel yield f_y (MPa)" : "Steel yield f_yk (MPa)"}
+                    {rcolCode === "ACI" || rcolCode === "BS8110" ? "Steel yield f_y (MPa)" : "Steel yield f_yk (MPa)"}
                   </span>
                   <input
                     type="number"
@@ -6875,16 +6976,18 @@ export function NewAnalysisWizard({
               <p className="mb-1 text-xs font-medium text-faint">Design code</p>
               <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
                 One rectangular section, analysed for flexure, shear and axial–moment together under a single
-                code — <strong className="font-semibold text-text">EC2</strong> (BS EN 1992-1-1 §6.1/§6.2/§5.8) or{" "}
-                <strong className="font-semibold text-text">ACI 318</strong>. The engine runs the three live RC
-                modules on this section and combines them into one utilisation verdict. Short-column N–M
-                envelope only — no slenderness or second-order effects.
+                code — <strong className="font-semibold text-text">EC2</strong> (BS EN 1992-1-1 §6.1/§6.2/§5.8),{" "}
+                <strong className="font-semibold text-text">ACI 318</strong>, or{" "}
+                <strong className="font-semibold text-text">BS 8110-1</strong> (§3.4.4/§3.4.5/§3.8.4). The engine
+                runs the three live RC modules on this section and combines them into one utilisation verdict.
+                Short-column N–M envelope only — no slenderness or second-order effects.
               </p>
               <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
                 {(
                   [
                     ["EC2", "EC2 (BS EN 1992-1-1)"],
                     ["ACI", "ACI 318"],
+                    ["BS8110", "BS 8110-1"],
                   ] as const
                 ).map(([c, label]) => (
                   <button
@@ -7020,7 +7123,7 @@ export function NewAnalysisWizard({
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    Concrete strength {rcSecCode === "ACI" ? "f′_c" : "f_ck"} (MPa)
+                    Concrete strength {rcSecCode === "ACI" ? "f′_c" : rcSecCode === "BS8110" ? "f_cu" : "f_ck"} (MPa)
                   </span>
                   <input
                     type="number"
@@ -7033,7 +7136,7 @@ export function NewAnalysisWizard({
                 </label>
                 <label className="block">
                   <span className="text-xs font-medium text-faint">
-                    Steel yield {rcSecCode === "ACI" ? "f_y" : "f_yk"} (MPa)
+                    Steel yield {rcSecCode === "ACI" || rcSecCode === "BS8110" ? "f_y" : "f_yk"} (MPa)
                   </span>
                   <input
                     type="number"
@@ -10757,7 +10860,7 @@ export function NewAnalysisWizard({
                                 ["Standard", rcCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
                                 [
                                   "Code · solve for",
-                                  `${rcCode === "ACI" ? "ACI 318" : "EC2"} · ${rcSolveFor === "steel" ? "required steel (design)" : "moment capacity (analysis)"}`,
+                                  `${rcCodeLabel(rcCode)} · ${rcSolveFor === "steel" ? "required steel (design)" : "moment capacity (analysis)"}`,
                                 ],
                                 [
                                   "Section",
@@ -10775,7 +10878,9 @@ export function NewAnalysisWizard({
                                   "Materials",
                                   rcCode === "ACI"
                                     ? `f′_c = ${rcFck} MPa · f_y = ${rcFyk} MPa`
-                                    : `f_ck = ${rcFck} MPa · f_yk = ${rcFyk} MPa`,
+                                    : rcCode === "BS8110"
+                                      ? `f_cu = ${rcFck} MPa · f_y = ${rcFyk} MPa`
+                                      : `f_ck = ${rcFck} MPa · f_yk = ${rcFyk} MPa`,
                                 ],
                               ]
                             : method === "rc-beam-shear"
@@ -10785,7 +10890,7 @@ export function NewAnalysisWizard({
                                 ["Standard", rsCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
                                 [
                                   "Code · solve for",
-                                  `${rsCode === "ACI" ? "ACI 318" : "EC2"} · ${rsSolveFor === "links" ? "required links (design)" : "shear capacity (analysis)"}`,
+                                  `${rcCodeLabel(rsCode)} · ${rsSolveFor === "links" ? "required links (design)" : "shear capacity (analysis)"}`,
                                 ],
                                 [
                                   "Section",
@@ -10801,7 +10906,9 @@ export function NewAnalysisWizard({
                                   "Materials",
                                   rsCode === "ACI"
                                     ? `f′_c = ${rsFck} MPa · f_yt = ${rsFywk} MPa`
-                                    : `f_ck = ${rsFck} MPa · f_ywk = ${rsFywk} MPa · α_cc = ${rsAlphaCc}${rsAsl > 0 ? ` · A_sl = ${rsAsl} mm²` : ""}`,
+                                    : rsCode === "BS8110"
+                                      ? `f_cu = ${rsFck} MPa · f_yv = ${rsFywk} MPa · A_sl = ${rsAsl} mm²`
+                                      : `f_ck = ${rsFck} MPa · f_ywk = ${rsFywk} MPa · α_cc = ${rsAlphaCc}${rsAsl > 0 ? ` · A_sl = ${rsAsl} mm²` : ""}`,
                                 ],
                               ]
                             : method === "concrete-strength"
@@ -10985,7 +11092,7 @@ export function NewAnalysisWizard({
                                         ["Standard", lcCode === "ASCE7" ? "ASCE/SEI 7-16, §2.3 (LRFD) / §2.4 (ASD)" : standard],
                                         [
                                           "Code · effect",
-                                          `${lcCode === "ASCE7" ? "ASCE 7-16" : "EN 1990"} · ${lcEffectLabel} (${lcEffectUnit})`,
+                                          `${lcCodeLabel(lcCode)} · ${lcEffectLabel} (${lcEffectUnit})`,
                                         ],
                                         ...(lcCode === "EC0"
                                           ? [["Imposed category", `${lcCategory} (EN 1990 Table A1.1)`]]
@@ -10998,7 +11105,9 @@ export function NewAnalysisWizard({
                                           "Result",
                                           lcCode === "ASCE7"
                                             ? "governing LRFD and ASD design effects, all 16 combinations"
-                                            : "governing ULS (Eq. 6.10) and SLS characteristic / frequent / quasi-permanent effects",
+                                            : lcCode === "BS8110"
+                                              ? "governing ULS (Table 2.1) and SLS characteristic effects"
+                                              : "governing ULS (Eq. 6.10) and SLS characteristic / frequent / quasi-permanent effects",
                                         ],
                                       ]
                                     : method === "rc-column"
@@ -11008,7 +11117,7 @@ export function NewAnalysisWizard({
                                         ["Standard", rcolCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
                                         [
                                           "Code · solve for",
-                                          `${rcolCode === "ACI" ? "ACI 318" : "EC2"} · ${rcolSolveFor === "check" ? "check demand (utilisation)" : "moment capacity at N_Ed"}`,
+                                          `${rcCodeLabel(rcolCode)} · ${rcolSolveFor === "check" ? "check demand (utilisation)" : "moment capacity at N_Ed"}`,
                                         ],
                                         [
                                           "Section",
@@ -11027,7 +11136,9 @@ export function NewAnalysisWizard({
                                           "Materials",
                                           rcolCode === "ACI"
                                             ? `f′_c ${rcolFck} MPa · f_y ${rcolFyk} MPa`
-                                            : `f_ck ${rcolFck} MPa · f_yk ${rcolFyk} MPa`,
+                                            : rcolCode === "BS8110"
+                                              ? `f_cu ${rcolFck} MPa · f_y ${rcolFyk} MPa`
+                                              : `f_ck ${rcolFck} MPa · f_yk ${rcolFyk} MPa`,
                                         ],
                                         [
                                           "Result",
@@ -11053,7 +11164,9 @@ export function NewAnalysisWizard({
                                           "Materials",
                                           rcSecCode === "ACI"
                                             ? `f′_c ${rcSecFck} MPa · f_y ${rcSecFyk} MPa`
-                                            : `f_ck ${rcSecFck} MPa · f_yk ${rcSecFyk} MPa`,
+                                            : rcSecCode === "BS8110"
+                                              ? `f_cu ${rcSecFck} MPa · f_y ${rcSecFyk} MPa`
+                                              : `f_ck ${rcSecFck} MPa · f_yk ${rcSecFyk} MPa`,
                                         ],
                                         [
                                           "Demands",

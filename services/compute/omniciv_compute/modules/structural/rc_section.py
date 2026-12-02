@@ -19,7 +19,7 @@ Scope (v0.1.0)
 --------------
 * **Rectangular sections only.** Flanged (T/L) and circular sections are NOT
   included.
-* **One design code** (EC2 or ACI) for all three parts.
+* **One design code** (EC2, ACI or BS 8110) for all three parts.
 * **Links required** (``Asw`` and ``s``).
 * **One ``fyk``** for the longitudinal steel and the link steel.
 * The column part is the **short-column N–M envelope** — slenderness and
@@ -54,7 +54,7 @@ from .rc_beam_flexure import run as _run_flexure
 from .rc_beam_shear import run as _run_shear
 from .rc_column import run as _run_column
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 _KNM = "kN·m"
 _KN = "kN"
 _MM = "mm"
@@ -106,7 +106,7 @@ def _assumptions(model: RcSectionInput) -> list[str]:
 
 
 def _inputs_echo(model: RcSectionInput) -> list[dict]:
-    code_name = "BS EN 1992-1-1" if model.code == "EC2" else "ACI 318"
+    code_name = "BS EN 1992-1-1" if model.code == "EC2" else "BS 8110-1" if model.code == "BS8110" else "ACI 318"
     return [
         {"label": "Design code", "value": f"{model.code} ({code_name})"},
         {"label": "Section (b × h)", "value": f"{model.b:g} × {model.h:g} mm"},
@@ -115,7 +115,7 @@ def _inputs_echo(model: RcSectionInput) -> list[dict]:
         {"label": "Tension steel A_s", "value": f"{model.As:g} mm²"},
         {"label": "Compression steel A_s'", "value": f"{model.As2:g} mm²"},
         {"label": "Links A_sw @ s", "value": f"{model.Asw:g} mm² @ {model.s:g} mm"},
-        {"label": "Concrete f_ck", "value": f"{model.fck:g} MPa"},
+        {"label": "Concrete f_ck" if model.code == "EC2" else "Concrete f_cu" if model.code == "BS8110" else "Concrete f'_c", "value": f"{model.fck:g} MPa"},
         {"label": "Steel f_yk", "value": f"{model.fyk:g} MPa"},
         {"label": "Axial load N_Ed", "value": f"{model.N_Ed:g} kN"},
         {"label": "Moment demand M_Ed", "value": f"{model.M_Ed:g} kN·m"},
@@ -158,7 +158,7 @@ def _fail(model, title, summary, steps, checks, limitations, cite_prov):
 
 def run(model: RcSectionInput, standard_citation: str | None = None) -> dict:
     code = model.code
-    cite_prov = "BS EN 1992-1-1" if code == "EC2" else "ACI 318"
+    cite_prov = "BS EN 1992-1-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"
     cite = standard_citation or cite_prov
     title = (
         f"RC section analysis ({code}) — rectangular {model.b:g}×{model.h:g} mm"
@@ -168,7 +168,7 @@ def run(model: RcSectionInput, standard_citation: str | None = None) -> dict:
     try:
         flex_in = RcBeamFlexureInput(
             code=code, shape="rectangular", solve_for="moment",
-            b=model.b, d=model.d,
+            b=model.b, d=model.d, h=model.h,
             As=model.As, As_prime=model.As2, d_prime=model.cover,
             fck=model.fck, fyk=model.fyk,
             gamma_c=model.gamma_c, gamma_s=model.gamma_s, alpha_cc=model.alpha_cc,
@@ -321,7 +321,7 @@ def run(model: RcSectionInput, standard_citation: str | None = None) -> dict:
         {"symbol": "A'_s", "name": "Compression reinforcement", "value": f"{model.As2:g}", "unit": _MM2, "role": "given"},
         {"symbol": "A_{sw}", "name": "Link area per set", "value": f"{model.Asw:g}", "unit": _MM2, "role": "given"},
         {"symbol": "s", "name": "Link spacing", "value": f"{model.s:g}", "unit": _MM, "role": "given"},
-        {"symbol": ("f_{ck}" if code == "EC2" else "f'_c"), "name": "Concrete strength", "value": f"{model.fck:g}", "unit": _MPA, "role": "given"},
+        {"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{model.fck:g}", "unit": _MPA, "role": "given"},
         {"symbol": ("f_{yk}" if code == "EC2" else "f_y"), "name": "Steel yield strength", "value": f"{model.fyk:g}", "unit": _MPA, "role": "given"},
         {"symbol": "N_{Ed}", "name": "Axial load", "value": f"{model.N_Ed:g}", "unit": _KN, "role": "given"},
         {"symbol": "M_{Ed}", "name": "Moment demand", "value": f"{model.M_Ed:g}", "unit": _KNM, "role": "given"},
@@ -380,6 +380,7 @@ registry.register(
         formula_ids=[
             "rc_moment_resistance",
             "rcs_vrd_s",
+            "bs8110_vrd",
             "aci_vn",
             "rc_col_capacity",
         ],

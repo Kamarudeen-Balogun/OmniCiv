@@ -34,6 +34,19 @@ max(0.6W, 0.7E)).
           D+0.75L+0.75·(0.6W)+0.75·max(Lr,S,R); D+0.75L+0.75·(0.7E)+0.75S;
           0.6D+0.6W; 0.6D+0.7E.
 
+**BS 8110-1:1997** — Table 2.1 (§2.4.3.1), γ_f for the ultimate limit state,
+with G = Σdead, Q = Σimposed + Σsnow + Σroof_live (snow and roof live are
+imposed loads in BS 8110 terms), W = Σwind. Each of combinations 1 and 2 is
+evaluated with the dead load adverse and beneficial:
+
+    ULS 1:  1.4G + 1.6Q  /  1.0G + 1.6Q
+    ULS 2:  1.4G + 1.4W  /  1.0G + 1.4W
+    ULS 3:  1.2G + 1.2Q + 1.2W
+    SLS:    G + Q + W (unfactored, §2.4.5 — BS 8110 has no ψ factors)
+
+Earth/water pressure (Table 2.1's 1.2 factor) is NOT modelled — there is no
+earth/water case type in this module.
+
 A negative case value (e.g. wind uplift) is carried through with its sign, so
 a combination can legitimately be smaller than the permanent load alone.
 Deterministic and fully traced — the returned ``steps[]`` are a Worked
@@ -49,10 +62,11 @@ from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.structural.load_combinations import LoadCombinationInput
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 _EC0_CITATION = "EN 1990:2002, §6.4.3.2"
 _ASCE_CITATION = "ASCE/SEI 7-16, §2.3/§2.4"
+_BS8110_CITATION = "BS 8110-1:1997, Table 2.1 (§2.4.3.1)"
 
 # EN 1990 Table A1.1 ψ₀/ψ₁/ψ₂ for the imposed-load category.
 _PSI_IMPOSED: dict[str, tuple[float, float, float]] = {
@@ -121,7 +135,10 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
     steps: list[dict] = []
     unit = model.effect_unit
     is_ec0 = model.code == "EC0"
-    cite = standard_citation or (_EC0_CITATION if is_ec0 else _ASCE_CITATION)
+    is_bs8110 = model.code == "BS8110"
+    cite = standard_citation or (
+        _EC0_CITATION if is_ec0 else _BS8110_CITATION if is_bs8110 else _ASCE_CITATION
+    )
 
     cases = list(model.cases)
     dead = [c for c in cases if c.type == "dead"]
@@ -305,6 +322,75 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
             f"{_n(governing_char['value'])} {unit}; governing SLS frequent "
             f"{_n(governing_freq['value'])} {unit}; quasi-permanent {_n(qp_value)} {unit}."
         )
+    elif is_bs8110:
+        # ---- BS 8110-1:1997 Table 2.1 -----------------------------------------
+        # ULS combinations 1–3 with γ_f; SLS is the unfactored characteristic
+        # combination (§2.4.5 — no ψ factors in BS 8110). Snow and roof live are
+        # imposed loads in BS 8110 terms, so they join Q.
+        G_bs = G
+        Q_bs = sums.get("imposed", 0.0) + sums.get("snow", 0.0) + sums.get("roof_live", 0.0)
+        W_bs = sums.get("wind", 0.0)
+        q_note = (
+            f"  (Q = imposed {_n(sums.get('imposed', 0.0))} + snow {_n(sums.get('snow', 0.0))}"
+            f" + roof live {_n(sums.get('roof_live', 0.0))})"
+            if sums.get("snow", 0.0) or sums.get("roof_live", 0.0)
+            else ""
+        )
+        uls_specs: list[tuple[str, str, str, str, float]] = [
+            ("uls_bs8110_1_g140", "ULS 1 — 1.4G + 1.6Q",
+             r"E_d = 1.4\,G + 1.6\,Q",
+             f"1.4·{_n(G_bs)} + 1.6·{_n(Q_bs)}{q_note}",
+             1.4 * G_bs + 1.6 * Q_bs),
+            ("uls_bs8110_1_g100", "ULS 1 — 1.0G + 1.6Q",
+             r"E_d = 1.0\,G + 1.6\,Q",
+             f"1.0·{_n(G_bs)} + 1.6·{_n(Q_bs)}",
+             1.0 * G_bs + 1.6 * Q_bs),
+            ("uls_bs8110_2_g140", "ULS 2 — 1.4G + 1.4W",
+             r"E_d = 1.4\,G + 1.4\,W",
+             f"1.4·{_n(G_bs)} + 1.4·{_n(W_bs)}",
+             1.4 * G_bs + 1.4 * W_bs),
+            ("uls_bs8110_2_g100", "ULS 2 — 1.0G + 1.4W",
+             r"E_d = 1.0\,G + 1.4\,W",
+             f"1.0·{_n(G_bs)} + 1.4·{_n(W_bs)}",
+             1.0 * G_bs + 1.4 * W_bs),
+            ("uls_bs8110_3", "ULS 3 — 1.2G + 1.2Q + 1.2W",
+             r"E_d = 1.2\,G + 1.2\,Q + 1.2\,W",
+             f"1.2·{_n(G_bs)} + 1.2·{_n(Q_bs)} + 1.2·{_n(W_bs)}",
+             1.2 * G_bs + 1.2 * Q_bs + 1.2 * W_bs),
+        ]
+        uls_combos: list[dict] = []
+        for key, label, expr, subst, value in uls_specs:
+            step(label, expr, f"{subst} = {_n(value)} {unit}", value, "bs8110_uls_table21")
+            uls_combos.append(result(key, "E_d", label, value))
+        governing_uls = max(uls_combos, key=lambda r: r["value"])
+        combos.extend(uls_combos)
+
+        # ---- SLS characteristic (unfactored) ----------------------------------
+        sls_value = G_bs + Q_bs + W_bs
+        step(
+            "SLS characteristic — unfactored (BS 8110-1 §2.4.5)",
+            r"E = G + Q + W",
+            f"{_n(G_bs)} + {_n(Q_bs)} + {_n(W_bs)}{q_note} = {_n(sls_value)} {unit}",
+            sls_value,
+            "bs8110_sls_characteristic",
+        )
+        sls = result("sls_char_bs8110", "E", "SLS characteristic — unfactored", sls_value)
+        combos.append(sls)
+
+        governing_rows = [
+            result("governing_uls", "E_d",
+                   f"Governing ULS — {governing_uls['label'].split('— ', 1)[-1]}",
+                   governing_uls["value"]),
+            result("governing_sls_characteristic", "E",
+                   "Governing SLS characteristic — unfactored",
+                   sls_value),
+        ]
+        headline_formula = "bs8110_uls_table21"
+        summary = (
+            f"BS 8110-1 Table 2.1: governing ULS {_n(governing_uls['value'])} {unit} "
+            f"({governing_uls['label'].split('— ', 1)[-1]}); SLS characteristic "
+            f"{_n(sls_value)} {unit} (unfactored)."
+        )
     else:
         # ---- ASCE/SEI 7-16 ---------------------------------------------------
         D = sums.get("dead", 0.0)
@@ -411,6 +497,12 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
             and governing_rows[1]["value"] == max(char_vals)
             and governing_rows[2]["value"] == max(freq_vals)
         )
+    elif is_bs8110:
+        uls_vals = [c["value"] for c in combos if c["key"].startswith("uls_bs8110")]
+        gov_ok = (
+            governing_rows[0]["value"] == max(uls_vals)
+            and governing_rows[1]["value"] == sls_value
+        )
     else:
         lrfd_vals = [c["value"] for c in combos if c["key"].startswith("lrfd_")]
         asd_vals = [c["value"] for c in combos if c["key"].startswith("asd_")]
@@ -456,6 +548,11 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
              "value": f"{_PSI_IMPOSED[model.imposed_category][0]:g} / {_PSI_IMPOSED[model.imposed_category][1]:g} / {_PSI_IMPOSED[model.imposed_category][2]:g}",
              "unit": "", "role": "given"}
         )
+    if is_bs8110:
+        parameters.extend([
+            {"symbol": "Q", "name": "Imposed effect (imposed + snow + roof live)", "value": f"{Q_bs:g}", "unit": unit, "role": "derived"},
+            {"symbol": "W", "name": "Wind effect, Σ wind cases", "value": f"{W_bs:g}", "unit": unit, "role": "derived"},
+        ])
     for c in cases:
         parameters.append(
             {"symbol": c.name, "name": f"{c.name} ({_TYPE_LABEL[c.type]})", "value": f"{c.value:g}", "unit": unit, "role": "given"}
@@ -466,6 +563,8 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
         (
             "EN 1990 §6.4.3.2, Eq. 6.10 only — the 6.10a/6.10b twin expressions are NOT included in v0.1.0"
             if is_ec0
+            else "BS 8110-1:1997 Table 2.1 (§2.4.3.1) — ULS combinations 1–3 with γ_f; SLS unfactored (§2.4.5)"
+            if is_bs8110
             else "ASCE/SEI 7-16 §2.3 (LRFD) and §2.4 (ASD) combinations as listed"
         ),
         (
@@ -473,11 +572,16 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
             "wind ψ=(0.6, 0.2, 0), snow ψ=(0.5, 0.2, 0) (altitude ≤ 1000 m); "
             "dead and roof-live cases never act as accompanying variable actions"
             if is_ec0
+            else "snow and roof live are treated as imposed loads (they join Q); BS 8110 has no ψ factors, "
+                 "so there are no frequent or quasi-permanent combinations"
+            if is_bs8110
             else "'max(Lr, S, R)' takes the largest of the three sums (likewise max(L, 0.5W) and max(0.6W, 0.7E))"
         ),
         (
             "the favourable-permanent γG,inf = 1.0 IS evaluated, as the γG = 1.0 ULS variant of every leading case"
             if is_ec0
+            else "the favourable-permanent γ_f = 1.0 IS evaluated, as the 1.0G variant of combinations 1 and 2"
+            if is_bs8110
             else "each ASCE combination is evaluated as written, including the 0.9D / 0.6D reduced-permanent cases"
         ),
     ]
@@ -487,10 +591,18 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
             "Eq. 6.10 only: the less onerous 6.10a/6.10b twin expressions are not evaluated, "
             "so the ULS result is the single-expression (6.10) value, not the 6.10a/b minimum"
             if is_ec0
+            else "earth/water pressure (Table 2.1's 1.2 factor) is not modelled — there is no earth/water "
+                 "case type in this module; SLS is the unfactored characteristic combination only "
+                 "(no frequent/quasi-permanent ψ machinery in BS 8110)"
+            if is_bs8110
             else "ASCE 7-16 §2.3/§2.4 only — flood (F), hydrostatic (H), self-straining (T) and "
                  "other §2.3.2/§2.4.2 loads are not in this module"
         ),
-        "no favourable-variable-action cases are generated (e.g. wind-only uplift with no imposed load) beyond the γG = 1.0 / 0.9D / 0.6D variants above",
+        (
+            "no favourable-variable-action cases are generated (e.g. wind-only uplift with no imposed load) beyond the γ_f = 1.0 variants above"
+            if is_bs8110
+            else "no favourable-variable-action cases are generated (e.g. wind-only uplift with no imposed load) beyond the γG = 1.0 / 0.9D / 0.6D variants above"
+        ),
     ]
 
     status = "ok" if checks.all_passed else "anomaly"
@@ -539,6 +651,8 @@ registry.register(
             "ec0_sls_frequent",
             "ec0_sls_quasi_permanent",
             "ec0_psi_factors",
+            "bs8110_uls_table21",
+            "bs8110_sls_characteristic",
             "asce_lrfd",
             "asce_asd",
         ],

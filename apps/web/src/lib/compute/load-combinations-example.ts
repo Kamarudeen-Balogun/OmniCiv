@@ -160,3 +160,126 @@ export const LOAD_COMBINATIONS_EXAMPLE: WorkedExample = {
     standard: "EN 1990:2002, §6.4.3.2",
   },
 };
+
+/**
+ * Verifiable example for module struct.load_combinations (BS 8110-1:1997
+ * Table 2.1). Every value below is copied from the engine's golden tests
+ * (services/compute/tests/test_load_combinations.py) so the fallback shows
+ * exactly what the live engine returns for the same load cases.
+ *
+ * Golden case — one effect (bending moment at midspan, kN·m), BS 8110-1:
+ *   G (dead)    = 100 kN·m
+ *   Q (imposed) =  60 kN·m
+ *   W (wind)    =  40 kN·m
+ * ULS Table 2.1: combination 1 (1.4G + 1.6Q) = 236, (1.0G + 1.6Q) = 196;
+ * combination 2 (1.4G + 1.4W) = 196, (1.0G + 1.4W) = 156; combination 3
+ * (1.2G + 1.2Q + 1.2W) = 240 — governing ULS 240. SLS is the unfactored
+ * characteristic combination (§2.4.5): 100 + 60 + 40 = 200. BS 8110 has no ψ
+ * factors, so there are no frequent or quasi-permanent sets.
+ */
+export const LOAD_COMBINATIONS_BS8110_EXAMPLE: WorkedExample = {
+  title: "Load combinations — BS 8110-1 Table 2.1 (ULS + SLS)",
+  summary:
+    "Combines the characteristic effects of three load cases — dead, imposed and wind — into the BS 8110-1 Table 2.1 design combinations for one effect (bending moment at midspan). ULS combinations 1–3 carry the γ_f factors (1.4/1.6, 1.4/1.4 and 1.2/1.2/1.2), each with its favourable-permanent 1.0G variant, and SLS is the unfactored characteristic combination. The governing ULS value is 240 kN·m (combination 3); the SLS characteristic value is 200 kN·m.",
+  status: "ok",
+  inputs: [
+    { label: "Code", value: "BS 8110-1:1997, Table 2.1" },
+    { label: "Effect", value: "Bending moment at midspan" },
+    { label: "Effect unit", value: "kN·m" },
+    { label: "Dead load (G)", value: "100 kN·m" },
+    { label: "Imposed load (Q)", value: "60 kN·m" },
+    { label: "Wind load (W)", value: "40 kN·m" },
+  ],
+  parameters: [
+    { symbol: "G", name: "Permanent (dead) effect, Σ dead cases", value: "100", unit: "kN·m", role: "derived" },
+    { symbol: "Q", name: "Imposed effect (imposed + snow + roof live)", value: "60", unit: "kN·m", role: "derived" },
+    { symbol: "W", name: "Wind effect, Σ wind cases", value: "40", unit: "kN·m", role: "derived" },
+    { symbol: "Dead load", name: "Dead load (dead)", value: "100", unit: "kN·m", role: "given" },
+    { symbol: "Imposed load", name: "Imposed load (imposed)", value: "60", unit: "kN·m", role: "given" },
+    { symbol: "Wind load", name: "Wind load (wind)", value: "40", unit: "kN·m", role: "given" },
+  ],
+  results: [
+    { key: "governing_uls", symbol: "E_{d,ULS}", label: "Governing ULS design effect", value: 240, unit: "kN·m", classification: "result" },
+    { key: "governing_sls_characteristic", symbol: "E_{d,char}", label: "Governing SLS characteristic effect", value: 200, unit: "kN·m", classification: "result" },
+    { key: "uls_bs8110_1_g140", symbol: "E_d", label: "ULS 1 — 1.4G + 1.6Q", value: 236, unit: "kN·m", classification: "result" },
+    { key: "uls_bs8110_1_g100", symbol: "E_d", label: "ULS 1 — 1.0G + 1.6Q", value: 196, unit: "kN·m", classification: "result" },
+    { key: "uls_bs8110_2_g140", symbol: "E_d", label: "ULS 2 — 1.4G + 1.4W", value: 196, unit: "kN·m", classification: "result" },
+    { key: "uls_bs8110_2_g100", symbol: "E_d", label: "ULS 2 — 1.0G + 1.4W", value: 156, unit: "kN·m", classification: "result" },
+    { key: "uls_bs8110_3", symbol: "E_d", label: "ULS 3 — 1.2G + 1.2Q + 1.2W", value: 240, unit: "kN·m", classification: "result" },
+    { key: "sls_char_bs8110", symbol: "E", label: "SLS characteristic — unfactored", value: 200, unit: "kN·m", classification: "result" },
+  ],
+  assumptions: [
+    "all load cases are the same effect in the same unit, so their values are directly additive",
+    "BS 8110-1:1997 Table 2.1 (§2.4.3.1) — ULS combinations 1–3 with γ_f; SLS unfactored (§2.4.5)",
+    "snow and roof live are treated as imposed loads (they join Q); BS 8110 has no ψ factors, so there are no frequent or quasi-permanent combinations",
+    "the favourable-permanent γ_f = 1.0 IS evaluated, as the 1.0G variant of combinations 1 and 2",
+  ],
+  steps: [
+    {
+      label: "ULS 1 — 1.4G + 1.6Q",
+      expression: "E_d = 1.4\\,G + 1.6\\,Q",
+      substituted: "1.4·100 + 1.6·60 = 236 kN·m",
+      value: 236,
+      unit: "kN·m",
+      formulaId: "bs8110_uls_table21",
+      citation: "BS 8110-1:1997, Table 2.1 (§2.4.3.1)",
+    },
+    {
+      label: "ULS 1 — 1.0G + 1.6Q",
+      expression: "E_d = 1.0\\,G + 1.6\\,Q",
+      substituted: "1.0·100 + 1.6·60 = 196 kN·m",
+      value: 196,
+      unit: "kN·m",
+      formulaId: "bs8110_uls_table21",
+      citation: "BS 8110-1:1997, Table 2.1 (§2.4.3.1)",
+    },
+    {
+      label: "ULS 2 — 1.4G + 1.4W",
+      expression: "E_d = 1.4\\,G + 1.4\\,W",
+      substituted: "1.4·100 + 1.4·40 = 196 kN·m",
+      value: 196,
+      unit: "kN·m",
+      formulaId: "bs8110_uls_table21",
+      citation: "BS 8110-1:1997, Table 2.1 (§2.4.3.1)",
+    },
+    {
+      label: "ULS 2 — 1.0G + 1.4W",
+      expression: "E_d = 1.0\\,G + 1.4\\,W",
+      substituted: "1.0·100 + 1.4·40 = 156 kN·m",
+      value: 156,
+      unit: "kN·m",
+      formulaId: "bs8110_uls_table21",
+      citation: "BS 8110-1:1997, Table 2.1 (§2.4.3.1)",
+    },
+    {
+      label: "ULS 3 — 1.2G + 1.2Q + 1.2W",
+      expression: "E_d = 1.2\\,G + 1.2\\,Q + 1.2\\,W",
+      substituted: "1.2·100 + 1.2·60 + 1.2·40 = 240 kN·m",
+      value: 240,
+      unit: "kN·m",
+      formulaId: "bs8110_uls_table21",
+      citation: "BS 8110-1:1997, Table 2.1 (§2.4.3.1)",
+    },
+    {
+      label: "SLS characteristic — unfactored (BS 8110-1 §2.4.5)",
+      expression: "E = G + Q + W",
+      substituted: "100 + 60 + 40 = 200 kN·m",
+      value: 200,
+      unit: "kN·m",
+      formulaId: "bs8110_sls_characteristic",
+      citation: "BS 8110-1:1997, Table 2.1 (§2.4.3.1)",
+    },
+  ],
+  checks: [
+    { name: "at_least_one_case", passed: true, detail: "3 load case(s) supplied" },
+    { name: "values_finite", passed: true, detail: "every combination value is finite" },
+    { name: "governing_identified", passed: true, detail: "each governing value is the maximum of its combination set" },
+  ],
+  provenance: {
+    moduleKey: "struct.load_combinations",
+    moduleVersion: "0.2.0",
+    formulaId: "bs8110_uls_table21",
+    formulaLatex: "E_d = 1.2\\,G + 1.2\\,Q + 1.2\\,W",
+    standard: "BS 8110-1:1997, Table 2.1 (§2.4.3.1)",
+  },
+};

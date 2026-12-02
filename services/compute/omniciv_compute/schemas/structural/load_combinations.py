@@ -6,8 +6,9 @@ moment at midspan, the axial force in a column) from a separate analysis run —
 a dead-load run, an imposed-load run, a wind run — all in the same unit. The
 module combines them per code; it does not analyse a structure itself.
 
-* **code** — ``EC0`` (EN 1990 §6.4.3.2, Eq. 6.10 only) or ``ASCE7``
-  (ASCE/SEI 7-16 §2.3 LRFD and §2.4 ASD).
+* **code** — ``EC0`` (EN 1990 §6.4.3.2, Eq. 6.10 only), ``ASCE7``
+  (ASCE/SEI 7-16 §2.3 LRFD and §2.4 ASD) or ``BS8110`` (BS 8110-1:1997
+  Table 2.1, §2.4.3.1 — ULS combinations 1–3 with γ_f, SLS unfactored).
 * **imposed_category** — EC0 only: the EN 1990 Table A1.1 category of the
   imposed load, fixing its ψ₀/ψ₁/ψ₂ combination factors.
 * **cases** — 1..12 load cases, each with a type and a characteristic value.
@@ -34,7 +35,9 @@ class LoadCase(BaseModel):
     type: CaseType = Field(
         description=(
             "Load type: 'dead', 'imposed', 'wind', 'snow', 'roof_live', 'rain' or 'seismic'. "
-            "EC0 (EN 1990) has no combination factors for 'rain' or 'seismic' in this module."
+            "EC0 (EN 1990) has no combination factors for 'rain' or 'seismic' in this module; "
+            "BS 8110 Table 2.1 likewise covers only dead / imposed / wind (snow and roof live "
+            "are treated as imposed loads)."
         ),
     )
     value: float = Field(
@@ -48,11 +51,12 @@ class LoadCase(BaseModel):
 
 
 class LoadCombinationInput(BaseModel):
-    code: Literal["EC0", "ASCE7"] = Field(
+    code: Literal["EC0", "ASCE7", "BS8110"] = Field(
         default="EC0",
         description=(
             "Combination code: 'EC0' (EN 1990 §6.4.3.2, Eq. 6.10 only — the 6.10a/6.10b "
-            "twin expressions are not in v0.1.0) or 'ASCE7' (ASCE/SEI 7-16 §2.3 LRFD and §2.4 ASD)."
+            "twin expressions are not in v0.1.0), 'ASCE7' (ASCE/SEI 7-16 §2.3 LRFD and §2.4 ASD) "
+            "or 'BS8110' (BS 8110-1:1997 Table 2.1 ULS combinations 1–3; SLS unfactored)."
         ),
     )
     effect_label: str = Field(
@@ -70,7 +74,7 @@ class LoadCombinationInput(BaseModel):
         description=(
             "EC0 only: the EN 1990 Table A1.1 category of the imposed load, fixing its "
             "ψ₀/ψ₁/ψ₂ factors (A domestic, B offices, C congregation, D shopping, "
-            "E storage, H roofs). Ignored for ASCE7."
+            "E storage, H roofs). Ignored for ASCE7 and BS8110."
         ),
     )
     cases: list[LoadCase] = Field(
@@ -105,12 +109,13 @@ class LoadCombinationInput(BaseModel):
                     f"duplicate load-case name '{case.name}' (matches '{seen[key]}' — names must be unique, case-insensitive)"
                 )
             seen[key] = case.name
-        if self.code == "EC0":
+        if self.code in ("EC0", "BS8110"):
             for case in self.cases:
                 if case.type in ("rain", "seismic"):
+                    code_name = "EN 1990" if self.code == "EC0" else "BS 8110-1 Table 2.1"
                     raise ValueError(
-                        f"load case '{case.name}' has type '{case.type}', which has no EN 1990 "
-                        f"combination factors in this module — code 'EC0' does not accept "
+                        f"load case '{case.name}' has type '{case.type}', which has no {code_name} "
+                        f"combination factors in this module — code '{self.code}' does not accept "
                         f"'rain' or 'seismic' cases (use code 'ASCE7' for those)"
                     )
         return self

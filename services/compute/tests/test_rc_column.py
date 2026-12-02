@@ -195,3 +195,104 @@ def test_circular_requires_bar_count():
     module = registry.get("struct.rc_column")
     bad = module.run({"shape": "circular", "D": 500.0, "As_total": 3216.0, "N_Ed": 500.0, "fck": 30.0, "fyk": 500.0})
     assert bad["status"] == "validation_error"
+
+
+# ── BS 8110-1:1997 (simplified block, §3.8.4.1) ─────────────────────────────────
+
+RECT_BS = {
+    "shape": "rectangular", "code": "BS8110",
+    "b": 300.0, "h": 500.0, "cover": 50.0,
+    "As1": 1470.0, "As2": 1470.0,
+    "N_Ed": 981.69, "fck": 30.0, "fyk": 460.0,
+}
+
+# Hand calc (independent kernel, same section as the EC2 golden):
+#   σ = 0.67·30/1.5 = 13.4 MPa; f_yd = 460/1.05 = 438.095 MPa
+#   N_0 = 13.4·(150000 − 2940) + 438.095·2940 = 3258.60 kN
+#   N_t = −438.095·2940 = −1288.00 kN
+#   c_bal = 0.0035/(0.0035+0.0021905)·450 = 276.78 mm
+#   (N_bal, M_bal) = (981.69 kN, 379.28 kN·m)
+#   eq 38 (no significant moment): N ≤ 0.4·30·150000 + 0.8·2940·460 = 2881.92 kN
+EXPECTED_BS_N0 = 3258.60
+EXPECTED_BS_NT = -1288.00
+EXPECTED_BS_N_BAL = 981.69
+EXPECTED_BS_M_BAL = 379.28
+EXPECTED_BS_C_BAL = 276.78
+EXPECTED_BS_N38 = 2881.92
+
+
+def _result_bs8110(inputs=None):
+    module = registry.get("struct.rc_column")
+    assert module is not None, "struct.rc_column should be registered"
+    return module.run(inputs or RECT_BS, standard_citation="BS 8110-1:1997, §3.8.4")
+
+
+def test_bs8110_anchors_match_hand_calc():
+    out = _result_bs8110()
+    assert out["status"] == "ok"
+    anc = out["plots"][0]["anchors"]
+    assert math.isclose(anc["squash_nominal"]["N"], EXPECTED_BS_N0, abs_tol=0.5)
+    assert math.isclose(anc["pure_tension"]["N"], EXPECTED_BS_NT, abs_tol=0.5)
+    assert math.isclose(anc["balanced"]["N"], EXPECTED_BS_N_BAL, abs_tol=0.5)
+    assert math.isclose(anc["balanced"]["M"], EXPECTED_BS_M_BAL, abs_tol=0.5)
+    assert out["plots"][0]["code"] == "BS8110"
+
+
+def test_bs8110_capacity_at_balanced_axial():
+    # N_Ed sits exactly on the balanced point, so M_Rd = M_bal and c = c_bal.
+    out = _result_bs8110()
+    v = _vals(out)
+    assert math.isclose(v["M_Rd"], EXPECTED_BS_M_BAL, abs_tol=0.5)
+    assert math.isclose(v["c"], EXPECTED_BS_C_BAL, abs_tol=0.5)
+    assert math.isclose(v["N_0"], EXPECTED_BS_N0, abs_tol=0.5)
+    assert math.isclose(v["N_t"], EXPECTED_BS_NT, abs_tol=0.5)
+    assert "phi" not in v  # no φ in BS 8110
+
+
+def test_bs8110_min_steel_and_eq38_reported():
+    out = _result_bs8110()
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["minimum_reinforcement"] is True  # A_st = 2940 ≥ 0.4%·150000 = 600
+    squash = next(s for s in out["steps"] if s["label"] == "Squash load and pure-tension anchors")
+    assert "eq 38" in squash["substituted"]
+    assert "2881.92" in squash["substituted"] or "2881.9" in squash["substituted"]
+    assert any(p["symbol"] == "f_{cu}" for p in out["parameters"])
+    assert all("BS 8110" in s["citation"] for s in out["steps"])
+    assert all("EC2" not in a and "BS EN" not in a and "ACI" not in a for a in out["assumptions"])
+
+
+def test_bs8110_check_mode_uses_adapted_section():
+    """Adapted section (As2 = 1000, N_Ed = 500): M_Rd = 329.21 kN·m, so a
+    150 kN·m demand sits at util 0.456 (hand calc via the independent kernel)."""
+    out = _result_bs8110({**RECT_BS, "As2": 1000.0, "N_Ed": 500.0,
+                          "solve_for": "check", "M_Ed": 150.0})
+    assert out["status"] == "ok"
+    v = _vals(out)
+    assert math.isclose(v["M_Rd"], 329.21, abs_tol=0.5)
+    assert math.isclose(v["utilization"], 150.0 / 329.21, abs_tol=0.002)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["demand_inside_envelope"] is True
+    assert checks["minimum_reinforcement"] is True
+
+
+def test_bs8110_circular_min_bars():
+    """Circular section, 8 bars: n ≥ 6 and Ø ≈ 22.6 mm ≥ 12 mm (§3.12.5.3)."""
+    out = _result_bs8110({
+        "shape": "circular", "code": "BS8110", "D": 500.0, "cover": 50.0,
+        "n_bars": 8, "As_total": 3216.0, "N_Ed": 1000.0, "fck": 30.0, "fyk": 460.0,
+    })
+    assert out["status"] == "ok"
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["min_bars_bs8110"] is True
+    assert checks["minimum_reinforcement"] is True
+
+
+def test_bs8110_circular_too_few_bars_is_flagged():
+    """4 bars in a circular column fails the §3.12.5.3 minimum of 6 bars."""
+    out = _result_bs8110({
+        "shape": "circular", "code": "BS8110", "D": 500.0, "cover": 50.0,
+        "n_bars": 4, "As_total": 3216.0, "N_Ed": 1000.0, "fck": 30.0, "fyk": 460.0,
+    })
+    assert out["status"] == "anomaly"
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["min_bars_bs8110"] is False

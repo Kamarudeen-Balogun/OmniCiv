@@ -25,6 +25,12 @@ Code
 * ``ACI`` — ACI 318 Whitney stress block (``a = β₁·c``, stress ``0.85·f'_c``)
   with the strength-reduction factor ``φ``. ``fck`` is read as ``f'_c`` and
   ``fyk`` as ``f_y``; the EC2 partial factors are then ignored.
+* ``BS8110`` — BS 8110-1:1997 simplified stress block (uniform stress
+  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.05 steel), ductility
+  limit ``x ≤ d/2`` (K′ = 0.156, §3.4.4.4). ``fck`` is read as the cube strength
+  ``f_cu`` and ``fyk`` as ``f_y``; the EC2 partial factors are then ignored.
+  The minimum/maximum steel checks (Table 3.25, §3.12.6) are on the gross area
+  ``A_c = b·h`` and run only when the overall depth ``h`` is supplied.
 
 Solve for
 ---------
@@ -49,9 +55,9 @@ from pydantic import BaseModel, Field, model_validator
 
 class RcBeamFlexureInput(BaseModel):
     # ── Code & section configuration ──────────────────────────────────────────
-    code: Literal["EC2", "ACI"] = Field(
+    code: Literal["EC2", "ACI", "BS8110"] = Field(
         default="EC2",
-        description="Design code: EC2 (BS EN 1992-1-1, λ/η block) or ACI 318 (Whitney block, φ)",
+        description="Design code: EC2 (BS EN 1992-1-1, λ/η block), ACI 318 (Whitney block, φ) or BS 8110-1 (0.67f_cu/γ_m block, K′ = 0.156)",
     )
     shape: Literal["rectangular", "T", "L"] = Field(
         default="rectangular",
@@ -65,6 +71,7 @@ class RcBeamFlexureInput(BaseModel):
     # ── Geometry ──────────────────────────────────────────────────────────────
     b: float = Field(description="Section width b (mm) — rectangular sections", gt=0, le=100000)
     d: float = Field(description="Effective depth d to the tension-steel centroid (mm)", gt=0, le=100000)
+    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 only: the minimum/maximum steel checks (Table 3.25, §3.12.6) are on the gross area A_c = b·h and run only when h is supplied", gt=0, le=100000)
     bf: Optional[float] = Field(default=None, description="Effective flange width b_f (mm) — T/L sections", gt=0, le=100000)
     hf: Optional[float] = Field(default=None, description="Flange thickness h_f (mm) — T/L sections", gt=0, le=100000)
     bw: Optional[float] = Field(default=None, description="Web width b_w (mm) — T/L sections", gt=0, le=100000)
@@ -78,8 +85,8 @@ class RcBeamFlexureInput(BaseModel):
     M_Ed: Optional[float] = Field(default=None, description="Design bending moment M_Ed / M_u (kN·m) — required when solving for steel", gt=0, le=1000000)
 
     # ── Material strengths ─────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder) or f'_c (ACI) (MPa)", gt=0, le=90)
-    fyk: float = Field(description="Steel yield: f_yk (EC2) or f_y (ACI) (MPa)", gt=0, le=1000)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
+    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa)", gt=0, le=1000)
 
     # ── EC2 partial / combination factors — defaults are the recommended values ─
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
@@ -88,6 +95,11 @@ class RcBeamFlexureInput(BaseModel):
 
     @model_validator(mode="after")
     def _well_posed(self) -> "RcBeamFlexureInput":
+        # 0) The overall depth, when supplied (BS 8110 min/max steel), must
+        #    exceed the effective depth.
+        if self.h is not None and self.h <= self.d:
+            raise ValueError("overall depth h must exceed the effective depth d")
+
         # 1) Geometry must be complete for the chosen shape.
         if self.shape in ("T", "L"):
             missing = [nm for nm, v in (("flange width bf", self.bf), ("flange thickness hf", self.hf), ("web width bw", self.bw)) if v is None]

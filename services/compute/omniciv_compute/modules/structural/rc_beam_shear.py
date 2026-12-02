@@ -22,6 +22,11 @@ Code
 * **ACI 318** (§22.5): ``V_n = V_c + V_s`` with concrete term
   ``V_c = 0.17 λ √f'_c b_w d`` and stirrup term ``V_s = A_v f_yt d / s``, reduced
   by ``φ = 0.75``. ``fck`` is read as ``f'_c`` and ``fyk`` as ``f_yt``.
+* **BS 8110-1:1997** (§3.4.5): design shear stress ``v = V/(b_v d)`` against
+  the concrete stress ``v_c`` from Table 3.8 (needs the longitudinal tension
+  steel ``A_sl``), link rules from Table 3.7, ``v ≤ min(0.8·f_cu, 5)``,
+  ``f_yv ≤ 460``. ``fck`` is read as the cube strength ``f_cu`` and ``fyk``
+  as ``f_yv``.
 
 Solve-for
 ---------
@@ -43,7 +48,7 @@ from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.structural.rc_beam_shear import RcBeamShearInput
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 _MM = "mm"
 _MM2 = "mm²"
 _MM2MM = "mm²/mm"
@@ -78,6 +83,8 @@ def _fail(model, steps, checks, limitations, standard_citation):
             (
                 "EC2 variable-strut-inclination truss (21.8° ≤ θ ≤ 45°)"
                 if model.code == "EC2"
+                else "BS 8110-1 §3.4.5: v = V/(b_v d), v_c from Table 3.8, links from Table 3.7"
+                if model.code == "BS8110"
                 else "ACI 318 V_n = V_c + V_s, φ = 0.75"
             ),
             "vertical shear links (α = 90°); shear carried by the web",
@@ -94,6 +101,26 @@ def _fail(model, steps, checks, limitations, standard_citation):
             standard_citation=standard_citation,
         ),
     }
+
+
+def _bs8110_vc(asl: float, bv: float, d: float, fcu: float, links_min_04: bool) -> tuple[float, float, float, float]:
+    """BS 8110-1 Table 3.8 design concrete shear stress v_c (N/mm²), with the
+    table's notes applied. Returns (v_c, 100·A_s/(b_v·d), (400/d)^(1/4) as used,
+    (f_cu/25)^(1/3) enhancement as used).
+
+    * 100·A_s/(b_v·d) is capped at 3 (note 2);
+    * (400/d)^(1/4) is floored at 0.67 for members without shear reinforcement
+      and at 1.0 for members with shear reinforcement providing 0.4 N/mm²;
+    * for f_cu > 25 the table value is multiplied by (f_cu/25)^(1/3), with
+      f_cu taken as at most 40.
+    """
+    rho100 = min(100.0 * asl / (bv * d), 3.0)
+    depth = (400.0 / d) ** 0.25
+    depth = max(depth, 1.0 if links_min_04 else 0.67)
+    fcu_eff = min(fcu, 40.0)
+    enh = (fcu_eff / 25.0) ** (1.0 / 3.0) if fcu_eff > 25.0 else 1.0
+    vc = 0.79 * rho100 ** (1.0 / 3.0) * depth / 1.25 * enh
+    return vc, rho100, depth, enh
 
 
 def _shear_truss_plot(code, shape, bw, d, z, theta_deg, v_rd, v_ed, asw_s, mode):
@@ -307,6 +334,134 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         fcd_out, fywd_out = fcd, fywd
 
     # ══════════════════════════════════════════════════════════════════════════
+    # BS 8110-1:1997 §3.4.5 — v = V/(b_v d), v_c from Table 3.8, links Table 3.7
+    # ══════════════════════════════════════════════════════════════════════════
+    elif code == "BS8110":
+        fyv = min(fyk, 460.0)  # §3.4.5.1: f_yv not more than 460 N/mm²
+        v_max = min(0.8 * fck, 5.0)  # §3.4.5.2
+        v_rd_max = v_max * bw * d / 1e3
+        z = d  # BS 8110 link terms use d directly
+        steps.append(_step(
+            "Design link strength and shear-stress limit",
+            r"f_{yv} = \min(f_y, 460),\quad v \le \min(0.8 f_{cu}, 5)",
+            f"f_yv = {fyv:g} MPa"
+            + (f"  (capped from f_y = {fyk:g} MPa — §3.4.5.1)" if fyk > 460.0 else "")
+            + f";  v_max = min(0.8·{fck:g}, 5) = {v_max:.2f} N/mm² → V_Rd,max = {v_rd_max:.2f} {_KN}",
+            round(v_max, 3), _MPA, "bs8110_vrd_max", cite,
+        ))
+        # Minimum links (Table 3.7): provide 0.4 N/mm².
+        asw_s_min = 0.4 * bw / (0.95 * fyv)
+
+        if solve_for == "capacity":
+            asw = model.Asw
+            s = model.s
+            asw_s = asw / s
+            v_s = asw_s * 0.95 * fyv / bw  # N/mm² provided by the given links
+            vc, rho100, depth_f, enh = _bs8110_vc(model.Asl, bw, d, fck, v_s >= 0.4)
+            v_c = vc * bw * d / 1e3
+            v_s_kn = v_s * bw * d / 1e3
+            v_rd = min(v_c + v_s_kn, v_rd_max)
+            steps.append(_step(
+                "Design concrete shear stress (BS 8110-1 Table 3.8)",
+                r"v_c = \dfrac{0.79}{1.25}\left(\dfrac{100 A_s}{b_v d}\right)^{1/3}\left(\dfrac{400}{d}\right)^{1/4}\left(\dfrac{f_{cu}}{25}\right)^{1/3}",
+                f"100A_s/(b_v d) = {rho100:.3f} (≤ 3);  (400/d)^(1/4) = {depth_f:.3f}"
+                + ("  (floored at 1.0 — the links provide ≥ 0.4 N/mm²)" if v_s >= 0.4 else "  (floored at 0.67 — the links provide < 0.4 N/mm²)")
+                + (f";  (f_cu/25)^(1/3) = {enh:.3f}" if enh > 1.0 else "")
+                + f"  → v_c = {vc:.4f} N/mm² → V_c = {v_c:.2f} {_KN}",
+                round(vc, 4), _MPA, "bs8110_vc", cite,
+            ))
+            steps.append(_step(
+                "Link shear contribution",
+                r"V_s = \dfrac{A_{sw}}{s}\cdot 0.95 f_{yv}\cdot d",
+                f"V_s = {asw_s:.4f}·0.95·{fyv:g}·{d:g}/10³ = {v_s_kn:.2f} {_KN}  (v_s = {v_s:.4f} N/mm²)",
+                round(v_s_kn, 2), _KN, "bs8110_vrd", cite,
+            ))
+            steps.append(_step(
+                "Shear resistance",
+                r"V_{Rd} = \min(V_c + V_s,\ V_{Rd,max})",
+                f"V_Rd = min({v_c:.2f} + {v_s_kn:.2f}, {v_rd_max:.2f}) = {v_rd:.2f} kN"
+                + ("  (web-crushing limit governs)" if v_c + v_s_kn > v_rd_max else ""),
+                round(v_rd, 2), _KN, "bs8110_vrd", cite,
+            ))
+            v_s = v_s_kn
+            checks.assert_true("links_spacing_ok", s <= 0.75 * d,
+                               f"link spacing s = {s:g} mm must not exceed 0.75d = {0.75 * d:.1f} mm (BS 8110-1 §3.4.5.5)")
+            checks.assert_true("links_above_minimum", asw_s >= asw_s_min - 1e-9,
+                               f"A_sw/s = {asw_s:.4f} must meet the minimum {asw_s_min:.4f} mm²/mm")
+            checks.non_negative("resistance_positive", v_rd, "V_Rd")
+        else:
+            v_ed = v_ed_kn * 1e3  # kN → N
+            v = v_ed / (bw * d)  # N/mm²
+            steps.append(_step(
+                "Design shear stress",
+                r"v = \dfrac{V_{Ed}}{b_v\,d}",
+                f"v = {v_ed_kn:g}·10³/({bw:g}·{d:g}) = {v:.4f} N/mm²  (limit {v_max:.2f} N/mm²)",
+                round(v, 4), _MPA, "bs8110_vrd", cite,
+            ))
+            if v > v_max:
+                limitations.append(
+                    f"the web crushes: v = {v:.2f} N/mm² exceeds min(0.8f_cu, 5) = {v_max:.2f} N/mm² — "
+                    "enlarge the web b_w, increase d, or raise the concrete grade (BS 8110-1 §3.4.5.2)"
+                )
+                checks.assert_true("web_not_crushed", False, "v must not exceed min(0.8f_cu, 5) N/mm²")
+                return _fail(model, steps, checks, limitations, cite)
+            # Designed links always provide at least 0.4 N/mm² (Table 3.7 note 2),
+            # so the (400/d)^(1/4) floor is 1.0. Minimum links are provided even
+            # in the lowest band — Table 3.7 note 1 allows omitting them only
+            # for members of minor structural importance.
+            vc, rho100, depth_f, enh = _bs8110_vc(model.Asl, bw, d, fck, True)
+            v_c = vc * bw * d / 1e3
+            steps.append(_step(
+                "Design concrete shear stress (BS 8110-1 Table 3.8)",
+                r"v_c = \dfrac{0.79}{1.25}\left(\dfrac{100 A_s}{b_v d}\right)^{1/3}\left(\dfrac{400}{d}\right)^{1/4}\left(\dfrac{f_{cu}}{25}\right)^{1/3}",
+                f"100A_s/(b_v d) = {rho100:.3f} (≤ 3);  (400/d)^(1/4) = {depth_f:.3f} (floored at 1.0 — links provide ≥ 0.4 N/mm²)"
+                + (f";  (f_cu/25)^(1/3) = {enh:.3f}" if enh > 1.0 else "")
+                + f"  → v_c = {vc:.4f} N/mm² → V_c = {v_c:.2f} {_KN}",
+                round(vc, 4), _MPA, "bs8110_vc", cite,
+            ))
+            if v <= 0.5 * vc:
+                band = "v ≤ 0.5v_c — minimum links (Table 3.7 note 1: omitting them is allowed only for members of minor importance)"
+                asw_s = asw_s_min
+                governed = "minimum links govern"
+            elif v <= vc + 0.4:
+                band = "0.5v_c < v ≤ v_c + 0.4 — minimum links (Table 3.7)"
+                asw_s = asw_s_min
+                governed = "minimum links govern"
+            else:
+                band = "v > v_c + 0.4 — designed links (Table 3.7)"
+                asw_s = bw * (v - vc) / (0.95 * fyv)
+                governed = "designed links govern"
+            steps.append(_step(
+                "Shear band (BS 8110-1 Table 3.7)",
+                r"v \text{ against } 0.5v_c \text{ and } v_c + 0.4",
+                f"v = {v:.4f} N/mm², 0.5v_c = {0.5 * vc:.4f}, v_c + 0.4 = {vc + 0.4:.4f} → {band}",
+                round(v, 4), _MPA, "bs8110_band", cite,
+            ))
+            steps.append(_step(
+                "Required link intensity",
+                r"\dfrac{A_{sw}}{s} = \dfrac{b_v\,(v - v_c)}{0.95\,f_{yv}}\ \text{or the Table 3.7 minimum}",
+                f"A_sw/s = {asw_s:.4f} mm²/mm  ({governed})",
+                round(asw_s, 4), _MM2MM, "bs8110_asw_req", cite,
+            ))
+            steps.append(_step(
+                "Minimum shear reinforcement",
+                r"\left(\dfrac{A_{sw}}{s}\right)_{min} = \dfrac{0.4\,b_v}{0.95\,f_{yv}}",
+                f"(A_sw/s)_min = 0.4·{bw:g}/(0.95·{fyv:g}) = {asw_s_min:.4f} {_MM2MM}",
+                round(asw_s_min, 4), _MM2MM, "bs8110_min_links", cite,
+            ))
+            v_s = asw_s * 0.95 * fyv * d / 1e3
+            v_rd = v_c + v_s
+            checks.assert_true("resists_design_shear", v_rd >= v_ed_kn - max(1e-3 * v_ed_kn, 1e-3),
+                               f"designed V_Rd = {v_rd:.2f} kN ≥ demand V_Ed = {v_ed_kn:g} kN")
+            checks.assert_true("links_above_minimum", asw_s >= asw_s_min - 1e-9, "links must meet the code minimum")
+            checks.assert_true("web_not_crushed", v <= v_max + 1e-9, "v must not exceed min(0.8f_cu, 5) N/mm²")
+        limitations.extend([
+            "shear enhancement near supports (BS 8110-1 §3.4.5.8, v_c → 2d·v_c/a_v) not applied — it needs the distance a_v from the support, which this module does not take",
+            "axial-load enhancement of v_c (BS 8110-1 §3.4.5.12) not applied — it needs the moment at the section, which this module does not take; N_Ed is ignored for BS 8110",
+        ])
+        fcd_out, fywd_out = None, None
+
+    # ══════════════════════════════════════════════════════════════════════════
     # ACI 318 §22.5 — V_n = V_c + V_s, reduced by φ = 0.75
     # ══════════════════════════════════════════════════════════════════════════
     else:
@@ -400,7 +555,7 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
     # ══════════════════════════════════════════════════════════════════════════
     # Common tail — results, parameters, plot
     # ══════════════════════════════════════════════════════════════════════════
-    vrd_symbol = "V_{Rd}" if code == "EC2" else r"\phi V_n"
+    vrd_symbol = "V_{Rd}" if code in ("EC2", "BS8110") else r"\phi V_n"
     headline = [
         {"key": "V_Rd", "symbol": vrd_symbol, "value": round(v_rd, 2), "unit": _KN, "classification": "result"},
     ]
@@ -411,6 +566,13 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             headline.append({"key": "theta", "symbol": r"\theta", "value": round(theta_deg, 2), "unit": _DEG, "classification": "intermediate"})
         if v_rd_c is not None:
             headline.append({"key": "V_Rd_c", "symbol": "V_{Rd,c}", "value": round(v_rd_c, 2), "unit": _KN, "classification": "intermediate"})
+    elif code == "BS8110":
+        if v_rd_max is not None:
+            headline.append({"key": "V_Rd_max", "symbol": "V_{Rd,max}", "value": round(v_rd_max, 2), "unit": _KN, "classification": "intermediate"})
+        if v_c is not None:
+            headline.append({"key": "V_c", "symbol": "V_c", "value": round(v_c, 2), "unit": _KN, "classification": "intermediate"})
+        if v_s is not None:
+            headline.append({"key": "V_s", "symbol": "V_s", "value": round(v_s, 2), "unit": _KN, "classification": "intermediate"})
     else:
         if v_c is not None:
             headline.append({"key": "V_c", "symbol": "V_c", "value": round(v_c, 2), "unit": _KN, "classification": "intermediate"})
@@ -426,7 +588,7 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
 
     # ── Parameters (nomenclature) ─────────────────────────────────────────────
     parameters: list[dict] = []
-    parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "ACI 318"), "unit": "", "role": "given"})
+    parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"), "unit": "", "role": "given"})
     parameters.append({"symbol": "b_w", "name": "Web width", "value": f"{bw:g}", "unit": _MM, "role": "given"})
     parameters.append({"symbol": "d", "name": "Effective depth", "value": f"{d:g}", "unit": _MM, "role": "given"})
     asw_role = "derived" if solve_for == "links" else "given"
@@ -436,8 +598,8 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
     else:
         parameters.append({"symbol": "V_{Ed}", "name": "Design shear (demand)", "value": f"{v_ed_kn:g}", "unit": _KN, "role": "given"})
     parameters.append({"symbol": r"A_{sw}/s", "name": "Link intensity", "value": f"{asw_s:.4f}", "unit": _MM2MM, "role": asw_role})
-    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
-    parameters.append({"symbol": ("f_{ywk}" if code == "EC2" else "f_{yt}"), "name": "Link yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": ("f_{ywk}" if code == "EC2" else "f_y" if code == "BS8110" else "f_{yt}"), "name": "Link yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
     if code == "EC2":
         # α_cc is a real input to the run (the engine defaults to 1.0 when it
         # is not sent) and it moves f_cd, so the Given table must state the
@@ -448,6 +610,12 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         parameters.append({"symbol": "z", "name": "Lever arm for shear", "value": f"{0.9 * d:.3f}", "unit": _MM, "role": "derived"})
         if theta_deg is not None:
             parameters.append({"symbol": r"\theta", "name": "Strut inclination", "value": f"{theta_deg:.2f}", "unit": _DEG, "role": "derived"})
+    elif code == "BS8110":
+        # f_yv is the value actually used (capped at 460 by §3.4.5.1) — the
+        # Given table must state it, not the uncapped characteristic f_y.
+        parameters.append({"symbol": "f_{yv}", "name": "Design link strength (f_yv ≤ 460, §3.4.5.1)", "value": f"{fyv:g}", "unit": _MPA, "role": "derived"})
+        if v_c is not None:
+            parameters.append({"symbol": "V_c", "name": "Concrete shear contribution (Table 3.8)", "value": f"{v_c:.2f}", "unit": _KN, "role": "derived"})
     else:
         parameters.append({"symbol": r"\phi", "name": "Strength-reduction factor (shear)", "value": "0.750", "unit": "", "role": "given"})
         if v_c is not None:
@@ -456,7 +624,9 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
 
     assumptions = [
         f"{shape} section — shear carried by the web (b_w = {bw:g} mm)",
-        ("EC2 variable-strut-inclination truss (21.8° ≤ θ ≤ 45°)" if code == "EC2" else "ACI 318 V_n = V_c + V_s, φ = 0.75"),
+        ("EC2 variable-strut-inclination truss (21.8° ≤ θ ≤ 45°)" if code == "EC2"
+         else "BS 8110-1 §3.4.5: v = V/(b_v d), v_c from Table 3.8, links from Table 3.7" if code == "BS8110"
+         else "ACI 318 V_n = V_c + V_s, φ = 0.75"),
         "vertical shear links (α = 90°); links fully anchored and yielding",
     ]
     if solve_for == "links":
@@ -476,7 +646,12 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
             inputs=model.model_dump(),
             module_key="struct.rc_beam_shear",
             module_version=VERSION,
-            formula_id="rcs_asw_req" if solve_for == "links" else ("rcs_vrd_s" if code == "EC2" else "aci_vn"),
+            formula_id=(
+                "bs8110_asw_req" if solve_for == "links" and code == "BS8110"
+                else "rcs_asw_req" if solve_for == "links"
+                else "bs8110_vrd" if code == "BS8110"
+                else "rcs_vrd_s" if code == "EC2" else "aci_vn"
+            ),
             standard_citation=standard_citation,
         ),
     }
@@ -500,6 +675,12 @@ registry.register(
             "rcs_strut_angle",
             "rcs_asw_req",
             "rcs_min_links",
+            "bs8110_vc",
+            "bs8110_vrd",
+            "bs8110_vrd_max",
+            "bs8110_band",
+            "bs8110_asw_req",
+            "bs8110_min_links",
             "aci_vc",
             "aci_vs",
             "aci_vn",

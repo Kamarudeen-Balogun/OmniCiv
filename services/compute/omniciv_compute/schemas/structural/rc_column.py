@@ -27,6 +27,11 @@ Code
   strength-reduction factor ``φ`` varying with the net tensile strain (0.65
   compression-controlled → 0.90 tension-controlled). ``fck`` reads as ``f'_c``,
   ``fyk`` as ``f_y``.
+* ``BS8110`` — BS 8110-1:1997 simplified stress block (uniform stress
+  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.05 steel, §3.8.4.1
+  with the beam assumptions of §3.4.4.1). ``fck`` reads as the cube strength
+  ``f_cu``, ``fyk`` as ``f_y``; no ``φ`` — the partial factors already carry
+  the safety margin. Minimum compression steel 0.4% of ``A_g`` (Table 3.25).
 
 Solve for
 ---------
@@ -51,9 +56,9 @@ from pydantic import BaseModel, Field, model_validator
 
 class RcColumnInput(BaseModel):
     # ── Code & section configuration ──────────────────────────────────────────
-    code: Literal["EC2", "ACI"] = Field(
+    code: Literal["EC2", "ACI", "BS8110"] = Field(
         default="EC2",
-        description="Design code: EC2 (BS EN 1992-1-1, λ/η block) or ACI 318 (Whitney block, φ)",
+        description="Design code: EC2 (BS EN 1992-1-1, λ/η block), ACI 318 (Whitney block, φ) or BS 8110-1 (0.67f_cu/γ_m block)",
     )
     shape: Literal["rectangular", "circular"] = Field(
         default="rectangular",
@@ -83,8 +88,8 @@ class RcColumnInput(BaseModel):
     M_Ed: Optional[float] = Field(default=None, description="Factored moment M_Ed / M_u (kN·m) — required when solve_for='check'", ge=0, le=1000000)
 
     # ── Material strengths ─────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder) or f'_c (ACI) (MPa)", gt=0, le=90)
-    fyk: float = Field(description="Steel yield: f_yk (EC2) or f_y (ACI) (MPa)", gt=0, le=1000)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
+    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa)", gt=0, le=1000)
 
     # ── EC2 partial / combination factors — defaults are the recommended values ─
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)

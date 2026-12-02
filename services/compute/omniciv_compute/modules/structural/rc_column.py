@@ -1,6 +1,6 @@
 """struct.rc_column — axial-moment (N–M) interaction strength of a short
-reinforced-concrete column section, for **any common section**, under **either
-design code**, answering **whichever design question is asked**.
+reinforced-concrete column section, for **any common section**, under **any of
+three design codes**, answering **whichever design question is asked**.
 
 A column resists axial load *and* bending at once, so its strength is not one
 number but an **interaction diagram**: the envelope of (N, M) pairs the section
@@ -34,6 +34,11 @@ Code
   strength-reduction factor ``φ`` that varies with the extreme-fibre tensile
   strain (0.65 compression-controlled → 0.90 tension-controlled). The curve is
   the φ-reduced φM_n–φP_n envelope, with the tied-column axial cap φ·0.80·P_0.
+* ``BS8110`` — BS 8110-1:1997 simplified stress block (uniform stress
+  ``0.67·f_cu/γ_m`` over ``0.9x``, γ_m = 1.50 concrete / 1.05 steel, §3.8.4.1
+  with the beam assumptions of §3.4.4.1). ``fck`` is read as the cube strength
+  ``f_cu``; no ``φ`` — the partial factors already carry the safety margin.
+  Minimum compression steel 0.4% of ``A_g`` (Table 3.25).
 
 Bars inside the compression block get the usual displaced-concrete deduction
 (their force uses ``f_si − σ``) so the squash anchor reduces exactly to the
@@ -63,7 +68,7 @@ from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.structural.rc_column import RcColumnInput
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 _MM = "mm"
 _MM2 = "mm²"
 _MPA = "MPa"
@@ -223,6 +228,21 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             f"λ = {lam:.3f}, η = {eta:.3f}, ε_cu = {eps_cu:.4f}",
             round(fcd, 3), _MPA, "rc_col_fcd", cite,
         ))
+    elif code == "BS8110":
+        # BS 8110-1:1997 §3.8.4.1 with the beam assumptions of §3.4.4.1:
+        # uniform stress 0.67·f_cu/γ_m (γ_m = 1.50) over 0.9x; steel f_y/γ_m
+        # (γ_m = 1.05); ε_cu = 0.0035. No φ — the partial factors carry the margin.
+        sigma = 0.67 * fck / 1.5
+        beta = 0.9
+        fyd = fyk / 1.05
+        eps_cu = 0.0035
+        fcd = sigma
+        steps.append(_step(
+            "Design strengths and simplified stress block (BS 8110-1 §3.8.4.1)",
+            r"\sigma = \dfrac{0.67\,f_{cu}}{\gamma_m},\quad f_{yd} = \dfrac{f_y}{\gamma_m},\quad \varepsilon_{cu}=0.0035",
+            f"σ = 0.67·{fck:g}/1.50 = {sigma:.3f} MPa over 0.9x;  f_yd = {fyk:g}/1.05 = {fyd:.3f} MPa;  ε_cu = {eps_cu:g}",
+            round(sigma, 3), _MPA, "bs8110_col_stress", cite,
+        ))
     else:  # ACI 318
         beta1 = _aci_beta1(fck)
         sigma = 0.85 * fck
@@ -247,6 +267,38 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
          + f";  A_g = {A_gross:.0f} mm²;  A_st = {A_st:.0f} mm²;  y_c = {y_c:.1f} mm;  [{layer_txt}]"),
         round(A_st, 1), _MM2, "rc_col_section", cite,
     ))
+
+    # ── BS 8110 minimum compression steel (Table 3.25: 0.4% of A_g) ───────────
+    if code == "BS8110":
+        as_min_col = 0.004 * A_gross
+        min_ok = A_st >= as_min_col - 1e-9
+        bar_note = ""
+        if shape == "circular":
+            n_bars = int(model.n_bars)
+            a_bar = A_st / n_bars
+            d_bar = math.sqrt(4.0 * a_bar / math.pi)
+            bar_ok = n_bars >= 6 and d_bar >= 12.0 - 1e-9
+            bar_note = f";  bars: n = {n_bars} (≥ 6), Ø = {d_bar:.1f} mm (≥ 12 mm)"
+            checks.assert_true(
+                "min_bars_bs8110", bar_ok,
+                "a circular column needs at least 6 bars of at least 12 mm (BS 8110-1 §3.12.5.3)",
+            )
+        else:
+            limitations.append(
+                "BS 8110 bar-count rule (§3.12.5.3: at least 4 bars in a rectangular column, each ≥ 12 mm) "
+                "not checked — bar data is not an input to this module"
+            )
+        steps.append(_step(
+            "Minimum compression steel (BS 8110-1 Table 3.25)",
+            r"A_{st} \ge 0.4\%\,A_g",
+            f"A_st,min = 0.4%·{A_gross:.0f} = {as_min_col:.1f} mm² → A_st = {A_st:.0f} mm² "
+            f"{'≥' if min_ok else '<'} A_st,min" + bar_note,
+            round(A_st, 1), _MM2, "bs8110_col_min_steel", cite,
+        ))
+        checks.assert_true(
+            "minimum_reinforcement", min_ok,
+            f"A_st must be ≥ 0.4%·A_g = {as_min_col:.1f} mm² (BS 8110-1 Table 3.25)",
+        )
 
     # ── Section-force kernel: given the neutral-axis depth c, return the nominal
     # axial N_n (kN) and moment M_n (kN·m) about the centroid, plus the extreme
@@ -286,6 +338,14 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         phi0, cap_note = 0.65, "φ·0.80·P₀ (tied-column axial cap, ACI §22.4.2)"
         N_axial_cap = 0.80 * phi0 * N0
         Nt_d = 0.90 * Nt
+    elif code == "BS8110":
+        # §3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y) governs only columns
+        # without significant moments, so it is reported — not applied as a
+        # cap on this N–M run. The envelope itself caps at the squash load.
+        cap_note = "N₀ (BS 8110-1 §3.8.4.3 eq 38 gives a lower axial limit for columns without significant moments — apply separately)"
+        N_axial_cap = N0
+        Nt_d = Nt
+        N38 = (0.4 * fck * A_gross + 0.8 * A_st * fyk) / 1e3
     else:
         cap_note = "N₀ (with EC2 minimum-eccentricity to be verified separately)"
         N_axial_cap = N0
@@ -294,7 +354,8 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         "Squash load and pure-tension anchors",
         r"N_0 = \sigma(A_g-A_{st}) + f_{yd}A_{st},\quad N_t = -f_{yd}A_{st}",
         f"N₀ = {sigma:.3f}({A_gross:.0f}−{A_st:.0f}) + {fyd:.3f}·{A_st:.0f} = {N0:.1f} kN;  "
-        f"N_t = −{fyd:.3f}·{A_st:.0f} = {Nt:.1f} kN;  max design axial ≈ {N_axial_cap:.1f} kN [{cap_note}]",
+        f"N_t = −{fyd:.3f}·{A_st:.0f} = {Nt:.1f} kN;  max design axial ≈ {N_axial_cap:.1f} kN [{cap_note}]"
+        + (f";  eq 38 (no significant moment): N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y = {N38:.1f} kN" if code == "BS8110" else ""),
         round(N0, 1), _KN, "rc_col_squash", cite,
     ))
 
@@ -482,7 +543,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
 
     # ── Parameters (nomenclature) ──────────────────────────────────────────────
     parameters: list[dict] = [
-        {"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "ACI 318"), "unit": "", "role": "given"},
+        {"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"), "unit": "", "role": "given"},
     ]
     if shape == "rectangular":
         parameters.append({"symbol": "b", "name": "Section width", "value": f"{b:g}", "unit": _MM, "role": "given"})
@@ -491,13 +552,13 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         parameters.append({"symbol": "D", "name": "Section diameter", "value": f"{D:g}", "unit": _MM, "role": "given"})
         parameters.append({"symbol": "n", "name": "Number of bars", "value": f"{model.n_bars:g}", "unit": "", "role": "given"})
     parameters.append({"symbol": "A_{st}", "name": "Total longitudinal steel", "value": f"{A_st:.0f}", "unit": _MM2, "role": "given"})
-    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": ("f_{yk}" if code == "EC2" else "f_y"), "name": "Steel yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": "N_{Ed}", "name": "Axial demand", "value": f"{N_Ed:g}", "unit": _KN, "role": "given"})
     if solve_for == "check":
         parameters.append({"symbol": "M_{Ed}", "name": "Moment demand", "value": f"{model.M_Ed:g}", "unit": _KNM, "role": "given"})
     parameters.extend([
-        {"symbol": ("f_{cd}" if code == "EC2" else "0.85f'_c"), "name": "Design concrete stress", "value": f"{sigma:.3f}", "unit": _MPA, "role": "derived"},
+        {"symbol": ("f_{cd}" if code == "EC2" else "0.67 f_{cu}/\\gamma_m" if code == "BS8110" else "0.85f'_c"), "name": "Design concrete stress", "value": f"{sigma:.3f}", "unit": _MPA, "role": "derived"},
         {"symbol": "N_0", "name": "Squash load", "value": f"{N0:.1f}", "unit": _KN, "role": "derived"},
         {"symbol": "N_{bal}", "name": "Balanced axial load", "value": f"{Nbal_d:.1f}", "unit": _KN, "role": "derived"},
         {"symbol": "M_{bal}", "name": "Balanced moment", "value": f"{Mbal_d:.1f}", "unit": _KNM, "role": "derived"},
@@ -514,6 +575,12 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     ])
     if code == "EC2":
         limitations.append("EC2 minimum first-order eccentricity e₀ = max(h/30, 20 mm) must be applied to the axial demand separately")
+    elif code == "BS8110":
+        limitations.append(
+            "BS 8110-1 §3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y) applies to columns without significant moments — apply separately; "
+            "§3.8.4.4 eq 39 (short braced columns with an approximately symmetrical beam arrangement) is not evaluated here; "
+            "biaxial bending (§3.8.4.5) and shear in columns (§3.8.4.6) are not covered by this module"
+        )
     else:
         limitations.append("ACI tied-column axial cap φ·0.80·P₀ applied; φ varies with the extreme tensile strain (0.65 → 0.90)")
 
@@ -524,7 +591,9 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         "parameters": parameters,
         "assumptions": [
             f"{shape} short RC column, symmetric reinforcement",
-            ("EC2 rectangular concrete stress block" if code == "EC2" else "ACI 318 Whitney stress block") + "; plane sections remain plane",
+            ("EC2 rectangular concrete stress block" if code == "EC2"
+             else "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x)" if code == "BS8110"
+             else "ACI 318 Whitney stress block") + "; plane sections remain plane",
             "steel elastic–perfectly-plastic to ±f_yd; concrete tensile strength neglected",
             "interaction diagram built by strain compatibility over the neutral-axis depth",
         ],
@@ -552,6 +621,8 @@ registry.register(
         output_keys=["M_Rd", "N_Ed", "c", "e", "N_0", "N_bal", "M_bal", "M_0", "N_t", "phi", "utilization"],
         formula_ids=[
             "rc_col_fcd",
+            "bs8110_col_stress",
+            "bs8110_col_min_steel",
             "aci_beta1",
             "rc_col_section",
             "rc_col_squash",

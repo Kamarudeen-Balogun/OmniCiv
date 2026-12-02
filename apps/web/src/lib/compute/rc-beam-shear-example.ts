@@ -515,3 +515,138 @@ export const RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE: WorkedExample = {
     standard: "ACI 318-19, §22.5",
   },
 };
+
+/**
+ * Verifiable example: required shear links of a rectangular RC section to
+ * BS 8110-1:1997 §3.4.5 (module struct.rc_beam_shear, code = "BS8110"). The
+ * concrete shear stress v_c comes from Table 3.8 (it needs the longitudinal
+ * steel A_sl), the shear band from Table 3.7 decides between minimum links
+ * and designed links, and the shear stress is capped at min(0.8f_cu, 5)
+ * N/mm². On a 300 × 500 section (d = 500 mm) with V_Ed = 400 kN, f_cu = 30
+ * MPa, f_yv = 460 MPa and A_sl = 1470 mm²: v = 2.6667 N/mm² > v_c + 0.4, so
+ * designed links A_sw/s = 1.3727 mm²/mm. Every value is copied from the
+ * engine's golden output.
+ */
+export const RC_BEAM_SHEAR_BS8110_EXAMPLE: WorkedExample = {
+  title: "RC beam shear — required links (BS 8110-1)",
+  summary:
+    "Sizes the shear links of a rectangular section to BS 8110-1 §3.4.5. The concrete shear stress v_c comes from Table 3.8 (it needs the longitudinal steel A_sl), the Table 3.7 band decides between minimum links and designed links, and the shear stress is capped at min(0.8f_cu, 5) N/mm². Solving for the demand V_Ed = 400 kN on a 300 × 500 C30 section (d = 500 mm, f_yv = 460 MPa).",
+  status: "ok",
+  inputs: [
+    { label: "Design code", value: "BS 8110-1:1997" },
+    { label: "Web width b_w", value: "300 mm" },
+    { label: "Effective depth d", value: "500 mm" },
+    { label: "Design shear V_Ed", value: "400 kN" },
+    { label: "Concrete cube strength f_cu", value: "30 MPa" },
+    { label: "Link yield f_yv", value: "460 MPa" },
+    { label: "Longitudinal steel A_sl", value: "1470 mm²" },
+  ],
+  parameters: [
+    { symbol: "code", name: "Design code", value: "BS 8110-1", unit: "", role: "given" },
+    { symbol: "b_w", name: "Web width", value: "300", unit: "mm", role: "given" },
+    { symbol: "d", name: "Effective depth", value: "500", unit: "mm", role: "given" },
+    { symbol: "V_{Ed}", name: "Design shear (demand)", value: "400", unit: "kN", role: "given" },
+    { symbol: "A_{sw}/s", name: "Link intensity", value: "1.3727", unit: "mm²/mm", role: "derived" },
+    { symbol: "f_{cu}", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
+    { symbol: "f_y", name: "Link yield strength", value: "460", unit: "MPa", role: "given" },
+    { symbol: "f_{yv}", name: "Design link strength (f_yv ≤ 460, §3.4.5.1)", value: "460", unit: "MPa", role: "derived" },
+    { symbol: "V_c", name: "Concrete shear contribution (Table 3.8)", value: "100.06", unit: "kN", role: "derived" },
+    { symbol: "V_{Rd}", name: "Shear resistance", value: "400.00", unit: "kN", role: "derived" },
+  ],
+  results: [
+    { key: "asw_s", symbol: "A_{sw}/s", label: "Required link intensity", value: 1.3727, unit: "mm²/mm", classification: "result" },
+    { key: "V_Rd", symbol: "V_{Rd}", label: "Shear resistance", value: 400.0, unit: "kN", classification: "result" },
+    { key: "V_Rd_max", symbol: "V_{Rd,max}", label: "Shear-stress limit", value: 750.0, unit: "kN", classification: "intermediate" },
+    { key: "V_c", symbol: "V_c", label: "Concrete shear contribution", value: 100.06, unit: "kN", classification: "intermediate" },
+    { key: "V_s", symbol: "V_s", label: "Link shear contribution", value: 299.94, unit: "kN", classification: "intermediate" },
+  ],
+  assumptions: [
+    "rectangular section — shear carried by the web (b_w = 300 mm)",
+    "BS 8110-1 §3.4.5: v = V/(b_v d), v_c from Table 3.8, links from Table 3.7",
+    "vertical shear links (α = 90°); links fully anchored and yielding",
+    "design mode: A_sw/s sized so the section resists the design shear; choose bar size + spacing to suit",
+  ],
+  steps: [
+    {
+      label: "Design link strength and shear-stress limit",
+      expression: "f_{yv} = \\min(f_y, 460),\\quad v \\le \\min(0.8 f_{cu}, 5)",
+      substituted: "f_yv = 460 MPa;  v_max = min(0.8·30, 5) = 5.00 N/mm² → V_Rd,max = 750.00 kN",
+      value: 5.0,
+      unit: "MPa",
+      formulaId: "bs8110_vrd_max",
+      citation: "BS 8110-1:1997, §3.4.5",
+    },
+    {
+      label: "Design shear stress",
+      expression: "v = \\dfrac{V_{Ed}}{b_v\\,d}",
+      substituted: "v = 400·10³/(300·500) = 2.6667 N/mm²  (limit 5.00 N/mm²)",
+      value: 2.6667,
+      unit: "MPa",
+      formulaId: "bs8110_vrd",
+      citation: "BS 8110-1:1997, §3.4.5",
+    },
+    {
+      label: "Design concrete shear stress (BS 8110-1 Table 3.8)",
+      expression: "v_c = \\dfrac{0.79}{1.25}\\left(\\dfrac{100 A_s}{b_v d}\\right)^{1/3}\\left(\\dfrac{400}{d}\\right)^{1/4}\\left(\\dfrac{f_{cu}}{25}\\right)^{1/3}",
+      substituted: "100A_s/(b_v d) = 0.980 (≤ 3);  (400/d)^(1/4) = 1.000 (floored at 1.0 — links provide ≥ 0.4 N/mm²);  (f_cu/25)^(1/3) = 1.063  → v_c = 0.6671 N/mm² → V_c = 100.06 kN",
+      value: 0.6671,
+      unit: "MPa",
+      formulaId: "bs8110_vc",
+      citation: "BS 8110-1:1997, §3.4.5",
+    },
+    {
+      label: "Shear band (BS 8110-1 Table 3.7)",
+      expression: "v \\text{ against } 0.5v_c \\text{ and } v_c + 0.4",
+      substituted: "v = 2.6667 N/mm², 0.5v_c = 0.3335, v_c + 0.4 = 1.0671 → v > v_c + 0.4 — designed links (Table 3.7)",
+      value: 2.6667,
+      unit: "MPa",
+      formulaId: "bs8110_band",
+      citation: "BS 8110-1:1997, §3.4.5",
+    },
+    {
+      label: "Required link intensity",
+      expression: "\\dfrac{A_{sw}}{s} = \\dfrac{b_v\\,(v - v_c)}{0.95\\,f_{yv}}\\ \\text{or the Table 3.7 minimum}",
+      substituted: "A_sw/s = 1.3727 mm²/mm  (designed links govern)",
+      value: 1.3727,
+      unit: "mm²/mm",
+      formulaId: "bs8110_asw_req",
+      citation: "BS 8110-1:1997, §3.4.5",
+    },
+    {
+      label: "Minimum shear reinforcement",
+      expression: "\\left(\\dfrac{A_{sw}}{s}\\right)_{min} = \\dfrac{0.4\\,b_v}{0.95\\,f_{yv}}",
+      substituted: "(A_sw/s)_min = 0.4·300/(0.95·460) = 0.2746 mm²/mm",
+      value: 0.2746,
+      unit: "mm²/mm",
+      formulaId: "bs8110_min_links",
+      citation: "BS 8110-1:1997, §3.4.5",
+    },
+  ],
+  plot: {
+    kind: "shear_truss",
+    code: "BS8110",
+    shape: "rectangular",
+    bw: 300,
+    d: 500,
+    z: 500,
+    thetaDeg: null,
+    VRd: 400.0,
+    VEd: 400.0,
+    aswS: 1.3727,
+    mode: "links",
+    lengthUnit: "mm",
+    forceUnit: "kN",
+  },
+  checks: [
+    { name: "resists_design_shear", passed: true, detail: "designed V_Rd = 400.00 kN ≥ demand V_Ed = 400 kN" },
+    { name: "links_above_minimum", passed: true, detail: "links must meet the code minimum" },
+    { name: "web_not_crushed", passed: true, detail: "v must not exceed min(0.8f_cu, 5) N/mm²" },
+  ],
+  provenance: {
+    moduleKey: "struct.rc_beam_shear",
+    moduleVersion: "0.2.0",
+    formulaId: "bs8110_asw_req",
+    formulaLatex: "\\dfrac{A_{sw}}{s} = \\dfrac{b_v\\,(v - v_c)}{0.95\\,f_{yv}}",
+    standard: "BS 8110-1:1997, §3.4.5",
+  },
+};

@@ -598,3 +598,165 @@ export const RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE: WorkedExample = {
     standard: "ACI 318",
   },
 };
+
+/**
+ * Verifiable example: the same 300 × 450 section analysed to BS 8110-1:1997
+ * (module struct.rc_beam_flexure, code = "BS8110"). BS 8110 uses the
+ * simplified stress block — 0.67f_cu/γ_m over 0.9x, γ_m = 1.50 for concrete
+ * and 1.05 for reinforcement (Table 2.2) — with the ductility limit x ≤ d/2
+ * (K′ = 0.156, §3.4.4.4) and the Table 3.25 minimum steel (0.13% of the gross
+ * area for f_y = 460). On the same section as the EC2/ACI examples, with
+ * f_cu = 30 MPa and f_y = 460 MPa: M_Rd = 238.216 kN·m. Every value is copied
+ * from the engine's golden output, so the three codes can be compared side
+ * by side.
+ */
+export const RC_BEAM_FLEXURE_BS8110_EXAMPLE: WorkedExample = {
+  title: "RC beam flexure — moment capacity (BS 8110-1)",
+  summary:
+    "The same singly-reinforced section analysed to BS 8110-1:1997: the simplified stress block 0.67f_cu/γ_m acts over 0.9x, equilibrium fixes the neutral axis, the ductility limit x ≤ d/2 is checked, and the moment of resistance follows as the steel force over the lever arm. Shown on the same 300 × 450 section, so the three codes can be compared side by side.",
+  status: "ok",
+  inputs: [
+    { label: "Design code", value: "BS 8110-1:1997" },
+    { label: "Section width b", value: "300 mm" },
+    { label: "Effective depth d", value: "450 mm" },
+    { label: "Overall depth h", value: "500 mm" },
+    { label: "Tension steel A_s", value: "1470 mm²" },
+    { label: "Concrete cube strength f_cu", value: "30 MPa" },
+    { label: "Steel strength f_y", value: "460 MPa" },
+  ],
+  parameters: [
+    { symbol: "b", name: "Section width", value: "300", unit: "mm", role: "given" },
+    { symbol: "d", name: "Effective depth", value: "450", unit: "mm", role: "given" },
+    { symbol: "A_s", name: "Area of tension reinforcement", value: "1470", unit: "mm²", role: "given" },
+    { symbol: "f_{cu}", name: "Characteristic concrete cube strength", value: "30", unit: "MPa", role: "given" },
+    { symbol: "f_y", name: "Characteristic steel yield strength", value: "460", unit: "MPa", role: "given" },
+    { symbol: "0.67 f_{cu}/\\gamma_m", name: "Design concrete stress", value: "13.400", unit: "MPa", role: "derived" },
+    { symbol: "x", name: "Neutral-axis depth", value: "177.999", unit: "mm", role: "derived" },
+    { symbol: "z", name: "Lever arm", value: "369.900", unit: "mm", role: "derived" },
+    { symbol: "M_{Rd}", name: "Design moment capacity", value: "238.216", unit: "kN·m", role: "derived" },
+  ],
+  results: [
+    { key: "M_Rd", symbol: "M_{Rd}", label: "Design moment of resistance", value: 238.216, unit: "kN·m", classification: "result" },
+    { key: "x", symbol: "x", label: "Neutral-axis depth", value: 177.999, unit: "mm", classification: "result" },
+    { key: "z", symbol: "z", label: "Lever arm", value: 369.9, unit: "mm", classification: "result" },
+    { key: "x_over_d", symbol: "x/d", label: "Neutral-axis depth ratio", value: 0.3956, unit: "", classification: "intermediate" },
+    { key: "rho", symbol: "\\rho", label: "Tension reinforcement ratio", value: 1.089, unit: "%", classification: "intermediate" },
+  ],
+  assumptions: [
+    "rectangular section, singly-reinforced",
+    "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x); plane sections remain plane",
+    "tension steel has yielded at the ultimate limit state (verified)",
+    "concrete tensile strength neglected in flexure",
+  ],
+  steps: [
+    {
+      label: "Design concrete stress (BS 8110-1 §2.4.4.1, Fig 2.1)",
+      expression: "\\sigma = \\dfrac{0.67\\,f_{cu}}{\\gamma_m},\\quad \\gamma_m = 1.50",
+      substituted: "σ = 0.67·30/1.50 = 13.400 MPa  (Fig 3.3 rounds this to 0.45f_cu)",
+      value: 13.4,
+      unit: "MPa",
+      formulaId: "bs8110_fcd",
+      citation: "BS 8110-1:1997, §3.4.4",
+    },
+    {
+      label: "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
+      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.05",
+      substituted: "f_yd = 460/1.05 = 438.095 MPa  (0.95 f_y)",
+      value: 438.095,
+      unit: "MPa",
+      formulaId: "bs8110_fyd",
+      citation: "BS 8110-1:1997, §3.4.4",
+    },
+    {
+      label: "Simplified stress block (BS 8110-1 §3.4.4.1, Fig 3.3)",
+      expression: "\\sigma \\text{ over } 0.9x,\\quad \\varepsilon_{cu} = 0.0035",
+      substituted: "f_cu = 30 MPa → σ = 13.400 MPa over 0.9x;  ε_cu = 0.0035",
+      value: 13.4,
+      unit: "MPa",
+      formulaId: "bs8110_stress_block",
+      citation: "BS 8110-1:1997, §3.4.4",
+    },
+    {
+      label: "Neutral-axis depth from horizontal equilibrium",
+      expression: "F_c = \\sigma\\,A_{c}(a) = A_s\\,f_{yd},\\quad a = \\beta\\,x",
+      substituted: "F_s = 1470·438.095 = 644.0 kN → block depth a = 160.199 mm (width b = 300); x = a/β = 177.999 mm",
+      value: 177.999,
+      unit: "mm",
+      formulaId: "rc_neutral_axis",
+      citation: "BS 8110-1:1997, §3.4.4",
+    },
+    {
+      label: "Ductility check (limit on x/d)",
+      expression: "\\dfrac{x}{d} \\le 0.5",
+      substituted: "x/d = 0.3956 ≤ 0.5 → ductile  (BS 8110-1 §3.4.4.4: x ≤ d/2, K′ = 0.156)",
+      value: 0.3956,
+      unit: null,
+      formulaId: "bs8110_ductility",
+      citation: "BS 8110-1:1997, §3.4.4",
+    },
+    {
+      label: "Lever arm of the internal couple",
+      expression: "z = d - \\bar{y}_c \\le 0.95\\,d",
+      substituted: "z = 450 − 80.100 = 369.900 mm",
+      value: 369.9,
+      unit: "mm",
+      formulaId: "rc_lever_arm",
+      citation: "BS 8110-1:1997, §3.4.4",
+    },
+    {
+      label: "Design moment of resistance",
+      expression: "M = F_c\\,z = A_s\\,f_{yd}\\,z",
+      substituted: "M = 644.0·0.3699 = 238.216 kN·m",
+      value: 238.216,
+      unit: "kN·m",
+      formulaId: "rc_moment_resistance",
+      citation: "BS 8110-1:1997, §3.4.4",
+    },
+    {
+      label: "Reinforcement ratio and minimum-steel check",
+      expression:
+        "\\rho = \\dfrac{A_s}{b_t\\,d};\\quad A_{s,min}\\ \\text{(Table 3.25)},\\ A_{s,max} = 0.04\\,A_c\\ \\text{(§3.12.6.1)}",
+      substituted: "ρ = 1470/(300·450) = 1.089 %;  A_s,min = 0.13%·A_c = 195.0 mm² (rectangular) → A_s = 1470 mm² ≥ A_s,min;  A_s,max = 4%·A_c = 6000.0 mm² → A_s = 1470 mm² ≤ A_s,max",
+      value: 1.089,
+      unit: "%",
+      formulaId: "bs8110_min_steel",
+      citation: "BS 8110-1:1997, §3.4.4",
+    },
+  ],
+  plot: {
+    kind: "rc_section",
+    shape: "rectangular",
+    code: "BS8110",
+    mode: "moment",
+    b: 300,
+    d: 450,
+    x: 177.999,
+    lambdaX: 160.199,
+    z: 369.9,
+    fcd: 13.4,
+    etaFcd: 13.4,
+    Fc: 644.0,
+    Fs: 644.0,
+    epsCu: 0.0035,
+    epsS: 0.00535,
+    epsYd: 0.00219,
+    lengthUnit: "mm",
+    stressUnit: "MPa",
+    forceUnit: "kN",
+  },
+  checks: [
+    { name: "neutral_axis_in_section", passed: true, detail: "neutral axis must lie within the effective depth (0 < x < d)" },
+    { name: "tension_steel_yields", passed: true, detail: "tension steel strain ε_s = 0.00535 must reach yield ε_yd = 0.00219" },
+    { name: "section_ductile", passed: true, detail: "section must be under-reinforced / tension-controlled" },
+    { name: "moment_positive", passed: true, detail: "M_Rd must be ≥ 0 (got 238.22)" },
+    { name: "minimum_reinforcement", passed: true, detail: "A_s must be ≥ A_s,min = 195.0 mm²" },
+    { name: "maximum_reinforcement", passed: true, detail: "A_s and A'_s must each be ≤ A_s,max = 6000.0 mm²" },
+  ],
+  provenance: {
+    moduleKey: "struct.rc_beam_flexure",
+    moduleVersion: "0.3.0",
+    formulaId: "rc_moment_resistance",
+    formulaLatex: "M_{Rd} = A_s\\,f_{yd}\\,z",
+    standard: "BS 8110-1:1997, §3.4.4",
+  },
+};

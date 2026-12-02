@@ -5,7 +5,7 @@ Scope (v0.1.0)
 --------------
 * **Rectangular sections only.** Flanged (T/L) and circular sections are NOT
   included.
-* **One design code** (``EC2`` or ``ACI``) for all three parts.
+* **One design code** (``EC2``, ``ACI`` or ``BS8110``) for all three parts.
 * **Links are required** (``Asw`` and ``s``). Without them the shear part could
   not run in capacity mode, so there is no no-links variant in v0.1.0.
 * **One steel yield strength** ``fyk`` is used for the longitudinal steel AND
@@ -42,9 +42,9 @@ from pydantic import BaseModel, Field, model_validator
 
 class RcSectionInput(BaseModel):
     # ── Code ──────────────────────────────────────────────────────────────────
-    code: Literal["EC2", "ACI"] = Field(
+    code: Literal["EC2", "ACI", "BS8110"] = Field(
         default="EC2",
-        description="Design code: EC2 (BS EN 1992-1-1) or ACI 318 — one code for all three parts",
+        description="Design code: EC2 (BS EN 1992-1-1), ACI 318 or BS 8110-1 — one code for all three parts",
     )
 
     # ── Geometry (rectangular only in v0.1.0) ──────────────────────────────────
@@ -73,9 +73,9 @@ class RcSectionInput(BaseModel):
     s: float = Field(description="Link / stirrup spacing s along the member (mm)", gt=0)
 
     # ── Material strengths ────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder) or f'_c (ACI) (MPa)", gt=0, le=90)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
     fyk: float = Field(
-        description="Steel yield: f_yk (EC2) or f_y (ACI) (MPa) — used for longitudinal AND link steel",
+        description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa) — used for longitudinal AND link steel",
         gt=0,
         le=1000,
     )

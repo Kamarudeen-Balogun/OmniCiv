@@ -9,12 +9,14 @@ import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import {
   RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_ACI_EXAMPLE,
+  RC_BEAM_FLEXURE_BS8110_EXAMPLE,
   RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_EXAMPLE,
 } from "@/lib/compute/rc-beam-flexure-example";
 import {
   RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE,
   RC_BEAM_SHEAR_ACI_EXAMPLE,
+  RC_BEAM_SHEAR_BS8110_EXAMPLE,
   RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
   RC_BEAM_SHEAR_EXAMPLE,
 } from "@/lib/compute/rc-beam-shear-example";
@@ -22,9 +24,9 @@ import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
-import { LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
-import { RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
-import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { LOAD_COMBINATIONS_BS8110_EXAMPLE, LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
+import { RC_SECTION_BS8110_EXAMPLE, RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
+import { RC_COLUMN_BS8110_EXAMPLE, RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
 import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
@@ -1288,7 +1290,7 @@ export type ComputeBody = {
   boxSide?: number;
   provingRing?: number;
   shearSpecimens?: ShearSpecimen[];
-  // rc beam flexure — any section (rect / T / L), either code (EC2 / ACI),
+  // rc beam flexure — any section (rect / T / L), any code (EC2 / ACI / BS 8110),
   // solving for capacity (moment) or required steel (steel = design)
   b?: number;
   d?: number;
@@ -1298,7 +1300,7 @@ export type ComputeBody = {
   alphaCc?: number;
   gammaC?: number;
   gammaS?: number;
-  rcCode?: string; // "EC2" | "ACI"
+  rcCode?: string; // "EC2" | "ACI" | "BS8110"
   rcShape?: string; // "rectangular" | "T" | "L"
   rcSolveFor?: string; // "moment" (analysis) | "steel" (design)
   rcBf?: number; // effective flange width (T/L)
@@ -1307,10 +1309,10 @@ export type ComputeBody = {
   rcAsPrime?: number; // compression steel A_s' (doubly-reinforced)
   rcDPrime?: number; // depth to compression steel d'
   rcMEd?: number; // design moment M_Ed (design mode)
-  // rc beam shear — any section (rect / T / L web-governed), either code
-  // (EC2 variable-strut / ACI V_c+V_s), solving for capacity (links → V_Rd)
-  // or required links (V_Ed → A_sw/s).
-  rsCode?: string; // "EC2" | "ACI"
+  // rc beam shear — any section (rect / T / L web-governed), any code
+  // (EC2 variable-strut / ACI V_c+V_s / BS 8110 v_c+links), solving for
+  // capacity (links → V_Rd) or required links (V_Ed → A_sw/s).
+  rsCode?: string; // "EC2" | "ACI" | "BS8110"
   rsShape?: string; // "rectangular" | "T" | "L"
   rsSolveFor?: string; // "capacity" (analysis) | "links" (design)
   rsD?: number; // effective depth d (shear-specific; falls back to shared d)
@@ -1319,7 +1321,7 @@ export type ComputeBody = {
   rsS?: number; // link spacing s (capacity)
   rsTheta?: number | null; // strut inclination θ (EC2 capacity; optional)
   rsVEd?: number; // design shear demand V_Ed (design)
-  rsAsl?: number | null; // longitudinal tension steel A_sl (optional V_Rd,c)
+  rsAsl?: number | null; // longitudinal tension steel A_sl (optional V_Rd,c; required for BS 8110)
   rsNEd?: number | null; // axial force N_Ed (optional σ_cp)
   rsGammaC?: number; // EC2 partial factor γ_c
   rsGammaS?: number; // EC2 partial factor γ_s
@@ -1375,7 +1377,7 @@ export type ComputeBody = {
   // load-case effects into code design combinations. Each case is one effect
   // (same effect+unit for all cases), typed in or linked from a saved
   // analysis result (linkLabel names the source when linked).
-  lcCode?: string; // "EC0" | "ASCE7"
+  lcCode?: string; // "EC0" | "ASCE7" | "BS8110"
   lcEffectLabel?: string;
   lcEffectUnit?: string;
   lcCategory?: string; // EC0 imposed category "A" | "B" | "C" | "D" | "E" | "H"
@@ -1383,7 +1385,7 @@ export type ComputeBody = {
   // RC section analysis (struct.rc_section) — one rectangular section for
   // flexure + shear + N–M together. Links (Asw + s) are required: the shear
   // part cannot run in capacity mode without them. Uses the shared `rcCode`
-  // field above for the design code ("EC2" | "ACI").
+  // field above for the design code ("EC2" | "ACI" | "BS8110").
   rcSecB?: number;
   rcSecH?: number;
   rcSecD?: number;
@@ -1395,10 +1397,10 @@ export type ComputeBody = {
   rcSecNEd?: number;
   rcSecMEd?: number;
   rcSecVEd?: number;
-  // RC column N–M interaction (struct.rc_column) — any section, EC2/ACI, solve
+  // RC column N–M interaction (struct.rc_column) — any section, EC2/ACI/BS 8110, solve
   // for moment capacity at a given axial load or check a demand pair. The engine
   // builds the interaction diagram from strain compatibility and reports anchors.
-  rcolCode?: string; // "EC2" | "ACI"
+  rcolCode?: string; // "EC2" | "ACI" | "BS8110"
   rcolShape?: string; // "rectangular" | "circular"
   rcolSolveFor?: string; // "moment" | "check"
   rcolB?: number; // rectangular width b (mm)
@@ -1629,16 +1631,17 @@ type ModuleSpec = {
   defaultStandard: string;
   /**
    * Code/mode-aware fallback + citation, for modules with a design-code
-   * choice (RC shear/flexure — and the citation half for column/section).
+   * choice (RC shear/flexure/column/section and load combinations).
    * Receives the canonical engine inputs (null when they can't be built).
    * Defaults: `fallback` / `defaultStandard`. A single fallback per module
    * used to stamp EVERY run with the EC2 design example's title, summary,
    * assumptions and citation — so an ACI run was titled "(EC2)", reviewed
    * against the EC2 truss assumption, and cited BS EN 1992-1-1 on every
    * step. The selection MUST follow the inputs' code + solve_for, never the
-   * module default: an ACI run cites ACI 318 everywhere, a capacity run
-   * gets the capacity example's title, and no run ever falls back to a
-   * wrong-code or wrong-mode example.
+   * module default: an ACI run cites ACI 318 everywhere, a BS 8110 run
+   * cites BS 8110-1 everywhere, a capacity run gets the capacity
+   * example's title, and no run ever falls back to a wrong-code or
+   * wrong-mode example.
    */
   fallbackFor?: (inputs: Record<string, unknown> | null) => WorkedExample;
   standardFor?: (inputs: Record<string, unknown> | null) => string;
@@ -1973,11 +1976,17 @@ const MODULES: Record<string, ModuleSpec> = {
         ? inputs?.solve_for === "steel"
           ? RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE
           : RC_BEAM_FLEXURE_ACI_EXAMPLE
-        : inputs?.solve_for === "steel"
-          ? RC_BEAM_FLEXURE_DESIGN_EXAMPLE
-          : RC_BEAM_FLEXURE_EXAMPLE,
+        : inputs?.code === "BS8110"
+          ? RC_BEAM_FLEXURE_BS8110_EXAMPLE
+          : inputs?.solve_for === "steel"
+            ? RC_BEAM_FLEXURE_DESIGN_EXAMPLE
+            : RC_BEAM_FLEXURE_EXAMPLE,
     standardFor: (inputs) =>
-      inputs?.code === "ACI" ? "ACI 318" : RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
+      inputs?.code === "ACI"
+        ? "ACI 318"
+        : inputs?.code === "BS8110"
+          ? "BS 8110-1:1997, §3.4.4"
+          : RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const width = Number(b.b);
       const depth = Number(b.d);
@@ -1985,7 +1994,7 @@ const MODULES: Record<string, ModuleSpec> = {
       const fyk = Number(b.fyk);
       // Geometry + materials are always required and must be positive.
       if (!(width > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
-      const code = b.rcCode === "ACI" ? "ACI" : "EC2";
+      const code = b.rcCode === "ACI" ? "ACI" : b.rcCode === "BS8110" ? "BS8110" : "EC2";
       const shape = b.rcShape === "T" || b.rcShape === "L" ? b.rcShape : "rectangular";
       const solveFor = b.rcSolveFor === "steel" ? "steel" : "moment";
       const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, b: width, d: depth, fck, fyk };
@@ -2030,7 +2039,7 @@ const MODULES: Record<string, ModuleSpec> = {
       return inputs;
     },
     inputsSummary: (b) => {
-      const code = b.rcCode === "ACI" ? "ACI 318" : "EC2";
+      const code = b.rcCode === "ACI" ? "ACI 318" : b.rcCode === "BS8110" ? "BS 8110" : "EC2";
       const shape = b.rcShape === "T" || b.rcShape === "L" ? b.rcShape : "rectangular";
       const solveFor = b.rcSolveFor === "steel" ? "steel" : "moment";
       const rows: { label: string; value: string }[] = [
@@ -2052,8 +2061,8 @@ const MODULES: Record<string, ModuleSpec> = {
           rows.push({ label: "Compression steel A_s'", value: `${b.rcAsPrime} mm² @ d' = ${b.rcDPrime ?? "?"} mm` });
         }
       }
-      rows.push({ label: b.rcCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
-      rows.push({ label: b.rcCode === "ACI" ? "Steel strength f_y" : "Steel strength f_yk", value: `${b.fyk ?? "?"} MPa` });
+      rows.push({ label: b.rcCode === "ACI" ? "Concrete strength f′_c" : b.rcCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.rcCode === "ACI" || b.rcCode === "BS8110" ? "Steel strength f_y" : "Steel strength f_yk", value: `${b.fyk ?? "?"} MPa` });
       return rows;
     },
   },
@@ -2067,18 +2076,24 @@ const MODULES: Record<string, ModuleSpec> = {
         ? inputs?.solve_for === "capacity"
           ? RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE
           : RC_BEAM_SHEAR_ACI_EXAMPLE
-        : inputs?.solve_for === "capacity"
-          ? RC_BEAM_SHEAR_CAPACITY_EXAMPLE
-          : RC_BEAM_SHEAR_EXAMPLE,
+        : inputs?.code === "BS8110"
+          ? RC_BEAM_SHEAR_BS8110_EXAMPLE
+          : inputs?.solve_for === "capacity"
+            ? RC_BEAM_SHEAR_CAPACITY_EXAMPLE
+            : RC_BEAM_SHEAR_EXAMPLE,
     standardFor: (inputs) =>
-      inputs?.code === "ACI" ? "ACI 318-19, §22.5" : RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
+      inputs?.code === "ACI"
+        ? "ACI 318-19, §22.5"
+        : inputs?.code === "BS8110"
+          ? "BS 8110-1:1997, §3.4.5"
+          : RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const depth = Number(b.rsD ?? b.d);
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
       // Effective depth + materials are always required and must be positive.
       if (!(depth > 0 && fck > 0 && fyk > 0)) return null;
-      const code = b.rsCode === "ACI" ? "ACI" : "EC2";
+      const code = b.rsCode === "ACI" ? "ACI" : b.rsCode === "BS8110" ? "BS8110" : "EC2";
       const shape = b.rsShape === "T" || b.rsShape === "L" ? b.rsShape : "rectangular";
       const solveFor = b.rsSolveFor === "links" ? "links" : "capacity";
       const inputs: Record<string, unknown> = { code, shape, solve_for: solveFor, d: depth, fck, fyk };
@@ -2112,8 +2127,12 @@ const MODULES: Record<string, ModuleSpec> = {
       }
 
       // Optional EC2 concrete-alone check (needs longitudinal steel) + axial force.
-      if (code === "EC2") {
+      // BS 8110 v_c (Table 3.8) needs the longitudinal steel too — it is
+      // required, not optional, on a BS 8110 run (the form enforces it).
+      if (code === "EC2" || code === "BS8110") {
         if (b.rsAsl != null && Number(b.rsAsl) > 0) inputs.Asl = Number(b.rsAsl);
+      }
+      if (code === "EC2") {
         if (b.rsNEd != null && Number(b.rsNEd) !== 0) inputs.N_Ed = Number(b.rsNEd);
         // Only override EC2 defaults when explicitly supplied.
         if (b.rsGammaC != null && Number(b.rsGammaC) > 0) inputs.gamma_c = Number(b.rsGammaC);
@@ -2124,7 +2143,7 @@ const MODULES: Record<string, ModuleSpec> = {
       return inputs;
     },
     inputsSummary: (b) => {
-      const code = b.rsCode === "ACI" ? "ACI 318" : "EC2";
+      const code = b.rsCode === "ACI" ? "ACI 318" : b.rsCode === "BS8110" ? "BS 8110" : "EC2";
       const shape = b.rsShape === "T" || b.rsShape === "L" ? b.rsShape : "rectangular";
       const solveFor = b.rsSolveFor === "links" ? "links" : "capacity";
       const rows: { label: string; value: string }[] = [
@@ -2148,8 +2167,8 @@ const MODULES: Record<string, ModuleSpec> = {
           rows.push({ label: "Strut angle θ", value: `${b.rsTheta}°` });
         }
       }
-      rows.push({ label: b.rsCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
-      rows.push({ label: b.rsCode === "ACI" ? "Stirrup yield f_yt" : "Link yield f_ywk", value: `${b.fyk ?? "?"} MPa` });
+      rows.push({ label: b.rsCode === "ACI" ? "Concrete strength f′_c" : b.rsCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.rsCode === "ACI" ? "Stirrup yield f_yt" : b.rsCode === "BS8110" ? "Link yield f_yv" : "Link yield f_ywk", value: `${b.fyk ?? "?"} MPa` });
       // EC2 only: α_cc is a real input to the run (the engine defaults to 1.0
       // when it is not sent), so the summary must show the value actually
       // used — otherwise a d = 450 run reads as the worked example while
@@ -2157,7 +2176,7 @@ const MODULES: Record<string, ModuleSpec> = {
       if (code === "EC2" && b.rsAlphaCc != null && Number(b.rsAlphaCc) > 0) {
         rows.push({ label: "Long-term coefficient α_cc", value: `${normalizeAlphaCc(b.rsAlphaCc)}` });
       }
-      if (code === "EC2" && b.rsAsl != null && Number(b.rsAsl) > 0) {
+      if ((code === "EC2" || code === "BS 8110") && b.rsAsl != null && Number(b.rsAsl) > 0) {
         rows.push({ label: "Longitudinal steel A_sl", value: `${b.rsAsl} mm²` });
       }
       return rows;
@@ -2170,14 +2189,21 @@ const MODULES: Record<string, ModuleSpec> = {
     defaultStandard: RC_COLUMN_EXAMPLE.provenance.standard,
     // Citation only (no ACI worked example exists yet, so the fallback
     // title stays the code-neutral column one): an ACI run must still cite
-    // ACI 318 on every step, never the EC2 default.
+    // ACI 318 on every step, never the EC2 default. A BS 8110 run gets the
+    // authored BS 8110 column example as its fallback.
+    fallbackFor: (inputs) =>
+      inputs?.code === "BS8110" ? RC_COLUMN_BS8110_EXAMPLE : RC_COLUMN_EXAMPLE,
     standardFor: (inputs) =>
-      inputs?.code === "ACI" ? "ACI 318" : RC_COLUMN_EXAMPLE.provenance.standard,
+      inputs?.code === "ACI"
+        ? "ACI 318"
+        : inputs?.code === "BS8110"
+          ? "BS 8110-1:1997, §3.8.4"
+          : RC_COLUMN_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const fck = Number(b.fck);
       const fyk = Number(b.fyk);
       if (!(fck > 0 && fyk > 0)) return null;
-      const code = b.rcolCode === "ACI" ? "ACI" : "EC2";
+      const code = b.rcolCode === "ACI" ? "ACI" : b.rcolCode === "BS8110" ? "BS8110" : "EC2";
       const shape = b.rcolShape === "circular" ? "circular" : "rectangular";
       const solveFor = b.rcolSolveFor === "check" ? "check" : "moment";
       if (b.rcolNEd == null || !Number.isFinite(Number(b.rcolNEd))) return null;
@@ -2228,7 +2254,7 @@ const MODULES: Record<string, ModuleSpec> = {
       return inputs;
     },
     inputsSummary: (b) => {
-      const code = b.rcolCode === "ACI" ? "ACI 318" : "EC2";
+      const code = b.rcolCode === "ACI" ? "ACI 318" : b.rcolCode === "BS8110" ? "BS 8110" : "EC2";
       const shape = b.rcolShape === "circular" ? "circular" : "rectangular";
       const solveFor = b.rcolSolveFor === "check" ? "check" : "moment";
       const rows: { label: string; value: string }[] = [
@@ -2250,8 +2276,8 @@ const MODULES: Record<string, ModuleSpec> = {
       if (solveFor === "check") {
         rows.push({ label: "Moment demand M_Ed", value: `${b.rcolMEd ?? "?"} kN·m` });
       }
-      rows.push({ label: b.rcolCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
-      rows.push({ label: b.rcolCode === "ACI" ? "Steel yield f_y" : "Steel yield f_yk", value: `${b.fyk ?? "?"} MPa` });
+      rows.push({ label: b.rcolCode === "ACI" ? "Concrete strength f′_c" : b.rcolCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.rcolCode === "ACI" || b.rcolCode === "BS8110" ? "Steel yield f_y" : "Steel yield f_yk", value: `${b.fyk ?? "?"} MPa` });
       return rows;
     },
   },
@@ -2865,8 +2891,18 @@ const MODULES: Record<string, ModuleSpec> = {
     domain: "structural",
     fallback: LOAD_COMBINATIONS_EXAMPLE,
     defaultStandard: LOAD_COMBINATIONS_EXAMPLE.provenance.standard,
+    // A BS 8110 run gets the authored BS 8110 combinations example; EC0
+    // and ASCE 7 keep the EC0 example (no ASCE 7 worked example exists yet).
+    fallbackFor: (inputs) =>
+      inputs?.code === "BS8110" ? LOAD_COMBINATIONS_BS8110_EXAMPLE : LOAD_COMBINATIONS_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ASCE7"
+        ? "ASCE/SEI 7-16, §2.3 (LRFD) / §2.4 (ASD)"
+        : inputs?.code === "BS8110"
+          ? "BS 8110-1:1997, Table 2.1 (§2.4.3.1)"
+          : LOAD_COMBINATIONS_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
-      const code = b.lcCode === "ASCE7" ? "ASCE7" : "EC0";
+      const code = b.lcCode === "ASCE7" ? "ASCE7" : b.lcCode === "BS8110" ? "BS8110" : "EC0";
       const effectLabel = (b.lcEffectLabel ?? "").trim() || "Design effect";
       const effectUnit = (b.lcEffectUnit ?? "").trim() || "kN";
       const category =
@@ -2884,13 +2920,16 @@ const MODULES: Record<string, ModuleSpec> = {
       return { code, effect_label: effectLabel, effect_unit: effectUnit, imposed_category: category, cases };
     },
     inputsSummary: (b) => {
-      const code = b.lcCode === "ASCE7" ? "ASCE 7-16" : "EN 1990";
+      const code = b.lcCode === "ASCE7" ? "ASCE 7-16" : b.lcCode === "BS8110" ? "BS 8110" : "EN 1990";
       const rows: { label: string; value: string }[] = [
         { label: "Code", value: code },
         { label: "Effect", value: `${(b.lcEffectLabel ?? "").trim() || "Design effect"} (${(b.lcEffectUnit ?? "").trim() || "kN"})` },
       ];
       if (code === "EN 1990") {
         rows.push({ label: "Imposed-load category", value: `${b.lcCategory ?? "A"}` });
+      }
+      if (code === "BS 8110") {
+        rows.push({ label: "Imposed-load category", value: "n/a — BS 8110 Table 2.1 has no imposed categories" });
       }
       for (const c of b.lcCases ?? []) {
         rows.push({
@@ -2909,9 +2948,16 @@ const MODULES: Record<string, ModuleSpec> = {
     // Citation only (no ACI worked example exists yet, so the fallback
     // title still says "(EC2)" on an ACI run — a follow-up needs an
     // authored ACI section example): an ACI run must still cite ACI 318
-    // on every step, never the EC2 default.
+    // on every step, never the EC2 default. A BS 8110 run gets the
+    // authored BS 8110 section example as its fallback.
+    fallbackFor: (inputs) =>
+      inputs?.code === "BS8110" ? RC_SECTION_BS8110_EXAMPLE : RC_SECTION_EXAMPLE,
     standardFor: (inputs) =>
-      inputs?.code === "ACI" ? "ACI 318" : RC_SECTION_EXAMPLE.provenance.standard,
+      inputs?.code === "ACI"
+        ? "ACI 318"
+        : inputs?.code === "BS8110"
+          ? "BS 8110-1:1997"
+          : RC_SECTION_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const width = Number(b.rcSecB);
       const height = Number(b.rcSecH);
@@ -2937,7 +2983,7 @@ const MODULES: Record<string, ModuleSpec> = {
       const mEd = Number(b.rcSecMEd ?? 0);
       const vEd = Number(b.rcSecVEd ?? 0);
       if (!Number.isFinite(nEd) || !(mEd >= 0 && Number.isFinite(mEd)) || !(vEd >= 0 && Number.isFinite(vEd))) return null;
-      const code = b.rcCode === "ACI" ? "ACI" : "EC2";
+      const code = b.rcCode === "ACI" ? "ACI" : b.rcCode === "BS8110" ? "BS8110" : "EC2";
       return {
         code,
         b: width,
@@ -2956,17 +3002,17 @@ const MODULES: Record<string, ModuleSpec> = {
       };
     },
     inputsSummary: (b) => {
-      const code = b.rcCode === "ACI" ? "ACI 318" : "EC2";
+      const code = b.rcCode === "ACI" ? "ACI 318" : b.rcCode === "BS8110" ? "BS 8110" : "EC2";
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         { label: "Section", value: `rectangular · b ${b.rcSecB ?? "?"} × h ${b.rcSecH ?? "?"} mm · d ${b.rcSecD ?? "?"} mm · cover ${b.rcSecCover ?? "?"} mm` },
         { label: "Reinforcement", value: `A_s ${b.rcSecAs ?? "?"} mm² · A_s′ ${b.rcSecAs2 ?? 0} mm² · links A_sw ${b.rcSecAsw ?? "?"} mm² @ ${b.rcSecS ?? "?"} mm` },
         {
-          label: b.rcCode === "ACI" ? "Concrete strength f′_c" : "Concrete strength f_ck",
+          label: b.rcCode === "ACI" ? "Concrete strength f′_c" : b.rcCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck",
           value: `${b.fck ?? "?"} MPa`,
         },
         {
-          label: b.rcCode === "ACI" ? "Steel strength f_y" : "Steel strength f_yk",
+          label: b.rcCode === "ACI" || b.rcCode === "BS8110" ? "Steel strength f_y" : "Steel strength f_yk",
           value: `${b.fyk ?? "?"} MPa`,
         },
         {
@@ -4360,8 +4406,9 @@ export function buildEngineInputs(body: ComputeBody): Record<string, unknown> | 
  * engine inputs (design code + solve_for) — never from the module default
  * alone. EC2+links → the EC2 design example; EC2+capacity → the capacity
  * example; ACI+links → the ACI design example; ACI+capacity → the ACI
- * capacity example (shear and flexure alike). Modules without a selector
- * return their single fallback.
+ * capacity example (shear and flexure alike); BS8110 → the BS 8110 example
+ * (flexure, shear, column, section and load combinations alike).
+ * Modules without a selector return their single fallback.
  */
 export function fallbackForModule(
   moduleKey: string,

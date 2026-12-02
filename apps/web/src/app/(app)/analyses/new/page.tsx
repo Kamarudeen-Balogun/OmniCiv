@@ -4,7 +4,7 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { fetchProjects, fetchDatasetGrid } from "@/lib/db/projects";
 import { fetchMaterials, fetchMaterial } from "@/lib/db/materials";
-import { fetchMyUnitPreferences } from "@/lib/db/profile";
+import { fetchMyUnitPreferences, fetchMyPracticeCategory } from "@/lib/db/profile";
 import { fetchAnalysisBySlug } from "@/lib/db/analyses";
 import { fetchInputTemplateById } from "@/lib/db/input-templates";
 import { wizardMethodForModuleKey } from "@/lib/data/methods";
@@ -208,6 +208,10 @@ export default async function NewAnalysisPage({
   const materials = await fetchMaterials();
   const prefill = await resolvePrefill(searchParams);
   const unitPreferences = await fetchMyUnitPreferences();
+  // The practice category sets only the default design code on the form
+  // (Nigeria → BS 8110, Europe → EC2, US → ACI 318); the user can still
+  // switch code by hand, and a stored run's code wins on refill.
+  const practiceCategory = await fetchMyPracticeCategory();
 
   return (
     <Suspense
@@ -230,7 +234,7 @@ export default async function NewAnalysisPage({
           <Icon name="arrow-right" size={16} className="ml-auto shrink-0 text-faint" />
         </Link>
       </div>
-      <NewAnalysisWizard projects={options} materials={materials} prefill={prefill} unitPreferences={unitPreferences} />
+      <NewAnalysisWizard projects={options} materials={materials} prefill={prefill} unitPreferences={unitPreferences} practiceCategory={practiceCategory} />
     </Suspense>
   );
 }

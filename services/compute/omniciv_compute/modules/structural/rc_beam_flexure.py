@@ -1,6 +1,6 @@
 """struct.rc_beam_flexure — flexure of a reinforced-concrete beam section, for
-**any common section**, under **either design code**, solving for **whichever
-quantity is unknown**.
+**any common section**, under **any of three design codes**, solving for
+**whichever quantity is unknown**.
 
 Sections
 --------
@@ -23,6 +23,11 @@ Code
 * **ACI 318**: Whitney stress block, depth a = β₁·c, stress 0.85·f'_c, with the
   strength-reduction factor φ from the net tensile strain ε_t. f_ck is read as
   f'_c and f_yk as f_y.
+* **BS 8110-1:1997**: simplified stress block, uniform stress 0.67·f_cu/γ_m
+  (γ_m = 1.50) over a depth 0.9x, design steel strength f_y/γ_m (γ_m = 1.05),
+  ductility limit x ≤ d/2 (K′ = 0.156, §3.4.4.4). f_ck is read as the cube
+  strength f_cu and f_yk as f_y. Minimum/maximum steel (Table 3.25, §3.12.6)
+  are on the gross area A_c = b·h and need the overall depth h.
 
 Solve-for
 ---------
@@ -44,7 +49,7 @@ from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.structural.rc_beam_flexure import RcBeamFlexureInput
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 _MM = "mm"
 _MM2 = "mm²"
 _MPA = "MPa"
@@ -136,6 +141,8 @@ def _fail(model, steps, checks, limitations, standard_citation):
             (
                 "EC2 rectangular concrete stress block; plane sections remain plane"
                 if model.code == "EC2"
+                else "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x); plane sections remain plane"
+                if model.code == "BS8110"
                 else "ACI 318 Whitney stress block; plane sections remain plane"
             ),
             "concrete tensile strength neglected in flexure",
@@ -199,6 +206,38 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             round(lam, 4), None, "rc_stress_block", cite,
         ))
         sigma_expr = r"\eta\,f_{cd}"
+    elif code == "BS8110":
+        # BS 8110-1:1997 — simplified stress block (Fig 3.3): uniform stress
+        # 0.67·f_cu/γ_m (γ_m = 1.50, Table 2.2) over 0.9x; steel f_y/γ_m
+        # (γ_m = 1.05, Table 2.2); ε_cu = 0.0035; x ≤ d/2 (§3.4.4.4).
+        # The exact 0.67/1.5 = 0.447 is used (not the rounded 0.45 of Fig 3.3),
+        # so the balanced limit comes out at K′ = 0.1558 against the code's 0.156.
+        fcd = 0.67 * fck / 1.5
+        fyd = fyk / 1.05
+        sigma = fcd                # uniform compressive stress on the block
+        beta = 0.9                 # a = 0.9·x
+        eps_cu = 0.0035
+        xd_lim = 0.5               # §3.4.4.4: x ≤ d/2 (redistribution ≤ 10%)
+        cap95 = True               # z ≤ 0.95 d (§3.4.4.4)
+        steps.append(_step(
+            "Design concrete stress (BS 8110-1 §2.4.4.1, Fig 2.1)",
+            r"\sigma = \dfrac{0.67\,f_{cu}}{\gamma_m},\quad \gamma_m = 1.50",
+            f"σ = 0.67·{fck:g}/1.50 = {fcd:.3f} {_MPA}  (Fig 3.3 rounds this to 0.45f_cu)",
+            round(fcd, 3), _MPA, "bs8110_fcd", cite,
+        ))
+        steps.append(_step(
+            "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
+            r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.05",
+            f"f_yd = {fyk:g}/1.05 = {fyd:.3f} {_MPA}  (0.95 f_y)",
+            round(fyd, 3), _MPA, "bs8110_fyd", cite,
+        ))
+        steps.append(_step(
+            "Simplified stress block (BS 8110-1 §3.4.4.1, Fig 3.3)",
+            r"\sigma \text{ over } 0.9x,\quad \varepsilon_{cu} = 0.0035",
+            f"f_cu = {fck:g} MPa → σ = {sigma:.3f} MPa over 0.9x;  ε_cu = {eps_cu:.4f}",
+            round(sigma, 3), _MPA, "bs8110_stress_block", cite,
+        ))
+        sigma_expr = r"0.67\,f_{cu}/\gamma_m"
     else:  # ACI 318
         beta1 = _aci_beta1(fck)
         sigma = 0.85 * fck
@@ -280,7 +319,8 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
             Fsc = Asp * fsc
             steps.append(_step(
                 "Neutral-axis depth (doubly-reinforced equilibrium)",
-                r"\sigma\,b\,\lambda x + A'_s\,f_{sc} = A_s\,f_{yd}",
+                (r"\sigma\,b\,(0.9x) + A'_s\,f_{sc} = A_s\,f_{yd}" if code == "BS8110"
+                 else r"\sigma\,b\,\lambda x + A'_s\,f_{sc} = A_s\,f_{yd}"),
                 f"solve → x = {x:.3f} mm, a = {a:.3f} mm; compression steel stress f_sc = {fsc:.1f} MPa"
                 + ("  (yielded)" if fsc >= fyd - 1e-6 else "  (not yielded)"),
                 round(x, 3), _MM, "rc_compression_steel", cite,
@@ -298,6 +338,17 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 f"x/d = {xd:.4f} {'≤' if ductile else '>'} {xd_lim:g} → {'ductile' if ductile else 'OVER-reinforced'}"
                 f"  (limit {xd_lim:g} for f_ck ≤ 50 MPa; 0.35 above 50 MPa)",
                 round(xd, 4), None, "rc_neutral_axis", cite,
+            ))
+            eps_s = eps_cu * (d - x) / x
+            checks.assert_true("tension_steel_yields", eps_s >= eps_y, f"tension steel strain ε_s = {eps_s:.5f} must reach yield ε_yd = {eps_y:.5f}")
+        elif code == "BS8110":
+            ductile = xd <= xd_lim
+            steps.append(_step(
+                "Ductility check (limit on x/d)",
+                r"\dfrac{x}{d} \le 0.5",
+                f"x/d = {xd:.4f} {'≤' if ductile else '>'} 0.5 → {'ductile' if ductile else 'OVER-reinforced'}"
+                "  (BS 8110-1 §3.4.4.4: x ≤ d/2, K′ = 0.156)",
+                round(xd, 4), None, "bs8110_ductility", cite,
             ))
             eps_s = eps_cu * (d - x) / x
             checks.assert_true("tension_steel_yields", eps_s >= eps_y, f"tension steel strain ε_s = {eps_s:.5f} must reach yield ε_yd = {eps_y:.5f}")
@@ -418,6 +469,17 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
                 f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  K' = {K_bal:.4f} → {'singly' if K <= K_bal else 'doubly (compression steel needed)'}",
                 round(K, 4), None, "rc_design_K", cite,
             ))
+        elif code == "BS8110":
+            K = M_ed / (w0 * d * d * fck)
+            K_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0)
+            steps.append(_step(
+                "Demand ratio K and balanced limit K'",
+                r"K = \dfrac{M_{Ed}}{b\,d^{2}\,f_{cu}},\quad K' = 0.156\ \text{(BS 8110-1 §3.4.4.4)}",
+                f"K = {m_ed_kn:g}·10⁶/({w0:g}·{d:g}²·{fck:g}) = {K:.4f};  K' = {K_bal:.4f} (code 0.156 — "
+                "the 0.67f_cu/γ_m = 0.447f_cu used here gives 0.1558) → "
+                f"{'singly' if K <= K_bal else 'doubly (compression steel needed)'}",
+                round(K, 4), None, "bs8110_design_K", cite,
+            ))
         else:
             Rn = M_ed / (phi * w0 * d * d)
             steps.append(_step(
@@ -530,22 +592,90 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         fctm = _fctm(fck)
         as_min = max(0.26 * fctm / fyk * bt * d, 0.0013 * bt * d)
         min_expr = r"A_{s,min} = \max\!\left(0.26\dfrac{f_{ctm}}{f_{yk}}b_t d,\ 0.0013\,b_t d\right)"
+        steps.append(_step(
+            "Reinforcement ratio and minimum-steel check",
+            r"\rho = \dfrac{A_s}{b_t\,d};\quad " + min_expr,
+            f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm² → A_s = {As_final:.0f} mm² {'≥' if As_final >= as_min else '<'} A_s,min",
+            round(rho, 3), "%", "rc_min_steel", cite,
+        ))
+        checks.assert_true("minimum_reinforcement", As_final >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm²")
+    elif code == "BS8110":
+        # BS 8110-1 Table 3.25 (minimum) and §3.12.6.1 (maximum) are on the
+        # gross concrete area A_c, so they need the overall depth h. Table 3.25
+        # tabulates only f_y = 250 and 460 N/mm² — other grades are not checked.
+        h = model.h
+        if h is None:
+            limitations.append(
+                "BS 8110 minimum/maximum steel (Table 3.25, §3.12.6) not evaluated — they are on the "
+                "gross area A_c = b·h and the overall depth h was not supplied; supply h to enable them"
+            )
+            steps.append(_step(
+                "Reinforcement ratio and minimum-steel check",
+                r"\rho = \dfrac{A_s}{b_t\,d};\quad A_{s,min}\ \text{on } A_c = b\,h\ \text{(BS 8110-1 Table 3.25)}",
+                f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min not evaluated — overall depth h not supplied",
+                round(rho, 3), "%", "bs8110_min_steel", cite,
+            ))
+        else:
+            if shape in ("T", "L"):
+                ac_min = bw * h
+                ratio = bw / bf
+                if ratio < 0.4:
+                    pct = 0.0032 if fyk == 250 else 0.0018 if fyk == 460 else None
+                else:
+                    pct = 0.0024 if fyk == 250 else 0.0013 if fyk == 460 else None
+                min_note = f"flanged, b_w/b_f = {ratio:.2f}"
+            else:
+                ac_min = b * h
+                pct = 0.0024 if fyk == 250 else 0.0013 if fyk == 460 else None
+                min_note = "rectangular"
+            ac_gross = (b * h) if shape not in ("T", "L") else (bf * hf + bw * (h - hf))
+            as_max = 0.04 * ac_gross
+            parts = [f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %"]
+            if pct is None:
+                limitations.append(
+                    "BS 8110 minimum steel not evaluated — Table 3.25 gives minima only for "
+                    f"f_y = 250 and 460 N/mm² (supplied f_y = {fyk:g})"
+                )
+                parts.append(f"A_s,min not evaluated (f_y = {fyk:g} not tabulated in Table 3.25)")
+            else:
+                as_min = pct * ac_min
+                parts.append(
+                    f"A_s,min = {pct * 100:.2f}%·A_c = {as_min:.1f} mm² ({min_note}) → A_s = {As_final:.0f} mm² "
+                    f"{'≥' if As_final >= as_min else '<'} A_s,min"
+                )
+                checks.assert_true("minimum_reinforcement", As_final >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm²")
+            parts.append(
+                f"A_s,max = 4%·A_c = {as_max:.1f} mm² → A_s = {As_final:.0f} mm² "
+                f"{'≤' if As_final <= as_max else '>'} A_s,max"
+                + (f";  A'_s = {Asp_used:.1f} mm² {'≤' if Asp_used <= as_max else '>'} A_s,max" if Asp_used > 0 else "")
+            )
+            steps.append(_step(
+                "Reinforcement ratio and minimum-steel check",
+                r"\rho = \dfrac{A_s}{b_t\,d};\quad A_{s,min}\ \text{(Table 3.25)},\ A_{s,max} = 0.04\,A_c\ \text{(§3.12.6.1)}",
+                ";  ".join(parts),
+                round(rho, 3), "%", "bs8110_min_steel", cite,
+            ))
+            checks.assert_true(
+                "maximum_reinforcement",
+                As_final <= as_max and (Asp_used <= as_max if Asp_used > 0 else True),
+                f"A_s and A'_s must each be ≤ A_s,max = {as_max:.1f} mm²",
+            )
     else:
         rho_min = max(0.25 * math.sqrt(fck) / fyk, 1.4 / fyk)
         as_min = rho_min * bt * d
         min_expr = r"A_{s,min} = \max\!\left(\dfrac{0.25\sqrt{f'_c}}{f_y},\dfrac{1.4}{f_y}\right) b_w d"
-    steps.append(_step(
-        "Reinforcement ratio and minimum-steel check",
-        r"\rho = \dfrac{A_s}{b_t\,d};\quad " + min_expr,
-        f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm² → A_s = {As_final:.0f} mm² {'≥' if As_final >= as_min else '<'} A_s,min",
-        round(rho, 3), "%", "rc_min_steel", cite,
-    ))
-    checks.assert_true("minimum_reinforcement", As_final >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm²")
+        steps.append(_step(
+            "Reinforcement ratio and minimum-steel check",
+            r"\rho = \dfrac{A_s}{b_t\,d};\quad " + min_expr,
+            f"ρ = {As_final:.0f}/({bt:g}·{d:g}) = {rho:.3f} %;  A_s,min = {as_min:.1f} mm² → A_s = {As_final:.0f} mm² {'≥' if As_final >= as_min else '<'} A_s,min",
+            round(rho, 3), "%", "rc_min_steel", cite,
+        ))
+        checks.assert_true("minimum_reinforcement", As_final >= as_min, f"A_s must be ≥ A_s,min = {as_min:.1f} mm²")
 
     # ── Results: solved unknown first (design), then the headline capacity ─────
     headline = [
         {"key": "M_Rd", "symbol": "M_{Rd}", "value": round(m_rd, 3), "unit": _KNM, "classification": "result"},
-        {"key": "x", "symbol": "x" if code == "EC2" else "c", "value": round(x, 3), "unit": _MM, "classification": "result"},
+        {"key": "x", "symbol": "x" if code in ("EC2", "BS8110") else "c", "value": round(x, 3), "unit": _MM, "classification": "result"},
         {"key": "z", "symbol": "z", "value": round(z, 3), "unit": _MM, "classification": "result"},
         {"key": "x_over_d", "symbol": "x/d", "value": round(xd, 4), "unit": "", "classification": "intermediate"},
         {"key": "rho", "symbol": r"\rho", "value": round(rho, 3), "unit": "%", "classification": "intermediate"},
@@ -559,7 +689,7 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
 
     # ── Parameters (nomenclature) ─────────────────────────────────────────────
     parameters: list[dict] = []
-    parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "ACI 318"), "unit": "", "role": "given"})
+    parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"), "unit": "", "role": "given"})
     if shape in ("T", "L"):
         parameters.append({"symbol": "b_f", "name": "Effective flange width", "value": f"{bf:g}", "unit": _MM, "role": "given"})
         parameters.append({"symbol": "h_f", "name": "Flange thickness", "value": f"{hf:g}", "unit": _MM, "role": "given"})
@@ -573,22 +703,24 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
         parameters.append({"symbol": "A'_s", "name": "Compression reinforcement", "value": f"{Asp_used:.1f}", "unit": _MM2, "role": as_role})
         if dprime_used is not None:
             parameters.append({"symbol": "d'", "name": "Depth to compression steel", "value": f"{dprime_used:g}", "unit": _MM, "role": "given"})
-    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
     parameters.append({"symbol": ("f_{yk}" if code == "EC2" else "f_y"), "name": "Steel yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
     if solve_for == "steel":
         parameters.append({"symbol": "M_{Ed}", "name": "Design moment (demand)", "value": f"{m_ed_kn:g}", "unit": _KNM, "role": "given"})
     if code == "ACI":
         parameters.append({"symbol": r"\phi", "name": "Strength-reduction factor" + (f" ({phi_label})" if phi_label else ""), "value": f"{phi:.3f}", "unit": "", "role": "derived"})
     parameters.extend([
-        {"symbol": ("f_{cd}" if code == "EC2" else "0.85 f'_c"), "name": "Design concrete stress", "value": f"{sigma:.3f}", "unit": _MPA, "role": "derived"},
-        {"symbol": ("x" if code == "EC2" else "c"), "name": "Neutral-axis depth", "value": f"{x:.3f}", "unit": _MM, "role": "derived"},
+        {"symbol": ("f_{cd}" if code == "EC2" else "0.67 f_{cu}/\\gamma_m" if code == "BS8110" else "0.85 f'_c"), "name": "Design concrete stress", "value": f"{sigma:.3f}", "unit": _MPA, "role": "derived"},
+        {"symbol": ("x" if code in ("EC2", "BS8110") else "c"), "name": "Neutral-axis depth", "value": f"{x:.3f}", "unit": _MM, "role": "derived"},
         {"symbol": "z", "name": "Lever arm", "value": f"{z:.3f}", "unit": _MM, "role": "derived"},
         {"symbol": "M_{Rd}", "name": "Design moment capacity", "value": f"{m_rd:.3f}", "unit": _KNM, "role": "derived"},
     ])
 
     assumptions = [
         f"{shape} section, {'doubly' if Asp_used > 0 else 'singly'}-reinforced",
-        ("EC2 rectangular concrete stress block" if code == "EC2" else "ACI 318 Whitney stress block") + "; plane sections remain plane",
+        ("EC2 rectangular concrete stress block" if code == "EC2"
+         else "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x)" if code == "BS8110"
+         else "ACI 318 Whitney stress block") + "; plane sections remain plane",
         "tension steel has yielded at the ultimate limit state (verified)",
         "concrete tensile strength neglected in flexure",
     ]
@@ -667,6 +799,12 @@ registry.register(
             "rc_design_K",
             "rc_design_steel",
             "rc_min_steel",
+            "bs8110_fcd",
+            "bs8110_fyd",
+            "bs8110_stress_block",
+            "bs8110_ductility",
+            "bs8110_design_K",
+            "bs8110_min_steel",
             "aci_beta1",
             "aci_phi_factor",
             "aci_moment_nominal",

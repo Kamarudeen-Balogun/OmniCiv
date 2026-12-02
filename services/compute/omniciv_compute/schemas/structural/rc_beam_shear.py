@@ -19,6 +19,12 @@ Code
 * ``ACI`` — ACI 318 §22.5: ``V_n = V_c + V_s`` with the concrete term
   ``V_c = 0.17 λ √f'_c b_w d`` and the stirrup term ``V_s = A_v f_yt d / s``,
   reduced by ``φ = 0.75``. ``fck`` is read as ``f'_c`` and ``fyk`` as ``f_yt``.
+* ``BS8110`` — BS 8110-1:1997 §3.4.5: design shear stress ``v = V/(b_v d)``,
+  concrete stress ``v_c`` from Table 3.8 (needs the longitudinal tension steel
+  ``A_sl``), link rules from Table 3.7 (minimum links ``0.4·b_v/(0.95·f_yv)``,
+  designed links ``b_v·(v − v_c)/(0.95·f_yv)``), ``v ≤ min(0.8·f_cu, 5)``,
+  ``f_yv ≤ 460`` (§3.4.5.1). ``fck`` is read as the cube strength ``f_cu`` and
+  ``fyk`` as ``f_yv``; the EC2 factors are then ignored.
 
 Solve for
 ---------
@@ -43,9 +49,9 @@ from pydantic import BaseModel, Field, model_validator
 
 class RcBeamShearInput(BaseModel):
     # ── Code & section configuration ──────────────────────────────────────────
-    code: Literal["EC2", "ACI"] = Field(
+    code: Literal["EC2", "ACI", "BS8110"] = Field(
         default="EC2",
-        description="Design code: EC2 (BS EN 1992-1-1 variable strut) or ACI 318 (V_c + V_s)",
+        description="Design code: EC2 (BS EN 1992-1-1 variable strut), ACI 318 (V_c + V_s) or BS 8110-1 §3.4.5 (v_c + links, Table 3.7/3.8)",
     )
     shape: Literal["rectangular", "T", "L"] = Field(
         default="rectangular",
@@ -70,12 +76,12 @@ class RcBeamShearInput(BaseModel):
     V_Ed: Optional[float] = Field(default=None, description="Design shear force V_Ed / V_u (kN) — required when solving for links", gt=0, le=1000000)
 
     # ── Longitudinal steel & axial force (for the concrete term V_Rd,c / V_c) ──
-    Asl: Optional[float] = Field(default=None, description="Area of tension longitudinal steel A_sl anchored past the section (mm²) — EC2 V_Rd,c", ge=0, le=1000000)
+    Asl: Optional[float] = Field(default=None, description="Area of tension longitudinal steel A_sl anchored past the section (mm²) — EC2 V_Rd,c; REQUIRED for BS 8110 (Table 3.8 v_c)", ge=0, le=1000000)
     N_Ed: float = Field(default=0.0, description="Axial force N_Ed (kN, + compression) for the concrete-term axial-stress bonus", ge=-1000000, le=1000000)
 
     # ── Material strengths ─────────────────────────────────────────────────────
-    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder) or f'_c (ACI) (MPa)", gt=0, le=90)
-    fyk: float = Field(description="Shear-reinforcement yield: f_ywk (EC2) or f_yt (ACI) (MPa)", gt=0, le=1000)
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
+    fyk: float = Field(description="Shear-reinforcement yield: f_ywk (EC2), f_yt (ACI) or f_yv (BS 8110, ≤ 460) (MPa)", gt=0, le=1000)
 
     # ── EC2 partial / combination factors — defaults are the recommended values ─
     gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
@@ -99,4 +105,8 @@ class RcBeamShearInput(BaseModel):
                 raise ValueError("design (solve_for='links') requires the design shear V_Ed")
             if self.Asw is not None or self.s is not None:
                 raise ValueError("design (solve_for='links') computes A_sw/s — do not also supply A_sw or s")
+
+        # 3) BS 8110 cannot compute v_c without the longitudinal tension steel.
+        if self.code == "BS8110" and (self.Asl is None or self.Asl <= 0):
+            raise ValueError("BS 8110 v_c (Table 3.8) needs the longitudinal tension steel A_sl — supply A_sl")
         return self

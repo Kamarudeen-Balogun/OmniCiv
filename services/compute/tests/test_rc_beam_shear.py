@@ -306,3 +306,150 @@ def test_tbeam_missing_web_rejected():
     module = registry.get("struct.rc_beam_shear")
     bad = module.run({"code": "EC2", "solve_for": "links", "shape": "T", "b": 800.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0})
     assert bad["status"] == "validation_error"
+
+
+# ── BS 8110-1:1997 §3.4.5 (v_c + links, Table 3.7/3.8) ──────────────────────────
+
+def _result_bs8110(inputs):
+    module = registry.get("struct.rc_beam_shear")
+    assert module is not None, "struct.rc_beam_shear should be registered"
+    return module.run(inputs, standard_citation="BS 8110-1:1997, §3.4.5")
+
+
+def test_bs8110_design_matches_hand_calc():
+    """BS 8110 golden (all by hand): b_w = 300, d = 500, V_Ed = 400 kN,
+    f_cu = 30, f_yv = 460, A_sl = 1470.
+    100A_s/(b_v d) = 0.98; (400/d)^(1/4) = 0.9457 → floored at 1.0 (links give ≥ 0.4)
+    v_c = 0.79·0.98^(1/3)·1.0/1.25·(30/25)^(1/3) = 0.6671 N/mm²
+    v = 400·10³/(300·500) = 2.6667 > v_c + 0.4 → designed links
+    A_sw/s = 300·(2.6667 − 0.6671)/(0.95·460) = 1.3727 mm²/mm
+    V_Rd,max = min(0.8·30, 5)·300·500/10³ = 750.00 kN."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 460.0,
+        "Asl": 1470.0,
+    })
+    assert out["status"] == "ok"
+    assert out["results"][0]["key"] == "asw_s"  # solved unknown first
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 1.3727, abs_tol=0.001)
+    assert math.isclose(vals["V_c"], 100.07, abs_tol=0.3)
+    assert math.isclose(vals["V_Rd_max"], 750.00, abs_tol=0.5)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["resists_design_shear"] is True
+    assert checks["links_above_minimum"] is True
+    assert checks["web_not_crushed"] is True
+    # f_yv is the value actually used; BS 8110 has no α_cc and no θ.
+    fyv = [p for p in out["parameters"] if p["symbol"] == "f_{yv}"]
+    assert len(fyv) == 1 and fyv[0]["role"] == "derived" and fyv[0]["value"] == "460"
+    assert all(p["symbol"] != r"\alpha_{cc}" for p in out["parameters"])
+    assert "theta" not in vals
+    assert all("BS 8110" in s["citation"] for s in out["steps"])
+    assert all("EC2" not in a and "BS EN" not in a and "ACI" not in a for a in out["assumptions"])
+
+
+def test_bs8110_design_min_links_band():
+    """V_Ed = 100 kN → v = 0.6667, 0.5v_c = 0.3335 < v < v_c + 0.4 = 1.0671 →
+    minimum links: A_sw/s = 0.4·300/(0.95·460) = 0.2746 mm²/mm."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 100.0, "fck": 30.0, "fyk": 460.0,
+        "Asl": 1470.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 0.2746, abs_tol=0.001)
+    band = next(s for s in out["steps"] if s["label"] == "Shear band (BS 8110-1 Table 3.7)")
+    assert "minimum links" in band["substituted"]
+
+
+def test_bs8110_capacity_round_trip():
+    """Analyse with the designed links (A_sw/s = 1.3727, s = 200 → A_sw = 274.54)
+    at d = 500 → V_Rd should recover ≈ 400 kN."""
+    s = 200.0
+    asw = 1.3727 * s  # 274.54 mm²
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "capacity",
+        "b": 300.0, "d": 500.0, "Asw": asw, "s": s, "fck": 30.0, "fyk": 460.0,
+        "Asl": 1470.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["V_Rd"], 400.0, abs_tol=0.5)
+
+
+def test_bs8110_capacity_matches_hand_calc():
+    """Links 157 mm² @ 200 mm, d = 450 → v_s = 1.1435 N/mm², v_c = 0.6909,
+    V_c = 93.28 kN, V_s = 154.37 kN, V_Rd = 247.65 kN (hand calc)."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "capacity",
+        "b": 300.0, "d": 450.0, "Asw": 157.0, "s": 200.0, "fck": 30.0, "fyk": 460.0,
+        "Asl": 1470.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["V_Rd"], 247.65, abs_tol=0.05)
+    assert math.isclose(vals["V_c"], 93.28, abs_tol=0.05)
+    assert math.isclose(vals["V_s"], 154.37, abs_tol=0.05)
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["links_spacing_ok"] is True  # s = 200 ≤ 0.75·450
+    assert checks["links_above_minimum"] is True
+
+
+def test_bs8110_fyv_capped_at_460():
+    """f_y = 500 must not enter the link maths: §3.4.5.1 caps f_yv at 460, so
+    the design is identical to the f_y = 460 run and the step says so."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 500.0,
+        "Asl": 1470.0,
+    })
+    assert out["status"] == "ok"
+    vals = {r["key"]: r["value"] for r in out["results"]}
+    assert math.isclose(vals["asw_s"], 1.3727, abs_tol=0.001)
+    first = out["steps"][0]
+    assert "capped" in first["substituted"]
+    fyv = [p for p in out["parameters"] if p["symbol"] == "f_{yv}"]
+    assert fyv[0]["value"] == "460"
+
+
+def test_bs8110_web_crushing_is_flagged():
+    """v = 900·10³/(200·300) = 15 N/mm² > min(0.8·25, 5) = 5 → anomaly, no number."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "links",
+        "b": 200.0, "d": 300.0, "V_Ed": 900.0, "fck": 25.0, "fyk": 460.0,
+        "Asl": 1470.0,
+    })
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert any("crush" in lim.lower() for lim in out.get("limitations", []))
+    assert all("EC2" not in a and "BS EN" not in a and "ACI" not in a for a in out["assumptions"])
+
+
+def test_bs8110_requires_longitudinal_steel():
+    """v_c needs A_sl: a BS 8110 run without it is a validation error, not a
+    silent v_c = 0."""
+    module = registry.get("struct.rc_beam_shear")
+    bad = module.run({
+        "code": "BS8110", "solve_for": "links",
+        "b": 300.0, "d": 500.0, "V_Ed": 400.0, "fck": 30.0, "fyk": 460.0,
+    })
+    assert bad["status"] == "validation_error"
+
+
+def test_bs8110_depth_factor_floor_067():
+    """Deep beam (d = 2500) with links below the Table 3.7 minimum: the links
+    provide 0.1457 N/mm² (< 0.4), so the (400/d)^(1/4) floor is 0.67, not 1.0 —
+    v_c = 0.79·0.196^(1/3)·0.67/1.25·(30/25)^(1/3) = 0.2615 N/mm² (hand calc).
+    The run itself fails (links below minimum) — the step still pins the floor."""
+    out = _result_bs8110({
+        "code": "BS8110", "solve_for": "capacity",
+        "b": 300.0, "d": 2500.0, "Asw": 50.0, "s": 500.0, "fck": 30.0, "fyk": 460.0,
+        "Asl": 1470.0,
+    })
+    assert out["status"] == "anomaly"
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["links_above_minimum"] is False
+    vc_step = next(s for s in out["steps"] if s["label"] == "Design concrete shear stress (BS 8110-1 Table 3.8)")
+    assert math.isclose(vc_step["value"], 0.2615, abs_tol=0.001)
+    assert "0.67" in vc_step["substituted"]

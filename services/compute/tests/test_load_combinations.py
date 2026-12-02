@@ -1,4 +1,4 @@
-"""Golden tests for struct.load_combinations v0.1.0.
+"""Golden tests for struct.load_combinations v0.2.0.
 
 EC0 golden — G dead = 100, Q imposed = 60, W wind = 40, category A, effect
 "Bending moment at midspan", unit "kN·m" (ψ_Q = (0.7, 0.5, 0.3), ψ_W = (0.6, 0.2, 0)):
@@ -18,6 +18,13 @@ ASCE golden (same cases: D = 100, L = 60, W = 40; Lr = S = R = E = 0):
 
     LRFD: 140.0, 216.0, 180.0, 220.0, 180.0, 130.0, 90.0; governing 220.0
     ASD:  100.0, 160.0, 100.0, 145.0, 124.0, 163.0, 145.0, 84.0, 60.0; governing 163.0
+
+BS 8110 golden (same cases: G = 100, Q = 60, W = 40; Table 2.1):
+
+    ULS 1: 1.4·100 + 1.6·60 = 236.0;  1.0·100 + 1.6·60 = 196.0
+    ULS 2: 1.4·100 + 1.4·40 = 196.0;  1.0·100 + 1.4·40 = 156.0
+    ULS 3: 1.2·(100 + 60 + 40) = 240.0; governing ULS = 240.0
+    SLS characteristic (unfactored): 100 + 60 + 40 = 200.0
 """
 from __future__ import annotations
 
@@ -56,7 +63,7 @@ def _vals(out):
 def test_registered_with_version():
     module = registry.get("struct.load_combinations")
     assert module is not None
-    assert module.version == "0.1.0"
+    assert module.version == "0.2.0"
 
 
 def test_ec0_uls_golden():
@@ -126,7 +133,7 @@ def test_worked_calculation_and_provenance():
     assert out["title"] and out["summary"]
     assert out["provenance"]["input_hash"].startswith("sha256:")
     assert out["provenance"]["module_key"] == "struct.load_combinations"
-    assert out["provenance"]["module_version"] == "0.1.0"
+    assert out["provenance"]["module_version"] == "0.2.0"
     assert out["plot"] is None
     assert out["plots"] == []
     checks = {c["name"]: c["passed"] for c in out["checks"]}
@@ -217,3 +224,91 @@ def test_negative_wind_uplift():
 def test_reproducible():
     assert _result()["results"] == _result()["results"]
     assert _result(ASCE_INPUTS)["results"] == _result(ASCE_INPUTS)["results"]
+
+
+# ── BS 8110-1:1997 Table 2.1 ───────────────────────────────────────────────────
+
+BS8110_INPUTS = {**EC0_INPUTS, "code": "BS8110"}
+
+
+def test_bs8110_uls_golden():
+    out = _result(BS8110_INPUTS)
+    vals = _vals(out)
+    assert math.isclose(vals["uls_bs8110_1_g140"], 236.0, abs_tol=1e-9)
+    assert math.isclose(vals["uls_bs8110_1_g100"], 196.0, abs_tol=1e-9)
+    assert math.isclose(vals["uls_bs8110_2_g140"], 196.0, abs_tol=1e-9)
+    assert math.isclose(vals["uls_bs8110_2_g100"], 156.0, abs_tol=1e-9)
+    assert math.isclose(vals["uls_bs8110_3"], 240.0, abs_tol=1e-9)
+    assert math.isclose(vals["governing_uls"], 240.0, abs_tol=1e-9)
+    assert math.isclose(vals["sls_char_bs8110"], 200.0, abs_tol=1e-9)
+    assert math.isclose(vals["governing_sls_characteristic"], 200.0, abs_tol=1e-9)
+    # BS 8110 has no ψ machinery: no frequent / quasi-permanent / LRFD / ASD.
+    assert "governing_sls_frequent" not in vals
+    assert "sls_quasi_permanent" not in vals
+    assert "governing_lrfd" not in vals
+    assert "governing_asd" not in vals
+    assert out["status"] == "ok"
+
+
+def test_bs8110_governing_rows_sort_first():
+    out = _result(BS8110_INPUTS)
+    keys = [r["key"] for r in out["results"]]
+    assert keys[:2] == ["governing_uls", "governing_sls_characteristic"]
+
+
+def test_bs8110_steps_carry_citations_and_match_results():
+    out = _result(BS8110_INPUTS)
+    assert len(out["steps"]) == len(out["results"]) - 2  # two governing rows
+    assert all(s.get("citation") for s in out["steps"])
+    assert "BS 8110" in out["steps"][0]["citation"]
+    step_vals = sorted(s["value"] for s in out["steps"])
+    combo_vals = sorted(
+        r["value"] for r in out["results"] if not r["key"].startswith("governing_")
+    )
+    assert step_vals == combo_vals
+    checks = {c["name"]: c["passed"] for c in out["checks"]}
+    assert checks["governing_identified"] is True
+    assert checks["values_finite"] is True
+
+
+def test_bs8110_snow_and_roof_live_join_q():
+    """Snow (20) and roof live (10) are imposed loads in BS 8110 terms, so
+    Q = 60 + 20 + 10 = 90: ULS 1 (1.4G) = 284.0 governs, ULS 3 = 276.0."""
+    out = _result({
+        **BS8110_INPUTS,
+        "cases": [
+            {"name": "Dead load", "type": "dead", "value": 100.0},
+            {"name": "Imposed load", "type": "imposed", "value": 60.0},
+            {"name": "Snow load", "type": "snow", "value": 20.0},
+            {"name": "Roof live", "type": "roof_live", "value": 10.0},
+            {"name": "Wind load", "type": "wind", "value": 40.0},
+        ],
+    })
+    vals = _vals(out)
+    assert math.isclose(vals["uls_bs8110_1_g140"], 284.0, abs_tol=1e-9)
+    assert math.isclose(vals["uls_bs8110_3"], 276.0, abs_tol=1e-9)
+    assert math.isclose(vals["governing_uls"], 284.0, abs_tol=1e-9)
+    assert math.isclose(vals["sls_char_bs8110"], 230.0, abs_tol=1e-9)
+
+
+def test_bs8110_dead_only_still_runs():
+    out = _result(
+        {**BS8110_INPUTS, "cases": [{"name": "Dead load", "type": "dead", "value": 100.0}]}
+    )
+    vals = _vals(out)
+    assert math.isclose(vals["uls_bs8110_1_g140"], 140.0, abs_tol=1e-9)
+    assert math.isclose(vals["uls_bs8110_1_g100"], 100.0, abs_tol=1e-9)
+    assert math.isclose(vals["uls_bs8110_3"], 120.0, abs_tol=1e-9)
+    assert math.isclose(vals["governing_uls"], 140.0, abs_tol=1e-9)
+    assert math.isclose(vals["governing_sls_characteristic"], 100.0, abs_tol=1e-9)
+    assert out["status"] == "ok"
+
+
+def test_bs8110_rejects_rain_and_seismic():
+    module = registry.get("struct.load_combinations")
+    for bad_type in ("rain", "seismic"):
+        bad = module.run(
+            {**BS8110_INPUTS, "cases": [{"name": "Rain load", "type": bad_type, "value": 10.0}]}
+        )
+        assert bad["status"] == "validation_error"
+        assert any(bad_type in e["msg"] and "BS8110" in e["msg"] for e in bad["errors"])
