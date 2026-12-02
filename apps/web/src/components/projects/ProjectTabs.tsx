@@ -53,6 +53,13 @@ export function tabStripScrollState(m: {
  * into view on landing, so a deep link (e.g. …/reports) never opens on a
  * strip that hides where you are. When the row fits, nothing renders
  * beyond the row itself — the desktop layout is unchanged.
+ *
+ * The chevron buttons sit in their own gutter BESIDE the strip, never
+ * on top of it. The first version overlaid them on the strip's edge, so
+ * a tap on the edge tab hit the button and scrolled instead of
+ * navigating (the 2026-12-02 re-check: Reports needed a second tap).
+ * The fades stay overlaid — they are pointer-events-none, so they
+ * cannot swallow a tap.
  */
 export function ProjectTabs({ projectId }: { projectId: string }) {
   const pathname = usePathname() ?? "";
@@ -101,65 +108,67 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
   };
 
   return (
-    <div className="relative mb-6">
-      <div
-        ref={scrollerRef}
-        className="no-scrollbar flex gap-1 overflow-x-auto overscroll-x-contain border-b border-border [touch-action:pan-x]"
-      >
-        {TABS.map((t) => {
-          const href = (t.seg ? `${base}/${t.seg}` : base) as Route;
-          const active = t.seg ? pathname === href : pathname === base;
-          return (
-            <Link
-              key={t.seg || "overview"}
-              href={href}
-              ref={active ? activeRef : undefined}
-              aria-current={active ? "page" : undefined}
-              className={[
-                "relative flex items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-sm transition-colors",
-                active ? "font-semibold text-primary" : "text-muted hover:text-text",
-              ].join(" ")}
-            >
-              <Icon name={t.icon} size={16} />
-              {t.label}
-              {active ? (
-                <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />
-              ) : null}
-            </Link>
-          );
-        })}
-      </div>
+    <div className="mb-6 flex border-b border-border">
       {canLeft ? (
-        <>
+        <button
+          type="button"
+          aria-label="Scroll tabs left"
+          onClick={() => scrollStrip(-1)}
+          className="grid w-8 shrink-0 place-items-center text-muted transition-colors hover:text-text"
+        >
+          <Icon name="chevron-right" size={18} className="rotate-180" />
+        </button>
+      ) : null}
+      <div className="relative min-w-0 flex-1">
+        <div
+          ref={scrollerRef}
+          className="no-scrollbar flex gap-1 overflow-x-auto overscroll-x-contain [touch-action:pan-x]"
+        >
+          {TABS.map((t) => {
+            const href = (t.seg ? `${base}/${t.seg}` : base) as Route;
+            const active = t.seg ? pathname === href : pathname === base;
+            return (
+              <Link
+                key={t.seg || "overview"}
+                href={href}
+                ref={active ? activeRef : undefined}
+                aria-current={active ? "page" : undefined}
+                className={[
+                  "relative flex items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-sm transition-colors",
+                  active ? "font-semibold text-primary" : "text-muted hover:text-text",
+                ].join(" ")}
+              >
+                <Icon name={t.icon} size={16} />
+                {t.label}
+                {active ? (
+                  <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary" />
+                ) : null}
+              </Link>
+            );
+          })}
+        </div>
+        {canLeft ? (
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 left-0 w-10 bg-gradient-to-r from-[var(--bg)] to-transparent"
           />
-          <button
-            type="button"
-            aria-label="Scroll tabs left"
-            onClick={() => scrollStrip(-1)}
-            className="absolute inset-y-0 left-0 grid w-8 place-items-center text-muted transition-colors hover:text-text"
-          >
-            <Icon name="chevron-right" size={18} className="rotate-180" />
-          </button>
-        </>
-      ) : null}
-      {canRight ? (
-        <>
+        ) : null}
+        {canRight ? (
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[var(--bg)] to-transparent"
           />
-          <button
-            type="button"
-            aria-label="Scroll tabs right"
-            onClick={() => scrollStrip(1)}
-            className="absolute inset-y-0 right-0 grid w-8 place-items-center text-muted transition-colors hover:text-text"
-          >
-            <Icon name="chevron-right" size={18} />
-          </button>
-        </>
+        ) : null}
+      </div>
+      {canRight ? (
+        <button
+          type="button"
+          aria-label="Scroll tabs right"
+          onClick={() => scrollStrip(1)}
+          className="grid w-8 shrink-0 place-items-center text-muted transition-colors hover:text-text"
+        >
+          <Icon name="chevron-right" size={18} />
+        </button>
       ) : null}
     </div>
   );

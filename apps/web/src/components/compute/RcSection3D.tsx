@@ -228,10 +228,10 @@ export function RcSection3D({
               strokeWidth={1.5}
               strokeDasharray="5 3"
             />
-            <text x={labels.na.x} y={labels.na.y} textAnchor={labels.na.anchor} fill="rgb(31,111,235)" fontSize={11} fontFamily={MONO}>
+            <text x={labels.na.x} y={labels.na.y} textAnchor={labels.na.anchor} fill="rgb(31,111,235)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
               N.A.
             </text>
-            <text x={labels.b.x} y={labels.b.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
+            <text x={labels.b.x} y={labels.b.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
               b = {topW} {lengthUnit}
             </text>
             <text
@@ -239,13 +239,16 @@ export function RcSection3D({
               y={labels.d.y}
               textAnchor="middle"
               fill="var(--text-muted)"
+              stroke="var(--bg)"
+              strokeWidth={3}
+              paintOrder="stroke"
               fontSize={11}
               fontFamily={MONO}
               transform={`rotate(-90 ${labels.d.x} ${labels.d.y})`}
             >
               d = {d} {lengthUnit}
             </text>
-            <text x={labels.lx.x} y={labels.lx.y} textAnchor="middle" fill="rgb(31,111,235)" fontSize={11} fontFamily={MONO}>
+            <text x={labels.lx.x} y={labels.lx.y} textAnchor="middle" fill="rgb(31,111,235)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
               λx
             </text>
           </g>
