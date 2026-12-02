@@ -55,7 +55,11 @@ export function Explorer<T>({
     let out = items.filter((item) => {
       const matchesQuery = !q || getSearchText(item).toLowerCase().includes(q);
       const spec = filters?.find((f) => f.value === filter);
-      const matchesFilter = !spec || spec.value === "all" || spec.predicate(item);
+      // Every filter's predicate runs, including "all" — the Reports
+      // explorer's "all" means "live reports only" (archived hidden), so
+      // "all" must not bypass its predicate. (The old code short-circuited
+      // on value === "all" and showed archived reports under All.)
+      const matchesFilter = !spec || spec.predicate(item);
       return matchesQuery && matchesFilter;
     });
     const sortSpec = sorts?.find((s) => s.value === sort);

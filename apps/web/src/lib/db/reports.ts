@@ -659,6 +659,22 @@ export type BatchSectionWriteResult =
   | { ok: true; added: number; skipped: number }
   | { ok: false; error: string };
 
+/** A sealed report is the source of truth for its title: creating another
+ *  report with the same name (trimmed, case-insensitive) would leave two
+ *  documents with one name and no way to tell which one is the truth.
+ *  Returns the sealed title that clashes, or null. Pure, so the smoke can
+ *  check it without a database. */
+export function sealedTitleClash(
+  existing: { title: string | null; status: string | null }[],
+  title: string,
+): string | null {
+  const wanted = title.trim().toLowerCase();
+  const hit = existing.find(
+    (r) => r.status === "sealed" && (r.title ?? "").trim().toLowerCase() === wanted,
+  );
+  return hit ? (hit.title ?? title) : null;
+}
+
 /** Create an empty report under a project. Unique slug within the project;
  *  sort_order = max+1 so it sorts newest-first like `fetchReports`. */
 export async function createReport(input: {
@@ -678,7 +694,7 @@ export async function createReport(input: {
   // Slug-uniqueness check + next sort order are independent (both need only
   // the project id) — run them together instead of one at a time.
   const [existingRes, maxRes] = await Promise.all([
-    db.from("reports").select("slug").eq("project_id", project.id).like("slug", `${base}%`),
+    db.from("reports").select("slug,title,status").eq("project_id", project.id).like("slug", `${base}%`),
     db
       .from("reports")
       .select("sort_order")
@@ -689,6 +705,16 @@ export async function createReport(input: {
   ]);
   const { data: existing, error: exErr } = existingRes;
   if (exErr) return { ok: false, error: `Could not create report: ${exErr.message}` };
+  // A sealed report cannot be duplicated under the same title — it is the
+  // source of truth for that name. (The 2026-12-02 sealed check: compiling
+  // "Beam Design Summary — Riverside" a second time silently made a
+  // duplicate Draft instead of refusing.)
+  const clash = sealedTitleClash(existing ?? [], title);
+  if (clash)
+    return {
+      ok: false,
+      error: `A sealed report named "${clash}" already exists in this project — it is the source of truth and cannot be duplicated. Choose a different title.`,
+    };
   const taken = new Set((existing ?? []).map((r) => r.slug));
   let slug = base;
   for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
