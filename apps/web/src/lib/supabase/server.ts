@@ -2,6 +2,7 @@ import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { createSessionOverlayAdapter } from "@/lib/supabase/session-overlay";
 
 /**
  * Server Supabase client, backed by @supabase/ssr and the request cookies.
@@ -11,28 +12,50 @@ import { cookies } from "next/headers";
  *
  * Returns null when env is absent so the app degrades gracefully (dev without
  * Supabase configured) instead of crashing.
+ *
+ * SESSION SURVIVAL (2026-12-03): every PostgREST query calls
+ * `_getSessionToken()` → `getSession()`, which refreshes on demand
+ * whenever the access token is inside its 90 s margin — and every db
+ * function builds a fresh client from the same stale request cookies,
+ * because in a Server Component `cookies().set()` throws and
+ * @supabase/ssr swallows it. One slow render therefore presented the
+ * same refresh token to GoTrue over and over, and any presentation
+ * more than 10 s after the first REVOKED the whole token family. The
+ * adapter below is therefore backed by a per-request overlay
+ * (React `cache()`, so sessions never leak between requests or users):
+ * the first query in a request refreshes once, the overlay records
+ * the fresh tokens, and every later query reads them from the overlay
+ * instead of presenting the stale token again.
  */
+
+/** One overlay per request: what this request's client has saved. */
+const getRequestSessionOverlay = cache(() => {
+  const cookieStore = cookies();
+  return createSessionOverlayAdapter({
+    getAll() {
+      return cookieStore.getAll();
+    },
+    setAll(cookiesToSet) {
+      cookiesToSet.forEach(({ name, value, options }) =>
+        cookieStore.set(name, value, options),
+      );
+    },
+  });
+});
+
 export function getSupabaseServerClient(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) return null;
 
-  const cookieStore = cookies();
+  const overlay = getRequestSessionOverlay();
   return createServerClient(url, key, {
     cookies: {
       getAll() {
-        return cookieStore.getAll();
+        return overlay.getAll();
       },
       setAll(cookiesToSet) {
-        try {
-          cookiesToSet.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options),
-          );
-        } catch {
-          // `set` throws when called from a Server Component (read-only
-          // cookies). The middleware refreshes the session cookie instead,
-          // so this is safe to ignore.
-        }
+        overlay.setAll(cookiesToSet);
       },
     },
   });
