@@ -15467,3 +15467,94 @@ canonical-order iteration, same synchronous scroll compute.
   verdict); per-group offence lists `caption-overflow-group-{a..f}.txt`
   (pre-fix, for reference)
 - Manifest: `~/workspace/omniciv-diagnosis/diagrams-caption-overflow-fix-manifest.txt` (58 files)
+
+## Chat Send needs two clicks after typing — fix (2026-12-03, ~23:30 WAT)
+
+### Live defect
+Bulk-form 4-question chat test, admin, device browser, 360 CSS px,
+2026-12-03 23:20–23:28 WAT: EVERY message needed the Send button
+clicked TWICE — the first click left the text in the composer box, the
+second sent it. All 4 messages, including the first message of fresh
+chats. Verdict from the test: chat is good with memory for what-ifs,
+but a follow-up that is really a new calculation gets an explanation
+of the old result — a "start a new chat for every new calculation"
+notice IS needed. That Q4 behaviour + notice is a separate decision
+owed from the owner; NOT touched here.
+
+### Root cause (one line)
+The chat composer is a fixed bar at the viewport bottom, so a tap on
+Send right after typing blurs the textarea, the keyboard dismisses,
+the layout viewport grows back and the bar drops under the finger
+between touchstart and click — the click is suppressed. Same defect
+round 4 fixed on the wizard's Continue button; the chat Send button
+never got the same treatment.
+
+### Why the synchronous send guard was ruled out
+The bulk-form push (31f0ca5a) added the guard, and it was the first
+suspect — checked and cleared from the code: `sendText` clears the
+input (`setInput("")`) before anything else once past its guards, so
+text left in the box proves `sendText` NEVER RAN — the click never
+reached the handler. The guard cannot block a first send from idle:
+`sendingRef` is only set true inside `sendText` and cleared in
+`routeText`'s `.finally`, `busy` is null between messages (answers had
+arrived), and the button is only enabled when the input is non-empty.
+The guard blocks a SECOND send while one is in flight; it cannot
+swallow a first tap.
+
+### Fix (1 source file)
+`apps/web/src/components/orchestrator/ChatThread.tsx` — the Send button
+now uses the same proven `nav-press.ts` pattern as the wizard's
+Back/Continue (no change to `nav-press.ts` itself):
+- import of `createNavPressState, navClickAfterPress, navPressDown,
+  navPressUp` from `@/components/analyses/nav-press`;
+- one `sendPressRef` state ref;
+- `sendPressDownHandler` (pointerdown freezes the layout via
+  `preventDefault`: no blur, no keyboard dismiss, no compatibility
+  click), `sendPressUpHandler` (sends on pointerup only if the pointer
+  barely moved — a tap, not a scroll starting on the button),
+  `sendClickHandler` (ignores a click within 1s of a press-send, so one
+  tap can never double-send; the synchronous `sendingRef` guard still
+  stands behind it);
+- mouse keeps the normal click path; keyboard Enter/Space fires click
+  only; the textarea Enter-key path still calls `sendText()` directly.
+Disabled buttons never fire pointer events, so the empty-input /
+busy / recording guards are untouched. No other send path touched
+(`sendExample`, `runRetry` keep their own guards). The in-thread
+confirm-turn Solve button is NOT affected by this mechanism — it lives
+in normal flow, not in the fixed bar, so it does not move under the
+finger on keyboard dismiss; left as is.
+
+### Verification
+- New smoke `~/workspace/omniciv-diagnosis/chat-send-double-click-fix-smoke.mts`:
+  **25 passed, 0 failed** — mechanism reproduced from the source
+  (fixed bar + resizes-content viewport + sendText clearing the input
+  first), nav-press decision logic for the Send sequence with fake
+  events (touch/pen send once, compatibility click ignored, habitual
+  second press swallowed, mouse click path intact, scroll >12px does
+  not send), and ChatThread wiring (source).
+- Round-4 smoke re-run (shared nav-press module + wizard wiring):
+  **61 passed, 0 failed**.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, ~73 s real pass): **0 errors**.
+- Node tests not re-run beyond the smokes: no node test file covers the
+  composer; the two smokes above are the coverage. Engine suite not
+  run: no engine file touched.
+- Full `pnpm build` (alone, after confirming no sibling build/dev
+  running): **exit 0** (service worker written, 156 files precached).
+- No migration, no golden changed, no workflow run expected (no watched
+  path touched — UI-only).
+
+### Live verification owed (parent, device browser, admin, phone width, after push + deploy)
+- Type a message in /chat and tap Send ONCE with the keyboard up: the
+  message sends first time, input clears, no second tap. Repeat for a
+  second message in the same chat.
+- Confirm no double-send: one tap = exactly one user turn, no duplicate
+  assistant reply.
+- Mouse/desktop + Enter-key sends still work as before (regression).
+
+### Files
+- `apps/web/src/components/orchestrator/ChatThread.tsx` (the fix)
+- `docs/HANDOVER.md` (this section)
+- Smoke (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/chat-send-double-click-fix-smoke.mts`
+- Manifest: `~/workspace/omniciv-diagnosis/chat-send-double-click-fix-manifest.txt` (2 files)

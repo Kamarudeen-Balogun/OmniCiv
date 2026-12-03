@@ -12,6 +12,12 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWakePanel";
 import { PhotoPicker } from "@/components/solve-from-photo/PhotoPicker";
+import {
+  createNavPressState,
+  navClickAfterPress,
+  navPressDown,
+  navPressUp,
+} from "@/components/analyses/nav-press";
 import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
 import { varyAndRerunAction } from "@/app/(app)/projects/[id]/analyses/[analysisId]/actions";
 import {
@@ -489,6 +495,15 @@ export function ChatThread({
    *  fire twice before React re-renders. The ref closes that window — a
    *  second send while one is already leaving is dropped, not queued. */
   const sendingRef = useRef(false);
+  /** One-tap Send after typing (nav-press.ts): the composer is a fixed
+   *  bar at the viewport bottom, so it has the wizard Continue button's
+   *  defect — a tap right after typing blurs the textarea, the keyboard
+   *  dismisses, the layout viewport grows back and the bar drops under
+   *  the finger between touchstart and click, so the click never fires
+   *  (live 2026-12-03 23:20–23:28 WAT: every message needed two taps).
+   *  Touch/pen presses freeze the layout on pointerdown and send on
+   *  pointerup; mouse keeps the click path. See nav-press.ts. */
+  const sendPressRef = useRef(createNavPressState());
 
   // Load all threads from this browser once, on mount; resume the active one.
   // A first visit (or a fresh device) starts with a new active id — the
@@ -1478,6 +1493,29 @@ export function ChatThread({
     });
   };
 
+  // One-tap Send after typing (nav-press.ts): pointerdown freezes the
+  // layout (no blur, no keyboard dismiss, no compatibility click), the
+  // send fires on pointerup only if the pointer barely moved — a tap,
+  // not a scroll starting on the button. Mouse keeps the normal click
+  // path; keyboard Enter/Space fires click only. A click within 1s of a
+  // press-send is ignored, so the same tap can never double-send (the
+  // synchronous sendingRef guard still stands behind it).
+  const sendPressDownHandler = (e: {
+    pointerType: string;
+    clientX: number;
+    clientY: number;
+    preventDefault: () => void;
+  }) => {
+    if (navPressDown(sendPressRef.current, e)) e.preventDefault();
+  };
+  const sendPressUpHandler = (e: { clientX: number; clientY: number }) => {
+    if (navPressUp(sendPressRef.current, e)) sendText();
+  };
+  const sendClickHandler = () => {
+    if (navClickAfterPress(sendPressRef.current)) return;
+    sendText();
+  };
+
   const runRetry = (retry: Retry) => {
     // No busy guard here meant a double-click could double-fire the retry
     // (two /api/method-picker calls, duplicate assistant turns) — every
@@ -1952,7 +1990,9 @@ export function ChatThread({
             />
             <button
               type="button"
-              onClick={sendText}
+              onClick={sendClickHandler}
+              onPointerDown={sendPressDownHandler}
+              onPointerUp={sendPressUpHandler}
               disabled={busy !== null || recording !== null || !input.trim()}
               aria-label="Send"
               className="btn btn-primary grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
