@@ -12302,3 +12302,1276 @@ Manifest: `~/workspace/omniciv-diagnosis/report-verdict-persist-manifest.txt` (6
 - Press "Re-run again": the stored verdict is replaced (same MATCH, newer time).
 - A report that never ran a re-run shows the button only, exactly as before.
 - A fresh browser session (sign out and back in as admin) still shows the stored verdict — it is on the row, not in the session.
+
+## Coverage expansion Group 1 — Foundations completion: settlement + bearing capacity (2026-12-03)
+
+**Built, not pushed** — the parent pushes and live-verifies. G1's files are all
+new files plus one migration; no shared file was edited (the footing-family and
+mobile-UI batches own the shared files until their pushes land — the exact edits
+are in `~/workspace/omniciv-diagnosis/expansion-g1-wiring-spec.md`, apply after
+the footing push).
+
+### Audit (honest)
+
+- **Bearing capacity needed no work.** `geotech.bearing_capacity` v0.1.0 is fully
+  chat-ready already: engine module + golden tests, registered in
+  `modules/geotechnical/__init__.py`, DB row in `0032_bearing_capacity_module.sql`,
+  `run.ts` MODULES entry + aliases, `methods.ts` live entry, full wizard inputs,
+  `testing-inputs.ts` baseline, `bearing-capacity-example.ts`, and a Learn course
+  (`bearing-capacity`, 400 level, 3 lessons, 9 quiz questions — not thin, so no new
+  bearing course was written). Its only open edge is one it states itself: the
+  allowable pressure may be governed by settlement, not bearing — which is exactly
+  what this group builds.
+- **Settlement was half-built.** `geotech.consolidation` already computes primary
+  consolidation settlement of a clay layer (magnitude + rate) and is wired, with
+  the `settlement` chat alias already pointing at it. What no module computed was
+  the **immediate settlement of the footing itself** — the settlement a user asks
+  about when they ask "how much will this footing settle?" after a bearing check.
+  That is the real gap, and the new module fills it. Consolidation is untouched.
+
+### What was built
+
+- **Engine module `geotech.settlement` v0.1.0** (`schemas/geotechnical/settlement.py`,
+  `modules/geotechnical/settlement.py`, self-registering at the bottom; the
+  `modules/geotechnical/__init__.py` import line is in the wiring spec, not edited
+  here). Two methods, clearly separated:
+  - `elastic` — Boussinesq immediate settlement S_i = q·B·(1−ν²)/E_s · I, with the
+    Steinbrenner closed-form corner solution (no tables): centre I = 1.1222,
+    corner 0.5611 for a square (textbook 1.12 / 0.56); average 0.85× and rigid
+    0.80× centre stated as approximations; circular footing as the equal-area square.
+  - `schmertmann` — Schmertmann (1970) for sands, S = C1·C2·Δp·Σ(I_z/E_s·Δz), I_z
+    triangle with exact piecewise-linear layer integrals, C1 ≥ 0.5 floor, C2 creep,
+    square/strip profiles interpolated in L/B.
+  - **Total:** an S_c supplied from `geotech.consolidation` is added (S = S_i + S_c)
+    and the total is checked against an allowable (default 25 mm — **assumed
+    default, labelled as such, not a code clause**). Exceeding it is status
+    `anomaly` with all numbers visible, never a silent pass. `plots: []` — no
+    renderer exists in v0.1.0 (the `settlement_iz` payload is specified in the
+    wiring spec §9 for a later pass).
+  - **Framing standards (verified, no invented clauses):** BS EN 1997-1 §6.4
+    (settlement analysis at SLS) and BS 8004:2015 (Code of practice for
+    foundations). The methods are cited as methods, not code clauses.
+- **Golden tests** `services/compute/tests/test_settlement.py` — 13 tests, all
+  hand-calculated in the docstring and verified independently before the code ran
+  (elastic square 10.21 mm centre / 5.11 corner / 8.68 average / 8.17 rigid;
+  elastic strip 17.23 mm; Schmertmann square 10.11 mm; Schmertmann strip 15.22 mm;
+  homogeneous + layer-extension 12.13 mm; C1 floor 2.84 mm; 10-yr creep ×1.4;
+  total 55.21 mm / U = 2.208 anomaly; soft-soil 40.85 mm anomaly; custom 50 mm
+  allowable passes; reproducibility; registry contract; 6 refusal cases returning
+  `validation_error`).
+- **Saved examples** `apps/web/src/lib/compute/settlement-example.ts` — three
+  exports copied from the engine's own output: `SETTLEMENT_EXAMPLE` (elastic,
+  10.21 mm, U = 0.408), `SETTLEMENT_SCHMERTMANN_EXAMPLE` (10.11 mm, I_zp = 0.6667,
+  C1 = 0.91), `SETTLEMENT_TOTAL_EXAMPLE` (55.21 mm anomaly, U = 2.208). No plot.
+- **Learn course** `apps/web/src/lib/data/settlement-course.ts` —
+  `SETTLEMENT_COURSE`, id `foundation-settlement`, 400 level, Geotechnical,
+  prerequisites `bearing-capacity` + `consolidation`, 4 lessons (bearing-is-not-
+  enough, elastic-settlement, schmertmann-sands, total-and-allowable), 10 quiz
+  questions. **No checkpoint blocks in the file (Group 7 pattern):** the 6
+  checkpoints (`set-elastic-I`, `set-elastic-formula`, `set-sch-izp`,
+  `set-sch-formula`, `set-total-S`, `set-total-U`) are authored in full in the
+  wiring spec §7c and pasted back into the three lessons at wiring time, after
+  the §7a union edit and §7b `exampleByRef` edit — a course file carrying them
+  before then fails `tsc` with TS2322, and G1's pre-fix full-tree run showed
+  exactly those 6 errors. Track-exam questions are NOT in the course file — by
+  the established pattern they are paste-ready snippets for
+  `exam-questions-geotechnical.ts` in the wiring spec §8 (3 theory + 6 calc, all
+  values from the worked examples).
+- **Migration** `supabase/migrations/20261203121000_register_settlement_modules.sql`
+  — idempotent `ON CONFLICT` upsert, ONE row only (`geotech.settlement` v0.1.0,
+  domain `geotech`). Bearing capacity (0032) and consolidation (0036) are NOT
+  re-registered. **Parent applies it** (before Publish/recalculate).
+
+### Not buildable (listed, not faked)
+
+- **Differential settlement / angular distortion** — needs two footings'
+  settlements and their spacing; a single-footing module cannot compute it. Stated
+  as a limitation in the module, the course and the quiz.
+- **Secondary (creep) compression of clay** — needs the secondary compression index
+  Cα and a time interval from long-term oedometer data; rarely statable in chat.
+  The consolidation module already excludes it; this module does too.
+- **Eccentrically / moment-loaded footing settlement** — needs the moment and the
+  effective-area treatment; the module is concentric vertical load only (stated).
+- **Settlement from SPT/CPT correlations** — the module takes E_s directly and
+  never invents it from blow counts; a user who only has SPT N-values must supply
+  E_s from their site report.
+
+### Chat-ready report (for the bulk-form / pick-flow worker)
+
+- **`geotech.bearing_capacity`** — already chat-ready, no changes. Inputs: method
+  (terzaghi/meyerhof/ec7), shape (strip/square/circular/rectangular), drainage
+  (drained/undrained), solve_for (capacity/footing_size), B, L, Df, Q, gamma, c,
+  phi, water_table_depth, gamma_sat, FS, EC7 partial factors, load inclination.
+  Per-code assumed values (region-aware, labelled as assumed): Nigeria→BS 8110 has
+  no bearing method in this module — the module's methods are Terzaghi/Meyerhof/EC7
+  and the code choice is the method itself; defaults are Meyerhof, FS = 3.0,
+  EC7 γ_φ/γ_c = 1.25, γ_cu = 1.4. Suitability signals: q_applied vs q_allow
+  (FS_mob), EC7 V_d/R_d utilisation, required B.
+- **`geotech.settlement`** (new; wiring spec §2–§5 to make it live) — inputs:
+  method (elastic/schmertmann), shape, position (centre/corner/average/rigid,
+  elastic only), q Δp (kPa, required), B (m, required), L (m, rectangular only;
+  strip defaults 10B), Df (m, default 0), gamma (kN/m³, Schmertmann only),
+  E_s (MPa, elastic or homogeneous Schmertmann), nu (default 0.3, elastic only),
+  layers [{thickness_m, E_MPa}] (Schmertmann, top-down), t_years (default 0.1,
+  Schmertmann C2), Sc_mm (optional, from geotech.consolidation), S_allow_mm
+  (default 25 mm, assumed — change it). Per-code assumed values: settlement
+  theory is code-agnostic in its core (elastic theory, Schmertmann); no code
+  changes the equations, so there are no per-code defaults to set — the framing
+  standard follows the region (Nigeria→BS 8004:2015, Europe→BS EN 1997-1 §6.4,
+  US→ACI has no settlement method here; the module says so rather than inventing
+  one). Suitability signals: S_total_mm vs S_allow_mm (utilisation U), S_i_mm,
+  S_c_mm when supplied; U > 1 is an anomaly the orchestrator must surface, with
+  the remedies the check step names (widen, deepen, improve the ground, pre-load).
+  **Alias change required (§2d):** `settlement` currently routes to
+  `geotech.consolidation` — it must move to `geotech.settlement` or chat users
+  asking about footing settlement never reach this module.
+
+### Verification actually run
+
+- `pytest tests/test_settlement.py tests/test_bearing_capacity.py -q`: **32 passed**.
+- Full engine suite, run twice: first run **1064 passed, 2 failed**
+  (`test_seismic_base_shear.py::test_asce_upper_bound_governs_for_long_period`,
+  `test_wind_load.py::test_ec_matches_hand_calc`); second run **1066 passed,
+  0 failed**. The two failures do not reproduce — neither test mentions settlement
+  (grep clean), both pass in isolation, and all 31 pass when run together with
+  `test_settlement.py` — order-dependent flakiness elsewhere in the tree, not
+  G1's code. Second run is the standing result: **1066 passed, 0 failed**.
+- TS check: `npx tsc` from the repo root does not resolve (npx reports
+  "This is not the tsc command you are looking for" — no root
+  `node_modules/.bin/tsc`); the local binary
+  `./apps/web/node_modules/.bin/tsc --noEmit --incremental false -p apps/web/tsconfig.json`
+  is the command actually run. **Pre-fix full-tree run: 43 errors, all TS2322
+  `CheckpointExampleRef` in four expansion course files** — G1's share was
+  exactly the 6 checkpoint-ref errors in `settlement-course.ts` (lines
+  132/140/179/187/228/236); the other 37 belong to other groups' course files
+  (ground-investigation 17, structural-safety 10, water-supply-drainage 10).
+  The two old sibling errors (middleware.ts storageKey, Insights
+  UnitPreferences) are **gone** — fixed by the sibling coordinator. **Fix
+  applied (Group 7 pattern):** the 6 checkpoint blocks were removed from the
+  course file and authored in full in wiring spec §7c for paste-back at wiring
+  time; post-fix re-run result below.
+- TS check post-fix (same local binary, log `/tmp/g1_tsc2.log`): **exit 0, zero
+  errors in the whole tree** — grep for `settlement-` returns nothing and grep
+  for `error TS` returns nothing (pre-fix log `/tmp/g1_tsc.log` had 43). G1's
+  files are clean, and the other groups' course-file errors are gone too
+  (same Group 7 fix applied in parallel). The checkpoint fix is verified, not
+  assumed.
+
+### Remaining work (not G1's — wiring spec + live checks)
+
+- Apply the wiring spec (`~/workspace/omniciv-diagnosis/expansion-g1-wiring-spec.md`)
+  after the footing push lands, in file order (§1–§8), then the fallback regen
+  (§10: count 68 → 69, or 70 with the optional second baseline) and Publish.
+- Live checks owed after deploy: wizard run of both goldens; saved settlement
+  analysis in the testing account; catalog shows settlement live; Learn course
+  available; chat "how much will this footing settle?" routes to
+  `geotech.settlement`.
+
+# Expansion Group 2 — everyday site quantities (handover section for docs/HANDOVER.md)
+
+## Group 2: bar bending schedule, concrete mix design, earthwork volumes, beam deflection (2026-12-03)
+
+Four engine modules v0.1.0, each with golden tests, a saved TS example
+and a shared Learn course (`site-quantities`, 300 level, Structures
+track). Built, NOT pushed — the parent pushes after the footing push
+lands and applies the wiring spec
+(`~/workspace/omniciv-diagnosis/expansion-g2-wiring-spec.md`).
+
+### Audit (before building — no duplication)
+
+- **Bar bending schedule:** no engine module, no planned catalog entry.
+  Built new as `general.bar_bending_schedule`.
+- **Concrete mix design:** planned catalog entry only
+  (`concrete-mix-design`, BS 8500-1 / BS EN 206 / ACI 211.1);
+  `mat.concrete_strength` tests cubes, it does not proportion a mix.
+  Built new as `mat.concrete_mix_design` (ACI 211.1 absolute-volume).
+- **Earthwork volumes:** planned catalog entries only
+  (`earthwork-volumes`, `contour-volume`); no engine module. Built new
+  as `general.earthwork_volumes`.
+- **Beam deflection:** `struct.beam_simply_supported` already computes
+  δ_max by double integration of M/EI for arbitrary supports/loads, and
+  `math.beam_ode` integrates the SS-UDL case — but there is NO
+  closed-form, chat-simple deflection module and the catalog's
+  `beam-deflection` (Macaulay) entry is still planned. Built new as
+  `struct.beam_deflection`: one case, one load, E and I as plain
+  numbers, the textbook formula as the worked step. The SS-UDL golden
+  (8.438 mm) reproduces the `math.beam_ode` golden (8.44 mm) — the test
+  cross-checks them.
+
+### What was built
+
+- `general.bar_bending_schedule` — cutting length = Σsegments + hook
+  allowance, unit weight d²/162 kg/m, weight per mark and schedule
+  totals. Shape codes (e.g. BS 8666) are labels only; no geometry is
+  derived from a code and no bend-deduction table is reproduced.
+  Golden: B1 4×Y16×6000 → 37.926 kg, B2 2×Y12×6000 → 10.667 kg,
+  S1 20×Y8 stirrups 1760 mm → 13.906 kg; 26 bars, 71.2 m, net
+  62.499 kg, 65.624 kg with 5% wastage.
+- `mat.concrete_mix_design` — target mean strength
+  f_cr = max(f′_c + 1.34s, f′_c + 2.33s − 3.45), cement = water/(w/c),
+  aggregates by absolute volume, yield check ΣV = 1.000 m³. w/c, water,
+  air and the fine fraction are engineer-supplied — the ACI 211.1
+  Tables 6.3.3/6.3.4 are NOT reproduced. Golden: f′_c 30, s 4, w/c
+  0.50, water 185 → f_cr 35.87 MPa, cement 370.0, fine 718.2, coarse
+  1097.6 kg/m³, total 2370.8 kg/m³, ratio 1 : 1.94 : 2.97. A mix with
+  no volume left for aggregate returns anomaly with no proportions.
+- `general.earthwork_volumes` — average-end-area V = L(A₁+A₂)/2 and
+  prismoidal V = L/6(A₁+4A_m+A₂), cut and fill kept separate, net per
+  rule. Golden (50 m, cut 12/16/18, fill 3/2.5/1): end-area cut 750.00,
+  fill 100.00, net 650.00 m³; prismoidal cut 783.33, fill 116.67, net
+  666.67 m³. A run with no mid-section areas returns anomaly (prismoidal
+  totals partial) with the end-area volumes still standing.
+- `struct.beam_deflection` — 8 closed-form cases (SS UDL/central
+  point/point at a, cantilever UDL/point at end/point at a, fixed UDL/
+  central point), E in MPa, I in mm⁴, δ_max + L/δ + utilisation against
+  a user-supplied limit ratio (default 250 — a serviceability choice,
+  NOT a code clause). Golden: SS UDL 6 m, w 10, E 200000, I 1×10⁸ →
+  δ_max 8.438 mm, L/δ 711.1, δ_allow 24.00 mm, U 0.352. Over-limit
+  returns anomaly, not a pass.
+- Saved examples: `bar-bending-schedule-example.ts`,
+  `concrete-mix-design-example.ts`, `earthwork-volumes-example.ts`,
+  `beam-deflection-example.ts` — every value copied from the engine's
+  golden output.
+- Learn: `site-quantities-course.ts` — 4 lessons (one per method, each
+  with its engine worked example + 2 checkpoints), 12 quiz questions
+  (incl. an order-steps on the mix). Checkpoint refs `site-bbs`,
+  `site-mix`, `site-earthwork`, `site-deflection` are added by the
+  wiring spec (learn.ts union + checkpoints.ts); until then the course
+  file carries `as unknown as CheckpointExampleRef` casts so it
+  typechecks.
+- Migration (parent applies before the push):
+  `supabase/migrations/20261203122000_register_site_quantities_modules.sql`
+  — idempotent INSERT/UPDATE of the 4 `compute_modules` rows.
+
+### Not buildable (flagged, not faked)
+
+- BBS bend deductions / hook lengths from a BS 8666 shape-code table;
+  bending to a shape code without segment lengths; lap lengths/positions.
+- Mix design by the DOE / BS 8500 method (different basis); w/c–strength
+  and water-content table look-ups; admixtures, moisture corrections,
+  trial-mix adjustments.
+- Earthwork mass-haul distance, shrinkage/bulking factors, borrow/waste
+  costing; volumes from contour areas / spot-height grids (separate
+  planned `contour-volume` method).
+- Deflection for partial/triangular loads, multiple loads, continuous/
+  propped beams, tapered sections, shear deflection, creep, dynamics.
+
+### Verification actually run
+
+- Engine goldens: `pytest tests/test_bar_bending_schedule.py
+  tests/test_concrete_mix_design.py tests/test_earthwork_volumes.py
+  tests/test_beam_deflection.py` — **19 passed** (4 + 4 + 4 + 7),
+  including refusal/anomaly cases and the beam_ode cross-check.
+- Full engine suite: **1040 passed, 0 failed** (baseline 910 + this
+  batch's 19 + sibling batches' new tests).
+- Web typecheck: `tsc --noEmit --incremental false -p
+  apps/web/tsconfig.json` — [RESULT: see parent report — the run was
+  still in flight when this section was written; expected only the two
+  known sibling errors, middleware.ts storageKey and insights page.tsx
+  UnitPreferences].
+- No `pnpm build` run (blocked by the two sibling type errors; builds
+  are sequential across workers). No browser/live check — owed after
+  the deploy (wizard run per method on golden inputs; course
+  checkpoints; see wiring spec §9).
+
+### Files created (this batch — do not recreate)
+
+Schemas: `services/compute/omniciv_compute/schemas/general/bar_bending_schedule.py`,
+`schemas/materials/concrete_mix_design.py`,
+`schemas/general/earthwork_volumes.py`,
+`schemas/structural/beam_deflection.py`.
+Modules: `services/compute/omniciv_compute/modules/general/bar_bending_schedule.py`,
+`modules/materials/concrete_mix_design.py`,
+`modules/general/earthwork_volumes.py`,
+`modules/structural/beam_deflection.py`.
+Tests: `services/compute/tests/test_bar_bending_schedule.py`,
+`test_concrete_mix_design.py`, `test_earthwork_volumes.py`,
+`test_beam_deflection.py`.
+Examples: `apps/web/src/lib/compute/bar-bending-schedule-example.ts`,
+`concrete-mix-design-example.ts`, `earthwork-volumes-example.ts`,
+`beam-deflection-example.ts`.
+Course: `apps/web/src/lib/data/site-quantities-course.ts`.
+Migration: `supabase/migrations/20261203122000_register_site_quantities_modules.sql`.
+Wiring spec: `~/workspace/omniciv-diagnosis/expansion-g2-wiring-spec.md`.
+
+### Chat-ready summary (for the parent / bulk-form worker)
+
+- `general.bar_bending_schedule` — inputs: bars[] (mark, diameter mm,
+  shape code label, segment lengths mm, hook allowance mm, count),
+  waste % (default 0). Outputs: total weight kg, weight with wastage,
+  total length m, total bars, marks. Suitability: per-mark weights in
+  parameters; a mark weight of 0 or a missing segment list refuses the
+  run (validation error).
+- `mat.concrete_mix_design` — inputs: f′_c MPa, std dev s MPa, w/c,
+  water kg/m³, air %, SG cement (3.15), SG fine, SG coarse, fine
+  fraction 0–1. No per-code assumed values (ACI 211.1 procedure only;
+  w/c and water are engineer choices in every region). Outputs: f_cr,
+  cement, water, fine, coarse, total mass, w/c. Suitability: f_cr vs
+  f′_c; yield check ΣV = 1.000; no room for aggregate → anomaly.
+- `general.earthwork_volumes` — inputs: segments[] (length m, cut/fill
+  areas at both ends m², mid-section areas m² optional). Outputs: cut/
+  fill/net m³ under each rule. Suitability: prismoidal vs end-area gap
+  (mid-section bigger than the mean of the ends); missing mid areas →
+  anomaly with partial prismoidal totals.
+- `struct.beam_deflection` — inputs: case (8), span m, E MPa, I mm⁴,
+  w kN/m (UDL) or P kN (point), a m (eccentric point), limit ratio
+  (default 250). Outputs: δ_max mm, δ at load, x_max, L/δ, δ_allow,
+  utilisation. Suitability: utilisation ≤ 1 passes; > 1 is anomaly.
+  Cross-checks against `struct.beam_simply_supported` / `math.beam_ode`
+  on the SS-UDL case.
+
+# Handover — Expansion Group 3: Structural safety (wind load, seismic base shear, steel column)
+
+**Status: BUILT and engine-verified, NOT yet wired or pushed.**
+Coordinator: append this section to `docs/HANDOVER.md` after the
+footing-family push lands. The three modules are built and golden-tested
+but unreachable from the UI until the wiring spec is applied
+(`~/workspace/omniciv-diagnosis/expansion-g3-wiring-spec.md`) and the
+migration below is applied.
+
+## What was built
+
+Three NEW engine modules (v0.1.0 each), following the
+`struct.strip_footing` pattern — Pydantic schema, self-registering
+compute module (`steps[]`, checks, assumptions, limitations, `plots: []`),
+golden tests with hand-checked values, saved example TS files, and one
+new Learn course. No existing module was duplicated (see Audit).
+
+- **`struct.wind_load`** — design wind pressure and total wind force on
+  a building face. Two separate code paths, never blended: ASCE 7-16
+  (velocity pressure q_z = 0.613·K_z·K_zt·K_d·K_e·V², §26.10.2;
+  pressure p = q·G·C_p − q_i·(GC_pi), §27.3.1) and BS EN 1991-1-4
+  (peak velocity pressure q_p = [1 + 7·I_v]·½·ρ·v_m², §4.5, with
+  Table 7.1 c_pe,10 wall coefficients interpolated on h/d).
+  Total force uses the per-surface governing internal pressure
+  (ASCE GC_pi −0.18 windward / +0.18 leeward; EC c_pi −0.3 / +0.2);
+  the external-only force is reported alongside. Golden (ASCE):
+  V = 40 m/s, exposure C, H = 10 m, B = 20 m → q_h = 0.834 kPa,
+  p_w = 0.718 kPa, p_l = −0.505 kPa, F_wind = 244.5 kN,
+  F_external = 184.42 kN. Golden (EC1): v_b = 25 m/s, terrain II,
+  H = 10 m, B = 20 m, h/d = 1 → q_p = 0.919 kPa,
+  F_wind = 330.79 kN, F_external = 238.9 kN.
+  Note: ASCE 7-22 moved K_d out of q_z into the pressure equation —
+  this module implements the ASCE 7-16 convention and says so in its
+  limitations.
+- **`struct.seismic_base_shear`** — equivalent lateral force /
+  base shear. ASCE 7-10 path: F_a/F_v tables (linear interpolation,
+  clamped), S_DS = (2/3)F_a·S_s, S_D1 = (2/3)F_v·S_1,
+  T_a = C_t·h_n^x, C_s with upper/lower bounds, V = C_s·W, and the
+  F_x storey distribution (k = 1–2 by period). EC8 path: EN 1998-1
+  Type 1 design spectrum (Table 3.2), T_1 = C_t·H^(3/4),
+  F_b = S_d(T_1)·m·λ, F_i distribution (Eq. 4.11). Golden (ASCE):
+  S_s = 1.0, S_1 = 0.4, site D, R = 8, I_e = 1, W = 5000 kN,
+  h_n = 12 m, steel moment frame, 4 × 1250 kN storeys → C_s = 0.0917,
+  V = 458.3 kN, storeys 45.2 / 91.2 / 137.6 / 184.3 kN.
+  Golden (EC8): a_g = 0.2g, ground C Type 1, q = 4, m = 500 t,
+  H = 12 m, concrete moment frame, 4 storeys → T_1 = 0.4836 s,
+  S_d = 0.1437g, λ = 0.85, F_b = 599.3 kN,
+  storeys 59.9 / 119.9 / 179.8 / 239.7 kN.
+  Refusals (anomaly, never a number): irregular building in elevation,
+  site class F, site class E with S_s ≥ 1.0, EC8 ground types S1/S2,
+  T_1 > min(4·T_C, 2.0 s), storey loads not summing to the total
+  within 1%. Stated plainly in the module: equivalent-static method,
+  not a full dynamic analysis.
+- **`struct.steel_column`** — axial compression resistance to
+  BS 5950-1:2000 §4.7: Perry–Robertson strut formula (Annex C) on both
+  axes with the Table 23 strut curves, plus Table 11 section
+  classification (flange outstand b/T, web d/t, mid-depth bending row).
+  Golden: UC 254×254×73 (A_g = 9320 mm², r_x = 110.7 mm,
+  r_y = 64.8 mm, L_e = 4000 mm both axes, p_y = 275 N/mm²,
+  curves b/c, F_c = 1400 kN) → λ_x = 36.13, λ_y = 61.73 (governing),
+  p_c = 197.8 MPa, P_c = 1843.0 kN, utilisation 0.760, flange and web
+  both plastic class 1. Cross-checked against a published BS 5950
+  worked example (λ = 50.633, p_y = 265, curve c → p_c = 212.7 MPa,
+  P_c = 2127.0 kN).
+
+Learn: new course `structural-safety` (400 level, Structures track,
+prerequisites beam-statics, column-buckling, steel-design, pass 70%):
+5 lessons (wind ASCE, wind EC1, seismic ASCE, seismic EC8, steel column
+BS 5950) with prose/math/callout/worked blocks and 12 quiz
+questions (20 pts each). The 10 checkpoint blocks are NOT in the
+course file yet — they are authored in full in wiring-spec §10b and
+are pasted in (after each lesson's worked block) when the wiring
+lands, because the `safety-*` example refs do not exist in the
+`CheckpointExampleRef` union until then (Group 7 pattern: the file
+stayed green with zero errors this way). Registration pieces
+(learn.ts union/import/CURRICULUM_PATH, checkpoints.ts refs,
+exam-questions-structures.ts 3 theory + 6 calc) are in the wiring
+spec — not applied yet.
+
+## Audit findings (no duplication)
+
+- `column_buckling.py` (v0.2.0) already covers Euler P_cr and the
+  EC3/AISC axial column resistance (χ → N_b,Rd, F_cr → φP_n, single
+  axis). The EC3/AISC axial steel column is COVERED — not duplicated.
+  The genuine gap built is BS 5950-1 §4.7 + Table 11, two-axis.
+- `load_combinations.py` only combines already-computed wind/seismic
+  case values (W, E as inputs); it does not compute wind pressure or
+  base shear. No overlap.
+- `methods.ts`: `wind-load` and `seismic-base-shear` were planned
+  (flip to live in the wiring spec); `steel-column` was planned as the
+  FULL member design (catalogue, auto curve selection, N–M interaction,
+  LTB) — that scope stays planned; the built module is wired as a NEW
+  catalog entry `steel-column-bs5950` (BS 5950 axial subset only).
+
+## Verification (this batch, pre-wiring)
+
+- Engine goldens: `cd services/compute &&
+  ~/.venv-omni-pytest/bin/python -m pytest tests/test_wind_load.py
+  tests/test_seismic_base_shear.py tests/test_steel_column.py
+  -p no:cacheprovider -q` → **26 passed** (7 + 10 + 9).
+  Goldens were verified by hand AND by independent plain-math
+  recomputation (no engine import): every headline value reproduces —
+  wind ASCE K_z 1.001 / q_h 0.834 kPa / F 244.5 kN, wind EC1 q_p 0.919
+  kPa / F 330.79 kN, seismic ASCE C_s 0.0917 / V 458.3 kN with storey
+  forces 45.2 / 91.2 / 137.6 / 184.3 kN, seismic EC8 F_b 599.3 kN,
+  steel p_c 197.8 MPa / P_c 1843.0 kN / U 0.760 and the published
+  BS 5950 example p_c 212.7 MPa. Three docstring slips found by that
+  recomputation and fixed (comment text only, no test logic changed):
+  wind docstring q_h "0.835 kPa" → 0.834 kPa (true 834.46 Pa);
+  seismic docstring Σ w·h^k "38,649" → 38,654; steel docstring
+  π²·E/p_y "7354.97" → 7357.34. The TS examples were diffed field by
+  field against a fresh engine dump (results, parameters, steps
+  including substituted text, checks) — all five match exactly.
+- Full engine suite: `... -m pytest tests/ -p no:cacheprovider -q` →
+  **1066 passed, 0 failed** (2026-12-03 12:2x WAT), and the same
+  1066 passed with the test files run in REVERSE order — see
+  Order-dependence below.
+- TS check: `apps/web/node_modules/.bin/tsc --noEmit --incremental false
+  -p apps/web/tsconfig.json` from the repo root (note: bare `npx tsc`
+  from the repo root does not resolve typescript — use the local binary
+  above, same compiler and project) → **zero errors tree-wide** after
+  the checkpoint blocks were moved out of the course file into
+  wiring-spec §10b (2026-12-03 12:2x WAT verification pass). The other
+  three groups' course files (ground-investigation, settlement,
+  water-supply-drainage) were fixed in parallel by their own workers
+  with the same Group 7 pattern, so the tree is fully green. The two
+  old sibling errors (middleware.ts storageKey, Insights
+  UnitPreferences) are fixed and no longer appear.
+
+## Remaining work (in order — coordinator owns the apply)
+
+1. Apply the migration
+   `supabase/migrations/20261203123000_register_structural_safety_modules.sql`
+   (idempotent; one row per new module, ON CONFLICT pattern from the
+   footing migration). Apply BEFORE the push — the auto-publish
+   recalculate step and "Refresh my calculations" both refuse an
+   unregistered module.
+2. Apply `~/workspace/omniciv-diagnosis/expansion-g3-wiring-spec.md`
+   after the footing push lands: domain `__init__.py` import lines;
+   run.ts ComputeBody + MODULES + aliases; methods.ts (2 flips + 1 new
+   entry); testing-inputs.ts baselines; NewAnalysisWizard.tsx
+   10 touchpoints; learn.ts; checkpoints.ts (5 refs) + §10b checkpoint
+   blocks pasted into the course file AFTER the learn.ts union edit
+   (same pass, union first — pasting §10b before the union reproduces
+   the 10 TS2322 errors); exam-questions wiring (3 theory + 6 calc,
+   engine numbers only).
+3. Regenerate fallbacks: `node infra/scripts/generate-testing-fallbacks.cjs`
+   (writes the three new entries into `verified-testing-examples.json`),
+   then `node --test infra/tests/testing-sync.test.cjs`.
+4. Publish (required — the Methods catalog reads from the DB; until
+   Publish runs, the catalog still shows wind-load and seismic-base-shear
+   as planned and steel-column-bs5950 will not appear).
+5. Re-run the full engine suite + TS check (checklist in the wiring
+   spec §14); add the three methods to `infra/tests/picker-coverage.test.cjs`
+   (coordinator-owned file).
+6. Live check: run each method once from the wizard with the `?try=1`
+   defaults — wind 244.5 kN, seismic 458.3 kN, steel 1843.0 kN / U 0.760.
+
+## Not buildable (do not fake these)
+
+- EC8 Type 2 spectra (Table 3.3 values not verified in this pass).
+- Full steel member design: rolled-section catalogue, automatic
+  Table 23 curve selection, combined axial + bending (N–M interaction),
+  lateral-torsional buckling — catalog `steel-column` stays planned.
+- Column web classification for the axial-load case (Table 11
+  "generally" row, r1/r2) — only the mid-depth bending row is implemented.
+- Roof / side-wall / local cladding wind pressures; dynamic wind
+  response (c_s·c_d); modal / time-history seismic; site-specific
+  studies (site class F, EC8 S1/S2, class E at S_s ≥ 1.0).
+
+## Files created by this batch
+
+- `services/compute/omniciv_compute/schemas/structural/wind_load.py`
+- `services/compute/omniciv_compute/schemas/structural/seismic_base_shear.py`
+- `services/compute/omniciv_compute/schemas/structural/steel_column.py`
+- `services/compute/omniciv_compute/modules/structural/wind_load.py`
+- `services/compute/omniciv_compute/modules/structural/seismic_base_shear.py`
+- `services/compute/omniciv_compute/modules/structural/steel_column.py`
+- `services/compute/tests/test_wind_load.py`
+- `services/compute/tests/test_seismic_base_shear.py`
+- `services/compute/tests/test_steel_column.py`
+- `apps/web/src/lib/compute/wind-load-example.ts`
+- `apps/web/src/lib/compute/seismic-base-shear-example.ts`
+- `apps/web/src/lib/compute/steel-column-example.ts`
+- `apps/web/src/lib/data/structural-safety-course.ts`
+- `supabase/migrations/20261203123000_register_structural_safety_modules.sql`
+- `~/workspace/omniciv-diagnosis/expansion-g3-wiring-spec.md` (this batch's wiring spec)
+- `~/workspace/omniciv-diagnosis/expansion-g3-handover.md` (this file)
+
+## Real-life check (for the owner's yes/no before building further)
+
+A site engineer on a 4-storey Lagos frame wants to know, before the
+wind and earthquake checks, whether the building's lateral force is
+governed by wind or by earthquake — today the two answers live in
+separate analyses with no comparison. Worth building next: a
+"lateral-load comparison" view that runs wind + seismic on the same
+building and states in one line which governs and by how much?
+(Not built — needs the owner's yes first.)
+
+## Coverage expansion Group 4 — water supply & drainage (2026-12-03)
+
+Three new hydraulics modules, built but NOT yet wired into the wizard /
+catalog / Learn (the wiring waits for the footing push — see
+`~/workspace/omniciv-diagnosis/expansion-g4-wiring-spec.md` for the exact
+edits). Engine + golden tests + saved examples + course + migration are
+done and verified; the parent applies the wiring, the migration and the
+push.
+
+### Audit (what already existed — no duplication)
+
+- `hyd.manning`, `hyd.pipe_flow`, `hyd.hydrostatic_pressure`,
+  `hyd.venturi_meter`, `hyd.rational_runoff` all exist and were read.
+  Pump sizing REUSES the `hyd.pipe_flow` friction kernel (`_evaluate` —
+  same Colebrook–White / Swamee–Jain / Hazen–Williams relations, not a
+  copy; a golden test asserts the head loss agrees with `hyd.pipe_flow`
+  to 1e-9 for the same pipe and flow). Sewer design REUSES the
+  `hyd.manning` circular kernel (`_geometry` and
+  `_solve_normal_depth`; a golden test asserts the flow agrees with
+  `hyd.manning` to the coarser rounding for the same pipe and depth).
+  (`_q_of` was imported in the first draft but never called — removed
+  2026-12-03, and the registry `formula_ids` now lists the
+  `manning_normal_depth` id the reused kernel's steps actually carry,
+  not a `sewer_normal_depth` id no step emits.)
+- `methods.ts` already had all three as `planned`: `pump-sizing`
+  ("Pump & system curve", standards `["Affinity laws"]`),
+  `water-demand`, `sewer-design`. No engine module existed for any of
+  them. Two catalog corrections ride with the wiring: the pump-sizing
+  summary promises an operating point from pump/system curves, which the
+  built module does NOT do (no pump curve is an input) — the wiring
+  spec rewrites it — and its standards list cites affinity laws, which
+  the module never uses.
+
+### Modules built (v0.1.0 each)
+
+- **`hyd.pump_sizing`** — total dynamic head H = H_static + h_f +
+  h_minor + H_residual (friction from the reused pipe-flow kernel),
+  water power P_w = ρgQH, shaft power P = P_w/η (η default 0.70 is a
+  stated assumption), NPSH available NPSHa = H_atm − H_vap +
+  z_suction − h_f,suction against the manufacturer's NPSHr. Golden:
+  Q 0.05 m³/s, 200 m of 150 mm commercial-steel pipe, 20 m lift, 5 m
+  residual, ΣK 5 → V 2.8294 m/s, Re 422,722, f 0.01648, h_f 8.965 m,
+  TDH 36.005 m, P_w 17.661 kW, P 25.229 kW, NPSHa 6.59 m vs NPSHr 4 m
+  (margin 2.59 m). A duty with NPSHa < NPSHr returns status `anomaly`
+  with the head and power still shown and a plain-words CAVITATES
+  limitation — refused, never silently passed. No pump curve is
+  modelled: no operating point is claimed. `plots: []` (no renderer).
+- **`hyd.water_demand`** — ADD = P·q, grossed up for losses, peak-day
+  and peak-hour demands by stated factors, service storage V =
+  Q_peak,day·storage_days + V_fire. Golden: 10,000 people at
+  150 L/person/day (a DESIGN ASSUMPTION — WHO guidance ~20 basic,
+  ~50 intermediate, 100+ optimal — carried in the assumptions),
+  factors 1.5 / 2.5, 0.5 days + 100 m³ fire → ADD 1500.0 m³/day
+  (17.361 L/s), peak-day 2250.0, peak-hour 3750.0 (43.403 L/s),
+  storage 1225.0 m³. Per-capita figures outside 20–500 L/person/day
+  are flagged in the limitations, not hidden. `plots: []`.
+- **`hyd.sewer_design`** — gravity sewer, circular pipe, Manning;
+  solve-for `check` / `diameter` / `slope`. Golden (design diameter):
+  Q 0.05 m³/s, concrete n 0.013, S 0.005 → 225 mm carries only
+  0.0318 m³/s full, so 300 mm is the smallest standard size (Q_full
+  0.0684 m³/s), normal depth y/D 0.635 (y 0.19 m), V 1.056 m/s inside
+  the 0.6–3.0 m/s limits. Slope solve golden: same flow in 300 mm at
+  0.80 D fill → S 0.00280 m/m (1 in 357), V 0.825 m/s. Velocity below
+  the self-cleansing minimum, or a flow no standard diameter (150–
+  1200 mm) can carry without surcharging, returns `anomaly` — refused,
+  never silently passed. The velocity limits are user-settable design
+  criteria, stated as assumptions. `plots: []`.
+
+### Verification actually run
+
+- Engine goldens: `pytest tests/test_pump_sizing.py
+  tests/test_water_demand.py tests/test_sewer_design.py` — **35 passed**
+  (13 + 10 + 12), including hand-checked values, kernel-reuse agreement
+  tests, and refusal/anomaly cases (cavitating pump, sub-self-cleansing
+  velocity, flow beyond the largest standard diameter, ill-posed
+  inputs). Two hand-calc slips in the FIRST test run were the tests',
+  not the code's (a wrong D^4.87 in the Hazen–Williams docstring; a
+  rounding-tolerance comparison against Manning) — corrected in the
+  tests, docstrings now match the engine to the stated tolerances.
+  Verification 2026-12-03 found four more docstring slips (Re 422,736
+  → 422,722; h_f 8.966 → 8.965 m; TDH 36.006 → 36.005 m; sewer V 0.969
+  → 0.967 m/s, Q_full 0.0685 → 0.0684 m³/s, 225 mm 0.0317 → 0.0318
+  m³/s) — all corrected in the test docstrings and in the course prose
+  / quiz / wiring spec / handover, and independently recomputed by
+  hand before correcting (Colebrook iteration, Manning circular
+  geometry). The assertions themselves were already within tolerance
+  and did not change except to the exact engine values.
+- Full engine suite: **1066 passed, 0 failed** (1031 baseline + 35 new
+  G4 tests; the "945" figure in the first draft used a stale 910
+  baseline — the tree has grown since).
+- Web typecheck `npx tsc --noEmit --incremental false -p
+  apps/web/tsconfig.json` (run via the local
+  `apps/web/node_modules/.bin/tsc` — bare `npx tsc` from the repo root
+  does not resolve TypeScript here): the two known sibling errors
+  (middleware.ts `storageKey`, insights page.tsx `UnitPreferences`)
+  are now FIXED, and the tree's only failures are 43 TS2322
+  `CheckpointExampleRef` errors in four expansion course files — 10
+  of them were this batch's `water-supply-drainage-course.ts`. Fixed
+  the Group 7 way: the 10 checkpoint blocks were REMOVED from the
+  course file (the union edit that would make them legal is wiring,
+  and `learn.ts` is forbidden until the footing push lands) and the
+  full definitions are authored in the wiring spec (§6c) to be pasted
+  back at wiring time. After the removal this batch's files have ZERO
+  typecheck errors. Final re-run 2026-12-03 ~12:24 WAT: the FULL tree
+  typechecks with ZERO errors — the other three course files
+  (`ground-investigation`, `settlement`, `structural-safety`) were
+  fixed the same way in parallel, so no TS2322 errors remain anywhere.
+  `pnpm build` NOT run (builds are sequential across workers, and the
+  tree only just went green; the wiring applier runs typecheck +
+  build sequentially after the wiring edits land).
+
+### Files created (this batch only — no shared file edited)
+
+Engine: `services/compute/omniciv_compute/schemas/hydraulics/{pump_sizing,water_demand,sewer_design}.py`,
+`services/compute/omniciv_compute/modules/hydraulics/{pump_sizing,water_demand,sewer_design}.py`,
+`services/compute/tests/{test_pump_sizing,test_water_demand,test_sewer_design}.py`.
+Web: `apps/web/src/lib/compute/{pump-sizing,water-demand,sewer-design}-example.ts`
+(engine's own golden outputs, generated — not hand-transcribed),
+`apps/web/src/lib/data/water-supply-drainage-course.ts` (course
+`water-supply-drainage`, 400 level, Water track, prerequisites
+`pressure-pipe-flow` + `open-channel`; 3 lessons, 10 quiz questions
+incl. 2 order-steps; the 10 checkpoint blocks were REMOVED 2026-12-03
+to keep the tree green — the full definitions live in the wiring spec
+§6c, to be pasted back at wiring time after the `CheckpointExampleRef`
+union lands). Migration:
+`supabase/migrations/20261203124000_register_water_drainage_modules.sql`
+(idempotent, ON CONFLICT pattern). Wiring spec:
+`~/workspace/omniciv-diagnosis/expansion-g4-wiring-spec.md`.
+
+### NOT-BUILDABLE list (do not fake these)
+
+- **Pump/system-curve operating point** (the planned `pump-sizing`
+  catalog summary as written): finding the operating point needs the
+  manufacturer's pump curve (head vs flow points). No curve is an
+  input to `hyd.pump_sizing`, so no operating point is computed or
+  claimed. A future `hyd.pump_curve` module could take curve points
+  and intersect them with the system curve — that is a separate build.
+- **Source yield / refill check for the storage volume**: the demand
+  module sizes the reservoir but does not check whether the source can
+  refill it — that needs the source yield, which no input carries.
+- **Non-domestic demand breakdown** (schools, clinics, industry,
+  livestock): not included unless folded into the per-capita figure;
+  the module says so in its limitations.
+- **Sewer backwater / surcharge storage / inflow hydrograph**: the
+  sewer module takes a single steady design flow; unsteady and
+  network effects are out of scope.
+- **Flooded-suction NPSH beyond the stated static head**: NPSHa uses
+  the sea-level atmospheric head (10.33 m) and 20 °C vapour head
+  (0.24 m) as defaults — the user must state different values for
+  altitude or hot water; the module does not derive them.
+
+### Remaining work (parent / wiring applier)
+
+1. Apply the wiring spec (§1–§8) after the footing push lands; apply
+   the migration BEFORE the push (auto-publish recalculate refuses an
+   unregistered module). At §6, restore the §6c checkpoint blocks into
+   the course file AFTER the union (§6a) and `exampleByRef` (§6b)
+   edits, and delete the header-comment paragraph in the course file
+   that says the checkpoints live in the spec. At §8, resolve the
+   `P_water` `RESULT_META` collision first (pump water power in kW vs
+   lateral-earth-pressure water thrust share the key `P_water` with
+   the same symbol `P_w`) — do not flip `pump-sizing` live until the
+   label lookup is module-aware.
+2. Regenerate fallbacks (`node
+   infra/scripts/generate-testing-fallbacks.cjs` + `--check`) — do not
+   hand-edit `verified-testing-examples.json`.
+3. Typecheck + build sequentially, then push; owner taps Publish
+   reference content after the deploy (methods flip to live, course +
+   exam banks appear).
+4. Live verification owed after deploy: run all three methods in the
+   wizard on their goldens and check the numbers; check the course hub
+   shows `water-supply-drainage` with its 3 lessons and checkpoints;
+   file a report on the Riverside-style analysis and confirm the
+   re-run verdict path still works (untouched, but the push carries
+   neighbouring batches).
+
+# Expansion Group 5 — Ground investigation interpretation (SPT/CPT correlation, permeability, CBR)
+
+## Handover section (for docs/HANDOVER.md — coordinator appends; do NOT edit HANDOVER.md)
+
+### 2026-12-03 — Group 5: ground investigation (SPT/CPT, permeability, CBR)
+
+Three new engine modules (v0.1.0 each), three golden-test files, three
+saved-example files, one new Learn course, one registration migration.
+Wiring into the shared files (run.ts, methods.ts, testing-inputs.ts,
+NewAnalysisWizard.tsx, learn.ts, checkpoints.ts, exam-questions-
+geotechnical.ts, geotechnical `__init__.py`) is specified in
+`~/workspace/omniciv-diagnosis/expansion-g5-wiring-spec.md` and is NOT
+yet applied — it lands after the footing push, so the two batches never
+edit the same shared files in the same window.
+
+**Audit (no duplication):** no SPT/CPT/permeability/CBR engine module
+existed. `particle_size` (grading) and `compaction` (Proctor) cover
+neighbouring ground, not these tests. CBR appeared only as an *input*
+to `transportation.pavement_flexible` (Mr = 10 × CBR) — no CBR test
+computation existed. methods.ts carried four `planned` entries, now
+flipped to live by the wiring spec: `permeability`, `cbr`,
+`spt-correlation`, `cpt-interpretation` (the last two share the one
+SPT/CPT module, one per mode).
+
+**Modules:**
+
+- `geotech.spt_cpt_correlation` — SPT: raw N corrected to N60 and
+  (N1)60 by (N1)60 = N·CE·CR·CS·CB·Cn, Skempton (1986) corrections
+  (CR 0.75/0.80/0.85/0.95/1.00 by rod length; CS 1.00 with liners,
+  1.20 without; CB 1.00/1.05/1.15 by borehole diameter) and Liao &
+  Whitman (1986) Cn = √(100/σ′v), capped at 2.0; then φ′ by Peck,
+  Hanson & Thornburn (1974) for (N1)60 = 4–50 and Dr by Skempton
+  (1986) for (N1)60 ≤ 60 (NC quartz sands). CPT: qt = qc + u2·(1−a)
+  where u2 is given, else qt = qc; sand φ′ by Robertson & Campanella
+  (1983) for qt/σ′v = 10–1000; clay su = (qt − σv)/Nk (default Nk 15,
+  usual 10–20); with fs, Robertson (1990) Ic and its behaviour-type
+  zone. Every correlation is labelled EMPIRICAL with its named source
+  and stated range; outside the range the correlation is refused
+  (anomaly, corrections still returned, correlation withheld) — never
+  extrapolated.
+- `geotech.permeability` — constant-head k = V·L/(A·h·t) (BS 1377-5 /
+  ASTM D2434), falling-head k = (a·L/(A·t))·ln(h1/h2) (BS 1377-5 /
+  ASTM D5084), Hazen k ≈ C·D10² (C = 100 default) labelled ESTIMATE,
+  clean sands only, D10 0.1–3.0 mm, refused outside that range. k in
+  m/s with the cm/s value alongside; an indicative typical-material
+  band is reported as guidance, not a classification.
+- `geotech.cbr` — CBR at 2.5 mm (standard load 13.44 kN) and 5.0 mm
+  (20.16 kN); the 2.5 mm value governs unless a higher 5.0 mm value
+  is confirmed by a repeat (`repeat_confirmed`) — a higher 5.0 mm
+  value without a confirmed repeat is an anomaly with the 2.5 mm
+  value still returned and the repeat stated as the required next
+  step. Resilient modulus Mr = 10 × CBR (Heukelom & Klomp, EMPIRICAL)
+  only for CBR ≤ 10; withheld above that.
+
+All three: `standard` input (BS default — BS EN ISO 22476-3/1, BS
+1377-5, BS 1377-4 — or ASTM D1586/D5778/D2434/D5084/D1883) changes
+only the test-procedure citation; the correlations are cited to their
+named authors, never to a code clause. No plot renderer exists in
+v0.1.0, so all three emit `plots: []`. Steps[], checks, assumptions,
+limitations and provenance follow the strip-footing pattern; on an
+empirical-range refusal the run is `anomaly` with the measured values
+still returned (the levelling precedent — raw values remain available,
+the derived value is withheld).
+
+**Goldens (hand-checked, in the test docstrings):** SPT N=20, σ′v=100
+kPa, all corrections 1.00 → N60 = (N1)60 = 20.00, φ′ = 32.9°,
+Dr = 57.7%; SPT N=25, σ′v=200 kPa, ER 55%, rod 5 m, no liners,
+borehole 150 mm → N60 = 24.54, (N1)60 = 17.36, φ′ = 32.1°,
+Dr = 53.8%; CPT sand qc=8000 kPa, σv=150, σ′v=100, fs=80 →
+φ′ = 39.5°, Ic = 2.00 (sand zone); CPT clay qc=1200, σv=150, σ′v=100,
+Nk=15 → su = 70.0 kPa; constant head 250 cm³/60 s, L=100, A=1000,
+h=500 → k = 8.333e-04 m/s; falling head a=100, A=1000, L=100,
+t=300 s, h1=800→h2=400 → k = 2.310e-05 m/s; Hazen D10=0.2 mm →
+k = 4.0e-04 m/s; CBR 1.0 kN @ 2.5 mm / 1.4 kN @ 5.0 mm →
+CBR_2.5 = 7.44%, CBR_5.0 = 6.94%, governing 7.44%, Mr = 74.4 MPa;
+repeat-confirmed 3.0/5.0 kN → governing 24.80% (5.0 mm), Mr withheld.
+
+**Files created (new files only; no forbidden file touched):**
+
+- `services/compute/omniciv_compute/schemas/geotechnical/spt_cpt_correlation.py`
+- `services/compute/omniciv_compute/schemas/geotechnical/permeability.py`
+- `services/compute/omniciv_compute/schemas/geotechnical/cbr.py`
+- `services/compute/omniciv_compute/modules/geotechnical/spt_cpt_correlation.py`
+- `services/compute/omniciv_compute/modules/geotechnical/permeability.py`
+- `services/compute/omniciv_compute/modules/geotechnical/cbr.py`
+- `services/compute/tests/test_spt_cpt_correlation.py` (10 tests)
+- `services/compute/tests/test_permeability.py` (6 tests)
+- `services/compute/tests/test_cbr.py` (6 tests)
+- `apps/web/src/lib/compute/spt-cpt-correlation-example.ts`
+  (SPT_CORRELATION_EXAMPLE, CPT_SAND_EXAMPLE, CPT_CLAY_EXAMPLE)
+- `apps/web/src/lib/compute/permeability-example.ts`
+  (PERMEABILITY_CONSTANT_HEAD_EXAMPLE,
+  PERMEABILITY_FALLING_HEAD_EXAMPLE, PERMEABILITY_HAZEN_EXAMPLE)
+- `apps/web/src/lib/compute/cbr-example.ts`
+  (CBR_EXAMPLE, CBR_REPEAT_EXAMPLE)
+- `apps/web/src/lib/data/ground-investigation-course.ts`
+  (GROUND_INVESTIGATION_COURSE — 300 level, Geotechnical, prerequisites
+  soil-index-properties + mohr-coulomb; 5 lessons, 9 MCQ + 2 order-steps
+  quiz questions; checkpoint blocks NOT in the file yet — Group 7
+  pattern, authored in full in the wiring spec §7c and pasted in when
+  wiring lands, because the gi-* refs do not exist in the learn.ts
+  union until then)
+- `supabase/migrations/20261203125000_register_ground_investigation_modules.sql`
+  (idempotent, ON CONFLICT pattern; apply BEFORE the push lands)
+
+**Verification actually run:** engine goldens 22/22 pass
+(`pytest tests/test_spt_cpt_correlation.py tests/test_permeability.py
+tests/test_cbr.py`); full engine suite 1066 passed, 0 failed.
+Web typecheck — `npx tsc --noEmit --incremental false
+-p apps/web/tsconfig.json`: exit 0, 0 errors in the whole tree
+(confirmed after the fix; the two old sibling errors — middleware.ts
+storageKey, Insights UnitPreferences — are fixed, and the four
+expansion course files' pre-wiring checkpoint refs are removed per
+the Group 7 pattern — this batch's 17 went to the wiring spec §7c).
+No `pnpm build` run (builds are sequential across workers). No
+browser test — live verification still owed after the wiring lands
+(wizard runs on all three modules incl. the anomaly cases; catalog
+live entries; Learn course).
+
+**Verify-and-finish fixes (this pass, 2026-12-03):** (1) the
+permeability module's Hazen mode no longer inherits the head-test
+assumptions — a grading-curve estimate has no test procedure and no
+saturated specimen; its assumptions now state that, and the Hazen
+step cites "Hazen (1892)" instead of the test standard (the
+`PERMEABILITY_HAZEN_EXAMPLE` assumptions/citation match). The
+wiring spec was corrected to match: `standardFor` (§2c) and the
+wizard standard string (§6.6) return "Hazen (1892)" for hazen mode.
+(2) The wiring spec's `cpt-interpretation` methods.ts replacement
+(§3d) no longer claims "relative density" — the CPT module does not
+compute Dr; the summary now reads behaviour type, friction angle and
+undrained strength. Everything else verified as authored: all 22
+goldens pass, every golden re-hand-computed, every saved example
+checked step-for-step against the engine output, every course
+checkpoint stepIndex verified against its example's steps[], and
+every wiring-spec anchor grep-verified against the live tree.
+
+**NOT-BUILDABLE list:**
+
+- SPT correlation to *clay* properties (undrained strength, compressibility
+  from N) — no verifiable closed-form correlation with a stated range
+  was available to this batch; the module refuses clay SPT by scope
+  (SPT correlations are sand-only). Left out, not faked.
+- CPT *pore-pressure dissipation* (t50 → ch) and CPT-based *settlement*
+  — need a dissipation curve / compressibility input the user cannot
+  state from a single sounding reading; left out.
+- Permeability from *grain size other than Hazen* (e.g. Kozeny-Carman)
+  — needs specific surface / void ratio inputs not on a grading curve
+  alone; left out.
+- CBR from *correlation with other tests* (e.g. DCP → CBR, SPT → CBR)
+  — published correlations exist but with wide scatter and no single
+  verifiable stated range this batch could pin; left out.
+- *In-situ* permeability (pumping / packer tests) — field-test geometry
+  the chat form does not capture; left out.
+- A *borehole-log / profile* view (SPT N vs depth, CPT qc profile) —
+  needs a sounding-list input shape and a plot renderer; no renderer
+  exists in v0.1.0. Left out, not faked.
+
+**Deployment note:** MIGRATION TO APPLY —
+`supabase/migrations/20261203125000_register_ground_investigation_modules.sql`
+(parent applies via the Supabase dashboard SQL editor, project
+fdphksquwusmblpiumwp, before the push lands). Until the wiring spec
+is applied the modules are engine-only: the wizard, catalog and Learn
+do not reference them. Publish (owner, admin Settings, scoped to
+methods spt-correlation / cpt-interpretation / permeability / cbr and
+course ground-investigation) after the deploy lands.
+
+---
+
+## Chat-ready report (for the bulk-form / pick-flow worker — do NOT edit pick.py, the picker proxy or ChatThread.tsx)
+
+For each method: module key, inputs, per-code assumed values, and
+suitability signals the orchestrator can re-judge on.
+
+### 1. SPT corrections & correlations — `geotech.spt_cpt_correlation` (mode `spt`)
+
+| Input | Label | Unit | Required | Hint / default |
+|---|---|---|---|---|
+| mode | Mode | — | yes | `"spt"` |
+| standard | Test standard | — | no | `"BS"` (BS EN ISO 22476-3); `"ASTM"` = ASTM D1586 |
+| N | Raw blow count | blows/300 mm | yes | From the borehole log, after the seating drive |
+| sigma_v_eff | Effective vertical stress σ′v at test depth | kPa | yes | Overburden less pore pressure; ask if missing, never guess |
+| energy_ratio | Hammer energy ratio ER | % | no | 60 (the reference energy; the usual donut/auto-trip range is 55–80 — ask what hammer was used) |
+| rod_length | Rod length | m | no | 10 (sets CR: <3 m 0.75, 3–4 m 0.80, 4–6 m 0.85, 6–10 m 0.95, >10 m 1.00) |
+| sampler_liners | Sampler used with liners | yes/no | no | true (CS 1.00; false → CS 1.20) |
+| borehole_diameter | Borehole diameter | mm | no | 100 (CB 1.00 at 65–115 mm, 1.05 at 150 mm, 1.15 at 200 mm) |
+
+Per-code assumed values: none numeric — the corrections are the
+Skempton (1986) / Liao & Whitman (1986) values for every code; only
+the *test standard* changes with region (Nigeria→BS EN ISO 22476-3,
+Europe→BS EN ISO 22476-3, US→ASTM D1586), labelled as the assumed
+standard and editable.
+
+Suitability signals: corrected **(N1)60 vs raw N** (a large gap means
+the corrections did real work — shallow test, short rod, low energy);
+**φ′ present vs withheld** (withheld + anomaly means (N1)60 outside
+4–50 — the ground is outside the correlation, say so, do not quote an
+angle); **Dr present vs withheld** (withheld means (N1)60 > 60);
+**Cn capped at 2.0** (shallow test — say the cap applied).
+
+### 2. CPT/CPTu interpretation — `geotech.spt_cpt_correlation` (mode `cpt`)
+
+| Input | Label | Unit | Required | Hint / default |
+|---|---|---|---|---|
+| mode | Mode | — | yes | `"cpt"` |
+| standard | Test standard | — | no | `"BS"` (BS EN ISO 22476-1); `"ASTM"` = ASTM D5778 |
+| qc | Cone resistance | kPa | yes | From the sounding at the depth of interest |
+| sigma_v | Total vertical stress σv | kPa | yes | Overburden at the depth |
+| sigma_v_eff | Effective vertical stress σ′v | kPa | yes | σv less pore pressure; must be ≤ σv |
+| soil | Soil type | — | yes | `"sand"` → Robertson & Campanella φ′; `"clay"` → su = (qt − σv)/Nk. Ask — never guess from qc. |
+| cone_factor | Cone factor Nk | — | no | 15 (usual range 10–20; clay only) |
+| fs | Sleeve friction | kPa | no | If given, Ic + behaviour-type zone are reported |
+| u2 | Pore pressure behind the cone | kPa | no | If given, qt = qc + u2·(1 − a) is used |
+| area_ratio | Cone area ratio a | — | no | 0.8 (only with u2) |
+
+Per-code assumed values: none numeric — only the test standard changes
+with region (Nigeria/Europe→BS EN ISO 22476-1, US→ASTM D5778),
+labelled as assumed and editable.
+
+Suitability signals: **qt vs qc** (differ only when u2 was supplied);
+**φ′ present vs withheld** (withheld + anomaly means qt/σ′v outside
+10–1000 — outside the Robertson & Campanella chart); **su value vs
+Nk** (su scales 1/Nk — if the user disputes the strength, Nk is the
+number to question, and a laboratory test calibrates it); **Ic zone**
+(sand vs clay zone — cross-check against the stated soil type; a
+mismatch means the soil input or the sounding needs a second look).
+
+### 3. Permeability (head tests) — `geotech.permeability`
+
+| Input | Label | Unit | Required | Hint / default |
+|---|---|---|---|---|
+| mode | Test type | — | yes | `"constant_head"` (sands/gravels), `"falling_head"` (silts/clays), `"hazen"` (estimate from D10) |
+| standard | Test standard | — | no | `"BS"` (BS 1377-5); `"ASTM"` = ASTM D2434 (constant) / D5084 (falling) |
+| volume_cm3 | Volume collected V | cm³ | constant-head only | From the measuring cylinder |
+| time_s | Elapsed time t | s | head tests | Timed interval |
+| length_mm | Specimen length L | mm | head tests | From the specimen |
+| area_mm2 | Specimen area A | mm² | head tests | From the specimen |
+| head_mm | Head difference h | mm | constant-head only | Steady head across the specimen |
+| standpipe_area_mm2 | Standpipe area a | mm² | falling-head only | Burette area |
+| h1_mm / h2_mm | Heads h1 → h2 | mm | falling-head only | h2 must be < h1 |
+| d10_mm | Effective grain size D10 | mm | hazen only | From the grading curve; valid 0.1–3.0 mm |
+| hazen_c | Hazen coefficient C | — | no | 100 (hazen only) |
+
+Per-code assumed values: none — the test standard is the only
+region-dependent item (Nigeria/Europe→BS 1377-5, US→ASTM D2434/D5084),
+labelled as assumed and editable.
+
+Suitability signals: **k value vs the indicative band** (≥1e-3 m/s
+gravel, 1e-5–1e-3 clean sand, 1e-7–1e-5 silty sand/silt, <1e-7 clay —
+a k that lands two bands from the soil the user described means the
+test or the soil description needs checking); **hazen vs head test**
+(Hazen is an estimate — if the value matters, the head test is the
+answer); **hazen refused + anomaly** (D10 outside 0.1–3.0 mm or a
+non-clean sand — do not quote the estimate).
+
+### 4. California Bearing Ratio — `geotech.cbr`
+
+| Input | Label | Unit | Required | Hint / default |
+|---|---|---|---|---|
+| standard | Test standard | — | no | `"BS"` (BS 1377-4); `"ASTM"` = ASTM D1883 |
+| load_2_5 | Plunger load at 2.5 mm | kN | yes | From the load–penetration sheet |
+| load_5_0 | Plunger load at 5.0 mm | kN | yes | From the load–penetration sheet |
+| repeat_confirmed | Repeat test done and higher 5.0 mm value confirmed | yes/no | no | false — only true when the repeat was actually run and confirmed it |
+| dry_density | Specimen dry density | Mg/m³ | no | Compaction state, for the design record |
+| moisture_content | Specimen moisture content | % | no | Compaction state, for the design record |
+
+Per-code assumed values: none — the test standard is the only
+region-dependent item (Nigeria/Europe→BS 1377-4, US→ASTM D1883),
+labelled as assumed and editable.
+
+Suitability signals: **governing CBR vs the two penetration values**
+(governing = 2.5 mm unless the 5.0 mm value is higher AND confirmed);
+**anomaly + repeat_rule failed** (5.0 mm higher, no confirmed repeat —
+the user must repeat the test; do not quote the higher value as the
+design CBR); **Mr present vs withheld** (withheld means governing CBR
+> 10 — the Heukelom & Klomp range is refused, and the pavement design
+must not take Mr = 10 × CBR there); **subgrade description**
+(very poor <3, poor 3–5, fair 5–8, good 8–20, excellent >20 — indicative
+guidance for the conversation, not a standard clause).
+
+## Coverage expansion Group 6 — Highway operations (2026-12-03)
+
+Three new transportation engine modules, golden-tested, with saved
+examples, a Learn course and a registration migration — built, not yet
+wired into the shared files (the wiring spec lands after the
+footing-family push; see `~/workspace/omniciv-diagnosis/expansion-g6-wiring-spec.md`).
+
+### Audit (what already existed — no duplication)
+
+- `trn.horizontal_curve` covers sight distance only as an *optional*
+  middle-ordinate clearance `M = R[1 − cos(28.65·S/R)]` for a *given*
+  sight distance S — it never computes the required SSD. `trn.vertical_curve`
+  states in its own limitations that it "does not check stopping/passing
+  sight distance or the AASHTO minimum K". Neither module computes
+  capacity, LOS or signal timing.
+- `transport.pavement_traffic` is ESAL traffic for pavement design, not
+  highway capacity — different question, different method.
+- `methods.ts` already had the three as `planned` entries
+  (`sight-distance`, `passing-sight-distance`, `highway-capacity`,
+  `signal-timing`); the wiring spec flips three to live and *deletes*
+  `passing-sight-distance` (PSD is a result of `trn.sight_distance`).
+- `svy.circular_curve` is setting-out, not design — untouched.
+
+### Modules built (v0.1.0 each, `plots: []` — no renderer exists)
+
+- **`trn.sight_distance`** (AASHTO Green Book): SSD =
+  0.278·V·t + V²/(254·(f ± G)) metric, 1.47·V·t + V²/(30·(f ± G)) US.
+  Assumed values stated plainly and changeable: t = 2.5 s, f = 0.35.
+  DSD only when a decision time is supplied; PSD (four-part AASHTO
+  manoeuvre) only when all six passing inputs are supplied — nothing
+  invented. Optional provided-sight-distance check (short → anomaly).
+- **`trn.highway_capacity`** (HCM 6th edition, Ch. 12 freeway / Ch. 14
+  multilane): f_HV from truck/RV shares and terrain PCEs (level
+  1.5/1.2, rolling 2.5/2.0, mountainous 4.5/4.0) or supplied directly;
+  v_p = V/(PHF·N·f_HV·f_p); capacity per lane from the FFS table
+  (freeway 2400/2350/2300/2250 at 75–70/65/60/55 mph; multilane
+  2200/2100/2000/1900 at 60/55/50/45 mph); v/c, density D = v_p/FFS,
+  LOS from density thresholds (A ≤ 11, B ≤ 18, C ≤ 26, D ≤ 35, E ≤ 45,
+  F above or v/c > 1). Stated limitation: the HCM speed–flow curve is
+  NOT modelled — density is at FFS, so near capacity the LOS is
+  optimistic. FFS below the table floor is refused (anomaly, no
+  results). Weaving/ramps/intersections out of scope.
+- **`trn.signal_timing`** (Webster 1958): Co = (1.5·L + 5)/(1 − Y),
+  practical cycle = Co rounded up to the next 5 s, greens split
+  (y_i/Y)·(C − L), pedestrian minimum green = crossing / walking
+  speed (default 1.2 m/s, assumed), Webster average delay per
+  approach. Y ≥ 1 is refused (anomaly, no results) — no Webster cycle
+  exists. Delay undefined while a phase's x ≥ 1.
+
+### Goldens (all hand-checked, all in the tests' docstrings)
+
+- Sight (100 km/h, −4%, t 2.5, f 0.35, 210 m available): d_pr 69.50 m,
+  d_br 127.00 m, **SSD 196.50 m** (adequate), DSD (t_dec 5.0 s)
+  266.00 m, PSD (V 100, t1 4, m 15, a 2.5, t2 10, V_opp 80, d3 30)
+  630.48 m. US check: 60 mph level → SSD 563.36 ft. PSD at 80 km/h
+  (test only): 552.64 m.
+- Capacity (4,500 veh/h, PHF 0.92, 3 lanes, 10% trucks level,
+  FFS 70 mph): f_HV 0.9524, **v_p 1,711.96 pc/h/ln, capacity 2,400/lane
+  (7,200 total), v/c 0.713, density 24.46 pc/mi/ln, LOS C**. FFS from
+  BFFS 75 − 1.9 − 0.4 = 72.70 mph also golden-tested (v_p 1,578.95,
+  v/c 0.658, LOS C). Oversaturated (8,000 veh/h) → v/c 1.268, LOS F,
+  anomaly.
+- Signal (NS 600/1800, EW 450/1800, L 8 s, crossing 14 m @ 1.2 m/s):
+  Y 0.5833, **Co 40.80 s, practical cycle 45 s, greens 21.14 / 15.86 s
+  (Σg = 37 = C − L), ped minimum 11.67 s (adequate), delay 12.97 /
+  16.97 s/veh**. Oversaturated (Y 1.1667) → anomaly, no results.
+
+### Files created
+
+- Engine: `services/compute/omniciv_compute/schemas/transportation/{sight_distance,highway_capacity,signal_timing}.py`,
+  `services/compute/omniciv_compute/modules/transportation/{sight_distance,highway_capacity,signal_timing}.py`
+- Tests: `services/compute/tests/{test_sight_distance,test_highway_capacity,test_signal_timing}.py` — **23 tests**
+- Saved examples: `apps/web/src/lib/compute/{sight-distance,highway-capacity,signal-timing}-example.ts`
+  (transcribed exactly from the engine's own output; the sight example
+  is the full golden run incl. PSD 630.48 m)
+- Learn: `apps/web/src/lib/data/highway-operations-course.ts`
+  (`HIGHWAY_OPERATIONS_COURSE`, id `highway-operations`, 400 level,
+  Surveying & Highways track, prerequisites
+  horizontal-vertical-alignment + pavement-design; 3 lessons, 17 quiz
+  questions incl. 3 order-steps against the engine's steps).
+  Checkpoints (9) and exam-bank entries (3 theory + 6 calc) are in the
+  wiring spec as paste-ins — they need the shared `learn.ts` union /
+  `checkpoints.ts` / `exam-questions-water-surveying.ts` edits, which
+  land after the footing push.
+- Migration: `supabase/migrations/20261203130000_register_highway_operations_modules.sql`
+  (idempotent ON CONFLICT; **parent applies before the push**).
+- Specs: `~/workspace/omniciv-diagnosis/expansion-g6-wiring-spec.md`
+  (run.ts ComputeBody + MODULES + method map, methods.ts flips,
+  testing-inputs baselines, wizard 10 touchpoints with grep anchors,
+  learn/checkpoints/course/track/path, exam bank, fallback regen,
+  `__init__.py` lines, Publish note).
+
+### NOT-BUILDABLE (do not fake these)
+
+- **Crest/sag curve sight distance** (minimum K for a design speed from
+  eye/object heights) — needs curve-length/sight geometry the curve
+  module does not carry; left as a stated limitation in both modules.
+- **DMRB / UK sight-distance and capacity methods** — no verifiable
+  closed form was established from the standards themselves (same
+  precedent as the DMRB pavement-traffic gap).
+- **HCM speed–flow curve** (speed falling with flow) — not modelled;
+  density is at FFS and the limitation is stated on every run.
+- **Weaving / merge-diverge / ramp-junction capacity and coordinated /
+  actuated signal control** — different HCM chapters, outside the
+  three modules' stated scope.
+- **Passing sight distance without all six passing inputs, and decision
+  sight distance without a decision time** — refused by design, not
+  assumed (the schema enforces the all-or-nothing PSD group).
+
+### Verification actually run
+
+- Engine: `pytest tests/test_sight_distance.py tests/test_highway_capacity.py
+  tests/test_signal_timing.py -p no:cacheprovider -q` — **23 passed**
+  (first run 22/23; one test asserted a limitation phrase that lived in
+  the assumptions list — test fixed, module unchanged). Full suite
+  `pytest tests/ -p no:cacheprovider -q` — **1,064 passed, 2 failed**:
+  `test_seismic_base_shear.py::test_asce_upper_bound_governs_for_long_period`
+  and `test_wind_load.py::test_ec_matches_hand_calc`. Both are in other
+  groups' test files (timestamps 2026-12-03 10:59, before Group 6
+  started) and **both pass when run alone** — order-dependent failures
+  in the full run, not caused by Group 6 (new files only, no shared
+  edits, and Group 6's modules are not even imported by the full-suite
+  load path yet). Re-run the full suite after the wiring lands to
+  confirm they clear.
+- Typecheck: full `tsc --noEmit --incremental false -p
+  apps/web/tsconfig.json` could NOT complete in this VM — the first run
+  was OOM-killed (exit 137, 1 OOM kill on a 6 GB shared cell, likely
+  with sibling builds running) and a capped-heap retry
+  (`NODE_OPTIONS=--max-old-space-size=4096`) was interrupted without a
+  result. `npx tsc` from the repo root does not resolve (no root
+  `node_modules/.bin/tsc`; the binary is
+  `apps/web/node_modules/.bin/tsc`). Substitute check run instead: the
+  TypeScript compiler's transpile-only pass over all four new TS files
+  reported **no errors**, and every import in them resolves to an
+  existing file. The course file was deliberately authored WITHOUT
+  checkpoint blocks so it typechecks before the `learn.ts` union edit
+  lands (see wiring spec §5c). **Parent: re-run the full tsc after the
+  wiring lands (ideally when no sibling build is running) and expect
+  only the two known sibling errors** (`middleware.ts` storageKey,
+  Insights page `UnitPreferences`).
+- No `pnpm build` run (blocked by the two sibling type errors; builds
+  are sequential across workers). No live browser check — owed after
+  deploy (wizard run of each §3 golden against the deployed engine).
+- No files in the footing-family or mobile-UI manifests were touched;
+  no shared file was edited; nothing was deleted; no credentials
+  printed or committed.
+
+# Expansion Group 7 — Materials lab: aggregate grading, steel tensile, slump
+
+**Handover section for `docs/HANDOVER.md` — coordinator appends; do NOT
+edit `docs/HANDOVER.md` directly.**
+
+## Group 7 — Materials lab (aggregate grading, steel tensile, slump)
+
+Three materials-lab methods built as engine modules v0.1.0, with golden
+tests, saved examples, a Learn course, a registration migration and a
+wiring spec. Nothing pushed — the parent pushes and live-verifies after
+the footing-family push lands (this batch touches only new files plus
+its own migration, so it cannot stale the footing or mobile-UI manifests).
+
+### Audit (honest)
+
+- `geotech.particle_size` sieves a **soil** (D10/D30/D60, Cu/Cc, USCS
+  symbol). `mat.aggregate_grading` is genuinely different: an aggregate
+  is judged against a specified envelope and by its fineness modulus.
+  The two share only the percent-passing arithmetic and the
+  `grading_curve` plot.
+- `struct.steel_tension` is a **design** calculation (tension resistance
+  of a holed bar to EC3 / BS 5950 / AISC). `mat.steel_tensile` is a **lab
+  reduction** (yield / ultimate / elongation / modulus from test
+  readings). Nothing in it designs anything.
+- `mat.slump` was judged BUILDABLE, narrowly: a slump test produces one
+  measurement, and the honest computation is the reporting (nearest
+  10 mm, BS EN 12350-2) plus the classification against the BS EN 206
+  table (S1 10–40, S2 50–90, S3 100–150, S4 160–210, S5 ≥220 mm —
+  verified against the standard's published table). The class IS the verdict.
+
+### Modules built (goldens hand-checked, not trusted from the code)
+
+- `mat.aggregate_grading` — 1,000 g fine aggregate: passing 99/93/78/
+  50/22/7%, **FM 2.51** (inside the ASTM C33 window 2.3–3.1), envelope
+  all-pass, worst margin **1.0 percentage point** (4.75 mm, top side).
+  FM series is the doubling series 150 µm–75 mm (verified); a sieve
+  within 2% of a standard size counts (38.1 mm counts as 37.5 mm).
+- `mat.steel_tensile` — 12 mm round bar, L_0 60 mm: A 113.10 mm²,
+  **f_y 486.31 MPa** (55 kN), **f_u 601.25 MPa** (68 kN), **elongation
+  15.00%** (69 mm), **E 199,925 MPa** (least squares through the origin
+  over three elastic readings; per-reading σ/ε shown), f_u/f_y 1.236.
+  Specified minima (460 / 550 MPa, 12%) are user-supplied and all met.
+- `mat.slump` — 75 mm true slump → **reported 80 mm → S2** (50–90 mm),
+  specified S2 met. Rounding is round-half-up (45 mm → 50 mm → S2;
+  Python's banker's `round()` would have given 40 mm — caught and fixed
+  before the tests ran).
+
+Refusal/anomaly cases (all tested): empty aggregate sample → anomaly,
+no results; envelope breach at one sieve → that sieve + overall check
+fail, results kept (FM still 2.51); ultimate below yield, or final
+length shorter than gauge → anomaly, no results; non-monotonic elastic
+readings → modulus withheld, strengths stand; below-S1 slump (3 mm →
+reported 0 mm) → anomaly, no class, results kept; shear/collapse slump
+→ anomaly, no results, re-test.
+
+### Not buildable (do not fake)
+
+- A BS 882 / ASTM C33 grading table baked into the aggregate module —
+  the envelope is a user-supplied input because no table was verified
+  here. An envelope band for a sieve not in the stack is ignored and
+  said so, never interpolated.
+- Steel grade tables / code minima — minima are user-supplied inputs.
+- Yield-point picking from a load–extension curve — the yield load is
+  the operator's reading (R_eH or R_p0.2); a full curve is not an input.
+- Any "workability prediction" from a slump — the slump measures
+  consistence only. Washed fines content (needs a washed sieve
+  analysis) and reduction of area / necking (needs the broken coupon)
+  are out of scope, stated as limitations.
+
+### Learn
+
+New course `materials-lab` (200 level, Materials, prerequisite
+`concrete-strength-quality`, track Structures & Concrete after that
+course): 4 lessons (aggregate grading, steel tensile, slump, when-a-
+test-fails), 12-question quiz using the engine's own numbers. The
+course file carries NO checkpoint blocks yet — the `exampleRef` union
+lives in forbidden `learn.ts`, so the checkpoint blocks (refs
+`mat-grading` / `mat-tensile` / `mat-slump`, step indices in the spec)
+are authored in full in the wiring spec §5c and pasted in when it is
+applied. Exam banks (3 theory + 6 calc, engine numbers) are likewise
+in the spec §6 for `exam-questions-structures.ts`.
+
+### Files created (new files only; no forbidden file touched)
+
+- `services/compute/omniciv_compute/schemas/materials/aggregate_grading.py`, `steel_tensile.py`, `slump.py`
+- `services/compute/omniciv_compute/modules/materials/aggregate_grading.py`, `steel_tensile.py`, `slump.py`
+- `services/compute/tests/test_aggregate_grading.py` (6), `test_steel_tensile.py` (6), `test_slump.py` (6)
+- `apps/web/src/lib/compute/aggregate-grading-example.ts`, `steel-tensile-example.ts`, `slump-example.ts`
+- `apps/web/src/lib/data/materials-lab-course.ts`
+- `supabase/migrations/20261203131000_register_materials_lab_modules.sql` (parent applies; idempotent ON CONFLICT)
+- `~/workspace/omniciv-diagnosis/expansion-g7-wiring-spec.md` (run.ts / methods.ts / testing-inputs / wizard 10 touchpoints / learn.ts / checkpoints.ts / exam banks / `__init__.py` / fallback regen / Publish note)
+
+### Verification actually run
+
+- Engine goldens: `pytest tests/test_aggregate_grading.py tests/test_steel_tensile.py tests/test_slump.py` — **18 passed**.
+- Full engine suite: **1066 passed, 0 failed** (second run). A first
+  full run showed 2 failures in `test_seismic_base_shear` /
+  `test_wind_load` that pass in isolation and pass on re-run —
+  order-dependent flakiness in modules this batch never touched, not
+  a Group 7 defect.
+- Web typecheck: my own `tsc` run was killed by a runtime restart
+  before it printed (empty log — inconclusive, NOT a pass). A sibling
+  group's completed full-tree `tsc` over the same tree (11:21 WAT)
+  shows 43 errors, all TS2322 CheckpointExampleRef mismatches in four
+  OTHER groups' new course files (ground-investigation 17,
+  water-supply-drainage 10, structural-safety 10, settlement 6) —
+  zero errors in any Group 7 file. The two known sibling errors
+  (middleware.ts storageKey, Insights UnitPreferences) are now FIXED
+  (memory update 12:21 WAT); the tree's only failures are the other
+  groups' course files. Group 7's decision to ship the course WITHOUT
+  checkpoint blocks (refs go in the wiring spec §5c) is exactly what
+  kept it green — the other groups put checkpoint blocks in their
+  course files before the union members exist.
+- No `pnpm build` run (forbidden while siblings' type errors block it;
+  builds are sequential across workers).
+
+### Chat-ready (for the bulk-form worker — do not touch pick.py / the picker)
+
+- `mat.aggregate_grading` (method `aggregate-grading`): inputs —
+  aggregate type fine/coarse (required, default fine); sieve rows
+  aperture mm + retained mass g (required, ≥2 rows); pan mass g
+  (optional, default 0); envelope rows size + min/max passing %
+  (optional, user-supplied); FM min/max (optional, coarse only).
+  No code selection, no per-code assumed values; the ASTM C33 FM
+  window 2.3–3.1 is a fixed standard criterion for fine aggregate,
+  stated in the step. Suitability signals: FM, envelope_margin
+  (≥0 = inside the envelope), per-sieve envelope pass/fail.
+- `mat.steel_tensile` (method `steel-tensile`): inputs — shape
+  round/rectangular (required, default round); diameter mm (round) or
+  width × thickness mm (flat); gauge length mm, yield load kN, maximum
+  load kN, final length mm (all required); elastic readings
+  load kN + extension mm (optional, ≥2 for a modulus); specified minima
+  f_y / f_u (MPa) and elongation (%) (optional, user-supplied). No code
+  selection, no per-code assumed values. Suitability signals: f_y, f_u,
+  elongation against the supplied minima; f_u/f_y ratio; E (with the
+  100–300 GPa sanity check).
+- `mat.slump` (method `slump-workability`): inputs — measured slump mm
+  (required, ≥0); slump type true/shear/collapse (required, default
+  true); specified class S1–S5 (optional). No code selection, no
+  per-code assumed values. Suitability signals: reported slump,
+  class_no (0 = below S1, no class), class label, specified-class met.
+
+### Live checks owed (parent, after deploy)
+
+- Run each golden from the wizard (§3 baselines in the wiring spec)
+  against the deployed engine and check the numbers match the goldens
+  above exactly; run the refusal cases (envelope breach, ultimate
+  below yield, shear slump, below-S1 slump) and confirm the anomaly
+  behaviour.
+- Learn: the `materials-lab` course renders, its three worked examples
+  show, and the §5c checkpoints resolve (FM 2.51, f_y 486.31 MPa,
+  reported slump 80 mm).
+- After the push + migration, the owner taps Publish reference content
+  (see wiring spec §9).
