@@ -15139,3 +15139,129 @@ the rewards content (same summary + certificates sections).
   (section E), `learn-compact-modal-smoke.mts`,
   `live-check-fixes-round3-smoke.mts`
 - Manifest: `~/workspace/omniciv-diagnosis/learn-modal-flush-fix-manifest.txt`
+
+## Knowledge department-strip flip timing — round 6 (2026-12-03)
+
+### What the live check found
+- Live verification 2026-12-03 ~19:19–19:54 WAT (admin, extension
+  browser, 360 CSS px): round 5 (b1a83dd9) much improved — all 7 flips
+  happen in order (Geotechnical → Structural → Water & Hydraulics →
+  Transportation → Materials → Surveying & Geomatics → Environmental →
+  General & basis of design), flip back in reverse at the same
+  boundaries, the strip always matches the first item below the card at
+  rest, and with filters OPEN the flip honours the taller card edge.
+  The remaining defect, at EVERY boundary: the strip still shows the
+  old section while the new heading is half-under / fully under the
+  card, flipping 0.05–0.10 of a screen later (never half a page; max
+  lag ≈0.15 screen from first touch).
+
+### Diagnosis — the round-6 brief's note had the geometry backwards
+- The brief said the round-5 edge (bottom of the search row + filters,
+  strip excluded) would make flips look EARLY. Measured from the
+  Tailwind classes, it is the opposite: collapsed, the round-5 edge
+  sits at 112px from the viewport top (top-14 56 + p-3 12 + search
+  row 44), while the VISIBLE card bottom with the strip shown is
+  ~163px — the strip adds mt-3 12 + border 1 + pt-2.5 10 + one text-xs
+  line 16 ≈ 39px below that edge. A heading whose top sits between
+  the two lines is under the strip but has NOT passed the old edge
+  (top > edge), so the strip still showed the old section while the
+  heading was already under the card. The heading had to travel a
+  further ~51px past first touching the card before the flip —
+  ~0.07 screen at phone height, exactly the observed 0.05–0.10
+  lag. The old definition made flips LATE, not early.
+- The residual beyond the ~51px geometry (max lag ≈0.15 screen) is
+  consistent with scroll-step granularity plus React commit timing:
+  state updates from scroll handlers are batched and can land after
+  the scroll step that caused them. Round 6 therefore fixes both the
+  edge and the write path.
+
+### Fix (`apps/web/src/components/knowledge/ReferenceLibrary.tsx`, only)
+- Edge is now the sticky card's FULL bottom: the ref moved from the
+  inner search-row div to the outer sticky card div
+  (`stickyCardRef`), so the flip happens exactly when a heading's top
+  crosses the card's visible bottom edge — collapsed and filters-open
+  (a taller card lowers the edge, which the live check already
+  confirmed the flip honours).
+- The strip appearing moves the edge down by its own height, but that
+  cannot oscillate: the heading that caused the flip stays past the
+  new, lower edge (it only just crossed the higher one), and on the
+  way back up the strip hides only once the first heading's top is
+  back below the lower edge, which is still below the higher one.
+  The flip point is the same in both directions.
+- New exported pure helper `syncStripDom`: the scroll handler writes
+  the strip's visible state (hidden flag, `data-active-domain`,
+  label text) straight to the DOM the moment the value changes, so
+  the text is correct on screen in the same handler run, whatever
+  React's commit timing. React state stays the source of truth —
+  every imperative write mirrors the setState value in the same
+  breath, so the next React render produces identical DOM. The
+  strip container is now always mounted (hidden while no heading has
+  passed, so the full heading still shows normally in the flow
+  first) so the handler always has a node to write to; the write is
+  guarded by `lastStripRef` so no DOM node is touched on scrolls
+  that change nothing.
+- Unchanged by design: the collapsed card, the chevron, the search,
+  the filters, the sections, the canonical-order iteration, the
+  synchronous scroll compute, the strict `top < edge` rule. No
+  migration, no engine change, no data changed. No workflow-watched
+  path touched — this push will not trigger the auto-publish workflow.
+- NOT changed in this batch: MethodsCatalog and CourseCatalog use
+  the same search-row-bottom edge, so the same ~40px geometric
+  offset exists on /methods and /learn. Their live checks currently
+  pass (the /methods "exact" verdict was a coarse boundary check,
+  not a sub-0.1-screen timing measurement), and changing their flip
+  points would invalidate owner-verified behaviour — rolling the
+  same edge correction + imperative write out to them is a follow-up
+  for the parent to decide, not a silent expansion of this fix.
+
+### Verification (final tree, sequential)
+- Extended smoke `~/workspace/omniciv-diagnosis/knowledge-strip-fix-smoke.mts`:
+  **49/49 PASS** — the round-5 checks (boundary cases, down/up walk,
+  canonical iteration, SSR at rest — rest check updated to "strip
+  hidden at rest" since the container is now always mounted) plus a
+  new section 5: a simulated scroll sequence with the card-bottom
+  edge flips at the first 10px step past each boundary, down and up,
+  collapsed (Geo 480, Structural 2240, Hydraulics 4040 down;
+  4030 / 2230 / null 430 up) and filters-open (370 / 2130 / 3930
+  down; 3920 / 2120 / null 320 up), while the round-5 edge is shown
+  to flip later at every boundary (490 / 2290 / 4090); `syncStripDom`
+  unit tests on fake elements (domain write, idempotent repeat,
+  flip, null hides + clears, null nodes never throw); source wiring
+  (ref on the sticky card, edge from its bottom, no `searchCardRef`
+  left, handler calls `syncStripDom` guarded by `lastStripRef`,
+  container always mounted + hidden when null, attribute omitted
+  when null). Two smoke fixes during the run, both the smoke's
+  fault, not the code: the edge check first named the ref access
+  wrong, then compared against the first `data-active-domain`
+  occurrence, which is now inside `syncStripDom` itself.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, ~68 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`, from repo root):
+  **37 passed, 0 failed**.
+- Full `next build` (alone, after confirming no sibling build/dev
+  running): **exit 0** (~155 s).
+- Engine suite + fallback regen not run: no engine file touched.
+
+### Live verification owed (parent, device browser, admin, phone width, after push + deploy)
+- /knowledge, card collapsed: scroll down in small steps — the strip
+  must read the new section the moment its heading touches the
+  sticky card's bottom edge (not 0.05–0.10 screen later), at every
+  boundary down to the footer; scroll back up — the flip back must
+  happen at the same point, the moment the heading emerges from
+  under the card.
+- Repeat once with the filters OPEN: flips at the taller card's
+  bottom edge, both directions; no flip-backwards when the filters
+  are closed again.
+- Search + chevron + collapsed stickiness unchanged (already passed;
+  spot-check only).
+
+### Files
+- `apps/web/src/components/knowledge/ReferenceLibrary.tsx` (edge is
+  the sticky card's full bottom; imperative strip DOM sync; container
+  always mounted, hidden when null)
+- `docs/HANDOVER.md` (this section)
+- Smoke (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/knowledge-strip-fix-smoke.mts`
+  (extended in place: section 5 timing simulation + syncStripDom
+  unit tests + wiring)
+- Manifest: `~/workspace/omniciv-diagnosis/knowledge-strip-timing-fix-manifest.txt`

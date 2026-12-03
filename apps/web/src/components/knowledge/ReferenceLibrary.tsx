@@ -31,9 +31,10 @@ const GUIDE_KIND = "__omniciv_guide";
 /**
  * The strip decision, pure so it can be tested without a browser: given the
  * section headings in CANONICAL order (top to bottom) and the edge (the
- * bottom of the search card), the active department is the LAST heading
- * whose top has passed the edge — strictly above it. A heading exactly ON
- * the edge has not passed it yet, so `top < edge`, never `<=`.
+ * bottom of the sticky card — the VISIBLE card bottom, strip included),
+ * the active department is the LAST heading whose top has passed the
+ * edge — strictly above it. A heading exactly ON the edge has not passed
+ * it yet, so `top < edge`, never `<=`.
  *
  * Headings with no live element (a section filtered out of the list) carry
  * top Infinity and can never count — they are skipped, never guessed.
@@ -47,6 +48,47 @@ export function activeDomainAtEdge(
     if (h.top < edge) current = h.key;
   }
   return current;
+}
+
+/**
+ * Writes the strip's visible state straight to the DOM, synchronously,
+ * inside the scroll handler — so the strip text is correct on screen the
+ * moment the handler runs, even if React has not committed the matching
+ * state update yet. State updates from scroll handlers are batched and
+ * can land a frame (or a scroll step) after the scroll position that
+ * caused them, which reads as a lag at the boundary; the direct write
+ * removes that window entirely.
+ *
+ * React state stays the source of truth: every imperative write mirrors
+ * the value passed to setActiveDomain in the same breath, so the next
+ * React render produces identical DOM (same text, same attribute, same
+ * hidden flag). The caller only invokes this when the value actually
+ * changed, so no DOM node is touched on scrolls that change nothing.
+ * The nodes are typed structurally so the helper is unit-testable with
+ * plain fake elements — no browser needed.
+ */
+export function syncStripDom(
+  nodes: {
+    container: {
+      hidden: boolean;
+      setAttribute: (name: string, value: string) => void;
+      removeAttribute: (name: string) => void;
+    };
+    label: { textContent: string | null };
+  } | null,
+  domain: string | null,
+  name: string,
+): void {
+  if (!nodes) return;
+  const { container, label } = nodes;
+  container.hidden = domain === null;
+  if (domain === null) {
+    container.removeAttribute("data-active-domain");
+    label.textContent = "";
+  } else {
+    container.setAttribute("data-active-domain", domain);
+    label.textContent = name;
+  }
 }
 
 /**
@@ -118,16 +160,31 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
   // themselves never stick. One strip lives inside the sticky search
   // card, under the search row, and its text follows the scroll: the
   // active department is the last section whose heading has scrolled
-  // past the bottom of the search card. It is null at the top of the
+  // past the bottom of the sticky card. It is null at the top of the
   // page, so the full heading always shows normally in the flow first;
-  // it swaps exactly when the next heading passes the edge. The strip
-  // is measured EXCLUDING itself (searchCardRef wraps only the search
-  // row + filters), so its appearing never moves the edge it is judged
-  // against.
+  // it swaps exactly when the next heading touches the card's bottom
+  // edge.
   //
-  // Two guarantees the 2026-12-03 live check forced (the strip lagged
-  // ~half a page at boundaries while the same strip on /methods was
-  // exact):
+  // The edge is the sticky card's FULL bottom (stickyCardRef sits on the
+  // card itself, strip included) — the visible bottom edge the user
+  // sees. Round 5 measured the bottom of the search row + filters with
+  // the strip excluded, which sits ~40px ABOVE the visible card bottom
+  // (the strip adds mt-3 + border + pt-2.5 + one text line); a heading
+  // had to travel that extra ~40px under the card before the flip, which
+  // is exactly the 0.05–0.10-screen residual lag the 2026-12-03 live
+  // check measured after round 5. A heading whose top sits between the
+  // two lines is under the strip but has NOT passed the old edge — the
+  // old definition made flips LATE, not early.
+  //
+  // The strip appearing moves the edge down by its own height, but that
+  // cannot oscillate: the heading that caused the flip stays past the
+  // new, lower edge (it only just crossed the higher one), and on the
+  // way back up the strip hides only once the first heading's top is
+  // back below the lower edge, which is still below the higher one.
+  // The flip point is therefore the same in both directions: the moment
+  // a heading's top crosses the card's visible bottom edge.
+  //
+  // Two more guarantees, from the same live check:
   //   (1) The measurement iterates the CANONICAL section order
   //   (`orderedDomains`, hoisted above this callback so there is no
   //   TDZ), never the heading map's registration order — exactly the
@@ -135,28 +192,44 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
   //   order is a runtime accident (ref attach order); the canonical
   //   list is the document order, always.
   //   (2) The scroll handler computes SYNCHRONOUSLY — no
-  //   animation-frame deferral. The deferred version left the strip
-  //   one frame behind the scroll position, so any read taken after a
-  //   scroll step but before the next frame saw the previous section.
-  //   The compute reads ~10 rects and only ever sets state when the
-  //   domain actually changes (the guard below bails out otherwise),
-  //   so there is no layout thrash and no re-render storm on scroll.
+  //   animation-frame deferral — AND writes the strip straight to the
+  //   DOM (syncStripDom) the moment the value changes. State updates
+  //   from scroll handlers are batched and can land after the scroll
+  //   step that caused them; the direct write means the strip text is
+  //   correct on screen in the same handler run, whatever React's
+  //   commit timing. The compute reads ~10 rects and only ever sets
+  //   state (or touches the DOM) when the domain actually changes
+  //   (the guards below bail out otherwise), so there is no layout
+  //   thrash and no re-render storm on scroll.
   const [activeDomain, setActiveDomain] = useState<string | null>(null);
-  const searchCardRef = useRef<HTMLDivElement>(null);
+  const stickyCardRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const stripLabelRef = useRef<HTMLSpanElement>(null);
+  // Last domain written to the strip DOM by the imperative path — the
+  // scroll handler touches the DOM only when the value actually changes.
+  const lastStripRef = useRef<string | null>(null);
   const headingRefs = useRef(new Map<string, HTMLHeadingElement | null>());
   const computeActiveDomain = useCallback(() => {
-    const card = searchCardRef.current;
+    const card = stickyCardRef.current;
     if (!card) return;
     const edge = card.getBoundingClientRect().bottom;
     const headings = orderedDomains.map((d) => {
       const h = headingRefs.current.get(d.key);
       return { key: d.key, top: h ? h.getBoundingClientRect().top : Number.POSITIVE_INFINITY };
     });
-    setActiveDomain((prev) => {
-      const next = activeDomainAtEdge(headings, edge);
-      return prev === next ? prev : next;
-    });
-  }, [orderedDomains]);
+    const next = activeDomainAtEdge(headings, edge);
+    if (next !== lastStripRef.current) {
+      lastStripRef.current = next;
+      syncStripDom(
+        stripRef.current && stripLabelRef.current
+          ? { container: stripRef.current, label: stripLabelRef.current }
+          : null,
+        next,
+        next ? (domainMeta.get(next)?.name ?? next) : "",
+      );
+    }
+    setActiveDomain((prev) => (prev === next ? prev : next));
+  }, [orderedDomains, domainMeta]);
   useEffect(() => {
     computeActiveDomain();
     window.addEventListener("scroll", computeActiveDomain, { passive: true });
@@ -262,8 +335,8 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
           background. It is short in both states, so it never covers a
           big slice of the page, and the compact department strip below
           it is part of the same sticky card, never overlapping it. */}
-      <div className="sticky top-14 z-10 mb-4 rounded-xl border border-border bg-surface p-3 shadow-sm">
-        <div ref={searchCardRef}>
+      <div ref={stickyCardRef} className="sticky top-14 z-10 mb-4 rounded-xl border border-border bg-surface p-3 shadow-sm">
+        <div>
         <div className="flex items-center gap-2.5">
           <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3">
             <Icon name="search" size={16} className="shrink-0 text-faint" />
@@ -338,16 +411,24 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
             which department the user is in. It lives in this sticky
             card (never a sticky heading of its own), below the search
             card, so it can never overlap the search card or hang. It
-            appears only once a heading has scrolled past the search
-            card's bottom edge, and swaps the moment the next heading
-            passes it. */}
-        {activeDomain !== null ? (
-          <div data-active-domain={activeDomain} className="mt-3 border-t border-border pt-2.5" aria-live="polite">
-            <span className="text-xs font-semibold">
-              {domainMeta.get(activeDomain)?.name ?? activeDomain}
-            </span>
-          </div>
-        ) : null}
+            reads the new section the moment its heading touches the
+            sticky card's bottom edge, and swaps back the moment the
+            heading emerges from under the card. The container is
+            always mounted (hidden while no heading has passed, so the
+            full heading still shows normally in the flow first) so
+            the scroll handler can write the strip text straight to
+            the DOM the moment the value changes — see syncStripDom. */}
+        <div
+          ref={stripRef}
+          data-active-domain={activeDomain ?? undefined}
+          hidden={activeDomain === null}
+          className="mt-3 border-t border-border pt-2.5"
+          aria-live="polite"
+        >
+          <span ref={stripLabelRef} className="text-xs font-semibold">
+            {activeDomain ? (domainMeta.get(activeDomain)?.name ?? activeDomain) : ""}
+          </span>
+        </div>
       </div>
 
       {/* Results */}
