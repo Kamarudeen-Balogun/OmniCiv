@@ -27,15 +27,20 @@ export function CertificatesSection({
   certificates,
   trackCertificates,
   trackProgress,
+  bare = false,
 }: {
   certificates: CertificateRecord[];
   trackCertificates: TrackCertificateRecord[];
   trackProgress: { slug: string; title: string; passed: number; total: number }[];
+  /** Bare: no outer card, padding or anchor — for the rewards modal, which
+   *  supplies its own panel. The Learn hub button wrapper keeps the
+   *  `certificates` anchor on the page. */
+  bare?: boolean;
 }) {
   const total = certificates.length + trackCertificates.length;
   const earnedByTrack = new Map(trackCertificates.map((c) => [c.trackSlug, c]));
   return (
-    <section id="certificates" className="card mb-6 scroll-mt-20 p-4 sm:p-5">
+    <section id={bare ? undefined : "certificates"} className={bare ? "" : "card mb-6 scroll-mt-20 p-4 sm:p-5"}>
       <div className="flex items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Icon name="award" size={17} className="text-accent" /> Certificates

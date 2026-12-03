@@ -2,8 +2,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CourseCatalog } from "@/components/learn/CourseCatalog";
-import { CertificatesSection } from "@/components/learn/CertificatesSection";
-import { RewardsSummary } from "@/components/learn/RewardsSummary";
+import { LearnRewardsButton } from "@/components/learn/LearnRewardsModal";
 import { Icon } from "@/components/ui/Icon";
 import { fetchCourseMetas } from "@/lib/db/courses";
 import { fetchCourseProgressMap } from "@/lib/db/learn-progress";
@@ -40,8 +39,8 @@ export default async function LearnPage() {
         title="Learn mode"
         subtitle="Follow the NUC BMAS B.Eng path — 100 level foundations to 500 level design — in interactive courses built on the very same verified engine you use for real work. Learn the concept, see the worked calculation, then take the test to earn your points."
       />
-      <RewardsSummary summary={rewards} />
-      <CertificatesSection
+      <LearnRewardsButton
+        summary={rewards}
         certificates={certificates}
         trackCertificates={trackCertificates}
         trackProgress={trackProgress}

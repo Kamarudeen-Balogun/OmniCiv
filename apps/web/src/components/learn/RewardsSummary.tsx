@@ -28,9 +28,14 @@ import { formatMultiplier } from "@/lib/learn/rewards";
 export function RewardsSummary({
   summary,
   compact = false,
+  bare = false,
 }: {
   summary: LearnSummary;
   compact?: boolean;
+  /** Bare: no outer card or margin — for the rewards modal, which supplies
+   *  its own panel. Only the full (Learn hub) shape supports it; the
+   *  compact dashboard shape keeps its card. */
+  bare?: boolean;
 }) {
   const earned = summary.badges.filter((b) => b.earned);
 
@@ -138,7 +143,7 @@ export function RewardsSummary({
   }
 
   return (
-    <div className="card mb-6 p-4 sm:p-5">
+    <div className={bare ? "" : "card mb-6 p-4 sm:p-5"}>
       <div className="grid grid-cols-2 gap-4">
         {pointsBlock}
         {streakBlock}

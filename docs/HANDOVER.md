@@ -13929,3 +13929,68 @@ Spec deviations worth knowing (all in the per-group HANDOVER sections): prefix c
 - Pump-sizing run shows 17.661 kW as "Water power" (not "Hydrostatic thrust (water)"); lateral-earth-pressure runs unchanged.
 - Wizard patches on the phone: last input field scrolls clear of the sticky bar; Review assumptions wrap in full; long formula fades at the right edge; "Copy steps" stays on one line; fast runs show no "Computing…" flash.
 - Picker browse: Transportation lists 8 incl. the three highway methods; search "pavement"/"ESAL"/"rapid"/"disinfection" still finds the pinned methods.
+
+## Learn hub rewards compacted into one button + modal (2026-12-03)
+
+Owner (~14:46 WAT): the certificate card and the badge card on the Learn
+page need compacting for mobile — make them into a button at the top of
+the page that opens a modal, compact and easy, so the lessons are the main
+thing, seen and accessed easily.
+
+### What changed
+
+- **New `apps/web/src/components/learn/LearnRewardsModal.tsx`** — client
+  component `LearnRewardsButton`: one compact full-width button at the top
+  of the Learn hub (above the catalog) showing the real counts at a glance
+  — points, day streak, certificates earned, badges earned (e.g. "1,385
+  pts · 2-day streak · 2 certificates · 3 of 6 badges" + "View rewards").
+  One tap opens a modal with the FULL content of both cards, unchanged:
+  the full `RewardsSummary` (points, streak, certificates line, every
+  badge earned + locked) and the full `CertificatesSection` (track rows
+  with earned verify links, earlier course certificates, hub link,
+  disclaimer). Same data, same links, same actions — nothing dropped.
+- **Modal follows the ConfirmDialog pattern**: portaled to `<body>`,
+  `role="dialog"` + `aria-modal`, Escape closes, backdrop tap closes,
+  background scroll locked while open, close button focused on open,
+  focus returns to the trigger on close. Phone: bottom sheet
+  (`items-end`, `rounded-t-2xl`, `max-h-[88dvh]`, body scrolls inside,
+  safe-area bottom padding so nothing hides behind the sticky bottom
+  nav). Desktop: centered `max-w-2xl` card. Sticky header with a 44px
+  close control stays visible while the content scrolls.
+- **`RewardsSummary` + `CertificatesSection` gained an optional `bare`
+  prop** (no outer card/margin/padding) for use inside the modal panel.
+  The dashboard compact rewards card is untouched. The `certificates`
+  anchor moved to the button wrapper on the page (the section no longer
+  renders it in bare mode); no link to `#certificates` exists elsewhere
+  in the codebase.
+- **`apps/web/src/app/(app)/learn/page.tsx`**: the two full cards above
+  the catalog are replaced by `<LearnRewardsButton … />` with the same
+  fetched data. The lessons (course catalog) are now visible immediately
+  on load at phone width — the closed button renders no modal content.
+- No migration, no engine change, no Publish needed (no catalog data
+  changed). No `pick.py` / method-picker / `ChatThread.tsx` touched.
+
+### Verification (this tree, sequential)
+
+- Smoke `~/workspace/omniciv-diagnosis/learn-compact-modal-smoke.mts`:
+  **45/45 PASS** (button real counts; closed button renders no modal
+  content; bare cards render the full content and drop the outer card;
+  modal wiring; hub page order; dashboard compact untouched).
+- Typecheck (solo, full tree): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`): **37/37**.
+- Full `pnpm build` (sequential, alone): **exit 0**, SW 153 files
+  precached, 0 warnings.
+
+### Push — parent pushes
+
+- **Manifest:** `~/workspace/omniciv-diagnosis/learn-compact-modal-manifest.txt`
+  (4 files: the new modal component, `RewardsSummary.tsx`,
+  `CertificatesSection.tsx`, `learn/page.tsx`). Smoke script is NOT in
+  the manifest (lives outside the repo, not pushed).
+
+### Live checks owed after deploy (parent)
+
+- /learn on the phone: one compact button at the top, lessons visible
+  without scrolling past cards; tap opens the modal with points, streak,
+  badges and certificates; close via the X and via backdrop tap; modal
+  content scrolls, nothing hidden behind the bottom nav.
