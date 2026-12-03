@@ -12,6 +12,9 @@ import { listWebhookEndpoints } from "@/lib/db/webhooks";
 import { BrandingCard } from "@/components/settings/BrandingCard";
 import { DonationsCard } from "@/components/settings/DonationsCard";
 import { listDonationsAdmin } from "@/lib/db/donations";
+import { CalculationReportsAdminCard } from "@/components/settings/CalculationReportsAdminCard";
+import { MyCalculationReportsCard } from "@/components/settings/MyCalculationReportsCard";
+import { fetchMyReports, fetchReportsAdmin } from "@/lib/db/calculation-reports";
 import { ReseedCatalog } from "@/components/settings/ReseedCatalog";
 import { EngineStatusInline } from "@/components/engine/EngineStatusInline";
 import { getCurrentUserView } from "@/lib/auth-server";
@@ -46,7 +49,7 @@ export default async function SettingsPage() {
   // the page now renders on DB time only and the status fills in a moment
   // later. The probe itself still lives in lib/compute/health.ts and is
   // used by /api/health.
-  const [user, workspace, branding, ctx, stats, category, unitPrefs, notifPrefs, apiKeys, endpoints, donations] = await Promise.all([
+  const [user, workspace, branding, ctx, stats, category, unitPrefs, notifPrefs, apiKeys, endpoints, donations, adminReports, myReports] = await Promise.all([
     getCurrentUserView(),
     fetchWorkspaceInfo(),
     fetchWorkspaceBranding(),
@@ -58,6 +61,8 @@ export default async function SettingsPage() {
     listApiKeys(),
     listWebhookEndpoints(),
     listDonationsAdmin(),
+    fetchReportsAdmin(),
+    fetchMyReports(),
   ]);
   const { data: profile } = await ctx.db
     .from("profiles")
@@ -145,6 +150,12 @@ export default async function SettingsPage() {
 
         {/* Donations — admin only: record gifts received so /donate shows a real total and wall */}
         {isAdmin ? <DonationsCard initial={donations.rows} /> : null}
+
+        {/* Calculation reports — the admin review surface (admin only) and
+            the reporter's own list (everyone): a flagged calculation waits
+            here until an admin reviews it. */}
+        {isAdmin ? <CalculationReportsAdminCard initial={adminReports} /> : null}
+        <MyCalculationReportsCard initial={myReports} />
 
         {/* Admin content updates — collapsed by default and last on the page:
             it is used rarely (publish after a deploy, refresh the testing

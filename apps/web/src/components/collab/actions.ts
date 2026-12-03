@@ -9,6 +9,11 @@ import {
   type Comment,
   type CommentTarget,
 } from "@/lib/db/comments";
+import {
+  fileCalculationReport,
+  type CalculationReport,
+} from "@/lib/db/calculation-reports";
+import type { Json } from "@/lib/db/database.types";
 import { acceptProjectInvite } from "@/lib/db/project-members";
 
 export async function addCommentAction(input: {
@@ -32,6 +37,31 @@ export async function deleteCommentAction(commentId: string) {
 
 export async function resolveCommentAction(commentId: string, resolved: boolean) {
   const res = await resolveComment(commentId, resolved);
+  if (res.ok) revalidatePath("/", "layout");
+  return res;
+}
+
+/**
+ * File a calculation report (a user flags a saved calculation as wrong).
+ * The report snapshots the exact calculation — module + engine version,
+ * inputs, the result line — so an admin can reproduce it. Revalidates the
+ * layout so the reporter's own list on the analysis page refreshes.
+ */
+export async function fileCalculationReportAction(input: {
+  analysisId: string;
+  projectSlug: string;
+  analysisSlug: string;
+  reason: string;
+  note?: string | null;
+  resultKey?: string | null;
+  resultLabel?: string | null;
+  moduleKey: string;
+  moduleVersion?: string | null;
+  engineVersion?: string | null;
+  analysisTitle: string;
+  inputPayload?: Json | null;
+}): Promise<{ ok: true; report: CalculationReport } | { ok: false; error: string }> {
+  const res = await fileCalculationReport(input);
   if (res.ok) revalidatePath("/", "layout");
   return res;
 }

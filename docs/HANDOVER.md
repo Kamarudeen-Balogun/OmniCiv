@@ -7109,3 +7109,382 @@ shear buckling, BS 5950 class-3 S_eff — all flagged in code and left
 out. Run #4 (triggered by ab2fe08) status was not re-checked in this
 session — the batch push will queue behind it (concurrency group
 auto-publish-main, never cancels mid-publish).
+
+## Flag/report wrong calculations (2026-12-03 ~01:28–01:45 WAT, coordinator)
+
+Owner's idea (2026-12-02 23:53 WAT): users need a way to flag and report
+wrong calculations. Built as its own batch; push HELD (owner asleep, cannot
+approve push cards — parent pushes when he is back).
+
+What it is: on a saved analysis, a "Think a number is wrong?" card below
+the result (ReportCalculationCard) — reason (wrong result / wrong formula
+or clause / wrong units / wrong input used / something else), optional
+result line (same lines as CommentsCard), optional note (2000 chars). Send
+goes through the shared ConfirmDialog (never a native dialog). The report
+snapshots the exact calculation: analysis id + title + slugs, module +
+module version + engine version, inputs snapshot. Reports are private:
+the reporter sees their own (on the analysis page + "My calculation
+reports" in Settings); global admins see all in the "Calculation reports"
+card in Settings (filter all/open/investigating/resolved) and resolve
+with a status + note the reporter reads. Reports are never deleted.
+Chat: a saved result gets a "Report a wrong number" link to the analysis
+page (#report-calculation anchor).
+
+Files: migration 20261203013000_calculation_reports.sql (table +
+indexes + RLS: reporter-own read, member insert, admin update, NO delete
+policy); lib/db/calculation-reports.ts (server-only: file/fetch/resolve,
+access double-checked like comments.ts); lib/calculation-reports.ts
+(shared constants + type — client cards cannot import values from a
+server-only module, the build failed on that before this split);
+database.types.ts entry; analyses.ts gains engineVersion on
+AnalysisDetail (both fetchers); collab/actions.ts
+(fileCalculationReportAction); settings/actions.ts
+(resolveCalculationReportAction); analysis detail page (card after the
+result panel); settings page (admin card if admin, my-reports card for
+all); ChatThread (report link on saved results).
+
+Verification actually run: typecheck 0; build 0 (sequential); node tests
+17/17. No engine change, so no engine suite / fallback regen. One fix
+during the batch: client cards importing label maps from the server-only
+lib broke the build — split the shared constants into
+lib/calculation-reports.ts (same pattern as lib/donations.ts).
+
+Migration OWED (apply before pushing — the feature degrades gracefully
+without it: empty lists, and filing says the database update is pending):
+supabase/migrations/20261203013000_calculation_reports.sql. Parent
+applies; coordinator only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/push-flag-report-manifest.txt (14 files).
+This push does NOT trigger the auto-publish workflow (no paths under
+services/compute/** or apps/web/src/lib/compute/** touched) — no Publish
+needed. Live check owed after the push (parent, mide): flag a
+calculation, confirm it lands in the admin list in Settings, resolve it
+with a note, confirm the reporter sees the status.
+
+## Pile-capacity wizard stuck on Inputs — validation fix (2026-12-03 ~00:45–01:00 WAT, coordinator; live check found it 01:39–01:44 WAT)
+
+Live check (mide, cloud): the "Axial pile capacity" form could never pass
+the Inputs step — Continue stayed disabled with valid defaults (D 0.6 m,
+L 15 m, c_u 60/80 kPa, α 0.7, N_c 9, FS 2.5), and stayed disabled with all
+cap fields filled, both soils, both solve-fors, and a fresh wizard. Two
+root causes, both in NewAnalysisWizard.tsx:
+1. The pile-grid defaulted to "4 piles" (`pcCapNPiles = 4`), which counts
+   as a filled cap field, so the all-or-nothing cap rule demanded every
+   other cap field (all 0 by default) on an untouched form.
+2. The `inputsValid` useMemo dependency array contained NO `pc*` state
+   at all — so once it computed false, typing, switching soil, or
+   changing solve-for never recomputed it. The form was frozen false.
+Audit of the same memo found the SAME stale-deps bug in five more
+branches: rc-beam-flexure (8 vars), rc-beam-shear (all 11 rs* vars),
+manning (4), column-buckling (10), rc-column (all 13 rcol* vars).
+Those were stale-true (defaults valid, so Continue stayed enabled after
+clearing a field) rather than stale-false, which is why nobody noticed.
+Fix (3 edits, one file): `pcCapNPiles` default 4 → null (no grid until
+the user picks one); example prefill defaults cap_n_piles to null when
+the example has none (the pile examples carry no cap); the deps array
+gains all 16 pc* vars plus the 57 missing vars of the other five
+branches. run.ts buildInputs was checked and is correct (cap fields
+only sent when capGiven; the engine's all-or-nothing validator never
+sees a lone cap_n_piles). The hint text needed no change — with
+fck/fyk defaulting to 30/460 it now reads true.
+Verification actually run: per-branch audit script re-run — 0 branches
+with missing deps; typecheck 0; build 0 (sequential, SW 148); engine
+suite 656 passed (641 design-batch + 15 from the partial pavement
+work below; pile tests 17/17); node tests 17/17. Live re-check owed
+(parent, mide): untouched defaults pass; pick a grid without other cap
+fields → correctly blocked with the hint; fill all cap fields + Q →
+passes; clear a shear/column field → Continue correctly disables.
+Push: single-file manifest ~/workspace/omniciv-diagnosis/
+push-pile-fix-manifest.txt — rides a queued push (owner asleep, pushes
+held). No migration, no engine change, no fallback regen needed.
+
+Note — partial pavement work preserved: the first pavement worker was
+closed mid-flight (~00:44 WAT) after writing transport.pavement_traffic
++ pavement_flexible modules + schemas + golden tests (suite green) and
+the pavement_rigid schema (Westergaard, AASHTO-only; DMRB/PCA chart
+methods flagged out). No module/test for rigid yet, no web wiring. The
+re-spawned pavement worker builds on this, not over it.
+
+## Pavement design engine modules (2026-12-03 ~01:51–02:10 WAT, Phase 2 worker)
+
+Three engine modules for the pavement-design course, same pattern as the
+design batch (one module per topic, AASHTO 1993 only — the DMRB/PCA chart
+methods have no verifiable closed form and are flagged in code and left
+out). The road is the same one throughout (AADT 5,000, CBR 7.5%), so the
+lessons build on each other. Push HELD (owner asleep, cannot approve push
+cards — parent pushes when he is back).
+
+**Pre-existing partial work — verified, not rewritten:** the first pavement
+worker (closed mid-flight ~00:44 WAT) had written transport.pavement_traffic
++ pavement_flexible modules + schemas + golden tests and the pavement_rigid
+schema. Re-verified: traffic 7/7, flexible 8/8, full suite 656 passed on
+arrival. Goldens hand-checked: traffic ESAL_day 240 exact, G 26.87,
+W18 2,353,845; flexible M_r 75 MPa = 10,878 psi, SN_req 3.47 by bisection
+(RHS check 6.372 = log₁₀ W18), SN_prov 3.56, margin 0.09, U 0.974.
+ONE BUG found in that partial work and fixed: the rigid schema docstring
+stated b = √(1.6a²+h²) − 0.625h; the correct Westergaard coefficient
+(NPTEL Ch. 29 eq. 29.2, confirmed by three independent sources) is
+0.675h. Schema docstring corrected; the rigid module uses 0.675h. The
+scope note in pavement-batch-log.md planned rigid goldens off the wrong
+coefficient (b = 150.7, σ_i = 1.57) — the correct goldens below supersede
+it.
+
+**Module 1 — transport.pavement_traffic v0.1.0** (pre-existing, verified):
+AADT 5,000, 8% heavy, DD 0.5, LDF 0.8, TF 1.5, r 3%, n 20 → ESAL_day 240,
+G 26.87, W18 2,353,845 (2.35 × 10⁶). One fix made here: the 4th step
+("millions") shared the design-ESALs formula_id, which left the lesson's
+pick-formula checkpoint with only 2 distractors — it now carries its own
+formula_id "traffic-class" (engine + TS example + registry formula_ids).
+Registration: key transport.pavement_traffic, domain 'trn', input_schema_ref
+schemas/transport.pavement_traffic.input.json, output_keys
+["ESAL_day","G","W18","W18_millions"].
+
+**Module 2 — transport.pavement_flexible v0.1.0** (pre-existing, verified):
+W18 2,353,845, CBR 7.5%, R 90%, S0 0.45, p0 4.2, pt 2.5; 100 mm asphalt
+(a1 0.44), 175 mm base (a2 0.14, m2 1.0), 200 mm subbase (a3 0.11, m3 1.0)
+→ M_r 75.0 MPa (10,878 psi), SN_req 3.47 (solved, verified by
+substitution), SN_prov 3.56, margin 0.09, U 0.974. The hand example's
+SN_req 3.40 was a nomograph reading (equation: 3.47) and its 150 mm base
+provides only SN 3.43 with exact mm→in conversion — it FAILS; the engine
+example thickens the base to 175 mm. Registration: key
+transport.pavement_flexible, domain 'trn', input_schema_ref
+schemas/transport.pavement_flexible.input.json, output_keys
+["Mr","Mr_psi","SN_req","SN_prov","margin","utilisation"].
+
+**Module 3 — transport.pavement_rigid v0.1.0** (BUILT HERE): Westergaard
+load stresses, l and b COMPUTED. Golden (E 30,000, h 200, k 0.05, μ 0.15,
+P 50 kN, a 150, f_r 4.5): l = 799.81 mm, b = 140.68 mm, σ_i = 1.615,
+σ_e = 2.415, σ_c = 2.059, σ_max = 2.415 (edge governs), SR_i = 0.359,
+SR_e = 0.537, SR_c = 0.458, U = 0.537. Hand example (l = 900, b = 150
+given, σ_i = 1.65) is within 3% of the engine's 1.615. Edge + corner SR >
+0.45 → finite-fatigue-life limitation, NOT a failure (status ok). Tests
+7/7 (golden, worked-calc, reproducible, b=a branch, thicker slab,
+thin-slab heavy-load fail, validation incl. code "DMRB" and "PCA"
+refused). Registration: key transport.pavement_rigid, domain 'trn',
+input_schema_ref schemas/transport.pavement_rigid.input.json, output_keys
+["l","b","sigma_i","sigma_e","sigma_c","sigma_max","SR_i","SR_e","SR_c",
+"utilisation"].
+
+**Web wiring (all done here):** three engine example files
+(pavement-traffic/flexible/rigid-example.ts, values copied verbatim from
+the engine dumps); pavement-design-examples.ts is now a re-export shim
+(pile pattern — checkpoints.ts keeps importing from it); run.ts ComputeBody
+fields (pt*/pv*/pr* prefixes per the scope decision in
+pavement-batch-log.md) + three MODULES entries + kebab/snake aliases
+("pavement-traffic", "design-traffic", "flexible-pavement",
+"rigid-pavement", …); methods.ts three live entries (standards
+"AASHTO Pavement 1993" — the references.ts code, already present);
+testing-inputs.ts three baselines (all status ok); result-meta.ts new
+result keys + MODULE_NAMES entries; migration
+supabase/migrations/20261203020000_register_pavement_modules.sql (three
+rows, ON CONFLICT DO UPDATE, domain 'trn' per 0024/0035).
+
+**Learn rewire (pavement-design course):** all three lessons now teach the
+engine examples — no hand-verified example remains for this course.
+Flexible lesson: SN_req 3.47 solved (not a nomograph input), 175 mm base,
+SN 3.56, margin 0.09, and the 150 mm base failure is taught explicitly;
+new checkpoint flex-sn-req (step 1, SN_req) and flex-sn moved to step 4
+(engine steps: Mr, SN_req, SN1, base+subbase, provided+margin). Rigid
+lesson: l = 799.81 and b = 140.68 computed, σ_i 1.615 (SR 0.36), edge
+2.415 governs (SR 0.54 — finite fatigue life at the edge, not an
+overstress); new checkpoint rigid-sigma-edge (step 3). Quiz updated:
+pave-sn-compare (3.56 vs 3.47, 0.09), pave-stress-ratio rewritten for the
+governing edge ratio 0.54. Exam bank: theory-2/3 guides updated to the
+engine numbers; calc-4 rewritten (175 mm base, exact inches, 3.56);
+calc-6 (σ_i 1.62 → SR 0.36); new calc-7 (margin 0.09) and calc-8
+(governing edge SR 0.54).
+
+**Verification actually run:** engine suite **663 passed** (656 on arrival
++ 7 rigid); typecheck 0; build 0 (sequential, SW 148); node tests **17/17**
+(testing-sync, citations, levelling) after the fallback regen (**44**
+examples, --check passes — the three new fallbacks match the TS examples
+value for value); course-build smoke **1,491 checks, 0 failures**. One
+smoke failure found and fixed during the run (traffic pick-formula
+checkpoint unresolvable — the traffic-class formula_id fix above).
+Fallback regen ran against the local engine on 127.0.0.1:8000 (started
+for the regen, stopped afterwards).
+
+**Migration OWED (apply before pushing):**
+supabase/migrations/20261203020000_register_pavement_modules.sql. Parent
+applies; worker only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/pavement-batch-push-manifest.txt (23 files,
+incl. the 7 pre-existing partial-work files — never pushed before).
+Overlap note: docs/HANDOVER.md is also in the flag-report manifest
+(push-flag-report-manifest.txt) — push the flag-report batch first, then
+this one; the file is additive either way.
+This push WILL trigger the auto-publish workflow (services/compute/**
+and apps/web/src/lib/compute/** touched) — Publish of the pavement-design
+course reference content follows after the deploy.
+
+**Remaining work / owed:**
+- WIZARD WIRING DEFERRED (blocked, not forgotten): NewAnalysisWizard.tsx
+  is owned by the unpushed pile fix (push-pile-fix-manifest.txt) and was
+  NOT modified. Once that push lands, a follow-up adds, per method
+  (pavement-traffic / pavement-flexible / pavement-rigid): state
+  (useState<number|null>, defaults = the goldens — traffic ptAADT 5000,
+  ptPctHeavy 8, ptDD 0.5, ptLDF 0.8, ptTF 1.5, ptGrowth 3, ptLife 20;
+  flexible pvW18 2353845, pvCBR 7.5, pvReliability 90, pvS0 0.45,
+  pvP0 4.2, pvPt 2.5, pvA1 0.44, pvD1 100, pvA2 0.14, pvD2 175, pvM2 1,
+  pvA3 0.11, pvD3 200, pvM3 1; rigid prE 30000, prH 200, prK 0.05,
+  prMu 0.15, prP 50, prA 150, prFr 4.5), NumberField inputs (never
+  Number(e.target.value)), inputsValid branches (traffic: AADT>0, TF>0,
+  growth≥0, life>0, pct 0–100, DD/LDF in (0,1]; flexible: W18>0, CBR>0,
+  a1>0, D1>0, pt<p0, D2/D3 null = no layer; rigid: h>0, k>0, P>0,
+  f_r>0, μ in [0,0.5)), and EVERY state var read added to the
+  inputsValid useMemo deps (per-branch audit, 0 missing). run.ts
+  buildInputs + testing baselines are already wired, so the wizard is the
+  only missing surface. Live check owed after that push (mide): run each
+  of the three methods from the wizard on the golden defaults.
+- Pre-existing "esal-traffic" planned entry in methods.ts now duplicates
+  live "pavement-traffic" (same precedent as "isolated-footing" vs live
+  "pad-footing") — follow-up cleanup.
+- README counts (28 modules / 432 tests) and docs/COMPUTE_MODULES.md
+  §2.5 (old planned keys transport.flexible_pavement / rigid_pavement /
+  traffic) are stale since the frame batch — the design batch left them
+  too; follow-up to reconcile (registry now holds 38 modules, 663 tests).
+- No pavement diagram renderer yet (plots []), same as pad footing.
+- Live checks owed after the push (parent, mide): the three methods run
+  from the catalog once wizard wiring lands; Publish the pavement-design
+  course from admin Settings after the deploy; the testing-account
+  refresh for the three new modules.
+
+## Water-treatment engine modules (2026-12-03 ~02:07–02:30 WAT, Phase 2 worker)
+
+Two engine modules for the water-treatment course, same pattern as the
+design and pavement batches (one module per topic). The plant is the same
+one throughout (10,000 m³/day), so the lessons build on each other. Push
+HELD (owner asleep, cannot approve push cards — parent pushes when he is
+back).
+
+**Module 1 — env.water_filtration v0.1.0:** rapid sand filtration sizing
+(design flow Q, filtration rate v → total filter area A = Q/v, area per
+bed rounded UP to whole m², actual rate on the rounded-up beds, rate with
+one bed out, backwash water per day + % of production). Design mode sizes
+the beds (bed area is the answer — supplying one is an error); check mode
+verifies given beds (bed area required, actual rate over the design rate
+fails honestly). Golden (Q 10,000 m³/day, v 5 m/h, n 4, backwash 30 m/h ×
+10 min, 1 backwash/bed/day): Q_h 416.67, A 83.33 m², A_f 21 m² (20.83
+rounded up), A_prov 84 m², v_actual 4.96 m/h, V_bw 420 m³/day (4.2%).
+Tests 8/8 (golden, worked-calc, reproducible, check-mode pass, check-mode
+undersized-bed fail at 5.21 m/h, smaller plant, single bed, validation
+incl. check-without-bed_area and design-with-bed_area refused).
+Registration: key env.water_filtration, domain 'env', input_schema_ref
+schemas/env.water_filtration.input.json, output_keys ["Q_m3_h",
+"filter_area", "bed_area", "area_provided", "v_actual",
+"backwash_m3_day", "backwash_pct", "v_one_out"].
+
+**Module 2 — env.water_disinfection v0.1.0:** chlorination (demand +
+residual → dose D; contact time t → CT = C×t against a GIVEN required
+CT; daily chlorine use M = Q×D). Golden (Q 10,000 m³/day, demand 1.0,
+residual 0.5, t 30 min, CT_req 45): D 1.5 mg/L, CT 45 mg·min/L, margin 0
+(met exactly, zero margin — limitation, not failure), utilisation 1.0,
+M 15 kg/day. Tests 7/7 (golden, worked-calc, reproducible, margin case
+D 1.8 / CT 54 / M 18, short-contact fail CT 30 / margin −15 / U 0.667,
+no-residual limitation, validation incl. zero-dose anomaly).
+Registration: key env.water_disinfection, domain 'env', input_schema_ref
+schemas/env.water_disinfection.input.json, output_keys ["dose", "CT",
+"ct_margin", "utilisation", "daily_kg"].
+
+**Two honest corrections to the hand examples they replace:**
+- Filtration: with one bed out for backwash the rate on the remaining
+  three is 6.61 m/h — ABOVE the 5 m/h design rate. The hand example's
+  "four beds so one can be out of service" glossed over this; the engine
+  reports v_one_out as a result + limitation, and the lesson now says the
+  plant runs faster during backwash or carries a standby bed.
+- Disinfection: CT is computed with the applied dose D as C, as in the
+  hand example — flagged as an assumption (the regulated C is the residual
+  at the contact-tank outlet, which would give a lower CT). CT_req is a
+  given input; the CT tables (USEPA SWTR) are NOT reproduced. The zero
+  margin is a limitation, not a silent pass.
+
+**Codes/standards:** no `code` field on either module — WHO/USEPA/Ten
+States are sources of the GIVEN regulatory values, not alternative
+calculation paths. Filtration cites "Ten States Standards — Recommended
+Standards for Water Works" (rate is a given design input, ~5 m/h for
+rapid sand); disinfection cites "USEPA Surface Water Treatment Rules (CT
+tables); WHO Guidelines for Drinking-water Quality" (new references.ts
+entry "USEPA SWTR"). No clause, edition or table number is cited
+anywhere. Left out and flagged in code: filter-media depth / head loss /
+run length; coagulation/jar test (no engine module); CT-table lookup;
+temperature/pH adjustment of CT_req; chlorine decay in distribution.
+
+**Web wiring (all done here):** two engine example files
+(water-filtration/disinfection-example.ts, values copied verbatim from
+the engine dumps — verified against the generated fallback with a
+comparison script: results, steps, checks, parameters, assumptions and
+provenance all match, including formulaLatex); water-treatment-
+examples.ts is now a re-export shim (pavement pattern — checkpoints.ts
+keeps importing from it); run.ts ComputeBody fields (wf*/wd* prefixes)
++ two MODULES entries + kebab/snake aliases ("water-filtration",
+"rapid-sand-filter", "water-disinfection", "chlorination",
+"disinfection-ct", …) + FORMULA_LATEX entries for "filter-area" and
+"chlorine-ct" (hyphenated keys — the first attempt used underscores and
+the fallback came back with empty formulaLatex; fixed and re-regenerated);
+methods.ts rapid-sand-filter + disinfection-ct flipped planned → live
+(standards "Ten States Standards" and ["USEPA SWTR", "WHO Drinking-water
+Guidelines"]); testing-inputs.ts two baselines (both status ok);
+result-meta.ts 12 new result keys + 2 MODULE_NAMES entries; migration
+supabase/migrations/20261203023000_register_water_treatment_modules.sql
+(two rows, ON CONFLICT DO UPDATE, domain 'env' per 0025/0038).
+
+**Learn rewire (water-treatment course):** both lessons now teach the
+engine examples — no hand-verified example remains for this course. The
+filtration prose now states the one-out rate (6.61 m/h) honestly; new
+checkpoints filter-actual-rate (step 3, 4.96 m/h) and chlorine-daily
+(step 3, 15 kg/day); the order-steps quiz explanation updated for the
+five-step filtration trace; exam theory-3 guide updated (one-out rate)
+and new calc-7 (actual rate 4.96) + calc-8 (daily chlorine 15 kg/day).
+Sedimentation and the oxygen sag are untouched (already engine-driven).
+
+**Verification actually run:** engine suite **678 passed** (663 on
+arrival + 15 new); typecheck 0 (re-run after the last change — one fix
+during the run: references.ts kind "regulation" is not a ReferenceKind,
+changed to "standard"); build 0 (sequential, SW 148, re-run after the
+last change); node tests **17/17** (testing-sync, citations, levelling)
+after the fallback regen (**46** examples, --check passes — 44 → 46;
+the first regen ran against a stale pre-rename engine and was discarded
+and re-run after restarting it); course-build smoke **1,495 checks, 0
+failures** (was 1,491). One rename during the build: result key "area" →
+"filter_area" and "margin" → "ct_margin" — RESULT_META "area" is
+"Enclosed area" (traverse) and "margin" is "Margin over required SN"
+(pavement), which would have mislabelled the fallbacks.
+
+**Migration OWED (apply before pushing):**
+supabase/migrations/20261203023000_register_water_treatment_modules.sql.
+Parent applies; worker only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/water-treatment-batch-push-manifest.txt
+(20 files). Overlap note: run.ts, methods.ts, testing-inputs.ts,
+result-meta.ts, verified-testing-examples.json, water-treatment-course.ts,
+exam-questions-water-surveying.ts and docs/HANDOVER.md are ALSO in the
+pavement manifest (and HANDOVER.md in the flag-report manifest) — push
+flag-report first, then pavement, then this one; the changes are additive
+in each shared file. This push WILL trigger the auto-publish workflow
+(services/compute/** and apps/web/src/lib/compute/** touched) — Publish
+of the water-treatment course reference content follows after the deploy.
+
+**Remaining work / owed:**
+- WIZARD WIRING DEFERRED (blocked, not forgotten): NewAnalysisWizard.tsx
+  is owned by the unpushed pile fix (push-pile-fix-manifest.txt) and was
+  NOT modified. Once that push lands, a follow-up adds, per method
+  (rapid-sand-filter / disinfection-ct): state (useState<number|null>,
+  defaults = the goldens — filtration wfSolveFor "design", wfFlow 10000,
+  wfRate 5, wfNBeds 4, wfBedArea null, wfBackwashRate 30, wfBackwashMin
+  10, wfBackwashesPerDay 1; disinfection wdFlow 10000, wdDemand 1.0,
+  wdResidual 0.5, wdContactMin 30, wdCtReq 45), NumberField inputs (never
+  Number(e.target.value)), inputsValid branches (filtration: flow>0,
+  rate>0, nBeds integer ≥ 1, check mode bedArea>0, backwash rate/min > 0
+  when given, backwashes/day ≥ 0 when given; disinfection: flow>0,
+  contact>0, ctReq>0, demand/residual ≥ 0), and EVERY state var read added
+  to the inputsValid useMemo deps (per-branch audit, 0 missing). run.ts
+  buildInputs + testing baselines are already wired, so the wizard is the
+  only missing surface. Live check owed after that push (mide): run each
+  of the two methods from the wizard on the golden defaults, plus a check
+  run with 20 m² beds (must fail honestly at 5.21 m/h) and a short-contact
+  run (must fail honestly at CT 30).
+- Pre-existing "water-demand" / "sewer-design" / other planned entries
+  are untouched — no new duplicates created (rapid-sand-filter and
+  disinfection-ct were the planned entries themselves, flipped to live).
+- No water-treatment diagram renderer yet (plots []), same as pad footing.
+- Live checks owed after the push (parent, mide): the two methods run
+  from the catalog once wizard wiring lands; Publish the water-treatment
+  course from admin Settings after the deploy; the testing-account
+  refresh for the two new modules.

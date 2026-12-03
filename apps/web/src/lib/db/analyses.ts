@@ -461,6 +461,10 @@ export type AnalysisDetail = {
   createdAtISO: string | null;
   /** The exact engine inputs — what the what-if panel varies. Null when absent. */
   inputPayload: Json | null;
+  /** Engine that produced the stored result (e.g. "0.1.0") — snapshotted on
+   *  the calculation report so an admin can reproduce it. Null when the
+   *  row predates the column. */
+  engineVersion: string | null;
   /** Id of the pinned baseline this analysis varies, if any. Null when this is
    *  not a variant, or when the baseline column is absent pre-migration. */
   baselineId: string | null;
@@ -507,7 +511,7 @@ export async function fetchAnalysisBySlug(
   if (pErr) throw new Error(`fetchAnalysisBySlug.project(${projectSlug}): ${pErr.message}`);
   if (!proj) return null;
 
-  const cols = "slug,id,method_key,status,created_at,result_payload,input_payload";
+  const cols = "slug,id,method_key,status,created_at,result_payload,input_payload,engine_version";
   let { data: row, error } = await db
     .from("analyses")
     .select(cols)
@@ -567,6 +571,7 @@ export async function fetchAnalysisBySlug(
     when: relativeTime(row.created_at),
     createdAtISO: row.created_at,
     inputPayload: (row.input_payload as Json | null) ?? null,
+    engineVersion: (row.engine_version as string | null) ?? null,
     baselineId,
     baselineSlug,
     ...source,
@@ -633,7 +638,7 @@ export async function fetchAnalysisById(analysisId: string): Promise<AnalysisDet
   // nothing.
   const { data: row, error } = await db
     .from("analyses")
-    .select("slug,id,method_key,status,created_at,result_payload,input_payload,project_id")
+    .select("slug,id,method_key,status,created_at,result_payload,input_payload,project_id,engine_version")
     .eq("id", analysisId)
     .maybeSingle();
   if (error) throw new Error(`fetchAnalysisById(${analysisId}): ${error.message}`);
@@ -656,6 +661,7 @@ export async function fetchAnalysisById(analysisId: string): Promise<AnalysisDet
     when: relativeTime(row.created_at),
     createdAtISO: row.created_at,
     inputPayload: (row.input_payload as Json | null) ?? null,
+    engineVersion: (row.engine_version as string | null) ?? null,
     baselineId: null,
     baselineSlug: null,
     ...source,

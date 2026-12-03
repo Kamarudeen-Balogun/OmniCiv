@@ -14,7 +14,9 @@ import { DeleteAnalysisButton } from "@/components/analyses/DeleteAnalysisButton
 import { AnalysisTemplateActions } from "@/components/analyses/AnalysisTemplateActions";
 import { NarrationCard } from "@/components/analyses/NarrationCard";
 import { CommentsCard } from "@/components/collab/CommentsCard";
+import { ReportCalculationCard } from "@/components/collab/ReportCalculationCard";
 import { fetchComments } from "@/lib/db/comments";
+import { fetchReportsForAnalysis } from "@/lib/db/calculation-reports";
 import { WhatIfPanel } from "@/components/analyses/WhatIfPanel";
 import { UncertaintyPanel } from "@/components/analyses/UncertaintyPanel";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
@@ -68,6 +70,9 @@ export default async function AnalysisDetailPage({
 
   const versions = await fetchAnalysisVersions(params.id, params.analysisId);
   const analysisComments = await fetchComments("analysis", detail.id).catch(() => []);
+  // Reports on this calculation — the table arrives with the 20261203013000
+  // migration; before it lands the card renders with an empty list.
+  const calculationReports = await fetchReportsForAnalysis(detail.id).catch(() => []);
   const unitPrefs = await fetchMyUnitPreferences();
   const versionNum = searchParams?.version ? Number.parseInt(searchParams.version, 10) : Number.NaN;
   const viewing = Number.isFinite(versionNum)
@@ -257,6 +262,25 @@ export default async function AnalysisDetailPage({
       ) : null}
 
       <VerifiablePanel example={detail.example} unitPreferences={unitPrefs} />
+
+      {/* Flag this calculation — a wrong number goes to an admin for review,
+          with the exact module, engine version and inputs snapshotted. */}
+      <ReportCalculationCard
+        analysisId={detail.id}
+        projectSlug={detail.projectSlug}
+        analysisSlug={detail.analysisSlug}
+        moduleKey={detail.example.provenance.moduleKey}
+        moduleVersion={detail.example.provenance.moduleVersion}
+        engineVersion={detail.engineVersion}
+        analysisTitle={detail.example.title}
+        inputPayload={detail.inputPayload}
+        resultLines={detail.example.results.map((r) => ({
+          key: r.key,
+          label: `${r.symbol} — ${r.label}`,
+          value: `${r.value} ${r.unit}`.trim(),
+        }))}
+        initial={calculationReports}
+      />
 
       <NarrationCard
         projectSlug={detail.projectSlug}

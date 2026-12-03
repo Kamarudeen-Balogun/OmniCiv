@@ -404,6 +404,110 @@ export type Database = {
           },
         ]
       }
+      calculation_reports: {
+        Row: {
+          analysis_id: string
+          analysis_slug: string | null
+          analysis_title: string
+          created_at: string
+          engine_version: string | null
+          id: string
+          inputs_snapshot: Json | null
+          module_key: string
+          module_version: string | null
+          note: string
+          project_id: string | null
+          project_slug: string | null
+          reason: string
+          reporter_id: string
+          resolution_note: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          result_key: string | null
+          result_label: string | null
+          status: string
+          updated_at: string
+          workspace_id: string
+        }
+        Insert: {
+          analysis_id: string
+          analysis_slug?: string | null
+          analysis_title: string
+          created_at?: string
+          engine_version?: string | null
+          id?: string
+          inputs_snapshot?: Json | null
+          module_key: string
+          module_version?: string | null
+          note?: string
+          project_id?: string | null
+          project_slug?: string | null
+          reason: string
+          reporter_id: string
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          result_key?: string | null
+          result_label?: string | null
+          status?: string
+          updated_at?: string
+          workspace_id: string
+        }
+        Update: {
+          analysis_id?: string
+          analysis_slug?: string | null
+          analysis_title?: string
+          created_at?: string
+          engine_version?: string | null
+          id?: string
+          inputs_snapshot?: Json | null
+          module_key?: string
+          module_version?: string | null
+          note?: string
+          project_id?: string | null
+          project_slug?: string | null
+          reason?: string
+          reporter_id?: string
+          resolution_note?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          result_key?: string | null
+          result_label?: string | null
+          status?: string
+          updated_at?: string
+          workspace_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calculation_reports_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calculation_reports_reporter_id_fkey"
+            columns: ["reporter_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calculation_reports_resolved_by_fkey"
+            columns: ["resolved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "calculation_reports_workspace_id_fkey"
+            columns: ["workspace_id"]
+            isOneToOne: false
+            referencedRelation: "workspaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       calculation_steps: {
         Row: {
           expression: string | null

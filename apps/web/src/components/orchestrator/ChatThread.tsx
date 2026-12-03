@@ -1992,6 +1992,13 @@ function ThreadTurn({
                 className="font-medium text-primary underline"
               >
                 Open the saved analysis
+              </Link>{" "}
+              ·{" "}
+              <Link
+                href={`/projects/${turn.saved.projectSlug}/analyses/${turn.saved.analysisSlug}#report-calculation`}
+                className="font-medium text-primary underline"
+              >
+                Report a wrong number
               </Link>
             </p>
           ) : (

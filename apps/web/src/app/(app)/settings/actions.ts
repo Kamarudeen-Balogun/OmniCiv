@@ -20,6 +20,10 @@ import {
   type RecordDonationInput,
   type RecordDonationResult,
 } from "@/lib/db/donations";
+import {
+  resolveCalculationReport,
+  type ReportStatus,
+} from "@/lib/db/calculation-reports";
 
 /**
  * Save the current user's display name from the Settings → Profile card. The
@@ -111,5 +115,19 @@ export async function markDonationRefundedAction(
     revalidatePath("/settings");
     revalidatePath("/donate");
   }
+  return res;
+}
+
+/**
+ * Move a calculation report between open / investigating / resolved, with
+ * a resolution note the reporter can read. Admin only — the lib re-checks.
+ */
+export async function resolveCalculationReportAction(
+  reportId: string,
+  status: ReportStatus,
+  resolutionNote?: string | null,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const res = await resolveCalculationReport(reportId, status, resolutionNote);
+  if (res.ok) revalidatePath("/settings");
   return res;
 }
