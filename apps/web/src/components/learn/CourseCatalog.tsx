@@ -55,6 +55,77 @@ function matchesQuery(text: string, q: string): boolean {
   return needle.split(/\s+/).every((word) => hay.includes(word));
 }
 
+/**
+ * The strip decision, pure so it can be tested without a browser: given the
+ * section headings in CANONICAL order (top to bottom) and the edge (the
+ * bottom of the sticky card — the VISIBLE card bottom, strip included),
+ * the active level is the LAST heading whose top has passed the
+ * edge — strictly above it. A heading exactly ON the edge has not passed
+ * it yet, so `top < edge`, never `<=`.
+ *
+ * Headings with no live element (a section filtered out of the list) carry
+ * top Infinity and can never count — they are skipped, never guessed.
+ */
+export function activeLevelAtEdge(
+  headings: { key: CurriculumLevel; top: number }[],
+  edge: number,
+): CurriculumLevel | null {
+  let current: CurriculumLevel | null = null;
+  for (const h of headings) {
+    if (h.top < edge) current = h.key;
+  }
+  return current;
+}
+
+/**
+ * Writes the strip's visible state straight to the DOM, synchronously,
+ * inside the scroll handler — so the strip text is correct on screen the
+ * moment the handler runs, even if React has not committed the matching
+ * state update yet. State updates from scroll handlers are batched and
+ * can land a frame (or a scroll step) after the scroll position that
+ * caused them, which reads as a lag at the boundary; the direct write
+ * removes that window entirely.
+ *
+ * React state stays the source of truth: every imperative write mirrors
+ * the value passed to setActiveLevel in the same breath, so the next
+ * React render produces identical DOM (same text, same attribute, same
+ * hidden flag). The caller only invokes this when the value actually
+ * changed, so no DOM node is touched on scrolls that change nothing.
+ * The nodes are typed structurally so the helper is unit-testable with
+ * plain fake elements — no browser needed.
+ *
+ * The strip label is two nodes, not one, because the level ("200 level")
+ * and its title ("— The discipline's basics") carry different styles
+ * (semibold vs muted) — the write updates both so the visible text is
+ * byte-identical to the React render.
+ */
+export function syncStripDom(
+  nodes: {
+    container: {
+      hidden: boolean;
+      setAttribute: (name: string, value: string) => void;
+      removeAttribute: (name: string) => void;
+    };
+    levelLabel: { textContent: string | null };
+    titleLabel: { textContent: string | null };
+  } | null,
+  level: CurriculumLevel | null,
+  title: string,
+): void {
+  if (!nodes) return;
+  const { container, levelLabel, titleLabel } = nodes;
+  container.hidden = level === null;
+  if (level === null) {
+    container.removeAttribute("data-active-level");
+    levelLabel.textContent = "";
+    titleLabel.textContent = "";
+  } else {
+    container.setAttribute("data-active-level", String(level));
+    levelLabel.textContent = `${level} level`;
+    titleLabel.textContent = ` — ${title}`;
+  }
+}
+
 export function CourseCatalog({
   courses,
   progressMap,
@@ -77,39 +148,82 @@ export function CourseCatalog({
   // grids' nested scroll blocks). Instead the strip lives inside the
   // sticky search card, under the search row, and its text follows the
   // scroll: the active level is the last section whose heading has
-  // scrolled past the bottom of the search card. It is null at the top
+  // scrolled past the bottom of the sticky card. It is null at the top
   // of the page, so the full heading always shows normally in the flow
-  // first; it swaps exactly when the next heading passes the edge, and
-  // the previous level's strip never outlives its section. The strip is
-  // measured EXCLUDING itself (searchCardRef wraps only the search row +
-  // filters), so its appearing never moves the edge it is judged against.
+  // first; it swaps exactly when the next heading touches the card's
+  // bottom edge, and the previous level's strip never outlives its
+  // section.
+  //
+  // The edge is the sticky search card's FULL bottom (stickyCardRef
+  // sits on the card itself, strip included) — the visible bottom edge
+  // the user sees. The old edge (bottom of the search row + filters,
+  // strip excluded) sat ~40px ABOVE the visible card bottom (the strip
+  // adds mt-3 + border + pt-2.5 + one text line); a heading had to
+  // travel that extra distance under the card before the flip — the
+  // same 0.05–0.10-screen residual lag the 2026-12-03 live check
+  // measured on /knowledge after round 5, removed there by the round-6
+  // fix and rolled out here unchanged.
+  //
+  // The strip appearing moves the edge down by its own height, but that
+  // cannot oscillate: the heading that caused the flip stays past the
+  // new, lower edge (it only just crossed the higher one), and on the
+  // way back up the strip hides only once the first heading's top is
+  // back below the lower edge, which is still below the higher one.
+  // The flip point is therefore the same in both directions: the moment
+  // a heading's top crosses the card's visible bottom edge.
+  //
+  // Two more guarantees, from the same live check:
+  //   (1) The measurement iterates the CANONICAL section order
+  //   (`CURRICULUM_LEVELS`) — never the heading map's registration
+  //   order. A map's insertion order is a runtime accident (ref attach
+  //   order); the canonical list is the document order.
+  //   (2) The scroll handler computes SYNCHRONOUSLY — no
+  //   animation-frame deferral — AND writes the strip straight to the
+  //   DOM (syncStripDom) the moment the value changes. State updates
+  //   from scroll handlers are batched and can land after the scroll
+  //   step that caused them; the direct write means the strip text is
+  //   correct on screen in the same handler run, whatever React's
+  //   commit timing. The compute reads ~5 rects and only ever sets
+  //   state (or touches the DOM) when the level actually changes
+  //   (the guards below bail out otherwise), so there is no layout
+  //   thrash and no re-render storm on scroll.
   const [activeLevel, setActiveLevel] = useState<CurriculumLevel | null>(null);
-  const searchCardRef = useRef<HTMLDivElement>(null);
+  const stickyCardRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const stripLevelRef = useRef<HTMLSpanElement>(null);
+  const stripTitleRef = useRef<HTMLSpanElement>(null);
+  // Last level written to the strip DOM by the imperative path — the
+  // scroll handler touches the DOM only when the value actually changes.
+  const lastStripRef = useRef<CurriculumLevel | null>(null);
   const headingRefs = useRef(new Map<CurriculumLevel, HTMLHeadingElement | null>());
   const computeActiveLevel = useCallback(() => {
-    const card = searchCardRef.current;
+    const card = stickyCardRef.current;
     if (!card) return;
     const edge = card.getBoundingClientRect().bottom;
-    let current: CurriculumLevel | null = null;
-    for (const { level: lv } of CURRICULUM_LEVELS) {
+    const headings = CURRICULUM_LEVELS.map(({ level: lv }) => {
       const h = headingRefs.current.get(lv);
-      if (h && h.getBoundingClientRect().top < edge) current = lv;
+      return { key: lv, top: h ? h.getBoundingClientRect().top : Number.POSITIVE_INFINITY };
+    });
+    const next = activeLevelAtEdge(headings, edge);
+    if (next !== lastStripRef.current) {
+      lastStripRef.current = next;
+      syncStripDom(
+        stripRef.current && stripLevelRef.current && stripTitleRef.current
+          ? { container: stripRef.current, levelLabel: stripLevelRef.current, titleLabel: stripTitleRef.current }
+          : null,
+        next,
+        next ? (CURRICULUM_LEVELS.find((l) => l.level === next)?.title ?? "") : "",
+      );
     }
-    setActiveLevel((prev) => (prev === current ? prev : current));
+    setActiveLevel((prev) => (prev === next ? prev : next));
   }, []);
   useEffect(() => {
-    let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(computeActiveLevel);
-    };
     computeActiveLevel();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("scroll", computeActiveLevel, { passive: true });
+    window.addEventListener("resize", computeActiveLevel);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", computeActiveLevel);
+      window.removeEventListener("resize", computeActiveLevel);
     };
   }, [computeActiveLevel]);
 
@@ -287,8 +401,8 @@ export function CourseCatalog({
           them — so unlike the old always-tall bar it never covers a big
           slice of the page, and the compact level strip below it is part
           of the same sticky card, never overlapping it. */}
-      <div className="rounded-xl border border-border bg-surface p-3 sticky top-14 z-10">
-        <div ref={searchCardRef}>
+      <div ref={stickyCardRef} className="rounded-xl border border-border bg-surface p-3 sticky top-14 z-10">
+        <div>
         <div className="flex items-center gap-2.5">
           <div className="flex flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3">
             <Icon name="search" size={16} className="shrink-0 text-faint" />
@@ -374,18 +488,27 @@ export function CourseCatalog({
             level the user is in. It lives in this sticky card (never a
             sticky heading of its own), below the search card, so it can
             never overlap the search card or hang like the level cards
-            did. It appears only once a heading has scrolled past the
-            search card's bottom edge, and swaps the moment the next
-            heading passes it. */}
-        {activeLevel !== null ? (
-          <div data-active-level={activeLevel} className="mt-3 border-t border-border pt-2.5" aria-live="polite">
-            <span className="text-xs font-semibold">{activeLevel} level</span>
-            <span className="text-xs text-muted">
-              {" — "}
-              {CURRICULUM_LEVELS.find((l) => l.level === activeLevel)?.title}
-            </span>
-          </div>
-        ) : null}
+            did. It reads the new level the moment its heading touches
+            the sticky card's bottom edge, and swaps back the moment the
+            heading emerges from under the card. The container is
+            always mounted (hidden while no heading has passed, so the
+            full heading still shows normally in the flow first) so
+            the scroll handler can write the strip text straight to
+            the DOM the moment the value changes — see syncStripDom. */}
+        <div
+          ref={stripRef}
+          data-active-level={activeLevel ?? undefined}
+          hidden={activeLevel === null}
+          className="mt-3 border-t border-border pt-2.5"
+          aria-live="polite"
+        >
+          <span ref={stripLevelRef} className="text-xs font-semibold">
+            {activeLevel ? `${activeLevel} level` : ""}
+          </span>
+          <span ref={stripTitleRef} className="text-xs text-muted">
+            {activeLevel ? ` — ${CURRICULUM_LEVELS.find((l) => l.level === activeLevel)?.title ?? ""}` : ""}
+          </span>
+        </div>
       </div>
 
       {/* The path, in one line — the available / coming / planned split is

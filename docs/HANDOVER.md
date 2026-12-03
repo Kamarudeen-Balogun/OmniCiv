@@ -15265,3 +15265,118 @@ the rewards content (same summary + certificates sections).
   (extended in place: section 5 timing simulation + syncStripDom
   unit tests + wiring)
 - Manifest: `~/workspace/omniciv-diagnosis/knowledge-strip-timing-fix-manifest.txt`
+
+## Strip edge correction — Methods + Learn (round-6 rollout, 2026-12-03)
+
+### Why
+The round-6 Knowledge fix (pushed e4eefbf9) proved the flip lag was
+geometric: the edge was the bottom of the search row + filters, while
+the visible card bottom with the strip shown sits ~40px lower. The
+same search-row-bottom edge existed in `MethodsCatalog.tsx`
+(/methods department strip) and `CourseCatalog.tsx` (/learn level
+strip), so the same ~40px offset existed there. Their live checks
+currently pass on coarse boundary checks and Learn is owner-verified,
+so this batch changes NOTHING except the flip timing: the identical
+two changes as the Knowledge fix, same strict `top < edge` rule, same
+canonical-order iteration, same synchronous scroll compute.
+
+### Fix (both files, same shape as ReferenceLibrary round 6)
+- Edge is now the sticky card's FULL bottom: the ref moved from the
+  inner search-row div to the outer sticky card div (`stickyCardRef`),
+  so the flip happens exactly when a heading's top crosses the card's
+  visible bottom edge — collapsed and filters-open (a taller card
+  lowers the edge). The strip appearing moves the edge down by its own
+  height, but that cannot oscillate: the heading that caused the flip
+  stays past the new, lower edge, and on the way back up the strip
+  hides only once the first heading's top is back below the lower edge.
+  The flip point is the same in both directions.
+- New exported pure helpers per file, mirroring Knowledge's:
+  `activeDomainAtEdge` (Methods) and `activeLevelAtEdge` (Learn) —
+  last heading in canonical order with `top < edge`, missing headings
+  carry top Infinity. `syncStripDom` — the scroll handler writes the
+  strip's visible state straight to the DOM the moment the value
+  changes, guarded by `lastStripRef`, so the text is correct on screen
+  in the same handler run, whatever React's commit timing. React state
+  stays the source of truth — every imperative write mirrors the
+  setState value in the same breath.
+- Scroll handlers now compute SYNCHRONOUSLY — the `requestAnimationFrame`
+  deferral both files carried is removed (part of the timing correction:
+  Knowledge has been synchronous since round 5, and the task names
+  the same synchronous compute for this rollout).
+- Strip container is always mounted, hidden when null (refs for the
+  imperative write), attribute omitted when null — same as Knowledge.
+- One deliberate difference, Learn only: the strip label is two nodes
+  (`stripLevelRef` + `stripTitleRef`) because the level ("200 level")
+  and its title ("— The discipline's basics") carry different styles
+  (semibold vs muted) — `syncStripDom` updates both, so the visible
+  text is byte-identical to the React render. Methods keeps the single
+  label node, identical helper to Knowledge's.
+- Unchanged by design: the collapsed cards, chevrons, search, filters,
+  sections, flip points' rule, the pack/recent sections on /methods,
+  the continue banner on /learn. No migration, no engine change, no
+  data changed. No workflow-watched path touched — this push will not
+  trigger the auto-publish workflow.
+- One type fix found by the full-tree typecheck: `CurriculumLevel` is
+  a number union (`100 | 200 | 300 | 400 | 500`), so Learn's
+  `syncStripDom` passes `String(level)` to `setAttribute` (which takes
+  a string). No behaviour change.
+
+### Verification (final tree, sequential)
+- New smoke `~/workspace/omniciv-diagnosis/methods-learn-strip-edge-smoke.mts`:
+  **92/92 PASS** — pure-helper boundary cases for both helpers; down/up
+  walks with no hysteresis; timing walks (first step past each boundary,
+  collapsed and filters-open, both directions) with per-file geometry —
+  Methods at phone width (search row wraps to two lines: hidden 176 /
+  shown 213 collapsed, 266 / 305 open, old edge 164) and Learn
+  (hidden 124 / shown 163 collapsed, 248 / 287 open, old edge 112) —
+  plus the old edge shown flipping later at every boundary (+10px first
+  flip, +50px later flips, i.e. the strip height); `syncStripDom` unit
+  tests on fake elements for both helpers (write, idempotent repeat,
+  flip, null hides + clears, null nodes never throw); source wiring;
+  SSR at rest (strip hidden, always mounted, no attribute, empty label).
+- Updated smokes for the new pattern (old conditional-render
+  assertions): `learn-level-cards-smoke.mts` **39/39 PASS** (section 7
+  rewritten: hidden-not-absent, stickyCardRef, full-bottom edge);
+  `compact-cards-everywhere-smoke.mts` **41/41 PASS** (Methods strip
+  assertion now "hidden at rest" + always-mounted check).
+- Regression: `knowledge-strip-fix-smoke.mts` **49/49 PASS** (untouched
+  file, confirms the shared pattern still holds).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, ~74 s real pass): **0 errors** (one error found and fixed in
+  the run: the `String(level)` fix above).
+- Node tests (`node --test infra/tests/*.test.cjs`, from repo root):
+  **37 passed, 0 failed**.
+- Full `next build` (alone, after confirming no sibling build/dev
+  running): **exit 0** (~155 s).
+- Engine suite + fallback regen not run: no engine file touched.
+
+### Live verification owed (parent, device browser, admin, phone width, after push + deploy)
+- /methods, card collapsed: scroll down in small steps — the strip must
+  read the new department the moment its heading touches the sticky
+  card's bottom edge (not ~0.05–0.10 screen later), at every boundary
+  down to the footer; scroll back up — the flip back must happen at
+  the same point, the moment the heading emerges from under the card.
+- Repeat once with the filters OPEN: flips at the taller card's
+  bottom edge, both directions; no flip-backwards when the filters
+  are closed again.
+- /learn, same two passes (collapsed, then filters OPEN): the level
+  strip must flip the moment the next level heading touches the card's
+  bottom edge, both directions; the strip text still reads "N level —
+  <title>" exactly as before.
+- Search + chevron + collapsed stickiness unchanged on both pages
+  (already passed; spot-check only).
+
+### Files
+- `apps/web/src/components/methods/MethodsCatalog.tsx` (edge is the
+  sticky card's full bottom; imperative strip DOM sync; container
+  always mounted, hidden when null; synchronous scroll compute)
+- `apps/web/src/components/learn/CourseCatalog.tsx` (same; two-node
+  strip label so the level/title styles are preserved; `String(level)`
+  for setAttribute)
+- `docs/HANDOVER.md` (this section)
+- Smokes (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/methods-learn-strip-edge-smoke.mts`
+  (new, 92 checks); `learn-level-cards-smoke.mts` and
+  `compact-cards-everywhere-smoke.mts` (updated in place for the new
+  always-mounted strip pattern)
+- Manifest: `~/workspace/omniciv-diagnosis/methods-learn-strip-edge-manifest.txt`
