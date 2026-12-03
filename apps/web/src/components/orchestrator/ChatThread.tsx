@@ -533,7 +533,11 @@ export function ChatThread({
     }
   };
 
-  const recent = threads.filter((t) => t.id !== activeId);
+  // The recent list includes the active thread, marked "Current" below.
+  // It IS a recent chat to the user — excluding it made a user with exactly
+  // one thread open Recent chats and read "No previous chats on this device
+  // yet" while that chat sat directly underneath in the thread.
+  const recent = threads;
 
   /* ---- photo flow: attach → extract → confirm turn ---- */
 
@@ -1451,10 +1455,19 @@ export function ChatThread({
                 <li key={t.id} className="flex items-center gap-2 py-2">
                   <button
                     type="button"
-                    onClick={() => switchThread(t.id)}
+                    onClick={() =>
+                      t.id === activeId ? setShowRecent(false) : switchThread(t.id)
+                    }
                     className="min-w-0 flex-1 text-left"
                   >
-                    <span className="block truncate text-sm font-medium">{t.title}</span>
+                    <span className="block truncate text-sm font-medium">
+                      {t.title}
+                      {t.id === activeId ? (
+                        <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary">
+                          Current
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="block text-xs text-faint">
                       {relativeTime(t.updatedAt)} · {t.turns.length}{" "}
                       {t.turns.length === 1 ? "message" : "messages"}

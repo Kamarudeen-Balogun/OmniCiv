@@ -11925,7 +11925,7 @@ Owner symptom: a valid gated page frequently errors with "We couldn't find that 
 - New repro `~/workspace/omniciv-diagnosis/gated-404-repro.mts` **22/22 PASS** — run `npx tsx --tsconfig ../omniciv/apps/web/tsconfig.json --import ./stub-react-register.mjs gated-404-repro.mts` from `~/workspace/omniciv-diagnosis` (the stub is needed: plain-node `react` has no `cache` export; same pattern as the F2 smoke). Covers: staleness decision at the 90 s boundary, JWT expiry decoding, all three cookie formats + corrupt-cookie tolerance, guard conservatism outside a request scope, gateway resolver throwing on error / returning rows / returning null when genuinely missing, and the config assertions (staleTimes, /certificates in the SW list, 404s never cached).
 - `pnpm -r typecheck`: **0 errors**.
 - Node tests `node --test infra/tests/*.test.cjs`: **37/37 pass**.
-- `pnpm -r build`: **PENDING at time of writing** — a picker build (phase-build3, started 09:55) was running when this batch finished verifying; builds are strictly sequential across workers. Run the build alone on the final tree before pushing; it also regenerates `public/sw.js` via postbuild (the generated worker on disk now predates the /certificates fix).
+- `pnpm -r build`: **0 errors, exit=0** — full log `~/workspace/omniciv-diagnosis/gated-404-build.log` (run on the final tree after the picker + Insights pushes; postbuild regenerated `public/sw.js`, 149 files precached, 0 warnings, and the fresh worker carries `/certificates` in its NetworkOnly app list — verified by grep — with the guard's code present in the built server chunks). Note: an earlier build attempt's log was lost to a runtime restart (empty recorded log, /tmp wiped) — the re-run above is the observed result. The regenerated `public/sw.js` is a build artifact, NOT committed.
 - No engine file touched (engine suite not re-run); no migration; no DB change. This push does NOT trigger auto-publish (no `lib/data`, `lib/compute`, catalog-sync, testing-seed or seed-API paths).
 
 ### Push manifest
@@ -11938,3 +11938,138 @@ Owner symptom: a valid gated page frequently errors with "We couldn't find that 
 2. **Regression:** open a project, an analysis, a report, Insights, a Learn course and a settings report detail as mide — all load first time, no 404 on a fresh load or on client-side navigation between them.
 3. **Certificates:** `/certificates` + a track page load fresh after a cold start (no stale cached document).
 4. **The oddity:** revisit Reports via the Analyses tab, then by direct load — the content must match on both loads.
+
+## Flag/report detail-page defects — stored result, neutral verdict, units (2026-12-03 ~09:43–11:05 WAT, coordinator acadda53)
+
+Live admin check (device, 09:38–09:42 WAT) found the detail page broken in
+three ways, all traced to filing never capturing the flagged number:
+(a) snapshot inputs show NO units; (b) NO flagged result line before
+re-run; (c) every re-run row badged "Differs" in red with Reported "—".
+DB check confirmed it: report 7945bb9a has result_key/label NULL (filing
+never captured the flagged result) and its analysis 47e9c84f EXISTS — the
+page's "This analysis has been deleted" banner was wrong; the admin's
+workspace-scoped lookup simply could not see mide's Testing project.
+The fresh re-run reproduced M_Rd 218.675 exactly, so the engine was
+consistent — only the comparison plumbing was broken.
+
+**Fix 1 — filing captures the flagged result + display inputs.**
+New columns on `calculation_reports` (`result_value` double precision,
+`result_unit` text, `inputs_display` jsonb) via migration
+`supabase/migrations/20261203093000_calculation_reports_result_value.sql`
+(parent applies; no RLS change — existing policies cover the columns).
+`fileCalculationReport` stores the picked result line's numeric value +
+unit and the engine's own input rows ({label, value} with units, e.g.
+"300 mm") exactly as shown on the analysis page. The card's `resultLines`
+now carry `numericValue`/`unit` (analysis page passes `r.value`/`r.unit`;
+CommentsCard's identical prop type widened the same way, values unused
+there), and the card passes `inputsDisplay={detail.example.inputs}`.
+`inputs_snapshot` stays the raw re-run payload; `inputs_display` is
+display only.
+
+**Fix 2 — the re-run compares against the report's OWN stored result.**
+New pure helper `compareAgainstStoredResult(stored, fresh)` in
+`lib/compute/verify.ts`: the flagged row is judged (same 1e-6 tolerance);
+every other fresh row is shown with `match: null` (no reported value for
+it); a flagged key that vanished from the fresh run is a judged row with
+fresh null (mismatch, visible not silent). `ResultCheck.match` widened
+to `boolean | null` — `compareResultSets` (report verifier) still returns
+booleans only, so its consumers are unchanged. `rerunReportCalculation`
+no longer re-reads the live analysis at all; the "no-original" outcome is
+gone, replaced by "no-comparison" (see Fix 3). `fetchReportDetailAdmin`
+now checks the analysis row itself via the service-role client (admin-
+gated function, one id column) and returns `analysisState`:
+"live" (linkable) / "elsewhere" (row exists in a workspace the admin
+cannot open — NEVER worded as deleted) / "deleted" (no row at all; an
+unreadable check reads as "elsewhere", never as a deletion on no
+evidence). The detail page banners each state honestly.
+
+**Fix 3 — neutral verdict.** Outcome "no-comparison" (neutral chip, "No
+reported result to compare against") when the report carries no stored
+result value — legacy reports filed before values were captured, or
+filed against the whole calculation. Fresh numbers are still shown;
+nothing is judged; no row is ever badged "Differs" against a blank
+Reported column. The version notes (reported 0.2.0, re-ran on 0.3.0)
+are unchanged — that part was good.
+
+**Fix 4 — input units.** The detail page renders `inputsDisplay` first
+(the engine's rows, units included); reports filed before display rows
+landed fall back to `summarizeInputs` on the raw snapshot (bare numbers
+as before — no regression, no invented units).
+
+**Fix 5 — search placeholder clip.** Admin list placeholder shortened
+to "Search reports…" + `placeholder:truncate` (was the long
+"Search analysis, module or reporter…" clipped at the field's right
+edge on phone width).
+
+**Fix 6 — related surfaces.** The flagged result value now shows
+wherever the label already did: admin detail meta ("Flagged result:
+M_Rd — 218.675 kN·m"), admin list rows, the reporter's own "My
+calculation reports" card, and the report list on the analysis page.
+The flag flow in docs (projects-analyses-reports guide) needed no
+change — it already describes the flow; the detail page is the fix.
+
+**Verification actually run:** typecheck 0; production build 0
+(`/settings/reports/[reportId]` in the output, 4.49 kB; postbuild service
+worker written, 149 files). New smoke
+`~/workspace/omniciv-diagnosis/flag-detail-fix-check.mts` **30/30**:
+MATCH (stored 218.675 vs fresh 218.675, other rows neutral), DIFFER
+(218.675 vs 208.095 → mismatch with stored/fresh shown), NEUTRAL (no
+stored result → "no-comparison", every check match null, no check claims
+a difference), vanished flagged key → mismatch with fresh null,
+tolerance (218.675 vs 218.6750001 agrees) and zero (0 vs 0 agrees),
+display rows carry units while the raw fallback stays bare, and the live
+report's exact inputs (b 300, d 400, As 1600, bf 800, bw 250, hf 200,
+fck 25, fyk 420, EC2, L-shape, solve_for moment) re-run on the local
+engine reproducing M_Rd **218.675** with a MATCH verdict (fresh
+moduleVersion 0.3.0). Existing smokes still pass: flag-list-scale 12/12,
+flag-rerun-check (a) all match / (b) 5/5 differ. Build note: three
+attempts failed on the parallel-build `.next` clash (ENOENT on
+build-manifest/_ssgManifest during "Collecting page data") while the
+picker coordinator's build ran; a fourth attempt queued behind a wedged
+picker build (PID 14473, stuck 47 min, killed by the parent) — the final
+build ran alone, sequentially, exit 0. The local engine used for the
+smoke was stopped afterwards.
+
+**Push:** manifest `~/workspace/omniciv-diagnosis/flag-detail-fix-manifest.txt`
+(13 files, NUL-separated, exactly one trailing NUL). Migration
+`20261203093000_calculation_reports_result_value.sql` to apply before
+the push lands (parent applies). No workflow trigger expected — no
+paths under `lib/data/**`, `lib/compute/**`, catalog-sync/testing-seed/
+seed or the seed API touched. Live checks owed after deploy (parent):
+file a fresh report as admin on a live saved analysis, pick a result
+line, and check the detail page shows the flagged value + input units
+before any re-run, the re-run gives a true MATCH verdict, and the
+reporter's card + admin list show the value; open the OLD report
+7945bb9a and confirm the banner now reads "in another workspace"
+(not "deleted") and its re-run is neutral "no comparison possible"
+(no stored value to compare against).
+
+## Orchestrator chat review — one-by-one questions, assumption impact, missing recent chat (2026-12-03 ~11:02 WAT)
+
+Owner feedback after his own chat with the orchestrator (just before 11:01 WAT): (1) it asks for values one by one instead of one form for all of them; (2) the engines have nothing that checks whether assumptions impact the calculation; (3) he could not find any recent chat afterwards. Review only — the bulk form and the assumption-impact design are PROPOSALS for his yes/no (see the coordinator's report); only (3) was fixed.
+
+### (1) One-by-one — diagnosis (verified in code)
+
+The loop is deliberate, in three layers. Orchestrator `services/orchestrator/src/pick.py`: `ANSWER_PROMPT` rule 3 orders the model to "pick the next required parameter that is still missing (in the order listed) and ask ONE plain-language question about it… Ask only one question"; `answer()`/`pick()` return a single `nextQuestion {param, question}` (falling back to a templated "What is the <label> (in <unit>)?" when the model names the wrong param). Web `apps/web/src/lib/orchestrator/pick.ts` passes that single question through unchanged. `ChatThread.tsx` `applyPick()` appends one `assistant-question` turn per round trip, and the composer hint says "Answering the question above". The vocabulary is the 12 flat-input methods in `photoMethodsForPick()` (`apps/web/src/lib/solve-from-photo/methods.ts`: beam, rc-beam-flexure, pad-footing, rc-slab, rc-slab-two-way, rc-slab-ddm, pile-capacity, steel-beam, manning, circular-curve, hydraulic-jump, do-sag) — each param already carries label, unit, required, hint, options and defaults.
+
+The irony: the bulk form ALREADY EXISTS — the `assistant-confirm` turn ("Check the inputs — then solve") renders every param as a labelled field with unit, required `*`, hint, method switcher, missing-values warning and a Solve button. It only appears AFTER the question loop finishes. Proposal (in the report): on classify, when the method is known, return the full missing-required list as structured data and go straight to the confirm turn with empty fields; keep one-by-one only where a later value depends on an earlier answer (the `needsOneOf` load groups) or an answer is unclear.
+
+### (2) Assumptions — survey (verified in code + live engine runs)
+
+Today assumptions are plain strings, with no link to inputs or results: engine modules return `assumptions: string[]` (e.g. `rc_beam_flexure.py` — "tension steel has yielded at the ultimate limit state (verified)"); the web maps them into `WorkedExample.assumptions` and `VerifiablePanel` shows them in a collapsible section. What DOES exist is the engine `checks[]` — boolean, engine-computed, with detail strings: `tension_steel_yields` (ε_s ≥ ε_yd), `section_ductile`, `neutral_axis_in_section`. A failed ductility check is an honest anomaly with no fabricated number. In chat the result turn shows only user-stated assumptions ("Assumptions in this answer"); the engine's own assumptions sit inside the VerifiablePanel collapsible. Nothing anywhere re-runs with an assumption relaxed and reports the delta. Proposal (in the report): each module declares, per assumption, the check that verifies it plus a relaxation re-run (same inputs, assumption's constraint lifted) and reports the result delta / headroom; worked example verified live — BS 8110 golden (b 300, d 450, As 1470, f_cu 30, f_y 460): M_Rd 238.216 kN·m, ε_s 0.00535 vs ε_yd 0.00219; ductility binds first at As ≈ 1858.2 mm² (+26.4%, M_Rd 283.014 at As 1850); the yield assumption itself breaks at As ≈ 2285.8 mm² (+55.5%), above which the engine returns anomaly with no results.
+
+### (3) Missing recent chat — ROOT CAUSE FOUND AND FIXED
+
+Threads live ONLY in the phone browser's localStorage (`omniciv:orchestrator-chats:v1`, `ChatThread.tsx`); there is no server-side thread record anywhere (no chat_threads/chat_messages table, no orchestrator logging of turns), so the thread cannot be read back from here — the parent needs the device browser to dump that key to quote the chat verbatim. Two candidate causes, one in code: `recent` was `threads.filter(t => t.id !== activeId)` — the active thread was EXCLUDED from Recent chats, so a user with exactly one thread (his just-finished chat, resumed as active) tapped "Recent chats" and read "No previous chats on this device yet" while the chat sat directly underneath. Second candidate (not a code bug): threads are device-local by design — a chat started in one browser (e.g. Chrome) never appears in another (e.g. the in-app browser).
+
+Fix (this batch, 1 file): the recent list now includes the active thread, marked with a "Current" badge; tapping it closes the panel (it is already on screen); other rows, counts, delete and the empty state are unchanged. Verified: `pnpm -r typecheck` 0 errors (run after the concurrent worker build finished), node tests 37/37 pass. No migration, no DB change, no engine change. This push does NOT trigger auto-publish (one UI component + HANDOVER only).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/chat-recent-fix-manifest.txt` — 2 files, NUL-separated, exactly one trailing NUL.
+
+### Live checks owed (parent, after push + deploy)
+
+1. On the phone, open /chat, tap "Recent chats" with a single thread: it lists the current chat with a "Current" badge (not "No previous chats").
+2. Start a second chat, then check Recent lists both, newest first, and switching back works.
+3. Confirm with the owner which browser he chatted in — if it was a different browser from the one he checked, explain threads are per-browser (server-side threads would be a separate decision).
