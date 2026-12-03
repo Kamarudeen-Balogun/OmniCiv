@@ -22,6 +22,7 @@ from fastapi.responses import StreamingResponse
 
 from . import __version__
 from .core import provenance, registry
+from .core.assumption_impact import compute_impacts
 from .core.uncertainty import spearman, summarize
 from .export_xlsx import XLSX_MEDIA_TYPE, build_workbook
 
@@ -62,6 +63,28 @@ def compute(module_key: str, payload: dict) -> dict:
     # Validation, sanity checks, unit-safety, provenance, and the Worked
     # Calculation `steps[]` are produced inside module.run().
     return module.run(payload.get("inputs", {}), payload.get("standard_citation"))
+
+
+@app.post("/assumption-impact/{module_key}")
+def assumption_impact(module_key: str, payload: dict) -> dict:
+    """Assumption-impact checking: re-run the module at its baseline inputs,
+    then relax each declared assumption (one governing input, bisected until
+    the verifying check flips) and report the boundary, the percentage
+    headroom, and the headline result at the last passing run.
+
+    A module with no declarations returns an empty impacts list. An
+    assumption with no computable relaxation is reported
+    "not_quantifiable — stated, not checked", never with a fabricated
+    number. When the baseline run itself is an anomaly, the check verdicts
+    from the anomaly payload are still reported — never invented results.
+    Unknown module (404); invalid baseline inputs (422)."""
+    module = registry.get(module_key)
+    if module is None:
+        raise HTTPException(status_code=404, detail=f"Unknown module: {module_key}")
+    try:
+        return compute_impacts(module_key, payload.get("inputs", {}), payload.get("standard_citation"))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @app.post("/export/xlsx/{module_key}")

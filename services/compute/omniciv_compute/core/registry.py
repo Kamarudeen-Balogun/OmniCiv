@@ -25,6 +25,10 @@ class Module:
     fn: ComputeFn
     output_keys: list[str]
     formula_ids: list[str]
+    # Assumption-impact declarations owned by the module (see
+    # core/assumption_impact.py): () means the module states its
+    # assumptions without any computable relaxation.
+    assumption_impacts: tuple = ()
 
     def describe(self) -> dict[str, Any]:
         return {

@@ -835,6 +835,34 @@ export type Provenance = {
 };
 
 /** A complete, self-contained worked analysis result. */
+export type AssumptionImpactHeadroom = {
+  label: string;
+  param: string;
+  boundary: number;
+  unit: string;
+  pct_change: number;
+  headline: { label: string; value: number; unit: string } | null;
+};
+
+/**
+ * One engine assumption with its impact checked by the compute service
+ * (POST /assumption-impact/:module): the baseline run is re-run with the
+ * governing input pushed until the assumption's check flips, so the line
+ * says whether the assumption holds, how far the inputs could move before
+ * it breaks, and what the headline result would be at that boundary.
+ * `not_quantifiable` means the assumption has no computable relaxation —
+ * it is stated, not checked, and never given a fake number. A module with
+ * no declarations has no `assumptionImpacts` on its example at all.
+ */
+export type AssumptionImpact = {
+  assumption: string;
+  check: string;
+  verdict: "holds" | "breaks" | "not_quantifiable";
+  detail: string;
+  headroom: AssumptionImpactHeadroom[];
+  impact_line: string;
+};
+
 export type WorkedExample = {
   title: string;
   summary: string;
@@ -843,6 +871,8 @@ export type WorkedExample = {
   parameters?: Parameter[];
   results: ResultValue[];
   assumptions: string[];
+  /** Per-assumption impact lines from the compute service, when the module declares them. */
+  assumptionImpacts?: AssumptionImpact[];
   steps: CalcStep[];
   plot?: PlotSpec | null;
   checks: ComputeCheck[];

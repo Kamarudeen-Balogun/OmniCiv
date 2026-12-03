@@ -206,18 +206,83 @@ export function VerifiablePanel({
   );
 
   // Assumptions — full sentences, so a wrapping list (never nowrap pills, which
-  // would blow past a phone's width and clip inside this card).
+  // would blow past a phone's width and clip inside this card). Where the
+  // engine has checked an assumption's impact, the plain line is replaced
+  // by the impact line (holds / breaks, headroom, headline at the boundary)
+  // with the boundary numbers behind a details disclosure; an assumption
+  // with no computable relaxation keeps its plain line and says so in the
+  // impact line itself ("stated, not checked") — never a fake number.
   const assumptionsList = (
     <ul className="space-y-1.5">
-      {ex.assumptions.map((a) => (
-        <li key={a} className="flex items-start gap-2 text-xs text-warning">
-          <span
-            className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
-            aria-hidden
-          />
-          <span className="min-w-0 leading-relaxed">{a}</span>
-        </li>
-      ))}
+      {ex.assumptions.map((a) => {
+        const impact = ex.assumptionImpacts?.find((i) => i.assumption === a);
+        if (!impact) {
+          return (
+            <li key={a} className="flex items-start gap-2 text-xs text-warning">
+              <span
+                className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+                aria-hidden
+              />
+              <span className="min-w-0 leading-relaxed">{a}</span>
+            </li>
+          );
+        }
+        return (
+          <li key={a} className="flex items-start gap-2 text-xs">
+            <span
+              className={
+                impact.verdict === "holds"
+                  ? "mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-success"
+                  : impact.verdict === "breaks"
+                    ? "mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-danger"
+                    : "mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+              }
+              aria-hidden
+            />
+            <span className="min-w-0 leading-relaxed">
+              <span className="text-foreground">{impact.impact_line}</span>
+              {impact.headroom.length > 0 ? (
+                <details className="mt-1">
+                  <summary className="cursor-pointer text-xs text-muted">
+                    What would break it
+                  </summary>
+                  <ul className="mt-1 space-y-1">
+                    {impact.headroom.map((h) => (
+                      <li key={h.param} className="text-xs text-muted">
+                        {h.label}: {h.boundary} {h.unit} (
+                        {h.pct_change > 0 ? "+" : ""}
+                        {h.pct_change.toFixed(1)}%)
+                        {h.headline
+                          ? ` — ${h.headline.label} ${h.headline.value} ${h.headline.unit}`
+                          : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </span>
+          </li>
+        );
+      })}
+      {/* Impacts whose assumption text is not in the plain list (engine-side
+          mismatch) are shown too — engine data is never silently dropped. */}
+      {ex.assumptionImpacts
+        ?.filter((i) => !ex.assumptions.includes(i.assumption))
+        .map((i) => (
+          <li key={i.assumption} className="flex items-start gap-2 text-xs">
+            <span
+              className={
+                i.verdict === "holds"
+                  ? "mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-success"
+                  : i.verdict === "breaks"
+                    ? "mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-danger"
+                    : "mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
+              }
+              aria-hidden
+            />
+            <span className="min-w-0 leading-relaxed text-foreground">{i.impact_line}</span>
+          </li>
+        ))}
     </ul>
   );
 

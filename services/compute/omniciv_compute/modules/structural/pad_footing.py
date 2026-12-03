@@ -57,6 +57,7 @@ import math
 
 from ...core import provenance, registry
 from ...core.validation import Checks
+from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.pad_footing import PadFootingInput
 
 VERSION = "0.1.0"
@@ -762,6 +763,34 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
     }
 
 
+# ── Assumption-impact declarations (core/assumption_impact.py) ───────────────
+# The uniform-pressure assumption is verified by bearing_adequate. In check
+# mode the plan is fixed, so growing the column load N_Ed raises the applied
+# pressure until it reaches the allowable — the boundary is N_Ed = q_allow·A.
+# Design mode re-sizes the plan from the load, so the bearing check can never
+# flip there and the declaration does not apply. The other assumptions
+# (concentric load, self-weight, single load for sizing + RC design, stress
+# block, no shear reinforcement) have no computable relaxation.
+ASSUMPTION_IMPACTS = (
+    AssumptionImpactDeclaration(
+        assumption="uniform bearing pressure over the whole base (rigid footing)",
+        check="bearing_adequate",
+        boundaries=(
+            BoundarySpec(
+                label="bearing boundary",
+                param="N_Ed",
+                direction="up",
+                unit="kN",
+                headline_key="q_applied",
+                headroom_phrase="the column load could rise {pct}% before the bearing pressure exceeds the allowable",
+            ),
+        ),
+        when={"solve_for": "check"},
+        short="Uniform bearing pressure",
+        holds_template="q {actual} kPa vs {required} kPa allowed",
+    ),
+)
+
 registry.register(
     registry.Module(
         key="struct.pad_footing",
@@ -770,6 +799,7 @@ registry.register(
         schema=PadFootingInput,
         fn=run,
         output_keys=["B_prov", "L_prov", "q_applied", "M_face", "A_s_req", "V_Ed", "V_Rd", "v_Ed_punch", "v_Rd_punch", "utilisation"],
+        assumption_impacts=ASSUMPTION_IMPACTS,
         formula_ids=[
             "rc_fcd",
             "rc_fyd",

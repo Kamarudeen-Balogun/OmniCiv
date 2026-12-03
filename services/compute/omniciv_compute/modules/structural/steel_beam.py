@@ -67,6 +67,7 @@ import math
 
 from ...core import provenance, registry
 from ...core.validation import Checks
+from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.steel_beam import SteelBeamInput
 
 VERSION = "0.1.0"
@@ -821,6 +822,37 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
     }
 
 
+# ── Assumption-impact declarations (core/assumption_impact.py) ───────────────
+# The stated design load w_Ed is the total load including self-weight — the
+# module does not add it. Growing w_Ed relaxes that assumption: it asks how
+# much uncounted load the beam tolerates before lateral-torsional buckling
+# governs (ltb_adequate flips; in the golden section LTB governs at a
+# utilisation of 0.807 against 0.334 for flexure, so it flips first). Check
+# mode only: in design mode the section is sized from the load, so no fixed
+# member exists to test. Verified live (BS 5950, UB 457x191x67, L 6000 mm,
+# w_Ed 30 kN/m): LTB boundary w_Ed ≈ 37.2 kN/m (+24.0%). The other
+# assumptions (elastic moments, published section properties, restraint as
+# stated) have no computable relaxation.
+ASSUMPTION_IMPACTS = (
+    AssumptionImpactDeclaration(
+        assumption="the design load w_Ed is the total design load including the beam self-weight — the module does not add it",
+        check="ltb_adequate",
+        boundaries=(
+            BoundarySpec(
+                label="lateral-torsional buckling boundary",
+                param="w_Ed",
+                direction="up",
+                unit="kN/m",
+                headline_key="M_Ed",
+                headroom_phrase="the design load could rise {pct}% before lateral-torsional buckling governs",
+            ),
+        ),
+        when={"solve_for": "check"},
+        short="Design load includes self-weight",
+        holds_template="M_Ed {actual} kN·m vs M_b,Rd {required} kN·m",
+    ),
+)
+
 registry.register(
     registry.Module(
         key="struct.steel_beam",
@@ -829,6 +861,7 @@ registry.register(
         schema=SteelBeamInput,
         fn=run,
         output_keys=["M_Ed", "V_Ed", "M_Rd", "M_b_Rd", "V_Rd", "S_req", "I_req", "delta", "utilisation"],
+        assumption_impacts=ASSUMPTION_IMPACTS,
         formula_ids=[
             "sb_moments",
             "sb_s_req",

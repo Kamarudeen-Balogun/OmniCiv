@@ -47,6 +47,7 @@ import math
 
 from ...core import provenance, registry
 from ...core.validation import Checks
+from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.rc_beam_flexure import RcBeamFlexureInput
 
 VERSION = "0.3.0"
@@ -779,6 +780,47 @@ def run(model: RcBeamFlexureInput, standard_citation: str | None = None) -> dict
     }
 
 
+# ── Assumption-impact declarations (core/assumption_impact.py) ───────────────
+# The yield assumption is verified by the tension_steel_yields check. Growing
+# the tension steel relaxes it in two stages, both found by re-running this
+# module: first the section turns over-reinforced (section_ductile flips at
+# x/d = the code limit), then the steel itself stops yielding
+# (tension_steel_yields flips). Analysis mode only: in design mode A_s is
+# solved for, so there is no governing input to vary. Verified live (BS 8110,
+# b 300, d 450, As 1470, f_cu 30, f_y 460): ductility boundary As ≈ 1858.2 mm²
+# (+26.4%), yield-break boundary As ≈ 2285.8 mm² (+55.5%). The other
+# assumptions (section shape, stress block, concrete tension neglected) have
+# no computable relaxation and are reported not_quantifiable.
+ASSUMPTION_IMPACTS = (
+    AssumptionImpactDeclaration(
+        assumption="tension steel has yielded at the ultimate limit state (verified)",
+        check="tension_steel_yields",
+        boundaries=(
+            BoundarySpec(
+                label="ductility boundary",
+                param="As",
+                direction="up",
+                unit="mm²",
+                headline_key="M_Rd",
+                check="section_ductile",
+                headroom_phrase="steel could grow {pct}% before the section turns over-reinforced",
+            ),
+            BoundarySpec(
+                label="yield-break boundary",
+                param="As",
+                direction="up",
+                unit="mm²",
+                headline_key="M_Rd",
+                check="tension_steel_yields",
+                headroom_phrase="steel could grow {pct}% before the steel stops yielding",
+            ),
+        ),
+        when={"solve_for": "moment"},
+        short="Tension steel has yielded",
+        holds_template="ε_s {actual} vs {required} required",
+    ),
+)
+
 registry.register(
     registry.Module(
         key="struct.rc_beam_flexure",
@@ -787,6 +829,7 @@ registry.register(
         schema=RcBeamFlexureInput,
         fn=run,
         output_keys=["M_Rd", "x", "z", "x_over_d", "rho"],
+        assumption_impacts=ASSUMPTION_IMPACTS,
         formula_ids=[
             "rc_fcd",
             "rc_fyd",
