@@ -227,8 +227,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explain filtration and disinfection as the final barriers: how a rapid sand filter is sized and run, and how the CT rule sets the chlorine dose.",
       guide: [
         "States filter area = flow ÷ rate, and that the worked plant needs 83.33 m² as four beds of 21 m² (20.83 rounded up, so the real rate is 4.96 m/h)",
-        "States that with one bed out for backwash the rate on the remaining three rises to 6.61 m/h, above the 5 m/h design rate — the plant runs faster during backwash or carries a standby bed",
-        "Explains backwash: clean water up through the bed for ten minutes, taking 4.2% of production — the plant is sized on net production",
+        "Explains backwash: clean water up through the bed for ten minutes, taking 4.2% of production — the plant is sized on net production — and with one bed out the rate on the remaining three rises to 6.61 m/h, above the 5 m/h design rate, so the plant runs faster during backwash or carries a standby bed",
         "States the CT rule (concentration × contact time) and the worked plant's CT = 45 mg·min/L against the 3-log Giardia requirement of 45 at 10 °C",
         "Notes the requirement is met exactly with no margin, and that colder water raises it — a prudent design carries margin",
       ],
@@ -383,6 +382,82 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "States Westergaard's interior stress and that it falls with the square of the slab thickness, and that the radius of relative stiffness l is computed from E, h, μ and k — never taken as a given",
         "Distinguishes interior, edge and corner loading, with interior the lowest and edge/corner higher, so all three must be checked — here the edge governs (2.415 MPa)",
         "Interprets the stress ratio: the interior ratio 0.36 is below ~0.45 and effectively never fatigues, but the governing edge ratio 0.54 is above it — a finite fatigue life at the edge, not an overstress (2.415 < 4.5 MPa)",
+      ],
+      points: 1,
+    },
+  ],
+  "highway-operations": [
+    {
+      id: "highway-operations-theory-1",
+      prompt:
+        "Explain what stopping sight distance is, what its two parts are, and why the grade enters the braking distance with its sign.",
+      guide: [
+        "SSD is the distance a driver needs to see an object, react, and stop: perception–reaction distance plus braking distance.",
+        "Reaction distance is steady speed times reaction time (0.278·V·t in metric); braking distance is V²/(254·(f + G)).",
+        "The grade is signed, positive uphill: it helps braking uphill (f + G grows) and hurts it downhill (f + G shrinks).",
+        "The reaction time (2.5 s) and friction (0.35) are stated AASHTO assumptions, changeable when the project values are known.",
+      ],
+      points: 1,
+    },
+    {
+      id: "highway-operations-theory-2",
+      prompt:
+        "Explain how a freeway segment's level of service is found: what the demand flow rate is, where capacity comes from, and what density and v/c each say.",
+      guide: [
+        "Demand is converted to passenger cars per hour per lane: v_p = V/(PHF·N·f_HV·f_p), with f_HV from the truck/RV shares and terrain.",
+        "Capacity per lane comes from the free-flow speed via the HCM capacity table (2,400 pc/h/ln at 70–75 mph).",
+        "v/c says how full the road is; density D = v_p/S says how crowded it feels, and LOS follows the density thresholds (A ≤ 11 … E ≤ 45, F above).",
+        "Density is computed at the free-flow speed — the HCM speed–flow curve is not modelled, so near capacity the LOS is indicative, not definitive.",
+      ],
+      points: 1,
+    },
+    {
+      id: "highway-operations-theory-3",
+      prompt:
+        "Explain Webster's signal timing: what the flow ratios and their sum Y mean, what the optimum cycle is, and what happens when Y reaches 1.",
+      guide: [
+        "Each phase has a flow ratio y = q/s (demand against saturation flow); Y is the sum of the critical ratios.",
+        "Webster's optimum cycle is C_o = (1.5·L + 5)/(1 − Y); the practical cycle rounds it up to the next 5 s.",
+        "Greens share C − L in proportion to the flow ratios, and sum to C − L exactly.",
+        "At Y ≥ 1 the intersection is oversaturated and no Webster cycle exists — the engine refuses rather than returning a meaningless number.",
+      ],
+      points: 1,
+    },
+  ],
+  "water-supply-drainage": [
+    {
+      id: "water-supply-drainage-theory-1",
+      prompt:
+        "Explain total dynamic head: what its four parts are, how friction head loss is found, and how the head turns into shaft power — including what the pump efficiency does to the answer.",
+      guide: [
+        "States H = H_static + h_f + h_minor + H_residual and names all four parts",
+        "Explains friction loss from Darcy–Weisbach (f from Colebrook–White) and minor losses as ΣK·V²/2g",
+        "States P_w = ρgQH and P = P_w/η, and that shaft power scales as 1/η",
+        "States that the 0.70 efficiency is an assumption that must be replaced with the manufacturer's figure at the duty flow",
+      ],
+      points: 1,
+    },
+    {
+      id: "water-supply-drainage-theory-2",
+      prompt:
+        "Explain NPSH: what NPSH available and NPSH required are, what happens when available falls below required, and the three physical fixes — including why the engine refuses that run instead of passing it.",
+      guide: [
+        "States NPSHa = H_atm − H_vap + z_suction − h_f,suction and NPSHr as the manufacturer's figure at the duty flow",
+        "Explains cavitation: vapour bubbles forming and collapsing at the impeller when NPSHa < NPSHr",
+        "Names the fixes: lower the pump, shorten or enlarge the suction line, or pick a pump with a lower NPSHr",
+        "States the run is returned as an anomaly because running the pump would damage it — the head and power are still shown as what the duty needs",
+      ],
+      points: 1,
+    },
+    {
+      id: "water-supply-drainage-theory-3",
+      prompt:
+        "Explain self-cleansing velocity in a gravity sewer: why a sewer needs a minimum velocity and a maximum velocity, why it runs part-full at its design flow, and how the diameter is chosen from the standard sizes.",
+      guide: [
+        "States the minimum (≈0.6 m/s) keeps solids moving and the maximum (≈3.0 m/s) avoids scour of the pipe wall and joints",
+        "Explains the pipe is sized on full-bore capacity but runs part-full at the design flow, with the depth found by the Manning normal-depth solve",
+        "States the diameter is the smallest standard size whose full-bore capacity carries the design flow",
+        "States a velocity below the minimum or a flow no standard size can carry is refused as an anomaly, not silently passed",
       ],
       points: 1,
     },
@@ -1048,6 +1123,130 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "pavement-design:pavement-rigid",
+    },
+  ],
+  "highway-operations": [
+    {
+      id: "highway-operations-calc-1",
+      prompt:
+        "A road is designed for 100 km/h with reaction time 2.5 s, braking friction 0.35 and a 4% downgrade. What is the stopping sight distance? (Reaction distance 69.50 m, braking distance 127.00 m.)",
+      expected: 196.5,
+      unit: "m",
+      tolerance: 0.02,
+      points: 1,
+      source: "highway-operations:sight-distance",
+    },
+    {
+      id: "highway-operations-calc-2",
+      prompt:
+        "The same road with a decision time of 5.0 s has the same braking distance of 127.00 m. What is the decision sight distance?",
+      expected: 266.0,
+      unit: "m",
+      tolerance: 0.02,
+      points: 1,
+      source: "highway-operations:sight-distance",
+    },
+    {
+      id: "highway-operations-calc-3",
+      prompt:
+        "A passing manoeuvre at 100 km/h has d1 = 100.08 m, d2 = 278.00 m, clearance d3 = 30 m and d4 = 222.40 m. What is the passing sight distance?",
+      expected: 630.48,
+      unit: "m",
+      tolerance: 0.02,
+      points: 1,
+      source: "highway-operations:sight-distance",
+    },
+    {
+      id: "highway-operations-calc-4",
+      prompt:
+        "A freeway carries 4,500 veh/h with PHF 0.92, 3 lanes and f_HV = 0.9524. What is the demand flow rate v_p?",
+      expected: 1711.96,
+      unit: "pc/h/ln",
+      tolerance: 0.02,
+      points: 1,
+      source: "highway-operations:highway-capacity",
+    },
+    {
+      id: "highway-operations-calc-5",
+      prompt:
+        "That segment's flow rate is 1,711.96 pc/h/ln against a capacity of 2,400 pc/h/ln. What is the volume-to-capacity ratio?",
+      expected: 0.713,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "highway-operations:highway-capacity",
+    },
+    {
+      id: "highway-operations-calc-6",
+      prompt:
+        "A two-phase intersection has flow ratios y = 0.3333 and y = 0.2500 and total lost time L = 8 s. What is Webster's optimum cycle length C_o?",
+      expected: 40.8,
+      unit: "s",
+      tolerance: 0.02,
+      points: 1,
+      source: "highway-operations:signal-timing",
+    },
+  ],
+  "water-supply-drainage": [
+    {
+      id: "water-supply-drainage-calc-1",
+      prompt:
+        "A pump delivers 0.05 m³/s up a 20 m static lift through a pipe losing 8.965 m to friction and 2.040 m to fittings, and must still deliver 5 m of residual head at the top. Calculate the total dynamic head in m.",
+      expected: 36.005,
+      unit: "m",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-supply-drainage:pumping-it-there",
+    },
+    {
+      id: "water-supply-drainage-calc-2",
+      prompt:
+        "The worked pump duty needs 17.661 kW of water power and the pump is 70% efficient. Calculate the shaft power in kW.",
+      expected: 25.229,
+      unit: "kW",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-supply-drainage:pumping-it-there",
+    },
+    {
+      id: "water-supply-drainage-calc-3",
+      prompt:
+        "A town of 10,000 people uses 150 L/person/day. Calculate the average daily demand in m³/day.",
+      expected: 1500.0,
+      unit: "m³/day",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-supply-drainage:how-much-water",
+    },
+    {
+      id: "water-supply-drainage-calc-4",
+      prompt:
+        "A town's average demand is 1,500 m³/day and its peak-hour factor is 2.5. Calculate the peak-hour demand in L/s (1 m³/day = 1000/86400 L/s).",
+      expected: 43.403,
+      unit: "L/s",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-supply-drainage:how-much-water",
+    },
+    {
+      id: "water-supply-drainage-calc-5",
+      prompt:
+        "A town's peak-day demand is 2,250 m³/day. Its service reservoir holds 0.5 days of peak-day demand plus a 100 m³ fire reserve. Calculate the storage volume in m³.",
+      expected: 1225.0,
+      unit: "m³",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-supply-drainage:how-much-water",
+    },
+    {
+      id: "water-supply-drainage-calc-6",
+      prompt:
+        "A 300 mm sewer pipe carries 0.0684 m³/s full and must take a design flow of 0.05 m³/s. Calculate the utilisation Q/Q_full at the design flow.",
+      expected: 0.731,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "water-supply-drainage:sewers-that-clean-themselves",
     },
   ],
 };

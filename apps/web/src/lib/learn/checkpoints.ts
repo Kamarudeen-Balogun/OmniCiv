@@ -21,6 +21,9 @@ import {
 } from "@/lib/compute/fluid-mechanics-examples";
 import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
 import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
+import { AGGREGATE_GRADING_EXAMPLE } from "@/lib/compute/aggregate-grading-example";
+import { STEEL_TENSILE_EXAMPLE } from "@/lib/compute/steel-tensile-example";
+import { SLUMP_EXAMPLE } from "@/lib/compute/slump-example";
 import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
 import { SOIL_PHASE_EXAMPLE } from "@/lib/compute/soil-index-examples";
 import {
@@ -45,6 +48,11 @@ import {
 } from "@/lib/compute/steel-beam-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import {
+  SETTLEMENT_EXAMPLE,
+  SETTLEMENT_SCHMERTMANN_EXAMPLE,
+  SETTLEMENT_TOTAL_EXAMPLE,
+} from "@/lib/compute/settlement-example";
+import {
   PILE_EXAMPLE,
   PILE_GROUP_EXAMPLE,
   PAD_EXAMPLE,
@@ -53,16 +61,49 @@ import {
   COMBINED_EXAMPLE,
 } from "@/lib/compute/deep-foundations-examples";
 import {
+  SPT_CORRELATION_EXAMPLE,
+  CPT_SAND_EXAMPLE,
+  CPT_CLAY_EXAMPLE,
+} from "@/lib/compute/spt-cpt-correlation-example";
+import {
+  PERMEABILITY_CONSTANT_HEAD_EXAMPLE,
+  PERMEABILITY_FALLING_HEAD_EXAMPLE,
+  PERMEABILITY_HAZEN_EXAMPLE,
+} from "@/lib/compute/permeability-example";
+import {
+  CBR_EXAMPLE,
+  CBR_REPEAT_EXAMPLE,
+} from "@/lib/compute/cbr-example";
+import { BAR_BENDING_SCHEDULE_EXAMPLE } from "@/lib/compute/bar-bending-schedule-example";
+import { CONCRETE_MIX_DESIGN_EXAMPLE } from "@/lib/compute/concrete-mix-design-example";
+import { EARTHWORK_VOLUMES_EXAMPLE } from "@/lib/compute/earthwork-volumes-example";
+import { BEAM_DEFLECTION_EXAMPLE } from "@/lib/compute/beam-deflection-example";
+import {
+  WIND_LOAD_EC1_EXAMPLE,
+  WIND_LOAD_EXAMPLE,
+} from "@/lib/compute/wind-load-example";
+import {
+  SEISMIC_BASE_SHEAR_EC8_EXAMPLE,
+  SEISMIC_BASE_SHEAR_EXAMPLE,
+} from "@/lib/compute/seismic-base-shear-example";
+import { STEEL_COLUMN_EXAMPLE } from "@/lib/compute/steel-column-example";
+import {
   PAVEMENT_FLEXIBLE_EXAMPLE,
   PAVEMENT_RIGID_EXAMPLE,
   PAVEMENT_TRAFFIC_EXAMPLE,
 } from "@/lib/compute/pavement-design-examples";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
+import { SIGHT_DISTANCE_EXAMPLE } from "@/lib/compute/sight-distance-example";
+import { HIGHWAY_CAPACITY_EXAMPLE } from "@/lib/compute/highway-capacity-example";
+import { SIGNAL_TIMING_EXAMPLE } from "@/lib/compute/signal-timing-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import {
   WATER_DISINFECTION_EXAMPLE,
   WATER_FILTRATION_EXAMPLE,
 } from "@/lib/compute/water-treatment-examples";
+import { PUMP_SIZING_EXAMPLE } from "@/lib/compute/pump-sizing-example";
+import { WATER_DEMAND_EXAMPLE } from "@/lib/compute/water-demand-example";
+import { SEWER_DESIGN_EXAMPLE } from "@/lib/compute/sewer-design-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { RC_COLUMN_EXAMPLE, RC_COLUMN_BS8110_BIAXIAL_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { RC_SLAB_EXAMPLE } from "@/lib/compute/rc-slab-example";
@@ -150,6 +191,9 @@ function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "soil-phase") return SOIL_PHASE_EXAMPLE;
   if (ref === "soil-atterberg") return ATTERBERG_EXAMPLE;
   if (ref === "soil-psd") return PARTICLE_SIZE_EXAMPLE;
+  if (ref === "mat-grading") return AGGREGATE_GRADING_EXAMPLE;
+  if (ref === "mat-tensile") return STEEL_TENSILE_EXAMPLE;
+  if (ref === "mat-slump") return SLUMP_EXAMPLE;
   if (ref === "soil-compaction") return COMPACTION_EXAMPLE;
   if (ref === "hydro-rational") return HYDRO_RATIONAL_EXAMPLE;
   if (ref === "hydro-hydrograph") return HYDRO_HYDROGRAPH_EXAMPLE;
@@ -172,22 +216,48 @@ function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "deep-strip") return STRIP_EXAMPLE;
   if (ref === "deep-raft") return RAFT_EXAMPLE;
   if (ref === "deep-combined") return COMBINED_EXAMPLE;
+  if (ref === "gi-spt") return SPT_CORRELATION_EXAMPLE;
+  if (ref === "gi-cpt-sand") return CPT_SAND_EXAMPLE;
+  if (ref === "gi-cpt-clay") return CPT_CLAY_EXAMPLE;
+  if (ref === "gi-perm-ch") return PERMEABILITY_CONSTANT_HEAD_EXAMPLE;
+  if (ref === "gi-perm-fh") return PERMEABILITY_FALLING_HEAD_EXAMPLE;
+  if (ref === "gi-perm-hazen") return PERMEABILITY_HAZEN_EXAMPLE;
+  if (ref === "gi-cbr") return CBR_EXAMPLE;
+  if (ref === "gi-cbr-repeat") return CBR_REPEAT_EXAMPLE;
+  if (ref === "site-bbs") return BAR_BENDING_SCHEDULE_EXAMPLE;
+  if (ref === "site-mix") return CONCRETE_MIX_DESIGN_EXAMPLE;
+  if (ref === "site-earthwork") return EARTHWORK_VOLUMES_EXAMPLE;
+  if (ref === "site-deflection") return BEAM_DEFLECTION_EXAMPLE;
   if (ref === "rc-slab") return RC_SLAB_EXAMPLE;
   if (ref === "rc-slab-two-way") return RC_SLAB_TWO_WAY_EXAMPLE;
   if (ref === "rc-slab-ddm") return RC_SLAB_DDM_EXAMPLE;
   if (ref === "pavement-traffic") return PAVEMENT_TRAFFIC_EXAMPLE;
   if (ref === "pavement-flexible") return PAVEMENT_FLEXIBLE_EXAMPLE;
   if (ref === "pavement-rigid") return PAVEMENT_RIGID_EXAMPLE;
+  if (ref === "sight-distance") return SIGHT_DISTANCE_EXAMPLE;
+  if (ref === "highway-capacity") return HIGHWAY_CAPACITY_EXAMPLE;
+  if (ref === "signal-timing") return SIGNAL_TIMING_EXAMPLE;
   if (ref === "water-sedimentation") return SEDIMENTATION_EXAMPLE;
   if (ref === "water-filtration") return WATER_FILTRATION_EXAMPLE;
   if (ref === "water-disinfection") return WATER_DISINFECTION_EXAMPLE;
   if (ref === "water-dosag") return DO_SAG_EXAMPLE;
+  if (ref === "ws-pump") return PUMP_SIZING_EXAMPLE;
+  if (ref === "ws-demand") return WATER_DEMAND_EXAMPLE;
+  if (ref === "ws-sewer") return SEWER_DESIGN_EXAMPLE;
   if (ref === "design-frame") return FRAME_EXAMPLE;
   if (ref === "design-beam") return RC_BEAM_FLEXURE_EXAMPLE;
   if (ref === "design-column") return RC_COLUMN_EXAMPLE;
   if (ref === "rc-column-biaxial") return RC_COLUMN_BS8110_BIAXIAL_EXAMPLE;
   if (ref === "design-bearing") return BEARING_CAPACITY_EXAMPLE;
   if (ref === "design-drain") return MANNING_EXAMPLE;
+  if (ref === "settlement-elastic") return SETTLEMENT_EXAMPLE;
+  if (ref === "settlement-schmertmann") return SETTLEMENT_SCHMERTMANN_EXAMPLE;
+  if (ref === "settlement-total") return SETTLEMENT_TOTAL_EXAMPLE;
+  if (ref === "safety-wind-asce") return WIND_LOAD_EXAMPLE;
+  if (ref === "safety-wind-ec") return WIND_LOAD_EC1_EXAMPLE;
+  if (ref === "safety-seis-asce") return SEISMIC_BASE_SHEAR_EXAMPLE;
+  if (ref === "safety-seis-ec8") return SEISMIC_BASE_SHEAR_EC8_EXAMPLE;
+  if (ref === "safety-steel") return STEEL_COLUMN_EXAMPLE;
   return undefined;
 }
 

@@ -135,7 +135,7 @@ test("picker browse lists cover every domain's live methods", () => {
   }
   assert.deepEqual(
     [...byDomain.get("transportation")].sort(),
-    ["horizontal-curve", "pavement-flexible", "pavement-rigid", "pavement-traffic", "vertical-curve"],
+    ["highway-capacity", "horizontal-curve", "pavement-flexible", "pavement-rigid", "pavement-traffic", "sight-distance", "signal-timing", "vertical-curve"],
   );
   assert.deepEqual(
     [...byDomain.get("environmental")].sort(),
@@ -164,24 +164,29 @@ test("every wizard config domainKey is an offered DOMAINS key (no orphan departm
   }
 });
 
-test("per-domain picker counts match the live catalog (Geotech's two mode rows excepted)", () => {
+test("per-domain picker counts match the live catalog (known cross-domain rows excepted)", () => {
   // The picker groups METHOD_CONFIGS by domainKey; the catalog counts
-  // live METHODS rows. They agree everywhere except Geotech, where two
-  // live catalog rows are modes inside one wizard method
-  // (retaining-wall-stability → lateral-earth-pressure,
-  // consolidation-rate → consolidation) and share its href.
+  // live METHODS rows. They agree everywhere except:
+  // (a) Geotech, where three live catalog rows are modes inside one wizard
+  // method (retaining-wall-stability → lateral-earth-pressure,
+  // consolidation-rate → consolidation, spt-correlation +
+  // cpt-interpretation → spt-cpt-correlation) and share its href;
+  // (b) water-demand + sewer-design, whose catalog domain is
+  // "environmental" (the catalog's Water supply / Wastewater categories)
+  // while the wizard picks them under the hydraulics department — a
+  // deliberate split from the G4 wiring spec §3, not a wiring gap.
   const pickerCounts = new Map();
   for (const [, c] of configs) pickerCounts.set(c.domainKey, (pickerCounts.get(c.domainKey) ?? 0) + 1);
   const catalogCounts = new Map();
   for (const c of live) catalogCounts.set(c.domain, (catalogCounts.get(c.domain) ?? 0) + 1);
   const expected = {
-    geotechnical: [12, 14],
-    structural: [23, 23],
-    hydraulics: [9, 9],
-    transportation: [5, 5],
-    materials: [2, 2],
-    surveying: [3, 3],
-    environmental: [4, 4],
+    geotechnical: [16, 19],
+    structural: [28, 28],
+    hydraulics: [12, 10],
+    transportation: [8, 8],
+    materials: [6, 6],
+    surveying: [4, 4],
+    environmental: [4, 6],
     mathematics: [3, 3],
   };
   for (const [domain, [picker, catalog]] of Object.entries(expected)) {

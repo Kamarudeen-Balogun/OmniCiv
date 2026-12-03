@@ -60,6 +60,44 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       points: 1,
     },
   ],
+  "materials-lab": [
+    {
+      id: "materials-lab-theory-1",
+      prompt:
+        "Explain what the fineness modulus is, which sieves enter it, and why the envelope check — not the FM — is the acceptance test for a grading.",
+      guide: [
+        "FM is the sum of the cumulative percentages retained on the standard doubling sieve series (150 µm–75 mm), divided by 100; the pan never enters the sum.",
+        "The worked fine aggregate gives (1+7+22+50+78+93)/100 = 2.51, inside the ASTM C33 window 2.3–3.1.",
+        "Two different gradings can share an FM, so the FM is a summary, not an acceptance test.",
+        "Acceptance is the envelope: the percent passing at each sieve must sit inside the specified min–max band, and the envelope comes from the job specification quoted by the user.",
+      ],
+      points: 1,
+    },
+    {
+      id: "materials-lab-theory-2",
+      prompt:
+        "Explain what a tensile test measures: what the yield load, the maximum load and the final gauge length each become, and where the yield load itself comes from.",
+      guide: [
+        "Yield strength f_y = P_y/A and ultimate strength f_u = P_max/A over the coupon's own area; elongation A = (L_u − L_0)/L_0·100.",
+        "The worked 12 mm bar gives 486.31 MPa, 601.25 MPa and 15.00% over a 60 mm gauge length.",
+        "The modulus is the slope of stress against strain over the elastic readings (least squares through the origin); the worked coupon gives 199,925 MPa, about 200 GPa.",
+        "The yield load is the operator's reading (upper yield R_eH, or the 0.2% proof load) — the module does not pick a yield point off a curve it has not seen.",
+      ],
+      points: 1,
+    },
+    {
+      id: "materials-lab-theory-3",
+      prompt:
+        "Explain the slump test: what is measured, how it is reported, how it is classified, and what a shear or collapse slump means.",
+      guide: [
+        "One measurement: the drop of a 300 mm cone of fresh concrete after the mould is lifted (BS EN 12350-2).",
+        "It is reported to the nearest 10 mm — a 75 mm slump reports as 80 mm — and mapped to the BS EN 206 classes S1 10–40, S2 50–90, S3 100–150, S4 160–210, S5 ≥ 220 mm.",
+        "A slump below 10 mm (reported 0 mm) falls below the S1 range and gets no class.",
+        "A shear or collapse slump is not a true slump: no class is assigned and the test is repeated on a fresh sample.",
+      ],
+      points: 1,
+    },
+  ],
   "beam-statics": [
     {
       id: "beam-statics-theory-1",
@@ -462,6 +500,82 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       points: 1,
     },
   ],
+  "site-quantities": [
+    {
+      id: "site-quantities-theory-1",
+      prompt:
+        "Explain what a bar bending schedule is: what a mark is, how a cutting length is found, where the d²/162 unit weight comes from, and what the schedule total is used for on site.",
+      guide: [
+        "States a mark groups identical bars (diameter, shape, lengths, count)",
+        "States the cutting length is the sum of the segment lengths plus the hook allowance",
+        "States w = d²/162 kg/m is the mass of a metre of round bar at 7850 kg/m³",
+        "States the schedule total (plus wastage) is the steel order quantity",
+      ],
+      points: 1,
+    },
+    {
+      id: "site-quantities-theory-2",
+      prompt:
+        "Explain the ACI 211.1 absolute-volume method: why the mix is designed for a target mean strength above the characteristic strength, how the cement content follows from the water and the w/c ratio, and what the yield check proves.",
+      guide: [
+        "States the target mean strength covers scatter so only 5% of results fall below the characteristic strength",
+        "States f_cr = max(f'_c + 1.34s, f'_c + 2.33s − 3.45)",
+        "States cement = water ÷ (w/c)",
+        "States the yield check is that the component volumes sum to exactly 1.000 m³",
+      ],
+      points: 1,
+    },
+    {
+      id: "site-quantities-theory-3",
+      prompt:
+        "Explain beam deflection as a serviceability check: what EI is, why the deflection limit is stated as a span/deflection ratio rather than a millimetre number, and why the span/250 limit in the worked example is a supplied choice rather than a code clause.",
+      guide: [
+        "States EI is the flexural rigidity (E × I) and stiffer beams deflect less",
+        "States a ratio scales with the span, so the same limit works for any beam length",
+        "States the limit is a project serviceability choice, not a code value, and must be supplied",
+        "States the check is utilisation = δ / δ_allow and the beam passes when it is ≤ 1",
+      ],
+      points: 1,
+    },
+  ],
+  "structural-safety": [
+    {
+      id: "structural-safety-theory-1",
+      prompt:
+        "Wind pressure acts on both faces of a building. Explain why the total wind force on a face is not just the external pressure times the area, what the internal pressure does, and why the governing internal pressure is different on the windward and leeward faces.",
+      guide: [
+        "States that the net pressure on a face is external pressure minus internal pressure, so internal pressure changes the net force",
+        "Explains that the governing case takes the internal pressure that maximises the net force on each face (suction on the windward face, pressure on the leeward face)",
+        "Notes that the external-only force is smaller than the total force and is not the design force",
+        "Gives the ASCE 7-16 internal pressure coefficient for an enclosed building, GC_pi = ±0.18, or the EC1 c_pi = +0.2 / −0.3",
+      ],
+      points: 1,
+    },
+    {
+      id: "structural-safety-theory-2",
+      prompt:
+        "The equivalent lateral force method gives a single base shear for a building. Explain what it assumes about how the building moves, and name three situations where it must not be used and a more detailed analysis is required.",
+      guide: [
+        "States that the method assumes the building responds mainly in its first mode, with a regular mass and stiffness distribution",
+        "Names irregularity in elevation (the method's scope limit — refused, not computed)",
+        "Names a fundamental period beyond the method's limit (ASCE 7 / EC8 T_1 > min(4·T_C, 2.0 s) for the lateral force method)",
+        "Names a site needing a site-specific study (ASCE site class F, or EC8 ground types S1/S2)",
+      ],
+      points: 1,
+    },
+    {
+      id: "structural-safety-theory-3",
+      prompt:
+        "A steel column can fail by buckling about either axis. Explain why the same column has a different compression resistance about x–x and y–y, what the strut curve accounts for, and why a rolled H-section uses curve b about one axis and curve c about the other.",
+      guide: [
+        "Explains that the resistance depends on slenderness λ = L_e/r, and r differs between axes, so the governing axis is usually the one with the larger λ",
+        "States that the strut curve (Perry–Robertson) accounts for residual stresses and initial out-of-straightness, not just Euler buckling",
+        "States the BS 5950 Table 23 rule for rolled H-sections ≤ 40 mm thick: curve b about x–x, curve c about y–y",
+        "Notes that the section class (Table 11) can cap the resistance if the flange or web is slender",
+      ],
+      points: 1,
+    },
+  ],
 };
 
 export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
@@ -525,6 +639,68 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "concrete-strength-quality:flexural-strength",
+    },
+  ],
+  "materials-lab": [
+    {
+      id: "materials-lab-calc-1",
+      prompt:
+        "A fine-aggregate sample gives cumulative percentages retained of 1, 7, 22, 50, 78 and 93% on the standard FM sieves. Calculate the fineness modulus.",
+      expected: 2.51,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "materials-lab:aggregate-grading",
+    },
+    {
+      id: "materials-lab-calc-2",
+      prompt:
+        "A 1,000 g fine-aggregate sample has 500 g retained cumulatively on and above the 0.600 mm sieve. What is the percent passing the 0.600 mm sieve?",
+      expected: 50,
+      unit: "%",
+      tolerance: 0.02,
+      points: 1,
+      source: "materials-lab:aggregate-grading",
+    },
+    {
+      id: "materials-lab-calc-3",
+      prompt:
+        "A 12 mm round bar (cross-sectional area 113.10 mm²) yields at a load of 55 kN. Calculate the yield strength f_y in MPa.",
+      expected: 486.31,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "materials-lab:steel-tensile",
+    },
+    {
+      id: "materials-lab-calc-4",
+      prompt:
+        "A tensile coupon with an original gauge length of 60 mm measures 69 mm after fracture. Calculate the percentage elongation after fracture.",
+      expected: 15,
+      unit: "%",
+      tolerance: 0.02,
+      points: 1,
+      source: "materials-lab:steel-tensile",
+    },
+    {
+      id: "materials-lab-calc-5",
+      prompt:
+        "A true slump of 75 mm is measured on site. What slump is reported (nearest 10 mm, BS EN 12350-2)?",
+      expected: 80,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "materials-lab:slump-workability",
+    },
+    {
+      id: "materials-lab-calc-6",
+      prompt:
+        "A grading's percent passing is 99% at the 4.75 mm sieve against a specified band of 95–100%. What is the margin to the nearest band edge, in percentage points?",
+      expected: 1,
+      unit: "%",
+      tolerance: 0.02,
+      points: 1,
+      source: "materials-lab:aggregate-grading",
     },
   ],
   "beam-statics": [
@@ -1313,6 +1489,160 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "rc-column:rc-column-biaxial",
+    },
+  ],
+  "site-quantities": [
+    {
+      id: "site-quantities-calc-1",
+      prompt:
+        "Four Y16 bars are each 6000 mm long. The unit weight of a Y16 bar is 1.5802 kg/m. Calculate the total weight of the four bars in kg.",
+      expected: 37.926,
+      unit: "kg",
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:bar-bending-schedule",
+    },
+    {
+      id: "site-quantities-calc-2",
+      prompt:
+        "A bar schedule totals 62.499 kg net and a 5% wastage allowance is applied. Calculate the total weight to order in kg.",
+      expected: 65.624,
+      unit: "kg",
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:bar-bending-schedule",
+    },
+    {
+      id: "site-quantities-calc-3",
+      prompt:
+        "A concrete mix is specified at f′_c = 30 MPa with a standard deviation of 4 MPa from past results. Calculate the target mean strength f_cr in MPa.",
+      expected: 35.87,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:concrete-mix-design",
+    },
+    {
+      id: "site-quantities-calc-4",
+      prompt:
+        "A mix uses 185 kg/m³ of water at a water–cement ratio of 0.50. Calculate the cement content in kg/m³.",
+      expected: 370.0,
+      unit: "kg/m³",
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:concrete-mix-design",
+    },
+    {
+      id: "site-quantities-calc-5",
+      prompt:
+        "A 6 m simply supported beam under 10 kN/m deflects 8.438 mm at midspan. The deflection limit is span/250. Calculate the utilisation (deflection ÷ allowable).",
+      expected: 0.352,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:beam-deflection",
+    },
+    {
+      id: "site-quantities-calc-6",
+      prompt:
+        "A cantilever 3 m long carries a 5 kN point load at its free end. E = 200000 MPa and I = 2×10⁸ mm⁴. Calculate the free-end deflection in mm (δ = PL³/3EI).",
+      expected: 1.125,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:beam-deflection",
+    },
+    {
+      id: "site-quantities-calc-7",
+      prompt:
+        "Two cross-sections 50 m apart have cut areas of 12 m² and 18 m². Calculate the cut volume by the average-end-area rule in m³.",
+      expected: 750.0,
+      unit: "m³",
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:earthwork-volumes",
+    },
+    {
+      id: "site-quantities-calc-8",
+      prompt:
+        "Two cross-sections 50 m apart have cut areas of 12 m² and 18 m², with a mid-section cut area of 16 m². Calculate the cut volume by the prismoidal rule in m³.",
+      expected: 783.33,
+      unit: "m³",
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:earthwork-volumes",
+    },
+    {
+      id: "site-quantities-calc-9",
+      prompt:
+        "A segment gives 750.00 m³ of cut and 100.00 m³ of fill by the average-end-area rule. Calculate the net volume in m³ (positive = net cut).",
+      expected: 650.0,
+      unit: "m³",
+      tolerance: 0.02,
+      points: 1,
+      source: "site-quantities:earthwork-volumes",
+    },
+  ],
+  "structural-safety": [
+    {
+      id: "structural-safety-calc-1",
+      prompt:
+        "A building face 20 m wide and 10 m high sits in ASCE 7-16 exposure C with a basic wind speed V = 40 m/s. The velocity pressure at the roof is q_h = 0.834 kPa, the windward pressure is p_w = 0.718 kPa and the leeward pressure is p_l = −0.505 kPa (net pressures including internal pressure). Calculate the total wind force F_wind on the face in kN.",
+      expected: 244.5,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "structural-safety:wind-how-it-pushes",
+    },
+    {
+      id: "structural-safety-calc-2",
+      prompt:
+        "The same building face (20 m × 10 m) is checked to BS EN 1991-1-4 with v_b = 25 m/s, terrain category II. The peak velocity pressure is q_p = 0.919 kPa, the windward net pressure is 1.011 kPa and the leeward net pressure is −0.643 kPa. Calculate the total wind force F_wind on the face in kN.",
+      expected: 330.79,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "structural-safety:wind-eurocode",
+    },
+    {
+      id: "structural-safety-calc-3",
+      prompt:
+        "A 4-storey steel moment-frame building has S_s = 1.0g, S_1 = 0.4g, site class D, R = 8, I_e = 1.0 and effective seismic weight W = 5000 kN. The design spectral accelerations are S_DS = 0.7333g and S_D1 = 0.4267g, the period is T = 0.5285 s and the seismic response coefficient is C_s = 0.0917. Calculate the design base shear V = C_s·W in kN.",
+      expected: 458.3,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "structural-safety:earthquake-base-shear",
+    },
+    {
+      id: "structural-safety-calc-4",
+      prompt:
+        "A 4-storey steel moment-frame building has base shear V = 458.3 kN and period T = 0.5285 s. The storeys each weigh 1250 kN at heights 3 m, 6 m, 9 m and 12 m. The distribution exponent is k = 1 + (T − 0.5)/2 ≈ 1.01, and the lateral force at each storey is F_x = V·(w_x·h_x^k)/Σ(w_i·h_i^k). Calculate the first-storey lateral force F_1 in kN.",
+      expected: 45.2,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "structural-safety:earthquake-base-shear",
+    },
+    {
+      id: "structural-safety-calc-5",
+      prompt:
+        "A 4-storey concrete moment-frame building in ground type C (Type 1 spectrum) has a_g = 0.2g, behaviour factor q = 4, total mass m = 500 t and T_1 = 0.4836 s. The design spectral acceleration is S_d(T_1) = 0.1437g and λ = 0.85. Calculate the design base shear F_b = S_d(T_1)·m·λ in kN (g = 9.81 m/s²).",
+      expected: 599.3,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "structural-safety:earthquake-eurocode",
+    },
+    {
+      id: "structural-safety-calc-6",
+      prompt:
+        "A UC 254×254×73 column (A_g = 9320 mm², r_x = 110.7 mm, r_y = 64.8 mm) has effective lengths L_ex = L_ey = 4000 mm and design strength p_y = 275 N/mm². The governing slenderness is λ = 61.73 about y–y (curve c) with compressive strength p_c = 197.8 N/mm². Calculate the compression resistance P_c = A_g·p_c in kN, and state whether an applied load of 1400 kN passes (utilisation 0.760).",
+      expected: 1843.0,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "structural-safety:steel-column-bs5950",
     },
   ],
 };

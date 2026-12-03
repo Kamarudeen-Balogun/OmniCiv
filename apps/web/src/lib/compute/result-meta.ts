@@ -27,6 +27,33 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   M_sag: { symbol: "M_sag", label: "Max sagging moment" },
   V_max: { symbol: "V_max", label: "Max shear force" },
   delta_max: { symbol: "δ_max", label: "Maximum deflection" },
+  // general.bar_bending_schedule (schedule totals)
+  total_weight_kg: { symbol: "W_{tot}", label: "Total weight (net)" },
+  total_weight_with_waste_kg: { symbol: "W_{waste}", label: "Total weight with wastage" },
+  total_length_m: { symbol: "L_{tot}", label: "Total bar length" },
+  total_bars: { symbol: "n_{tot}", label: "Total number of bars" },
+  marks_count: { symbol: "n_{marks}", label: "Number of marks" },
+  // mat.concrete_mix_design (proportions per m³)
+  f_cr: { symbol: "f_{cr}", label: "Target mean strength" },
+  cement_kg_m3: { symbol: "C", label: "Cement content" },
+  water_kg_m3: { symbol: "W", label: "Mixing water" },
+  fine_kg_m3: { symbol: "M_{fine}", label: "Fine aggregate" },
+  coarse_kg_m3: { symbol: "M_{coarse}", label: "Coarse aggregate" },
+  total_mass_kg_m3: { symbol: "M_{tot}", label: "Total mass per m³" },
+  wc_ratio: { symbol: "w/c", label: "Water–cement ratio" },
+  // general.earthwork_volumes (cut/fill by rule)
+  cut_end_area_m3: { symbol: "V_{cut,EA}", label: "Cut volume, average end area" },
+  fill_end_area_m3: { symbol: "V_{fill,EA}", label: "Fill volume, average end area" },
+  net_end_area_m3: { symbol: "V_{net,EA}", label: "Net volume, average end area" },
+  cut_prismoidal_m3: { symbol: "V_{cut,P}", label: "Cut volume, prismoidal" },
+  fill_prismoidal_m3: { symbol: "V_{fill,P}", label: "Fill volume, prismoidal" },
+  net_prismoidal_m3: { symbol: "V_{net,P}", label: "Net volume, prismoidal" },
+  // struct.beam_deflection (closed-form deflection)
+  delta_max_mm: { symbol: "\\delta_{max}", label: "Maximum downward deflection" },
+  delta_at_load_mm: { symbol: "\\delta_{load}", label: "Deflection at the load" },
+  x_max_m: { symbol: "x_{max}", label: "Position of maximum deflection" },
+  span_deflection_ratio: { symbol: "L/\\delta", label: "Span/deflection ratio" },
+  delta_allow_mm: { symbol: "\\delta_{allow}", label: "Allowable deflection" },
   // geotech.atterberg
   LL: { symbol: "w_L", label: "Liquid limit" },
   PL: { symbol: "w_P", label: "Plastic limit" },
@@ -352,6 +379,28 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   Re: { symbol: "Re", label: "Reynolds number" },
   f: { symbol: "f", label: "Darcy friction factor" },
   D: { symbol: "D", label: "Pipe diameter" },
+  // hyd.pump_sizing (total dynamic head, power, NPSH). "P_water" is NOT
+  // redefined in the flat table: it already means "Hydrostatic thrust (water)"
+  // for geo.lateral_earth_pressure — the pump meaning lives in
+  // RESULT_META_BY_MODULE["hyd.pump_sizing"] and is looked up first.
+  H: { symbol: "H", label: "Total dynamic head" },
+  P_shaft: { symbol: "P", label: "Shaft power" },
+  NPSHa: { symbol: "NPSH_a", label: "NPSH available" },
+  NPSH_margin: { symbol: "ΔNPSH", label: "NPSH margin" },
+  // hyd.water_demand (average / peak demand + storage)
+  ADD_m3d: { symbol: "ADD", label: "Average daily demand" },
+  ADD_Ls: { symbol: "ADD", label: "Average daily demand" },
+  ADD_gross_m3d: { symbol: "ADD_{gross}", label: "Grossed-up average daily demand" },
+  peak_day_m3d: { symbol: "Q_{peak,day}", label: "Peak-day demand" },
+  peak_day_Ls: { symbol: "Q_{peak,day}", label: "Peak-day demand" },
+  peak_hour_m3d: { symbol: "Q_{peak,hour}", label: "Peak-hour demand" },
+  peak_hour_Ls: { symbol: "Q_{peak,hour}", label: "Peak-hour demand" },
+  storage_m3: { symbol: "V", label: "Service-reservoir storage" },
+  // hyd.sewer_design (circular gravity sewer, Manning)
+  Q_full: { symbol: "Q_{full}", label: "Full-bore capacity" },
+  V_full: { symbol: "V_{full}", label: "Full-bore velocity" },
+  y: { symbol: "y", label: "Flow depth" },
+  y_over_D: { symbol: "y/D", label: "Depth ratio" },
   // env.sedimentation (discrete / Type I settling — Stokes / Newton drag, overflow
   // rate). The engine ships its own symbol on each result; these are the fallback
   // label + compact-summary symbol. "A" as a symbol is shared with hyd.manning /
@@ -477,6 +526,19 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   // beam module).
   N_max_tension: { symbol: "N_max,T", label: "Maximum member tension" },
   N_max_compression: { symbol: "N_max,C", label: "Maximum member compression" },
+};
+
+/**
+ * Per-module label overrides for result keys that collide across modules.
+ * Looked up BEFORE the flat RESULT_META: a key that means one thing in one
+ * module and another elsewhere gets its meaning from the module that
+ * produced it. First entry: "P_water" is "Hydrostatic thrust (water)" for
+ * geo.lateral_earth_pressure but water power (kW) for hyd.pump_sizing.
+ */
+export const RESULT_META_BY_MODULE: Record<string, Record<string, { symbol?: string; label: string }>> = {
+  "hyd.pump_sizing": {
+    P_water: { symbol: "P_w", label: "Water power" },
+  },
 };
 
 /**

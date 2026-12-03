@@ -23,3 +23,7 @@ from . import steel_tension  # noqa: F401  self-registers struct.steel_tension
 from . import steel_bolted_connection  # noqa: F401  self-registers struct.steel_bolted_connection
 from . import truss  # noqa: F401  self-registers struct.truss
 from . import frame  # noqa: F401  self-registers struct.frame_2d
+from . import beam_deflection  # noqa: F401  self-registers struct.beam_deflection
+from . import wind_load  # noqa: F401  self-registers struct.wind_load
+from . import seismic_base_shear  # noqa: F401  self-registers struct.seismic_base_shear
+from . import steel_column  # noqa: F401  self-registers struct.steel_column

@@ -32,7 +32,7 @@ export function CopyButton({
     <button
       type="button"
       onClick={copy}
-      className={["btn btn-ghost h-8 gap-1.5 px-2.5 text-xs", className].filter(Boolean).join(" ")}
+      className={["btn btn-ghost h-8 shrink-0 gap-1.5 whitespace-nowrap px-2.5 text-xs", className].filter(Boolean).join(" ")}
       aria-label={copied ? "Copied" : label}
     >
       <Icon name={copied ? "check" : "copy"} size={14} />

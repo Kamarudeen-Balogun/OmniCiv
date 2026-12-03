@@ -1,7 +1,7 @@
 import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
 
 /**
- * Track-exam questions for the Geotechnical track (7 courses).
+ * Track-exam questions for the Geotechnical track (9 courses).
  *
  * Every calculation `expected` is copied from a worked example in that
  * course's lessons — never invented, never re-computed. Where a course's
@@ -30,7 +30,9 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * pad, calc-16/17 the EC2 and ACI minima on the same footing. Deep-foundations
  * calc-7/8 come from the pile module's other code-path goldens: calc-7 is
  * the EC7 design resistance (507.0 kN) and calc-8 the ACI sand-pile
- * capacity (885.4 kN).
+ * capacity (885.4 kN). Foundation-settlement calc questions come from this
+ * course's three worked examples (elastic 10.21 mm / I = 1.1222, Schmertmann
+ * 10.11 mm / I_zp = 0.6667, total 55.21 mm / U = 2.208).
  */
 export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
   "soil-index-properties": [
@@ -307,6 +309,82 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explains the moment steel is similar in all three codes (484.3 / 487.9 / 537.5 mm²/m) but the code minima differ — BS 8110 Table 3.25, EC2 §9.2.1.1, ACI §13.3.3.2 — and the minimum governs in each, so the minimum is what is provided",
         "States ACI's minimum (0.0018·b·h = 1,170.0 mm²/m) is the highest of the three, so ACI provides the most steel on this lightly loaded footing",
         "Explains punching is checked on a different perimeter in each code — 1.5d in BS 8110, 2d in EC2, d/2 in ACI — so the same net shear gives different stresses (0.1284 / 0.0494 / 0.5104 MPa) against different resistances",
+      ],
+      points: 1,
+    },
+  ],
+  "ground-investigation": [
+    {
+      id: "ground-investigation-theory-1",
+      prompt:
+        "Explain the five corrections that turn a raw SPT blow count N into (N1)60: what each corrects for, the values the Skempton (1986) corrections take, and what the overburden correction does and is capped at.",
+      guide: [
+        "Names all five: energy CE = ER/60, rod length CR, sampler CS, borehole diameter CB, overburden Cn",
+        "States the Skempton (1986) values: CR 0.75 below 3 m, 0.80 at 3–4 m, 0.85 at 4–6 m, 0.95 at 6–10 m, 1.00 above 10 m; CS 1.00 with liners, 1.20 without; CB 1.00 at 65–115 mm, 1.05 at 150 mm, 1.15 at 200 mm",
+        "States Cn = √(pa/σ′v) with pa = 100 kPa (Liao & Whitman 1986), capped at 2.0, normalising the count to 100 kPa overburden",
+        "Explains that the corrections make counts from different hammers, rods and boreholes comparable — the raw count alone is not comparable",
+      ],
+      points: 1,
+    },
+    {
+      id: "ground-investigation-theory-2",
+      prompt:
+        "Explain why the SPT and CPT correlations to friction angle and strength are called empirical, what their stated ranges are, and what the engine does outside those ranges.",
+      guide: [
+        "States that the correlations are fitted curves through laboratory-tested soils, so they estimate a property rather than measuring it",
+        "Names the ranges: Peck et al. (1974) φ′ for (N1)60 = 4–50, Skempton (1986) Dr for (N1)60 ≤ 60 (normally consolidated quartz sands), Robertson & Campanella (1983) φ′ for qt/σ′v = 10–1000",
+        "States that outside the range the correlation is refused, not extrapolated: the measured corrections are still returned, the correlation result is withheld, and the run reports an anomaly",
+        "Notes that su from the CPT also depends on the cone factor Nk (usual range 10–20), calibrated against laboratory tests where it matters",
+      ],
+      points: 1,
+    },
+    {
+      id: "ground-investigation-theory-3",
+      prompt:
+        "Explain the CBR test and its repeat rule: what is measured, what the standard loads are, which value governs and when, and what the resilient modulus is and where it stops applying.",
+      guide: [
+        "States a 50 mm plunger is driven into a compacted specimen and the loads at 2.5 mm and 5.0 mm are read",
+        "States the standard loads for a standard crushed rock: 13.44 kN at 2.5 mm and 20.16 kN at 5.0 mm",
+        "States the 2.5 mm value governs unless the 5.0 mm value is higher and a repeat confirms it — without a confirmed repeat the 2.5 mm value governs and the run is an anomaly",
+        "States Mr = 10 × CBR (Heukelom & Klomp, empirical) applies only at CBR ≤ 10 and is withheld above that",
+      ],
+      points: 1,
+    },
+  ],
+  "foundation-settlement": [
+    {
+      id: "foundation-settlement-theory-1",
+      prompt:
+        "Explain why a shallow footing needs two checks — bearing capacity and settlement — what each one asks, which standard frames the settlement (serviceability) check, and why settlement usually governs on compressible ground.",
+      guide: [
+        "States bearing capacity is the strength check (will the soil fail in shear) and settlement the serviceability check (will the building stay usable)",
+        "Names BS EN 1997-1 §6.4 as requiring a settlement analysis at the serviceability limit state, with BS 8004:2015 as the framing standard for foundation settlement",
+        "Explains that on compressible ground the allowable pressure is often set by the settlement limit, not by q_ult/FS",
+        "States the total S = S_i + S_c and which part dominates on clay (consolidation) versus sand (immediate)",
+      ],
+      points: 1,
+    },
+    {
+      id: "foundation-settlement-theory-2",
+      prompt:
+        "Explain Schmertmann's strain-influence method for sands: the I_z triangle, what sets its peak and its depth, the C1 and C2 corrections, and how the layers are summed.",
+      guide: [
+        "Draws the I_z triangle: zero at the base, peak I_zp at B/2 (square) or B (strip), zero at 2B (4B); rectangular footings interpolate",
+        "States I_zp = 0.5 + 0.1·√(Δp/σ'_vp) and that σ'_vp is the effective overburden at the peak depth",
+        "States C1 = 1 − 0.5·σ'_v0/Δp (≥ 0.5) for embedment and C2 = 1 + 0.2·log₁₀(t/0.1) for creep",
+        "States the settlement is C1·C2·Δp·Σ(I_z/E_s·Δz), integrated layer by layer",
+      ],
+      points: 1,
+    },
+    {
+      id: "foundation-settlement-theory-3",
+      prompt:
+        "Explain what the module cannot compute: differential settlement, secondary (creep) compression of clay, and the settlement of an eccentrically loaded footing — and what extra information each one needs.",
+      guide: [
+        "States differential settlement needs two footings' settlements and their spacing (angular distortion)",
+        "States secondary compression needs the secondary compression index Cα and a time interval, from long-term oedometer data",
+        "States an eccentric load needs the moment/eccentricity and the effective-area treatment, which the single concentric-load model does not carry",
+        "States the 25 mm allowable is an assumed default, not a code clause, and must be replaced by the project's limit",
       ],
       points: 1,
     },
@@ -936,6 +1014,124 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "deep-foundations:deep-combined",
+    },
+  ],
+  "ground-investigation": [
+    {
+      id: "ground-investigation-calc-1",
+      prompt:
+        "An SPT gives N = 20 blows/300 mm at σ′v = 100 kPa with ER = 60%, a 12 m rod, sampler with liners and a 100 mm borehole (all corrections 1.00, Cn = 1.00). Calculate (N1)60.",
+      expected: 20.0,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "ground-investigation:gi-spt",
+    },
+    {
+      id: "ground-investigation-calc-2",
+      prompt:
+        "An SPT gives (N1)60 = 20.00. Calculate the friction angle φ′ by Peck, Hanson & Thornburn (1974): φ′ = 27.1 + 0.3·(N1)60 − 0.00054·(N1)60², in degrees.",
+      expected: 32.9,
+      unit: "°",
+      tolerance: 0.02,
+      points: 1,
+      source: "ground-investigation:gi-spt",
+    },
+    {
+      id: "ground-investigation-calc-3",
+      prompt:
+        "A CPT in clay reads qc = 1200 kPa at σv = 150 kPa (no u2 supplied, so qt = qc) with cone factor Nk = 15. Calculate the undrained shear strength su = (qt − σv)/Nk in kPa.",
+      expected: 70.0,
+      unit: "kPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "ground-investigation:gi-cpt-clay",
+    },
+    {
+      id: "ground-investigation-calc-4",
+      prompt:
+        "A CPT in sand reads qc = 8000 kPa and fs = 80 kPa at σv = 150 kPa and σ′v = 100 kPa (no u2 supplied). Qt = 78.50 and Fr = 1.02%. Calculate the soil behaviour type index Ic = √((3.47 − log10 Qt)² + (log10 Fr + 1.22)²).",
+      expected: 2.0,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "ground-investigation:gi-cpt-sand",
+    },
+    {
+      id: "ground-investigation-calc-5",
+      prompt:
+        "A constant-head permeability test collects V = 250 cm³ in t = 60 s through a specimen L = 100 mm, A = 1000 mm², under h = 500 mm. Calculate k = V·L/(A·h·t) in m/s (give the value in scientific notation, e.g. 8.333e-04).",
+      expected: 0.0008333,
+      unit: "m/s",
+      tolerance: 0.02,
+      points: 1,
+      source: "ground-investigation:gi-perm-ch",
+    },
+    {
+      id: "ground-investigation-calc-6",
+      prompt:
+        "A CBR test gives a plunger load of 1.0 kN at 2.5 mm penetration (standard load 13.44 kN) and 1.4 kN at 5.0 mm (standard load 20.16 kN). Calculate the governing CBR in percent.",
+      expected: 7.44,
+      unit: "%",
+      tolerance: 0.02,
+      points: 1,
+      source: "ground-investigation:gi-cbr",
+    },
+  ],
+  "foundation-settlement": [
+    {
+      id: "foundation-settlement-calc-1",
+      prompt:
+        "A 2 m square footing under a net contact pressure of 100 kPa on ground with E_s = 20 MPa and ν = 0.3 settles immediately (elastic, centre) by how much, in mm?",
+      expected: 10.21,
+      unit: "mm",
+      points: 1,
+      source: "foundation-settlement:elastic-settlement (SETTLEMENT_EXAMPLE)",
+    },
+    {
+      id: "foundation-settlement-calc-2",
+      prompt:
+        "For the same 2 m square footing (q = 100 kPa, E_s = 20 MPa, ν = 0.3), what is the elastic influence factor I at the centre?",
+      expected: 1.1222,
+      unit: null,
+      points: 1,
+      source: "foundation-settlement:elastic-settlement (SETTLEMENT_EXAMPLE)",
+    },
+    {
+      id: "foundation-settlement-calc-3",
+      prompt:
+        "The same square footing analysed by Schmertmann (1970) — founded 1 m deep in sand (γ = 18 kN/m³), layers 0–2 m at E_s = 10 MPa and 2–4 m at 20 MPa, Δp = 100 kPa — settles immediately by how much, in mm?",
+      expected: 10.11,
+      unit: "mm",
+      points: 1,
+      source: "foundation-settlement:schmertmann-sands (SETTLEMENT_SCHMERTMANN_EXAMPLE)",
+    },
+    {
+      id: "foundation-settlement-calc-4",
+      prompt:
+        "In the Schmertmann analysis above, what is the peak strain-influence factor I_zp?",
+      expected: 0.6667,
+      unit: null,
+      points: 1,
+      source: "foundation-settlement:schmertmann-sands (SETTLEMENT_SCHMERTMANN_EXAMPLE)",
+    },
+    {
+      id: "foundation-settlement-calc-5",
+      prompt:
+        "The square footing (immediate settlement 10.21 mm) sits over a layer consolidating 45 mm. What is its total settlement, in mm?",
+      expected: 55.21,
+      unit: "mm",
+      points: 1,
+      source: "foundation-settlement:total-and-allowable (SETTLEMENT_TOTAL_EXAMPLE)",
+    },
+    {
+      id: "foundation-settlement-calc-6",
+      prompt:
+        "The same footing totals 55.21 mm against the assumed allowable of 25 mm. What is its settlement utilisation?",
+      expected: 2.208,
+      unit: null,
+      points: 1,
+      source: "foundation-settlement:total-and-allowable (SETTLEMENT_TOTAL_EXAMPLE)",
     },
   ],
 };

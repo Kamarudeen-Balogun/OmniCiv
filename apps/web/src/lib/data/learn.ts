@@ -6,9 +6,16 @@ import { FLUID_MECHANICS_COURSE } from "./fluid-mechanics-course";
 import { SOIL_INDEX_PROPERTIES_COURSE } from "./soil-index-properties-course";
 import { HYDROLOGY_COURSE } from "./hydrology-course";
 import { STEEL_DESIGN_COURSE } from "./steel-design-course";
+import { STRUCTURAL_SAFETY_COURSE } from "./structural-safety-course";
 import { DEEP_FOUNDATIONS_COURSE } from "./deep-foundations-course";
+import { MATERIALS_LAB_COURSE } from "./materials-lab-course";
+import { GROUND_INVESTIGATION_COURSE } from "./ground-investigation-course";
+import { SETTLEMENT_COURSE } from "./settlement-course";
+import { SITE_QUANTITIES_COURSE } from "./site-quantities-course";
 import { PAVEMENT_DESIGN_COURSE } from "./pavement-design-course";
+import { HIGHWAY_OPERATIONS_COURSE } from "./highway-operations-course";
 import { WATER_TREATMENT_COURSE } from "./water-treatment-course";
+import { WATER_SUPPLY_DRAINAGE_COURSE } from "./water-supply-drainage-course";
 import { DESIGN_PROJECT_COURSE } from "./design-project-course";
 import { PROFESSIONAL_PRACTICE_COURSE } from "./professional-practice-course";
 /**
@@ -101,6 +108,9 @@ export type CheckpointExampleRef =
   | "soil-atterberg"
   | "soil-psd"
   | "soil-compaction"
+  | "mat-grading"
+  | "mat-tensile"
+  | "mat-slump"
   | "hydro-rational"
   | "hydro-hydrograph"
   | "hydro-flood"
@@ -128,16 +138,42 @@ export type CheckpointExampleRef =
   | "pavement-traffic"
   | "pavement-flexible"
   | "pavement-rigid"
+  | "sight-distance"
+  | "highway-capacity"
+  | "signal-timing"
   | "water-sedimentation"
   | "water-filtration"
   | "water-disinfection"
   | "water-dosag"
+  | "ws-pump"
+  | "ws-demand"
+  | "ws-sewer"
+  | "site-bbs"
+  | "site-mix"
+  | "site-earthwork"
+  | "site-deflection"
   | "design-frame"
   | "design-beam"
   | "design-column"
   | "design-bearing"
   | "design-drain"
-  | "rc-column-biaxial";
+  | "rc-column-biaxial"
+  | "settlement-elastic"
+  | "settlement-schmertmann"
+  | "settlement-total"
+  | "safety-wind-asce"
+  | "safety-wind-ec"
+  | "safety-seis-asce"
+  | "safety-seis-ec8"
+  | "safety-steel"
+  | "gi-spt"
+  | "gi-cpt-sand"
+  | "gi-cpt-clay"
+  | "gi-perm-ch"
+  | "gi-perm-fh"
+  | "gi-perm-hazen"
+  | "gi-cbr"
+  | "gi-cbr-repeat";
 
 /** A block of lesson content — a small discriminated union so lessons are
  *  structured (prose, math, nomenclature, diagrams, full worked examples)
@@ -342,12 +378,13 @@ export type CurriculumGap = {
 export const CURRICULUM_GAPS: CurriculumGap[] = [];
 
 /** The full learning path in order (100 → 500, dependencies first): course
- *  ids and gap ids interleaved. 19 courses + 11 planned topics = 30 steps. */
+ *  ids and gap ids interleaved. 37 courses = 30 steps + foundation-settlement (G1) + site-quantities (G2) + structural-safety (G3) + water-supply-drainage (G4) + ground-investigation (G5) + highway-operations (G6) + materials-lab (G7). */
 export const CURRICULUM_PATH: string[] = [
   // 100 — Foundations
   "engineering-mathematics",
   // 200 — The discipline's basics
   "concrete-strength-quality",
+  "materials-lab",
   "beam-statics",
   "strength-of-materials",
   "levelling-reduction",
@@ -356,7 +393,9 @@ export const CURRICULUM_PATH: string[] = [
   "traverse-surveying",
   // 300 — Core analysis
   "soil-index-properties",
+  "site-quantities",
   "mohr-coulomb",
+  "ground-investigation",
   "slope-stability",
   "open-channel",
   "pressure-pipe-flow",
@@ -367,13 +406,17 @@ export const CURRICULUM_PATH: string[] = [
   "bearing-capacity",
   "lateral-earth-pressure",
   "consolidation",
+  "foundation-settlement",
   "sedimentation-settling",
   "reinforced-concrete-beam",
   "column-buckling",
   "steel-design",
+  "structural-safety",
   "deep-foundations",
   "pavement-design",
+  "highway-operations",
   "water-treatment",
+  "water-supply-drainage",
   "rc-beam-shear",
   "rc-column",
   // 500 — Capstone design & practice
@@ -422,13 +465,16 @@ export const TRACKS: DisciplineTrack[] = [
     blurb: "From beam reactions to reinforced concrete design — the structure, analysed and designed to a code.",
     courseIds: [
       "concrete-strength-quality",
+      "materials-lab",
       "beam-statics",
       "strength-of-materials",
       "truss-analysis",
+      "site-quantities",
       "indeterminate-structures",
       "reinforced-concrete-beam",
       "column-buckling",
       "steel-design",
+      "structural-safety",
       "rc-beam-shear",
       "rc-column",
     ],
@@ -440,10 +486,12 @@ export const TRACKS: DisciplineTrack[] = [
     courseIds: [
       "soil-index-properties",
       "mohr-coulomb",
+      "ground-investigation",
       "slope-stability",
       "bearing-capacity",
       "lateral-earth-pressure",
       "consolidation",
+      "foundation-settlement",
       "deep-foundations",
     ],
   },
@@ -451,13 +499,13 @@ export const TRACKS: DisciplineTrack[] = [
     slug: "water-hydraulics",
     title: "Water & Hydraulics",
     blurb: "Water moving and settling — channels, pipes and what drops out of suspension.",
-    courseIds: ["fluid-mechanics", "open-channel", "pressure-pipe-flow", "hydrology", "sedimentation-settling", "water-treatment"],
+    courseIds: ["fluid-mechanics", "open-channel", "pressure-pipe-flow", "hydrology", "sedimentation-settling", "water-treatment", "water-supply-drainage"],
   },
   {
     slug: "surveying-highways",
     title: "Surveying & Highways",
     blurb: "Measuring the ground and setting out the road — levels, traverses and alignment.",
-    courseIds: ["levelling-reduction", "traverse-surveying", "horizontal-vertical-alignment", "pavement-design"],
+    courseIds: ["levelling-reduction", "traverse-surveying", "horizontal-vertical-alignment", "pavement-design", "highway-operations"],
   },
 ];
 
@@ -2848,7 +2896,7 @@ const SOON: Course[] = [
   },
 ];
 
-export const COURSES: Course[] = [ENGINEERING_MATHEMATICS_COURSE, STRENGTH_OF_MATERIALS_COURSE, FLUID_MECHANICS_COURSE, SOIL_INDEX_PROPERTIES_COURSE, HYDROLOGY_COURSE, STEEL_DESIGN_COURSE, DEEP_FOUNDATIONS_COURSE, PAVEMENT_DESIGN_COURSE, WATER_TREATMENT_COURSE, DESIGN_PROJECT_COURSE, PROFESSIONAL_PRACTICE_COURSE, MOHR_COULOMB, BEAM_STATICS, TRUSS_COURSE, FRAME_COURSE, ...SOON];
+export const COURSES: Course[] = [ENGINEERING_MATHEMATICS_COURSE, STRENGTH_OF_MATERIALS_COURSE, FLUID_MECHANICS_COURSE, SOIL_INDEX_PROPERTIES_COURSE, HYDROLOGY_COURSE, STEEL_DESIGN_COURSE, STRUCTURAL_SAFETY_COURSE, DEEP_FOUNDATIONS_COURSE, GROUND_INVESTIGATION_COURSE, SETTLEMENT_COURSE, SITE_QUANTITIES_COURSE, PAVEMENT_DESIGN_COURSE, HIGHWAY_OPERATIONS_COURSE, WATER_TREATMENT_COURSE, WATER_SUPPLY_DRAINAGE_COURSE, DESIGN_PROJECT_COURSE, PROFESSIONAL_PRACTICE_COURSE, MATERIALS_LAB_COURSE, MOHR_COULOMB, BEAM_STATICS, TRUSS_COURSE, FRAME_COURSE, ...SOON];
 
 /* ── Selectors ─────────────────────────────────────────────────────────────── */
 export function getCourse(id: string): Course | undefined {

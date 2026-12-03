@@ -39,6 +39,30 @@ import {
   STRIP_FOOTING_EXAMPLE,
 } from "@/lib/compute/strip-footing-example";
 import {
+  SPT_CORRELATION_EXAMPLE,
+  CPT_SAND_EXAMPLE,
+  CPT_CLAY_EXAMPLE,
+} from "@/lib/compute/spt-cpt-correlation-example";
+import {
+  PERMEABILITY_CONSTANT_HEAD_EXAMPLE,
+  PERMEABILITY_FALLING_HEAD_EXAMPLE,
+  PERMEABILITY_HAZEN_EXAMPLE,
+} from "@/lib/compute/permeability-example";
+import { CBR_EXAMPLE, CBR_REPEAT_EXAMPLE } from "@/lib/compute/cbr-example";
+import {
+  WIND_LOAD_EC1_EXAMPLE,
+  WIND_LOAD_EXAMPLE,
+} from "@/lib/compute/wind-load-example";
+import {
+  SEISMIC_BASE_SHEAR_EC8_EXAMPLE,
+  SEISMIC_BASE_SHEAR_EXAMPLE,
+} from "@/lib/compute/seismic-base-shear-example";
+import { STEEL_COLUMN_EXAMPLE } from "@/lib/compute/steel-column-example";
+import { BAR_BENDING_SCHEDULE_EXAMPLE } from "@/lib/compute/bar-bending-schedule-example";
+import { CONCRETE_MIX_DESIGN_EXAMPLE } from "@/lib/compute/concrete-mix-design-example";
+import { EARTHWORK_VOLUMES_EXAMPLE } from "@/lib/compute/earthwork-volumes-example";
+import { BEAM_DEFLECTION_EXAMPLE } from "@/lib/compute/beam-deflection-example";
+import {
   RAFT_FOUNDATION_ACI_EXAMPLE,
   RAFT_FOUNDATION_EC2_EXAMPLE,
   RAFT_FOUNDATION_EXAMPLE,
@@ -72,10 +96,16 @@ import {
 } from "@/lib/compute/steel-connection-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
+import { AGGREGATE_GRADING_EXAMPLE } from "@/lib/compute/aggregate-grading-example";
+import { STEEL_TENSILE_EXAMPLE } from "@/lib/compute/steel-tensile-example";
+import { SLUMP_EXAMPLE } from "@/lib/compute/slump-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
+import { SIGHT_DISTANCE_EXAMPLE } from "@/lib/compute/sight-distance-example";
+import { HIGHWAY_CAPACITY_EXAMPLE } from "@/lib/compute/highway-capacity-example";
+import { SIGNAL_TIMING_EXAMPLE } from "@/lib/compute/signal-timing-example";
 import { PAVEMENT_TRAFFIC_EXAMPLE } from "@/lib/compute/pavement-traffic-example";
 import { PAVEMENT_FLEXIBLE_EXAMPLE } from "@/lib/compute/pavement-flexible-example";
 import { PAVEMENT_RIGID_EXAMPLE } from "@/lib/compute/pavement-rigid-example";
@@ -110,6 +140,11 @@ import {
 import { RC_COLUMN_BS8110_EXAMPLE, RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import {
+  SETTLEMENT_EXAMPLE,
+  SETTLEMENT_SCHMERTMANN_EXAMPLE,
+  SETTLEMENT_TOTAL_EXAMPLE,
+} from "@/lib/compute/settlement-example";
+import {
   PILE_CAPACITY_ACI_EXAMPLE,
   PILE_CAPACITY_EC7_EXAMPLE,
   PILE_CAPACITY_EXAMPLE,
@@ -120,6 +155,9 @@ import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { SOIL_PHASE_ENGINE_EXAMPLE } from "@/lib/compute/soil-phase-example";
 import { PILE_GROUP_ENGINE_EXAMPLE } from "@/lib/compute/pile-group-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
+import { PUMP_SIZING_EXAMPLE } from "@/lib/compute/pump-sizing-example";
+import { WATER_DEMAND_EXAMPLE } from "@/lib/compute/water-demand-example";
+import { SEWER_DESIGN_EXAMPLE } from "@/lib/compute/sewer-design-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
 import { FRAME_EXAMPLE } from "@/lib/compute/frame-example";
@@ -206,11 +244,14 @@ const LC_TYPES: { value: string; label: string }[] = [
 type MethodKey =
   | "triaxial"
   | "beam"
+  | "beam-deflection"
+  | "bar-bending-schedule"
   | "atterberg"
   | "compaction"
   | "particle-size"
   | "direct-shear"
   | "bearing-capacity"
+  | "settlement"
   | "pile-capacity"
   | "phase-relationships"
   | "pile-group"
@@ -220,6 +261,12 @@ type MethodKey =
   | "rc-beam-flexure"
   | "pad-footing"
   | "strip-footing"
+  | "spt-cpt-correlation"
+  | "permeability"
+  | "cbr"
+  | "wind-load"
+  | "seismic-base-shear"
+  | "steel-column-bs5950"
   | "raft-foundation"
   | "combined-footing"
   | "rc-slab"
@@ -229,11 +276,18 @@ type MethodKey =
   | "tension-member"
   | "bolted-connection"
   | "manning"
+  | "concrete-mix-design"
   | "concrete-strength"
+  | "aggregate-grading"
+  | "steel-tensile"
+  | "slump-workability"
   | "traverse-bowditch"
   | "circular-curve"
   | "vertical-curve"
   | "horizontal-curve"
+  | "sight-distance"
+  | "highway-capacity"
+  | "signal-timing"
   | "pavement-traffic"
   | "pavement-flexible"
   | "pavement-rigid"
@@ -255,10 +309,14 @@ type MethodKey =
   | "do-sag"
   | "hydraulic-jump"
   | "pipe-flow"
+  | "pump-sizing"
+  | "water-demand"
+  | "sewer-design"
   | "sedimentation"
   | "levelling"
   | "truss-joints"
   | "frame-2d"
+  | "earthwork-volumes"
   | "flexural-strength"
   | "rc-beam-shear"
   | "column-buckling"
@@ -441,6 +499,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "Terzaghi (1943) / Meyerhof (1963) bearing-capacity theory for the working-stress methods; BS EN 1997-1 (Eurocode 7) Annex D for the partial-factor design resistance. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: BEARING_CAPACITY_EXAMPLE,
   },
+  "settlement": {
+    alias: "settlement",
+    moduleKey: "geotech.settlement",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Foundation settlement (elastic / Schmertmann)",
+    summary:
+      "Immediate settlement of a shallow footing — elastic (Boussinesq) theory or Schmertmann (1970) for sands — plus the total when a primary consolidation settlement is supplied, checked against an allowable settlement. Settlement is the serviceability check; bearing capacity says whether the ground fails, this says whether the building stays usable.",
+    outputs: "Sᵢ, S_c, S_total, U, I / I_zp, C1, C2",
+    standardHeader: "Governing standard",
+    standard: SETTLEMENT_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1997-1 §6.4 requires a settlement analysis at the serviceability limit state; BS 8004:2015 (Code of practice for foundations) frames foundation settlement. The methods are elastic theory (Boussinesq / Steinbrenner) and Schmertmann (1970) — no clause number is claimed for either method or for the 25 mm assumed-default allowable. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SETTLEMENT_EXAMPLE,
+  },
   "pile-capacity": {
     alias: "pile-capacity",
     moduleKey: "geotech.pile_capacity",
@@ -576,6 +651,176 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS 8110-1:1997 §3.11 — bases: the width from the wall line load against the allowable bearing pressure, bending at the wall face, one-way shear at d from the face; BS EN 1997-1 §6 with BS EN 1992-1-1 §6.4 for the Eurocode alternative; ACI 318 Chapter 13 for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: STRIP_FOOTING_EXAMPLE,
+  },
+  "spt-cpt-correlation": {
+    alias: "spt-cpt-correlation",
+    moduleKey: "geotech.spt_cpt_correlation",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "SPT corrections & CPT interpretation (BS EN ISO 22476 / ASTM D1586 / D5778)",
+    summary:
+      "Energy- and overburden-corrected SPT blow counts with the standard correlations to relative density and friction angle, or a CPT/CPTu sounding reduced to friction angle in sand, undrained strength in clay and a soil behaviour type. One module, two modes — SPT or CPT.",
+    outputs: "N60, (N1)60, φ′, Dr, q_t, s_u, I_c",
+    standardHeader: "Governing standard",
+    standard: SPT_CORRELATION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "SPT: (N1)60 = N·CE·CR·CS·CB·Cn (Skempton 1986; Liao & Whitman 1986), φ′ by Peck, Hanson & Thornburn (1974), Dr by Skempton (1986) — both EMPIRICAL with stated ranges. CPT: φ′ by Robertson & Campanella (1983) in sand, su = (qt − σv)/Nk in clay, Ic by Robertson (1990). The standard governs the test procedure; the correlations are empirical.",
+    example: SPT_CORRELATION_EXAMPLE,
+  },
+  "permeability": {
+    alias: "permeability",
+    moduleKey: "geotech.permeability",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Permeability — head tests & Hazen estimate (BS 1377-5)",
+    summary:
+      "Hydraulic conductivity from constant-head or falling-head laboratory tests, plus the Hazen estimate from the grading curve — labelled as the estimate it is, for clean sands only.",
+    outputs: "k, k (cm/s)",
+    standardHeader: "Governing standard",
+    standard: PERMEABILITY_CONSTANT_HEAD_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Constant head k = V·L/(A·h·t) (ASTM D2434); falling head k = (a·L/(A·t))·ln(h1/h2) (ASTM D5084); Hazen k ≈ C·D10² — an estimate for clean sands only (D10 0.1–3.0 mm), refused outside that range.",
+    example: PERMEABILITY_CONSTANT_HEAD_EXAMPLE,
+  },
+  "cbr": {
+    alias: "cbr",
+    moduleKey: "geotech.cbr",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "California Bearing Ratio (BS 1377-4 / ASTM D1883)",
+    summary:
+      "Penetration resistance relative to a standard crushed rock, for subgrade and pavement design. The 2.5 mm value governs unless a higher 5.0 mm value is confirmed by a repeat; the resilient modulus follows where it applies.",
+    outputs: "CBR_2.5, CBR_5.0, CBR, M_r",
+    standardHeader: "Governing standard",
+    standard: CBR_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "CBR at 2.5 mm against 13.44 kN and at 5.0 mm against 20.16 kN; the 2.5 mm value governs unless a higher 5.0 mm value is confirmed by a repeat. Resilient modulus Mr = 10 × CBR (Heukelom & Klomp, EMPIRICAL, CBR ≤ 10).",
+    example: CBR_EXAMPLE,
+  },
+  "wind-load": {
+    alias: "wind-load",
+    moduleKey: "struct.wind_load",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Wind load on structures (ASCE 7-16 / BS EN 1991-1-4)",
+    summary:
+      "Design wind pressure and total wind force on a building face — the velocity pressure at roof height from the basic wind speed, exposure and height, then the windward and leeward pressures with the governing internal pressure on each face. One code path only: ASCE 7-16 or BS EN 1991-1-4.",
+    outputs: "q_h / q_p, p_w, p_l, F_wind, F_external",
+    standardHeader: "Governing standard",
+    standard: WIND_LOAD_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "ASCE 7-16 §26.10.2 — velocity pressure q_z = 0.613·K_z·K_zt·K_d·K_e·V², with the net pressures from §27.3.1 and the governing internal pressure on each face; BS EN 1991-1-4:2005 §4.5 — peak velocity pressure q_p = [1 + 7·I_v]·½·ρ·v_m² with the Table 7.1 wall coefficients. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: WIND_LOAD_EXAMPLE,
+  },
+  "seismic-base-shear": {
+    alias: "seismic-base-shear",
+    moduleKey: "struct.seismic_base_shear",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Seismic base shear (ASCE 7-10 / BS EN 1998-1)",
+    summary:
+      "Design base shear and vertical force distribution by the equivalent lateral force method — the design spectrum from the mapped accelerations and site class, the seismic response coefficient with its upper and lower bounds, and the storey distribution. One code path only: ASCE 7-10 or BS EN 1998-1.",
+    outputs: "S_DS, S_D1, T, C_s, V_base, F_x",
+    standardHeader: "Governing standard",
+    standard: SEISMIC_BASE_SHEAR_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "ASCE 7-10 §12.8 — the equivalent lateral force procedure: design spectrum from the mapped accelerations and site class, C_s with its upper and lower bounds, V = C_s·W and the §12.8.3 storey distribution; BS EN 1998-1:2004 §4.3.3.2 — the lateral force method, F_b = S_d(T_1)·m·λ with the Eq. 4.11 distribution. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SEISMIC_BASE_SHEAR_EXAMPLE,
+  },
+  "steel-column-bs5950": {
+    alias: "steel-column-bs5950",
+    moduleKey: "struct.steel_column",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Steel column — axial compression (BS 5950)",
+    summary:
+      "Axial compression resistance of a steel column to BS 5950-1:2000 §4.7 — Perry–Robertson strut formula on both axes, with Table 11 section classification. Axial load only: no bending, no combined N–M interaction, no lateral-torsional buckling.",
+    outputs: "P_c, p_c, λ, U",
+    standardHeader: "Governing standard",
+    standard: STEEL_COLUMN_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 5950-1:2000 §4.7 — compression members: the Perry–Robertson strut formula (Annex C) with the Table 23 strut curves, and the Table 11 limiting width-to-thickness ratios for section classification. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: STEEL_COLUMN_EXAMPLE,
+  },
+  "bar-bending-schedule": {
+    alias: "bar-bending-schedule",
+    moduleKey: "general.bar_bending_schedule",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Bar bending schedule (BBS)",
+    summary:
+      "Cutting length, unit weight and total weight per bar mark from a bar list — segments plus hook allowance, w = d²/162 kg/m — with schedule totals and a wastage allowance. Shape codes are labels only; lap lengths are not computed.",
+    outputs: "W_tot, W_waste, L_tot, n",
+    standardHeader: "Governing principle",
+    standard: BAR_BENDING_SCHEDULE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "The cutting length is the sum of the bar's segment lengths plus the hook allowance; the unit weight is d²/162 kg/m and the mark weight is unit weight × cutting length × number of bars. Shape codes (e.g. BS 8666) are labels only — the segment lengths are the geometry. The governing relations are stated up front and cited on every number the engine returns, before any computation runs.",
+    example: BAR_BENDING_SCHEDULE_EXAMPLE,
+  },
+  "concrete-mix-design": {
+    alias: "concrete-mix-design",
+    moduleKey: "mat.concrete_mix_design",
+    version: "0.1.0",
+    domainKey: "materials",
+    domainName: "Materials",
+    domainIcon: "beaker",
+    name: "Concrete mix design (ACI 211.1)",
+    summary:
+      "Cement, water and aggregate proportions per cubic metre by the ACI 211.1 absolute-volume method — target mean strength, cement from water and w/c, aggregate from the volume that is left, with a yield check that the volumes sum to 1.000 m³.",
+    outputs: "f_cr, C, W, fine, coarse, ratio",
+    standardHeader: "Governing standard",
+    standard: CONCRETE_MIX_DESIGN_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "ACI 211.1 absolute-volume proportioning with the ACI 318 target-mean-strength equations. The w/c ratio, water content, air content and fine-aggregate fraction are engineer-supplied choices — the ACI 211.1 w/c–strength and water-content tables are NOT reproduced. The governing relations are stated up front and cited on every number the engine returns, before any computation runs.",
+    example: CONCRETE_MIX_DESIGN_EXAMPLE,
+  },
+  "earthwork-volumes": {
+    alias: "earthwork-volumes",
+    moduleKey: "general.earthwork_volumes",
+    version: "0.1.0",
+    domainKey: "surveying",
+    domainName: "Surveying & Geomatics",
+    domainIcon: "target",
+    name: "Earthwork volumes (end-area / prismoidal)",
+    summary:
+      "Cut-and-fill volumes between cross-sections by the average-end-area and prismoidal rules, kept separate with a net cut/fill balance. No mass haul, shrinkage or costing — those need haul distances and material factors.",
+    outputs: "V_cut, V_fill, V_net (×2 rules)",
+    standardHeader: "Governing principle",
+    standard: EARTHWORK_VOLUMES_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "End-area V = L(A₁ + A₂)/2 and prismoidal V = L/6(A₁ + 4A_m + A₂), cut and fill kept separate throughout. The prismoidal rule is exact for a prismoid; the end-area rule assumes the area varies linearly. The governing relations are stated up front and cited on every number the engine returns, before any computation runs.",
+    example: EARTHWORK_VOLUMES_EXAMPLE,
+  },
+  "beam-deflection": {
+    alias: "beam-deflection",
+    moduleKey: "struct.beam_deflection",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Beam deflection (closed form)",
+    summary:
+      "Maximum elastic deflection of a prismatic beam for one standard load case — simply supported, cantilever or fixed–fixed, UDL or point load — from the closed-form formula, with the span/deflection ratio checked against a supplied limit.",
+    outputs: "δ_max, L/δ, U",
+    standardHeader: "Governing principle",
+    standard: BEAM_DEFLECTION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Euler–Bernoulli closed forms (SS UDL 5wL⁴/384EI, SS central point PL³/48EI, cantilever UDL wL⁴/8EI and point PL³/3EI, fixed UDL wL⁴/384EI and point PL³/192EI). The deflection limit is a user-supplied serviceability choice (default span/250), NOT a code clause. The governing relations are stated up front and cited on every number the engine returns, before any computation runs.",
+    example: BEAM_DEFLECTION_EXAMPLE,
   },
   "raft-foundation": {
     alias: "raft-foundation",
@@ -832,6 +1077,57 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "BS EN 12390-3 — testing hardened concrete, compressive strength of specimens; statistical acceptance to BS EN 206 / EN 1990. The standard is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: CONCRETE_STRENGTH_EXAMPLE,
   },
+  "aggregate-grading": {
+    alias: "aggregate-grading",
+    moduleKey: "mat.aggregate_grading",
+    version: "0.1.0",
+    domainKey: "materials",
+    domainName: "Materials",
+    domainIcon: "beaker",
+    name: "Aggregate grading & fineness modulus",
+    summary:
+      "Sieve analysis of fine and coarse aggregate: percent passing per sieve, fineness modulus from the standard doubling series, and a check against the user-supplied grading envelope (ASTM C33 window 2.3–3.1 for fine aggregate).",
+    outputs: "M, FM, envelope margin",
+    standardHeader: "Governing standard",
+    standard: AGGREGATE_GRADING_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "ASTM C136 — sieve analysis of fine and coarse aggregates; the fineness modulus from the cumulative percentages retained on the standard doubling series, judged for a fine aggregate against the ASTM C33 window 2.3–3.1. The grading envelope is the job specification quoted by the user — no standard grading table is baked into the module. The standard is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: AGGREGATE_GRADING_EXAMPLE,
+  },
+  "steel-tensile": {
+    alias: "steel-tensile",
+    moduleKey: "mat.steel_tensile",
+    version: "0.1.0",
+    domainKey: "materials",
+    domainName: "Materials",
+    domainIcon: "beaker",
+    name: "Steel tensile test (f_y, f_u, elongation)",
+    summary:
+      "Yield, ultimate strength and ductility from a tensile coupon — the operator's yield load over the coupon area, percentage elongation over the gauge length, modulus from the elastic readings, with user-supplied specification minima checked.",
+    outputs: "A, f_y, f_u, elongation, E, f_u/f_y",
+    standardHeader: "Governing standard",
+    standard: STEEL_TENSILE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN ISO 6892-1 — metallic materials, tensile testing: yield and ultimate strengths from the loads over the coupon area, percentage elongation after fracture over the gauge length, and modulus from the elastic readings. The yield load is the operator's reading; specification minima come from the product standard for the grade. The standard is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: STEEL_TENSILE_EXAMPLE,
+  },
+  "slump-workability": {
+    alias: "slump-workability",
+    moduleKey: "mat.slump",
+    version: "0.1.0",
+    domainKey: "materials",
+    domainName: "Materials",
+    domainIcon: "beaker",
+    name: "Slump & workability class (S1–S5)",
+    summary:
+      "Slump measurement reported to the nearest 10 mm and mapped to the BS EN 206 consistence class S1–S5; a specified class is checked, and a shear or collapse slump is refused with no class.",
+    outputs: "slump, reported slump, class",
+    standardHeader: "Governing standard",
+    standard: SLUMP_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 12350-2 — testing fresh concrete, slump test; BS EN 206 consistence classes S1–S5. The slump is reported to the nearest 10 mm and mapped to its class; a shear or collapse slump gets no class and the test is repeated. The standard is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SLUMP_EXAMPLE,
+  },
   "flexural-strength": {
     alias: "flexural-strength",
     moduleKey: "mat.flexural_strength",
@@ -916,6 +1212,57 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "AASHTO — A Policy on Geometric Design of Highways and Streets (the Green Book), Ch. 3: the point-mass super-elevation equation e + f = V²/(gR) and the side-friction factors for horizontal-curve design. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: HORIZONTAL_CURVE_EXAMPLE,
+  },
+  "sight-distance": {
+    alias: "sight-distance",
+    moduleKey: "trn.sight_distance",
+    version: "0.1.0",
+    domainKey: "transportation",
+    domainName: "Transportation",
+    domainIcon: "grid",
+    name: "Stopping sight distance (SSD, DSD, PSD)",
+    summary:
+      "Required stopping sight distance from design speed, grade and driver reaction: SSD = 0.278·V·t + V²/(254·(f + G)) in metric (1.47·V·t + V²/(30·(f + G)) in US units), with the decision sight distance when a decision time is supplied and the four-part passing sight distance when all six overtaking inputs are supplied. Reaction time (2.5 s) and braking friction (0.35) are stated, changeable assumptions.",
+    outputs: "d_pr, d_br, SSD, DSD, PSD",
+    standardHeader: "Governing standard",
+    standard: SIGHT_DISTANCE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "AASHTO — A Policy on Geometric Design of Highways and Streets (the Green Book): stopping sight distance from perception–reaction and braking, decision sight distance and the four-part passing sight distance. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SIGHT_DISTANCE_EXAMPLE,
+  },
+  "highway-capacity": {
+    alias: "highway-capacity",
+    moduleKey: "trn.highway_capacity",
+    version: "0.1.0",
+    domainKey: "transportation",
+    domainName: "Transportation",
+    domainIcon: "grid",
+    name: "Highway capacity & level of service (HCM LOS)",
+    summary:
+      "Service flow rate, volume-to-capacity ratio and level of service of a basic freeway or multilane highway segment (HCM 6th edition, Ch. 12/14): demand flow from volume, PHF, lanes and the heavy-vehicle factor, capacity per lane from the free-flow speed, density at the free-flow speed and LOS from the density thresholds. The HCM speed–flow curve is not modelled — near capacity the LOS is indicative, not definitive. Weaving, ramps and intersections are out of scope.",
+    outputs: "f_HV, v_p, FFS, c, v/c, D, LOS",
+    standardHeader: "Governing standard",
+    standard: HIGHWAY_CAPACITY_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Highway Capacity Manual, 6th edition, Chapters 12 and 14: demand flow rate, capacity per lane from the free-flow speed, volume-to-capacity ratio, density and level of service for a basic freeway or multilane segment. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: HIGHWAY_CAPACITY_EXAMPLE,
+  },
+  "signal-timing": {
+    alias: "signal-timing",
+    moduleKey: "trn.signal_timing",
+    version: "0.1.0",
+    domainKey: "transportation",
+    domainName: "Transportation",
+    domainIcon: "grid",
+    name: "Signal timing — Webster optimum cycle",
+    summary:
+      "Optimum cycle length, green splits and average delay at a signalised intersection: Webster Co = (1.5·L + 5)/(1 − Y) with greens split in proportion to the flow ratios on the practical cycle (optimum rounded up to the next 5 s), plus the pedestrian minimum green where a crossing is supplied. Oversaturated (Y ≥ 1) is refused — no Webster cycle exists.",
+    outputs: "Y, C_o, C, g_i, d_i, t_ped",
+    standardHeader: "Governing standard",
+    standard: SIGNAL_TIMING_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Webster (1958) optimum cycle length with green splits in proportion to the flow ratios, pedestrian minimum green and Webster average delay for an isolated fixed-time intersection. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SIGNAL_TIMING_EXAMPLE,
   },
   "pavement-traffic": {
     alias: "pavement-traffic",
@@ -1291,6 +1638,57 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "Darcy–Weisbach with the Colebrook–White friction law, and the Hazen–Williams formula, as set out in Chadwick & Morfett — Hydraulics in Civil and Environmental Engineering. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: PIPE_FLOW_EXAMPLE,
   },
+  "pump-sizing": {
+    alias: "pump-sizing",
+    moduleKey: "hyd.pump_sizing",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Water & Hydraulics",
+    domainIcon: "activity",
+    name: "Pump sizing — head, power & NPSH",
+    summary:
+      "Total dynamic head for a stated duty flow — static lift plus friction and minor losses plus residual head — the shaft power that head takes, and the NPSH margin on the suction side.",
+    outputs: "H, P, NPSHa",
+    standardHeader: "Governing principle",
+    standard: PUMP_SIZING_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Darcy–Weisbach with the Colebrook–White friction factor (or Hazen–Williams for water): the head a pump must produce, the power that head takes at the stated efficiency, and NPSH available against NPSH required. The governing relations are stated up front and cited on every number the engine returns, before any computation runs.",
+    example: PUMP_SIZING_EXAMPLE,
+  },
+  "water-demand": {
+    alias: "water-demand",
+    moduleKey: "hyd.water_demand",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Water & Hydraulics",
+    domainIcon: "activity",
+    name: "Water demand & storage",
+    summary:
+      "Average, peak-day and peak-hour demand from population and a stated per-capita figure, plus service-reservoir storage from peak-day demand and a fire reserve.",
+    outputs: "ADD, Q_peak,day, Q_peak,hour, V",
+    standardHeader: "Governing principle",
+    standard: WATER_DEMAND_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Demand is population times per-capita use, peaked by stated factors and stored as days of peak-day demand plus a fire reserve. The per-capita figure is a design assumption, reported with the result alongside the WHO guidance ranges. The governing relations are stated up front and cited on every number the engine returns, before any computation runs.",
+    example: WATER_DEMAND_EXAMPLE,
+  },
+  "sewer-design": {
+    alias: "sewer-design",
+    moduleKey: "hyd.sewer_design",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Water & Hydraulics",
+    domainIcon: "activity",
+    name: "Sewer design (self-cleansing)",
+    summary:
+      "Diameter and gradient for a gravity sewer meeting self-cleansing velocity at design flow — check a built pipe, design the smallest standard diameter, or solve the slope for a stated design fill.",
+    outputs: "D, S, V, y/D",
+    standardHeader: "Governing principle",
+    standard: SEWER_DESIGN_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Manning's equation in a circular pipe running part-full: the smallest standard diameter whose full-bore capacity carries the design flow, the flow depth at that flow, and the velocity against the self-cleansing minimum and maximum. The governing relation is stated up front and cited on every number the engine returns, before any computation runs.",
+    example: SEWER_DESIGN_EXAMPLE,
+  },
   sedimentation: {
     alias: "sedimentation",
     moduleKey: "env.sedimentation",
@@ -1367,6 +1765,57 @@ type TriaxialSpecimenRow = {
   axialDeformation: number | null; // axial deformation ΔL at failure (mm)
   porePressure: number | null; // pore-water pressure u at failure (kPa)
 };
+// One BBS bar mark — the wizard holds the segment lengths as a
+// comma-separated string (run.ts splits them); the hook allowance is
+// optional. Numbers are non-null (NumberField clears to 0, as in the
+// settlement layer editor); only the optional hook can be absent.
+type BbsBarRow = {
+  mark: string;
+  diameterMm: number;
+  shapeCode?: string; // label only — never drives geometry
+  segmentsMm: string; // comma-separated segment lengths, e.g. "300,500,300,500"
+  hookAllowanceMm?: number;
+  count: number;
+};
+// One earthwork segment — end areas always; the mid-section areas are
+// null when not supplied (blank = no prismoidal volume for the segment).
+type EarthworkSegmentRow = {
+  lengthM: number;
+  area1Cut: number;
+  area2Cut: number;
+  areaMidCut?: number | null;
+  area1Fill?: number;
+  area2Fill?: number;
+  areaMidFill?: number | null;
+};
+// One signal phase — the wizard holds the flows as nullable numbers
+// (NumberField clears to null); buildInputs filters to complete phases.
+type SignalPhaseRow = {
+  name: string;
+  demandFlow: number | null;
+  saturationFlow: number | null;
+};
+// Closed-form deflection cases (struct.beam_deflection) — the full names
+// are the engine module's own case names; the short labels are the form's.
+type DfCase =
+  | "ss_udl"
+  | "ss_point_mid"
+  | "ss_point"
+  | "cant_udl"
+  | "cant_point_end"
+  | "cant_point"
+  | "fixed_udl"
+  | "fixed_point_mid";
+const DF_CASE_NAMES: Record<DfCase, string> = {
+  ss_udl: "Simply supported — full-span UDL",
+  ss_point_mid: "Simply supported — central point load",
+  ss_point: "Simply supported — point load at a from the left support",
+  cant_udl: "Cantilever — full-span UDL",
+  cant_point_end: "Cantilever — point load at the free end",
+  cant_point: "Cantilever — point load at a from the fixed end",
+  fixed_udl: "Fixed–fixed — full-span UDL",
+  fixed_point_mid: "Fixed–fixed — central point load",
+};
 type BeamLoad = { magnitude: number | null; position: number | null };
 // A support and its restraint (TRANSVERSE count — the beam carries vertical
 // loads only). Pin/roller carry a vertical reaction (r = 1); a fixed
@@ -1431,6 +1880,16 @@ type CompTrialRow = {
   tinDryMass: number | null; // tin + oven-dry soil, m_td (g)
 };
 type SieveRow = { size: number | null; retained: number | null };
+// One aggregate sieve row: aperture (mm) and mass retained on it (g).
+// Reuses the particle-size row shape; the grading module also takes the pan
+// mass and an optional user-supplied envelope (see AgEnvelopeRow below).
+type AgSieveRow = { size: number | null; retained: number | null };
+// One grading-envelope band: sieve aperture (mm) and the specified
+// min/max percent passing at it, quoted from the job specification.
+type AgEnvelopeRow = { size: number | null; minPassing: number | null; maxPassing: number | null };
+// One elastic reading of a tensile test: load (kN) and extension (mm) from
+// the straight part of the curve; ≥2 readings give the modulus.
+type TsElasticRow = { load: number | null; extension: number | null };
 type ShearRow = { normalLoad: number | null; shearRingReading: number | null };
 // One concrete specimen as the single raw bench reading — the maximum (failure)
 // load it carried; the engine reduces it to a strength f_c = P/A.
@@ -1765,6 +2224,147 @@ export function NewAnalysisWizard({
   const [stAsProv, setStAsProv] = useState<number | null>(585);
   const [stFck, setStFck] = useState<number | null>(30);
   const [stFyk, setStFyk] = useState<number | null>(standardStrengths(defaultRcCode).fyk);
+
+  // SPT/CPT correlation (geotech.spt_cpt_correlation) — one module, two
+  // modes. Defaults reproduce the BS goldens: SPT N = 20, σ′v = 100 kPa,
+  // ER 60%, rod 12 m, liners, 100 mm borehole → N60 = (N1)60 = 20.00,
+  // φ′ = 32.9°, Dr = 57.7%; CPT sand qc = 8000 kPa, σv = 150 kPa,
+  // σ′v = 100 kPa, fs = 80 kPa → φ′ = 39.5°, Ic = 2.00. The mode seeds
+  // from the catalog's &mode= param (?method=spt-cpt-correlation&mode=cpt).
+  const [spMode, setSpMode] = useState<"spt" | "cpt">(params.get("mode") === "cpt" ? "cpt" : "spt");
+  const [spStandard, setSpStandard] = useState<"BS" | "ASTM">("BS");
+  const [spN, setSpN] = useState<number | null>(20);
+  const [spSigmaEff, setSpSigmaEff] = useState<number | null>(100);
+  const [spER, setSpER] = useState<number | null>(60);
+  const [spRod, setSpRod] = useState<number | null>(12);
+  const [spLiners, setSpLiners] = useState<boolean>(true);
+  const [spBorehole, setSpBorehole] = useState<number | null>(100);
+  const [spQc, setSpQc] = useState<number | null>(8000);
+  const [spSigmaV, setSpSigmaV] = useState<number | null>(150);
+  const [spSoil, setSpSoil] = useState<"sand" | "clay">("sand");
+  const [spNk, setSpNk] = useState<number | null>(15);
+  const [spFs, setSpFs] = useState<number | null>(80);
+  const [spU2, setSpU2] = useState<number | null>(null);
+  const [spAreaRatio, setSpAreaRatio] = useState<number | null>(0.8);
+  // permeability (geotech.permeability) — defaults reproduce the BS
+  // constant-head golden: V = 250 cm³, t = 60 s, L = 100 mm, A = 1000 mm²,
+  // h = 500 mm → k = 8.333e-04 m/s. Falling-head defaults (a = 100 mm²,
+  // h1 = 800 → h2 = 400 mm, t = 300 s) give k = 2.310e-05 m/s; Hazen
+  // defaults (D10 = 0.2 mm, C = 100) give k = 4.0e-04 m/s.
+  const [pmMode, setPmMode] = useState<"constant_head" | "falling_head" | "hazen">("constant_head");
+  const [pmStandard, setPmStandard] = useState<"BS" | "ASTM">("BS");
+  const [pmVolume, setPmVolume] = useState<number | null>(250);
+  const [pmTime, setPmTime] = useState<number | null>(60);
+  const [pmLength, setPmLength] = useState<number | null>(100);
+  const [pmArea, setPmArea] = useState<number | null>(1000);
+  const [pmHead, setPmHead] = useState<number | null>(500);
+  const [pmStandpipeArea, setPmStandpipeArea] = useState<number | null>(100);
+  const [pmH1, setPmH1] = useState<number | null>(800);
+  const [pmH2, setPmH2] = useState<number | null>(400);
+  const [pmD10, setPmD10] = useState<number | null>(0.2);
+  const [pmHazenC, setPmHazenC] = useState<number | null>(100);
+  // CBR (geotech.cbr) — defaults reproduce the BS golden: 1.0 kN at
+  // 2.5 mm, 1.4 kN at 5.0 mm → governing CBR 7.44%, Mr = 74.4 MPa.
+  const [cbrStandard, setCbrStandard] = useState<"BS" | "ASTM">("BS");
+  const [cbrLoad25, setCbrLoad25] = useState<number | null>(1.0);
+  const [cbrLoad50, setCbrLoad50] = useState<number | null>(1.4);
+  const [cbrRepeat, setCbrRepeat] = useState<boolean>(false);
+  const [cbrDryDensity, setCbrDryDensity] = useState<number | null>(null);
+  const [cbrMoisture, setCbrMoisture] = useState<number | null>(null);
+
+  // wind load (struct.wind_load) — golden: ASCE 7-16, V = 40 m/s,
+  // exposure C, H = 10 m, B = 20 m → q_h = 0.834 kPa, F_wind = 244.5 kN.
+  // The ASCE factors (K_zt, K_e, K_d, G, C_p, GC_pi) and the EC1 orography
+  // factor c_0 stay at the engine defaults — the wizard has no per-method
+  // advanced collapsible, so they are not surfaced (see run.ts buildInputs).
+  const [wlCode, setWlCode] = useState<"ASCE7" | "EC1">("ASCE7");
+  const [wlWindSpeed, setWlWindSpeed] = useState<number | null>(40);
+  const [wlHeight, setWlHeight] = useState<number | null>(10);
+  const [wlWidth, setWlWidth] = useState<number | null>(20);
+  const [wlExposure, setWlExposure] = useState<"B" | "C" | "D">("C");
+  const [wlTerrain, setWlTerrain] = useState<"0" | "I" | "II" | "III" | "IV">("II");
+  const [wlHOverD, setWlHOverD] = useState<number | null>(1.0);
+  // seismic base shear (struct.seismic_base_shear) — golden: ASCE 7-10,
+  // S_s = 1.0, S_1 = 0.4, site D, R = 8, I_e = 1, W = 5000 kN, h_n = 12 m,
+  // steel moment frame → C_s = 0.0917, V = 458.3 kN. The EC8 golden
+  // (a_g = 0.2g, ground C, q = 4, m = 500 t, H = 12 m, 4 storeys →
+  // F_b = 599.3 kN) is the EC8 default below. No storey editor exists for
+  // another method, so no storeys are sent: the engine returns V_base
+  // without the distribution (the distribution is optional in the schema).
+  // T / T_L / T_1 are left to the engine (derived from the system) unless
+  // a refill supplies them.
+  const [eqCode, setEqCode] = useState<"ASCE7" | "EC8">("ASCE7");
+  const [eqRegular, setEqRegular] = useState<boolean>(true);
+  const [eqSs, setEqSs] = useState<number | null>(1.0);
+  const [eqS1, setEqS1] = useState<number | null>(0.4);
+  const [eqSiteClass, setEqSiteClass] = useState<"A" | "B" | "C" | "D" | "E" | "F">("D");
+  const [eqR, setEqR] = useState<number | null>(8);
+  const [eqIe, setEqIe] = useState<number | null>(1);
+  const [eqW, setEqW] = useState<number | null>(5000);
+  const [eqHn, setEqHn] = useState<number | null>(12);
+  const [eqSystem, setEqSystem] = useState<"steel_moment" | "concrete_moment" | "steel_braced" | "other">("steel_moment");
+  const [eqAg, setEqAg] = useState<number | null>(0.2);
+  const [eqGroundType, setEqGroundType] = useState<"A" | "B" | "C" | "D" | "E" | "S1" | "S2">("C");
+  const [eqQ, setEqQ] = useState<number | null>(4);
+  const [eqMass, setEqMass] = useState<number | null>(500);
+  const [eqHeight, setEqHeight] = useState<number | null>(12);
+  const [eqNStoreys, setEqNStoreys] = useState<number | null>(4);
+  // steel column (struct.steel_column) — golden: UC 254×254×73
+  // (A_g = 9320 mm², r_x = 110.7, r_y = 64.8 mm, L_e = 4000 mm both axes,
+  // p_y = 275, curves b/c, F_c = 1400 kN) → P_c = 1843.0 kN, U = 0.760.
+  // Section properties come from the section tables — paste them, don't guess.
+  // E stays at the engine default (205000 N/mm²); it has no form field.
+  const [scAg, setScAg] = useState<number | null>(9320);
+  const [scRx, setScRx] = useState<number | null>(110.7);
+  const [scRy, setScRy] = useState<number | null>(64.8);
+  const [scLex, setScLex] = useState<number | null>(4000);
+  const [scLey, setScLey] = useState<number | null>(4000);
+  const [scPy, setScPy] = useState<number | null>(275);
+  const [scCurveX, setScCurveX] = useState<"a" | "b" | "c" | "d">("b");
+  const [scCurveY, setScCurveY] = useState<"a" | "b" | "c" | "d">("c");
+  const [scAxialLoad, setScAxialLoad] = useState<number | null>(1400);
+  const [scSectionType, setScSectionType] = useState<"rolled" | "welded">("rolled");
+  const [scBOutstand, setScBOutstand] = useState<number | null>(122.7);
+  const [scT, setScT] = useState<number | null>(14.2);
+  const [scWebD, setScWebD] = useState<number | null>(200.3);
+  const [scWebT, setScWebT] = useState<number | null>(8.6);
+
+  // bar bending schedule (general.bar_bending_schedule) — golden: B1 4×Y16×6000,
+  // B2 2×Y12×6000, S1 20×Y8 stirrups 300+500+300+500 + 160 hook, waste 5%
+  // → net 62.499 kg, with wastage 65.624 kg, 71.2 m, 26 bars
+  const [bbBars, setBbBars] = useState<BbsBarRow[]>([
+    { mark: "B1", diameterMm: 16, shapeCode: "00", segmentsMm: "6000", count: 4 },
+    { mark: "B2", diameterMm: 12, shapeCode: "00", segmentsMm: "6000", count: 2 },
+    { mark: "S1", diameterMm: 8, shapeCode: "51", segmentsMm: "300,500,300,500", hookAllowanceMm: 160, count: 20 },
+  ]);
+  const [bbWastePct, setBbWastePct] = useState<number | null>(5);
+  // concrete mix design (mat.concrete_mix_design) — golden: f'_c 30, s 4,
+  // w/c 0.50, water 185, air 2%, SG 3.15/2.65/2.70, fine 0.40
+  // → f_cr 35.87 MPa, cement 370.0, fine 718.2, coarse 1097.6 kg/m³
+  const [cmFck, setCmFck] = useState<number | null>(30);
+  const [cmStdDev, setCmStdDev] = useState<number | null>(4);
+  const [cmWcRatio, setCmWcRatio] = useState<number | null>(0.5);
+  const [cmWater, setCmWater] = useState<number | null>(185);
+  const [cmAirPct, setCmAirPct] = useState<number | null>(2);
+  const [cmSgCement, setCmSgCement] = useState<number | null>(3.15);
+  const [cmSgFine, setCmSgFine] = useState<number | null>(2.65);
+  const [cmSgCoarse, setCmSgCoarse] = useState<number | null>(2.7);
+  const [cmFineFraction, setCmFineFraction] = useState<number | null>(0.4);
+  // earthwork volumes (general.earthwork_volumes) — golden: one 50 m segment,
+  // cut 12/16/18, fill 3/2.5/1 → end-area net 650.00 m³, prismoidal net 666.67 m³
+  const [ewSegments, setEwSegments] = useState<EarthworkSegmentRow[]>([
+    { lengthM: 50, area1Cut: 12, area2Cut: 18, areaMidCut: 16, area1Fill: 3, area2Fill: 1, areaMidFill: 2.5 },
+  ]);
+  // beam deflection (struct.beam_deflection) — golden: SS UDL, L 6, w 10,
+  // E 200000, I 1e8 → δ_max 8.438 mm, L/δ 711.1, U 0.352
+  const [dfCase, setDfCase] = useState<DfCase>("ss_udl");
+  const [dfSpan, setDfSpan] = useState<number | null>(6);
+  const [dfE, setDfE] = useState<number | null>(200000);
+  const [dfI, setDfI] = useState<number | null>(100000000);
+  const [dfW, setDfW] = useState<number | null>(10);
+  const [dfP, setDfP] = useState<number | null>(null);
+  const [dfA, setDfA] = useState<number | null>(null);
+  const [dfLimitRatio, setDfLimitRatio] = useState<number | null>(250);
 
   // Raft foundation (struct.raft_foundation) inputs — a rigid rectangular
   // raft. Defaults reproduce the BS 8110 check golden example (N_total =
@@ -2135,6 +2735,23 @@ export function NewAnalysisWizard({
   const [bcGammaCu, setBcGammaCu] = useState<number | null>(1.4); // EC7 partial factor on c_u
   const [bcAlpha, setBcAlpha] = useState<number | null>(0); // load inclination from vertical α (°)
 
+  // Foundation settlement (geotech.settlement) inputs — a shallow footing.
+  // Defaults reproduce the flagship example (elastic square, S_i = 10.21 mm).
+  const [seMethod, setSeMethod] = useState<"elastic" | "schmertmann">("elastic");
+  const [seShape, setSeShape] = useState<"strip" | "square" | "circular" | "rectangular">("square");
+  const [sePosition, setSePosition] = useState<"centre" | "corner" | "average" | "rigid">("centre");
+  const [seQ, setSeQ] = useState<number | null>(100); // net applied pressure Δp (kPa)
+  const [seB, setSeB] = useState<number | null>(2); // footing width / diameter B (m)
+  const [seL, setSeL] = useState<number | null>(2); // footing length L (m, rectangular)
+  const [seDf, setSeDf] = useState<number | null>(0); // founding depth D_f (m)
+  const [seGamma, setSeGamma] = useState<number | null>(18); // unit weight γ (kN/m³)
+  const [seEs, setSeEs] = useState<number | null>(20); // soil modulus E_s (MPa)
+  const [seNu, setSeNu] = useState<number | null>(0.3); // Poisson's ratio ν
+  const [seLayers, setSeLayers] = useState<{ thickness_m: number; E_MPa: number }[]>([]); // Schmertmann layers, top-down
+  const [seTYears, setSeTYears] = useState<number | null>(0.1); // time since loading (yr)
+  const [seScMm, setSeScMm] = useState<number | null>(null); // supplied S_c (mm)
+  const [seSAllowMm, setSeSAllowMm] = useState<number | null>(25); // allowable (mm), assumed default
+
   // Axial pile capacity (geotech.pile_capacity) — a single pile.
   // Defaults reproduce the BS 8004 clay golden case (D = 0.6 m, L = 15 m,
   // c_u = 60/80 kPa, α = 0.7, N_c = 9, FS = 2.5: Q_s = 1,187.5 kN,
@@ -2328,6 +2945,54 @@ export function NewAnalysisWizard({
   const [hcLaneWidth, setHcLaneWidth] = useState<number | null>(0); // rotated width w (0 skips runoff)
   const [hcNumLanesRotated, setHcNumLanesRotated] = useState<number | null>(1); // lanes rotated n
   const [hcRelativeGradient, setHcRelativeGradient] = useState<number | null>(0); // Δ (0 skips runoff)
+
+  // Sight distance (trn.sight_distance) — AASHTO Green Book. Defaults
+  // reproduce the golden road: V 100 km/h, t 2.5 s, f 0.35, −4% grade,
+  // 210 m available → SSD 196.50 m, DSD 266.00 m, PSD 630.48 m.
+  const [sdUnitSystem, setSdUnitSystem] = useState<"metric" | "us_customary">("metric");
+  const [sdDesignSpeed, setSdDesignSpeed] = useState<number | null>(100); // V (km/h or mph)
+  const [sdReactionTime, setSdReactionTime] = useState<number | null>(2.5); // t (s, AASHTO design value)
+  const [sdFriction, setSdFriction] = useState<number | null>(0.35); // f (assumed wet pavement)
+  const [sdGradePercent, setSdGradePercent] = useState<number | null>(-4); // grade % (signed, + uphill)
+  const [sdProvided, setSdProvided] = useState<number | null>(210); // sight distance available (null ⇒ no check)
+  const [sdDecisionTime, setSdDecisionTime] = useState<number | null>(5); // t_dec (s, null ⇒ no DSD)
+  const [sdPassT1, setSdPassT1] = useState<number | null>(4);
+  const [sdPassDiff, setSdPassDiff] = useState<number | null>(15);
+  const [sdPassAccel, setSdPassAccel] = useState<number | null>(2.5);
+  const [sdPassT2, setSdPassT2] = useState<number | null>(10);
+  const [sdPassOpp, setSdPassOpp] = useState<number | null>(80);
+  const [sdPassClear, setSdPassClear] = useState<number | null>(30);
+  // Highway capacity (trn.highway_capacity) — HCM 6th ed. Defaults
+  // reproduce the golden segment: 4,500 veh/h, PHF 0.92, 3 lanes, 10%
+  // trucks level, FFS 70 mph → v_p 1,711.96, v/c 0.713, LOS C.
+  // Prefix "cap": "hc" is already the horizontal-curve state prefix.
+  const [capFacility, setCapFacility] = useState<"freeway" | "multilane">("freeway");
+  const [capVolume, setCapVolume] = useState<number | null>(4500); // V (veh/h)
+  const [capPhf, setCapPhf] = useState<number | null>(0.92); // PHF
+  const [capNumLanes, setCapNumLanes] = useState<number | null>(3); // N
+  const [capFp, setCapFp] = useState<number | null>(1.0); // f_p
+  const [capFHV, setCapFHV] = useState<number | null>(null); // f_HV directly (null ⇒ from shares)
+  const [capPctTrucks, setCapPctTrucks] = useState<number | null>(10); // P_T (%)
+  const [capPctRvs, setCapPctRvs] = useState<number | null>(0); // P_R (%)
+  const [capTerrain, setCapTerrain] = useState<"level" | "rolling" | "mountainous">("level");
+  const [capFFS, setCapFFS] = useState<number | null>(70); // FFS (mph) directly
+  const [capBFFS, setCapBFFS] = useState<number | null>(null); // BFFS (mph) before adjustments
+  const [capAdjLW, setCapAdjLW] = useState<number | null>(0); // f_LW (mph)
+  const [capAdjLC, setCapAdjLC] = useState<number | null>(0); // f_LC (mph)
+  const [capAdjN, setCapAdjN] = useState<number | null>(0); // f_N (mph)
+  const [capAdjID, setCapAdjID] = useState<number | null>(0); // f_ID (mph)
+  const [capFFSMode, setCapFFSMode] = useState<"direct" | "bffs">("direct"); // which FFS path is filled
+  // Signal timing (trn.signal_timing) — Webster 1958. Defaults reproduce
+  // the golden junction: NS 600/1800, EW 450/1800, L 8 s, crossing 14 m
+  // → Y 0.5833, Co 40.80 s, cycle 45 s, greens 21.14 / 15.86 s.
+  const [sigPhases, setSigPhases] = useState<SignalPhaseRow[]>([
+    { name: "North-South", demandFlow: 600, saturationFlow: 1800 },
+    { name: "East-West", demandFlow: 450, saturationFlow: 1800 },
+  ]);
+  const [sigLostTime, setSigLostTime] = useState<number | null>(8); // L (s)
+  const [sigPedPhase, setSigPedPhase] = useState<string | null>("North-South"); // phase serving pedestrians
+  const [sigPedCrossing, setSigPedCrossing] = useState<number | null>(14); // crossing distance (m)
+  const [sigPedWalkSpeed, setSigPedWalkSpeed] = useState<number | null>(1.2); // m/s (assumed)
 
   // Pavement design traffic (transport.pavement_traffic) — AASHTO 1993 ESAL
   // method. Defaults reproduce the golden road: AADT 5,000, 8% heavy, DD 0.5,
@@ -2581,6 +3246,45 @@ export function NewAnalysisWizard({
   const [pfMinorK, setPfMinorK] = useState<number | null>(0); // Σ minor-loss coefficients K (fittings)
   const [pfHfAvailable, setPfHfAvailable] = useState<number | null>(5.175); // available head (m; flow / diameter)
 
+  // pump sizing (hyd.pump_sizing) — golden: Q 0.05, H_static 20, H_res 5,
+  // L 200, D 0.15, ε 0.045, ΣK 5, η 0.70, NPSHr 4, suction −3, hf,suction 0.5
+  // → TDH 36.005 m, P 25.229 kW, NPSHa 6.59 m (margin 2.59 m)
+  const [puMethod, setPuMethod] = useState<"darcy" | "hazen_williams">("darcy");
+  const [puFrictionModel, setPuFrictionModel] = useState<"colebrook" | "swamee_jain">("colebrook");
+  const [puDischarge, setPuDischarge] = useState<number | null>(0.05);
+  const [puStaticLift, setPuStaticLift] = useState<number | null>(20);
+  const [puResidualHead, setPuResidualHead] = useState<number | null>(5);
+  const [puLength, setPuLength] = useState<number | null>(200);
+  const [puDiameter, setPuDiameter] = useState<number | null>(0.15);
+  const [puRoughness, setPuRoughness] = useState<number | null>(0.045);
+  const [puNu, setPuNu] = useState<number | null>(0.000001004);
+  const [puHwC, setPuHwC] = useState<number | null>(null);
+  const [puMinorK, setPuMinorK] = useState<number | null>(5);
+  const [puEfficiency, setPuEfficiency] = useState<number | null>(0.7);
+  const [puNpshRequired, setPuNpshRequired] = useState<number | null>(4);
+  const [puSuctionStatic, setPuSuctionStatic] = useState<number | null>(-3);
+  const [puHfSuction, setPuHfSuction] = useState<number | null>(0.5);
+  // water demand (hyd.water_demand) — golden: pop 10,000, q 150, f_day 1.5,
+  // f_hour 2.5, losses 0, storage 0.5 d, fire 100 m³
+  // → ADD 1500.0 m³/day, peak-day 2250.0, peak-hour 3750.0, storage 1225.0 m³
+  const [dmPopulation, setDmPopulation] = useState<number | null>(10000);
+  const [dmPerCapita, setDmPerCapita] = useState<number | null>(150);
+  const [dmPeakDay, setDmPeakDay] = useState<number | null>(1.5);
+  const [dmPeakHour, setDmPeakHour] = useState<number | null>(2.5);
+  const [dmLosses, setDmLosses] = useState<number | null>(0);
+  const [dmStorageDays, setDmStorageDays] = useState<number | null>(0.5);
+  const [dmFireStorage, setDmFireStorage] = useState<number | null>(100);
+  // sewer design (hyd.sewer_design) — golden: Q 0.05, n 0.013, S 0.005,
+  // solve diameter → D 0.30 m, y/D 0.635, V 1.056 m/s
+  const [swSolveFor, setSwSolveFor] = useState<"check" | "diameter" | "slope">("diameter");
+  const [swQDesign, setSwQDesign] = useState<number | null>(0.05);
+  const [swDiameter, setSwDiameter] = useState<number | null>(0.3);
+  const [swN, setSwN] = useState<number | null>(0.013);
+  const [swSlope, setSwSlope] = useState<number | null>(0.005);
+  const [swDepthRatio, setSwDepthRatio] = useState<number | null>(null);
+  const [swVMin, setSwVMin] = useState<number | null>(0.6);
+  const [swVMax, setSwVMax] = useState<number | null>(3.0);
+
   // Sedimentation (env.sedimentation) — discrete (Type I) particle settling.
   // Defaults reproduce the flagship golden case: fine sand (ρp = 2650 kg/m³,
   // d = 0.02 mm) in water at 20 °C settling at vs = 0.3594 mm/s (Re_p = 7.2e-3,
@@ -2614,6 +3318,55 @@ export function NewAnalysisWizard({
     { failureLoad: 742.5 },
     { failureLoad: 810 },
   ]);
+
+  // Aggregate grading (mat.aggregate_grading) — golden: 1,000 g fine
+  // aggregate, FM 2.51, envelope margin 1.0 (see testing-inputs.ts baseline).
+  const [agType, setAgType] = useState<string>("fine");
+  const [agSieves, setAgSieves] = useState<AgSieveRow[]>([
+    { size: 4.75, retained: 10 },
+    { size: 2.36, retained: 60 },
+    { size: 1.18, retained: 150 },
+    { size: 0.6, retained: 280 },
+    { size: 0.3, retained: 280 },
+    { size: 0.15, retained: 150 },
+  ]);
+  const [agPan, setAgPan] = useState<number | null>(70);
+  const [agEnvelope, setAgEnvelope] = useState<AgEnvelopeRow[]>([
+    { size: 4.75, minPassing: 95, maxPassing: 100 },
+    { size: 2.36, minPassing: 80, maxPassing: 100 },
+    { size: 1.18, minPassing: 50, maxPassing: 85 },
+    { size: 0.6, minPassing: 25, maxPassing: 60 },
+    { size: 0.3, minPassing: 10, maxPassing: 30 },
+    { size: 0.15, minPassing: 2, maxPassing: 10 },
+  ]);
+  const [agFmMin, setAgFmMin] = useState<number | null>(null);
+  const [agFmMax, setAgFmMax] = useState<number | null>(null);
+  // Steel tensile (mat.steel_tensile) — golden: 12 mm bar, L_0 60 mm,
+  // f_y 486.31 MPa, f_u 601.25 MPa, elongation 15.00%, E 199,925 MPa.
+  // NOTE (G7): ts* — the spec's st* prefix collides with strip footing
+  // (stCode, stB, …), so the tensile fields are ts* here and in run.ts.
+  const [tsShape, setTsShape] = useState<string>("round");
+  const [tsDiameter, setTsDiameter] = useState<number | null>(12);
+  const [tsWidth, setTsWidth] = useState<number | null>(null);
+  const [tsThickness, setTsThickness] = useState<number | null>(null);
+  const [tsGaugeLength, setTsGaugeLength] = useState<number | null>(60);
+  const [tsYieldLoad, setTsYieldLoad] = useState<number | null>(55);
+  const [tsMaxLoad, setTsMaxLoad] = useState<number | null>(68);
+  const [tsFinalLength, setTsFinalLength] = useState<number | null>(69);
+  const [tsElastic, setTsElastic] = useState<TsElasticRow[]>([
+    { load: 10, extension: 0.0265 },
+    { load: 20, extension: 0.0531 },
+    { load: 30, extension: 0.0796 },
+  ]);
+  const [tsMinYield, setTsMinYield] = useState<number | null>(460);
+  const [tsMinUltimate, setTsMinUltimate] = useState<number | null>(550);
+  const [tsMinElongation, setTsMinElongation] = useState<number | null>(12);
+  // Slump (mat.slump) — golden: 75 mm true slump → reported 80 mm, S2.
+  // NOTE (G7): sm* — the spec's sl* prefix collides with the RC slab
+  // (slCode, slL, …), so the slump fields are sm* here and in run.ts.
+  const [smSlump, setSmSlump] = useState<number | null>(75);
+  const [smType, setSmType] = useState<string>("true");
+  const [smSpecifiedClass, setSmSpecifiedClass] = useState<string | null>("S2");
 
   // Concrete flexural-strength inputs — specimen geometry + loading config + RAW
   // failure loads. Defaults reproduce the golden example: third-point, span 300,
@@ -2725,6 +3478,30 @@ export function NewAnalysisWizard({
         : stCode === "EC2"
           ? STRIP_FOOTING_EC2_EXAMPLE
           : STRIP_FOOTING_EXAMPLE
+      : method === "spt-cpt-correlation"
+      ? spMode === "cpt"
+        ? spSoil === "clay"
+          ? CPT_CLAY_EXAMPLE
+          : CPT_SAND_EXAMPLE
+        : SPT_CORRELATION_EXAMPLE
+      : method === "permeability"
+      ? pmMode === "falling_head"
+        ? PERMEABILITY_FALLING_HEAD_EXAMPLE
+        : pmMode === "hazen"
+          ? PERMEABILITY_HAZEN_EXAMPLE
+          : PERMEABILITY_CONSTANT_HEAD_EXAMPLE
+      : method === "cbr"
+      ? cbrRepeat
+        ? CBR_REPEAT_EXAMPLE
+        : CBR_EXAMPLE
+      : method === "wind-load"
+      ? wlCode === "EC1"
+        ? WIND_LOAD_EC1_EXAMPLE
+        : WIND_LOAD_EXAMPLE
+      : method === "seismic-base-shear"
+      ? eqCode === "EC8"
+        ? SEISMIC_BASE_SHEAR_EC8_EXAMPLE
+        : SEISMIC_BASE_SHEAR_EXAMPLE
       : method === "raft-foundation"
       ? rfCode === "ACI"
         ? RAFT_FOUNDATION_ACI_EXAMPLE
@@ -2909,6 +3686,26 @@ export function NewAnalysisWizard({
         : stCode === "EC2"
           ? "BS EN 1992-1-1:2004, §6.4"
           : "BS 8110-1:1997, §3.11"
+      : method === "spt-cpt-correlation"
+      ? spMode === "cpt"
+        ? spStandard === "ASTM" ? "ASTM D5778" : "BS EN ISO 22476-1"
+        : spStandard === "ASTM" ? "ASTM D1586" : "BS EN ISO 22476-3"
+      : method === "permeability"
+      ? pmMode === "hazen"
+        ? "Hazen (1892)"
+        : pmStandard === "ASTM"
+          ? pmMode === "falling_head" ? "ASTM D5084" : "ASTM D2434"
+          : "BS 1377-5"
+      : method === "cbr"
+      ? cbrStandard === "ASTM" ? "ASTM D1883" : "BS 1377-4"
+      : method === "wind-load"
+      ? wlCode === "EC1"
+        ? "BS EN 1991-1-4:2005, §4.5"
+        : "ASCE 7-16, §26.10.2"
+      : method === "seismic-base-shear"
+      ? eqCode === "EC8"
+        ? "BS EN 1998-1:2004, §4.3.3.2"
+        : "ASCE 7-10, §12.8"
       : method === "raft-foundation"
       ? rfCode === "ACI"
         ? "ACI 318-19, Ch. 13"
@@ -3062,6 +3859,15 @@ export function NewAnalysisWizard({
   function setSpecimen(i: number, field: keyof TriaxialSpecimenRow, val: number | null) {
     setSpecimens((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
   }
+  function setBbBar(i: number, patch: Partial<BbsBarRow>) {
+    setBbBars((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+  function setSigPhase(i: number, patch: Partial<SignalPhaseRow>) {
+    setSigPhases((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+  function setEwSegment(i: number, patch: Partial<EarthworkSegmentRow>) {
+    setEwSegments((prev) => prev.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
   function setLoad(i: number, field: keyof BeamLoad, val: number | null) {
     setLoads((prev) => prev.map((l, idx) => (idx === i ? { ...l, [field]: val } : l)));
   }
@@ -3108,6 +3914,15 @@ export function NewAnalysisWizard({
   }
   function setFlexSpecimen(i: number, val: number | null) {
     setFlexSpecimens((prev) => prev.map((t, idx) => (idx === i ? { failureLoad: val } : t)));
+  }
+  function setAgSieve(i: number, field: keyof AgSieveRow, val: number | null) {
+    setAgSieves((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
+  function setAgEnvelopeRow(i: number, field: keyof AgEnvelopeRow, val: number | null) {
+    setAgEnvelope((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
+  }
+  function setTsElasticRow(i: number, field: keyof TsElasticRow, val: number | null) {
+    setTsElastic((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
   }
   function setTravLeg(i: number, field: keyof TraverseLegRow, val: number | null) {
     setTravLegs((prev) => prev.map((t, idx) => (idx === i ? { ...t, [field]: val } : t)));
@@ -3176,6 +3991,8 @@ export function NewAnalysisWizard({
       setConcreteSpecimens(rows.map((r) => ({ failureLoad: r.failureLoad })));
     else if (method === "flexural-strength")
       setFlexSpecimens(rows.map((r) => ({ failureLoad: r.failureLoad })));
+    else if (method === "aggregate-grading") setAgSieves(rows.map((r) => ({ size: r.size, retained: r.retained })));
+    else if (method === "steel-tensile") setTsElastic(rows.map((r) => ({ load: r.load, extension: r.extension })));
     else if (method === "traverse-bowditch")
       setTravLegs(rows.map((r) => ({ bearing: r.bearing, length: r.length })));
     resetRun();
@@ -3572,6 +4389,152 @@ export function NewAnalysisWizard({
       setStAsProv(num(pick("As_prov", "stAsProv"), 585));
       setStFck(num(pick("fck", "stFck"), 30));
       setStFyk(num(pick("fyk", "stFyk"), standardStrengths(stCodePrefill).fyk));
+    } else if (targetMethod === "spt-cpt-correlation") {
+      // The catalog's &mode= param seeds the mode when the payload carries
+      // none (a refill from a saved run carries mode in the payload).
+      const spModePrefill = oneOf(
+        pick("mode", "spMode"),
+        ["spt", "cpt"] as const,
+        params.get("mode") === "cpt" ? "cpt" : "spt",
+      );
+      setSpMode(spModePrefill);
+      setSpStandard(oneOf(pick("standard", "spStandard"), ["BS", "ASTM"] as const, "BS"));
+      setSpN(num(pick("N", "spN"), 20));
+      setSpSigmaEff(num(pick("sigma_v_eff", "spSigmaEff"), 100));
+      setSpER(num(pick("energy_ratio", "spER"), 60));
+      setSpRod(num(pick("rod_length", "spRod"), 12));
+      setSpLiners(pick("sampler_liners", "spLiners") !== false);
+      setSpBorehole(num(pick("borehole_diameter", "spBorehole"), 100));
+      setSpQc(num(pick("qc", "spQc"), 8000));
+      setSpSigmaV(num(pick("sigma_v", "spSigmaV"), 150));
+      setSpSoil(oneOf(pick("soil", "spSoil"), ["sand", "clay"] as const, "sand"));
+      setSpNk(num(pick("cone_factor", "spNk"), 15));
+      setSpFs(numOrNull(pick("fs", "spFs")));
+      setSpU2(numOrNull(pick("u2", "spU2")));
+      setSpAreaRatio(num(pick("area_ratio", "spAreaRatio"), 0.8));
+    } else if (targetMethod === "permeability") {
+      setPmMode(
+        oneOf(pick("mode", "pmMode"), ["constant_head", "falling_head", "hazen"] as const, "constant_head"),
+      );
+      setPmStandard(oneOf(pick("standard", "pmStandard"), ["BS", "ASTM"] as const, "BS"));
+      setPmVolume(num(pick("volume_cm3", "pmVolume"), 250));
+      setPmTime(num(pick("time_s", "pmTime"), 60));
+      setPmLength(num(pick("length_mm", "pmLength"), 100));
+      setPmArea(num(pick("area_mm2", "pmArea"), 1000));
+      setPmHead(num(pick("head_mm", "pmHead"), 500));
+      setPmStandpipeArea(num(pick("standpipe_area_mm2", "pmStandpipeArea"), 100));
+      setPmH1(num(pick("h1_mm", "pmH1"), 800));
+      setPmH2(num(pick("h2_mm", "pmH2"), 400));
+      setPmD10(num(pick("d10_mm", "pmD10"), 0.2));
+      setPmHazenC(num(pick("hazen_c", "pmHazenC"), 100));
+    } else if (targetMethod === "cbr") {
+      setCbrStandard(oneOf(pick("standard", "cbrStandard"), ["BS", "ASTM"] as const, "BS"));
+      setCbrLoad25(num(pick("load_2_5", "cbrLoad25"), 1.0));
+      setCbrLoad50(num(pick("load_5_0", "cbrLoad50"), 1.4));
+      setCbrRepeat(pick("repeat_confirmed", "cbrRepeat") === true);
+      setCbrDryDensity(numOrNull(pick("dry_density", "cbrDryDensity")));
+      setCbrMoisture(numOrNull(pick("moisture_content", "cbrMoisture")));
+    } else if (targetMethod === "bar-bending-schedule") {
+      const bbsRows = arr(pick("bars", "bbBars")).map((r) => ({
+        mark: str(r.mark, ""),
+        diameterMm: num(r.diameter_mm, 0),
+        shapeCode: r.shape_code != null ? String(r.shape_code) : undefined,
+        segmentsMm: Array.isArray(r.segments_mm) ? r.segments_mm.join(",") : String(r.segments_mm ?? ""),
+        hookAllowanceMm: numOrNull(r.hook_allowance_mm) ?? undefined,
+        count: num(r.count, 0),
+      }));
+      // An empty picked list leaves an unfillable form — fall back to the
+      // golden bar list (the triaxial specimens have no such fallback, but
+      // a BBS with no marks can never run).
+      setBbBars(
+        bbsRows.length > 0
+          ? bbsRows
+          : [
+              { mark: "B1", diameterMm: 16, shapeCode: "00", segmentsMm: "6000", count: 4 },
+              { mark: "B2", diameterMm: 12, shapeCode: "00", segmentsMm: "6000", count: 2 },
+              { mark: "S1", diameterMm: 8, shapeCode: "51", segmentsMm: "300,500,300,500", hookAllowanceMm: 160, count: 20 },
+            ],
+      );
+      setBbWastePct(num(pick("waste_pct", "bbWastePct"), 5));
+    } else if (targetMethod === "concrete-mix-design") {
+      setCmFck(num(pick("fck", "cmFck"), 30));
+      setCmStdDev(num(pick("std_dev", "cmStdDev"), 4));
+      setCmWcRatio(num(pick("wc_ratio", "cmWcRatio"), 0.5));
+      setCmWater(num(pick("water_kg_m3", "cmWater"), 185));
+      setCmAirPct(num(pick("air_pct", "cmAirPct"), 2));
+      setCmSgCement(num(pick("sg_cement", "cmSgCement"), 3.15));
+      setCmSgFine(num(pick("sg_fine", "cmSgFine"), 2.65));
+      setCmSgCoarse(num(pick("sg_coarse", "cmSgCoarse"), 2.7));
+      setCmFineFraction(num(pick("fine_fraction", "cmFineFraction"), 0.4));
+    } else if (targetMethod === "earthwork-volumes") {
+      setEwSegments(
+        arr(pick("segments", "ewSegments")).map((r) => ({
+          lengthM: num(r.length_m, 0),
+          area1Cut: num(r.area1_cut_m2, 0),
+          area2Cut: num(r.area2_cut_m2, 0),
+          areaMidCut: numOrNull(r.area_mid_cut_m2),
+          area1Fill: num(r.area1_fill_m2, 0),
+          area2Fill: num(r.area2_fill_m2, 0),
+          areaMidFill: numOrNull(r.area_mid_fill_m2),
+        })),
+      );
+    } else if (targetMethod === "beam-deflection") {
+      setDfCase(oneOf(pick("case", "dfCase"), ["ss_udl", "ss_point_mid", "ss_point", "cant_udl", "cant_point_end", "cant_point", "fixed_udl", "fixed_point_mid"] as const, "ss_udl"));
+      setDfSpan(num(pick("span_m", "dfSpan"), 6));
+      setDfE(num(pick("E_MPa", "dfE"), 200000));
+      setDfI(num(pick("I_mm4", "dfI"), 100000000));
+      setDfW(num(pick("w_kn_m", "dfW"), 10));
+      setDfP(numOrNull(pick("P_kN", "dfP")));
+      setDfA(numOrNull(pick("a_m", "dfA")));
+      setDfLimitRatio(num(pick("limit_ratio", "dfLimitRatio"), 250));
+    } else if (targetMethod === "wind-load") {
+      setWlCode(oneOf(pick("code", "wlCode"), ["ASCE7", "EC1"] as const, "ASCE7"));
+      setWlWindSpeed(num(pick("wind_speed", "wlWindSpeed"), 40));
+      setWlHeight(num(pick("height", "wlHeight"), 10));
+      setWlWidth(num(pick("width", "wlWidth"), 20));
+      setWlExposure(oneOf(pick("exposure", "wlExposure"), ["B", "C", "D"] as const, "C"));
+      setWlTerrain(oneOf(pick("terrain", "wlTerrain"), ["0", "I", "II", "III", "IV"] as const, "II"));
+      setWlHOverD(num(pick("h_over_d", "wlHOverD"), 1.0));
+      // Kzt / Ke / Kd / G / Cp_windward / Cp_leeward / GCpi / c0 have no
+      // form fields — the engine defaults apply on a refill too.
+    } else if (targetMethod === "seismic-base-shear") {
+      const eqCodePrefill = oneOf(pick("code", "eqCode"), ["ASCE7", "EC8"] as const, "ASCE7");
+      setEqCode(eqCodePrefill);
+      setEqRegular(pick("regular_in_elevation", "eqRegular") !== false);
+      setEqSs(num(pick("Ss", "eqSs"), 1.0));
+      setEqS1(num(pick("S1", "eqS1"), 0.4));
+      setEqSiteClass(oneOf(pick("site_class", "eqSiteClass"), ["A", "B", "C", "D", "E", "F"] as const, "D"));
+      setEqR(num(pick("R", "eqR"), 8));
+      setEqIe(num(pick("Ie", "eqIe"), 1));
+      setEqW(num(pick("W", "eqW"), 5000));
+      setEqHn(num(pick("hn", "eqHn"), 12));
+      setEqSystem(
+        oneOf(pick("system", "eqSystem"), ["steel_moment", "concrete_moment", "steel_braced", "other"] as const, "steel_moment"),
+      );
+      setEqAg(num(pick("ag", "eqAg"), 0.2));
+      setEqGroundType(oneOf(pick("ground_type", "eqGroundType"), ["A", "B", "C", "D", "E", "S1", "S2"] as const, "C"));
+      setEqQ(num(pick("q", "eqQ"), 4));
+      setEqMass(num(pick("mass", "eqMass"), 500));
+      setEqHeight(num(pick("height", "eqHeight"), 12));
+      setEqNStoreys(num(pick("n_storeys", "eqNStoreys"), 4));
+      // T / TL / T1 / storeys have no form fields — the engine derives
+      // the periods, and the storey distribution is optional.
+    } else if (targetMethod === "steel-column-bs5950") {
+      setScAg(num(pick("Ag", "scAg"), 9320));
+      setScRx(num(pick("r_x", "scRx"), 110.7));
+      setScRy(num(pick("r_y", "scRy"), 64.8));
+      setScLex(num(pick("L_ex", "scLex"), 4000));
+      setScLey(num(pick("L_ey", "scLey"), 4000));
+      setScPy(num(pick("py", "scPy"), 275));
+      setScCurveX(oneOf(pick("curve_x", "scCurveX"), ["a", "b", "c", "d"] as const, "b"));
+      setScCurveY(oneOf(pick("curve_y", "scCurveY"), ["a", "b", "c", "d"] as const, "c"));
+      setScAxialLoad(numOrNull(pick("axial_load", "scAxialLoad")));
+      setScSectionType(oneOf(pick("section_type", "scSectionType"), ["rolled", "welded"] as const, "rolled"));
+      setScBOutstand(numOrNull(pick("b_outstand", "scBOutstand")));
+      setScT(numOrNull(pick("T", "scT")));
+      setScWebD(numOrNull(pick("web_d", "scWebD")));
+      setScWebT(numOrNull(pick("web_t", "scWebT")));
+      // E has no form field — the engine default (205000 N/mm²) applies.
     } else if (targetMethod === "raft-foundation") {
       const rfCodePrefill = oneOf(pick("code", "rfCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
       setRfCode(rfCodePrefill);
@@ -3850,6 +4813,26 @@ export function NewAnalysisWizard({
       setBcGammaCu(num(pick("gamma_cu", "bcGammaCu"), 1.4));
       const bcAlpha = pick("load_inclination_deg", "bcAlpha");
       setBcAlpha(bcAlpha != null ? num(bcAlpha, 0) : 0);
+    } else if (targetMethod === "settlement") {
+      setSeMethod(oneOf(pick("method", "seMethod"), ["elastic", "schmertmann"] as const, "elastic"));
+      setSeShape(
+        oneOf(pick("shape", "seShape"), ["strip", "square", "circular", "rectangular"] as const, "square"),
+      );
+      setSePosition(
+        oneOf(pick("position", "sePosition"), ["centre", "corner", "average", "rigid"] as const, "centre"),
+      );
+      setSeQ(num(pick("q", "seQ"), 100));
+      setSeB(num(pick("B", "seB"), 2));
+      const seL = pick("L", "seL");
+      setSeL(seL != null ? num(seL, 2) : null);
+      setSeDf(num(pick("Df", "seDf"), 0));
+      setSeGamma(num(pick("gamma", "seGamma"), 18));
+      setSeEs(num(pick("E_s", "seEs"), 20));
+      setSeNu(num(pick("nu", "seNu"), 0.3));
+      setSeTYears(num(pick("t_years", "seTYears"), 0.1));
+      const seScMm = pick("Sc_mm", "seScMm");
+      setSeScMm(seScMm != null ? num(seScMm, 0) : null);
+      setSeSAllowMm(num(pick("S_allow_mm", "seSAllowMm"), 25));
     } else if (targetMethod === "pile-capacity") {
       const pcCodePrefill = oneOf(pick("code", "pcCode"), ["BS8004", "EC7", "ACI"] as const, "BS8004");
       setPcCode(pcCodePrefill);
@@ -4044,6 +5027,47 @@ export function NewAnalysisWizard({
       setFlexFractileK(num(pick("fractile_k", "flexFractileK"), 1.64));
       const flexSpec = pick("specified_strength", "flexSpecifiedStrength");
       setFlexSpecified(flexSpec != null ? num(flexSpec, 0) : 0);
+    } else if (targetMethod === "aggregate-grading") {
+      setAgType(oneOf(pick("aggregate_type", "agType"), ["fine", "coarse"] as const, "fine"));
+      setAgSieves(
+        arr(pick("sieves", "agSieves")).map((s) => ({
+          size: num(s.size_mm ?? s.size, 0),
+          retained: num(s.mass_retained_g ?? s.retained, 0),
+        })),
+      );
+      setAgPan(num(pick("pan_mass_g", "agPan"), 70));
+      setAgEnvelope(
+        arr(pick("envelope", "agEnvelope")).map((e) => ({
+          size: num(e.size_mm ?? e.size, 0),
+          minPassing: num(e.min_passing_pct ?? e.minPassing, 0),
+          maxPassing: num(e.max_passing_pct ?? e.maxPassing, 0),
+        })),
+      );
+      setAgFmMin(numOrNull(pick("fm_min", "agFmMin")));
+      setAgFmMax(numOrNull(pick("fm_max", "agFmMax")));
+    } else if (targetMethod === "steel-tensile") {
+      setTsShape(oneOf(pick("shape", "tsShape"), ["round", "rectangular"] as const, "round"));
+      setTsDiameter(numOrNull(pick("diameter_mm", "tsDiameter")));
+      setTsWidth(numOrNull(pick("width_mm", "tsWidth")));
+      setTsThickness(numOrNull(pick("thickness_mm", "tsThickness")));
+      setTsGaugeLength(num(pick("gauge_length_mm", "tsGaugeLength"), 60));
+      setTsYieldLoad(num(pick("yield_load_kN", "tsYieldLoad"), 55));
+      setTsMaxLoad(num(pick("max_load_kN", "tsMaxLoad"), 68));
+      setTsFinalLength(num(pick("final_length_mm", "tsFinalLength"), 69));
+      setTsElastic(
+        arr(pick("elastic_readings", "tsElastic")).map((r) => ({
+          load: num(r.load_kN ?? r.load, 0),
+          extension: num(r.extension_mm ?? r.extension, 0),
+        })),
+      );
+      setTsMinYield(numOrNull(pick("min_yield_mpa", "tsMinYield")));
+      setTsMinUltimate(numOrNull(pick("min_ultimate_mpa", "tsMinUltimate")));
+      setTsMinElongation(numOrNull(pick("min_elongation_pct", "tsMinElongation")));
+    } else if (targetMethod === "slump-workability") {
+      setSmSlump(num(pick("slump_mm", "smSlump"), 75));
+      setSmType(oneOf(pick("slump_type", "smType"), ["true", "shear", "collapse"] as const, "true"));
+      const smSpec = pick("specified_class", "smSpecifiedClass");
+      setSmSpecifiedClass(typeof smSpec === "string" && smSpec.length > 0 ? smSpec : null);
     } else if (targetMethod === "traverse-bowditch") {
       setTravLegs(
         arr(pick("legs", "legs")).map((l) => ({
@@ -4091,6 +5115,66 @@ export function NewAnalysisWizard({
       const hcGrad = pick("relative_gradient", "hcRelativeGradient");
       setHcRelativeGradient(hcGrad != null ? num(hcGrad, 0) : 0);
       setHcNumLanesRotated(num(pick("num_lanes_rotated", "hcNumLanesRotated"), 1));
+    } else if (targetMethod === "sight-distance") {
+      setSdUnitSystem(
+        oneOf(pick("unit_system", "sdUnitSystem"), ["metric", "us_customary"] as const, "metric"),
+      );
+      setSdDesignSpeed(num(pick("design_speed", "sdDesignSpeed"), 100));
+      setSdReactionTime(num(pick("reaction_time", "sdReactionTime"), 2.5));
+      setSdFriction(num(pick("friction", "sdFriction"), 0.35));
+      setSdGradePercent(num(pick("grade_percent", "sdGradePercent"), 0));
+      setSdProvided(numOrNull(pick("provided_sight_distance", "sdProvided")));
+      setSdDecisionTime(numOrNull(pick("decision_time", "sdDecisionTime")));
+      setSdPassT1(numOrNull(pick("passing_t1", "sdPassT1")));
+      setSdPassDiff(numOrNull(pick("passing_speed_diff", "sdPassDiff")));
+      setSdPassAccel(numOrNull(pick("passing_accel", "sdPassAccel")));
+      setSdPassT2(numOrNull(pick("passing_t2", "sdPassT2")));
+      setSdPassOpp(numOrNull(pick("opposing_speed", "sdPassOpp")));
+      setSdPassClear(numOrNull(pick("passing_clearance", "sdPassClear")));
+    } else if (targetMethod === "highway-capacity") {
+      setCapFacility(
+        oneOf(pick("facility_type", "capFacility"), ["freeway", "multilane"] as const, "freeway"),
+      );
+      setCapVolume(num(pick("volume", "capVolume"), 4500));
+      setCapPhf(num(pick("phf", "capPhf"), 0.92));
+      setCapNumLanes(num(pick("num_lanes", "capNumLanes"), 3));
+      setCapFp(num(pick("driver_population_factor", "capFp"), 1.0));
+      setCapFHV(numOrNull(pick("heavy_vehicle_factor", "capFHV")));
+      setCapPctTrucks(num(pick("pct_trucks", "capPctTrucks"), 0));
+      setCapPctRvs(num(pick("pct_rvs", "capPctRvs"), 0));
+      setCapTerrain(
+        oneOf(pick("terrain", "capTerrain"), ["level", "rolling", "mountainous"] as const, "level"),
+      );
+      const capFfs = pick("free_flow_speed", "capFFS");
+      const capBffs = pick("base_free_flow_speed", "capBFFS");
+      setCapFFS(numOrNull(capFfs));
+      setCapBFFS(numOrNull(capBffs));
+      setCapAdjLW(num(pick("lane_width_adj", "capAdjLW"), 0));
+      setCapAdjLC(num(pick("lateral_clearance_adj", "capAdjLC"), 0));
+      setCapAdjN(num(pick("num_lanes_adj", "capAdjN"), 0));
+      setCapAdjID(num(pick("interchange_density_adj", "capAdjID"), 0));
+      setCapFFSMode(capFfs != null ? "direct" : capBffs != null ? "bffs" : "direct");
+    } else if (targetMethod === "signal-timing") {
+      const sigRows = arr(pick("phases", "sigPhases")).map((r) => ({
+        name: str(r.name, ""),
+        demandFlow: numOrNull(r.demand_flow),
+        saturationFlow: numOrNull(r.saturation_flow),
+      }));
+      // An empty picked list leaves an unfillable form — fall back to the
+      // golden two phases (same reasoning as the BBS bar-list fallback).
+      setSigPhases(
+        sigRows.length > 0
+          ? sigRows
+          : [
+              { name: "North-South", demandFlow: 600, saturationFlow: 1800 },
+              { name: "East-West", demandFlow: 450, saturationFlow: 1800 },
+            ],
+      );
+      setSigLostTime(num(pick("lost_time_total", "sigLostTime"), 8));
+      const sigPed = pick("pedestrian_phase", "sigPedPhase");
+      setSigPedPhase(typeof sigPed === "string" && sigPed.length > 0 ? sigPed : null);
+      setSigPedCrossing(numOrNull(pick("pedestrian_crossing_distance", "sigPedCrossing")));
+      setSigPedWalkSpeed(num(pick("pedestrian_walk_speed", "sigPedWalkSpeed"), 1.2));
     } else if (targetMethod === "pavement-traffic") {
       setPtAADT(num(pick("AADT", "ptAADT"), 5000));
       setPtPctHeavy(num(pick("pct_heavy", "ptPctHeavy"), 8));
@@ -4266,6 +5350,39 @@ export function NewAnalysisWizard({
       if (pfQ != null) setPfFlowInput("Q");
       else if (pfV != null) setPfFlowInput("V");
       setPfHfAvailable(num(pick("hf_available", "pfHfAvailable"), 5.175));
+    } else if (targetMethod === "pump-sizing") {
+      setPuMethod(oneOf(pick("method", "puMethod"), ["darcy", "hazen_williams"] as const, "darcy"));
+      setPuFrictionModel(oneOf(pick("friction_model", "puFrictionModel"), ["colebrook", "swamee_jain"] as const, "colebrook"));
+      setPuDischarge(num(pick("Q", "puDischarge"), 0.05));
+      setPuStaticLift(num(pick("H_static", "puStaticLift"), 20));
+      setPuResidualHead(num(pick("H_residual", "puResidualHead"), 5));
+      setPuLength(num(pick("L", "puLength"), 200));
+      setPuDiameter(num(pick("D", "puDiameter"), 0.15));
+      setPuRoughness(num(pick("roughness", "puRoughness"), 0.045));
+      setPuNu(num(pick("nu", "puNu"), 0.000001004));
+      setPuHwC(numOrNull(pick("hw_C", "puHwC")));
+      setPuMinorK(num(pick("minor_K", "puMinorK"), 5));
+      setPuEfficiency(num(pick("efficiency", "puEfficiency"), 0.7));
+      setPuNpshRequired(num(pick("NPSH_required", "puNpshRequired"), 4));
+      setPuSuctionStatic(num(pick("suction_static", "puSuctionStatic"), -3));
+      setPuHfSuction(num(pick("h_f_suction", "puHfSuction"), 0.5));
+    } else if (targetMethod === "water-demand") {
+      setDmPopulation(num(pick("population", "dmPopulation"), 10000));
+      setDmPerCapita(num(pick("per_capita", "dmPerCapita"), 150));
+      setDmPeakDay(num(pick("peak_day_factor", "dmPeakDay"), 1.5));
+      setDmPeakHour(num(pick("peak_hour_factor", "dmPeakHour"), 2.5));
+      setDmLosses(num(pick("losses_pct", "dmLosses"), 0));
+      setDmStorageDays(num(pick("storage_days", "dmStorageDays"), 0.5));
+      setDmFireStorage(num(pick("fire_storage", "dmFireStorage"), 100));
+    } else if (targetMethod === "sewer-design") {
+      setSwSolveFor(oneOf(pick("solve_for", "swSolveFor"), ["check", "diameter", "slope"] as const, "diameter"));
+      setSwQDesign(num(pick("Q_design", "swQDesign"), 0.05));
+      setSwDiameter(num(pick("D", "swDiameter"), 0.3));
+      setSwN(num(pick("n", "swN"), 0.013));
+      setSwSlope(num(pick("bed_slope", "swSlope"), 0.005));
+      setSwDepthRatio(numOrNull(pick("depth_ratio", "swDepthRatio")));
+      setSwVMin(num(pick("v_min", "swVMin"), 0.6));
+      setSwVMax(num(pick("v_max", "swVMax"), 3.0));
     } else if (targetMethod === "sedimentation") {
       setSedSolveFor(
         oneOf(
@@ -4406,6 +5523,9 @@ export function NewAnalysisWizard({
   // place. A dataset whose columns don't fit arrives as a warning, never as
   // garbage in the form.
   const prefillApplied = useRef(false);
+  // Debounce for the "Computing…" screen (see run()): fast computes never
+  // flash it; slow ones show it after 400 ms.
+  const loadingTimerRef = useRef<number | null>(null);
   useEffect(() => {
     if (prefillApplied.current) return;
     prefillApplied.current = true;
@@ -4589,6 +5709,108 @@ export function NewAnalysisWizard({
       const baseOk = isPos(stNEd) && isPos(stQAllow) && isPos(stT) && isPos(stD) && isPos(stFck) && isPos(stFyk);
       const checkOk = stSolveFor === "check" ? isPos(stB) && isPos(stAsProv) : true;
       return baseOk && checkOk;
+    }
+    if (method === "spt-cpt-correlation") {
+      const baseOk = isPos(spSigmaEff);
+      const sptOk = spMode === "spt" ? isPos(spN) && isPos(spER) && isPos(spRod) && isPos(spBorehole) : true;
+      const cptOk =
+        spMode === "cpt"
+          ? isPos(spQc) && isPos(spSigmaV) && spSigmaEff != null && spSigmaV != null && spSigmaEff <= spSigmaV
+          : true;
+      return baseOk && sptOk && cptOk;
+    }
+    if (method === "permeability") {
+      if (pmMode === "hazen") return isPos(pmD10) && isPos(pmHazenC);
+      const baseOk = isPos(pmLength) && isPos(pmArea) && isPos(pmTime);
+      if (pmMode === "falling_head")
+        return baseOk && isPos(pmStandpipeArea) && isPos(pmH1) && isPos(pmH2) && pmH2 != null && pmH1 != null && pmH2 < pmH1;
+      return baseOk && isPos(pmVolume) && isPos(pmHead);
+    }
+    if (method === "cbr") return isPos(cbrLoad25) && isPos(cbrLoad50);
+    if (method === "bar-bending-schedule") {
+      const rowsOk =
+        bbBars.length >= 1 &&
+        bbBars.every(
+          (r) =>
+            r.mark.trim() !== "" &&
+            isPos(r.diameterMm) &&
+            String(r.segmentsMm ?? "")
+              .split(",")
+              .map((s) => Number(s.trim()))
+              .filter((n) => Number.isFinite(n) && n > 0).length > 0 &&
+            isPos(r.count),
+        );
+      return rowsOk && (bbWastePct == null || bbWastePct >= 0);
+    }
+    if (method === "concrete-mix-design") {
+      return (
+        isPos(cmFck) && isPos(cmStdDev) && isPos(cmWcRatio) && isPos(cmWater) &&
+        cmAirPct != null && cmAirPct >= 0 &&
+        isPos(cmSgFine) && isPos(cmSgCoarse) &&
+        cmFineFraction != null && cmFineFraction > 0 && cmFineFraction < 1
+      );
+    }
+    if (method === "earthwork-volumes") {
+      return (
+        ewSegments.length >= 1 &&
+        ewSegments.every(
+          (r) =>
+            isPos(r.lengthM) &&
+            r.area1Cut != null && r.area1Cut >= 0 &&
+            r.area2Cut != null && r.area2Cut >= 0 &&
+            (r.area1Fill == null || r.area1Fill >= 0) &&
+            (r.area2Fill == null || r.area2Fill >= 0),
+        )
+      );
+    }
+    if (method === "beam-deflection") {
+      const baseOk = isPos(dfSpan) && isPos(dfE) && isPos(dfI);
+      if (["ss_udl", "cant_udl", "fixed_udl"].includes(dfCase)) return baseOk && isPos(dfW);
+      if (dfCase === "ss_point" || dfCase === "cant_point") {
+        return baseOk && isPos(dfP) && dfA != null && dfA > 0 && dfA < (dfSpan ?? 0);
+      }
+      return baseOk && isPos(dfP); // ss_point_mid / cant_point_end / fixed_point_mid
+    }
+    if (method === "wind-load") {
+      // Speed, height and face width are always required; the code-path
+      // factors are optional (engine defaults) and the terrain ratio must
+      // be positive when given.
+      return (
+        isPos(wlWindSpeed) &&
+        isPos(wlHeight) &&
+        isPos(wlWidth) &&
+        (wlHOverD == null || wlHOverD > 0)
+      );
+    }
+    if (method === "seismic-base-shear") {
+      // ASCE needs the mapped accelerations, R, I_e, weight and height;
+      // EC8 needs the ground acceleration, behaviour factor, mass, height
+      // and storey count. The periods are engine-derived when omitted.
+      if (eqCode === "EC8") {
+        return (
+          isPos(eqAg) &&
+          isPos(eqQ) &&
+          isPos(eqMass) &&
+          isPos(eqHeight) &&
+          eqNStoreys != null &&
+          Number.isInteger(eqNStoreys) &&
+          eqNStoreys >= 1
+        );
+      }
+      return (
+        isPos(eqSs) && isPos(eqS1) && isPos(eqR) && isPos(eqIe) && isPos(eqW) && isPos(eqHn)
+      );
+    }
+    if (method === "steel-column-bs5950") {
+      // Section properties and both effective lengths are always required;
+      // the design strength must be positive when given, and the
+      // classification inputs are all-or-nothing per part (the engine
+      // enforces both-or-neither on the flange pair and the web pair).
+      if (!(isPos(scAg) && isPos(scRx) && isPos(scRy) && isPos(scLex) && isPos(scLey))) return false;
+      if (scPy != null && !(scPy > 0)) return false;
+      const flangeOk = (isPos(scBOutstand)) === (isPos(scT));
+      const webOk = (isPos(scWebD)) === (isPos(scWebT));
+      return flangeOk && webOk;
     }
     if (method === "raft-foundation") {
       // Total load, pressure, governing column, both edge distances and
@@ -4774,6 +5996,26 @@ export function NewAnalysisWizard({
         isPos(flexFractileK) &&
         flexSpecimens.filter((s) => isPos(s.failureLoad)).length >= 1
       );
+    if (method === "aggregate-grading") {
+      const rows = agSieves.filter((s) => isPos(s.size) && s.retained != null && Number(s.retained) >= 0);
+      if (rows.length < 2) return false;
+      const total = rows.reduce((acc, s) => acc + Number(s.retained), 0) + Number(agPan ?? 0);
+      if (!(total > 0)) return false;
+      return agEnvelope.every((e) => {
+        if (e.size == null && e.minPassing == null && e.maxPassing == null) return true; // blank row, ignored
+        return (
+          isPos(e.size) &&
+          (isPos(e.minPassing) || Number(e.minPassing) === 0) &&
+          isPos(e.maxPassing) &&
+          Number(e.minPassing) <= Number(e.maxPassing)
+        );
+      });
+    }
+    if (method === "steel-tensile") {
+      const sectionOk = tsShape === "rectangular" ? isPos(tsWidth) && isPos(tsThickness) : isPos(tsDiameter);
+      return sectionOk && isPos(tsGaugeLength) && isPos(tsYieldLoad) && isPos(tsMaxLoad) && isPos(tsFinalLength);
+    }
+    if (method === "slump-workability") return smSlump != null && Number(smSlump) >= 0;
     if (method === "column-buckling") {
       if (!(isPos(colE))) return false;
       // Section adequacy depends on the shape: I & A direct, or real dimensions
@@ -4853,6 +6095,20 @@ export function NewAnalysisWizard({
         if (!(isPos(bcQ))) return false; // footing_size needs the required load
         if (bcShape === "rectangular" && !(numGte(bcLBRatio, 1)) && !(isPos(bcL))) return false;
       }
+      return true;
+    }
+    if (method === "settlement") {
+      if (!(isPos(seQ) && isPos(seB))) return false;
+      if (seMethod === "elastic") {
+        if (!(isPos(seEs))) return false;
+      } else {
+        if (!(isPos(seGamma))) return false;
+        const layersOk = seLayers.every((ly) => isPos(ly.thickness_m) && isPos(ly.E_MPa));
+        if (!layersOk) return false;
+        if (seLayers.length === 0 && !(isPos(seEs))) return false;
+      }
+      if (seShape === "rectangular" && !(seL != null && seL >= (seB ?? 0))) return false;
+      if (!(isPos(seSAllowMm))) return false;
       return true;
     }
     if (method === "pile-capacity") {
@@ -4996,6 +6252,62 @@ export function NewAnalysisWizard({
       if (needSpeed && !(isPos(hcDesignSpeed))) return false;
       if (needRadius && !(isPos(hcRadius))) return false;
       if (needE && !isFiniteNum(hcSuperelevation)) return false;
+      return true;
+    }
+    if (method === "sight-distance") {
+      // Speed, reaction time and friction are required and positive; the
+      // grade is required (0 is a real level grade). The provided sight
+      // distance and decision time are optional but must be positive when
+      // given; the six passing inputs are all-or-nothing (the engine
+      // refuses a partial group).
+      const passVals = [sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear];
+      const passGiven = passVals.filter((v) => v != null).length;
+      if (passGiven > 0 && passGiven < 6) return false;
+      if (passGiven === 6 && !passVals.every((v) => isPos(v))) return false;
+      return (
+        isPos(sdDesignSpeed) &&
+        isPos(sdReactionTime) &&
+        isPos(sdFriction) &&
+        isFiniteNum(sdGradePercent) &&
+        (sdProvided == null || isPos(sdProvided)) &&
+        (sdDecisionTime == null || isPos(sdDecisionTime))
+      );
+    }
+    if (method === "highway-capacity") {
+      // Volume and at least one lane are required; PHF sits in (0, 1];
+      // exactly one free-flow-speed path must be filled. A directly
+      // supplied f_HV must be positive when given; the shares are 0–100%.
+      const ffsOk = capFFSMode === "direct" ? isPos(capFFS) : isPos(capBFFS);
+      return (
+        isPos(capVolume) &&
+        capNumLanes != null &&
+        capNumLanes >= 1 &&
+        capPhf != null &&
+        capPhf > 0 &&
+        capPhf <= 1 &&
+        (capFp == null || isPos(capFp)) &&
+        (capFHV == null || isPos(capFHV)) &&
+        capPctTrucks != null &&
+        capPctTrucks >= 0 &&
+        capPctTrucks <= 100 &&
+        capPctRvs != null &&
+        capPctRvs >= 0 &&
+        capPctRvs <= 100 &&
+        ffsOk
+      );
+    }
+    if (method === "signal-timing") {
+      // At least two complete phases (named, both flows positive) and a
+      // positive total lost time. A pedestrian phase, when set, must be
+      // one of the phase names; a crossing, when given, must be positive.
+      const complete = sigPhases.filter(
+        (p) => p.name.trim().length > 0 && isPos(p.demandFlow) && isPos(p.saturationFlow),
+      );
+      if (complete.length < 2) return false;
+      if (!isPos(sigLostTime)) return false;
+      if (sigPedPhase != null && !sigPhases.some((p) => p.name === sigPedPhase)) return false;
+      if (sigPedCrossing != null && !isPos(sigPedCrossing)) return false;
+      if (sigPedWalkSpeed != null && !isPos(sigPedWalkSpeed)) return false;
       return true;
     }
     if (method === "pavement-traffic") {
@@ -5231,6 +6543,33 @@ export function NewAnalysisWizard({
       if (pfSolveFor === "flow") return isPos(pfDiameter) && isPos(pfHfAvailable);
       return isPos(pfDischarge) && isPos(pfHfAvailable); // diameter
     }
+    if (method === "pump-sizing") {
+      const hw = puMethod === "hazen_williams";
+      const baseOk =
+        isPos(puDischarge) && isPos(puLength) && isPos(puDiameter) &&
+        puStaticLift != null && puStaticLift >= 0 &&
+        puEfficiency != null && puEfficiency > 0 && puEfficiency <= 1 &&
+        (puRoughness == null || puRoughness >= 0) &&
+        (puMinorK == null || puMinorK >= 0);
+      const lawOk = hw ? isPos(puHwC) : true;
+      return baseOk && lawOk;
+    }
+    if (method === "water-demand") {
+      return (
+        isPos(dmPopulation) && isPos(dmPerCapita) &&
+        dmPeakDay != null && dmPeakDay >= 1 &&
+        dmPeakHour != null && dmPeakHour >= 1 &&
+        (dmLosses == null || dmLosses >= 0) &&
+        (dmStorageDays == null || dmStorageDays >= 0) &&
+        (dmFireStorage == null || dmFireStorage >= 0)
+      );
+    }
+    if (method === "sewer-design") {
+      const baseOk = isPos(swN) && swVMin != null && swVMin > 0 && swVMax != null && swVMax > 0;
+      if (swSolveFor === "check") return baseOk && isPos(swDiameter) && isPos(swSlope);
+      if (swSolveFor === "diameter") return baseOk && isPos(swQDesign) && isPos(swSlope);
+      return baseOk && isPos(swQDesign) && isPos(swDiameter); // slope
+    }
     if (method === "sedimentation") {
       // Mirrors the engine schema (_well_posed) and buildInputs: particle density is
       // always required; the given fluid must be lighter than the particle; and which
@@ -5280,7 +6619,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, spMode, spStandard, spN, spSigmaEff, spER, spRod, spLiners, spBorehole, spQc, spSigmaV, spSoil, spNk, spFs, spU2, spAreaRatio, pmMode, pmStandard, pmVolume, pmTime, pmLength, pmArea, pmHead, pmStandpipeArea, pmH1, pmH2, pmD10, pmHazenC, cbrStandard, cbrLoad25, cbrLoad50, cbrRepeat, cbrDryDensity, cbrMoisture, bbBars, bbWastePct, cmFck, cmStdDev, cmWcRatio, cmWater, cmAirPct, cmSgCement, cmSgFine, cmSgCoarse, cmFineFraction, ewSegments, dfCase, dfSpan, dfE, dfI, dfW, dfP, dfA, dfLimitRatio, wlCode, wlWindSpeed, wlHeight, wlWidth, wlExposure, wlTerrain, wlHOverD, eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqNStoreys, scAg, scRx, scRy, scLex, scLey, scPy, scCurveX, scCurveY, scAxialLoad, scSectionType, scBOutstand, scT, scWebD, scWebT, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, agType, agSieves, agPan, agEnvelope, agFmMin, agFmMax, tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation, smSlump, smType, smSpecifiedClass, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, sdUnitSystem, sdDesignSpeed, sdReactionTime, sdFriction, sdGradePercent, sdProvided, sdDecisionTime, sdPassT1, sdPassDiff, sdPassAccel, sdPassT2, sdPassOpp, sdPassClear, capFacility, capVolume, capPhf, capNumLanes, capFp, capFHV, capPctTrucks, capPctRvs, capTerrain, capFFS, capBFFS, capAdjLW, capAdjLC, capAdjN, capAdjID, capFFSMode, sigPhases, sigLostTime, sigPedPhase, sigPedCrossing, sigPedWalkSpeed, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, puMethod, puFrictionModel, puDischarge, puStaticLift, puResidualHead, puLength, puDiameter, puRoughness, puNu, puHwC, puMinorK, puEfficiency, puNpshRequired, puSuctionStatic, puHfSuction, dmPopulation, dmPerCapita, dmPeakDay, dmPeakHour, dmLosses, dmStorageDays, dmFireStorage, swSolveFor, swQDesign, swDiameter, swN, swSlope, swDepthRatio, swVMin, swVMax, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -5405,6 +6744,182 @@ export function NewAnalysisWizard({
         body.stB = stB ?? 0;
         body.stAsProv = stAsProv ?? 0;
       }
+      return body;
+    }
+    if (method === "spt-cpt-correlation") {
+      const body: ComputeBody = {
+        module: "spt-cpt-correlation",
+        spMode,
+        spStandard,
+        spSigmaEff: spSigmaEff ?? 0,
+        standard,
+      };
+      if (spMode === "spt") {
+        body.spN = spN ?? 0;
+        body.spER = spER ?? 60;
+        body.spRod = spRod ?? 10;
+        body.spLiners = spLiners;
+        body.spBorehole = spBorehole ?? 100;
+      } else {
+        body.spQc = spQc ?? 0;
+        body.spSigmaV = spSigmaV ?? 0;
+        body.spSoil = spSoil;
+        if (spSoil === "clay") body.spNk = spNk ?? 15;
+        if (isPos(spFs)) body.spFs = spFs;
+        if (isPos(spU2)) {
+          body.spU2 = spU2;
+          body.spAreaRatio = spAreaRatio ?? 0.8;
+        }
+      }
+      return body;
+    }
+    if (method === "permeability") {
+      const body: ComputeBody = { module: "permeability", pmMode, pmStandard, standard };
+      if (pmMode === "hazen") {
+        body.pmD10 = pmD10 ?? 0;
+        body.pmHazenC = pmHazenC ?? 100;
+        return body;
+      }
+      body.pmLength = pmLength ?? 0;
+      body.pmArea = pmArea ?? 0;
+      body.pmTime = pmTime ?? 0;
+      if (pmMode === "falling_head") {
+        body.pmStandpipeArea = pmStandpipeArea ?? 0;
+        body.pmH1 = pmH1 ?? 0;
+        body.pmH2 = pmH2 ?? 0;
+      } else {
+        body.pmVolume = pmVolume ?? 0;
+        body.pmHead = pmHead ?? 0;
+      }
+      return body;
+    }
+    if (method === "cbr") {
+      const body: ComputeBody = {
+        module: "cbr",
+        cbrStandard,
+        cbrLoad25: cbrLoad25 ?? 0,
+        cbrLoad50: cbrLoad50 ?? 0,
+        cbrRepeat,
+        standard,
+      };
+      if (isPos(cbrDryDensity)) body.cbrDryDensity = cbrDryDensity;
+      if (isPos(cbrMoisture)) body.cbrMoisture = cbrMoisture;
+      return body;
+    }
+    if (method === "bar-bending-schedule") {
+      const body: ComputeBody = {
+        module: "bar-bending-schedule",
+        bbBars,
+        standard,
+      };
+      if (bbWastePct != null && bbWastePct >= 0) body.bbWastePct = bbWastePct;
+      return body;
+    }
+    if (method === "concrete-mix-design") {
+      const body: ComputeBody = {
+        module: "concrete-mix-design",
+        cmFck: cmFck ?? 0,
+        cmStdDev: cmStdDev ?? 0,
+        cmWcRatio: cmWcRatio ?? 0,
+        cmWater: cmWater ?? 0,
+        cmAirPct: cmAirPct ?? 0,
+        cmSgFine: cmSgFine ?? 0,
+        cmSgCoarse: cmSgCoarse ?? 0,
+        cmFineFraction: cmFineFraction ?? 0,
+        standard,
+      };
+      if (isPos(cmSgCement)) body.cmSgCement = cmSgCement;
+      return body;
+    }
+    if (method === "earthwork-volumes") {
+      const body: ComputeBody = {
+        module: "earthwork-volumes",
+        ewSegments,
+        standard,
+      };
+      return body;
+    }
+    if (method === "beam-deflection") {
+      const body: ComputeBody = {
+        module: "beam-deflection",
+        dfCase,
+        dfSpan: dfSpan ?? 0,
+        dfE: dfE ?? 0,
+        dfI: dfI ?? 0,
+        standard,
+      };
+      if (["ss_udl", "cant_udl", "fixed_udl"].includes(dfCase)) body.dfW = dfW ?? 0;
+      if (["ss_point_mid", "ss_point", "cant_point_end", "cant_point", "fixed_point_mid"].includes(dfCase)) {
+        body.dfP = dfP ?? 0;
+        if ((dfCase === "ss_point" || dfCase === "cant_point") && dfA != null) body.dfA = dfA;
+      }
+      if (isPos(dfLimitRatio)) body.dfLimitRatio = dfLimitRatio;
+      return body;
+    }
+    if (method === "wind-load") {
+      const body: ComputeBody = {
+        module: "wind-load",
+        wlCode,
+        wlWindSpeed: wlWindSpeed ?? 0,
+        wlHeight: wlHeight ?? 0,
+        wlWidth: wlWidth ?? 0,
+        wlExposure,
+        wlTerrain,
+        standard,
+      };
+      // ASCE factors and the EC1 orography factor stay at the engine
+      // defaults — they have no form fields, so they are never sent.
+      if (isPos(wlHOverD)) body.wlHOverD = wlHOverD;
+      return body;
+    }
+    if (method === "seismic-base-shear") {
+      const body: ComputeBody = {
+        module: "seismic-base-shear",
+        eqCode,
+        eqRegular,
+        standard,
+      };
+      if (eqCode === "EC8") {
+        body.eqAg = eqAg ?? 0;
+        body.eqGroundType = eqGroundType;
+        body.eqQ = eqQ ?? 0;
+        body.eqMass = eqMass ?? 0;
+        body.eqHeight = eqHeight ?? 0;
+        body.eqNStoreys = eqNStoreys ?? 0;
+      } else {
+        body.eqSs = eqSs ?? 0;
+        body.eqS1 = eqS1 ?? 0;
+        body.eqSiteClass = eqSiteClass;
+        body.eqR = eqR ?? 0;
+        body.eqIe = eqIe ?? 0;
+        body.eqW = eqW ?? 0;
+        body.eqHn = eqHn ?? 0;
+        body.eqSystem = eqSystem;
+      }
+      // T / TL / T1 / storeys are engine-derived or optional — never sent
+      // from the wizard (no form fields for them).
+      return body;
+    }
+    if (method === "steel-column-bs5950") {
+      const body: ComputeBody = {
+        module: "steel-column-bs5950",
+        scAg: scAg ?? 0,
+        scRx: scRx ?? 0,
+        scRy: scRy ?? 0,
+        scLex: scLex ?? 0,
+        scLey: scLey ?? 0,
+        scCurveX,
+        scCurveY,
+        scSectionType,
+        standard,
+      };
+      // E stays at the engine default (205000 N/mm²) — never sent.
+      if (isPos(scPy)) body.scPy = scPy;
+      if (isPos(scAxialLoad)) body.scAxialLoad = scAxialLoad;
+      if (isPos(scBOutstand)) body.scBOutstand = scBOutstand;
+      if (isPos(scT)) body.scT = scT;
+      if (isPos(scWebD)) body.scWebD = scWebD;
+      if (isPos(scWebT)) body.scWebT = scWebT;
       return body;
     }
     if (method === "raft-foundation") {
@@ -5823,6 +7338,27 @@ export function NewAnalysisWizard({
       if (isPos(bcAlpha)) body.bcAlpha = bcAlpha; // optional inclined load
       return body;
     }
+    if (method === "settlement") {
+      const body: ComputeBody = {
+        module: "settlement",
+        seMethod,
+        seShape,
+        sePosition,
+        seQ,
+        seB,
+        seL,
+        seDf,
+        seGamma,
+        seEs,
+        seNu,
+        seLayers,
+        seTYears,
+        seScMm,
+        seSAllowMm,
+        standard,
+      };
+      return body;
+    }
     if (method === "pile-capacity") {
       const body: ComputeBody = {
         module: "pile-capacity",
@@ -6059,6 +7595,42 @@ export function NewAnalysisWizard({
         flexFractileK: flexFractileK ?? 0,
         standard,
       };
+    if (method === "aggregate-grading")
+      return {
+        module: "aggregate-grading",
+        agType,
+        agSieves: agSieves.map((s) => ({ size: s.size ?? 0, retained: s.retained ?? 0 })),
+        agPan: agPan ?? 0,
+        agEnvelope: agEnvelope.map((e) => ({ size: e.size ?? 0, minPassing: e.minPassing ?? 0, maxPassing: e.maxPassing ?? 0 })),
+        agFmMin: isPos(agFmMin) ? agFmMin : null,
+        agFmMax: isPos(agFmMax) ? agFmMax : null,
+        standard,
+      };
+    if (method === "steel-tensile")
+      return {
+        module: "steel-tensile",
+        tsShape,
+        tsDiameter: tsDiameter ?? 0,
+        tsWidth: tsWidth ?? 0,
+        tsThickness: tsThickness ?? 0,
+        tsGaugeLength: tsGaugeLength ?? 0,
+        tsYieldLoad: tsYieldLoad ?? 0,
+        tsMaxLoad: tsMaxLoad ?? 0,
+        tsFinalLength: tsFinalLength ?? 0,
+        tsElastic: tsElastic.map((r) => ({ load: r.load ?? 0, extension: r.extension ?? 0 })),
+        tsMinYield: isPos(tsMinYield) ? tsMinYield : null,
+        tsMinUltimate: isPos(tsMinUltimate) ? tsMinUltimate : null,
+        tsMinElongation: isPos(tsMinElongation) ? tsMinElongation : null,
+        standard,
+      };
+    if (method === "slump-workability")
+      return {
+        module: "slump-workability",
+        smSlump: smSlump ?? 0,
+        smType,
+        smSpecifiedClass: smSpecifiedClass ?? null,
+        standard,
+      };
     if (method === "traverse-bowditch")
       return {
         module: "traverse-bowditch",
@@ -6107,6 +7679,61 @@ export function NewAnalysisWizard({
         hcLaneWidth: isPos(hcLaneWidth) ? hcLaneWidth : null,
         hcNumLanesRotated: isPos(hcNumLanesRotated) ? hcNumLanesRotated : null,
         hcRelativeGradient: isPos(hcRelativeGradient) ? hcRelativeGradient : null,
+        standard,
+      };
+    if (method === "sight-distance")
+      return {
+        module: "sight-distance",
+        sdUnitSystem,
+        sdDesignSpeed: sdDesignSpeed ?? 0,
+        sdReactionTime: sdReactionTime ?? 2.5,
+        sdFriction: sdFriction ?? 0.35,
+        sdGradePercent: sdGradePercent ?? 0,
+        sdProvided: isPos(sdProvided) ? sdProvided : null,
+        sdDecisionTime: isPos(sdDecisionTime) ? sdDecisionTime : null,
+        sdPassT1: isPos(sdPassT1) ? sdPassT1 : null,
+        sdPassDiff: isPos(sdPassDiff) ? sdPassDiff : null,
+        sdPassAccel: isPos(sdPassAccel) ? sdPassAccel : null,
+        sdPassT2: isPos(sdPassT2) ? sdPassT2 : null,
+        sdPassOpp: isPos(sdPassOpp) ? sdPassOpp : null,
+        sdPassClear: isPos(sdPassClear) ? sdPassClear : null,
+        standard,
+      };
+    if (method === "highway-capacity")
+      return {
+        module: "highway-capacity",
+        capFacility,
+        capVolume: capVolume ?? 0,
+        capPhf: capPhf ?? 0.92,
+        capNumLanes: capNumLanes ?? 0,
+        capFp: capFp ?? 1.0,
+        capFHV: isPos(capFHV) ? capFHV : null,
+        capPctTrucks: capPctTrucks ?? 0,
+        capPctRvs: capPctRvs ?? 0,
+        capTerrain,
+        capFFS: capFFSMode === "direct" && isPos(capFFS) ? capFFS : null,
+        capBFFS: capFFSMode === "bffs" && isPos(capBFFS) ? capBFFS : null,
+        capAdjLW: capAdjLW ?? 0,
+        capAdjLC: capAdjLC ?? 0,
+        capAdjN: capAdjN ?? 0,
+        capAdjID: capAdjID ?? 0,
+        standard,
+      };
+    if (method === "signal-timing")
+      return {
+        module: "signal-timing",
+        // The phases array goes through whole (name/demandFlow/
+        // saturationFlow per phase) — never flattened; run.ts filters to
+        // complete phases and refuses fewer than two.
+        sigPhases: sigPhases.map((p) => ({
+          name: p.name,
+          demandFlow: p.demandFlow ?? 0,
+          saturationFlow: p.saturationFlow ?? 0,
+        })),
+        sigLostTime: sigLostTime ?? 0,
+        sigPedPhase: sigPedPhase ?? null,
+        sigPedCrossing: isPos(sigPedCrossing) ? sigPedCrossing : null,
+        sigPedWalkSpeed: sigPedWalkSpeed ?? 1.2,
         standard,
       };
     if (method === "pavement-traffic")
@@ -6360,6 +7987,63 @@ export function NewAnalysisWizard({
         pfMinorK: isPos(pfMinorK) ? pfMinorK : null,
         standard,
       };
+    if (method === "pump-sizing") {
+      const body: ComputeBody = {
+        module: "pump-sizing",
+        puMethod, puFrictionModel,
+        puDischarge: puDischarge ?? 0,
+        puStaticLift: puStaticLift ?? 0,
+        puLength: puLength ?? 0,
+        puDiameter: puDiameter ?? 0,
+        puRoughness: puRoughness ?? 0.045,
+        puEfficiency: puEfficiency ?? 0.7,
+        standard,
+      };
+      if (isPos(puResidualHead)) body.puResidualHead = puResidualHead;
+      if (puNu != null && puNu > 0) body.puNu = puNu;
+      if (puMethod === "hazen_williams" && isPos(puHwC)) body.puHwC = puHwC;
+      if (isPos(puMinorK)) body.puMinorK = puMinorK;
+      if (isPos(puNpshRequired)) body.puNpshRequired = puNpshRequired;
+      if (puSuctionStatic != null && puSuctionStatic !== 0) body.puSuctionStatic = puSuctionStatic;
+      if (isPos(puHfSuction)) body.puHfSuction = puHfSuction;
+      return body;
+    }
+    if (method === "water-demand") {
+      return {
+        module: "water-demand",
+        dmPopulation: dmPopulation ?? 0,
+        dmPerCapita: dmPerCapita ?? 150,
+        dmPeakDay: dmPeakDay ?? 1.5,
+        dmPeakHour: dmPeakHour ?? 2.5,
+        dmLosses: dmLosses ?? 0,
+        dmStorageDays: dmStorageDays ?? 0.5,
+        dmFireStorage: dmFireStorage ?? 0,
+        standard,
+      };
+    }
+    if (method === "sewer-design") {
+      const body: ComputeBody = {
+        module: "sewer-design",
+        swSolveFor,
+        swN: swN ?? 0.013,
+        swVMin: swVMin ?? 0.6,
+        swVMax: swVMax ?? 3.0,
+        standard,
+      };
+      if (swSolveFor === "check") {
+        body.swDiameter = swDiameter ?? 0;
+        body.swSlope = swSlope ?? 0;
+        if (isPos(swDepthRatio)) body.swDepthRatio = swDepthRatio;
+      } else if (swSolveFor === "diameter") {
+        body.swQDesign = swQDesign ?? 0;
+        body.swSlope = swSlope ?? 0;
+      } else {
+        body.swQDesign = swQDesign ?? 0;
+        body.swDiameter = swDiameter ?? 0;
+        if (isPos(swDepthRatio)) body.swDepthRatio = swDepthRatio;
+      }
+      return body;
+    }
     if (method === "sedimentation")
       return {
         module: "sedimentation",
@@ -6418,8 +8102,10 @@ export function NewAnalysisWizard({
   }
 
   async function run() {
-    setLoading(true);
-    setRan(false); // reuse the "Computing…" screen on a rerun, like the first run
+    loadingTimerRef.current = window.setTimeout(() => {
+      setLoading(true);
+      setRan(false); // reuse the "Computing…" screen on a rerun, like the first run
+    }, 400);
     setGuided(false); // a fresh run shows the full calculation, not a stale solve
     setSaveState({ kind: "idle" });
     setShowExample(false);
@@ -6459,6 +8145,10 @@ export function NewAnalysisWizard({
         message: "Couldn't reach OmniCiv to run this analysis. Check your connection and rerun.",
       });
     } finally {
+      if (loadingTimerRef.current) {
+        window.clearTimeout(loadingTimerRef.current);
+        loadingTimerRef.current = null;
+      }
       setRanBody(payload);
       setLoading(false);
       setRan(true);
@@ -6585,7 +8275,7 @@ export function NewAnalysisWizard({
         })}
       </ol>
 
-      <div className="card p-5 fade-in">
+      <div className="card p-5 pb-28 fade-in">
         {/* Step 1 — Domain (pick a department; those with a live engine are selectable) */}
         {step === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -8958,6 +10648,1792 @@ export function NewAnalysisWizard({
                   : "The bearing pressure, the moment at the wall face, the one-way shear and the steel utilisation"}{" "}
                 are computed inside the sandboxed engine — not here in the browser. No punching: a continuous
                 strip under a uniform line load has no two-way action.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "spt-cpt-correlation" && (
+          <div className="space-y-5">
+            {/* Mode */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Test</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">SPT</strong> corrects a raw blow count to N60 and
+                (N1)60, then correlates it to a friction angle and a relative density.{" "}
+                <strong className="font-semibold text-text">CPT</strong> reduces a cone sounding to a friction
+                angle in sand, an undrained strength in clay, and — with sleeve friction — a soil behaviour
+                type. Both correlations are empirical, with stated ranges, and are refused outside them — never
+                extrapolated.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["spt", "SPT corrections & correlations"],
+                    ["cpt", "CPT / CPTu interpretation"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSpMode(m)}
+                    className={`h-7 rounded px-2.5 ${spMode === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Standard */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Test standard</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                The standard governs the test procedure; the correlations are cited to their named authors, never
+                to a code clause.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["BS", spMode === "cpt" ? "BS EN ISO 22476-1" : "BS EN ISO 22476-3"],
+                    ["ASTM", spMode === "cpt" ? "ASTM D5778" : "ASTM D1586"],
+                  ] as const
+                ).map(([s, label]) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSpStandard(s)}
+                    className={`h-7 rounded px-2.5 ${spStandard === s ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* SPT fields */}
+            {spMode === "spt" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">SPT — blow count and corrections</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Raw blow count N (blows/300 mm)</span>
+                    <NumberField
+                      step="1"
+                      value={spN}
+                      min={0}
+                      onChange={setSpN}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Effective vertical stress σ′v (kPa)</span>
+                    <NumberField
+                      step="10"
+                      value={spSigmaEff}
+                      min={0}
+                      onChange={setSpSigmaEff}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Overburden less pore pressure, at the test depth.</span>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Hammer energy ratio ER (%)</span>
+                    <NumberField
+                      step="1"
+                      value={spER}
+                      min={0}
+                      onChange={setSpER}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">60 is the reference energy; the usual donut/auto-trip range is 55–80.</span>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Rod length (m)</span>
+                    <NumberField
+                      step="1"
+                      value={spRod}
+                      min={0}
+                      onChange={setSpRod}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Borehole diameter (mm)</span>
+                    <NumberField
+                      step="10"
+                      value={spBorehole}
+                      min={0}
+                      onChange={setSpBorehole}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+                <label className="mt-4 flex items-start gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={spLiners}
+                    onChange={(e) => setSpLiners(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                  />
+                  <span>
+                    <span className="text-sm font-medium">Sampler used with liners</span>
+                    <span className="mt-0.5 block text-xs text-muted">
+                      With liners CS = 1.00; without liners CS = 1.20 (Skempton 1986).
+                    </span>
+                  </span>
+                </label>
+                <p className="mt-3 text-[0.65rem] leading-snug text-faint">
+                  (N1)60 = N·CE·CR·CS·CB·Cn (Skempton 1986; Liao &amp; Whitman 1986, Cn capped at 2.0), then φ′ by
+                  Peck, Hanson &amp; Thornburn (1974) for (N1)60 = 4–50 and Dr by Skempton (1986) for (N1)60 ≤ 60
+                  (normally consolidated quartz sands). Both correlations are EMPIRICAL — outside their range the
+                  result is withheld and the run reports an anomaly.
+                </p>
+              </div>
+            )}
+
+            {/* CPT fields */}
+            {spMode === "cpt" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">CPT — sounding at the depth of interest</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Cone resistance qc (kPa)</span>
+                    <NumberField
+                      step="100"
+                      value={spQc}
+                      min={0}
+                      onChange={setSpQc}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Total vertical stress σv (kPa)</span>
+                    <NumberField
+                      step="10"
+                      value={spSigmaV}
+                      min={0}
+                      onChange={setSpSigmaV}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Effective vertical stress σ′v (kPa)</span>
+                    <NumberField
+                      step="10"
+                      value={spSigmaEff}
+                      min={0}
+                      onChange={setSpSigmaEff}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Must be no greater than σv.</span>
+                  </label>
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-faint">Soil type</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["sand", "Sand"],
+                          ["clay", "Clay"],
+                        ] as const
+                      ).map(([s, label]) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setSpSoil(s)}
+                          className={`h-7 rounded px-2.5 ${spSoil === s ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">State it — never guessed from qc. Sand gives a friction angle; clay gives an undrained strength.</span>
+                  </div>
+                  {spSoil === "clay" && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Cone factor Nk</span>
+                      <NumberField
+                        step="1"
+                        value={spNk}
+                        min={0}
+                        onChange={setSpNk}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Usual range 10–20; 15 is the default. Calibrate against laboratory tests where it matters.</span>
+                    </label>
+                  )}
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Sleeve friction fs (kPa) — optional</span>
+                    <NumberField
+                      step="10"
+                      value={spFs}
+                      min={0}
+                      onChange={setSpFs}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">If given, the Robertson (1990) behaviour-type index Ic is reported. Leave blank to skip it.</span>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Pore pressure u2 (kPa) — optional</span>
+                    <NumberField
+                      step="10"
+                      value={spU2}
+                      min={0}
+                      onChange={setSpU2}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">If given, qt = qc + u2·(1 − a) is used. Leave blank and qt = qc.</span>
+                  </label>
+                  {isPos(spU2) && (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Cone area ratio a</span>
+                      <NumberField
+                        step="0.1"
+                        value={spAreaRatio}
+                        min={0}
+                        onChange={setSpAreaRatio}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  )}
+                </div>
+                <p className="mt-3 text-[0.65rem] leading-snug text-faint">
+                  Sand: φ′ by Robertson &amp; Campanella (1983) for qt/σ′v = 10–1000. Clay: su = (qt − σv)/Nk.
+                  Both are EMPIRICAL — outside the range the result is withheld and the run reports an anomaly.
+                </p>
+              </div>
+            )}
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                {spMode === "spt"
+                  ? "Give a positive blow count and effective stress, plus the energy ratio, rod length and borehole diameter."
+                  : "Give positive cone resistance and stresses, with σ′v no greater than σv."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {spMode === "spt"
+                  ? "The corrected blow counts and the empirical correlations"
+                  : "The reduced sounding — friction angle or undrained strength, and the behaviour type where sleeve friction is given"}{" "}
+                are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "permeability" && (
+          <div className="space-y-5">
+            {/* Mode */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Test type</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Constant-head</strong> suits sands and gravels;{" "}
+                <strong className="font-semibold text-text">falling-head</strong> suits silts and clays, where a
+                constant-head test would take too long to collect a measurable volume.{" "}
+                <strong className="font-semibold text-text">Hazen</strong> is an estimate from the grading curve
+                — clean sands only (D10 0.1–3.0 mm), refused outside that range.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["constant_head", "Constant-head"],
+                    ["falling_head", "Falling-head"],
+                    ["hazen", "Hazen estimate"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPmMode(m)}
+                    className={`h-7 rounded px-2.5 ${pmMode === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Standard */}
+            {pmMode !== "hazen" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Test standard</p>
+                <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                  {(
+                    [
+                      ["BS", "BS 1377-5"],
+                      ["ASTM", pmMode === "falling_head" ? "ASTM D5084" : "ASTM D2434"],
+                    ] as const
+                  ).map(([s, label]) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setPmStandard(s)}
+                      className={`h-7 rounded px-2.5 ${pmStandard === s ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Head-test fields */}
+            {pmMode !== "hazen" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Specimen and test</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Specimen length L (mm)</span>
+                    <NumberField
+                      step="10"
+                      value={pmLength}
+                      min={0}
+                      onChange={setPmLength}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Specimen area A (mm²)</span>
+                    <NumberField
+                      step="100"
+                      value={pmArea}
+                      min={0}
+                      onChange={setPmArea}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Elapsed time t (s)</span>
+                    <NumberField
+                      step="10"
+                      value={pmTime}
+                      min={0}
+                      onChange={setPmTime}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  {pmMode === "constant_head" ? (
+                    <>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Volume collected V (cm³)</span>
+                        <NumberField
+                          step="10"
+                          value={pmVolume}
+                          min={0}
+                          onChange={setPmVolume}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Head difference h (mm)</span>
+                        <NumberField
+                          step="10"
+                          value={pmHead}
+                          min={0}
+                          onChange={setPmHead}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </>
+                  ) : (
+                    <>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Standpipe area a (mm²)</span>
+                        <NumberField
+                          step="10"
+                          value={pmStandpipeArea}
+                          min={0}
+                          onChange={setPmStandpipeArea}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Head at start h1 (mm)</span>
+                        <NumberField
+                          step="10"
+                          value={pmH1}
+                          min={0}
+                          onChange={setPmH1}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Head at end h2 (mm)</span>
+                        <NumberField
+                          step="10"
+                          value={pmH2}
+                          min={0}
+                          onChange={setPmH2}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <span className="mt-1 block text-[0.65rem] leading-snug text-faint">h2 must be less than h1.</span>
+                      </label>
+                    </>
+                  )}
+                </div>
+                <p className="mt-3 text-[0.65rem] leading-snug text-faint">
+                  {pmMode === "constant_head"
+                    ? "Constant head: k = V·L/(A·h·t) (Darcy's law, ASTM D2434)."
+                    : "Falling head: k = (a·L/(A·t))·ln(h1/h2) (ASTM D5084)."}
+                </p>
+              </div>
+            )}
+
+            {/* Hazen fields */}
+            {pmMode === "hazen" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Grading curve — Hazen estimate</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Effective grain size D10 (mm)</span>
+                    <NumberField
+                      step="0.05"
+                      value={pmD10}
+                      min={0}
+                      onChange={setPmD10}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">From the grading curve; valid 0.1–3.0 mm for clean sands.</span>
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Hazen coefficient C</span>
+                    <NumberField
+                      step="10"
+                      value={pmHazenC}
+                      min={0}
+                      onChange={setPmHazenC}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Usually 100.</span>
+                  </label>
+                </div>
+                <p className="mt-3 text-[0.65rem] leading-snug text-faint">
+                  Hazen k ≈ C·D10² is an estimate for clean, fairly uniform sands — not a measured permeability.
+                  A gap-graded soil, a silty sand or a D10 outside 0.1–3.0 mm, and the estimate says nothing: the
+                  engine refuses it rather than extrapolating.
+                </p>
+              </div>
+            )}
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                {pmMode === "hazen"
+                  ? "Give a positive D10 and Hazen coefficient."
+                  : pmMode === "falling_head"
+                    ? "Give a positive specimen, time and standpipe area, with h2 less than h1."
+                    : "Give a positive specimen, time, volume and head difference."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The hydraulic conductivity is computed inside the sandboxed engine — not here in the browser. The
+                result sits against an indicative typical-material band as guidance, not a classification.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "cbr" && (
+          <div className="space-y-5">
+            {/* Standard */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Test standard</p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["BS", "BS 1377-4"],
+                    ["ASTM", "ASTM D1883"],
+                  ] as const
+                ).map(([s, label]) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setCbrStandard(s)}
+                    className={`h-7 rounded px-2.5 ${cbrStandard === s ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Loads */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Load–penetration test</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A 50 mm plunger is driven into a compacted specimen and the loads at 2.5 mm and 5.0 mm
+                penetration are read. Each is expressed as a percentage of the load a standard crushed rock takes
+                at the same penetration — 13.44 kN at 2.5 mm, 20.16 kN at 5.0 mm.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Plunger load at 2.5 mm (kN)</span>
+                  <NumberField
+                    step="0.1"
+                    value={cbrLoad25}
+                    min={0}
+                    onChange={setCbrLoad25}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Plunger load at 5.0 mm (kN)</span>
+                  <NumberField
+                    step="0.1"
+                    value={cbrLoad50}
+                    min={0}
+                    onChange={setCbrLoad50}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <label className="mt-4 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={cbrRepeat}
+                  onChange={(e) => setCbrRepeat(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                />
+                <span>
+                  <span className="text-sm font-medium">Repeat test done and the higher 5.0 mm value confirmed</span>
+                  <span className="mt-0.5 block text-xs text-muted">
+                    The 2.5 mm value governs unless a higher 5.0 mm value is confirmed by a repeat. Without a
+                    confirmed repeat the 2.5 mm value governs and the run reports an anomaly.
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            {/* Optional specimen state */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Specimen state — optional, for the design record</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Dry density (Mg/m³)</span>
+                  <NumberField
+                    step="0.1"
+                    value={cbrDryDensity}
+                    min={0}
+                    onChange={setCbrDryDensity}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Leave blank to skip it.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Moisture content (%)</span>
+                  <NumberField
+                    step="1"
+                    value={cbrMoisture}
+                    min={0}
+                    onChange={setCbrMoisture}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Leave blank to skip it.</span>
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give positive plunger loads at both 2.5 mm and 5.0 mm.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The governing CBR and the resilient modulus (Mr = 10 × CBR, Heukelom &amp; Klomp, only at CBR ≤
+                10) are computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "wind-load" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">ASCE 7-16</strong> builds the velocity pressure
+                from the 3-second gust speed, exposure and height (§26.10.2).{" "}
+                <strong className="font-semibold text-text">BS EN 1991-1-4</strong> builds the peak velocity
+                pressure from the 10-minute mean wind, terrain and turbulence (§4.5). One code path only — the
+                two basic wind speeds are not interchangeable.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["ASCE7", "ASCE 7-16"],
+                    ["EC1", "BS EN 1991-1-4"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setWlCode(c)}
+                    className={`h-7 rounded px-2.5 ${wlCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Wind speed and face geometry */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Wind speed and face geometry</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    {wlCode === "EC1" ? "Basic wind velocity v_b (m/s)" : "Basic wind speed V (m/s)"}
+                  </span>
+                  <NumberField
+                    step="1"
+                    value={wlWindSpeed}
+                    min={0}
+                    onChange={setWlWindSpeed}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Building height H (m)</span>
+                  <NumberField
+                    step="1"
+                    value={wlHeight}
+                    min={0}
+                    onChange={setWlHeight}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Face width B (m)</span>
+                  <NumberField
+                    step="1"
+                    value={wlWidth}
+                    min={0}
+                    onChange={setWlWidth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                Basic wind speed — ASCE 7 V (3-second gust) or EC1 v_b (10-minute mean). Do not mix them: 40
+                m/s gust ≠ 40 m/s mean.
+              </p>
+            </div>
+
+            {/* Code-path inputs */}
+            {wlCode === "ASCE7" ? (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Exposure category</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  ASCE exposure C is open terrain; B is suburban, D is flat unobstructed water or
+                  open land. The ASCE factors (K_zt, K_e, K_d, G, C_p, GC_pi) stay at their standard
+                  values — flat ground, enclosed building — unless a refill supplies them.
+                </p>
+                <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                  {(
+                    [
+                      ["B", "B — suburban"],
+                      ["C", "C — open terrain"],
+                      ["D", "D — flat / water"],
+                    ] as const
+                  ).map(([c, label]) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setWlExposure(c)}
+                      className={`h-7 rounded px-2.5 ${wlExposure === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Terrain and slenderness</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-faint">Terrain category</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(
+                        [
+                          ["0", "0 — sea"],
+                          ["I", "I — open"],
+                          ["II", "II — farmland"],
+                          ["III", "III — suburban"],
+                          ["IV", "IV — urban"],
+                        ] as const
+                      ).map(([c, label]) => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setWlTerrain(c)}
+                          className={`h-7 rounded px-2.5 ${wlTerrain === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                      EC1 terrain II is farmland with scattered obstacles. The orography factor c_0 stays
+                      at 1.0 (flat ground) unless a refill supplies it.
+                    </span>
+                  </div>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Height/depth h/d</span>
+                    <NumberField
+                      step="0.1"
+                      value={wlHOverD}
+                      min={0}
+                      onChange={setWlHOverD}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                      Sets the Table 7.1 wall coefficients by interpolation (h/d = 1 gives c_pe +0.8 / −0.5).
+                    </span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive wind speed, building height and face width.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                Total wind force F_wind (kN) — compare with the lateral capacity; F_external is the
+                external-only force, not the design force. Computed inside the sandboxed engine — not here in
+                the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "seismic-base-shear" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">ASCE 7-10</strong> builds the design spectrum
+                from the mapped accelerations and site class (§12.8).{" "}
+                <strong className="font-semibold text-text">BS EN 1998-1</strong> builds the Type 1 design
+                spectrum from the ground acceleration and ground type (§4.3.3.2). One code path only — the
+                equivalent-static method in both.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["ASCE7", "ASCE 7-10"],
+                    ["EC8", "BS EN 1998-1"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setEqCode(c)}
+                    className={`h-7 rounded px-2.5 ${eqCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Regularity */}
+            <label className="flex items-start gap-2.5">
+              <input
+                type="checkbox"
+                checked={eqRegular}
+                onChange={(e) => setEqRegular(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+              />
+              <span>
+                <span className="text-sm font-medium">Regular in elevation</span>
+                <span className="mt-0.5 block text-xs text-muted">
+                  The equivalent lateral force method assumes a regular mass and stiffness distribution. An
+                  irregular building is refused, not computed — it needs a more detailed analysis.
+                </span>
+              </span>
+            </label>
+
+            {/* Code-path inputs */}
+            {eqCode === "ASCE7" ? (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Hazard, site and structure (ASCE 7-10)</p>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">S_s (g)</span>
+                    <NumberField
+                      step="0.1"
+                      value={eqSs}
+                      min={0}
+                      onChange={setEqSs}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">S_1 (g)</span>
+                    <NumberField
+                      step="0.1"
+                      value={eqS1}
+                      min={0}
+                      onChange={setEqS1}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Response modification R</span>
+                    <NumberField
+                      step="1"
+                      value={eqR}
+                      min={0}
+                      onChange={setEqR}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Importance I_e</span>
+                    <NumberField
+                      step="0.25"
+                      value={eqIe}
+                      min={0}
+                      onChange={setEqIe}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Seismic weight W (kN)</span>
+                    <NumberField
+                      step="100"
+                      value={eqW}
+                      min={0}
+                      onChange={setEqW}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Structural height h_n (m)</span>
+                    <NumberField
+                      step="1"
+                      value={eqHn}
+                      min={0}
+                      onChange={setEqHn}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+                <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                  Mapped MCE spectral response from the seismic hazard map for the site — not a guess; if
+                  unknown, use the national annex / hazard map first. Response modification (ASCE) / behaviour
+                  factor (EC8) — higher means more ductility assumed; 8 is a special steel moment frame, 4 a
+                  ductile concrete frame.
+                </p>
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Site class</p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(["A", "B", "C", "D", "E", "F"] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setEqSiteClass(c)}
+                        className={`h-7 rounded px-2.5 ${eqSiteClass === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Site class F needs a site-specific study and is refused. The period is derived from the
+                    system below unless a refill supplies it.
+                  </span>
+                </div>
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Structural system (for the period)</p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(
+                      [
+                        ["steel_moment", "Steel moment frame"],
+                        ["concrete_moment", "Concrete moment frame"],
+                        ["steel_braced", "Steel braced frame"],
+                        ["other", "Other"],
+                      ] as const
+                    ).map(([c, label]) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setEqSystem(c)}
+                        className={`h-7 rounded px-2.5 ${eqSystem === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Ground, behaviour and mass (BS EN 1998-1)</p>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Design ground acceleration a_g (g)</span>
+                    <NumberField
+                      step="0.05"
+                      value={eqAg}
+                      min={0}
+                      onChange={setEqAg}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Behaviour factor q</span>
+                    <NumberField
+                      step="0.5"
+                      value={eqQ}
+                      min={0}
+                      onChange={setEqQ}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Total mass m (t)</span>
+                    <NumberField
+                      step="50"
+                      value={eqMass}
+                      min={0}
+                      onChange={setEqMass}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Building height H (m)</span>
+                    <NumberField
+                      step="1"
+                      value={eqHeight}
+                      min={0}
+                      onChange={setEqHeight}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Storeys</span>
+                    <NumberField
+                      step="1"
+                      value={eqNStoreys}
+                      min={0}
+                      onChange={setEqNStoreys}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+                <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                  Behaviour factor (EC8) / response modification (ASCE) — higher means more ductility assumed;
+                  8 is a special steel moment frame, 4 a ductile concrete frame. The storey distribution is
+                  not collected here — the engine returns F_b without it (the distribution is optional).
+                </p>
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Ground type</p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(["A", "B", "C", "D", "E", "S1", "S2"] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setEqGroundType(c)}
+                        className={`h-7 rounded px-2.5 ${eqGroundType === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Ground types S1/S2 need a site-specific spectrum and are refused. T_1 is derived from the
+                    height unless a refill supplies it.
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                {eqCode === "EC8"
+                  ? "Give a positive ground acceleration, behaviour factor, mass and height, and at least 1 storey."
+                  : "Give positive S_s, S_1, R, I_e, seismic weight and height."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                Base shear V_base (ASCE) / F_b (EC8) in kN — the lateral force the structure must resist;
+                distribution per storey when storeys are given. Computed inside the sandboxed engine — not
+                here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "steel-column-bs5950" && (
+          <div className="space-y-5">
+            {/* Section properties */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Section properties — from the section tables</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Gross area A_g (mm²)</span>
+                  <NumberField
+                    step="10"
+                    value={scAg}
+                    min={0}
+                    onChange={setScAg}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Radius of gyration r_x (mm)</span>
+                  <NumberField
+                    step="0.1"
+                    value={scRx}
+                    min={0}
+                    onChange={setScRx}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Radius of gyration r_y (mm)</span>
+                  <NumberField
+                    step="0.1"
+                    value={scRy}
+                    min={0}
+                    onChange={setScRy}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective length L_ex (mm)</span>
+                  <NumberField
+                    step="100"
+                    value={scLex}
+                    min={0}
+                    onChange={setScLex}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective length L_ey (mm)</span>
+                  <NumberField
+                    step="100"
+                    value={scLey}
+                    min={0}
+                    onChange={setScLey}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Design strength p_y (N/mm²)</span>
+                  <NumberField
+                    step="5"
+                    value={scPy}
+                    min={0}
+                    onChange={setScPy}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                From the section tables — paste the properties, don&apos;t guess. L_e = K·L — K depends on the
+                end restraint (0.7 fixed–pinned, 1.0 pinned–pinned, 2.0 free end). The two axes may have
+                different effective lengths.
+              </p>
+            </div>
+
+            {/* Strut curves */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Strut curves (BS 5950 Table 23)</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <p className="mb-1 text-xs font-medium text-faint">Curve about x–x</p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(["a", "b", "c", "d"] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setScCurveX(c)}
+                        className={`h-7 rounded px-2.5 ${scCurveX === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="mb-1 text-xs font-medium text-faint">Curve about y–y</p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(["a", "b", "c", "d"] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setScCurveY(c)}
+                        className={`h-7 rounded px-2.5 ${scCurveY === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                Rolled H-sections ≤ 40 mm thick: curve b about x–x, curve c about y–y (BS 5950 Table 23).
+                Change only if the section table says otherwise.
+              </p>
+            </div>
+
+            {/* Load and classification */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Applied load and section classification</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Applied axial load F_c (kN)</span>
+                  <NumberField
+                    step="10"
+                    value={scAxialLoad}
+                    min={0}
+                    onChange={setScAxialLoad}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Enables the utilisation; leave blank for the resistance alone.
+                  </span>
+                </label>
+                <div>
+                  <p className="mb-1 text-xs font-medium text-faint">Section type</p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(
+                      [
+                        ["rolled", "Rolled"],
+                        ["welded", "Welded"],
+                      ] as const
+                    ).map(([c, label]) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setScSectionType(c)}
+                        className={`h-7 rounded px-2.5 ${scSectionType === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Sets the Table 11 classification limits.
+                  </span>
+                </div>
+              </div>
+              <div className="mt-4 grid gap-4 sm:grid-cols-4">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Flange outstand b (mm)</span>
+                  <NumberField
+                    step="0.1"
+                    value={scBOutstand}
+                    min={0}
+                    onChange={setScBOutstand}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Flange thickness T (mm)</span>
+                  <NumberField
+                    step="0.1"
+                    value={scT}
+                    min={0}
+                    onChange={setScT}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Web depth d (mm)</span>
+                  <NumberField
+                    step="0.1"
+                    value={scWebD}
+                    min={0}
+                    onChange={setScWebD}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Web thickness t (mm)</span>
+                  <NumberField
+                    step="0.1"
+                    value={scWebT}
+                    min={0}
+                    onChange={setScWebT}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                Classification is optional: give both flange values (b and T) or neither, and both web values
+                (d and t) or neither. Hint for b: (B − t_w)/2. E stays at the engine default (205000 N/mm²).
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive area, both radii of gyration and both effective lengths
+                {scPy != null && !(scPy > 0) ? ", and a positive design strength." : "."}
+                {(isPos(scBOutstand) !== isPos(scT) || isPos(scWebD) !== isPos(scWebT)) &&
+                  " Classification needs both values of a pair, or neither."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                Compression resistance P_c (kN) and utilisation U — U ≤ 1 passes; the governing axis is named
+                in the result. Computed inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "bar-bending-schedule" && (
+          <div className="space-y-5">
+            {/* Bars — one row per mark */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Bars — one row per mark: identical bars share a mark (same diameter, shape and lengths). The
+                cutting length is the sum of the segment lengths plus the hook allowance; the unit weight is
+                w = d²/162 kg/m. Shape codes (e.g. BS 8666) are labels only — the segment lengths are the
+                geometry. Lap lengths are a detailing decision and are not computed.
+              </p>
+              <div className="space-y-3">
+                {bbBars.map((r, i) => (
+                  <div key={i} className="rounded-md border border-border p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-medium text-faint">Mark {i + 1}</span>
+                      {bbBars.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => setBbBars((prev) => prev.filter((_, idx) => idx !== i))}
+                          aria-label={`Remove mark ${i + 1}`}
+                          className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                        >
+                          <Icon name="x" size={15} />
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Mark</span>
+                        <input
+                          type="text"
+                          value={r.mark}
+                          onChange={(e) => setBbBar(i, { mark: e.target.value })}
+                          placeholder="B1"
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Diameter d (mm)</span>
+                        <NumberField
+                          step="1"
+                          value={r.diameterMm}
+                          min={0}
+                          onChange={(v) => setBbBar(i, { diameterMm: v ?? 0 })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Shape code (optional)</span>
+                        <input
+                          type="text"
+                          value={r.shapeCode ?? ""}
+                          onChange={(e) => setBbBar(i, { shapeCode: e.target.value || undefined })}
+                          placeholder="00"
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block sm:col-span-2">
+                        <span className="text-xs font-medium text-faint">Segment lengths (mm, comma-separated)</span>
+                        <input
+                          type="text"
+                          value={r.segmentsMm}
+                          onChange={(e) => setBbBar(i, { segmentsMm: e.target.value })}
+                          placeholder="300,500,300,500"
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Hook allowance (mm, optional)</span>
+                        <NumberField
+                          step="1"
+                          value={r.hookAllowanceMm ?? null}
+                          min={0}
+                          onChange={(v) => setBbBar(i, { hookAllowanceMm: v ?? undefined })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Count</span>
+                        <NumberField
+                          step="1"
+                          value={r.count}
+                          min={0}
+                          onChange={(v) => setBbBar(i, { count: v ?? 0 })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setBbBars((prev) => [...prev, { mark: "", diameterMm: 16, segmentsMm: "", count: 1 }])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add mark
+              </button>
+            </div>
+
+            <div>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Wastage / laps allowance (%)</span>
+                <NumberField
+                  step="1"
+                  value={bbWastePct}
+                  min={0}
+                  onChange={setBbWastePct}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give at least one mark with a name, a positive diameter, at least one positive segment length
+                and a positive count.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The cutting length, unit weight and total weight per mark — and the schedule totals with the
+                wastage allowance — are computed inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "concrete-mix-design" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Target strength</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Specified strength f′_c (MPa)</span>
+                  <NumberField
+                    step="1"
+                    value={cmFck}
+                    min={0}
+                    onChange={setCmFck}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Standard deviation s (MPa) — from at least 30 prior tests; without test data, agree a
+                    conservative s with the engineer
+                  </span>
+                  <NumberField
+                    step="0.1"
+                    value={cmStdDev}
+                    min={0}
+                    onChange={setCmStdDev}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Water and air</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Water–cement ratio w/c — supplied by the engineer, not looked up from a table
+                  </span>
+                  <NumberField
+                    step="0.01"
+                    value={cmWcRatio}
+                    min={0}
+                    onChange={setCmWcRatio}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Mixing water (kg/m³)</span>
+                  <NumberField
+                    step="1"
+                    value={cmWater}
+                    min={0}
+                    onChange={setCmWater}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Air content (%)</span>
+                  <NumberField
+                    step="0.1"
+                    value={cmAirPct}
+                    min={0}
+                    onChange={setCmAirPct}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Specific gravities and aggregate split</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Specific gravity — cement</span>
+                  <NumberField
+                    step="0.01"
+                    value={cmSgCement}
+                    min={0}
+                    onChange={setCmSgCement}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Specific gravity — fine aggregate</span>
+                  <NumberField
+                    step="0.01"
+                    value={cmSgFine}
+                    min={0}
+                    onChange={setCmSgFine}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Specific gravity — coarse aggregate</span>
+                  <NumberField
+                    step="0.01"
+                    value={cmSgCoarse}
+                    min={0}
+                    onChange={setCmSgCoarse}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Fine fraction of aggregate volume (0–1)</span>
+                  <NumberField
+                    step="0.01"
+                    value={cmFineFraction}
+                    min={0}
+                    onChange={setCmFineFraction}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                Cement is 3.15 unless your cement differs. The aggregate takes the volume left after cement,
+                water and air — the yield check is that the component volumes sum to exactly 1.000 m³.
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive strength, standard deviation, w/c ratio, water content and both aggregate
+                specific gravities, a non-negative air content, and a fine fraction between 0 and 1.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The target mean strength, cement content and aggregate masses are computed inside the sandboxed
+                engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "earthwork-volumes" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Segments — one row per stretch between two cross-sections. The end-area rule assumes the area
+                varies linearly between the sections; the prismoidal rule needs the mid-section area, so a
+                blank mid-section means no prismoidal volume for that segment. Cut and fill stay separate
+                throughout.
+              </p>
+              <div className="space-y-3">
+                {ewSegments.map((r, i) => (
+                  <div key={i} className="rounded-md border border-border p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-medium text-faint">Segment {i + 1}</span>
+                      {ewSegments.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => setEwSegments((prev) => prev.filter((_, idx) => idx !== i))}
+                          aria-label={`Remove segment ${i + 1}`}
+                          className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                        >
+                          <Icon name="x" size={15} />
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Length L (m)</span>
+                        <NumberField
+                          step="1"
+                          value={r.lengthM}
+                          min={0}
+                          onChange={(v) => setEwSegment(i, { lengthM: v ?? 0 })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Cut area — start (m²)</span>
+                        <NumberField
+                          step="1"
+                          value={r.area1Cut}
+                          min={0}
+                          onChange={(v) => setEwSegment(i, { area1Cut: v ?? 0 })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Cut area — mid (m², optional)</span>
+                        <NumberField
+                          step="1"
+                          value={r.areaMidCut ?? null}
+                          min={0}
+                          onChange={(v) => setEwSegment(i, { areaMidCut: v })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Cut area — end (m²)</span>
+                        <NumberField
+                          step="1"
+                          value={r.area2Cut}
+                          min={0}
+                          onChange={(v) => setEwSegment(i, { area2Cut: v ?? 0 })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Fill area — start (m²)</span>
+                        <NumberField
+                          step="1"
+                          value={r.area1Fill ?? 0}
+                          min={0}
+                          onChange={(v) => setEwSegment(i, { area1Fill: v ?? 0 })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Fill area — mid (m², optional)</span>
+                        <NumberField
+                          step="1"
+                          value={r.areaMidFill ?? null}
+                          min={0}
+                          onChange={(v) => setEwSegment(i, { areaMidFill: v })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Fill area — end (m²)</span>
+                        <NumberField
+                          step="1"
+                          value={r.area2Fill ?? 0}
+                          min={0}
+                          onChange={(v) => setEwSegment(i, { area2Fill: v ?? 0 })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setEwSegments((prev) => [
+                    ...prev,
+                    { lengthM: 50, area1Cut: 0, area2Cut: 0, area1Fill: 0, area2Fill: 0 },
+                  ])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add segment
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give at least one segment with a positive length and non-negative end areas.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The cut, fill and net volumes under both rules are computed inside the sandboxed engine, not
+                here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "beam-deflection" && (
+          <div className="space-y-5">
+            {/* Load case */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Load case</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                One standard case, one load — the closed-form formula for that case gives the maximum
+                deflection directly. The general beam module double-integrates M/EI for arbitrary loads; this
+                is the one-line hand-checkable companion.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["ss_udl", "SS · UDL"],
+                    ["ss_point_mid", "SS · central point"],
+                    ["ss_point", "SS · point at a"],
+                    ["cant_udl", "Cantilever · UDL"],
+                    ["cant_point_end", "Cantilever · point at end"],
+                    ["cant_point", "Cantilever · point at a"],
+                    ["fixed_udl", "Fixed · UDL"],
+                    ["fixed_point_mid", "Fixed · central point"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setDfCase(c)}
+                    className={`h-7 rounded px-2.5 ${dfCase === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Span and stiffness</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Span L (m)</span>
+                  <NumberField
+                    step="1"
+                    value={dfSpan}
+                    min={0}
+                    onChange={setDfSpan}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">E (MPa)</span>
+                  <NumberField
+                    step="1000"
+                    value={dfE}
+                    min={0}
+                    onChange={setDfE}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">I (mm⁴)</span>
+                  <NumberField
+                    step="1000000"
+                    value={dfI}
+                    min={0}
+                    onChange={setDfI}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Load</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {["ss_udl", "cant_udl", "fixed_udl"].includes(dfCase) ? (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">UDL w (kN/m)</span>
+                    <NumberField
+                      step="1"
+                      value={dfW}
+                      min={0}
+                      onChange={setDfW}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                ) : (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Point load P (kN)</span>
+                    <NumberField
+                      step="1"
+                      value={dfP}
+                      min={0}
+                      onChange={setDfP}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {(dfCase === "ss_point" || dfCase === "cant_point") && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Load position a (m) — must be less than L</span>
+                    <NumberField
+                      step="0.1"
+                      value={dfA}
+                      min={0}
+                      onChange={setDfA}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Deflection limit ratio — supplied serviceability limit; span/250 is a commonly used value,
+                    not a code clause
+                  </span>
+                  <NumberField
+                    step="10"
+                    value={dfLimitRatio}
+                    min={0}
+                    onChange={setDfLimitRatio}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive span, E and I, plus the load for the case
+                {dfCase === "ss_point" || dfCase === "cant_point"
+                  ? " — and a load position a between 0 and L."
+                  : "."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The maximum deflection, the span/deflection ratio and the utilisation against your supplied
+                limit are computed inside the sandboxed engine, not here in the browser.
               </p>
             )}
           </div>
@@ -12897,6 +16373,346 @@ export function NewAnalysisWizard({
           </div>
         )}
 
+        {step === 3 && method === "settlement" && (
+          <div className="space-y-5">
+            {/* Method */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Method</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Elastic</strong> — Boussinesq theory,
+                S_i = q·B·(1−ν²)/E_s · I, for any soil with a representative modulus.{" "}
+                <strong className="font-semibold text-text">Schmertmann</strong> (1970) — the
+                strain-influence triangle for sands, layer by layer, with the C1 embedment
+                and C2 creep corrections.
+              </p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                The <strong className="font-semibold text-text">total</strong> adds a consolidation
+                settlement S_c (from geotech.consolidation) to the immediate settlement, and
+                checks it against the <strong className="font-semibold text-text">allowable</strong> —
+                25 mm by assumed default, not a code clause: change it to the project&apos;s limit.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["elastic", "Elastic (Boussinesq)"],
+                    ["schmertmann", "Schmertmann (1970)"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSeMethod(m)}
+                    className={`h-7 rounded px-2.5 ${seMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Footing shape */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Footing shape</p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["strip", "Strip"],
+                    ["square", "Square"],
+                    ["circular", "Circular"],
+                    ["rectangular", "Rectangular"],
+                  ] as const
+                ).map(([sh, label]) => (
+                  <button
+                    key={sh}
+                    type="button"
+                    onClick={() => setSeShape(sh)}
+                    className={`h-7 rounded px-2.5 ${seShape === sh ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Position (elastic only) */}
+            {seMethod === "elastic" && (
+              <div>
+                <p className="mb-1 text-xs font-medium text-faint">Position</p>
+                <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                  Where the settlement is evaluated — the influence factor I changes with it.
+                </p>
+                <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                  {(
+                    [
+                      ["centre", "Centre"],
+                      ["corner", "Corner"],
+                      ["average", "Average"],
+                      ["rigid", "Rigid footing"],
+                    ] as const
+                  ).map(([p, label]) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setSePosition(p)}
+                      className={`h-7 rounded px-2.5 ${sePosition === p ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Geometry + loading */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Net applied pressure Δp (kPa)</span>
+                <NumberField
+                  step="10"
+                  value={seQ}
+                  min={0}
+                  onChange={setSeQ}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">
+                  {seShape === "circular" ? "Diameter B (m)" : "Width B (m)"}
+                </span>
+                <NumberField
+                  step="0.1"
+                  value={seB}
+                  min={0}
+                  onChange={setSeB}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              {seShape === "rectangular" && (
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Length L (m)</span>
+                  <NumberField
+                    step="0.1"
+                    value={seL}
+                    min={0}
+                    onChange={setSeL}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    Must be ≥ B (B is the least dimension).
+                  </span>
+                </label>
+              )}
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Founding depth D_f (m)</span>
+                <NumberField
+                  step="0.1"
+                  value={seDf}
+                  min={0}
+                  onChange={setSeDf}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            {/* Soil — elastic */}
+            {seMethod === "elastic" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Soil modulus E_s (MPa)</span>
+                  <NumberField
+                    step="1"
+                    value={seEs}
+                    min={0}
+                    onChange={setSeEs}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Poisson&apos;s ratio ν</span>
+                  <NumberField
+                    step="0.05"
+                    value={seNu}
+                    min={0}
+                    onChange={setSeNu}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                    0.3 is the usual value for a drained soil; must be below 0.5.
+                  </span>
+                </label>
+              </div>
+            )}
+
+            {/* Soil — Schmertmann */}
+            {seMethod === "schmertmann" && (
+              <>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Unit weight γ (kN/m³)</span>
+                    <NumberField
+                      step="1"
+                      value={seGamma}
+                      min={0}
+                      onChange={setSeGamma}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Time since loading (yr)</span>
+                    <NumberField
+                      step="0.1"
+                      value={seTYears}
+                      min={0}
+                      onChange={setSeTYears}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                      Sets the C2 creep correction (0.1 yr is the reference time).
+                    </span>
+                  </label>
+                </div>
+                <div>
+                  <p className="mb-1 text-xs font-medium text-faint">Layers below the base (top-down)</p>
+                  <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                    Give each sand layer&apos;s thickness and modulus. Leave the list empty to use a single
+                    modulus E_s for the whole depth instead.
+                  </p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="text-faint">
+                          <th className="pb-2 font-medium">#</th>
+                          <th className="pb-2 font-medium">Thickness (m)</th>
+                          <th className="pb-2 font-medium">E_s (MPa)</th>
+                          <th className="pb-2" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {seLayers.map((ly, i) => (
+                          <tr key={i}>
+                            <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                            <td className="py-1.5 pr-3">
+                              <NumberField
+                                step="0.5"
+                                value={ly.thickness_m}
+                                min={0}
+                                onChange={(v) =>
+                                  setSeLayers((prev) => prev.map((row, idx) => (idx === i ? { ...row, thickness_m: v ?? 0 } : row)))
+                                }
+                                className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                              />
+                            </td>
+                            <td className="py-1.5 pr-3">
+                              <NumberField
+                                step="1"
+                                value={ly.E_MPa}
+                                min={0}
+                                onChange={(v) =>
+                                  setSeLayers((prev) => prev.map((row, idx) => (idx === i ? { ...row, E_MPa: v ?? 0 } : row)))
+                                }
+                                className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                              />
+                            </td>
+                            <td className="py-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setSeLayers((prev) => prev.filter((_, idx) => idx !== i))}
+                                aria-label={`Remove layer ${i + 1}`}
+                                className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                              >
+                                <Icon name="x" size={15} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSeLayers((prev) => [...prev, { thickness_m: 2, E_MPa: 10 }])}
+                    className="btn btn-ghost mt-2 h-9"
+                  >
+                    <Icon name="plus" size={15} /> Add layer
+                  </button>
+                  {seLayers.length === 0 && (
+                    <div className="mt-3">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Soil modulus E_s (MPa) — whole depth</span>
+                        <NumberField
+                          step="1"
+                          value={seEs}
+                          min={0}
+                          onChange={setSeEs}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* Total + allowable */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">
+                  Primary consolidation settlement S_c (mm) — from geotech.consolidation, optional
+                </span>
+                <NumberField
+                  step="1"
+                  value={seScMm}
+                  min={0}
+                  onChange={setSeScMm}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+                <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                  Leave empty for the immediate settlement only; give a value to check the total.
+                </span>
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Allowable total settlement (mm)</span>
+                <NumberField
+                  step="1"
+                  value={seSAllowMm}
+                  min={0}
+                  onChange={setSeSAllowMm}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+                <span className="mt-1 block text-[0.7rem] leading-relaxed text-faint">
+                  25 mm is an assumed default, not a code clause — change it to the project&apos;s limit.
+                </span>
+              </label>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive net pressure Δp and footing width B
+                {seShape === "rectangular" ? " and length L (≥ B)" : ""}
+                {seMethod === "elastic"
+                  ? ", plus a positive soil modulus E_s"
+                  : ", plus a positive unit weight γ and a positive modulus E_s (or at least one valid layer)"}
+                , and a positive allowable settlement.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {`The immediate settlement S_i (${
+                  seMethod === "schmertmann"
+                    ? "Schmertmann, I_zp, C1, C2 and the layered sum"
+                    : `elastic, influence factor I at the ${sePosition}`
+                })${
+                  seScMm != null
+                    ? `, plus the supplied consolidation S_c of ${seScMm} mm for the total`
+                    : ", and the total (immediate only — no consolidation supplied)"
+                }, checked against the ${seSAllowMm ?? 25} mm allowable`}
+                , all computed inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "pile-capacity" && (
           <div className="space-y-5">
             {/* Design code */}
@@ -15163,6 +18979,506 @@ export function NewAnalysisWizard({
           </div>
         )}
 
+        {step === 3 && method === "pump-sizing" && (
+          <div className="space-y-5">
+            {/* Head-loss law */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Head-loss law</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Darcy–Weisbach</strong> — the physically general law
+                hf = f·(L/D)·V²/2g, valid for any fluid and any regime; the friction factor f comes from the
+                Colebrook–White (or Swamee–Jain) chart via the Reynolds number and relative roughness.{" "}
+                <strong className="font-semibold text-text">Hazen–Williams</strong> — the empirical water-only power
+                law hf = 10.67·L·Q¹·⁸⁵² / (C¹·⁸⁵²·D⁴·⁸⁷), quick for clean-water mains near 15–20 °C.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["darcy", "Darcy–Weisbach"],
+                    ["hazen_williams", "Hazen–Williams"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPuMethod(m)}
+                    className={`h-7 rounded px-2.5 ${puMethod === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Duty & pipe */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Duty &amp; delivery pipe</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The duty is a flow the pump must deliver against a static lift, through a delivery pipe of a stated
+                length and bore, and still leave a residual head at the top. The total dynamic head is the static
+                lift plus the friction and minor losses on the line plus that residual head.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Duty discharge Q (m³/s)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={puDischarge}
+                    onChange={setPuDischarge}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Static lift H_static (m)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={puStaticLift}
+                    onChange={setPuStaticLift}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Residual head (m)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={puResidualHead}
+                    onChange={setPuResidualHead}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Length L (m)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={puLength}
+                    onChange={setPuLength}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Diameter D (m)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={puDiameter}
+                    onChange={setPuDiameter}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Friction law inputs — Darcy roughness+fluid+model, or Hazen–Williams C */}
+            {puMethod === "darcy" ? (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Wall roughness &amp; fluid</p>
+                <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                  The absolute roughness ε of the pipe wall (0 ⇒ hydraulically smooth) and the fluid&apos;s kinematic
+                  viscosity ν fix the friction factor through Re = V·D/ν and the relative roughness ε/D. Leave ν
+                  blank for water at 20 °C (ν ≈ 1.004×10⁻⁶ m²/s). Typical ε: commercial steel ≈ 0.045 mm, cast iron
+                  ≈ 0.045, concrete ≈ 0.3–3, drawn PVC ≈ 0.0015.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Roughness ε (mm)</span>
+                    <NumberField
+                      step="0.01"
+                      min={0}
+                      value={puRoughness}
+                      onChange={setPuRoughness}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Kinematic viscosity ν (m²/s) — blank = water at 20 °C</span>
+                    <NumberField
+                      step="any"
+                      min={0}
+                      value={puNu}
+                      onChange={setPuNu}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+                <div className="mt-4">
+                  <p className="mb-1 text-xs font-medium text-faint">Turbulent friction factor</p>
+                  <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                    <strong className="font-semibold text-text">Colebrook–White</strong> — the implicit reference law,
+                    iterated to convergence.{" "}
+                    <strong className="font-semibold text-text">Swamee–Jain</strong> — the explicit approximation
+                    (within ≈2 %), a single closed-form evaluation. In the laminar range (Re ≤ 2300) both defer to
+                    f = 64/Re automatically.
+                  </p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(
+                      [
+                        ["colebrook", "Colebrook–White"],
+                        ["swamee_jain", "Swamee–Jain"],
+                      ] as const
+                    ).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setPuFrictionModel(m)}
+                        className={`h-7 rounded px-2.5 ${puFrictionModel === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Hazen–Williams coefficient</p>
+                <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                  The roughness coefficient C characterises the pipe surface (higher = smoother). Typical values:
+                  new cast iron ≈ 130, ductile iron / cement-lined ≈ 140, PVC / plastic ≈ 150, older tuberculated
+                  iron ≈ 80–100. Valid for water only, so no viscosity is needed.
+                </p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Coefficient C</span>
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={puHwC}
+                      onChange={setPuHwC}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Fittings, efficiency & NPSH */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Fittings, efficiency &amp; NPSH</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Fittings on the delivery line add ΣK·V²/2g to the head. The shaft power is the water power divided by
+                the pump efficiency — and the suction side decides whether the pump cavitates: NPSH available must
+                stay above the manufacturer&apos;s NPSH required at the duty flow.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Sum of minor-loss coefficients ΣK — optional</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={puMinorK}
+                    onChange={setPuMinorK}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Efficiency η (0–1) — assumed 0.70, replace with the manufacturer&apos;s figure</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={puEfficiency}
+                    onChange={setPuEfficiency}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">NPSH required (m) — blank = no NPSH check</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={puNpshRequired}
+                    onChange={setPuNpshRequired}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Static suction head (m) — + flooded, − lift</span>
+                  <NumberField
+                    step="0.5"
+                    value={puSuctionStatic}
+                    onChange={setPuSuctionStatic}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Suction-line loss (m) — optional</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={puHfSuction}
+                    onChange={setPuHfSuction}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive duty discharge, delivery length and diameter, a non-negative static lift and an
+                efficiency between 0 and 1{puMethod === "hazen_williams" ? " — and a positive Hazen–Williams C" : ""}.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The total dynamic head H = H_static + h_f + h_minor + H_residual, the water power P_w = ρgQH, the
+                shaft power P = P_w/η and the NPSH margin are computed inside the sandboxed engine — not here in the
+                browser. A duty whose NPSH available falls below its NPSH required is refused, never silently passed.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "water-demand" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Demand &amp; storage</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Demand starts with people times a per-capita figure — and that figure is a design assumption to be
+                stated, not a universal constant. Peaks and storage follow from it by plain multiplication: the
+                peak-day factor sizes the source and the reservoir, the peak-hour factor sizes the pipes, and the
+                reservoir holds days of peak-day demand plus a fire reserve.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Design population (persons)</span>
+                  <NumberField
+                    step="100"
+                    min={0}
+                    value={dmPopulation}
+                    onChange={setDmPopulation}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Per-capita use (L/person/day) — design assumption; WHO guidance: ~20 basic, ~50 intermediate, 100+ optimal</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={dmPerCapita}
+                    onChange={setDmPerCapita}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Peak-day factor</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={dmPeakDay}
+                    onChange={setDmPeakDay}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Peak-hour factor</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={dmPeakHour}
+                    onChange={setDmPeakHour}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Losses / unaccounted-for water (%)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={dmLosses}
+                    onChange={setDmLosses}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Storage (days of peak-day demand)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={dmStorageDays}
+                    onChange={setDmStorageDays}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Fire reserve (m³)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={dmFireStorage}
+                    onChange={setDmFireStorage}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive population and per-capita use, peak factors of at least 1, and non-negative losses,
+                storage and fire reserve.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                Average, peak-day and peak-hour demand and the service-reservoir storage are computed inside the
+                sandboxed engine — not here in the browser. The per-capita figure is reported as the design
+                assumption it is, with the WHO guidance ranges alongside.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "sewer-design" && (
+          <div className="space-y-5">
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Check a pipe</strong> — the depth and velocity of a built
+                pipe at a stated flow and depth.{" "}
+                <strong className="font-semibold text-text">Design diameter</strong> — the smallest standard diameter
+                whose full-bore capacity carries the design flow.{" "}
+                <strong className="font-semibold text-text">Design slope</strong> — the bed slope that carries the
+                design flow in a stated pipe at a stated fill.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["check", "Check a pipe"],
+                    ["diameter", "Design diameter"],
+                    ["slope", "Design slope"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setSwSolveFor(m)}
+                    className={`h-7 rounded px-2.5 ${swSolveFor === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Pipe & flow */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Pipe &amp; flow</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A gravity sewer is an open channel in a pipe: the flow runs part-full under gravity, and
+                Manning&apos;s equation governs it. The pipe is sized on its full-bore capacity but runs part-full at
+                the design flow, with the depth found by the normal-depth solve — and the velocity must stay between
+                the self-cleansing minimum and the scour maximum.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {swSolveFor !== "check" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Design flow Q (m³/s)</span>
+                    <NumberField
+                      step="0.01"
+                      min={0}
+                      value={swQDesign}
+                      onChange={setSwQDesign}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {swSolveFor !== "diameter" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Diameter D (m)</span>
+                    <NumberField
+                      step="0.05"
+                      min={0}
+                      value={swDiameter}
+                      onChange={setSwDiameter}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Manning n</span>
+                  <NumberField
+                    step="0.001"
+                    min={0}
+                    value={swN}
+                    onChange={setSwN}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {swSolveFor !== "slope" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Bed slope S (m/m)</span>
+                    <NumberField
+                      step="0.001"
+                      min={0}
+                      value={swSlope}
+                      onChange={setSwSlope}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                {swSolveFor !== "diameter" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Depth ratio y/D — optional (check: depth evaluated at, default full; slope: design fill, default 0.80)</span>
+                    <NumberField
+                      step="0.05"
+                      min={0}
+                      value={swDepthRatio}
+                      onChange={setSwDepthRatio}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Self-cleansing minimum velocity (m/s)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={swVMin}
+                    onChange={setSwVMin}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Maximum velocity (m/s)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={swVMax}
+                    onChange={setSwVMax}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive Manning n and positive velocity limits, plus
+                {swSolveFor === "check"
+                  ? " a positive diameter and bed slope"
+                  : swSolveFor === "diameter"
+                    ? " a positive design flow and bed slope"
+                    : " a positive design flow and diameter"}.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The diameter, flow depth and velocity at the design flow are computed inside the sandboxed engine —
+                not here in the browser. A velocity below the self-cleansing minimum, or a flow no standard diameter
+                can carry without surcharging, is refused as an anomaly, not silently passed.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "sedimentation" && (
           <div className="space-y-5">
             {/* Solve for */}
@@ -15891,6 +20207,611 @@ export function NewAnalysisWizard({
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
                 The minimum radius, required super-elevation, safe speed or side-friction demand — with the
                 no-super-elevation radius, any sight-line clearance and runoff length — are computed inside the
+                sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "sight-distance" && (
+          <div className="space-y-5">
+            {/* Units */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Units</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Metric works in km/h and metres (SSD = 0.278·V·t + V²/(254·(f + G))); US customary in mph and
+                feet (SSD = 1.47·V·t + V²/(30·(f + G))).
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["metric", "Metric (km/h, m)"],
+                    ["us_customary", "US (mph, ft)"],
+                  ] as const
+                ).map(([u, label]) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => setSdUnitSystem(u)}
+                    className={`h-7 rounded px-2.5 ${sdUnitSystem === u ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Road & driver */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Road &amp; driver</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The stopping sight distance is two parts: the distance covered while the driver reacts, then the
+                distance to brake to a stop. The grade is signed — positive uphill helps braking, negative
+                downhill hurts it.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Design speed V ({sdUnitSystem === "metric" ? "km/h" : "mph"})
+                  </span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={sdDesignSpeed}
+                    onChange={setSdDesignSpeed}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Reaction time t (s) — assumed, AASHTO design value</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={sdReactionTime}
+                    onChange={setSdReactionTime}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Braking friction f — assumed, wet pavement</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={sdFriction}
+                    onChange={setSdFriction}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Grade (%) — signed, + uphill / − downhill
+                  </span>
+                  <NumberField
+                    step="1"
+                    value={sdGradePercent}
+                    onChange={setSdGradePercent}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Optional checks */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Optional checks</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Give the sight distance actually available and the engine checks whether the road provides enough
+                of it. Give a decision time and it also returns the decision sight distance for a complex
+                decision. Leave either blank to skip it.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Sight distance available ({sdUnitSystem === "metric" ? "m" : "ft"}, optional)
+                  </span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={sdProvided}
+                    onChange={setSdProvided}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Decision time t_dec (s, optional)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={sdDecisionTime}
+                    onChange={setSdDecisionTime}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Passing sight distance (optional) */}
+            <details>
+              <summary className="cursor-pointer text-xs font-medium text-muted">
+                Passing sight distance (optional)
+              </summary>
+              <p className="mb-3 mt-2 text-[0.7rem] leading-relaxed text-faint">
+                The four-part AASHTO overtaking manoeuvre. Give all six values or none — the engine refuses a
+                partial group rather than guessing the missing ones.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Initial manoeuvre time t1 (s)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={sdPassT1}
+                    onChange={setSdPassT1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Speed differential ({sdUnitSystem === "metric" ? "km/h" : "mph"})
+                  </span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={sdPassDiff}
+                    onChange={setSdPassDiff}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Acceleration ({sdUnitSystem === "metric" ? "km/h/s" : "mph/s"})
+                  </span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={sdPassAccel}
+                    onChange={setSdPassAccel}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Time in opposing lane t2 (s)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={sdPassT2}
+                    onChange={setSdPassT2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Opposing speed ({sdUnitSystem === "metric" ? "km/h" : "mph"})
+                  </span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={sdPassOpp}
+                    onChange={setSdPassOpp}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">
+                    Clearance distance ({sdUnitSystem === "metric" ? "m" : "ft"})
+                  </span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={sdPassClear}
+                    onChange={setSdPassClear}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </details>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive design speed, reaction time and friction. A passing group needs all six values
+                or none.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The stopping, decision and passing sight distances — and whether the sight distance available is
+                enough — are computed inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "highway-capacity" && (
+          <div className="space-y-5">
+            {/* Facility */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Facility</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                A basic freeway segment follows HCM Chapter 12; a multilane highway follows Chapter 14. The
+                capacity table and the free-flow-speed adjustments differ between the two.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["freeway", "Basic freeway (HCM Ch. 12)"],
+                    ["multilane", "Multilane highway (HCM Ch. 14)"],
+                  ] as const
+                ).map(([f, label]) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setCapFacility(f)}
+                    className={`h-7 rounded px-2.5 ${capFacility === f ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Demand */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Demand</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The hourly volume is converted to a demand flow rate in passenger cars per hour per lane:
+                v_p = V/(PHF·N·f_HV·f_p).
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Hourly volume V (veh/h)</span>
+                  <NumberField
+                    step="100"
+                    min={0}
+                    value={capVolume}
+                    onChange={setCapVolume}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Peak-hour factor PHF</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={capPhf}
+                    onChange={setCapPhf}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Lanes in the direction N</span>
+                  <NumberField
+                    step="1"
+                    min={1}
+                    value={capNumLanes}
+                    onChange={setCapNumLanes}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Driver-population factor f_p</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={capFp}
+                    onChange={setCapFp}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Heavy vehicles */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Heavy vehicles</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Supply the heavy-vehicle factor directly, or let the engine work it out from the truck and
+                recreational-vehicle shares and the terrain.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Heavy-vehicle factor f_HV (optional)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={capFHV}
+                    onChange={setCapFHV}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Trucks P_T (%)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={capPctTrucks}
+                    onChange={setCapPctTrucks}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Recreational vehicles P_R (%)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={capPctRvs}
+                    onChange={setCapPctRvs}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Terrain</span>
+                  <select
+                    value={capTerrain}
+                    onChange={(e) =>
+                      setCapTerrain(e.target.value as "level" | "rolling" | "mountainous")
+                    }
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  >
+                    <option value="level">Level</option>
+                    <option value="rolling">Rolling</option>
+                    <option value="mountainous">Mountainous</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            {/* Free-flow speed */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Free-flow speed</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Give the free-flow speed directly, or give the base free-flow speed and the four HCM
+                adjustments — exactly one of the two paths must be filled.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["direct", "FFS directly"],
+                    ["bffs", "BFFS + adjustments"],
+                  ] as const
+                ).map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setCapFFSMode(m)}
+                    className={`h-7 rounded px-2.5 ${capFFSMode === m ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {capFFSMode === "direct" ? (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Free-flow speed FFS (mph)</span>
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={capFFS}
+                      onChange={setCapFFS}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Base free-flow speed BFFS (mph)</span>
+                    <NumberField
+                      step="5"
+                      min={0}
+                      value={capBFFS}
+                      onChange={setCapBFFS}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Lane-width adjustment f_LW (mph)</span>
+                    <NumberField
+                      step="0.1"
+                      value={capAdjLW}
+                      onChange={setCapAdjLW}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Lateral-clearance adjustment f_LC (mph)</span>
+                    <NumberField
+                      step="0.1"
+                      value={capAdjLC}
+                      onChange={setCapAdjLC}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Number-of-lanes adjustment f_N (mph)</span>
+                    <NumberField
+                      step="0.1"
+                      value={capAdjN}
+                      onChange={setCapAdjN}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Interchange-density adjustment f_ID (mph)</span>
+                    <NumberField
+                      step="0.1"
+                      value={capAdjID}
+                      onChange={setCapAdjID}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive volume, at least one lane and a PHF in (0, 1], and fill exactly one
+                free-flow-speed path.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The demand flow rate, capacity, volume-to-capacity ratio, density and level of service are
+                computed inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "signal-timing" && (
+          <div className="space-y-5">
+            {/* Phases */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Phases — one row per signal phase</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Each phase needs a name, its demand flow q and its saturation flow s. The flow ratio y = q/s of
+                each phase drives the cycle; at least two phases are required.
+              </p>
+              <div className="space-y-3">
+                {sigPhases.map((r, i) => (
+                  <div key={i} className="rounded-md border border-border p-3">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-xs font-medium text-faint">Phase {i + 1}</span>
+                      {sigPhases.length > 2 ? (
+                        <button
+                          type="button"
+                          onClick={() => setSigPhases((prev) => prev.filter((_, idx) => idx !== i))}
+                          aria-label={`Remove phase ${i + 1}`}
+                          className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                        >
+                          <Icon name="x" size={15} />
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-4 sm:grid-cols-3">
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Phase name</span>
+                        <input
+                          type="text"
+                          value={r.name}
+                          onChange={(e) => setSigPhase(i, { name: e.target.value })}
+                          placeholder="North-South"
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Demand flow q (veh/h)</span>
+                        <NumberField
+                          step="10"
+                          min={0}
+                          value={r.demandFlow}
+                          onChange={(v) => setSigPhase(i, { demandFlow: v })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Saturation flow s (veh/h)</span>
+                        <NumberField
+                          step="50"
+                          min={0}
+                          value={r.saturationFlow}
+                          onChange={(v) => setSigPhase(i, { saturationFlow: v })}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setSigPhases((prev) => [...prev, { name: "", demandFlow: null, saturationFlow: 1800 }])
+                }
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add phase
+              </button>
+            </div>
+
+            {/* Lost time */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Lost time</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Total lost time L (s)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={sigLostTime}
+                    onChange={setSigLostTime}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Pedestrians (optional) */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Pedestrians (optional)</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Name the phase that serves the pedestrian crossing and the engine checks its green against the
+                minimum the crossing needs. Leave the phase blank to skip the pedestrian check.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Pedestrian phase</span>
+                  <select
+                    value={sigPedPhase ?? ""}
+                    onChange={(e) => setSigPedPhase(e.target.value === "" ? null : e.target.value)}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  >
+                    <option value="">No pedestrian phase</option>
+                    {sigPhases
+                      .filter((p) => p.name.trim().length > 0)
+                      .map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Crossing distance (m)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={sigPedCrossing}
+                    onChange={setSigPedCrossing}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Walking speed (m/s) — assumed</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={sigPedWalkSpeed}
+                    onChange={setSigPedWalkSpeed}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give at least two phases with a name, a positive demand flow and a positive saturation flow, and
+                a positive total lost time.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The optimum cycle, practical cycle, green splits and average delay are computed inside the
                 sandboxed engine, not here in the browser.
               </p>
             )}
@@ -18047,6 +22968,517 @@ export function NewAnalysisWizard({
           </div>
         )}
 
+        {step === 3 && method === "aggregate-grading" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Aggregate type</p>
+              <div className="flex gap-2" role="group" aria-label="Aggregate type">
+                {(["fine", "coarse"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setAgType(t)}
+                    aria-pressed={agType === t}
+                    className={[
+                      "h-9 rounded-md border px-3 text-sm transition-colors",
+                      agType === t
+                        ? "border-primary bg-primary-soft"
+                        : "border-border hover:border-border-strong",
+                    ].join(" ")}
+                  >
+                    {t === "fine" ? "Fine" : "Coarse"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[0.7rem] leading-relaxed text-faint">
+              FM counts only the standard doubling series (150 µm–75 mm); the pan never enters the sum. For a
+              fine aggregate ASTM C33 asks for FM 2.3–3.1.
+            </p>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Sieves — the aperture (mm) and the mass retained on each sieve (g), coarsest first. The engine
+                derives the cumulative retained masses, the percent passing each sieve and the fineness modulus.
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Aperture (mm)</th>
+                      <th className="pb-2 font-medium">Retained (g)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {agSieves.map((s, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <NumberField
+                            step="0.01"
+                            value={s.size}
+                            min={0}
+                            onChange={(v) => setAgSieve(i, "size", v)}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <NumberField
+                            step="1"
+                            value={s.retained}
+                            min={0}
+                            onChange={(v) => setAgSieve(i, "retained", v)}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          {agSieves.length > 2 ? (
+                            <button
+                              type="button"
+                              onClick={() => setAgSieves((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove sieve ${i + 1}`}
+                              className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                            >
+                              <Icon name="x" size={15} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAgSieves((prev) => [...prev, { size: null, retained: 0 }])}
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add sieve
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Pan mass (g)</span>
+                <NumberField
+                  step="1"
+                  value={agPan}
+                  min={0}
+                  onChange={setAgPan}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">FM minimum (coarse aggregate only)</span>
+                <NumberField
+                  step="0.01"
+                  value={agFmMin}
+                  min={0}
+                  onChange={setAgFmMin}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">FM maximum (coarse aggregate only)</span>
+                <NumberField
+                  step="0.01"
+                  value={agFmMax}
+                  min={0}
+                  onChange={setAgFmMax}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Grading envelope — the specified min/max percent passing at each sieve. The envelope is the job
+                specification — quote it from the spec, do not guess it. Leave the table empty to skip the
+                envelope check.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Sieve (mm)</th>
+                      <th className="pb-2 font-medium">Min passing (%)</th>
+                      <th className="pb-2 font-medium">Max passing (%)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {agEnvelope.map((e, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <NumberField
+                            step="0.01"
+                            value={e.size}
+                            min={0}
+                            onChange={(v) => setAgEnvelopeRow(i, "size", v)}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <NumberField
+                            step="1"
+                            value={e.minPassing}
+                            min={0}
+                            onChange={(v) => setAgEnvelopeRow(i, "minPassing", v)}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <NumberField
+                            step="1"
+                            value={e.maxPassing}
+                            min={0}
+                            onChange={(v) => setAgEnvelopeRow(i, "maxPassing", v)}
+                            className="mono h-9 w-24 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setAgEnvelope((prev) => prev.filter((_, idx) => idx !== i))}
+                            aria-label={`Remove envelope band ${i + 1}`}
+                            className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                          >
+                            <Icon name="x" size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAgEnvelope((prev) => [...prev, { size: null, minPassing: null, maxPassing: null }])}
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add envelope band
+              </button>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give at least two sieves with a positive aperture and a retained mass, a positive total sample
+                mass, and — for every envelope band — a sieve size with min passing no greater than max passing.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The percent passing per sieve, the fineness modulus and the envelope check are all computed
+                inside the sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "steel-tensile" && (
+          <div className="space-y-5">
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Coupon shape</p>
+              <div className="flex gap-2" role="group" aria-label="Coupon shape">
+                {(["round", "rectangular"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTsShape(t)}
+                    aria-pressed={tsShape === t}
+                    className={[
+                      "h-9 rounded-md border px-3 text-sm transition-colors",
+                      tsShape === t
+                        ? "border-primary bg-primary-soft"
+                        : "border-border hover:border-border-strong",
+                    ].join(" ")}
+                  >
+                    {t === "round" ? "Round bar" : "Flat"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-[0.7rem] leading-relaxed text-faint">
+              P_y is your reading (upper yield, or 0.2% proof load) — the module does not pick a yield point off
+              a curve.
+            </p>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              {tsShape === "round" ? (
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Bar diameter d (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={tsDiameter}
+                    min={0}
+                    onChange={setTsDiameter}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              ) : (
+                <>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Flat width b (mm)</span>
+                    <NumberField
+                      step="1"
+                      value={tsWidth}
+                      min={0}
+                      onChange={setTsWidth}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Flat thickness t (mm)</span>
+                    <NumberField
+                      step="0.5"
+                      value={tsThickness}
+                      min={0}
+                      onChange={setTsThickness}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </>
+              )}
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Gauge length L_0 (mm)</span>
+                <NumberField
+                  step="1"
+                  value={tsGaugeLength}
+                  min={0}
+                  onChange={setTsGaugeLength}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Yield load P_y (kN)</span>
+                <NumberField
+                  step="1"
+                  value={tsYieldLoad}
+                  min={0}
+                  onChange={setTsYieldLoad}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Maximum load P_max (kN)</span>
+                <NumberField
+                  step="1"
+                  value={tsMaxLoad}
+                  min={0}
+                  onChange={setTsMaxLoad}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Gauge length after fracture L_u (mm)</span>
+                <NumberField
+                  step="1"
+                  value={tsFinalLength}
+                  min={0}
+                  onChange={setTsFinalLength}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">
+                Elastic readings — load (kN) and extension (mm) from the straight part of the curve. At least two
+                readings give the modulus; omit the table to skip the modulus.
+              </p>
+              <div className="mb-2">
+                <ImportTrials method={method} onImport={importTrials} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-faint">
+                      <th className="pb-2 font-medium">#</th>
+                      <th className="pb-2 font-medium">Load (kN)</th>
+                      <th className="pb-2 font-medium">Extension (mm)</th>
+                      <th className="pb-2" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {tsElastic.map((r, i) => (
+                      <tr key={i}>
+                        <td className="py-1.5 pr-3 text-muted">{i + 1}</td>
+                        <td className="py-1.5 pr-3">
+                          <NumberField
+                            step="1"
+                            value={r.load}
+                            min={0}
+                            onChange={(v) => setTsElasticRow(i, "load", v)}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          <NumberField
+                            step="0.0001"
+                            value={r.extension}
+                            min={0}
+                            onChange={(v) => setTsElasticRow(i, "extension", v)}
+                            className="mono h-9 w-28 rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                          />
+                        </td>
+                        <td className="py-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setTsElastic((prev) => prev.filter((_, idx) => idx !== i))}
+                            aria-label={`Remove elastic reading ${i + 1}`}
+                            className="grid h-8 w-8 place-items-center rounded-md text-faint hover:bg-surface-2 hover:text-danger"
+                          >
+                            <Icon name="x" size={15} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTsElastic((prev) => [...prev, { load: null, extension: null }])}
+                className="btn btn-soft mt-2 h-9"
+              >
+                <Icon name="plus" size={15} /> Add reading
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Specified min f_y (MPa)</span>
+                <NumberField
+                  step="1"
+                  value={tsMinYield}
+                  min={0}
+                  onChange={setTsMinYield}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Specified min f_u (MPa)</span>
+                <NumberField
+                  step="1"
+                  value={tsMinUltimate}
+                  min={0}
+                  onChange={setTsMinUltimate}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Specified min elongation (%)</span>
+                <NumberField
+                  step="1"
+                  value={tsMinElongation}
+                  min={0}
+                  onChange={setTsMinElongation}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+            </div>
+            <p className="text-[0.7rem] leading-relaxed text-faint">
+              The specified minima come from the product standard for the grade — not assumed. Leave a minimum
+              blank to skip that check.
+            </p>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give the coupon section (diameter for a round bar, width and thickness for a flat), a positive
+                gauge length, yield load, maximum load and final gauge length.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The coupon area, f_y, f_u, elongation, f_u/f_y and the modulus are all computed inside the
+                sandboxed engine — not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "slump-workability" && (
+          <div className="space-y-5">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Measured slump (mm)</span>
+                <NumberField
+                  step="5"
+                  value={smSlump}
+                  min={0}
+                  onChange={setSmSlump}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Specified class</span>
+                <select
+                  value={smSpecifiedClass ?? ""}
+                  onChange={(e) => setSmSpecifiedClass(e.target.value === "" ? null : e.target.value)}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                >
+                  <option value="">None</option>
+                  <option value="S1">S1 (10–40 mm)</option>
+                  <option value="S2">S2 (50–90 mm)</option>
+                  <option value="S3">S3 (100–150 mm)</option>
+                  <option value="S4">S4 (160–210 mm)</option>
+                  <option value="S5">S5 (≥ 220 mm)</option>
+                </select>
+              </label>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Slump type</p>
+              <div className="flex gap-2" role="group" aria-label="Slump type">
+                {(["true", "shear", "collapse"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setSmType(t)}
+                    aria-pressed={smType === t}
+                    className={[
+                      "h-9 rounded-md border px-3 text-sm capitalize transition-colors",
+                      smType === t
+                        ? "border-primary bg-primary-soft"
+                        : "border-border hover:border-border-strong",
+                    ].join(" ")}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-[0.7rem] leading-relaxed text-faint">
+                Shear or collapse gets no class — the test is repeated on a fresh sample.
+              </p>
+            </div>
+            <p className="text-[0.7rem] leading-relaxed text-faint">
+              Reported to the nearest 10 mm; S1 10–40, S2 50–90, S3 100–150, S4 160–210, S5 ≥ 220 mm (BS EN
+              206).
+            </p>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a measured slump of 0 mm or more.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The reported slump and its consistence class are computed inside the sandboxed engine — not
+                here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "traverse-bowditch" && (
           <div className="space-y-5">
             <TraverseExamples onLoad={(id) => {
@@ -18409,6 +23841,220 @@ export function NewAnalysisWizard({
                                       : `f_ck = ${stFck} MPa · f_yk = ${stFyk} MPa`,
                                 ],
                               ]
+                            : method === "spt-cpt-correlation"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Mode", spMode === "cpt" ? "CPT interpretation" : "SPT corrections & correlations"],
+                                ...(spMode === "spt"
+                                  ? [
+                                      ["Raw blow count N", `${spN} blows/300 mm`] as [string, string],
+                                      ["Effective stress σ′v", `${spSigmaEff} kPa`] as [string, string],
+                                      ["Energy ratio ER", `${spER}%`] as [string, string],
+                                      ["Rod · liners · borehole", `${spRod} m · ${spLiners ? "with liners" : "without liners"} · ${spBorehole} mm`] as [string, string],
+                                    ]
+                                  : [
+                                      ["Cone resistance qc", `${spQc} kPa`] as [string, string],
+                                      ["Stresses σv · σ′v", `${spSigmaV} kPa · ${spSigmaEff} kPa`] as [string, string],
+                                      ["Soil", spSoil] as [string, string],
+                                      ...(spSoil === "clay"
+                                        ? [["Cone factor Nk", `${spNk}`] as [string, string]]
+                                        : []),
+                                      ...(isPos(spFs) ? [["Sleeve friction fs", `${spFs} kPa`] as [string, string]] : []),
+                                      ...(isPos(spU2)
+                                        ? [["Pore pressure u2 · area ratio", `${spU2} kPa · a = ${spAreaRatio ?? 0.8}`] as [string, string]]
+                                        : []),
+                                    ]),
+                                [
+                                  "Result",
+                                  spMode === "spt"
+                                    ? "corrected blow counts N60 / (N1)60 and the empirical φ′ and Dr — withheld outside their stated ranges"
+                                    : "friction angle φ′ in sand, undrained strength su in clay, and the behaviour-type index Ic where sleeve friction is given",
+                                ],
+                              ]
+                            : method === "permeability"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Mode", pmMode === "falling_head" ? "Falling-head test" : pmMode === "hazen" ? "Hazen estimate" : "Constant-head test"],
+                                ...(pmMode === "hazen"
+                                  ? [
+                                      ["Effective grain size D10", `${pmD10} mm`] as [string, string],
+                                      ["Hazen coefficient C", `${pmHazenC ?? 100}`] as [string, string],
+                                    ]
+                                  : pmMode === "falling_head"
+                                    ? [
+                                        ["Specimen L · A", `${pmLength} mm · ${pmArea} mm²`] as [string, string],
+                                        ["Time t", `${pmTime} s`] as [string, string],
+                                        ["Standpipe a · heads h1 → h2", `${pmStandpipeArea} mm² · ${pmH1} → ${pmH2} mm`] as [string, string],
+                                      ]
+                                    : [
+                                        ["Specimen L · A", `${pmLength} mm · ${pmArea} mm²`] as [string, string],
+                                        ["Volume · time", `${pmVolume} cm³ · ${pmTime} s`] as [string, string],
+                                        ["Head difference h", `${pmHead} mm`] as [string, string],
+                                      ]),
+                                [
+                                  "Result",
+                                  "hydraulic conductivity k (m/s) with the cm/s value alongside — the Hazen value is an estimate for clean sands only",
+                                ],
+                              ]
+                            : method === "cbr"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Loads", `P_2.5 = ${cbrLoad25} kN · P_5.0 = ${cbrLoad50} kN`],
+                                ["Repeat confirmed", cbrRepeat ? "yes" : "no"],
+                                ...(isPos(cbrDryDensity) || isPos(cbrMoisture)
+                                  ? [
+                                      [
+                                        "Specimen state",
+                                        `${isPos(cbrDryDensity) ? `dry density ${cbrDryDensity} Mg/m³` : ""}${isPos(cbrDryDensity) && isPos(cbrMoisture) ? " · " : ""}${isPos(cbrMoisture) ? `moisture ${cbrMoisture}%` : ""}`,
+                                      ] as [string, string],
+                                    ]
+                                  : []),
+                                [
+                                  "Result",
+                                  "governing CBR (%) by the repeat rule, and the resilient modulus Mr where CBR ≤ 10",
+                                ],
+                              ]
+                            : method === "wind-load"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                [
+                                  "Code",
+                                  wlCode === "EC1" ? "BS EN 1991-1-4" : "ASCE 7-16",
+                                ],
+                                [
+                                  "Wind · face",
+                                  `${wlCode === "EC1" ? "v_b" : "V"} = ${wlWindSpeed} m/s · H = ${wlHeight} m · B = ${wlWidth} m`,
+                                ],
+                                ...(wlCode === "EC1"
+                                  ? [
+                                      [
+                                        "Terrain · h/d",
+                                        `${wlTerrain} · ${wlHOverD ?? 1.0}`,
+                                      ] as [string, string],
+                                    ]
+                                  : [
+                                      ["Exposure", wlExposure] as [string, string],
+                                    ]),
+                                [
+                                  "Result",
+                                  "total wind force F_wind (kN) — compare with the lateral capacity; F_external is the external-only force",
+                                ],
+                              ]
+                            : method === "seismic-base-shear"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                [
+                                  "Code",
+                                  eqCode === "EC8" ? "BS EN 1998-1" : "ASCE 7-10",
+                                ],
+                                ["Regular in elevation", eqRegular ? "Yes" : "No"],
+                                ...(eqCode === "EC8"
+                                  ? [
+                                      ["a_g · ground type", `${eqAg} g · ${eqGroundType}`] as [string, string],
+                                      ["Behaviour factor q", `${eqQ}`] as [string, string],
+                                      ["Mass · height · storeys", `${eqMass} t · ${eqHeight} m · ${eqNStoreys}`] as [string, string],
+                                    ]
+                                  : [
+                                      ["S_s · S_1", `${eqSs} g · ${eqS1} g`] as [string, string],
+                                      ["Site class", eqSiteClass] as [string, string],
+                                      ["R · I_e", `${eqR} · ${eqIe}`] as [string, string],
+                                      ["W · h_n · system", `${eqW} kN · ${eqHn} m · ${eqSystem}`] as [string, string],
+                                    ]),
+                                [
+                                  "Result",
+                                  "base shear V_base (ASCE) / F_b (EC8) in kN — the lateral force the structure must resist; distribution per storey when storeys are given",
+                                ],
+                              ]
+                            : method === "steel-column-bs5950"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Section", `A_g = ${scAg} mm² · r_x / r_y = ${scRx} / ${scRy} mm`],
+                                ["Effective lengths", `L_ex / L_ey = ${scLex} / ${scLey} mm`],
+                                [
+                                  "Strength · curves",
+                                  `p_y = ${scPy ?? 275} N/mm² · ${scCurveX} / ${scCurveY}`,
+                                ],
+                                ...(isPos(scAxialLoad)
+                                  ? [["Applied load F_c", `${scAxialLoad} kN`] as [string, string]]
+                                  : []),
+                                [
+                                  "Result",
+                                  "compression resistance P_c (kN) and utilisation U — U ≤ 1 passes; governing axis named in the result",
+                                ],
+                              ]
+                            : method === "bar-bending-schedule"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Marks", `${bbBars.length} mark(s)`],
+                                ...bbBars.map(
+                                  (r): [string, string] => [
+                                    r.mark || "—",
+                                    `${r.count} No. Y${r.diameterMm} × ${r.segmentsMm} mm${r.hookAllowanceMm != null && r.hookAllowanceMm > 0 ? ` + ${r.hookAllowanceMm} mm hook` : ""}${r.shapeCode ? ` (shape ${r.shapeCode})` : ""}`,
+                                  ],
+                                ),
+                                ["Wastage / laps", `${bbWastePct ?? 0}%`],
+                              ]
+                            : method === "concrete-mix-design"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Strength", `f′_c = ${cmFck} MPa · s = ${cmStdDev} MPa`],
+                                ["Water–cement ratio", `w/c = ${cmWcRatio} (supplied)`],
+                                ["Water · air", `${cmWater} kg/m³ · ${cmAirPct}%`],
+                                [
+                                  "Specific gravities",
+                                  `${cmSgCement ?? 3.15} / ${cmSgFine} / ${cmSgCoarse}`,
+                                ],
+                                ["Fine fraction", `${cmFineFraction} of aggregate volume`],
+                              ]
+                            : method === "earthwork-volumes"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Segments", `${ewSegments.length} segment(s)`],
+                                ...ewSegments.map(
+                                  (r, i): [string, string] => [
+                                    `Segment ${i + 1}`,
+                                    `L = ${r.lengthM} m · cut ${r.area1Cut} / ${r.areaMidCut ?? "—"} / ${r.area2Cut} m² · fill ${r.area1Fill ?? 0} / ${r.areaMidFill ?? "—"} / ${r.area2Fill ?? 0} m²`,
+                                  ],
+                                ),
+                              ]
+                            : method === "beam-deflection"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                ["Load case", DF_CASE_NAMES[dfCase]],
+                                [
+                                  "Span · stiffness",
+                                  `L = ${dfSpan} m · E = ${dfE} MPa · I = ${dfI} mm⁴`,
+                                ],
+                                [
+                                  "Load",
+                                  ["ss_udl", "cant_udl", "fixed_udl"].includes(dfCase)
+                                    ? `w = ${dfW} kN/m`
+                                    : dfCase === "ss_point" || dfCase === "cant_point"
+                                      ? `P = ${dfP} kN at a = ${dfA} m`
+                                      : `P = ${dfP} kN`,
+                                ],
+                                ["Deflection limit", `span/${dfLimitRatio ?? 250} (supplied)`],
+                              ]
                             : method === "raft-foundation"
                             ? [
                                 ["Domain", cfg.domainName],
@@ -18712,7 +24358,63 @@ export function NewAnalysisWizard({
                                     `k = ${csFractileK}${isPos(csSpecified) ? ` · specified f_ck ${csSpecified} MPa` : " · no class specified"}`,
                                   ],
                                 ]
-                              : method === "manning"
+                              : method === "aggregate-grading"
+                                ? [
+                                    ["Domain", cfg.domainName],
+                                    ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                    ["Standard", standard],
+                                    [
+                                      "Aggregate",
+                                      `${agType} · ${agSieves.filter((s) => isPos(s.size)).length} sieves · pan ${agPan ?? 0} g`,
+                                    ],
+                                    [
+                                      "Envelope",
+                                      agEnvelope.filter((e) => isPos(e.size)).length > 0
+                                        ? `${agEnvelope.filter((e) => isPos(e.size)).length} band(s) supplied`
+                                        : "none supplied",
+                                    ],
+                                    [
+                                      "FM limits",
+                                      isPos(agFmMin) || isPos(agFmMax)
+                                        ? `${agFmMin ?? "—"}–${agFmMax ?? "—"}`
+                                        : "none supplied",
+                                    ],
+                                  ]
+                                : method === "steel-tensile"
+                                  ? [
+                                      ["Domain", cfg.domainName],
+                                      ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                      ["Standard", standard],
+                                      [
+                                        "Coupon",
+                                        tsShape === "rectangular"
+                                          ? `flat · ${tsWidth ?? "?"} × ${tsThickness ?? "?"} mm`
+                                          : `round bar · d = ${tsDiameter ?? "?"} mm`,
+                                      ],
+                                      ["Gauge", `L_0 = ${tsGaugeLength ?? "?"} mm → L_u = ${tsFinalLength ?? "?"} mm`],
+                                      ["Loads", `P_y = ${tsYieldLoad ?? "?"} kN · P_max = ${tsMaxLoad ?? "?"} kN`],
+                                      [
+                                        "Specified minima",
+                                        tsMinYield != null || tsMinUltimate != null || tsMinElongation != null
+                                          ? [
+                                              tsMinYield != null ? `f_y ≥ ${tsMinYield} MPa` : null,
+                                              tsMinUltimate != null ? `f_u ≥ ${tsMinUltimate} MPa` : null,
+                                              tsMinElongation != null ? `A ≥ ${tsMinElongation}%` : null,
+                                            ]
+                                              .filter(Boolean)
+                                              .join(" · ")
+                                          : "none supplied",
+                                      ],
+                                    ]
+                                  : method === "slump-workability"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        ["Slump", `${smSlump ?? "?"} mm (${smType})`],
+                                        ["Specified class", smSpecifiedClass ?? "none"],
+                                      ]
+                                    : method === "manning"
                                 ? [
                                     ["Domain", cfg.domainName],
                                     ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
@@ -19019,6 +24721,42 @@ export function NewAnalysisWizard({
                                             : "ultimate q_ult, net q_net, allowable q_allow & load Q_allow, factors N_c/N_q/N_γ",
                                         ],
                                       ]
+                                    : method === "settlement"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Method · shape",
+                                          `${seMethod === "schmertmann" ? "Schmertmann (1970)" : "Elastic (Boussinesq)"} · ${seShape}${
+                                            seMethod === "elastic" ? ` · ${sePosition}` : ""
+                                          }`,
+                                        ],
+                                        [
+                                          "Footing & loading",
+                                          seShape === "rectangular"
+                                            ? `B ${seB} × L ${seL} m · D_f ${seDf} m · Δp ${seQ} kPa`
+                                            : seShape === "circular"
+                                            ? `⌀ ${seB} m · D_f ${seDf} m · Δp ${seQ} kPa`
+                                            : `B ${seB} m${seShape === "strip" ? " (per m run)" : ""} · D_f ${seDf} m · Δp ${seQ} kPa`,
+                                        ],
+                                        [
+                                          "Soil",
+                                          seMethod === "schmertmann"
+                                            ? seLayers.length > 0
+                                              ? `γ ${seGamma} kN/m³ · ${seLayers.length} layer${seLayers.length === 1 ? "" : "s"} · t ${seTYears ?? 0} yr`
+                                              : `γ ${seGamma} kN/m³ · E_s ${seEs} MPa (whole depth) · t ${seTYears ?? 0} yr`
+                                            : `E_s ${seEs} MPa · ν ${seNu ?? 0.3}`,
+                                        ],
+                                        [
+                                          "Total & allowable",
+                                          `${seScMm != null ? `S_c ${seScMm} mm supplied` : "immediate only"} · S_allow ${seSAllowMm ?? 25} mm`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "immediate settlement S_i, total settlement S, utilisation S / S_allow",
+                                        ],
+                                      ]
                                     : method === "pile-capacity"
                                     ? [
                                         ["Domain", cfg.domainName],
@@ -19301,7 +25039,118 @@ export function NewAnalysisWizard({
                                           }`,
                                         ],
                                       ]
-                                    : method === "pavement-traffic"
+                                    : method === "sight-distance"
+                                      ? [
+                                          ["Domain", cfg.domainName],
+                                          ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                          ["Standard", standard],
+                                          [
+                                            "Units",
+                                            sdUnitSystem === "metric"
+                                              ? "Metric — km/h, m (K = 254)"
+                                              : "US customary — mph, ft (K = 30)",
+                                          ],
+                                          [
+                                            "Design speed V",
+                                            `${sdDesignSpeed} ${sdUnitSystem === "metric" ? "km/h" : "mph"}`,
+                                          ],
+                                          [
+                                            "Reaction time t",
+                                            `${sdReactionTime ?? 2.5} s (AASHTO design value unless changed)`,
+                                          ],
+                                          [
+                                            "Braking friction f",
+                                            `${sdFriction ?? 0.35} (assumed wet pavement unless changed)`,
+                                          ],
+                                          ["Grade", `${sdGradePercent ?? 0}%`],
+                                          ...(isPos(sdProvided)
+                                            ? [
+                                                [
+                                                  "Sight distance available",
+                                                  `${sdProvided} ${sdUnitSystem === "metric" ? "m" : "ft"}`,
+                                                ],
+                                              ]
+                                            : []),
+                                          ...(isPos(sdDecisionTime)
+                                            ? [["Decision time t_dec", `${sdDecisionTime} s`]]
+                                            : []),
+                                          ...(sdPassT1 != null &&
+                                          sdPassDiff != null &&
+                                          sdPassAccel != null &&
+                                          sdPassT2 != null &&
+                                          sdPassOpp != null &&
+                                          sdPassClear != null
+                                            ? [
+                                                [
+                                                  "Passing manoeuvre",
+                                                  `t1 ${sdPassT1} s · ΔV ${sdPassDiff} · a ${sdPassAccel} · t2 ${sdPassT2} s · opposing ${sdPassOpp} · clearance ${sdPassClear}`,
+                                                ],
+                                              ]
+                                            : []),
+                                          [
+                                            "Result",
+                                            "stopping sight distance SSD (reaction + braking), decision sight distance when a decision time is given, and the four-part passing sight distance when all six overtaking inputs are given",
+                                          ],
+                                        ]
+                                      : method === "highway-capacity"
+                                        ? [
+                                            ["Domain", cfg.domainName],
+                                            ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                            ["Standard", standard],
+                                            [
+                                              "Facility",
+                                              capFacility === "multilane"
+                                                ? "Multilane highway (HCM Ch. 14)"
+                                                : "Basic freeway (HCM Ch. 12)",
+                                            ],
+                                            ["Hourly volume V", `${capVolume ?? "?"} veh/h`],
+                                            ["Peak-hour factor PHF", `${capPhf ?? 0.92}`],
+                                            ["Lanes N", `${capNumLanes ?? "?"}`],
+                                            ...(isPos(capFHV)
+                                              ? [["Heavy-vehicle factor f_HV", `${capFHV}`]]
+                                              : [
+                                                  [
+                                                    "Heavy vehicles",
+                                                    `${capPctTrucks ?? 0}% trucks · ${capPctRvs ?? 0}% RVs · ${capTerrain} terrain`,
+                                                  ],
+                                                ]),
+                                            ...(capFFSMode === "direct"
+                                              ? [["Free-flow speed FFS", `${capFFS} mph`]]
+                                              : [
+                                                  [
+                                                    "Base free-flow speed BFFS",
+                                                    `${capBFFS} mph (f_LW ${capAdjLW ?? 0} · f_LC ${capAdjLC ?? 0} · f_N ${capAdjN ?? 0} · f_ID ${capAdjID ?? 0})`,
+                                                  ],
+                                                ]),
+                                            [
+                                              "Result",
+                                              "demand flow rate v_p, capacity per lane, volume-to-capacity ratio, density and level of service",
+                                            ],
+                                          ]
+                                        : method === "signal-timing"
+                                          ? [
+                                              ["Domain", cfg.domainName],
+                                              ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                              ["Standard", standard],
+                                              ["Total lost time L", `${sigLostTime ?? "?"} s`],
+                                              ...sigPhases.map((p, i) => [
+                                                `Phase ${i + 1} — ${p.name}`,
+                                                `q = ${p.demandFlow} veh/h, s = ${p.saturationFlow} veh/h`,
+                                              ]),
+                                              ...(sigPedPhase
+                                                ? [
+                                                    [
+                                                      "Pedestrian phase",
+                                                      `${sigPedPhase}${isPos(sigPedCrossing) ? `, crossing ${sigPedCrossing} m` : ""}`,
+                                                    ],
+                                                  ]
+                                                : []),
+                                              [
+                                                "Result",
+                                                "Webster optimum cycle, practical cycle, green splits and average delay per approach",
+                                              ],
+                                            ]
+                                          : method === "pavement-traffic"
                                     ? [
                                         ["Domain", cfg.domainName],
                                         ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
@@ -19687,6 +25536,70 @@ export function NewAnalysisWizard({
                                             : "the smallest bore D that holds the loss within the available head, with V, Re and f",
                                         ],
                                       ]
+                                    : method === "pump-sizing"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Head-loss law",
+                                          puMethod === "darcy"
+                                            ? `Darcy–Weisbach (${puFrictionModel === "swamee_jain" ? "Swamee–Jain" : "Colebrook–White"})`
+                                            : "Hazen–Williams",
+                                        ],
+                                        ["Duty", `Q = ${puDischarge} m³/s`],
+                                        ["Static lift", `${puStaticLift} m`],
+                                        ["Residual head", `${puResidualHead ?? 0} m`],
+                                        [
+                                          "Delivery pipe",
+                                          `${puLength} m × ${puDiameter} m${puMethod === "darcy" ? `, ε ${puRoughness ?? 0.045} mm` : `, C ${puHwC}`}`,
+                                        ],
+                                        ...(isPos(puMinorK) ? [["Fittings", `ΣK ${puMinorK}`]] : []),
+                                        ["Efficiency η", `${puEfficiency ?? 0.7}`],
+                                        ...(isPos(puNpshRequired) ? [["NPSH required", `${puNpshRequired} m`]] : []),
+                                        ...(puSuctionStatic != null && puSuctionStatic !== 0 || isPos(puHfSuction)
+                                          ? [
+                                              [
+                                                "Suction",
+                                                `${puSuctionStatic != null && puSuctionStatic !== 0 ? (puSuctionStatic < 0 ? `${-puSuctionStatic} m lift` : `${puSuctionStatic} m flooded`) : "0 m"}${isPos(puHfSuction) ? `, ${puHfSuction} m loss` : ""}`,
+                                              ],
+                                            ]
+                                          : []),
+                                      ]
+                                    : method === "water-demand"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        ["Population", `${dmPopulation?.toLocaleString("en-US") ?? "?"} persons`],
+                                        ["Per-capita use", `${dmPerCapita ?? 150} L/person/day (design assumption)`],
+                                        ["Peak factors", `day ${dmPeakDay ?? 1.5} · hour ${dmPeakHour ?? 2.5}`],
+                                        ["Losses", `${dmLosses ?? 0}%`],
+                                        [
+                                          "Storage",
+                                          `${dmStorageDays ?? 0.5} days of peak-day demand + ${dmFireStorage ?? 0} m³ fire reserve`,
+                                        ],
+                                      ]
+                                    : method === "sewer-design"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Solve for",
+                                          swSolveFor === "check"
+                                            ? "Check a built pipe"
+                                            : swSolveFor === "diameter"
+                                              ? "Design diameter D"
+                                              : "Design slope S",
+                                        ],
+                                        ...(swSolveFor !== "check" ? [["Design flow", `${swQDesign} m³/s`]] : []),
+                                        ...(swSolveFor !== "diameter" ? [["Diameter", `${swDiameter} m`]] : []),
+                                        ["Manning n", `${swN ?? 0.013}`],
+                                        ...(swSolveFor !== "slope" ? [["Bed slope", `${swSlope} m/m`]] : []),
+                                        ...(isPos(swDepthRatio) ? [["Depth ratio y/D", `${swDepthRatio}`]] : []),
+                                        ["Velocity limits", `${swVMin ?? 0.6}–${swVMax ?? 3.0} m/s`],
+                                      ]
                                     : method === "sedimentation"
                                     ? [
                                         ["Domain", cfg.domainName],
@@ -19918,10 +25831,10 @@ export function NewAnalysisWizard({
                 </div>
               ))}
             </dl>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-start gap-1.5">
               <span className="mr-1 text-xs font-medium text-faint">Assumptions to be applied</span>
               {reviewAssumptions.map((a) => (
-                <Chip key={a} variant="assumption">{a}</Chip>
+                <span key={a} className="chip chip-assumption whitespace-normal break-words text-left">{a}</span>
               ))}
             </div>
             <p className="flex items-start gap-2 rounded-lg bg-surface-2 p-3 text-xs text-muted">
@@ -20128,7 +26041,7 @@ export function NewAnalysisWizard({
           TabBar is gone so it sits closer to the edge. Enable/disable logic is
           unchanged: Back off on step 0, Continue off on Inputs when invalid. */}
       {!(step === 5 && ran) && (
-        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-surface/90 px-3 py-2.5 shadow-md backdrop-blur lg:bottom-4">
+        <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 shadow-md lg:bottom-4">
           <button type="button" onClick={back} disabled={step === 0} className="btn btn-ghost h-10 disabled:opacity-40">
             <Icon name="arrow-right" size={16} className="rotate-180" /> Back
           </button>
