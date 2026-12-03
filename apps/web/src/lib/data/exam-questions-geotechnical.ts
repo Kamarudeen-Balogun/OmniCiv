@@ -20,7 +20,10 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * calc-4/5/6 are points on the bundled e–log σ′ compression curve
  * (e = 0.8472 / 0.7569 / 0.6541 at σ′ = 150 / 300 / 660 kPa). A genuine
  * time-rate or Bishop/Fellenius calculation question still needs those
- * numbers added to the engine example first.
+ * numbers added to the engine example first. Deep-foundations
+ * calc-10–17 come from the pad-footing engine example
+ * (struct.pad_footing): calc-10–15 are the BS 8110 design of the worked
+ * pad, calc-16/17 the EC2 and ACI minima on the same footing.
  */
 export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
   "soil-index-properties": [
@@ -277,14 +280,26 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       points: 1,
     },
     {
-      id: "deep-foundations-theory-3",
+      id: "deep-foundations-theory-4",
       prompt:
-        "Explain pile group action: the two failure modes, how the block is sized, and why the group capacity is the smaller of the two.",
+        "Explain the design sequence for a pad footing under a concentric column load: how the plan is sized, where the bending moment is taken and what it sizes, and the three shear checks that follow — and say which check governs the worked footing.",
       guide: [
-        "States the two modes: each pile failing alone (n × Q_u) and the whole group failing as one block",
-        "Explains the block: width B = 2s + D, shaft from the outer perimeter, base from the whole footprint",
-        "States the group capacity is the minimum of the two — the group is as weak as its weakest mode",
-        "Explains that tight spacing overlaps stress bulbs and loses efficiency, and that the block can govern in wide groups or weak clay",
+        "States the plan area is the load over the allowable pressure, A = N_Ed/q_allow, rounded up to a provided size (2,850 × 2,850 mm for 1,200 kN on 150 kPa)",
+        "States the moment is taken at the column face, M = q·l_c²/2 with l_c the overhang, and sizes the bottom steel — 110.849 kN·m/m needing 484.3 mm²/m here",
+        "Explains the minimum steel governs instead: BS 8110 Table 3.25 gives 845.0 mm²/m, so that is what is provided",
+        "Names the three shear checks — one-way shear at d from the face (284.2 kN vs 520.7 kN), punching on the 1.5d perimeter (0.1284 MPa vs 0.3322 MPa), and face shear at the column (1.364 MPa vs 4.382 MPa) — and states bearing governs the design at utilisation 0.985",
+      ],
+      points: 1,
+    },
+    {
+      id: "deep-foundations-theory-5",
+      prompt:
+        "The same pad footing needs 845.0 mm²/m of steel to BS 8110, 828.4 mm²/m to EC2 and 1,170.0 mm²/m to ACI 318, while its plan size and face moment are identical under all three codes. Explain why the steel differs, and why the punching shear stress differs too.",
+      guide: [
+        "States the plan (2,850 × 2,850 mm) and the face moment (110.849 kN·m/m) depend only on the load, the soil and the geometry, so no code changes them",
+        "Explains the moment steel is similar in all three codes (484.3 / 487.9 / 537.5 mm²/m) but the code minima differ — BS 8110 Table 3.25, EC2 §9.2.1.1, ACI §13.3.3.2 — and the minimum governs in each, so the minimum is what is provided",
+        "States ACI's minimum (0.0018·b·h = 1,170.0 mm²/m) is the highest of the three, so ACI provides the most steel on this lightly loaded footing",
+        "Explains punching is checked on a different perimeter in each code — 1.5d in BS 8110, 2d in EC2, d/2 in ACI — so the same net shear gives different stresses (0.1284 / 0.0494 / 0.5104 MPa) against different resistances",
       ],
       points: 1,
     },
@@ -724,6 +739,106 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "deep-foundations:deep-group",
+    },
+    {
+      id: "deep-foundations-calc-7",
+      prompt:
+        "The same bored pile (D = 0.6 m, L = 15 m, c_u = 60 kPa shaft / 80 kPa base, α = 0.7, N_c = 9) is checked to Eurocode 7 with γ_cu = 1.4, ξ = 1.4 and γ_t = 1.4. The calculated resistance is R_c;cal = 993.6 kN. Calculate the design resistance R_c;d = R_c;cal / (ξ × γ_t) in kN.",
+      expected: 507.0,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pile",
+    },
+    {
+      id: "deep-foundations-calc-8",
+      prompt:
+        "A pile (D = 0.5 m, L = 12 m) in sand (φ′ = 32°, γ′ = 10 kN/m³, β = 0.3) has shaft resistance Q_s = 339.3 kN and end-bearing resistance Q_b = 546.1 kN. Calculate its ultimate capacity Q_u = Q_s + Q_b in kN.",
+      expected: 885.4,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pile",
+    },
+    {
+      id: "deep-foundations-calc-10",
+      prompt:
+        "A 400 × 400 mm column brings N_Ed = 1,200 kN to soil with allowable bearing pressure q_allow = 150 kPa. The required plan area is A_req = 8.000 m², so B_req = 2,828 mm. Rounded up to the next 50 mm, what square plan size B = L is provided, in mm?",
+      expected: 2850,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pad",
+    },
+    {
+      id: "deep-foundations-calc-11",
+      prompt:
+        "A 2,850 × 2,850 mm pad footing carries a column load N_Ed = 1,200 kN. Calculate the applied bearing pressure q = N_Ed/A in kPa.",
+      expected: 147.74,
+      unit: "kPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pad",
+    },
+    {
+      id: "deep-foundations-calc-12",
+      prompt:
+        "A 2,850 mm wide pad footing under a 400 mm column carries bearing pressure q = 147.74 kPa. The overhang from the column face is l_c = (2,850 − 400)/2 = 1,225 mm. Calculate the bending moment at the column face M = q·l_c²/2 in kN·m/m.",
+      expected: 110.849,
+      unit: "kN·m/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pad",
+    },
+    {
+      id: "deep-foundations-calc-13",
+      prompt:
+        "A pad footing's face moment needs 484.3 mm²/m of bottom steel, but the BS 8110 minimum steel (Table 3.25, 0.13% of the gross section) is 845.0 mm²/m. What bottom steel A_s,req is required, in mm²/m?",
+      expected: 845.0,
+      unit: "mm²/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pad",
+    },
+    {
+      id: "deep-foundations-calc-14",
+      prompt:
+        "A pad footing (B = 2,850 mm, d = 550 mm, f_cu = 30 MPa) has one-way shear demand V = 284.2 kN at d from the column face, and the concrete shear stress is v_c = 0.3322 MPa. Calculate the one-way shear resistance V_Rd = v_c·B·d in kN.",
+      expected: 520.7,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pad",
+    },
+    {
+      id: "deep-foundations-calc-15",
+      prompt:
+        "Punching shear in a pad footing (d = 550 mm) is checked on the 1.5d perimeter u₁ = 8,200 mm, with net shear V_net = 579.1 kN after deducting the pressure inside the perimeter. Calculate the punching shear stress v = V_net/(u₁·d) in MPa.",
+      expected: 0.1284,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pad",
+    },
+    {
+      id: "deep-foundations-calc-16",
+      prompt:
+        "The same pad footing designed to EC2: the face moment needs 487.9 mm²/m of bottom steel, but the EC2 §9.2.1.1 minimum is 828.4 mm²/m. What bottom steel A_s,req is required, in mm²/m?",
+      expected: 828.4,
+      unit: "mm²/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pad",
+    },
+    {
+      id: "deep-foundations-calc-17",
+      prompt:
+        "The same pad footing designed to ACI 318: the face moment needs 537.5 mm²/m of bottom steel, but the §13.3.3.2 minimum (0.0018·b·h) is 1,170.0 mm²/m. What bottom steel A_s,req is required, in mm²/m?",
+      expected: 1170.0,
+      unit: "mm²/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-pad",
     },
   ],
 };

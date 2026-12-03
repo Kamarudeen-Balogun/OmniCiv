@@ -7,6 +7,21 @@ import { COMPACTION_EXAMPLE } from "@/lib/compute/compaction-example";
 import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import {
+  PAD_FOOTING_ACI_EXAMPLE,
+  PAD_FOOTING_EC2_EXAMPLE,
+  PAD_FOOTING_EXAMPLE,
+} from "@/lib/compute/pad-footing-example";
+import {
+  RC_SLAB_ACI_EXAMPLE,
+  RC_SLAB_EC2_EXAMPLE,
+  RC_SLAB_EXAMPLE,
+} from "@/lib/compute/rc-slab-example";
+import {
+  STEEL_BEAM_AISC_EXAMPLE,
+  STEEL_BEAM_EC3_EXAMPLE,
+  STEEL_BEAM_EXAMPLE,
+} from "@/lib/compute/steel-beam-example";
+import {
   RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_ACI_EXAMPLE,
   RC_BEAM_FLEXURE_BS8110_EXAMPLE,
@@ -28,6 +43,11 @@ import { LOAD_COMBINATIONS_BS8110_EXAMPLE, LOAD_COMBINATIONS_EXAMPLE } from "@/l
 import { RC_SECTION_BS8110_EXAMPLE, RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
 import { RC_COLUMN_BS8110_EXAMPLE, RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
+import {
+  PILE_CAPACITY_ACI_EXAMPLE,
+  PILE_CAPACITY_EC7_EXAMPLE,
+  PILE_CAPACITY_EXAMPLE,
+} from "@/lib/compute/pile-capacity-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
 import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
@@ -1197,11 +1217,14 @@ export type TrussJointInput = {
 export type TrussMemberInput = { start: string; end: string };
 /** A joint load, as horizontal (fx) and vertical (fy) components. */
 export type TrussLoadInput = { joint: string; fx?: number | null; fy?: number | null };
-/** One joint of a planar frame: a name, its (x, y) position and its support. */
+/** One joint of a planar frame: a name, its (x, y) position and its support.
+ *  x / y are `number | null` so a cleared coordinate stays empty in the form
+ *  (NumberField) instead of collapsing to 0 — null is missing/invalid, never
+ *  a silent 0; the frame validator rejects it and buildInputs drops the run. */
 export type FrameJointInput = {
   name: string;
-  x: number;
-  y: number;
+  x: number | null;
+  y: number | null;
   support?: "free" | "pin" | "roller" | "fixed" | null;
   rollerNormalDeg?: number | null;
 };
@@ -1221,20 +1244,25 @@ export type FrameMemberInput = {
 /** A joint load on a frame: force components plus an applied couple. */
 export type FrameJointLoadInput = { joint: string; fx?: number | null; fy?: number | null; mz?: number | null };
 /** A distributed load on a frame member: uniform or trapezoidal, full or
- *  partial length, transverse (Fy) or axial (Fx). */
+ *  partial length, transverse (Fy) or axial (Fx). w_start is `number | null`
+ *  so a cleared intensity stays empty in the form instead of collapsing to
+ *  0 — null is missing/invalid; the validator rejects it and buildInputs
+ *  drops the run. */
 export type FrameMemberUDLInput = {
   member: [string, string];
-  w_start: number;
+  w_start: number | null;
   w_end?: number | null;
   direction?: "Fy" | "Fx" | null;
   x_start?: number | null;
   x_end?: number | null;
 };
-/** A concentrated load on a frame member, at a distance from its start. */
+/** A concentrated load on a frame member, at a distance from its start.
+ *  magnitude / position are `number | null` for the same empty-field reason
+ *  as w_start above. */
 export type FrameMemberPointLoadInput = {
   member: [string, string];
-  magnitude: number;
-  position: number;
+  magnitude: number | null;
+  position: number | null;
   direction?: "Fy" | "Fx" | null;
 };
 /** One CU triaxial specimen as raw bench readings (σ₃, R, ΔL, u). */
@@ -1309,6 +1337,66 @@ export type ComputeBody = {
   rcAsPrime?: number; // compression steel A_s' (doubly-reinforced)
   rcDPrime?: number; // depth to compression steel d'
   rcMEd?: number; // design moment M_Ed (design mode)
+  // pad footing (struct.pad_footing) — concentric square/rectangular pad
+  // under a square/rectangular column, any code (BS 8110 / EC2 / ACI),
+  // solving for the plan + steel (design) or the utilisations (check).
+  pdCode?: string; // "EC2" | "ACI" | "BS8110"
+  pdSolveFor?: string; // "design" (size plan + steel) | "check" (verify given footing)
+  pdNEd?: number; // design column load N_Ed (kN)
+  pdQAllow?: number; // design / allowable bearing pressure q_allow (kPa)
+  pdB?: number; // footing width B (mm) — check mode
+  pdL?: number; // footing length L (mm) — check mode; defaults to B
+  pdBc?: number; // column width b_c (mm)
+  pdHc?: number; // column depth h_c (mm) — defaults to b_c
+  pdD?: number; // effective depth d (mm; falls back to shared d)
+  pdH?: number; // overall depth h (mm) — enables the gross-area minima
+  pdAsProv?: number; // provided bottom steel, B-direction total (mm²) — check mode
+  pdAsProvL?: number; // provided bottom steel, L-direction total (mm²) — check mode; defaults to pdAsProv
+  // rc slab (struct.rc_slab) — one-way solid slab as a 1 m wide strip, any
+  // code (BS 8110 / EC2 / ACI), solving for the depth + steel (design) or
+  // the utilisations (check); optional internal punching check.
+  slCode?: string; // "EC2" | "ACI" | "BS8110"
+  slSolveFor?: string; // "design" (size depth + steel) | "check" (verify given slab)
+  slSupport?: string; // "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever"
+  slL?: number; // effective span L (mm)
+  slWEd?: number; // total design load w_Ed, incl. self-weight (kN/m²)
+  slD?: number; // effective depth d (mm; falls back to shared d)
+  slH?: number; // overall depth h (mm) — enables the gross-area minima + ACI deflection check
+  slAsProv?: number; // provided main steel (mm²/m) — check mode
+  slAsProvTrans?: number; // provided transverse steel (mm²/m) — check mode; defaults to the distribution requirement
+  slNEd?: number; // design column load N_Ed (kN) — punching check; needs slBc
+  slBc?: number; // column width b_c (mm) — punching check; needs slNEd
+  slHc?: number; // column depth h_c (mm) — punching check; defaults to b_c
+  // steel beam (struct.steel_beam) — hot-rolled I-section under a uniform
+  // vertical load, any code (BS 5950-1 / EC3 / AISC 360), solving for the
+  // capacities + utilisations (check) or the required section (design).
+  sbCode?: string; // "BS5950" | "EC3" | "AISC"
+  sbSolveFor?: string; // "check" (verify given section) | "design" (required section)
+  sbSupport?: string; // "simply_supported" | "one_end_continuous" | "both_ends_continuous" | "cantilever"
+  sbL?: number; // span L (mm)
+  sbLb?: number; // unrestrained length L_b (mm) — defaults to L
+  sbWEd?: number; // total design load w_Ed, incl. self-weight (kN/m)
+  sbWSLS?: number; // serviceability load w_SLS (kN/m) — omit to skip deflection
+  sbD?: number; // overall depth D (mm) — check mode
+  sbBf?: number; // flange width b_f (mm) — check mode
+  sbTf?: number; // flange thickness t_f (mm) — check mode
+  sbTw?: number; // web thickness t_w (mm) — check mode
+  sbR?: number; // root radius r (mm) — check mode; omit for the no-fillet web depth
+  sbA?: number; // cross-sectional area A (mm²) — check mode
+  sbIx?: number; // second moment of area, major axis I_x (mm⁴) — check mode
+  sbIy?: number; // second moment of area, minor axis I_y (mm⁴) — check mode
+  sbZx?: number; // elastic section modulus Z_x (mm³) — check mode
+  sbSx?: number; // plastic section modulus S_x (mm³) — check mode
+  sbRy?: number; // radius of gyration, minor axis r_y (mm) — check mode
+  sbJ?: number; // torsion constant J (mm⁴) — check mode; estimated when omitted
+  sbCw?: number; // warping constant C_w (mm⁶) — check mode; estimated when omitted
+  sbFy?: number; // steel strength p_y / f_y / F_y (MPa)
+  sbE?: number; // modulus of elasticity E (MPa) — per-code default when omitted
+  sbGammaM0?: number; // EC3 partial factor γ_M0
+  sbGammaM1?: number; // EC3 partial factor γ_M1
+  sbDeflLimit?: number; // deflection limit as span/deflection (360 = L/360)
+  sbRestrained?: boolean; // compression flange fully restrained — skip LTB
+  sbLEFactor?: number; // effective-length factor for LTB (L_E = factor × L_b)
   // rc beam shear — any section (rect / T / L web-governed), any code
   // (EC2 variable-strut / ACI V_c+V_s / BS 8110 v_c+links), solving for
   // capacity (links → V_Rd) or required links (V_Ed → A_sw/s).
@@ -1471,6 +1559,41 @@ export type ComputeBody = {
   bcGammaCu?: number | null; // EC7 partial factor on c_u
   bcGammaRv?: number | null; // EC7 partial resistance factor γ_R;v
   bcAlpha?: number | null; // load inclination from vertical α (deg)
+  // axial pile capacity (geotech.pile_capacity) — single pile, shaft +
+  // end bearing under BS 8004 / EC7 / ACI, solving for the capacity of a
+  // given pile or the least length that carries a load; optional pile-cap
+  // check (cap as a pad on piles, BS 8110 / EC2 / ACI 318 Ch. 13).
+  pcCode?: string; // "BS8004" | "EC7" | "ACI"
+  pcSolveFor?: string; // "capacity" | "pile_length"
+  pcSoil?: string; // "clay" (undrained, α-method) | "sand" (drained, β-method)
+  pcD?: number; // pile diameter D (m)
+  pcL?: number | null; // pile length L (m) — capacity mode; pile_length solves for it
+  pcQ?: number | null; // applied axial load Q (kN) — required for pile_length, optional in capacity
+  pcCu?: number | null; // undrained strength c_u, shaft average (kPa) — clay
+  pcCuBase?: number | null; // undrained strength c_u at the base (kPa) — clay; defaults to pcCu
+  pcAlpha?: number | null; // adhesion factor α — clay; defaults to 0.7 (bored pile)
+  pcNc?: number | null; // end-bearing factor N_c — clay; defaults to 9
+  pcPhi?: number | null; // friction angle φ′ (deg) — sand
+  pcGammaEff?: number | null; // effective unit weight γ′ (kN/m³) — sand
+  pcBeta?: number | null; // shaft friction coefficient β — sand; Burland default when omitted
+  pcFS?: number | null; // global factor of safety (BS 8004 / ACI)
+  pcGammaCu?: number | null; // EC7 partial factor on c_u
+  pcGammaPhi?: number | null; // EC7 partial factor on tanφ′
+  pcXi?: number | null; // EC7 correlation factor ξ
+  pcGammaT?: number | null; // EC7 total resistance factor γ_t
+  pcAlphaCc?: number | null; // EC2 cap α_cc
+  pcGammaC?: number | null; // EC2 cap γ_c
+  pcGammaS?: number | null; // EC2 cap γ_s
+  pcCapB?: number | null; // pile-cap width B (mm) — cap check
+  pcCapL?: number | null; // pile-cap length L (mm) — cap check; defaults to pcCapB
+  pcCapBc?: number | null; // column width b_c (mm) — cap check
+  pcCapHc?: number | null; // column depth h_c (mm) — cap check; defaults to pcCapBc
+  pcCapD?: number | null; // cap effective depth d (mm) — cap check
+  pcCapH?: number | null; // cap overall depth h (mm) — cap check; enables the gross-area minima
+  pcCapAsProv?: number | null; // cap provided bottom steel, B-direction total (mm²) — cap check
+  pcCapAsProvL?: number | null; // cap provided bottom steel, L-direction total (mm²) — cap check; defaults to pcCapAsProv
+  pcCapNPiles?: number | null; // piles under the cap — square grid: 1, 4, 9, 16 or 25
+  pcCapSpacing?: number | null; // pile centre-to-centre spacing s (mm) — cap check
   // lateral earth pressure on a retaining wall (geotech.lateral_earth_pressure) —
   // Rankine / Coulomb, active / passive / at-rest, solving for the resultant
   // thrust & line of action or a gravity wall's factors of safety.
@@ -2066,6 +2189,288 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "struct.pad_footing": {
+    engineKey: "struct.pad_footing",
+    domain: "structural",
+    fallback: PAD_FOOTING_EXAMPLE,
+    defaultStandard: PAD_FOOTING_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? PAD_FOOTING_ACI_EXAMPLE
+        : inputs?.code === "EC2"
+          ? PAD_FOOTING_EC2_EXAMPLE
+          : PAD_FOOTING_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? "ACI 318-19, Ch. 13"
+        : inputs?.code === "EC2"
+          ? "BS EN 1992-1-1:2004, §6.4"
+          : "BS 8110-1:1997, §3.11",
+    buildInputs: (b) => {
+      const nEd = Number(b.pdNEd);
+      const qAllow = Number(b.pdQAllow);
+      const bc = Number(b.pdBc);
+      const depth = Number(b.pdD ?? b.d);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // Load + pressure + column + depth + materials are always required.
+      if (!(nEd > 0 && qAllow > 0 && bc > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const code = b.pdCode === "ACI" ? "ACI" : b.pdCode === "EC2" ? "EC2" : "BS8110";
+      const solveFor = b.pdSolveFor === "check" ? "check" : "design";
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_Ed: nEd, q_allow: qAllow, bc, d: depth, fck, fyk };
+
+      // Optional column depth (square column when omitted) and overall depth
+      // (enables the BS 8110 Table 3.25 / ACI Table 24.4.3.2 minima).
+      if (b.pdHc != null && Number(b.pdHc) > 0) inputs.hc = Number(b.pdHc);
+      if (b.pdH != null && Number(b.pdH) > 0) inputs.h = Number(b.pdH);
+
+      // Check mode needs the given footing and the provided steel; design mode
+      // computes the plan and the steel and must NOT be given them.
+      if (solveFor === "check") {
+        const footingB = Number(b.pdB);
+        const asProv = Number(b.pdAsProv);
+        if (!(footingB > 0 && asProv > 0)) return null;
+        inputs.B = footingB;
+        if (b.pdL != null && Number(b.pdL) > 0) inputs.L = Number(b.pdL);
+        inputs.As_prov = asProv;
+        if (b.pdAsProvL != null && Number(b.pdAsProvL) > 0) inputs.As_prov_L = Number(b.pdAsProvL);
+      }
+
+      // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
+      if (code === "EC2") {
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.alphaCc);
+        if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
+        if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.pdCode === "ACI" ? "ACI 318" : b.pdCode === "EC2" ? "EC2" : "BS 8110";
+      const solveFor = b.pdSolveFor === "check" ? "check" : "design";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size plan + steel)" },
+        { label: "Column load N_Ed", value: `${b.pdNEd ?? "?"} kN` },
+        { label: "Bearing pressure q_allow", value: `${b.pdQAllow ?? "?"} kPa` },
+        { label: "Column b_c × h_c", value: `${b.pdBc ?? "?"} × ${b.pdHc ?? b.pdBc ?? "?"} mm` },
+        { label: "Effective depth d", value: `${b.pdD ?? b.d ?? "?"} mm` },
+      ];
+      if (solveFor === "check") {
+        rows.push({ label: "Footing B × L", value: `${b.pdB ?? "?"} × ${b.pdL ?? b.pdB ?? "?"} mm` });
+        rows.push({ label: "Provided steel A_s,prov", value: `${b.pdAsProv ?? "?"} mm²` });
+      }
+      if (b.pdH != null && Number(b.pdH) > 0) rows.push({ label: "Overall depth h", value: `${b.pdH} mm` });
+      rows.push({ label: b.pdCode === "ACI" ? "Concrete strength f′_c" : b.pdCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.pdCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
+      return rows;
+    },
+  },
+  "struct.rc_slab": {
+    engineKey: "struct.rc_slab",
+    domain: "structural",
+    fallback: RC_SLAB_EXAMPLE,
+    defaultStandard: RC_SLAB_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? RC_SLAB_ACI_EXAMPLE
+        : inputs?.code === "EC2"
+          ? RC_SLAB_EC2_EXAMPLE
+          : RC_SLAB_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? "ACI 318-19, Ch. 7"
+        : inputs?.code === "EC2"
+          ? "BS EN 1992-1-1:2004, §9.3"
+          : "BS 8110-1:1997, §3.5",
+    buildInputs: (b) => {
+      const span = Number(b.slL);
+      const wEd = Number(b.slWEd);
+      const depth = Number(b.slD ?? b.d);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // Span + load + depth + materials are always required.
+      if (!(span > 0 && wEd > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const code = b.slCode === "ACI" ? "ACI" : b.slCode === "EC2" ? "EC2" : "BS8110";
+      const solveFor = b.slSolveFor === "check" ? "check" : "design";
+      const support =
+        b.slSupport === "one_end_continuous"
+          ? "one_end_continuous"
+          : b.slSupport === "both_ends_continuous"
+            ? "both_ends_continuous"
+            : b.slSupport === "cantilever"
+              ? "cantilever"
+              : "simply_supported";
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, w_Ed: wEd, d: depth, fck, fyk };
+
+      // Overall depth enables the BS 8110 Table 3.25 / ACI Table 24.4.3.2
+      // gross-area minima and the ACI Table 7.3.1.1 deflection check.
+      if (b.slH != null && Number(b.slH) > 0) inputs.h = Number(b.slH);
+
+      // Check mode needs the provided steel; design mode computes the steel
+      // and must NOT be given it.
+      if (solveFor === "check") {
+        const asProv = Number(b.slAsProv);
+        if (!(asProv > 0)) return null;
+        inputs.As_prov = asProv;
+        if (b.slAsProvTrans != null && Number(b.slAsProvTrans) > 0) inputs.As_prov_trans = Number(b.slAsProvTrans);
+      }
+
+      // Punching is optional and needs both the column load and the column
+      // width (the engine enforces both-or-neither); the column depth
+      // defaults to the width (square column).
+      const nEd = Number(b.slNEd);
+      const bc = Number(b.slBc);
+      if (nEd > 0 && bc > 0) {
+        inputs.N_Ed = nEd;
+        inputs.bc = bc;
+        if (b.slHc != null && Number(b.slHc) > 0) inputs.hc = Number(b.slHc);
+      }
+
+      // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
+      if (code === "EC2") {
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.alphaCc);
+        if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
+        if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.slCode === "ACI" ? "ACI 318" : b.slCode === "EC2" ? "EC2" : "BS 8110";
+      const solveFor = b.slSolveFor === "check" ? "check" : "design";
+      const support =
+        b.slSupport === "one_end_continuous"
+          ? "one end continuous"
+          : b.slSupport === "both_ends_continuous"
+            ? "both ends continuous"
+            : b.slSupport === "cantilever"
+              ? "cantilever"
+              : "simply supported";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Mode", value: solveFor === "check" ? "check a given slab" : "design (size depth + steel)" },
+        { label: "Support condition", value: support },
+        { label: "Effective span L", value: `${b.slL ?? "?"} mm` },
+        { label: "Total design load w_Ed", value: `${b.slWEd ?? "?"} kN/m²` },
+        { label: "Effective depth d", value: `${b.slD ?? b.d ?? "?"} mm` },
+      ];
+      if (b.slH != null && Number(b.slH) > 0) rows.push({ label: "Overall depth h", value: `${b.slH} mm` });
+      if (solveFor === "check") rows.push({ label: "Provided steel A_s,prov", value: `${b.slAsProv ?? "?"} mm²/m` });
+      const nEd = Number(b.slNEd);
+      const bc = Number(b.slBc);
+      if (nEd > 0 && bc > 0) {
+        rows.push({ label: "Column load N_Ed (punching)", value: `${b.slNEd} kN` });
+        rows.push({ label: "Column b_c × h_c", value: `${b.slBc} × ${b.slHc ?? b.slBc} mm` });
+      }
+      rows.push({ label: b.slCode === "ACI" ? "Concrete strength f′_c" : b.slCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.slCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
+      return rows;
+    },
+  },
+  "struct.steel_beam": {
+    engineKey: "struct.steel_beam",
+    domain: "structural",
+    fallback: STEEL_BEAM_EXAMPLE,
+    defaultStandard: STEEL_BEAM_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "AISC"
+        ? STEEL_BEAM_AISC_EXAMPLE
+        : inputs?.code === "EC3"
+          ? STEEL_BEAM_EC3_EXAMPLE
+          : STEEL_BEAM_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "AISC"
+        ? "AISC 360, Ch. F/G"
+        : inputs?.code === "EC3"
+          ? "BS EN 1993-1-1:2005, §§6.2/6.3.2"
+          : "BS 5950-1:2000, §4.2/§4.3.6",
+    buildInputs: (b) => {
+      const span = Number(b.sbL);
+      const wEd = Number(b.sbWEd);
+      const fy = Number(b.sbFy);
+      // Span + load + steel strength are always required.
+      if (!(span > 0 && wEd > 0 && fy > 0)) return null;
+      const code = b.sbCode === "AISC" ? "AISC" : b.sbCode === "EC3" ? "EC3" : "BS5950";
+      const solveFor = b.sbSolveFor === "design" ? "design" : "check";
+      const support =
+        b.sbSupport === "one_end_continuous"
+          ? "one_end_continuous"
+          : b.sbSupport === "both_ends_continuous"
+            ? "both_ends_continuous"
+            : b.sbSupport === "cantilever"
+              ? "cantilever"
+              : "simply_supported";
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, support, L: span, w_Ed: wEd, fy };
+
+      // Unrestrained length defaults to the span (the engine does the same).
+      if (b.sbLb != null && Number(b.sbLb) > 0) inputs.L_b = Number(b.sbLb);
+      // Service load enables the deflection check and I_req; omit to skip it.
+      if (b.sbWSLS != null && Number(b.sbWSLS) > 0) inputs.w_SLS = Number(b.sbWSLS);
+
+      // Check mode needs the explicit section properties; design mode must
+      // NOT be given them — the engine sizes the section from S_req.
+      if (solveFor === "check") {
+        const section = {
+          D: Number(b.sbD),
+          bf: Number(b.sbBf),
+          tf: Number(b.sbTf),
+          tw: Number(b.sbTw),
+          A: Number(b.sbA),
+          Ix: Number(b.sbIx),
+          Iy: Number(b.sbIy),
+          Zx: Number(b.sbZx),
+          Sx: Number(b.sbSx),
+          ry: Number(b.sbRy),
+        };
+        if (!Object.values(section).every((v) => v > 0)) return null;
+        Object.assign(inputs, section);
+        if (b.sbR != null && Number(b.sbR) > 0) inputs.r = Number(b.sbR);
+        if (b.sbJ != null && Number(b.sbJ) > 0) inputs.J = Number(b.sbJ);
+        if (b.sbCw != null && Number(b.sbCw) > 0) inputs.Cw = Number(b.sbCw);
+      }
+
+      // Only override the per-code E default when given.
+      if (b.sbE != null && Number(b.sbE) > 0) inputs.E = Number(b.sbE);
+      // EC3 partial factors only (the engine defaults are the recommended 1.0).
+      if (code === "EC3") {
+        if (b.sbGammaM0 != null && Number(b.sbGammaM0) > 0) inputs.gamma_M0 = Number(b.sbGammaM0);
+        if (b.sbGammaM1 != null && Number(b.sbGammaM1) > 0) inputs.gamma_M1 = Number(b.sbGammaM1);
+      }
+      if (b.sbDeflLimit != null && Number(b.sbDeflLimit) > 0) inputs.defl_limit = Number(b.sbDeflLimit);
+      if (b.sbRestrained === true) inputs.restrained = true;
+      if (b.sbLEFactor != null && Number(b.sbLEFactor) > 0) inputs.LE_factor = Number(b.sbLEFactor);
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.sbCode === "AISC" ? "AISC 360" : b.sbCode === "EC3" ? "EC3" : "BS 5950-1";
+      const solveFor = b.sbSolveFor === "design" ? "design" : "check";
+      const support =
+        b.sbSupport === "one_end_continuous"
+          ? "one end continuous"
+          : b.sbSupport === "both_ends_continuous"
+            ? "both ends continuous"
+            : b.sbSupport === "cantilever"
+              ? "cantilever"
+              : "simply supported";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Mode", value: solveFor === "check" ? "check a given section" : "design (required section)" },
+        { label: "Support condition", value: support },
+        { label: "Span L", value: `${b.sbL ?? "?"} mm` },
+      ];
+      if (b.sbLb != null && Number(b.sbLb) > 0) rows.push({ label: "Unrestrained length L_b", value: `${b.sbLb} mm` });
+      rows.push({ label: "Total design load w_Ed", value: `${b.sbWEd ?? "?"} kN/m` });
+      if (b.sbWSLS != null && Number(b.sbWSLS) > 0) rows.push({ label: "Service load w_SLS", value: `${b.sbWSLS} kN/m` });
+      if (solveFor === "check") {
+        rows.push({ label: "Section", value: `${b.sbD ?? "?"} × ${b.sbBf ?? "?"} mm, t_f ${b.sbTf ?? "?"}, t_w ${b.sbTw ?? "?"}` });
+        rows.push({ label: "Plastic modulus S_x", value: `${b.sbSx ?? "?"} mm³` });
+        rows.push({ label: "Second moment I_x", value: `${b.sbIx ?? "?"} mm⁴` });
+      }
+      rows.push({ label: code === "AISC 360" ? "Steel strength F_y" : code === "EC3" ? "Steel strength f_y" : "Steel strength p_y", value: `${b.sbFy ?? "?"} MPa` });
+      if (b.sbDeflLimit != null && Number(b.sbDeflLimit) > 0) rows.push({ label: "Deflection limit", value: `L/${b.sbDeflLimit}` });
+      if (b.sbRestrained === true) rows.push({ label: "Lateral restraint", value: "compression flange fully restrained (LTB skipped)" });
+      return rows;
+    },
+  },
   "struct.rc_beam_shear": {
     engineKey: "struct.rc_beam_shear",
     domain: "structural",
@@ -2410,6 +2815,154 @@ const MODULES: Record<string, ModuleSpec> = {
         rows.push({ label: "Factor of safety", value: `${b.bcFS ?? 3}` });
       }
       if (b.bcAlpha != null && Number(b.bcAlpha) > 0) rows.push({ label: "Load inclination α", value: `${b.bcAlpha}°` });
+      return rows;
+    },
+  },
+  "geotech.pile_capacity": {
+    engineKey: "geotech.pile_capacity",
+    domain: "geotechnical",
+    fallback: PILE_CAPACITY_EXAMPLE,
+    defaultStandard: PILE_CAPACITY_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? PILE_CAPACITY_ACI_EXAMPLE
+        : inputs?.code === "EC7"
+          ? PILE_CAPACITY_EC7_EXAMPLE
+          : PILE_CAPACITY_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? "ACI 318-19, Ch. 13"
+        : inputs?.code === "EC7"
+          ? "BS EN 1997-1:2004, §7; BS EN 1992-1-1:2004, §6.4"
+          : "BS 8004; BS 8110-1:1997, §3.11",
+    buildInputs: (b) => {
+      const D = Number(b.pcD);
+      if (!(D > 0)) return null;
+      const code = b.pcCode === "EC7" ? "EC7" : b.pcCode === "ACI" ? "ACI" : "BS8004";
+      const solveFor = b.pcSolveFor === "pile_length" ? "pile_length" : "capacity";
+      const soil = b.pcSoil === "sand" ? "sand" : "clay";
+
+      // Strength must be meaningful for the soil model (mirrors the schema).
+      const cu = b.pcCu != null && Number(b.pcCu) >= 0 ? Number(b.pcCu) : 0;
+      const phi = b.pcPhi != null && Number(b.pcPhi) >= 0 ? Number(b.pcPhi) : 0;
+      const gammaEff = b.pcGammaEff != null && Number(b.pcGammaEff) >= 0 ? Number(b.pcGammaEff) : 0;
+      if (soil === "clay") {
+        if (!(cu > 0)) return null;
+      } else if (!(phi > 0 && gammaEff > 0)) {
+        return null;
+      }
+
+      // The chosen question's geometry / load.
+      if (solveFor === "capacity") {
+        const length = Number(b.pcL);
+        if (!(length > 0)) return null;
+      } else {
+        const load = Number(b.pcQ);
+        if (!(load > 0)) return null;
+      }
+
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, soil, D };
+      if (solveFor === "capacity") inputs.L = Number(b.pcL);
+      const load = b.pcQ != null ? Number(b.pcQ) : NaN;
+      if (load > 0) inputs.Q = load;
+
+      if (soil === "clay") {
+        inputs.cu = cu;
+        if (b.pcCuBase != null && Number(b.pcCuBase) > 0) inputs.cu_base = Number(b.pcCuBase);
+        if (b.pcAlpha != null && Number(b.pcAlpha) > 0) inputs.alpha = Number(b.pcAlpha);
+        if (b.pcNc != null && Number(b.pcNc) > 0) inputs.Nc = Number(b.pcNc);
+      } else {
+        inputs.phi = phi;
+        inputs.gamma_eff = gammaEff;
+        if (b.pcBeta != null && Number(b.pcBeta) > 0) inputs.beta = Number(b.pcBeta);
+      }
+
+      // Safety / partial factors — only override defaults when supplied.
+      if (code === "EC7") {
+        if (b.pcGammaCu != null && Number(b.pcGammaCu) >= 1) inputs.gamma_cu = Number(b.pcGammaCu);
+        if (b.pcGammaPhi != null && Number(b.pcGammaPhi) >= 1) inputs.gamma_phi = Number(b.pcGammaPhi);
+        if (b.pcXi != null && Number(b.pcXi) >= 1) inputs.xi = Number(b.pcXi);
+        if (b.pcGammaT != null && Number(b.pcGammaT) >= 1) inputs.gamma_t = Number(b.pcGammaT);
+      } else if (b.pcFS != null && Number(b.pcFS) > 1) {
+        inputs.FS = Number(b.pcFS);
+      }
+
+      // EC2 cap partial factors only (the engine defaults are the recommended values).
+      if (code === "EC7") {
+        if (b.pcAlphaCc != null && Number(b.pcAlphaCc) > 0) inputs.alpha_cc = Number(b.pcAlphaCc);
+        if (b.pcGammaC != null && Number(b.pcGammaC) > 0) inputs.gamma_c = Number(b.pcGammaC);
+        if (b.pcGammaS != null && Number(b.pcGammaS) > 0) inputs.gamma_s = Number(b.pcGammaS);
+      }
+
+      // Pile-cap check: all-or-nothing (the engine enforces it); the load
+      // is required for the cap, and the grid must be square.
+      const capB = b.pcCapB != null ? Number(b.pcCapB) : NaN;
+      const capBc = b.pcCapBc != null ? Number(b.pcCapBc) : NaN;
+      const capD = b.pcCapD != null ? Number(b.pcCapD) : NaN;
+      const capFck = b.fck != null ? Number(b.fck) : NaN;
+      const capFyk = b.fyk != null ? Number(b.fyk) : NaN;
+      const capAsProv = b.pcCapAsProv != null ? Number(b.pcCapAsProv) : NaN;
+      const capNPiles = b.pcCapNPiles != null ? Number(b.pcCapNPiles) : NaN;
+      const capSpacing = b.pcCapSpacing != null ? Number(b.pcCapSpacing) : NaN;
+      const capGiven = [capB, capBc, capD, capAsProv, capNPiles, capSpacing].some((v) => v > 0);
+      if (capGiven) {
+        if (!(capB > 0 && capBc > 0 && capD > 0 && capFck > 0 && capFyk > 0 && capAsProv > 0 && capSpacing > 0)) return null;
+        if (![1, 4, 9, 16, 25].includes(capNPiles)) return null;
+        if (!(load > 0)) return null;
+        inputs.cap_B = capB;
+        if (b.pcCapL != null && Number(b.pcCapL) > 0) inputs.cap_L = Number(b.pcCapL);
+        inputs.cap_bc = capBc;
+        if (b.pcCapHc != null && Number(b.pcCapHc) > 0) inputs.cap_hc = Number(b.pcCapHc);
+        inputs.cap_d = capD;
+        if (b.pcCapH != null && Number(b.pcCapH) > 0) inputs.cap_h = Number(b.pcCapH);
+        inputs.cap_fck = capFck;
+        inputs.cap_fyk = capFyk;
+        inputs.cap_As_prov = capAsProv;
+        if (b.pcCapAsProvL != null && Number(b.pcCapAsProvL) > 0) inputs.cap_As_prov_L = Number(b.pcCapAsProvL);
+        inputs.cap_n_piles = capNPiles;
+        inputs.cap_spacing = capSpacing;
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const codeLabel =
+        b.pcCode === "EC7" ? "Eurocode 7 (BS EN 1997-1 §7)" : b.pcCode === "ACI" ? "ACI 318 (α/β static methods)" : "BS 8004";
+      const soilLabel = b.pcSoil === "sand" ? "drained sand (β-method)" : "undrained clay (α-method)";
+      const solveFor = b.pcSolveFor === "pile_length" ? "least pile length for a load" : "capacity of a given pile";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: codeLabel },
+        { label: "Pile / analysis", value: `${soilLabel} · ${solveFor}` },
+        { label: "Pile diameter D", value: `${b.pcD ?? "?"} m` },
+      ];
+      if (b.pcSolveFor === "pile_length") {
+        rows.push({ label: "Required load Q", value: `${b.pcQ ?? "?"} kN` });
+      } else {
+        rows.push({ label: "Pile length L", value: `${b.pcL ?? "?"} m` });
+        if (b.pcQ != null) rows.push({ label: "Applied load Q", value: `${b.pcQ} kN` });
+      }
+      if (b.pcSoil === "sand") {
+        rows.push({ label: "Friction angle φ′", value: `${b.pcPhi ?? "?"}°` });
+        rows.push({ label: "Effective unit weight γ′", value: `${b.pcGammaEff ?? "?"} kN/m³` });
+        if (b.pcBeta != null) rows.push({ label: "Shaft coefficient β", value: `${b.pcBeta}` });
+      } else {
+        rows.push({ label: "Undrained strength c_u (shaft)", value: `${b.pcCu ?? "?"} kPa` });
+        if (b.pcCuBase != null) rows.push({ label: "Undrained strength c_u (base)", value: `${b.pcCuBase} kPa` });
+        rows.push({ label: "Adhesion factor α", value: `${b.pcAlpha ?? 0.7}` });
+      }
+      if (b.pcCode === "EC7") {
+        rows.push({
+          label: "EC7 factors",
+          value: `γcu=${b.pcGammaCu ?? 1.4}, γφ=${b.pcGammaPhi ?? 1.25}, ξ=${b.pcXi ?? 1.4}, γt=${b.pcGammaT ?? 1.4}`,
+        });
+      } else {
+        rows.push({ label: "Factor of safety", value: `${b.pcFS ?? 2.5}` });
+      }
+      if (b.pcCapB != null && Number(b.pcCapB) > 0) {
+        rows.push({
+          label: "Pile cap",
+          value: `${b.pcCapB} × ${b.pcCapL ?? b.pcCapB} mm on ${b.pcCapNPiles ?? "?"} piles at ${b.pcCapSpacing ?? "?"} mm`,
+        });
+      }
       return rows;
     },
   },
@@ -4032,7 +4585,7 @@ const MODULES: Record<string, ModuleSpec> = {
           value: (b.frameMemberUDLs ?? [])
             .map(
               (u) =>
-                `${u.member[0]}–${u.member[1]}: ${u.w_start}${u.w_end != null && u.w_end !== u.w_start ? `→${u.w_end}` : ""} ${fu}/m`,
+                `${u.member[0]}–${u.member[1]}: ${u.w_start ?? ""}${u.w_end != null && u.w_end !== u.w_start ? `→${u.w_end}` : ""} ${fu}/m`,
             )
             .join("; "),
         });
@@ -4041,7 +4594,7 @@ const MODULES: Record<string, ModuleSpec> = {
         out.push({
           label: "Point loads",
           value: (b.frameMemberPointLoads ?? [])
-            .map((p) => `${p.member[0]}–${p.member[1]}: ${p.magnitude} ${fu} at ${p.position} m`)
+            .map((p) => `${p.member[0]}–${p.member[1]}: ${p.magnitude ?? ""} ${fu} at ${p.position ?? ""} m`)
             .join("; "),
         });
       }
@@ -4119,6 +4672,12 @@ const ALIASES: Record<string, string> = {
   "rc-beam-flexure": "struct.rc_beam_flexure",
   "rc-beam": "struct.rc_beam_flexure",
   flexure: "struct.rc_beam_flexure",
+  "pad-footing": "struct.pad_footing",
+  pad_footing: "struct.pad_footing",
+  "rc-slab": "struct.rc_slab",
+  rc_slab: "struct.rc_slab",
+  "steel-beam": "struct.steel_beam",
+  steel_beam: "struct.steel_beam",
   "rc-beam-shear": "struct.rc_beam_shear",
   shear: "struct.rc_beam_shear",
   "beam-shear": "struct.rc_beam_shear",
@@ -4152,6 +4711,9 @@ const ALIASES: Record<string, string> = {
   "concrete-column": "struct.rc_column",
   "bearing-capacity": "geotech.bearing_capacity",
   bearing: "geotech.bearing_capacity",
+  "pile-capacity": "geotech.pile_capacity",
+  pile_capacity: "geotech.pile_capacity",
+  pile: "geotech.pile_capacity",
   "shallow-foundation": "geotech.bearing_capacity",
   footing: "geotech.bearing_capacity",
   "footing-design": "geotech.bearing_capacity",

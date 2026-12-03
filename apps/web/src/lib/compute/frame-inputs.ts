@@ -53,6 +53,8 @@ export function frameInputError(b: FrameInputs): string | null {
   if (
     joints.some(
       (j) =>
+        j.x == null ||
+        j.y == null ||
         !Number.isFinite(j.x) ||
         !Number.isFinite(j.y) ||
         Math.abs(j.x) > 1e6 ||
@@ -129,6 +131,7 @@ export function frameInputError(b: FrameInputs): string | null {
       return "Distributed loads must act on an existing member.";
     if (
       !Number.isFinite(u.w_start) ||
+      u.w_start == null ||
       Math.abs(u.w_start) > 1e7 ||
       (u.w_end != null && (!Number.isFinite(u.w_end) || Math.abs(u.w_end) > 1e7))
     )
@@ -138,8 +141,10 @@ export function frameInputError(b: FrameInputs): string | null {
     if (!memberPairs.has([p.member[0].trim(), p.member[1].trim()].sort().join(":")))
       return "Point loads must act on an existing member.";
     if (
+      p.magnitude == null ||
       !Number.isFinite(p.magnitude) ||
       Math.abs(p.magnitude) > 1e7 ||
+      p.position == null ||
       !Number.isFinite(p.position) ||
       p.position < 0
     )
@@ -177,7 +182,7 @@ export function frameReviewRows(b: FrameInputs): string[][] {
       b.frameJoints
         .map(
           (j) =>
-            `${j.name} (${j.x}, ${j.y}) ${j.support ?? "free"}${j.support === "roller" ? `, normal ${j.rollerNormalDeg ?? 90}°` : ""}`,
+            `${j.name} (${j.x ?? ""}, ${j.y ?? ""}) ${j.support ?? "free"}${j.support === "roller" ? `, normal ${j.rollerNormalDeg ?? 90}°` : ""}`,
         )
         .join("; "),
     ],
@@ -212,7 +217,7 @@ export function frameReviewRows(b: FrameInputs): string[][] {
       b.frameMemberUDLs
         .map(
           (u) =>
-            `${u.member[0]}–${u.member[1]}: ${u.w_start}${u.w_end != null && u.w_end !== u.w_start ? `→${u.w_end}` : ""} ${fu}/m ${u.direction ?? "Fy"}`,
+            `${u.member[0]}–${u.member[1]}: ${u.w_start ?? ""}${u.w_end != null && u.w_end !== u.w_start ? `→${u.w_end}` : ""} ${fu}/m ${u.direction ?? "Fy"}`,
         )
         .join("; "),
     ]);
@@ -222,7 +227,7 @@ export function frameReviewRows(b: FrameInputs): string[][] {
       "Point loads",
       b.frameMemberPointLoads
         .map(
-          (p) => `${p.member[0]}–${p.member[1]}: ${p.magnitude} ${fu} at ${p.position} m (${p.direction ?? "Fy"})`,
+          (p) => `${p.member[0]}–${p.member[1]}: ${p.magnitude ?? ""} ${fu} at ${p.position ?? ""} m (${p.direction ?? "Fy"})`,
         )
         .join("; "),
     ]);

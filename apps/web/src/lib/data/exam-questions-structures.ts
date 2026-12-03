@@ -8,7 +8,18 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * lessons (see `source`: course id + worked-example reference); no value
  * here was computed for the exam itself. Where a course's worked examples
  * are hand-verified rather than engine runs (stated in that course's file),
- * the exam values are those hand-verified values.
+ * the exam values are those hand-verified values. Steel-design calc-7–13
+ * come from the steel-beam engine example (struct.steel_beam):
+ * calc-7–11 are the BS 5950 check of the worked beam, calc-12 the EC3
+ * buckling resistance and calc-13 the AISC design flexural strength on
+ * the same beam. Reinforced-concrete-beam calc-7–12 come from the
+ * rc_slab engine examples (struct.rc_slab): calc-7–10 are the BS 8110
+ * design of the worked slab, calc-11 the EC2 steel and calc-12 the ACI
+ * minimum-governed steel on the same slab. Calc-13–14 are the punching
+ * goldens from the struct.rc_slab engine test (check mode, L = 5000 mm,
+ * N_Ed = 500 kN on a 400 × 400 mm column, d = 250 mm) — the same
+ * scenario the slab lesson teaches; no separate worked-example object
+ * exists for the check-mode run.
  */
 export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
   "concrete-strength-quality": [
@@ -238,6 +249,30 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       ],
       points: 1,
     },
+    {
+      id: "reinforced-concrete-beam-theory-4",
+      prompt:
+        "Explain how a one-way slab is designed as a 1 m wide strip: how the moment and shear are found, how the main steel is sized, what the minimum and distribution steel are and when the minimum governs, and how deflection is checked — including what governs the worked slab (4000 mm span, 12 kN/m², d = 185 mm, h = 210 mm) and why.",
+      guide: [
+        "States that a one-way slab is designed as a 1 m wide strip — a beam 1000 mm wide loaded by the design pressure w_Ed, which already includes self-weight",
+        "States the simply-supported span moment M_Ed = wL²/8 = 24.000 kN·m/m and shear V_Ed = wL/2 = 24.0 kN/m, and that flexure uses the beam K-method on the strip",
+        "States the BS 8110 flexure steel is 311.7 mm²/m against a Table 3.25 minimum of 273.0 mm²/m, so flexure governs — and that the distribution steel is the same Table 3.25 minimum, 273.0 mm²/m",
+        "States that one-way shear is carried by the concrete alone (V_Rd = 83.2 kN/m, no stirrups in a slab) and that deflection governs the design: allowable L/d = 28.73 against an actual 21.62, utilisation 0.753, with d_req = 154.5 mm",
+      ],
+      points: 1,
+    },
+    {
+      id: "reinforced-concrete-beam-theory-5",
+      prompt:
+        "Explain punching shear where a flat slab meets an internal column: where the critical perimeter sits in each code, what the check compares, and what is out of scope — using the worked check (N_Ed = 500 kN on a 400 × 400 mm column, d = 250 mm, h = 275 mm, A_s,prov = 500 mm²/m each way) to show how close to the limit a slab can run.",
+      guide: [
+        "States the critical perimeter: 1.5d from the column faces to BS 8110 (square corners), 2d to EC2 (rounded corners, β = 1.15 for a concentric interior load), d/2 to ACI 318 (φ = 0.75)",
+        "States the check compares the punching stress with the concrete resistance: BS 8110 v = 0.4210 MPa against v_c = 0.4417 MPa (utilisation 0.953, governing), EC2 v_Ed = 0.4623 MPa against v_Rd,c = 0.4999 MPa (0.925), ACI v_u = 0.7614 MPa against φv_c = 1.3556 MPa (0.562)",
+        "States that the ACI run is instead governed by its steel minimum — 495.0 mm²/m against 500 provided, utilisation 0.990 — and that a utilisation near 1.0 needs a thicker slab or a column head, not acceptance",
+        "States the scope limits: the check is optional (supply N_Ed and b_c, or the slab is a one-way strip only), and edge/corner columns, moment transfer, prestressing and openings are out of scope",
+      ],
+      points: 1,
+    },
   ],
   "column-buckling": [
     {
@@ -311,6 +346,30 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explains shear grows with bolt grade and area, bearing with plate thickness, bolt diameter and plate strength",
         "States the group resistance is n times the smaller per-bolt value, assuming equal load sharing",
         "Explains that the connection governs when its resistance is below the member's — the worked joint fails at 376.3 kN against a 579.6 kN member",
+      ],
+      points: 1,
+    },
+    {
+      id: "steel-design-theory-4",
+      prompt:
+        "Explain the check sequence for a steel beam under a uniformly distributed load: what is classified first, how the moment and shear demands and resistances are found, where deflection fits, and why lateral-torsional buckling governs the worked beam.",
+      guide: [
+        "States the section is classified first (the worked UB 457×191×67 is Class 1: flange b/T = 7.14 below 9, web d/t = 47.95 below 80), so the plastic modulus S_x = 1,471 cm³ may be used",
+        "States the demands M_Ed = wL²/8 = 135.0 kN·m and V_Ed = wL/2 = 90.0 kN, against M_c = p_y·S = 404.5 kN·m and P_v = 0.6·p_y·A_v = 635.9 kN",
+        "Explains the shear is low (V_Ed = 90.0 kN below 0.6·P_v = 381.5 kN), so no moment reduction applies, and deflection δ = 5.604 mm passes against L/360 = 16.67 mm",
+        "Explains lateral-torsional buckling governs because the unrestrained length is the full 6 m span: M_b,Rd = 167.3 kN·m, less than half the cross-section capacity, utilisation 0.807 against 0.334 for bending — and that restraining the compression flange (slab, bracing, fly bracing) restores the full M_c",
+      ],
+      points: 1,
+    },
+    {
+      id: "steel-design-theory-5",
+      prompt:
+        "The same UB 457×191×67 beam under the same 30 kN/m on a 6 m span gives a buckling resistance of 167.3 kN·m to BS 5950, 194.5 kN·m to EC3 and 236.6 kN·m to AISC 360, while its design moment stays 135.0 kN·m in all three. Explain why the resistances differ, and why buckling still sets the answer in each code.",
+      guide: [
+        "States the demands depend only on the load and the span, so M_Ed = 135.0 kN·m and V_Ed = 90.0 kN are the same in all three codes, and the deflections are nearly the same (5.604 / 5.470 / 5.744 mm, differing only by the E each code uses)",
+        "Explains BS 5950 uses the Annex B.2.1 Perry–Robertson bending strength p_b = 105.2 MPa over the Table 18 factor m_LT = 0.925, EC3 uses the SN003a elastic critical moment M_cr = 194.5 kN·m with χ_LT,mod = 0.48079 on curve c, and AISC uses elastic LTB (F2-3) with C_b = 1.136 and F_cr = 202.8 MPa on A992 steel at F_y = 345 MPa",
+        "States the three codes' buckling curves and safety formats differ in severity at this slenderness, so the same beam gets three different buckling resistances",
+        "States buckling still governs in each — utilisations 0.807 / 0.694 / 0.571, against 0.334 for bending in BS 5950 and EC3 — because the unrestrained length is the full span in every check",
       ],
       points: 1,
     },
@@ -765,6 +824,86 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       points: 1,
       source: "reinforced-concrete-beam:rc-beam-flexure-aci",
     },
+    {
+      id: "reinforced-concrete-beam-calc-7",
+      prompt:
+        "A one-way solid RC slab is simply supported over an effective span L = 4000 mm under a total design load w_Ed = 12 kN/m² (including self-weight), designed to BS 8110-1 §3.5. Calculate the design span moment M_Ed in kN·m/m.",
+      expected: 24.0,
+      unit: "kN·m/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-8",
+      prompt:
+        "The same slab (L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm, f_cu = 30 MPa, f_y = 460 MPa) is designed to BS 8110-1 §3.5. The demand ratio is K = 0.0234 against K′ = 0.1558, so the lever arm is capped at z = 0.95d = 175.75 mm. Calculate the required main steel A_s in mm²/m.",
+      expected: 311.7,
+      unit: "mm²/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-9",
+      prompt:
+        "The same slab (L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm, f_cu = 30 MPa) is checked for one-way shear to BS 8110-1 §3.5. The design shear is V_Ed = 24.0 kN/m and the concrete shear stress is v_c = 0.4498 MPa. Calculate the one-way shear resistance V_Rd in kN/m.",
+      expected: 83.2,
+      unit: "kN/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-10",
+      prompt:
+        "The same slab (L = 4000 mm, d = 185 mm) is checked for deflection to BS 8110-1 §3.5.7 (Tables 3.9/3.10). The flexure depth needed is 71.7 mm and the deflection depth needed is 154.5 mm. Calculate the required effective depth d_req in mm.",
+      expected: 154.5,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-11",
+      prompt:
+        "The same slab (L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm) is designed to Eurocode 2, with f_ck = 30 MPa and f_yk = 500 MPa. The design moment is the same 24.000 kN·m/m. Calculate the required main steel A_s in mm²/m.",
+      expected: 314.1,
+      unit: "mm²/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab-ec2",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-12",
+      prompt:
+        "The same slab (L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm) is designed to ACI 318 Chapter 7, with f′_c = 30 MPa and f_y = 420 MPa. Flexure by the Whitney block needs 348.6 mm²/m, but the §7.6.1.1 minimum is 0.0018·b·h. Calculate the required main steel A_s in mm²/m.",
+      expected: 378.0,
+      unit: "mm²/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab-aci",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-13",
+      prompt:
+        "A flat slab (d = 250 mm, h = 275 mm) meets an internal 400 × 400 mm column carrying N_Ed = 500 kN, with A_s,prov = 500 mm²/m each way. Punching is checked to BS 8110-1 §3.7.7 on the perimeter at 1.5d from the column faces. Calculate the punching shear stress v in MPa.",
+      expected: 0.421,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab-punching",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-14",
+      prompt:
+        "The same slab–column connection (N_Ed = 500 kN on a 400 × 400 mm column, d = 250 mm, A_s,prov = 500 mm²/m each way) is checked for punching to ACI 318 §22.6 on the perimeter at d/2 from the column faces. Calculate the punching shear stress v_u in MPa.",
+      expected: 0.7614,
+      unit: "MPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab-punching",
+    },
   ],
   "column-buckling": [
     {
@@ -888,6 +1027,76 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "steel-design:steel-ec3",
+    },
+    {
+      id: "steel-design-calc-7",
+      prompt:
+        "A UB 457×191×67 steel beam in S275 is simply supported over a span L = 6 m and carries a total design load w_Ed = 30 kN/m (including self-weight). Calculate the design moment M_Ed = w·L²/8 in kN·m.",
+      expected: 135.0,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-beam",
+    },
+    {
+      id: "steel-design-calc-8",
+      prompt:
+        "A UB 457×191×67 steel beam in S275 (design strength p_y = 275 MPa) is Class 1 with plastic section modulus S_x = 1,471 cm³. Calculate the moment capacity M_c = p_y·S_x in kN·m.",
+      expected: 404.5,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-beam",
+    },
+    {
+      id: "steel-design-calc-9",
+      prompt:
+        "A UB 457×191×67 steel beam in S275 (p_y = 275 MPa) has web thickness t_w = 8.5 mm and depth D = 453.4 mm. Calculate the shear capacity P_v = 0.6·p_y·t_w·D in kN.",
+      expected: 635.9,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-beam",
+    },
+    {
+      id: "steel-design-calc-10",
+      prompt:
+        "A UB 457×191×67 steel beam in S275 (S_x = 1,471 cm³) has bending strength p_b = 105.2 MPa from the BS 5950 Annex B.2.1 Perry–Robertson curve and a moment-gradient factor m_LT = 0.925 (Table 18). Calculate the lateral-torsional buckling resistance M_b,Rd = p_b·S_x/m_LT in kN·m.",
+      expected: 167.3,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-beam",
+    },
+    {
+      id: "steel-design-calc-11",
+      prompt:
+        "A UB 457×191×67 steel beam (E = 205 GPa, I_x = 29,380 cm⁴) is simply supported over L = 6 m and carries a service load w_SLS = 20 kN/m. Calculate the deflection δ = (5/384)·w_SLS·L⁴/(E·I_x) in mm.",
+      expected: 5.604,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-beam",
+    },
+    {
+      id: "steel-design-calc-12",
+      prompt:
+        "The same UB 457×191×67 beam (W_pl = 1,471,000 mm³, f_y = 275 MPa, γ_M0 = 1.0) is checked to EC3 §6.3.2.3: the elastic critical moment is M_cr = 194.5 kN·m and the modified reduction factor is χ_LT,mod = 0.48079 (capped at 1/λ_LT²). Calculate the lateral-torsional buckling resistance M_b,Rd = χ_LT,mod·W_pl·f_y/γ_M0 in kN·m.",
+      expected: 194.5,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-beam-ec3",
+    },
+    {
+      id: "steel-design-calc-13",
+      prompt:
+        "The same UB 457×191×67 beam in A992 steel is checked to AISC 360 Ch. F: the unrestrained length L_b = 6,000 mm sits past L_r = 4,982.3 mm, so elastic lateral-torsional buckling (F2-3) gives a nominal flexural strength M_n = 262.9 kN·m, and the resistance factor is φ_b = 0.90. Calculate the design flexural strength φ_b·M_n in kN·m.",
+      expected: 236.6,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-beam-aisc",
     },
   ],
   "rc-beam-shear": [

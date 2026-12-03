@@ -7034,3 +7034,78 @@ push — the rebase fix covers it; and the Actions job-log page goes stale
 (its timers keep counting after the run ends), so judge a run from the
 freshly loaded runs list, not a log page left open. Automation closed
 out 23:28 WAT — this handover pushed with run #4 green.
+
+## BS 8110 design batch — pad footing, RC slab, steel beam, pile capacity + wizard number-input fix (2026-12-02 ~22:39 – 2026-12-03 ~00:35 WAT)
+
+Four new engine modules, all code-aware (Nigeria → BS 8110 / governing UK
+code, Europe → EC2/EC3/EC7, US → ACI/AISC), built one by one and verified
+before the next started. Plus the owner-reported wizard bug fix and its
+related-surfaces follow-up, plus Learn content for all four modules. Single
+combined push (parent pushes after the registration migration below is
+applied — the auto-publish workflow's recalculate step refuses
+unregistered modules, so the migration must land BEFORE the push).
+
+Modules (all v0.1.0, goldens per code path in services/compute/tests/):
+- **struct.pad_footing** — concentric square/rectangular pad: plan from
+  bearing pressure, bending at column face, one-way shear, punching,
+  minimum steel. Golden (N_Ed 1200 kN, q 150 kPa, 400×400 col, d 550):
+  B=L=2850, U 0.985; A_s,req 845.0 / 828.4 / 1170.0 mm²/m (BS 8110 / EC2 /
+  ACI, minimum governs). 14 tests.
+- **struct.rc_slab** — one-way slab as a 1 m strip (flexure, one-way shear,
+  minimum + distribution steel, deflection by span/depth) + punching at an
+  internal column. Golden (L 4000, w_Ed 12, d 185): A_s,req 311.7 / 314.1 /
+  378.0; U 0.753 / 0.541 / 0.952 (deflection governs). Two-way coefficient
+  moments scoped OUT (methods differ across codes). 17 tests.
+- **struct.steel_beam** — hot-rolled I-section: bending incl. LTB, shear,
+  deflection; explicit section properties. Golden (UB 457×191×67, L 6000,
+  w_Ed 30): M_b,Rd 167.3 / 194.5 / 236.6 kN·m (BS 5950 / EC3 / AISC, LTB
+  governs); U 0.807 / 0.694 / 0.571. EC3 M_cr golden corrected 205.2 →
+  194.5. 16 tests.
+- **geotech.pile_capacity** — single-pile axial capacity (α clay / β sand,
+  shaft + base, factored per code) + pile-cap check. Golden: BS 8004 clay
+  Q_ult 1,391.1 kN (Q_all 556.4, U 0.899); EC7 R_c;d 507.0 kN (U 0.986);
+  ACI sand Q_ult 885.4 kN (U 0.847); L_req 23.0 m for Q 800 kN. FHWA left
+  out (unverifiable without a browser). 17 tests.
+
+Wizard + related number inputs: the 0-on-clear bug (Number("") → 0 in ~291
+onChange handlers) is fixed with a shared draft-as-string approach —
+apps/web/src/components/analyses/numberInput.ts (parseNumberDraft,
+formatNumberValue, null-guards) + NumberField.tsx (value: number | null,
+type="text" inputMode="decimal"). All 293 wizard inputs migrated, plus
+FrameInputs (14), CustomCalcBuilder (1), ExamRunner (1), TryItDemo (8).
+JoinClassForm's hit is a text matric field (nothing to migrate);
+TrussInputs uses valueAsNumber and does not have the bug. Null =
+empty/missing = invalid. New fields must use NumberField — never
+Number(e.target.value). Live mide check owed after the push (clear a
+pre-filled field, confirm empty + typing + calculation runs).
+
+Learn (related-surfaces rule — every module's course updated):
+- Deep-foundations: new pad-footing lesson (engine-driven, 6 checkpoints,
+  8 quiz, exam theory-4/5 + calc-10–17) + pile lesson rewired to
+  PILE_CAPACITY_EXAMPLE (checkpoint pile-qa, exam calc-7/8/9).
+- Steel-design: beams-ltb lesson rewritten engine-driven (10 checkpoints,
+  7 quiz, exam theory-4/5 + calc-7–13).
+- Reinforced-concrete-beam (learn.ts): new rc-slab-design lesson (7
+  checkpoints, 9 quiz, exam theory-4/5 + calc-7–14).
+- Course-build smoke: 1,487 checks, 0 failures (was 1,413).
+
+Verification actually run (coordinator re-ran each module + each Learn
+change): engine suite **641 passed** (577 + 64 new); typecheck 0; build 0
+(sequential, never parallel); node tests **17/17** (testing-sync,
+citations, levelling) after the fallback regen (41 examples, --check
+passes). Helper test "numberInput: all assertions passed".
+
+Migration OWED (apply before pushing): supabase/migrations/
+20261203003000_register_design_batch_modules.sql — INSERTs the four
+compute_modules rows (ON CONFLICT DO UPDATE), same pattern as 0014.
+Parent applies; coordinator only names the file.
+
+Known follow-ups (not in this push): pre-existing "isolated-footing"
+planned entry in methods.ts now duplicates live "pad-footing"; no
+pad-footing diagram renderer yet (plots []); two-way slab moments,
+continuous multi-span coefficient tables, prestressing/openings/
+edge-corner punching, pile groups/lateral/settlement, AISC F4/F5 +
+shear buckling, BS 5950 class-3 S_eff — all flagged in code and left
+out. Run #4 (triggered by ab2fe08) status was not re-checked in this
+session — the batch push will queue behind it (concurrency group
+auto-publish-main, never cancels mid-publish).

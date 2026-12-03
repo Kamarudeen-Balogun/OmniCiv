@@ -34,10 +34,16 @@ import {
   STEEL_CONNECTION_EXAMPLE,
   STEEL_TENSION_EXAMPLE,
 } from "@/lib/compute/steel-design-examples";
+import {
+  STEEL_BEAM_AISC_EXAMPLE,
+  STEEL_BEAM_EC3_EXAMPLE,
+  STEEL_BEAM_EXAMPLE,
+} from "@/lib/compute/steel-beam-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import {
   PILE_EXAMPLE,
   PILE_GROUP_EXAMPLE,
+  PAD_EXAMPLE,
 } from "@/lib/compute/deep-foundations-examples";
 import {
   PAVEMENT_FLEXIBLE_EXAMPLE,
@@ -52,6 +58,7 @@ import {
 } from "@/lib/compute/water-treatment-examples";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { RC_SLAB_EXAMPLE } from "@/lib/compute/rc-slab-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { CheckpointExampleRef, LessonBlock } from "@/lib/data/learn";
 
@@ -142,9 +149,14 @@ function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "steel-tension") return STEEL_TENSION_EXAMPLE;
   if (ref === "steel-ec3") return COLUMN_BUCKLING_EC3_EXAMPLE;
   if (ref === "steel-connection") return STEEL_CONNECTION_EXAMPLE;
+  if (ref === "steel-beam") return STEEL_BEAM_EXAMPLE;
+  if (ref === "steel-beam-ec3") return STEEL_BEAM_EC3_EXAMPLE;
+  if (ref === "steel-beam-aisc") return STEEL_BEAM_AISC_EXAMPLE;
   if (ref === "deep-bearing") return BEARING_CAPACITY_EXAMPLE;
   if (ref === "deep-pile") return PILE_EXAMPLE;
   if (ref === "deep-group") return PILE_GROUP_EXAMPLE;
+  if (ref === "deep-pad") return PAD_EXAMPLE;
+  if (ref === "rc-slab") return RC_SLAB_EXAMPLE;
   if (ref === "pavement-traffic") return PAVEMENT_TRAFFIC_EXAMPLE;
   if (ref === "pavement-flexible") return PAVEMENT_FLEXIBLE_EXAMPLE;
   if (ref === "pavement-rigid") return PAVEMENT_RIGID_EXAMPLE;

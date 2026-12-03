@@ -2,6 +2,11 @@ import type { Course } from "./learn";
 import type { PlotSpec } from "@/lib/compute/types";
 import { COLUMN_BUCKLING_EC3_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import {
+  STEEL_BEAM_AISC_EXAMPLE,
+  STEEL_BEAM_EC3_EXAMPLE,
+  STEEL_BEAM_EXAMPLE,
+} from "@/lib/compute/steel-beam-example";
+import {
   STEEL_CONNECTION_EXAMPLE,
   STEEL_TENSION_EXAMPLE,
 } from "@/lib/compute/steel-design-examples";
@@ -14,7 +19,11 @@ import {
  *  covers them): every number was checked by hand against the stated
  *  inputs, and each example says so in its summary, assumptions and
  *  provenance. The compression lesson reuses the engine's own
- *  COLUMN_BUCKLING_EC3_EXAMPLE. Track-exam values in
+ *  COLUMN_BUCKLING_EC3_EXAMPLE. The beams lesson designs the worked
+ *  beam from the engine's own STEEL_BEAM_EXAMPLE (module
+ *  struct.steel_beam, BS 5950 default, with EC3 and AISC variants of
+ *  the same beam) — lateral-torsional buckling governs the utilisation,
+ *  which is why the lesson teaches it first. Track-exam values in
  *  exam-questions-structures.ts come only from this course's worked
  *  examples, hand-verified ones included.
  */
@@ -32,6 +41,7 @@ export const STEEL_DESIGN_COURSE: Course = {
     "Size a tension member — gross section, net section, and which governs",
     "Find a column's EC3 design buckling resistance from the χ curve",
     "Check a bolted connection in shear and bearing, and find what governs the joint",
+    "Check a steel beam in bending, shear and deflection — and say why lateral-torsional buckling governs it",
     "State when lateral-torsional buckling controls a beam",
   ],
   passPct: 70,
@@ -231,33 +241,146 @@ export const STEEL_DESIGN_COURSE: Course = {
     },
     {
       id: "beams-ltb",
-      title: "Beams and lateral-torsional buckling",
-      minutes: 9,
+      title: "Beams — bending, buckling, shear and deflection",
+      minutes: 12,
       summary:
-        "A beam's bending resistance is M_c,Rd — unless the compression flange buckles sideways first. Restraint decides.",
+        "A steel beam is checked four ways — classification, moment, shear, deflection — and on a long unrestrained span a fifth check, lateral-torsional buckling, usually governs. The worked beam shows it: 0.807 against buckling, 0.334 against bending.",
       objectives: [
-        "State a beam's cross-section bending resistance",
-        "Explain lateral-torsional buckling and what prevents it",
+        "Classify a section and state which modulus its moment capacity uses",
+        "Find a beam's design moment, shear, moment capacity and shear capacity",
+        "Explain lateral-torsional buckling and why it governs the worked beam",
+        "Check deflection against the span limit, and compare the same beam across BS 5950, EC3 and AISC",
       ],
       blocks: [
         {
           kind: "prose",
-          text: "A beam's **cross-section resistance** is M_c,Rd = W·f_y/γ_M0 — the section modulus times the yield strength. For a Class 1 or 2 section W is the plastic modulus; for Class 3 the elastic modulus; for Class 4 an effective modulus. But a long beam rarely reaches M_c,Rd: the compression flange, pushed sideways by the bending, can **buckle laterally** and twist the section — lateral-torsional buckling (LTB). The beam then fails at M_b,Rd, below M_c,Rd, and the reduction follows the same χ idea as column buckling, with its own LTB curves.",
+          text: "A beam is checked four ways. **Classification** decides which modulus the moment capacity may use. **Moment** compares the design moment with the cross-section resistance. **Shear** compares the design shear with the web's resistance — and if the shear is high, it eats into the moment capacity. **Deflection** checks the service-load sag against the span limit. On a long unrestrained span a fifth check joins them: **lateral-torsional buckling** (LTB), where the compression flange buckles sideways and twists the section before the cross-section can reach its full moment. The worked beam is a UB 457×191×67 in S275, simply supported over 6 m, carrying w_Ed = 30 kN/m (total, including its own weight) and w_SLS = 20 kN/m at service — checked to BS 5950 first, then to EC3 and AISC.",
         },
         {
           kind: "math",
-          latex: "M_{c,Rd} = \\frac{W\\,f_y}{\\gamma_{M0}}, \\qquad M_{b,Rd} = \\chi_{LT}\\,M_{c,Rd}",
-          caption: "Cross-section resistance, and the LTB reduction applied to it.",
+          latex: "M_{Ed} = \\frac{w\\,L^{2}}{8}, \\qquad V_{Ed} = \\frac{w\\,L}{2}, \\qquad M_c = p_y\\,S \\ \\text{(BS 5950)}, \\qquad M_{c,Rd} = \\frac{W_{pl}\\,f_y}{\\gamma_{M0}} \\ \\text{(EC3)}",
+          caption: "Demand on a simply-supported beam under UDL, and the cross-section moment resistance in two codes.",
         },
         {
           kind: "prose",
-          text: "What prevents LTB is **restraint**: a floor slab connected to the top flange, bracing, or fly bracing to the compression flange all stop the sideways movement, and a restrained beam reaches its full M_c,Rd. An unrestrained beam over a long span does not — and the check is not optional: most real beam failures in steel are LTB, not cross-section failure. The same logic carries into frames: a frame's beams and columns interact, and the frame buckling check (the subject of the indeterminate-structures course's stiffness method) is the system version of this member check.",
+          text: "The section is **Class 1** under BS 5950 Table 11: the flange b/T = 7.14 against a Class 1 limit of 9, and the web d/t = 47.95 against 80 — so the full plastic modulus S_x = 1,471 cm³ may be used. The demands are M_Ed = 30 × 6²/8 = 135.0 kN·m and V_Ed = 30 × 6/2 = 90.0 kN. Before any resistance is checked, the beam is also sized: it needs S_req = 490,909 mm³ of plastic modulus and I_req = 98.78 × 10⁶ mm⁴ of stiffness for the deflection limit — but a section picked from those two numbers must still be re-run in check mode, because neither includes lateral-torsional buckling.",
+        },
+        {
+          kind: "prose",
+          text: "The moment capacity is M_c = p_y·S = 275 × 1,471 cm³ = 404.5 kN·m (capped at 1.2·p_y·Z = 427.7 kN·m, which does not bind). The shear capacity is P_v = 0.6·p_y·A_v = 0.6 × 275 × 3,854 mm² = 635.9 kN — and the shear is **low**: V_Ed = 90.0 kN is below 0.6·P_v = 381.5 kN, so no moment reduction applies. On cross-section checks alone the beam looks comfortable: flexure utilisation 0.334, shear 0.142. The buckling check tells a different story.",
+        },
+        {
+          kind: "worked",
+          example: STEEL_BEAM_EXAMPLE,
+          note: "Engine example — module struct.steel_beam v0.1.0, BS 5950-1:2000 §4.2/§4.3.6.",
+        },
+        {
+          kind: "prose",
+          text: "Lateral-torsional buckling governs because the unrestrained length is the full 6 m span. The BS 5950 Annex B.2.1 Perry–Robertson route gives λ = 145.63, λ_LT = 112.7 and a bending strength p_b = 105.2 MPa, so M_b = 154.8 kN·m — and with the Table 18 moment-gradient factor m_LT = 0.925, the resistance is M_b/m_LT = 167.3 kN·m, less than half the cross-section capacity of 404.5 kN·m. The utilisation against buckling is 0.807, against 0.334 for bending, 0.142 for shear and 0.336 for deflection. What prevents LTB is **restraint**: a floor slab connected to the top flange, bracing, or fly bracing to the compression flange all stop the sideways movement, and a restrained beam reaches its full M_c. The same logic carries into frames: a frame's beams and columns interact, and the frame buckling check (the subject of the indeterminate-structures course's stiffness method) is the system version of this member check.",
+        },
+        {
+          kind: "prose",
+          text: "Deflection is the quiet check: δ = 5.604 mm against L/360 = 16.67 mm, utilisation 0.336 — it passes with room here, but on a longer span, or with a brittle finish, it is the check that sizes the beam. Note the limit is a project input: BS 5950 Table 8 suggests L/360 for beams carrying plaster or a brittle finish and L/200 otherwise, while EC3 §7.2 and AISC Chapter L leave the limit to the National Annex or building code. A beam that passes strength and fails serviceability is still a failed beam — it just fails visibly, with cracked finishes and bouncing floors, instead of suddenly.",
         },
         {
           kind: "callout",
-          tone: "note",
-          title: "No worked example — by design",
-          text: "LTB has no engine module yet, so this lesson is theory-only: the formulas and the restraint rule, without a worked number. The numbers in this course come from the tension, compression and connection lessons, where the examples are verified.",
+          tone: "warn",
+          title: "What this beam check covers — and what it does not",
+          text: "The engine checks a hot-rolled I-section under a uniformly distributed vertical load, with the section properties typed in from the published tables — there is no section database, and the design load already includes the beam's self-weight. Connections, combined axial load and bending, torsion, web openings, cold-formed sections and fire are all out of scope: this lesson sizes and checks the beam itself, not the joint that holds it up or the fire that might weaken it.",
+        },
+        {
+          kind: "prose",
+          text: "The same beam to the other two codes keeps the same demands — the load and the span do not change — but the resistances move. To **EC3**, the bending resistance is the same 404.5 kN·m (W_pl·f_y/γ_M0 with γ_M0 = 1.0), the shear resistance is 649.9 kN, and the buckling resistance is 194.5 kN·m: the SN003a elastic critical moment M_cr = 194.5 kN·m with λ_LT = 1.4422 on UK National Annex curve c gives χ_LT,mod = 0.48079, capped at 1/λ_LT² — so M_b,Rd equals M_cr here, and the utilisation is 0.694. To **AISC 360**, the steel is A992 at F_y = 345 MPa rather than S275, the section is compact in flange and web, and the 6 m unrestrained length sits past L_r = 4,982.3 mm in elastic LTB (F2-3): with C_b = 1.136 and F_cr = 202.8 MPa, M_n = 262.9 kN·m and φ_b·M_n = 236.6 kN·m, the shear strength is 718.0 kN, and the utilisation is 0.571. The lesson is in the comparison: the demands and the deflection are nearly code-independent, while the buckling resistance — 167.3, 194.5, 236.6 kN·m — is where the codes' safety formats differ, and buckling still sets the answer in each.",
+        },
+        {
+          kind: "worked",
+          example: STEEL_BEAM_EC3_EXAMPLE,
+          note: "Engine example — module struct.steel_beam v0.1.0, EC3 (BS EN 1993-1-1 §6.3.2.3, UK NA). Same beam as the BS 5950 example.",
+        },
+        {
+          kind: "worked",
+          example: STEEL_BEAM_AISC_EXAMPLE,
+          note: "Engine example — module struct.steel_beam v0.1.0, AISC 360 Ch. F/G. Same beam as the BS 5950 example, in A992 steel (F_y = 345 MPa).",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-med",
+          type: "fill-value",
+          exampleRef: "steel-beam",
+          stepIndex: 0,
+          prompt: "What is the design moment of the worked beam, in kN·m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-mc",
+          type: "fill-value",
+          exampleRef: "steel-beam",
+          stepIndex: 5,
+          prompt: "What is the moment capacity of the worked beam, in kN·m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-mc-formula",
+          type: "pick-formula",
+          exampleRef: "steel-beam",
+          stepIndex: 5,
+          prompt: "Which formula gives the moment capacity?",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-ltb",
+          type: "fill-value",
+          exampleRef: "steel-beam",
+          stepIndex: 6,
+          prompt: "What is the lateral-torsional buckling resistance of the worked beam, in kN·m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-ltb-formula",
+          type: "pick-formula",
+          exampleRef: "steel-beam",
+          stepIndex: 6,
+          prompt: "Which formula gives the lateral-torsional buckling resistance?",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-shear",
+          type: "fill-value",
+          exampleRef: "steel-beam",
+          stepIndex: 4,
+          prompt: "What is the shear capacity of the worked beam, in kN?",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-defl",
+          type: "fill-value",
+          exampleRef: "steel-beam",
+          stepIndex: 7,
+          prompt: "What is the deflection of the worked beam, in mm?",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-util",
+          type: "fill-value",
+          exampleRef: "steel-beam",
+          stepIndex: 8,
+          prompt: "What is the governing utilisation of the worked beam? Give it as a plain number.",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-ec3-ltb",
+          type: "fill-value",
+          exampleRef: "steel-beam-ec3",
+          stepIndex: 6,
+          prompt: "To EC3, what is the lateral-torsional buckling resistance of the same beam, in kN·m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "beam-aisc-ltb",
+          type: "fill-value",
+          exampleRef: "steel-beam-aisc",
+          stepIndex: 5,
+          prompt: "To AISC 360, what is the design flexural resistance (φ_b·M_n) of the same beam, in kN·m?",
         },
       ],
     },
@@ -462,6 +585,98 @@ export const STEEL_DESIGN_COURSE: Course = {
       answer: 1,
       points: 20,
       explanation: "Which W depends on the section class — the class decides which formulas may be used.",
+    },
+    {
+      id: "steel-beam-ltb-governs",
+      topic: "beams-ltb",
+      core: true,
+      prompt: "The worked beam's utilisations are 0.334 (bending), 0.807 (lateral-torsional buckling), 0.142 (shear) and 0.336 (deflection). Which check governs the design?",
+      choices: [
+        "Bending — the cross-section moment capacity",
+        "Lateral-torsional buckling — the unrestrained 6 m span buckles before the section can reach its moment capacity",
+        "Shear — the web is the weakest part",
+        "Deflection — the beam sags too far",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "LTB governs at 0.807: M_b,Rd = 167.3 kN·m against a demand of 135.0 kN·m, less than half the 404.5 kN·m cross-section capacity.",
+    },
+    {
+      id: "steel-beam-mc",
+      topic: "beams-ltb",
+      prompt: "The worked beam's moment capacity is 404.5 kN·m against a design moment of 135.0 kN·m. Its flexure utilisation is:",
+      choices: ["0.142", "0.334", "0.807", "2.996"],
+      answer: 1,
+      points: 20,
+      explanation: "135.0 ÷ 404.5 = 0.334 — the cross-section is comfortable; it is the buckling check that is tight.",
+    },
+    {
+      id: "steel-beam-shear-low",
+      topic: "beams-ltb",
+      prompt: "The worked beam has V_Ed = 90.0 kN against a shear capacity of 635.9 kN. What follows?",
+      choices: [
+        "High shear — the moment capacity must be reduced",
+        "Low shear — V_Ed is below 0.6·P_v = 381.5 kN, so no moment reduction applies",
+        "The beam fails in shear",
+        "The web needs stiffeners",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "90.0 kN is well below 0.6 × 635.9 = 381.5 kN, so the full moment capacity stands.",
+    },
+    {
+      id: "steel-beam-deflection",
+      topic: "beams-ltb",
+      prompt: "The worked beam deflects 5.604 mm under the service load, against a limit of L/360 = 16.67 mm. What follows?",
+      choices: [
+        "It fails — the deflection exceeds the limit",
+        "It passes with utilisation 0.336 — but on a longer span, deflection is the check that sizes the beam",
+        "Deflection is not checked for steel beams",
+        "The limit should be L/200, so it fails",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "5.604 ÷ 16.67 = 0.336. The limit is a project input — L/360 here for a beam carrying a brittle finish.",
+    },
+    {
+      id: "steel-beam-class",
+      topic: "beams-ltb",
+      prompt: "The worked UB 457×191×67 is Class 1 because:",
+      choices: [
+        "Its flange b/T = 7.14 is below the Class 1 limit of 9, and its web d/t = 47.95 is below 80",
+        "It is made of S275 steel",
+        "It is 6 m long",
+        "Its deflection is small",
+      ],
+      answer: 0,
+      points: 20,
+      explanation: "Class comes from plate slenderness, not grade or length — so the full plastic modulus S_x = 1,471 cm³ may be used.",
+    },
+    {
+      id: "steel-beam-codes",
+      topic: "beams-ltb",
+      prompt: "The same beam's buckling resistance is 167.3 kN·m to BS 5950, 194.5 kN·m to EC3 and 236.6 kN·m to AISC 360. What does the comparison show?",
+      choices: [
+        "The beam changes size between codes",
+        "The demands are the same in all three — the codes' safety formats for buckling differ, and buckling still sets the answer in each",
+        "AISC is wrong — the three codes must agree",
+        "The load is different in each code",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "Same beam, same 135.0 kN·m demand; utilisations 0.807 / 0.694 / 0.571. The buckling curve is where the codes differ.",
+    },
+    {
+      id: "order-steel-beam",
+      kind: "order-steps",
+      topic: "beams-ltb",
+      core: true,
+      prompt:
+        "Checking a steel beam follows a fixed sequence. Put these steps in the order they are done — first step at the top.",
+      steps: STEEL_BEAM_EXAMPLE.steps.map((s) => ({ label: s.label })),
+      points: 20,
+      explanation:
+        "Demands and sizing first, then classification, shear and moment capacity, then lateral-torsional buckling, deflection, and the governing utilisation last.",
     },
     {
       id: "order-steel-ec3",

@@ -19,7 +19,11 @@
 export type CustomInput = {
   key: string;
   label: string;
-  value: number;
+  /** `number | null` so a cleared value stays empty in the form (NumberField)
+   *  instead of collapsing to 0 — null is missing/invalid, never a silent 0;
+   *  validateDefinition rejects it ("give a number") and the DB layer
+   *  re-validates, so null never reaches the engine. */
+  value: number | null;
   unit: string;
 };
 

@@ -4,18 +4,26 @@ import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example
 import {
   PILE_EXAMPLE,
   PILE_GROUP_EXAMPLE,
+  PAD_EXAMPLE,
+  PAD_EC2_EXAMPLE,
+  PAD_ACI_EXAMPLE,
 } from "@/lib/compute/deep-foundations-examples";
 
 /** Deep foundations: piles & rafts (400 level, Geotechnical track).
  *
  *  Pile capacity, group action and raft design — what carries a building
- *  when shallow footings cannot. The pile and pile-group examples are
- *  hand-verified (no engine module covers them): every number was checked
- *  by hand against the stated inputs, and each example says so in its
- *  summary, assumptions and provenance. The first lesson reuses the
- *  engine's own BEARING_CAPACITY_EXAMPLE as the shallow-footing contrast.
- *  Track-exam values in exam-questions-geotechnical.ts come only from
- *  this course's worked examples, hand-verified ones included.
+ *  when shallow footings cannot. The single-pile example is the engine's
+ *  own output (module geotech.pile_capacity, BS 8004); the pile-group
+ *  example is hand-verified — group failure is out of that module's scope
+ *  (single pile only), so it says so in its summary, assumptions and
+ *  provenance. The first lesson reuses the engine's own
+ *  BEARING_CAPACITY_EXAMPLE as the shallow-footing contrast, and the
+ *  pad-footing lesson designs the reinforced-concrete pad itself from the
+ *  engine's own PAD_FOOTING_EXAMPLE (module struct.pad_footing, BS 8110
+ *  default, with EC2 and ACI variants of the same footing).
+ *  Track-exam values in exam-questions-geotechnical.ts come from this
+ *  course's worked examples and from the pile module's other code-path
+ *  goldens (EC7, ACI, pile length).
  */
 export const DEEP_FOUNDATIONS_COURSE: Course = {
   id: "deep-foundations",
@@ -26,9 +34,10 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
   prerequisites: ["bearing-capacity", "mohr-coulomb"],
   icon: "shield",
   summary:
-    "Pile capacity, group action and raft design — what carries a building when shallow footings cannot.",
+    "Pad-footing RC design, pile capacity, group action and raft design — what carries a building when shallow footings cannot.",
   outcomes: [
     "Decide when a shallow footing cannot work and a deep foundation is needed",
+    "Design a pad footing to BS 8110: size the plan, find the steel, and check one-way shear, punching and face shear",
     "Calculate a single pile's capacity from shaft friction and end bearing",
     "Check a pile group for individual and block failure, and take the smaller",
     "Compare bored and driven piles, and say when a raft is the answer",
@@ -59,7 +68,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "Deep foundations solve the problem by moving the load: **piles** carry it down to a strong layer, or spread it along a long shaft; **rafts** spread it over the whole building footprint so the pressure stays low. The choice is economic as much as technical — piles cost more per building, but a raft that settles 200 mm costs more still. The rest of this course is the pile calculation; the raft lesson closes it.",
+          text: "Deep foundations solve the problem by moving the load: **piles** carry it down to a strong layer, or spread it along a long shaft; **rafts** spread it over the whole building footprint so the pressure stays low. The choice is economic as much as technical — piles cost more per building, but a raft that settles 200 mm costs more still. Before the load goes deep, though, it is worth seeing what the shallow answer looks like as a reinforced-concrete design: the next lesson sizes and steels a pad footing on that same soil. Then comes the pile calculation, and the raft lesson closes the course.",
         },
         {
           kind: "worked",
@@ -81,6 +90,110 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
           exampleRef: "deep-bearing",
           stepIndex: 4,
           prompt: "Which formula gives the ultimate bearing capacity?",
+        },
+      ],
+    },
+    {
+      id: "pad-footing",
+      title: "Pad footings — sizing the plan, steeling the slab",
+      minutes: 12,
+      summary:
+        "A pad footing is a slab that turns one column load into a pressure the soil can carry, then into steel at the bottom. Size the plan from the bearing pressure, bend it at the column face, and check shear three ways.",
+      objectives: [
+        "Size a square pad from the column load and the allowable bearing pressure",
+        "Find the bending moment at the column face and the steel it needs",
+        "Check one-way shear, punching shear and shear at the column face",
+      ],
+      blocks: [
+        {
+          kind: "prose",
+          text: "A **pad footing** is the shallow answer made concrete: a square (or rectangular) slab under one column, thick enough to spread the column load over an area the soil can carry. The design runs in five steps. First the **plan**: the required area is the load divided by the allowable bearing pressure, A = N_Ed / q_allow. Then the **bending**: the soil pushes up on the part of the slab that sticks out past the column, so the slab bends at the column face, with moment M = q·l_c²/2 per metre run, where l_c is the overhang from the face to the edge. Then the **steel**: the moment sizes the bottom bars, but the code minimum often sizes more. Then the **shear checks** — one-way (beam) shear, punching shear around the column, and shear at the column face itself. This lesson designs one footing to BS 8110, then shows the same footing to EC2 and ACI 318.",
+        },
+        {
+          kind: "math",
+          latex: "A_{req} = \\frac{N_{Ed}}{q_{allow}}, \\qquad M = \\frac{q\\,l_c^{2}}{2}, \\qquad l_c = \\frac{B - b_c}{2}",
+          caption: "Plan area, and the bending moment at the column face.",
+        },
+        {
+          kind: "prose",
+          text: "The worked footing carries N_Ed = 1,200 kN from a 400 × 400 mm column onto soil allowing q_allow = 150 kPa, with d = 550 mm and h = 650 mm. The plan needs A_req = 1,200 / 150 = 8.000 m², so B_req = 2,828 mm — rounded up to the next 50 mm, the pad is 2,850 × 2,850 mm, and the applied pressure is q = 147.74 kPa, a utilisation of 0.985. The overhang is l_c = (2,850 − 400) / 2 = 1,225 mm, so the face moment is M = 147.74 × 1.225² / 2 = 110.849 kN·m/m each way. The moment itself needs only 484.3 mm²/m of steel — but the BS 8110 minimum (Table 3.25, 0.13% of the gross section) is 845.0 mm²/m, and the minimum governs, giving 2,408 mm² of bottom steel each way. A lightly loaded footing is still a reinforced footing: the minimum, not the moment, decides the steel.",
+        },
+        {
+          kind: "prose",
+          text: "Shear is checked three ways, and all three pass with room. **One-way shear** is taken at a section d from the column face: the demand is V = 284.2 kN against a concrete-alone resistance V_Rd = 520.7 kN. **Punching shear** is checked on the perimeter at 1.5d from the column faces: the stress is v = 0.1284 MPa against v_c = 0.3322 MPa — the column would have to punch a cone out of the slab, and it cannot. **Face shear** at the column perimeter itself is v₀ = 1.364 MPa against a limit of 4.382 MPa. The bar-concentration check (BS 8110 §3.11.3.2) also passes: l_c = 1,225 mm against 1,538 mm, so the bars can stay uniformly spread. Bearing governs the whole design at a utilisation of 0.985 — the footing is as small as the soil allows, and everything else has margin.",
+        },
+        {
+          kind: "callout",
+          tone: "warn",
+          title: "One load, two jobs — and the fine print",
+          text: "This design uses one load N_Ed for both the plan sizing and the RC design. Strictly, BS 8110 sizes the plan on service loads (1.0G_k + 1.0Q_k) and designs the concrete on ultimate loads (1.4G_k + 1.6Q_k) — split them where the code requires it. The footing is concentric and axially loaded only: no moment, no eccentricity, no inclined load, and a uniform bearing pressure. Self-weight is not in N_Ed, and settlement is out of scope — add the weight if it is material, and check settlement separately.",
+        },
+        {
+          kind: "worked",
+          example: PAD_EXAMPLE,
+          note: "Engine example — module struct.pad_footing, BS 8110-1:1997 §3.11.",
+        },
+        {
+          kind: "prose",
+          text: "The same footing to the other two codes keeps the same plan and the same moment — the soil and the load do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 487.9 mm²/m and the §9.2.1.1 minimum is 828.4 mm²/m, which governs; one-way shear resistance is 609.9 kN (set by v_min), and punching on the control perimeter at 2d is only 0.0494 MPa against 0.3891 MPa, because the perimeter sits further out and catches more slab. To **ACI 318**, the Whitney block needs 537.5 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 1,170.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 1,094.7 kN, and punching on the d/2 perimeter is 0.5104 MPa against 1.3556 MPa. The lesson is in the comparison: the plan and the moment are code-independent, while the minima and the punching perimeters are where the codes differ.",
+        },
+        {
+          kind: "worked",
+          example: PAD_EC2_EXAMPLE,
+          note: "Engine example — module struct.pad_footing, EC2 (BS EN 1992-1-1 + BS EN 1997-1). Same footing as the BS 8110 example.",
+        },
+        {
+          kind: "worked",
+          example: PAD_ACI_EXAMPLE,
+          note: "Engine example — module struct.pad_footing, ACI 318-19 Ch. 13. Same footing as the BS 8110 example.",
+        },
+        {
+          kind: "checkpoint",
+          key: "pad-pressure",
+          type: "fill-value",
+          exampleRef: "deep-pad",
+          stepIndex: 3,
+          prompt: "What is the applied bearing pressure of the worked pad footing, in kPa?",
+        },
+        {
+          kind: "checkpoint",
+          key: "pad-moment",
+          type: "fill-value",
+          exampleRef: "deep-pad",
+          stepIndex: 4,
+          prompt: "What is the bending moment at the column face, in kN·m/m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "pad-moment-formula",
+          type: "pick-formula",
+          exampleRef: "deep-pad",
+          stepIndex: 4,
+          prompt: "Which formula gives the bending moment at the column face?",
+        },
+        {
+          kind: "checkpoint",
+          key: "pad-minsteel",
+          type: "fill-value",
+          exampleRef: "deep-pad",
+          stepIndex: 6,
+          prompt: "What is the minimum bottom steel for the worked pad footing, in mm²/m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "pad-shear",
+          type: "fill-value",
+          exampleRef: "deep-pad",
+          stepIndex: 7,
+          prompt: "What is the one-way shear resistance of the worked pad footing, in kN?",
+        },
+        {
+          kind: "checkpoint",
+          key: "pad-punch",
+          type: "fill-value",
+          exampleRef: "deep-pad",
+          stepIndex: 8,
+          prompt: "What is the punching shear stress on the 1.5d perimeter, in MPa?",
         },
       ],
     },
@@ -117,7 +230,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         {
           kind: "worked",
           example: PILE_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module geotech.pile_capacity, BS 8004 (α-method).",
         },
         {
           kind: "checkpoint",
@@ -134,6 +247,14 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
           exampleRef: "deep-pile",
           stepIndex: 5,
           prompt: "Which formula gives the ultimate pile capacity?",
+        },
+        {
+          kind: "checkpoint",
+          key: "pile-qa",
+          type: "fill-value",
+          exampleRef: "deep-pile",
+          stepIndex: 6,
+          prompt: "What is the allowable capacity of the worked pile, in kN?",
         },
       ],
     },
@@ -263,6 +384,102 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       answer: 2,
       points: 20,
       explanation: "5,000 ÷ 444 ≈ 11 m — that is the moment to go deep.",
+    },
+    {
+      id: "deep-pad-plan",
+      topic: "pad-footing",
+      core: true,
+      prompt: "A column brings 1,200 kN to soil allowing 150 kPa. The pad footing's required plan area is:",
+      choices: ["4.000 m²", "8.000 m²", "12.000 m²", "18.000 m²"],
+      answer: 1,
+      points: 20,
+      explanation: "A = N_Ed / q_allow = 1,200 / 150 = 8.000 m² — a 2,850 mm square once rounded up to the next 50 mm.",
+    },
+    {
+      id: "deep-pad-moment-face",
+      topic: "pad-footing",
+      core: true,
+      prompt: "The bending moment in a pad footing is taken at:",
+      choices: [
+        "The edge of the footing",
+        "The column face — the soil beyond it bends the slab",
+        "One effective depth d from the column face",
+        "The centre of the column",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "M = q·l_c²/2 with l_c measured from the column face: 110.849 kN·m/m for the worked footing.",
+    },
+    {
+      id: "deep-pad-minsteel",
+      topic: "pad-footing",
+      core: true,
+      prompt: "The worked footing's moment needs 484.3 mm²/m of steel, but the design provides 845.0 mm²/m because:",
+      choices: [
+        "The shear check failed and extra steel was added",
+        "The BS 8110 minimum steel (Table 3.25) governs over the moment steel",
+        "The concrete grade is too low",
+        "The footing is too small for the load",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "The minimum (0.13% of the gross section, 845.0 mm²/m) beats the 484.3 the moment needs — a lightly loaded footing is still a reinforced footing.",
+    },
+    {
+      id: "deep-pad-oneway",
+      topic: "pad-footing",
+      prompt: "One-way (beam) shear in a pad footing is checked at a section:",
+      choices: [
+        "At the column face",
+        "One effective depth d from the column face",
+        "1.5d from the column face",
+        "At the edge of the footing",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "At d from the face the demand is V = 284.2 kN against V_Rd = 520.7 kN — it passes with margin.",
+    },
+    {
+      id: "deep-pad-punch",
+      topic: "pad-footing",
+      prompt: "Punching shear in the worked BS 8110 footing is checked on a perimeter at:",
+      choices: [
+        "d/2 from the column faces — that is the ACI perimeter",
+        "d from the column faces",
+        "1.5d from the column faces",
+        "2d from the column faces — that is the EC2 perimeter",
+      ],
+      answer: 2,
+      points: 20,
+      explanation: "BS 8110 puts the first punching perimeter at 1.5d: v = 0.1284 MPa against v_c = 0.3322 MPa. EC2 uses 2d, ACI uses d/2.",
+    },
+    {
+      id: "deep-pad-codes",
+      topic: "pad-footing",
+      prompt: "The same footing needs 845.0 mm²/m to BS 8110, 828.4 mm²/m to EC2 and 1,170.0 mm²/m to ACI 318. The steel differs while the moment (110.849 kN·m/m) is identical because:",
+      choices: [
+        "Each code uses a different column load",
+        "The moment steel is similar in all three — the code minima differ, and the minimum governs in each",
+        "Each code uses a different footing size",
+        "The concrete strength changes between codes",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "Moment steel is 484.3 / 487.9 / 537.5 mm²/m across the three codes; the minima (845.0 / 828.4 / 1,170.0) are what you actually provide.",
+    },
+    {
+      id: "deep-pad-governs",
+      topic: "pad-footing",
+      prompt: "What governs the worked footing's utilisation of 0.985?",
+      choices: [
+        "Bearing — the applied pressure is 147.74 kPa against 150 kPa allowed",
+        "One-way shear — 284.2 kN against 520.7 kN",
+        "Punching shear — 0.1284 MPa against 0.3322 MPa",
+        "Face shear — 1.364 MPa against 4.382 MPa",
+      ],
+      answer: 0,
+      points: 20,
+      explanation: "Bearing is at 0.985; one-way shear is 0.546, punching 0.387 and face shear 0.311. The footing is as small as the soil allows.",
     },
     {
       id: "deep-pile-mechanisms",
@@ -436,6 +653,18 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       points: 20,
       explanation:
         "Shaft area and unit friction first, then shaft resistance, then the end bearing, then the sum and the allowable.",
+    },
+    {
+      id: "order-deep-pad",
+      kind: "order-steps",
+      topic: "pad-footing",
+      core: true,
+      prompt:
+        "Designing a pad footing follows a fixed sequence. Put these steps in the order they are done — first step at the top.",
+      steps: PAD_EXAMPLE.steps.map((s) => ({ label: s.label })),
+      points: 20,
+      explanation:
+        "Plan size and bearing pressure first, then the face moment, then the flexure steel and its minimum, then the three shear checks, and the governing utilisation last.",
     },
     {
       id: "graph-bearing-curve",

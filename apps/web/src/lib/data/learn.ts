@@ -46,6 +46,11 @@ import {
   RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
   RC_BEAM_SHEAR_ACI_EXAMPLE,
 } from "@/lib/compute/rc-beam-shear-example";
+import {
+  RC_SLAB_EXAMPLE,
+  RC_SLAB_EC2_EXAMPLE,
+  RC_SLAB_ACI_EXAMPLE,
+} from "@/lib/compute/rc-slab-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import {
@@ -101,9 +106,14 @@ export type CheckpointExampleRef =
   | "steel-tension"
   | "steel-ec3"
   | "steel-connection"
+  | "steel-beam"
+  | "steel-beam-ec3"
+  | "steel-beam-aisc"
   | "deep-bearing"
   | "deep-pile"
   | "deep-group"
+  | "deep-pad"
+  | "rc-slab"
   | "pavement-traffic"
   | "pavement-flexible"
   | "pavement-rigid"
@@ -1934,11 +1944,12 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: ["beam-statics", "concrete-strength-quality"],
     icon: "activity",
-    summary: "Analyse and design reinforced-concrete sections for bending — rectangular or flanged, singly or doubly reinforced, to Eurocode 2 or ACI 318 — grounded in the engine.",
+    summary: "Analyse and design reinforced-concrete sections for bending — rectangular or flanged, singly or doubly reinforced, to Eurocode 2 or ACI 318 — and design a one-way RC slab as a 1 m strip, to BS 8110, Eurocode 2 or ACI 318 — grounded in the engine.",
     outcomes: [
       "Relate reinforcement to moment of resistance via the lever arm",
       "Analyse a section's capacity, or design the steel for a given moment",
       "Handle flanged and doubly-reinforced sections, and compare EC2 with ACI 318",
+      "Design a one-way slab as a 1 m strip — flexure, one-way shear, minimum and distribution steel, deflection — and check punching shear at an internal column",
     ],
     lessons: [
       {
@@ -2023,6 +2034,57 @@ const SOON: Course[] = [
           },
         ],
       },
+      {
+        id: "rc-slab-design",
+        title: "One-way RC slabs — the 1 m strip and punching",
+        minutes: 12,
+        summary: "Design a one-way spanning solid slab as a 1 m wide strip — flexure, minimum and distribution steel, one-way shear and deflection — then check punching shear where the slab meets a column.",
+        objectives: [
+          "Design a one-way slab as a 1 m strip and find the main steel for the governing moment",
+          "Apply the code minimum and distribution steel, and say when the minimum governs",
+          "Check one-way shear and deflection, and find the required depth",
+          "Check punching shear at an internal slab–column connection",
+        ],
+        blocks: [
+          { kind: "prose", text: "A slab is the first element in the load path — slab → beam → column → foundation — and a **one-way slab** carries its load to the supports in one direction only, so it is designed as a **1 m wide strip** of slab: a beam 1000 mm wide whose load is the design pressure w_Ed in kN/m². The strip's moments and shear come from elastic analysis of a single span with the stated support condition: simply supported (wL²/8 at midspan), one end continuous (wL²/8 at the support, 9wL²/128 in the span), both ends continuous (wL²/12 at the supports, wL²/24 in the span) or cantilever (wL²/2 at the support). Flexure on the strip is the same K-method you used for beams, on a 1000 mm wide section: the demand ratio K against the balanced limit K′, the lever arm z, and A_s = M/(f_yd·z)." },
+          { kind: "math", latex: "M = c\\,w\\,L^{2}, \\qquad V = c_V\\,w\\,L, \\qquad K = \\dfrac{M}{b\\,d^{2}\\,f_{cu}}, \\qquad A_s = \\dfrac{M}{f_{yd}\\,z}", caption: "Design moment and shear on the 1 m strip (c and c_V are the elastic coefficients for the support condition — 1/8 and 1/2 for a simply supported span), and the K-method for the steel." },
+          { kind: "params", title: "Slab strip nomenclature", parameters: [
+            { symbol: "L", name: "Effective span", role: "given", unit: "mm" },
+            { symbol: "w_{Ed}", name: "Total design load, including self-weight", role: "given", unit: "kN/m²" },
+            { symbol: "d, h", name: "Effective depth & overall depth", role: "given", unit: "mm" },
+            { symbol: "M_{Ed}", name: "Design moment (governing, span or support)", role: "derived", unit: "kN·m/m" },
+            { symbol: "A_s", name: "Required main steel (per metre)", role: "derived", unit: "mm²/m" },
+            { symbol: "A_{s,trans}", name: "Transverse / distribution steel (per metre)", role: "derived", unit: "mm²/m" },
+            { symbol: "V_{Ed}, V_{Rd}", name: "One-way shear demand & resistance", role: "derived", unit: "kN/m" },
+            { symbol: "d_{req}", name: "Required effective depth (flexure + deflection)", role: "derived", unit: "mm" },
+            { symbol: "v_{Ed}, v_{Rd}", name: "Punching shear stress & resistance", role: "derived", unit: "MPa" },
+            { symbol: "N_{Ed}, b_c", name: "Column load & width (punching check)", role: "given", unit: "kN, mm" },
+            { symbol: "U", name: "Governing utilisation", role: "derived", unit: "" },
+          ] },
+          { kind: "callout", tone: "warn", title: "The design load already includes self-weight", text: "w_Ed is the total design load per square metre including the slab self-weight — the module does not add it, because in design mode the depth is part of the answer and the self-weight depends on it. Add the slab's own weight (24 kN/m³ times the depth) to the factored imposed and dead loads before entering w_Ed." },
+          { kind: "prose", text: "The worked slab is simply supported, L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm, f_cu = 30 MPa, f_y = 460 MPa, to BS 8110-1 §3.5. The span moment is M_Ed = 12 × 4²/8 = 24.000 kN·m/m and the shear is V_Ed = 12 × 4/2 = 24.0 kN/m. With K = 0.0234 < K′ = 0.1558 the lever arm is capped at z = 0.95d = 175.75 mm, and flexure needs A_s = 311.7 mm²/m. The Table 3.25 minimum is 0.13% × 1000 × 210 = 273.0 mm²/m, so flexure governs — but only just. The distribution steel across the strip is the same Table 3.25 minimum, 273.0 mm²/m: steel that spreads concentrated loads and controls cracking across the strip, not steel that carries the span moment." },
+          { kind: "worked", example: RC_SLAB_EXAMPLE, note: "Engine example — module struct.rc_slab, BS 8110-1:1997 §3.5. One-way shear 24.0 kN/m against V_Rd = 83.2 kN/m; deflection allows L/d = 28.73 against an actual 21.62 (utilisation 0.753, governing); the required depth is 154.5 mm." },
+          { kind: "prose", text: "One-way shear is checked at the support against the concrete-alone resistance — there is no shear reinforcement in a slab — and the check is conservative: no deduction is made for the load within d of the support. Here v_c = 0.4498 MPa gives V_Rd = 83.2 kN/m, more than three times the demand. **Deflection** is what governs this slab: BS 8110 checks the span/effective-depth ratio, basic ratio 20 for a simply supported span modified by the Table 3.10 factor (which depends on the steel stress and the moment) to 28.73, against an actual L/d of 21.62 — utilisation 0.753. The required depth d_req = 154.5 mm is the larger of the flexure depth (71.7 mm) and the deflection depth (154.5 mm), found by bisection — the slab is deflection-controlled, not strength-controlled, so deepening it buys more than adding steel." },
+          { kind: "prose", text: "The same slab to the other two codes keeps the same moment — the load and the span do not change — but the steel and the deflection check move. To **EC2**, flexure needs 314.1 mm²/m against a §9.2.1.1 minimum of 278.6 mm²/m, so flexure governs; the transverse steel is 20% of the main steel (§9.3.1.1(2)), 62.8 mm²/m — far less than the BS 8110 distribution minimum, because EC2 sizes it from the main steel, not the gross section. One-way resistance is 100.3 kN/m, set by v_min, and the §7.4.2 deflection ratio is capped at 40K, giving an allowable l/d of 40.00 against an actual 21.62 (utilisation 0.541); the required depth is 128.6 mm. To **ACI 318**, the Whitney block needs 348.6 mm²/m, but the §7.6.1.1 minimum (0.0018·b·h for Grade 60 steel) is 378.0 mm²/m and it governs — and is also the §24.4.3.2 shrinkage-and-temperature steel. One-way φV_c = 63.6 kN/m, the lowest of the three, and deflection is the Table 7.3.1.1 minimum thickness, h_min = 200 mm against h = 210 mm (utilisation 0.952, governing); the required depth is 175.0 mm. The lesson is in the comparison: the moment is code-independent, while the minima and the deflection rules are where the codes differ — and ACI's minimum makes this slab the heaviest of the three." },
+          { kind: "worked", example: RC_SLAB_EC2_EXAMPLE, note: "Engine example — module struct.rc_slab, EC2 (BS EN 1992-1-1). Same slab as the BS 8110 example." },
+          { kind: "worked", example: RC_SLAB_ACI_EXAMPLE, note: "Engine example — module struct.rc_slab, ACI 318-19 Ch. 7. Same slab as the BS 8110 example." },
+          { kind: "prose", text: "Where a flat slab meets a column, the column load punches through the slab on a critical perimeter around the column — at 1.5d for BS 8110 (square corners), at 2d for EC2 (rounded corners, β = 1.15 for a concentric interior load), at d/2 for ACI (φ = 0.75). The check is optional: supply the column load N_Ed and the column width b_c and the engine checks it; leave them out and the slab is designed as a one-way strip only, as in the three worked examples above. The engine's punching scenario is a check-mode run — L = 5000 mm, w = 12 kN/m², d = 250 mm, h = 275 mm, N_Ed = 500 kN on a 400 × 400 mm column, A_s,prov = 500 mm²/m each way (M_Ed = 37.5 kN·m/m, V_Ed = 30.0 kN/m). To BS 8110 the stress on the 1.5d perimeter is v = 0.4210 MPa against v_c = 0.4417 MPa (utilisation 0.953, governing); to EC2 it is v_Ed = 0.4623 MPa against v_Rd,c = 0.4999 MPa on the 2d perimeter (v_min governs, 0.925); to ACI it is v_u = 0.7614 MPa against φv_c = 1.3556 MPa on the d/2 perimeter (0.562) — but the ACI steel minimum of 495.0 mm²/m against 500 provided governs that run at 0.990. Punching is a local failure with no warning, so a utilisation near 1.0 here is a design that needs a thicker slab or a column head, not a rounding error to accept." },
+          {
+            kind: "callout",
+            tone: "warn",
+            title: "What this module does not do",
+            text: "Two-way slab moments by coefficient tables are out of scope — BS 8110 Tables 3.13/3.14, the EC2 analysis approach and the ACI Direct Design Method are not the same method across the three codes, so the module does not force one. Prestressing, openings, edge or corner columns for punching and moment transfer at the slab–column connection are likewise out of scope; a slab that needs any of those needs a fuller design, not this strip.",
+          },
+          // Check yourself — the teaching above is what these check.
+          { kind: "checkpoint", key: "slab-moment", type: "fill-value", exampleRef: "rc-slab", stepIndex: 2, prompt: "What is the design span moment of the worked slab, in kN·m/m?" },
+          { kind: "checkpoint", key: "slab-steel", type: "fill-value", exampleRef: "rc-slab", stepIndex: 3, prompt: "What is the required main steel for the worked slab, in mm²/m?" },
+          { kind: "checkpoint", key: "slab-steel-formula", type: "pick-formula", exampleRef: "rc-slab", stepIndex: 3, prompt: "Which formula gives the required main steel?" },
+          { kind: "checkpoint", key: "slab-minsteel", type: "fill-value", exampleRef: "rc-slab", stepIndex: 4, prompt: "What is the minimum main steel (Table 3.25) for the worked slab, in mm²/m?" },
+          { kind: "checkpoint", key: "slab-shear", type: "fill-value", exampleRef: "rc-slab", stepIndex: 6, prompt: "What is the one-way shear resistance of the worked slab, in kN/m?" },
+          { kind: "checkpoint", key: "slab-deflection", type: "fill-value", exampleRef: "rc-slab", stepIndex: 7, prompt: "What is the allowable span/effective-depth ratio for the worked slab?" },
+          { kind: "checkpoint", key: "slab-dreq", type: "fill-value", exampleRef: "rc-slab", stepIndex: 8, prompt: "What is the required effective depth of the worked slab, in mm?" },
+        ],
+      },
     ],
     quiz: [
       { id: "rc-couple", topic: "flexural-reinforcement", core: true, prompt: "In a reinforced beam, bending moment is carried by:", choices: ["Steel alone", "Concrete alone", "A compression–tension couple (stress resultants in concrete and steel)", "Water pressure"], answer: 2, points: 20, explanation: "In a sagging beam, concrete carries compression at the top, steel carries tension at the bottom; their forces form a couple that resists moment." },
@@ -2034,6 +2096,26 @@ const SOON: Course[] = [
       { id: "rc-design-mode", topic: "any-section-codes", core: true, prompt: "In design mode the engine is given M_Ed and returns:", choices: ["The applied load", "The required area of steel A_s", "The span length", "The concrete grade"], answer: 1, points: 20, explanation: "Design is the inverse of analysis: given the demand moment M_Ed, the module sizes the required tension steel A_s (and compression steel A′_s when needed)." },
       { id: "rc-k-method", topic: "any-section-codes", prompt: "In the K-method, K ≤ K′ tells you that:", choices: ["The beam has failed", "A singly-reinforced section is adequate (no compression steel needed)", "The concrete has cracked", "The span is too long"], answer: 1, points: 20, explanation: "K is the demand ratio and K′ the balanced limit; K ≤ K′ means the concrete can carry the compression ductilely, so the section is singly-reinforced." },
       { id: "rc-aci-phi", topic: "any-section-codes", prompt: "In ACI 318, a tension-controlled section uses a strength-reduction factor φ of:", choices: ["0.65", "0.75", "0.90", "1.00"], answer: 2, points: 20, explanation: "A tension-controlled section (net tensile strain ε_t ≥ 0.005) uses φ = 0.90; φ falls toward 0.65 as the section becomes compression-controlled." },
+      { id: "rc-slab-strip", topic: "rc-slab-design", core: true, prompt: "A one-way slab is designed as:", choices: ["A 1 m wide strip — a beam 1000 mm wide loaded by the design pressure w_Ed", "A two-way plate analysed by coefficient tables", "A column with axial load only", "A footing sized by bearing pressure"], answer: 0, points: 20, explanation: "A one-way slab carries load in one direction, so the strip is a 1000 mm wide beam whose load is w_Ed in kN/m². Two-way coefficient moments are out of this module's scope." },
+      { id: "rc-slab-moment", topic: "rc-slab-design", core: true, prompt: "A simply supported slab spans 4000 mm under a total design load of 12 kN/m² (including self-weight). Its design span moment is:", choices: ["12.0 kN·m/m", "24.0 kN·m/m", "48.0 kN·m/m", "96.0 kN·m/m"], answer: 1, points: 20, explanation: "M_Ed = wL²/8 = 12 × 4²/8 = 24.000 kN·m/m for a simply supported span." },
+      { id: "rc-slab-minsteel", topic: "rc-slab-design", core: true, prompt: "The worked BS 8110 slab needs 311.7 mm²/m of steel for flexure, and the Table 3.25 minimum is 273.0 mm²/m. The steel provided is governed by:", choices: ["The minimum — 273.0 mm²/m", "Flexure — 311.7 mm²/m", "The distribution steel alone", "Deflection, which needs no steel"], answer: 1, points: 20, explanation: "Flexure needs 311.7 mm²/m, above the 273.0 minimum, so flexure governs — but only just. In a lightly loaded slab the minimum often wins instead." },
+      { id: "rc-slab-dist", topic: "rc-slab-design", prompt: "The distribution (transverse) steel in the worked BS 8110 slab is 273.0 mm²/m because:", choices: ["It is 20% of the main steel", "It is the Table 3.25 minimum (0.13% of the gross section), the same as the main-steel minimum", "It equals the flexure steel", "It is the shrinkage steel 0.0018·b·h"], answer: 1, points: 20, explanation: "BS 8110 takes the distribution steel as the Table 3.25 minimum, 0.13% × 1000 × 210 = 273.0 mm²/m. EC2 instead takes 20% of the main steel (62.8 mm²/m) and ACI takes the §24.4.3.2 shrinkage-and-temperature steel (378.0 mm²/m)." },
+      { id: "rc-slab-shear", topic: "rc-slab-design", prompt: "One-way shear in a slab is carried by:", choices: ["Stirrups, as in a beam", "The concrete alone — there is no shear reinforcement in a slab", "The distribution steel", "The column head"], answer: 1, points: 20, explanation: "A slab has no stirrups; the concrete alone resists one-way shear. The worked slab's V_Rd = 83.2 kN/m is more than three times the 24.0 kN/m demand, checked at the support with no deduction for the load within d." },
+      { id: "rc-slab-deflection", topic: "rc-slab-design", core: true, prompt: "What governs the worked BS 8110 slab's utilisation of 0.753?", choices: ["Flexure — the steel is at its limit", "One-way shear — 24.0 kN/m against 83.2 kN/m", "Deflection — the allowable L/d is 28.73 against an actual 21.62", "Punching — the column load is too large"], answer: 2, points: 20, explanation: "Deflection governs: the span/effective-depth check gives 21.62/28.73 = 0.753, above the 0.288 for one-way shear. The slab is deflection-controlled, so deepening it buys more than adding steel." },
+      { id: "rc-slab-codes", topic: "rc-slab-design", prompt: "The same slab needs 311.7 mm²/m to BS 8110, 314.1 mm²/m to EC2 and 378.0 mm²/m to ACI 318. The ACI figure is the highest because:", choices: ["The ACI moment is larger", "The Whitney block needs more steel than the other codes", "The ACI §7.6.1.1 minimum (0.0018·b·h) governs over the 348.6 mm²/m flexure needs", "ACI uses a thinner slab"], answer: 2, points: 20, explanation: "The moment is 24.000 kN·m/m in all three codes. ACI's flexure steel is 348.6 mm²/m, but the §7.6.1.1 minimum of 378.0 mm²/m governs — and is also the shrinkage-and-temperature steel." },
+      { id: "rc-slab-punch", topic: "rc-slab-design", core: true, prompt: "Punching shear at an internal column is checked on a critical perimeter at:", choices: ["1.5d from the column faces to BS 8110 (2d to EC2, d/2 to ACI 318)", "d/2 from the column faces to BS 8110 (1.5d to EC2, 2d to ACI 318)", "The column face itself in all three codes", "The edge of the slab"], answer: 0, points: 20, explanation: "BS 8110 puts the first punching perimeter at 1.5d, EC2 at 2d and ACI at d/2. In the worked check (N_Ed = 500 kN, d = 250 mm) BS 8110 gives v = 0.4210 MPa against v_c = 0.4417 MPa." },
+      {
+        id: "order-rc-slab",
+        kind: "order-steps",
+        topic: "rc-slab-design",
+        core: true,
+        prompt:
+          "Designing a one-way slab follows a fixed sequence. Put these steps in the order they are done — first step at the top.",
+        steps: RC_SLAB_EXAMPLE.steps.map((s) => ({ label: s.label })),
+        points: 20,
+        explanation:
+          "Design strengths first, then the strip moments and shear, then the flexure steel and its minimum, then the distribution steel, the one-way shear and the deflection check, the required depth, and the governing utilisation last.",
+      },
     ],
     passPct: 70,
     status: "available",

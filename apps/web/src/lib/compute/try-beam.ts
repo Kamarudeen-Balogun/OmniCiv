@@ -13,12 +13,19 @@ import { BEAM_EXAMPLE } from "./beam-example";
 
 export type TryBeamType = "simple" | "cantilever" | "custom";
 export type TrySupportKind = "pin" | "roller" | "fixed";
-export type TrySupportRow = { position: number; kind: TrySupportKind };
-export type TryPointRow = { magnitude: number; position: number };
-export type TryBandRow = { start: number; end: number; wStart: number; wEnd: number | null };
+/**
+ * Numeric fields are `number | null` so a cleared field stays empty in the
+ * form (NumberField) instead of collapsing to 0 — null is missing/invalid,
+ * never a silent 0. validateTryBeam rejects nulls, and buildTryBeamBody
+ * only runs after validation, so a null never reaches the engine (the
+ * `?? 0` fallbacks there are dead-code guards for the type, not values).
+ */
+export type TrySupportRow = { position: number | null; kind: TrySupportKind };
+export type TryPointRow = { magnitude: number | null; position: number | null };
+export type TryBandRow = { start: number | null; end: number | null; wStart: number | null; wEnd: number | null };
 
 export type TryBeamInput = {
-  span: number;
+  span: number | null;
   beamType: TryBeamType;
   /** Edited supports; only used when beamType is "custom". */
   supports: TrySupportRow[];
@@ -148,18 +155,20 @@ export function tryBeamStiffness(input: TryBeamInput): TryStiffness {
 
 /** First validation problem, in the same honest wording as the wizard, or null. */
 export function validateTryBeam(input: TryBeamInput): string | null {
-  if (!Number.isFinite(input.span) || input.span <= 0) {
+  if (input.span == null || !Number.isFinite(input.span) || input.span <= 0) {
     return "Span must be greater than 0.";
   }
   const supports = tryBeamSupports(input);
   for (const s of supports) {
-    if (s.position < 0 || s.position > input.span) {
+    if (s.position == null || !Number.isFinite(s.position) || s.position < 0 || s.position > input.span) {
       return "Each support must sit on the span (0 to L).";
     }
   }
   for (let i = 0; i < supports.length; i++) {
     for (let j = i + 1; j < supports.length; j++) {
-      if (Math.abs(supports[i].position - supports[j].position) < 1e-9) {
+      const a = supports[i].position;
+      const b = supports[j].position;
+      if (a != null && b != null && Math.abs(a - b) < 1e-9) {
         return "Two supports cannot sit at the same position — move one or remove it.";
       }
     }
@@ -169,12 +178,18 @@ export function validateTryBeam(input: TryBeamInput): string | null {
     return "This beam is a mechanism (r = 1 transverse) — it would collapse. Add a support: a pin + roller, a fixed end, or a second support.";
   }
   for (const p of input.points) {
+    if (p.magnitude == null || p.position == null) {
+      return "Give every point load a magnitude and a position.";
+    }
     if (p.magnitude < 0) return "Loads cannot be negative — a downward load is positive.";
     if (p.position < 0 || p.position > input.span) {
       return "Each point load must sit on the span (0 to L).";
     }
   }
   for (const band of input.bands) {
+    if (band.start == null || band.end == null || band.wStart == null) {
+      return "Give every distributed load a start, an end and an intensity.";
+    }
     if (band.start < 0 || band.end > input.span || band.start >= band.end) {
       return "Each distributed load needs a start before its end, both on the span.";
     }
@@ -183,8 +198,8 @@ export function validateTryBeam(input: TryBeamInput): string | null {
     }
   }
   const hasLoad =
-    input.points.some((p) => p.magnitude > 0) ||
-    input.bands.some((b) => b.wStart > 0 || (b.wEnd != null && b.wEnd > 0));
+    input.points.some((p) => (p.magnitude ?? 0) > 0) ||
+    input.bands.some((b) => (b.wStart ?? 0) > 0 || (b.wEnd != null && b.wEnd > 0));
   if (!hasLoad) {
     return "Give the beam at least one load — a point load or a distributed load.";
   }
@@ -206,17 +221,19 @@ export function validateTryBeam(input: TryBeamInput): string | null {
  */
 export function buildTryBeamBody(input: TryBeamInput): ComputeBody {
   const st = tryBeamStiffness(input);
+  // Only called after validateTryBeam passes, so every nullable field here
+  // is filled; the `?? 0` fallbacks are type-level guards, never live values.
   return {
     module: "beam",
-    span: input.span,
+    span: input.span ?? 0,
     udl: null,
     pointLoads: input.points
-      .filter((p) => p.magnitude > 0)
-      .map((p) => ({ magnitude: p.magnitude, position: p.position })),
-    supports: tryBeamSupports(input).map((s) => ({ position: s.position, kind: s.kind })),
+      .filter((p) => (p.magnitude ?? 0) > 0)
+      .map((p) => ({ magnitude: p.magnitude ?? 0, position: p.position ?? 0 })),
+    supports: tryBeamSupports(input).map((s) => ({ position: s.position ?? 0, kind: s.kind })),
     distributedLoads: input.bands
-      .filter((b) => b.wStart > 0 || (b.wEnd != null && b.wEnd > 0))
-      .map((b) => ({ start: b.start, end: b.end, wStart: b.wStart, wEnd: b.wEnd })),
+      .filter((b) => (b.wStart ?? 0) > 0 || (b.wEnd != null && b.wEnd > 0))
+      .map((b) => ({ start: b.start ?? 0, end: b.end ?? 0, wStart: b.wStart ?? 0, wEnd: b.wEnd })),
     appliedMoments: [],
     standard: BEAM_EXAMPLE.provenance.standard,
     ...(st.complete

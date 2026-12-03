@@ -27,6 +27,26 @@ import { PARTICLE_SIZE_EXAMPLE } from "@/lib/compute/particle-size-example";
 import { DIRECT_SHEAR_EXAMPLE } from "@/lib/compute/direct-shear-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import {
+  PAD_FOOTING_ACI_EXAMPLE,
+  PAD_FOOTING_EC2_EXAMPLE,
+  PAD_FOOTING_EXAMPLE,
+} from "@/lib/compute/pad-footing-example";
+import {
+  PILE_CAPACITY_ACI_EXAMPLE,
+  PILE_CAPACITY_EC7_EXAMPLE,
+  PILE_CAPACITY_EXAMPLE,
+} from "@/lib/compute/pile-capacity-example";
+import {
+  RC_SLAB_ACI_EXAMPLE,
+  RC_SLAB_EC2_EXAMPLE,
+  RC_SLAB_EXAMPLE,
+} from "@/lib/compute/rc-slab-example";
+import {
+  STEEL_BEAM_AISC_EXAMPLE,
+  STEEL_BEAM_EC3_EXAMPLE,
+  STEEL_BEAM_EXAMPLE,
+} from "@/lib/compute/steel-beam-example";
+import {
   RC_BEAM_FLEXURE_EXAMPLE,
   RC_BEAM_FLEXURE_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_ACI_EXAMPLE,
@@ -787,6 +807,318 @@ const RC_BEAM_FLEXURE = defineGuide({
       kind: "worked",
       example: RC_BEAM_FLEXURE_ACI_EXAMPLE,
       note: "The same 300 × 450 C30/500 section to ACI 318: β₁ = 0.836, the section is tension-controlled (ε_t = 0.0087) so φ = 0.90, giving φM_n = 265.9 kN·m — a useful side-by-side with the EC2 M_Rd = 247.56 kN·m on the identical section.",
+    },
+  ],
+});
+
+// Ch. Pad footing design — struct.pad_footing — BS 8110-1 / BS EN 1992-1-1 + BS EN 1997-1 / ACI 318
+const PAD_FOOTING = defineGuide({
+  slug: "pad-footing",
+  title: "Pad footing design (BS 8110, Eurocode 2 & ACI 318)",
+  domain: "structural",
+  icon: "cube",
+  status: "grounded",
+  summary:
+    "Design or check a concentric square/rectangular pad footing under a square/rectangular column: the plan size from the column load against the design/allowable bearing pressure, the bottom steel for the bending moment at the column face, then one-way (beam) shear, punching shear and shear at the column face — to BS 8110-1 §3.11, Eurocode 2 §6.4 with Eurocode 7 §6, or ACI 318 Chapter 13.",
+  standards: ["BS 8110-1", "BS EN 1992-1-1", "BS EN 1997-1", "ACI 318"],
+  methodKey: "struct.pad_footing",
+  blocks: [
+    { kind: "heading", text: "Sizing the plan" },
+    {
+      kind: "prose",
+      text: "A pad footing spreads a column load over enough ground that the bearing pressure stays within what the soil can carry. The required plan area is the column load divided by the design (or allowable) bearing pressure; a square pad takes the square root of that area, rounded up to a buildable size. The applied pressure is then the load over the provided area — and it is the first utilisation the engine checks.",
+    },
+    {
+      kind: "math",
+      latex: "A_{req} = \\\\dfrac{N_{Ed}}{q_{allow}}, \\\\qquad B = \\\\sqrt{A_{req}}, \\\\qquad q = \\\\dfrac{N_{Ed}}{B\\\\,L}",
+      caption: "Required plan area, the square-pad width, and the applied bearing pressure.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "N_{Ed}", name: "Design column load (concentric axial)", role: "given", unit: "kN" },
+        { symbol: "q_{allow}", name: "Design / allowable bearing pressure", role: "given", unit: "kPa" },
+        { symbol: "B, L", name: "Footing width & length (provided)", role: "derived", unit: "mm" },
+        { symbol: "b_c, h_c", name: "Column width & depth", role: "given", unit: "mm" },
+        { symbol: "d, h", name: "Effective depth & overall depth", role: "given", unit: "mm" },
+        { symbol: "l_c", name: "Cantilever length from the column face", role: "derived", unit: "mm" },
+        { symbol: "M", name: "Bending moment at the column face (per metre)", role: "derived", unit: "kN·m/m" },
+        { symbol: "A_s", name: "Required bottom steel (per metre, each way)", role: "derived", unit: "mm²/m" },
+        { symbol: "V_{Ed}, V_{Rd}", name: "One-way shear demand & resistance", role: "derived", unit: "kN" },
+        { symbol: "v_{Ed}, v_{Rd}", name: "Punching shear stress & resistance", role: "derived", unit: "MPa" },
+        { symbol: "U", name: "Governing utilisation", role: "derived", unit: "" },
+      ],
+    },
+    { kind: "heading", text: "Flexure at the column face" },
+    {
+      kind: "prose",
+      text: "The footing cantilevers out from the column face, so the ground pressure below it bends it like a beam fixed at the face: the moment at the face is the pressure times the square of the cantilever length, halved. The steel is designed on a one-metre strip exactly as a beam in flexure — the same K-method, lever arm and ductility limit — and then checked against the code's minimum steel, which for a lightly-loaded footing often governs.",
+    },
+    {
+      kind: "math",
+      latex: "l_c = \\\\dfrac{B - b_c}{2}, \\\\qquad M = \\\\dfrac{q\\\\,l_c^{2}}{2}, \\\\qquad K = \\\\dfrac{M}{b\\\\,d^{2}\\\\,f_{cu}}, \\\\qquad A_s = \\\\dfrac{M}{f_{yd}\\\\,z}",
+      caption: "Cantilever length, face moment, demand ratio and the required steel (BS 8110 form; EC2 and ACI use the same moment with their own block).",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "The minimum steel usually governs",
+      text: "A pad footing is often lightly stressed in bending, so the moment needs less steel than the code minimum — BS 8110 Table 3.25 (0.13% of the gross section for f_y = 460), EC2 §9.2.1.1, or ACI 318 §13.3.3.2 (0.0018·b·h for Grade 60). Design the steel for the moment, then provide at least the minimum.",
+    },
+    { kind: "heading", text: "Worked example — design (BS 8110-1 §3.11)" },
+    {
+      kind: "worked",
+      example: PAD_FOOTING_EXAMPLE,
+      note: "A 1200 kN column on 150 kPa ground, 400 × 400 mm column, d = 550 mm, h = 650 mm: A_req = 8.000 m² → a 2850 × 2850 mm pad, q = 147.74 kPa (U = 0.985, bearing governs). The face moment is 110.849 kN·m/m; flexure needs 484.3 mm²/m but the Table 3.25 minimum of 845.0 mm²/m governs. One-way shear 284.2 kN < V_Rd = 520.7 kN; punching 0.1284 MPa < v_c = 0.3322 MPa on the 1.5d perimeter.",
+    },
+    { kind: "heading", text: "Shear: one-way and punching" },
+    {
+      kind: "prose",
+      text: "A pad footing is checked in shear two ways. **One-way (beam) shear** is checked at a section one effective depth from the column face, carrying the pressure on the strip beyond it, against the concrete-alone resistance (no shear reinforcement in a pad). **Punching (two-way) shear** is checked on a perimeter around the column — at 1.5d for BS 8110 (square corners), at 2d for EC2 (rounded corners, β = 1.15 for a concentric interior load), at d/2 for ACI — against the concrete punching resistance, with the load inside the perimeter deducted from the demand. The shear at the column face itself is also checked against the code's crushing limit.",
+    },
+    {
+      kind: "math",
+      latex: "V_{Ed} = q\\\\,B\\\\,(l_c - d), \\\\qquad v_{Ed} = \\\\dfrac{\\\\beta\\\\,V_{Ed,net}}{u_1\\\\,d}",
+      caption: "One-way shear at d from the face, and the punching stress on the critical perimeter (β = 1 for BS 8110 and ACI; 1.15 for EC2 interior columns).",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "No shear reinforcement — and no moment",
+      text: "This module carries shear in the concrete alone: if any shear check fails, deepen the footing (or enlarge the plan) rather than adding links. And the scope is a concentric axial load with uniform pressure — a footing with moment or eccentricity needs a different calculation, not this one.",
+    },
+    { kind: "heading", text: "The same footing to Eurocode 2" },
+    {
+      kind: "worked",
+      example: PAD_FOOTING_EC2_EXAMPLE,
+      note: "The identical 1200 kN / 2850 × 2850 mm footing to EC2: the same face moment (110.849 kN·m/m), flexure needing 487.9 mm²/m but the §9.2.1.1 minimum of 828.4 mm²/m governing, one-way resistance 609.9 kN set by v_min, and punching 0.0494 MPa against 0.3891 MPa — much lower than the BS 8110 value because the control perimeter sits at 2d, enclosing more area. Bearing still governs at U = 0.985.",
+    },
+    { kind: "heading", text: "The same footing to ACI 318" },
+    {
+      kind: "prose",
+      text: "ACI 318 Chapter 13 uses the Whitney block for flexure, the §13.3.3.2 minimum (0.0018·b·h for Grade 60 steel), one-way shear from Table 22.5.5.1(a) with λ_s = 1.0 for footings (§13.2.6.2), and punching on the d/2 perimeter with φ = 0.75. The plan and the face moment are identical — only the resistances and the minimum steel change.",
+    },
+    {
+      kind: "worked",
+      example: PAD_FOOTING_ACI_EXAMPLE,
+      note: "The identical footing to ACI 318: flexure needs 537.5 mm²/m but the §13.3.3.2 minimum of 1170.0 mm²/m governs — the heaviest minimum of the three codes. One-way φV_c = 1094.7 kN and punching φv_c = 1.3556 MPa against v_u = 0.5104 MPa are both comfortable; bearing still governs at U = 0.985.",
+    },
+  ],
+});
+
+// Ch. RC slab — struct.rc_slab — BS 8110-1 / BS EN 1992-1-1 / ACI 318
+const RC_SLAB = defineGuide({
+  slug: "rc-slab",
+  title: "RC slab — one-way design & punching check (BS 8110, Eurocode 2 & ACI 318)",
+  domain: "structural",
+  icon: "cube",
+  status: "grounded",
+  summary:
+    "Design or check a one-way spanning solid RC slab as a 1 m wide strip: the moments and shear from the support condition, the main steel for the governing moment, the code minimum and distribution steel, one-way shear at the support and the deflection check — to BS 8110-1 §3.5, Eurocode 2 §§6.1/6.2.2/7.4.2/9.3.1.1, or ACI 318 Chapter 7 — with an internal slab–column punching check when a column load is supplied.",
+  standards: ["BS 8110-1", "BS EN 1992-1-1", "ACI 318"],
+  methodKey: "struct.rc_slab",
+  blocks: [
+    { kind: "heading", text: "One-way slab as a 1 m strip" },
+    {
+      kind: "prose",
+      text: "A one-way slab carries its load to the supports in one direction, so it is designed as a 1 m wide strip of slab — a beam of width 1000 mm whose load is the design pressure w_Ed in kN/m². The strip's moments and shear come from elastic analysis of a single span with the stated support condition: simply supported (wL²/8 at midspan), one end continuous (wL²/8 at the support, 9wL²/128 in the span), both ends continuous (wL²/12 at the supports, wL²/24 in the span) or cantilever (wL²/2 at the support). Continuous multi-span coefficient tables are not applied — a genuinely continuous slab needs its own analysis.",
+    },
+    {
+      kind: "math",
+      latex: "M = c\\\\,w\\\\,L^{2}, \\\\qquad V = c_V\\\\,w\\\\,L",
+      caption: "Design moment and shear on the 1 m strip: c and c_V are the elastic coefficients for the support condition (1/8 and 1/2 for a simply supported span).",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "L", name: "Effective span", role: "given", unit: "mm" },
+        { symbol: "w_{Ed}", name: "Total design load, including self-weight", role: "given", unit: "kN/m²" },
+        { symbol: "d, h", name: "Effective depth & overall depth", role: "given", unit: "mm" },
+        { symbol: "M_{Ed}", name: "Design moment (governing, span or support)", role: "derived", unit: "kN·m/m" },
+        { symbol: "A_s", name: "Required main steel (per metre)", role: "derived", unit: "mm²/m" },
+        { symbol: "A_{s,trans}", name: "Transverse / distribution steel (per metre)", role: "derived", unit: "mm²/m" },
+        { symbol: "V_{Ed}, V_{Rd}", name: "One-way shear demand & resistance", role: "derived", unit: "kN/m" },
+        { symbol: "d_{req}", name: "Required effective depth (flexure + deflection)", role: "derived", unit: "mm" },
+        { symbol: "v_{Ed}, v_{Rd}", name: "Punching shear stress & resistance", role: "derived", unit: "MPa" },
+        { symbol: "N_{Ed}, b_c", name: "Column load & width (punching check)", role: "given", unit: "kN, mm" },
+        { symbol: "U", name: "Governing utilisation", role: "derived", unit: "" },
+      ],
+    },
+    { kind: "heading", text: "Flexure and the minimum steel" },
+    {
+      kind: "prose",
+      text: "Flexure on the strip is the beam K-method on a 1000 mm wide section: the demand ratio K against the balanced limit K′, the lever arm z, and A_s = M/(f_yd·z). The steel is then checked against the code minimum — and, as in a pad footing, the minimum often governs: BS 8110 Table 3.25 (0.13% of the gross section for f_y = 460), EC2 §9.2.1.1, or ACI 318 §7.6.1.1 (0.0018·b·h for Grade 60 steel). The distribution steel across the strip is the same Table 3.25 minimum for BS 8110, 20% of the main steel for EC2 (§9.3.1.1(2)), and the §24.4.3.2 shrinkage-and-temperature steel for ACI.",
+    },
+    {
+      kind: "math",
+      latex: "K = \\\\dfrac{M}{b\\\\,d^{2}\\\\,f_{cu}}, \\\\qquad z = d\\\\left[0.5 + \\\\sqrt{0.25 - \\\\dfrac{K}{0.9}}\\\\right] \\\\le 0.95d, \\\\qquad A_s = \\\\dfrac{M}{f_{yd}\\\\,z}",
+      caption: "The K-method on the 1 m strip (BS 8110 form; EC2 and ACI use the same moment with their own block).",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "The design load already includes self-weight",
+      text: "w_Ed is the total design load per square metre including the slab self-weight — the module does not add it, because in design mode the depth is part of the answer and the self-weight depends on it. Add the slab's own weight (24 kN/m³ times the depth) to the factored imposed and dead loads before entering w_Ed.",
+    },
+    { kind: "heading", text: "Worked example — design (BS 8110-1 §3.5)" },
+    {
+      kind: "worked",
+      example: RC_SLAB_EXAMPLE,
+      note: "A simply supported 4000 mm slab under 12 kN/m², d = 185 mm, h = 210 mm: M_Ed = 24.000 kN·m/m, K = 0.0234 < K′ = 0.1558, so flexure needs 311.7 mm²/m — above the Table 3.25 minimum of 273.0 mm²/m, which is also the distribution steel. One-way shear 24.0 kN/m < V_Rd = 83.2 kN/m; deflection allows L/d = 28.73 against an actual 21.62 (utilisation 0.753, governing); the required depth is 154.5 mm.",
+    },
+    { kind: "heading", text: "One-way shear and deflection" },
+    {
+      kind: "prose",
+      text: "One-way shear is checked at the support against the concrete-alone resistance — no shear reinforcement in a slab — and the check is conservative: no deduction is made for the load within d of the support. Deflection is checked three different ways by the three codes: BS 8110 by the span/effective-depth ratio (basic ratio from Table 3.9 — 20 for a simply supported span — modified by the Table 3.10 factor, which depends on the steel stress and the moment), Eurocode 2 by the limiting l/d ratio of §7.4.2 (Eqs 7.16a/b, capped at 40K), and ACI 318 by the minimum overall thickness of Table 7.3.1.1 (ℓ/20 for a simply supported slab, adjusted for f_y ≠ 420 MPa). The required depth d_req is the larger of the flexure depth and the deflection depth, found by bisection.",
+    },
+    {
+      kind: "math",
+      latex: "V_{Rd} = v_c\\\\,b\\\\,d, \\\\qquad \\\\dfrac{L}{d} \\\\le \\\\text{basic} \\\\times MF",
+      caption: "One-way shear resistance, and the BS 8110 deflection check — the basic ratio times the Table 3.10 modification factor.",
+    },
+    { kind: "heading", text: "The same slab to Eurocode 2" },
+    {
+      kind: "worked",
+      example: RC_SLAB_EC2_EXAMPLE,
+      note: "The identical 4000 mm slab to EC2: the same moment (24.000 kN·m/m), flexure needing 314.1 mm²/m against a §9.2.1.1 minimum of 278.6 mm²/m, transverse steel 62.8 mm²/m (20% of the main steel), one-way resistance 100.3 kN/m set by v_min, and the §7.4.2 deflection ratio capped at 40K — allowable l/d = 40.00 against an actual 21.62 (utilisation 0.541). The required depth is 128.6 mm.",
+    },
+    { kind: "heading", text: "The same slab to ACI 318" },
+    {
+      kind: "prose",
+      text: "ACI 318 Chapter 7 uses the Whitney block for flexure, the §7.6.1.1 minimum (0.0018·b·h for Grade 60 steel), one-way shear from Table 22.5.5.1 Eq (c) with the size factor λ_s, and the Table 7.3.1.1 minimum thickness for deflection. The moment is identical — only the steel, the resistances and the deflection check change.",
+    },
+    {
+      kind: "worked",
+      example: RC_SLAB_ACI_EXAMPLE,
+      note: "The identical slab to ACI 318: flexure needs 348.6 mm²/m but the §7.6.1.1 minimum of 378.0 mm²/m governs — and is also the §24.4.3.2 shrinkage-and-temperature steel. One-way φV_c = 63.6 kN/m; the minimum thickness is h_min = 200 mm against h = 210 mm (utilisation 0.952, governing); the required depth is 175.0 mm.",
+    },
+    { kind: "heading", text: "Punching at an internal column" },
+    {
+      kind: "prose",
+      text: "Where a flat slab meets a column, the column load punches through the slab on a critical perimeter around the column — at 1.5d for BS 8110 (square corners), at 2d for EC2 (rounded corners, β = 1.15 for a concentric interior load), at d/2 for ACI (φ = 0.75). The check is optional: supply the column load N_Ed and the column width b_c and the engine checks it; leave them out and the slab is designed as a one-way strip only. Only internal columns are covered — an edge or corner column, or moment transfer at the connection, needs a different calculation.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "What this module does not do",
+      text: "Two-way slab moments by coefficient tables are out of scope — BS 8110 Tables 3.13/3.14, the EC2 analysis approach and the ACI Direct Design Method are not the same method across the three codes, so the module does not force one. Prestressing, openings, edge/corner punching and moment transfer are likewise out of scope; a slab that needs any of those needs a fuller design, not this strip.",
+    },
+  ],
+});
+
+// Ch. Steel beam — struct.steel_beam — BS 5950-1 / BS EN 1993-1-1 / AISC 360
+const STEEL_BEAM = defineGuide({
+  slug: "steel-beam",
+  title: "Steel beam — bending, buckling & deflection (BS 5950-1, Eurocode 3 & AISC 360)",
+  domain: "structural",
+  icon: "cube",
+  status: "grounded",
+  summary:
+    "Bending, shear and deflection of a hot-rolled I-section beam under a uniformly distributed vertical load — cross-section resistance, lateral-torsional buckling over the unrestrained length, and the deflection check — to BS 5950-1 §4.2/§4.3.6, Eurocode 3 §§6.2/6.3.2, or AISC 360 Chapters F/G — with a design mode that returns the required plastic section modulus and second moment of area.",
+  standards: ["BS 5950-1", "BS EN 1993-1-1", "AISC 360"],
+  methodKey: "struct.steel_beam",
+  blocks: [
+    { kind: "heading", text: "A beam that can buckle sideways" },
+    {
+      kind: "prose",
+      text: "A steel beam in bending rarely fails by the cross-section yielding — it fails by buckling sideways first. The compression flange, pushed sideways by the bending, drags the whole section out of plane and twists it: lateral-torsional buckling. So a beam is checked three ways at once: the cross-section in bending and shear, the member against lateral-torsional buckling over the unrestrained length between points of lateral restraint, and the deflection under the service load. This module does all three, for a hot-rolled I-section under a uniformly distributed vertical load, on a single span with the stated support condition. The section properties are typed in from the published tables (BS 4-1 / the Blue Book, or the AISC Steel Manual) — there is no section database, so the numbers checked are the numbers you entered.",
+    },
+    {
+      kind: "math",
+      latex: "M = c\\\\,w\\\\,L^{2}, \\\\qquad V = c_V\\\\,w\\\\,L",
+      caption: "Design moment and shear on the span: c and c_V are the elastic coefficients for the support condition (1/8 and 1/2 for a simply supported span).",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "L", name: "Span", role: "given", unit: "mm" },
+        { symbol: "L_b", name: "Unrestrained length for lateral-torsional buckling", role: "given", unit: "mm" },
+        { symbol: "w_{Ed}", name: "Total design load, including self-weight", role: "given", unit: "kN/m" },
+        { symbol: "w_{SLS}", name: "Serviceability load (deflection check)", role: "given", unit: "kN/m" },
+        { symbol: "D, b_f, t_f, t_w", name: "Section depth, flange width, flange and web thickness", role: "given", unit: "mm" },
+        { symbol: "S_x, Z_x", name: "Plastic and elastic section modulus (major axis)", role: "given", unit: "mm³" },
+        { symbol: "I_x, I_y, r_y", name: "Second moments of area and minor-axis radius of gyration", role: "given", unit: "mm⁴, mm" },
+        { symbol: "J, C_w", name: "Torsion and warping constants (LTB only)", role: "given", unit: "mm⁴, mm⁶" },
+        { symbol: "M_{Ed}, V_{Ed}", name: "Design moment and shear", role: "derived", unit: "kN·m, kN" },
+        { symbol: "M_{Rd}, V_{Rd}", name: "Moment and shear resistance", role: "derived", unit: "kN·m, kN" },
+        { symbol: "M_{b,Rd}", name: "Lateral-torsional buckling resistance", role: "derived", unit: "kN·m" },
+        { symbol: "S_{req}, I_{req}", name: "Required plastic modulus and second moment of area (design mode)", role: "derived", unit: "mm³, mm⁴" },
+        { symbol: "\\delta", name: "Deflection under the service load", role: "derived", unit: "mm" },
+        { symbol: "U", name: "Governing utilisation", role: "derived", unit: "" },
+      ],
+    },
+    { kind: "heading", text: "Cross-section: bending and shear" },
+    {
+      kind: "prose",
+      text: "The section is classified first — the flange outstand and the web slenderness against the code's limits (BS 5950 Table 11, EC3 Table 5.2, AISC Table B4.1b) — because the class decides which resistance applies. A class 1 or 2 section reaches its plastic moment (BS 5950 M_c = p_y·S, capped at 1.2·p_y·Z for a simply supported beam or cantilever; EC3 M_c,Rd = W_pl·f_y/γ_M0; AISC M_p = F_y·Z_x with φ_b = 0.90); a class 3 section is limited to first yield (M_c = p_y·Z, or W_el·f_y/γ_M0). Shear is the web alone: BS 5950 P_v = 0.6·p_y·A_v with A_v = t·D, EC3 V_pl,Rd = A_v·(f_y/√3)/γ_M0, AISC V_n = 0.6·F_y·A_w·C_v1 with φ_v = 0.90. When the shear is high — above 0.6·P_v for BS 5950, above 0.5·V_pl,Rd for EC3 — the moment resistance is reduced for the shear it already carries (§4.2.5.3, §6.2.8). A class 4 section, or a web slender enough to need a shear-buckling check, fails honestly instead of being given an effective section it does not have.",
+    },
+    {
+      kind: "math",
+      latex: "M_c = p_y\\\\,S \\\\le 1.2\\\\,p_y\\\\,Z, \\\\qquad P_v = 0.6\\\\,p_y\\\\,A_v, \\\\qquad A_v = t\\\\,D",
+      caption: "BS 5950 moment capacity (simply supported cap) and shear capacity on the rolled I-section.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "The design load already includes self-weight",
+      text: "w_Ed is the total design load including the beam self-weight — the module does not add it, because in design mode the section is part of the answer and the self-weight depends on it. Add the beam's own weight to the factored imposed and dead loads before entering w_Ed.",
+    },
+    { kind: "heading", text: "Worked example — check (BS 5950-1 §4.2/§4.3.6)" },
+    {
+      kind: "worked",
+      example: STEEL_BEAM_EXAMPLE,
+      note: "A UB 457×191×67 in S275, simply supported over 6000 mm (unrestrained for the full span) under 30 kN/m: M_Ed = 135.000 kN·m, V_Ed = 90.0 kN. Class 1, so M_c = 404.5 kN·m and P_v = 635.9 kN — both comfortable. Buckling is the story: λ_LT = 112.7, p_b = 105.2 MPa (Annex B.2.1), M_b = 154.8 kN·m over m_LT = 0.925 → M_b/m_LT = 167.3 kN·m, utilisation 0.807, governing. Deflection 5.604 mm against L/360 = 16.67 mm.",
+    },
+    { kind: "heading", text: "Lateral-torsional buckling" },
+    {
+      kind: "prose",
+      text: "Buckling is where the three codes diverge most. BS 5950 builds a slenderness λ_LT = u·v·λ·√β_w from the effective length over the minor-axis radius of gyration (with the conservative u = 0.9, x = D/T), turns it into a bending strength p_b on the Annex B.2.1 Perry–Robertson curve, and divides the buckling moment by m_LT — the Table 18 factor for the shape of the moment diagram (0.925 for a simply supported beam under a uniform load, 1.00 for a cantilever). Eurocode 3 instead finds the elastic critical moment M_cr (NCCI SN003a, load at the top flange — the destabilising case), turns it into a non-dimensional slenderness λ_LT, and reads a reduction factor χ_LT off the UK National Annex buckling curve (curve c for this section, α_LT = 0.49), modified by the f-factor for the moment distribution. AISC 360 compares the unrestrained length with the limiting lengths L_p and L_r: short enough and the full plastic moment applies, between them the strength interpolates (F2-2), past L_r it is elastic (F2-3, with C_b from Eq. F1-1 for the moment diagram) — and flange local buckling (F3) can govern instead. Whichever code, restrain the compression flange fully and the buckling check disappears: M_b,Rd = M_Rd. The hogging region of a continuous beam needs its own restraint check at the supports — the check here uses the span moment diagram and the unrestrained length supplied.",
+    },
+    {
+      kind: "math",
+      latex: "\\\\lambda_{LT} = u\\\\,v\\\\,\\\\lambda\\\\sqrt{\\\\beta_w}, \\\\qquad M_b = \\\\dfrac{p_b\\\\,S_x}{m_{LT}}, \\\\qquad M_{cr} = C_1\\\\dfrac{\\\\pi^{2}EI_z}{(kL)^{2}}\\\\left\\\\{\\\\sqrt{\\\\left(\\\\dfrac{k}{k_w}\\\\right)^{2}\\\\dfrac{I_w}{I_z} + \\\\dfrac{(kL)^{2}GI_t}{\\\\pi^{2}EI_z} + (C_2 z_g)^{2}} - C_2 z_g\\\\right\\\\}",
+      caption: "BS 5950 buckling slenderness and moment (left), and the SN003a elastic critical moment behind the Eurocode check (right).",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "A long beam is a buckling problem, not a bending problem",
+      text: "On a 6 m span this UB's cross-section could carry 404.5 kN·m but buckling caps it at 167.3 kN·m (BS 5950) — less than half. Restrain the compression flange (a slab on top, or bracing at intervals) and the same beam carries far more: with full restraint the utilisation here falls to 0.336, governed by deflection. Shortening the unrestrained length is usually cheaper than upsizing the section.",
+    },
+    { kind: "heading", text: "The same beam to Eurocode 3" },
+    {
+      kind: "worked",
+      example: STEEL_BEAM_EC3_EXAMPLE,
+      note: "The identical beam to EC3: the same moment (135.000 kN·m) and the same cross-section resistance (404.5 kN·m), shear 649.9 kN, and buckling 194.5 kN·m — M_cr = 194.5 kN·m, λ_LT = 1.4422, curve c, χ_LT = 0.48500, χ_LT,mod = 0.48079 (capped at 1/λ_LT², so M_b,Rd equals M_cr here). Utilisation 0.694, governing — the Eurocode gives this beam more room than BS 5950 at this slenderness.",
+    },
+    { kind: "heading", text: "The same beam to AISC 360" },
+    {
+      kind: "prose",
+      text: "AISC 360 uses the same section in the higher A992 grade (F_y = 345 MPa), so the plastic moment is larger (507.5 kN·m) — but the 6 m unrestrained length puts the beam past L_r = 4982.3 mm into elastic lateral-torsional buckling (F2-3), with C_b = 1.136 for the uniform-load moment diagram and F_cr = 202.8 MPa. The flange and web are both compact, so F3 does not reduce the strength, and shear (§G2.1, no stiffeners) is comfortable at φ_v·V_n = 718.0 kN.",
+    },
+    {
+      kind: "worked",
+      example: STEEL_BEAM_AISC_EXAMPLE,
+      note: "The identical beam to AISC 360: φ_b·M_n = 236.6 kN·m governs the utilisation at 0.571 — the kindest of the three codes here, because φ_b = 0.90 sits on the higher F_y and the elastic LTB curve runs above the BS 5950 Perry curve at this length. Deflection 5.744 mm (0.345); the required plastic modulus is Z_req = 434783 mm³.",
+    },
+    { kind: "heading", text: "Deflection and sizing a section" },
+    {
+      kind: "prose",
+      text: "Deflection is the serviceability check: δ = k·w_SLS·L⁴/(E·I_x) against the project limit, L/360 by default. BS 5950 Table 8 suggests L/360 for beams carrying plaster or a brittle finish and L/200 otherwise; EC3 §7.2 and AISC Chapter L leave the limit to the National Annex or the building code, so it is a project input here. Design mode turns the problem around: from the span and loads it returns the required plastic section modulus S_req (the cross-section level — LTB not included) and the required second moment of area I_req, so the user can pick a section that meets both and re-run it in check mode, where buckling may still govern.",
+    },
+    {
+      kind: "math",
+      latex: "\\\\delta = \\\\dfrac{k\\\\,w_{SLS}\\\\,L^{4}}{E\\\\,I_x} \\\\le \\\\dfrac{L}{\\\\text{limit}}, \\\\qquad S_{req} = \\\\dfrac{M_{Ed}}{p_y}, \\\\qquad I_{req} = \\\\dfrac{k\\\\,w_{SLS}\\\\,L^{3}\\\\,(\\\\text{limit})}{E}",
+      caption: "Deflection, the required plastic modulus and the required second moment of area (k = 5/384 simply supported).",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "What this module does not do",
+      text: "Connections, combined axial load and bending, torsion, web openings, cold-formed sections and fire design are all out of scope — a beam that needs any of those needs a fuller design, not this check. So is shear buckling (BS 5950 §4.4.5, EN 1993-1-5, AISC Chapter G beyond §G2.1): a web slender enough to need it fails honestly instead of being given a resistance it does not have.",
     },
   ],
 });
@@ -1742,6 +2074,113 @@ const BEARING_CAPACITY = defineGuide({
   ],
 });
 
+const PILE_CAPACITY = defineGuide({
+  slug: "pile-capacity",
+  title: "Axial pile capacity (BS 8004, Eurocode 7 & ACI 318)",
+  domain: "geotechnical",
+  icon: "layers",
+  status: "grounded",
+  summary:
+    "How much axial load can a single pile carry before the soil gives way? The answer is the sum of two resistances — the friction along the shaft and the bearing at the base — each from the soil's strength, factored per code: a global factor of safety under BS 8004 and ACI 318, partial factors with a correlation factor under Eurocode 7 §7. This builds both resistances from first principles for a pile in undrained clay (the α-method) or drained sand (the β-method), then either reports the capacity of a given pile or finds the least pile length that carries a load — with an optional pile-cap check, the cap treated as a pad on piles.",
+  standards: ["BS 8004", "BS EN 1997-1", "ACI 318"],
+  methodKey: "geotech.pile_capacity",
+  blocks: [
+    { kind: "heading", text: "Shaft friction plus end bearing" },
+    {
+      kind: "prose",
+      text: "A pile carries its load in two ways at once. The soil gripping the shaft resists by friction along the whole embedded length, and the soil under the base resists by bearing on the pile's cross-section. The ultimate capacity Q_u is the sum of the two — the shaft resistance Q_s and the end-bearing resistance Q_b — and the capacity the designer may actually use is that sum divided by a factor of safety, or factored by partial factors, depending on the code. Nothing else enters: no group effect, no lateral load, no settlement — this module answers the axial question only.",
+    },
+    {
+      kind: "math",
+      latex: "Q_u = Q_s + Q_b, \\qquad Q_s = A_s\\,f_s, \\qquad Q_b = A_b\\,q_b",
+      caption: "Ultimate capacity as the sum of shaft and end-bearing resistance; A_s = πDL is the shaft area, A_b = πD²/4 the base area.",
+    },
+    {
+      kind: "params",
+      title: "Nomenclature",
+      parameters: [
+        { symbol: "D, L", name: "Pile diameter & length", role: "given", unit: "m" },
+        { symbol: "A_s, A_b", name: "Shaft area & base area", role: "derived", unit: "m²" },
+        { symbol: "f_s", name: "Unit shaft friction (average over the length)", role: "derived", unit: "kPa" },
+        { symbol: "q_b", name: "End-bearing pressure at the base", role: "derived", unit: "kPa" },
+        { symbol: "Q_s, Q_b", name: "Shaft & end-bearing resistance", role: "derived", unit: "kN" },
+        { symbol: "Q_u", name: "Ultimate capacity", role: "derived", unit: "kN" },
+        { symbol: "Q_a, R_{c;d}", name: "Allowable capacity (FS) / design resistance (EC7)", role: "derived", unit: "kN" },
+        { symbol: "U, FS_{mob}", name: "Utilisation (load ÷ capacity) & mobilised factor of safety", role: "derived", unit: "" },
+        { symbol: "L_{req}", name: "Required pile length (pile_length mode)", role: "derived", unit: "m" },
+        { symbol: "\\alpha, N_c", name: "Adhesion factor & end-bearing factor (clay)", role: "given", unit: "" },
+        { symbol: "\\beta", name: "Shaft coefficient (sand; Burland default when omitted)", role: "given", unit: "" },
+        { symbol: "N_q", name: "End-bearing factor (sand, from φ′)", role: "derived", unit: "" },
+        { symbol: "\\varphi', \\gamma'", name: "Friction angle & effective unit weight (sand)", role: "given", unit: "°, kN/m³" },
+      ],
+    },
+    { kind: "heading", text: "The α-method in clay" },
+    {
+      kind: "prose",
+      text: "In an undrained clay the shaft friction is a fraction of the undrained strength: f_s = α·c_u, where α is the adhesion factor — 0.7 is the bored-pile value for a stiff clay, and a driven pile takes a higher α because driving remoulds and then re-gains the clay differently. The end bearing is the bearing-capacity pressure at the base, q_b = N_c·c_u, with N_c = 9 for a deep pile base. Both use the same strength the site investigation reports; where the base clay is stronger than the shaft average, the base strength is entered separately and the shaft keeps its own average.",
+    },
+    {
+      kind: "math",
+      latex: "f_s = \\alpha\\,c_u, \\qquad q_b = N_c\\,c_u, \\qquad N_c = 9",
+      caption: "The α-method: shaft friction from the adhesion factor, end pressure from the deep bearing factor.",
+    },
+    { kind: "heading", text: "The β-method in sand" },
+    {
+      kind: "prose",
+      text: "In a drained sand the shaft friction grows with the effective stress: f_s = β·σ′_v, taken at the mid-length of the pile (the average of a linear variation), and the end bearing is q_b = N_q·σ′_v at the base, where N_q is the Prandtl–Reissner bearing factor for the friction angle. When no β is given, Burland's value β = (1 − sinφ′)·tanφ′ is used — the shaft friction of a pile in sand is a friction on the pile-soil interface, so it is bounded by the sand's own friction angle. No critical-depth cap is applied to q_b; a very long pile in a dense sand will show a large end pressure, and the engineer should check it against the site's own limits.",
+    },
+    {
+      kind: "math",
+      latex: "f_s = \\beta\\,\\sigma'_v, \\qquad q_b = N_q\\,\\sigma'_v, \\qquad \\beta = (1 - \\sin\\varphi')\\tan\\varphi'",
+      caption: "The β-method: shaft friction from the effective stress at mid-length, end pressure at the base; Burland's β when none is given.",
+    },
+    { kind: "heading", text: "Worked example — capacity (BS 8004)" },
+    {
+      kind: "worked",
+      example: PILE_CAPACITY_EXAMPLE,
+      note: "Live output of the geotech.pile_capacity module: a bored pile, D = 0.6 m, L = 15 m, in clay with c_u = 60 kPa along the shaft and 80 kPa at the base, α = 0.7, N_c = 9. Shaft area 28.27 m² at f_s = 42.0 kPa gives Q_s = 1,187.5 kN; base area 0.2827 m² at q_b = 720.0 kPa gives Q_b = 203.6 kN; Q_u = 1,391.1 kN and, at FS = 2.5, Q_all = 556.4 kN. With an applied load of 500 kN the utilisation is 0.899 and the mobilised factor of safety 2.78.",
+    },
+    { kind: "heading", text: "Factoring the capacity: BS 8004 / ACI vs Eurocode 7" },
+    {
+      kind: "prose",
+      text: "BS 8004 and ACI 318 both work on the ultimate capacity and divide it by a global factor of safety — Q_all = Q_u / FS, with FS = 2.5 the usual value for a single pile. Eurocode 7 instead factors the inputs and the result: the design strength c_u,d = c_u / γ_cu (γ_cu = 1.4) is used for both shaft and base, the calculated resistance R_c;cal is divided by the correlation factor ξ = 1.4 to give the characteristic resistance R_c;k, and that is divided by the total resistance factor γ_t = 1.4 to give the design resistance R_c;d. The EC7 numbers are therefore smaller at every step, and the module reports no Q_all or mobilised FS on that path — the utilisation against R_c;d is the verdict.",
+    },
+    {
+      kind: "math",
+      latex: "Q_a = \\dfrac{Q_u}{FS}, \\qquad R_{c;k} = \\dfrac{R_{c;cal}}{\\xi}, \\qquad R_{c;d} = \\dfrac{R_{c;k}}{\\gamma_t}",
+      caption: "Global factor of safety (BS 8004 / ACI) against the EC7 partial-factor chain.",
+    },
+    { kind: "heading", text: "The same pile to Eurocode 7" },
+    {
+      kind: "worked",
+      example: PILE_CAPACITY_EC7_EXAMPLE,
+      note: "The identical 0.6 m × 15 m pile to EC7 (γ_cu = 1.4, ξ = 1.4, γ_t = 1.4): design strengths 42.86 kPa (shaft) and 57.14 kPa (base), f_s,d = 30.0 kPa, Q_s,cal = 848.2 kN, q_b,d = 514.29 kPa, Q_b,cal = 145.4 kN, R_c;cal = 993.6 kN, R_c;k = 709.7 kN and R_c;d = 507.0 kN. The same pile, the same ground — the design resistance is 507.0 kN against an allowable 556.4 kN under BS 8004.",
+    },
+    { kind: "heading", text: "The same question in sand, to ACI" },
+    {
+      kind: "worked",
+      example: PILE_CAPACITY_ACI_EXAMPLE,
+      note: "A 0.5 m × 12 m pile in sand (φ′ = 32°, γ′ = 10 kN/m³, β = 0.3, FS = 3): N_q = 23.18, average shaft friction 18.0 kPa, Q_s = 339.3 kN, end pressure 2,781.21 kPa, Q_b = 546.1 kN, Q_u = 885.4 kN and Q_all = 295.1 kN. With β left out, Burland's value at φ′ = 32° is 0.2937 — close to the 0.3 used here.",
+    },
+    { kind: "heading", text: "Solving for the pile length" },
+    {
+      kind: "prose",
+      text: "In pile_length mode the question is turned around: the load is given and the length is the answer. The shaft resistance grows linearly with length while the end bearing grows with the square of the length (the effective stress at the base is γ′·L in sand, and in clay the shaft term alone is linear), so the required length is the root of a quadratic — solved in closed form, then rounded up to the next 0.5 m, because a pile is built in half-metre lengths. For the BS 8004 clay pile above, a load of 800 kN needs an exact length of 22.69 m, so L_req = 23.0 m, at which Q_ult = 2,024.4 kN and Q_all = 809.8 kN. If the load is so large that no length in the search range carries it, the module says so honestly — an anomaly, not a fabricated number.",
+    },
+    { kind: "heading", text: "The pile cap — a pad on piles" },
+    {
+      kind: "prose",
+      text: "Where the pile meets the column, a cap spreads the column load onto the pile heads. The check is optional and treats the cap exactly as the pad-footing module treats a pad: the concentric column load is shared equally between the piles of a square grid centred on the column; the bending moment at the column face comes from the pile reactions outside the face; one-way shear is checked at d from the face against the reactions beyond that section; punching is checked on the perimeter around the column, deducting the piles that fall inside it; and the shear at the column face is checked against the code maximum. The cap is always a check of a given cap and provided steel — it is never sized. BS 8110-1 §3.11, EC2 §6.4 and ACI 318 Chapter 13 each supply their own punching perimeter and resistance, as in the pad-footing chapter.",
+    },
+    {
+      kind: "callout",
+      tone: "warn",
+      title: "What this module does not do",
+      text: "Pile groups and group efficiency are out of scope — this is a single pile, and a group of piles interferes in ways a single-pile factor cannot honestly represent. Lateral loading, negative skin friction, settlement, dynamic or load-test calibration, and bored-versus-driven installation effects beyond the stated α/β values are likewise out of scope; a pile that needs any of those needs a fuller geotechnical design, not this module. FHWA LRFD pile methods are not cited — their documents could not be verified from the sources available, so they are left out rather than asserted.",
+    },
+  ],
+});
+
 const LATERAL_EARTH_PRESSURE = defineGuide({
   slug: "lateral-earth-pressure",
   title: "Lateral earth pressure & retaining walls",
@@ -2284,11 +2723,15 @@ export const GUIDES: Guide[] = [
   PARTICLE_SIZE,
   DIRECT_SHEAR,
   BEARING_CAPACITY,
+  PILE_CAPACITY,
   LATERAL_EARTH_PRESSURE,
   SLOPE_STABILITY,
   CONSOLIDATION,
   BEAM_STATICS,
   RC_BEAM_FLEXURE,
+  PAD_FOOTING,
+  RC_SLAB,
+  STEEL_BEAM,
   RC_BEAM_SHEAR,
   COLUMN_BUCKLING,
   RC_COLUMN,

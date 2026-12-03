@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
+import { NumberField } from "@/components/analyses/NumberField";
 import { VerifiablePanel } from "@/components/compute/VerifiablePanel";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import type { WorkedExample } from "@/lib/compute/types";
@@ -54,6 +55,10 @@ function freshPrefill(): TryBeamInput {
   };
 }
 
+/** The prefill span (8 m) as a plain number — the fallback when the span
+ *  field is empty and a new load/support still needs a position. */
+const PREFILL_SPAN = TRY_BEAM_PREFILL.span ?? 8;
+
 /** How many load-builder changes Undo can step back through. */
 const HISTORY_LIMIT = 20;
 
@@ -86,24 +91,20 @@ function NumField({
   step = "any",
 }: {
   label: string;
-  value: number;
-  onChange: (n: number) => void;
+  value: number | null;
+  onChange: (n: number | null) => void;
   min?: number;
   step?: string;
 }) {
   return (
     <label className="block">
       <span className="text-sm text-muted">{label}</span>
-      <input
-        type="number"
+      <NumberField
         className="input mt-1"
         value={value}
         min={min}
         step={step}
-        onChange={(e) => {
-          const n = Number(e.target.value);
-          if (Number.isFinite(n)) onChange(n);
-        }}
+        onChange={onChange}
       />
     </label>
   );
@@ -144,7 +145,12 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
     }
   }, [highlightRun]);
   const hasInteriorFixed = supports.some(
-    (s) => s.kind === "fixed" && s.position > 1e-6 && s.position < input.span - 1e-6,
+    (s) =>
+      s.kind === "fixed" &&
+      s.position != null &&
+      input.span != null &&
+      s.position > 1e-6 &&
+      s.position < input.span - 1e-6,
   );
 
   /**
@@ -202,7 +208,7 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
         t === "custom" && prev.supports.length === 0
           ? [
               { position: 0, kind: "pin" as const },
-              { position: prev.span, kind: "roller" as const },
+              { position: prev.span ?? PREFILL_SPAN, kind: "roller" as const },
             ]
           : prev.supports,
     }));
@@ -360,7 +366,7 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
               onClick={() =>
                 changeLoads((prev) => ({
                   ...prev,
-                  supports: [...prev.supports, { position: prev.span / 2, kind: "roller" as const }],
+                  supports: [...prev.supports, { position: (prev.span ?? PREFILL_SPAN) / 2, kind: "roller" as const }],
                 }))
               }
             >
@@ -434,7 +440,7 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
             onClick={() =>
               changeLoads((prev) => ({
                 ...prev,
-                points: [...prev.points, { magnitude: 20, position: prev.span / 2 }],
+                points: [...prev.points, { magnitude: 20, position: (prev.span ?? PREFILL_SPAN) / 2 }],
               }))
             }
           >
@@ -462,19 +468,13 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
                 <NumField label="w at start (kN/m)" value={b.wStart} min={0} onChange={(n) => setBand(i, { wStart: n })} />
                 <label className="block">
                   <span className="text-sm text-muted">w at end (kN/m)</span>
-                  <input
-                    type="number"
+                  <NumberField
                     className="input mt-1"
-                    value={b.wEnd ?? ""}
+                    value={b.wEnd}
                     min={0}
                     step="any"
                     placeholder="Uniform"
-                    onChange={(e) => {
-                      const raw = e.target.value;
-                      if (raw === "") return setBand(i, { wEnd: null });
-                      const n = Number(raw);
-                      if (Number.isFinite(n)) setBand(i, { wEnd: n });
-                    }}
+                    onChange={(n) => setBand(i, { wEnd: n })}
                   />
                 </label>
               </div>
@@ -487,7 +487,7 @@ export function TryItDemo({ highlightRun = false }: { highlightRun?: boolean }) 
             onClick={() =>
               changeLoads((prev) => ({
                 ...prev,
-                bands: [...prev.bands, { start: 0, end: prev.span / 2, wStart: 10, wEnd: null }],
+                bands: [...prev.bands, { start: 0, end: (prev.span ?? PREFILL_SPAN) / 2, wStart: 10, wEnd: null }],
               }))
             }
           >

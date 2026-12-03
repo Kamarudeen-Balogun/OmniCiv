@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
+import { NumberField } from "@/components/analyses/NumberField";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Math as Tex } from "@/components/compute/Math";
@@ -251,17 +252,15 @@ export function ExamRunner({
           />
         ) : (
           <div className="mt-4 flex items-center gap-2">
-            <input
-              type="number"
-              inputMode="decimal"
-              value={answer?.kind === "calculation" && answer.value != null ? String(answer.value) : ""}
-              onChange={(e) =>
+            <NumberField
+              value={answer?.kind === "calculation" ? answer.value : null}
+              onChange={(n) =>
                 setAnswers((prev) => ({
                   ...prev,
                   [q.id]: {
                     questionId: q.id,
                     kind: "calculation",
-                    value: e.target.value === "" ? null : Number(e.target.value),
+                    value: n,
                   },
                 }))
               }

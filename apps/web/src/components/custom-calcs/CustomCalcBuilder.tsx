@@ -10,6 +10,7 @@ import {
   type CustomInput,
   type CustomStep,
 } from "@/lib/compute/custom-formula";
+import { NumberField } from "@/components/analyses/NumberField";
 import { saveCustomCalcAction } from "@/app/(app)/custom-calcs/actions";
 import { CustomCalcActions } from "@/components/custom-calcs/CustomCalcActions";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -63,7 +64,7 @@ export function CustomCalcBuilder({
   // of its saved value warns inline. No invented range: the calc carries
   // no range of its own, so the saved value is the honest baseline, and a
   // saved 0 has no meaningful ratio and never warns.
-  const savedValuesRef = useRef<number[]>(initialDefinition.inputs.map((i) => i.value));
+  const savedValuesRef = useRef<(number | null)[]>(initialDefinition.inputs.map((i) => i.value));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -93,9 +94,14 @@ export function CustomCalcBuilder({
       return el ? el.value : null;
     };
     const str = (raw: string | null, fallback: string): string => raw ?? fallback;
-    const num = (raw: string | null, fallback: number): number => {
+    // A live DOM value for a NumberField is its draft text: "" means the
+    // field is empty (null, never a silent 0); junk or a lone "-" is not a
+    // number either, so it reads as null and validation says so.
+    const num = (raw: string | null, fallback: number | null): number | null => {
       if (raw == null) return fallback;
-      return raw === "" ? NaN : Number(raw);
+      if (raw.trim() === "") return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : null;
     };
     return {
       name: str(byId("cc-name"), name),
@@ -269,17 +275,16 @@ export function CustomCalcBuilder({
               placeholder="Label"
               onChange={(e) => setInputs(definition.inputs.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))}
             />
-            <input
+            <NumberField
               className="input h-10 w-full"
-              type="number"
               step="any"
-              value={Number.isFinite(inp.value) ? inp.value : ""}
+              value={inp.value}
               aria-label={`Input ${i + 1} value`}
               placeholder="Value"
-              onChange={(e) =>
+              onChange={(n) =>
                 setInputs(
                   definition.inputs.map((x, j) =>
-                    j === i ? { ...x, value: e.target.value === "" ? NaN : Number(e.target.value) } : x,
+                    j === i ? { ...x, value: n } : x,
                   ),
                 )
               }
@@ -302,7 +307,8 @@ export function CustomCalcBuilder({
             </button>
             {(() => {
               const saved = savedValuesRef.current[i];
-              if (!Number.isFinite(saved) || saved === 0 || !Number.isFinite(inp.value)) return null;
+              if (saved == null || saved === 0 || inp.value == null) return null;
+              if (!Number.isFinite(saved) || !Number.isFinite(inp.value)) return null;
               const ratio = inp.value / saved;
               if (ratio < 2 && ratio > 0.5) return null;
               return (

@@ -55,6 +55,24 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   // struct.rc_beam_flexure — solved unknown (design mode)
   A_s_req: { symbol: "A_s", label: "Required tension steel" },
   A_s_prime: { symbol: "A'_s", label: "Required compression steel" },
+  // struct.pad_footing (concentric pad footing, BS 8110 / EC2 / ACI)
+  B_prov: { symbol: "B", label: "Footing width B" },
+  L_prov: { symbol: "L", label: "Footing length L" },
+  q_applied: { symbol: "q", label: "Applied bearing pressure" },
+  M_face: { symbol: "M", label: "Moment at the column face" },
+  v_Ed_punch: { symbol: "v_{Ed}", label: "Punching shear stress" },
+  v_Rd_punch: { symbol: "v_{Rd}", label: "Punching shear resistance" },
+  utilisation: { symbol: "U", label: "Governing utilisation" },
+  // struct.rc_slab (one-way solid slab, BS 8110 / EC2 / ACI)
+  M_Ed: { symbol: "M_Ed", label: "Design moment (governing)" },
+  A_s_dist: { symbol: "A_{s,trans}", label: "Transverse / distribution steel" },
+  V_Ed: { symbol: "V_Ed", label: "Design shear" },
+  d_req: { symbol: "d_{req}", label: "Required effective depth" },
+  // struct.steel_beam (hot-rolled I-section, BS 5950-1 / EC3 / AISC 360)
+  M_b_Rd: { symbol: "M_{b,Rd}", label: "Lateral-torsional buckling resistance" },
+  S_req: { symbol: "S_{req}", label: "Required plastic section modulus" },
+  I_req: { symbol: "I_{req}", label: "Required second moment of area" },
+  delta: { symbol: "\\delta", label: "Deflection" },
   // struct.rc_column (N–M interaction — any section, EC2 / ACI)
   N_Ed: { symbol: "N_Ed", label: "Factored axial load" },
   N_0: { symbol: "N_0", label: "Squash load (pure axial)" },
@@ -176,6 +194,21 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   Ngamma: { symbol: "N_γ", label: "Bearing factor (self-weight)" },
   B: { symbol: "B", label: "Footing width / diameter" },
   L: { symbol: "L", label: "Footing length" },
+  // geotech.pile_capacity (single pile — shaft + end bearing, BS 8004 / EC7 / ACI)
+  Qs: { symbol: "Q_s", label: "Shaft resistance" },
+  Qb: { symbol: "Q_b", label: "End-bearing resistance" },
+  Qult: { symbol: "Q_u", label: "Ultimate pile capacity" },
+  Qall: { symbol: "Q_a", label: "Allowable pile capacity" },
+  L_req: { symbol: "L", label: "Required pile length" },
+  fs: { symbol: "f_s", label: "Unit shaft friction" },
+  qb: { symbol: "q_b", label: "End-bearing pressure" },
+  cap_M_face: { symbol: "M", label: "Cap moment at the column face" },
+  cap_As_req: { symbol: "A_s", label: "Cap required bottom steel" },
+  cap_V_Ed: { symbol: "V_{Ed}", label: "Cap one-way shear demand" },
+  cap_V_Rd: { symbol: "V_{Rd}", label: "Cap one-way shear resistance" },
+  cap_v_Ed: { symbol: "v_{Ed}", label: "Cap punching shear stress" },
+  cap_v_Rd: { symbol: "v_{Rd}", label: "Cap punching shear resistance" },
+  cap_utilization: { symbol: "U_{cap}", label: "Governing cap utilisation" },
   // geotech.lateral_earth_pressure (retaining wall — Rankine / Coulomb; active /
   // passive / at-rest; thrust or gravity-wall stability). Keys "K" and "e"
   // collide with other modules, so the engine ships its own label for those two.
@@ -301,6 +334,8 @@ export const MODULE_NAMES: Record<string, string> = {
   "geotech.direct_shear": "Direct shear box (φ, c envelope)",
   "geotech.bearing_capacity":
     "Bearing capacity (shallow foundation, Terzaghi / Meyerhof / EC7, capacity or footing size)",
+  "geotech.pile_capacity":
+    "Axial pile capacity (single pile, shaft + end bearing, BS 8004 / EC7 / ACI, capacity or pile length, optional pile-cap check)",
   "geotech.lateral_earth_pressure":
     "Lateral earth pressure (retaining wall, Rankine / Coulomb, active / passive / at-rest, thrust or wall stability)",
   "geotech.slope_stability":
@@ -308,6 +343,9 @@ export const MODULE_NAMES: Record<string, string> = {
   "geotech.consolidation":
     "Consolidation settlement (1-D Terzaghi, Cc/Cr or mv, settlement / time / degree / cv)",
   "struct.rc_beam_flexure": "RC beam flexure (any section, EC2 / ACI, analysis or design)",
+  "struct.pad_footing": "Pad footing design (concentric square/rectangular pad, BS 8110 / EC2 / ACI, design or check)",
+  "struct.rc_slab": "RC slab — one-way design & punching check (one-way solid slab, BS 8110 / EC2 / ACI, design or check)",
+  "struct.steel_beam": "Steel beam — bending, buckling & deflection (hot-rolled I-section, BS 5950-1 / EC3 / AISC 360, design or check)",
   "struct.rc_beam_shear": "RC beam shear (any section, EC2 / ACI, capacity or required links)",
   "struct.rc_column": "RC column N–M interaction (any section, EC2 / ACI, capacity or check)",
   "hyd.manning": "Manning open-channel flow (any section, any unknown)",

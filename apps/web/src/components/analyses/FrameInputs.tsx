@@ -6,13 +6,12 @@ import {
   frameInputError,
   type FrameInputs as InputValue,
 } from "@/lib/compute/frame-inputs";
+import { NumberField } from "@/components/analyses/NumberField";
 
 const field =
   "min-h-11 w-full rounded-md border border-border bg-surface px-2 py-2 text-sm text-text";
 const button =
   "min-h-11 rounded-md border border-border px-3 py-2 text-sm hover:bg-surface-2";
-const display = (n: number | null | undefined) =>
-  n != null && Number.isFinite(n) ? n : "";
 
 function supportGlyph(support: string): string {
   if (support === "pin") return "△";
@@ -24,7 +23,10 @@ function supportGlyph(support: string): string {
 /** Small live preview of the frame as defined (geometry + supports + loads,
  *  no results) so the user sees the structure before running it. */
 function FramePreview({ v }: { v: InputValue }) {
-  const joints = v.frameJoints.filter((j) => Number.isFinite(j.x) && Number.isFinite(j.y));
+  const joints = v.frameJoints.filter(
+    (j): j is InputValue["frameJoints"][number] & { x: number; y: number } =>
+      j.x != null && j.y != null && Number.isFinite(j.x) && Number.isFinite(j.y),
+  );
   if (joints.length < 2) return null;
   const xs = joints.map((j) => j.x);
   const ys = joints.map((j) => j.y);
@@ -205,15 +207,14 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               x (m)
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(j.x)}
-                onChange={(e) =>
+                value={j.x}
+                onChange={(n) =>
                   update({
                     frameJoints: v.frameJoints.map((q, k) =>
-                      k === i ? { ...q, x: Number(e.target.value) } : q,
+                      k === i ? { ...q, x: n } : q,
                     ),
                   })
                 }
@@ -221,15 +222,14 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               y (m)
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(j.y)}
-                onChange={(e) =>
+                value={j.y}
+                onChange={(n) =>
                   update({
                     frameJoints: v.frameJoints.map((q, k) =>
-                      k === i ? { ...q, y: Number(e.target.value) } : q,
+                      k === i ? { ...q, y: n } : q,
                     ),
                   })
                 }
@@ -259,15 +259,14 @@ export function FrameInputs({
             {j.support === "roller" ? (
               <label className="text-xs">
                 Roller normal (°)
-                <input
+                <NumberField
                   className={field}
-                  type="number"
                   step="any"
-                  value={display(j.rollerNormalDeg ?? 90)}
-                  onChange={(e) =>
+                  value={j.rollerNormalDeg ?? 90}
+                  onChange={(n) =>
                     update({
                       frameJoints: v.frameJoints.map((q, k) =>
-                        k === i ? { ...q, rollerNormalDeg: Number(e.target.value) } : q,
+                        k === i ? { ...q, rollerNormalDeg: n } : q,
                       ),
                     })
                   }
@@ -418,15 +417,14 @@ export function FrameInputs({
                   </label>
                   <label className="text-xs">
                     E (GPa, optional — 200 for steel)
-                    <input
+                    <NumberField
                       className={field}
-                      type="number"
                       step="any"
-                      value={display(m.E)}
-                      onChange={(e) =>
+                      value={m.E ?? null}
+                      onChange={(n) =>
                         update({
                           frameMembers: v.frameMembers.map((q, k) =>
-                            k === i ? { ...q, E: e.target.value === "" ? null : Number(e.target.value) } : q,
+                            k === i ? { ...q, E: n } : q,
                           ),
                         })
                       }
@@ -437,15 +435,14 @@ export function FrameInputs({
                 <div className="grid gap-3 sm:grid-cols-3">
                   <label className="text-xs">
                     E (GPa)
-                    <input
+                    <NumberField
                       className={field}
-                      type="number"
                       step="any"
-                      value={display(m.E)}
-                      onChange={(e) =>
+                      value={m.E ?? null}
+                      onChange={(n) =>
                         update({
                           frameMembers: v.frameMembers.map((q, k) =>
-                            k === i ? { ...q, E: Number(e.target.value) } : q,
+                            k === i ? { ...q, E: n } : q,
                           ),
                         })
                       }
@@ -453,15 +450,14 @@ export function FrameInputs({
                   </label>
                   <label className="text-xs">
                     A (m²)
-                    <input
+                    <NumberField
                       className={field}
-                      type="number"
                       step="any"
-                      value={display(m.A)}
-                      onChange={(e) =>
+                      value={m.A ?? null}
+                      onChange={(n) =>
                         update({
                           frameMembers: v.frameMembers.map((q, k) =>
-                            k === i ? { ...q, A: Number(e.target.value) } : q,
+                            k === i ? { ...q, A: n } : q,
                           ),
                         })
                       }
@@ -469,15 +465,14 @@ export function FrameInputs({
                   </label>
                   <label className="text-xs">
                     I (m⁴, in-plane)
-                    <input
+                    <NumberField
                       className={field}
-                      type="number"
                       step="any"
-                      value={display(m.I)}
-                      onChange={(e) =>
+                      value={m.I ?? null}
+                      onChange={(n) =>
                         update({
                           frameMembers: v.frameMembers.map((q, k) =>
-                            k === i ? { ...q, I: Number(e.target.value) } : q,
+                            k === i ? { ...q, I: n } : q,
                           ),
                         })
                       }
@@ -547,15 +542,14 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               Fx ({v.frameForceUnit})
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(l.fx ?? 0)}
-                onChange={(e) =>
+                value={l.fx ?? null}
+                onChange={(n) =>
                   update({
                     frameJointLoads: v.frameJointLoads.map((q, k) =>
-                      k === i ? { ...q, fx: Number(e.target.value) } : q,
+                      k === i ? { ...q, fx: n } : q,
                     ),
                   })
                 }
@@ -563,15 +557,14 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               Fy ({v.frameForceUnit})
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(l.fy ?? 0)}
-                onChange={(e) =>
+                value={l.fy ?? null}
+                onChange={(n) =>
                   update({
                     frameJointLoads: v.frameJointLoads.map((q, k) =>
-                      k === i ? { ...q, fy: Number(e.target.value) } : q,
+                      k === i ? { ...q, fy: n } : q,
                     ),
                   })
                 }
@@ -579,15 +572,14 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               Mz ({v.frameForceUnit}·m)
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(l.mz ?? 0)}
-                onChange={(e) =>
+                value={l.mz ?? null}
+                onChange={(n) =>
                   update({
                     frameJointLoads: v.frameJointLoads.map((q, k) =>
-                      k === i ? { ...q, mz: Number(e.target.value) } : q,
+                      k === i ? { ...q, mz: n } : q,
                     ),
                   })
                 }
@@ -645,15 +637,14 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               w at start ({v.frameForceUnit}/m)
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(u.w_start)}
-                onChange={(e) =>
+                value={u.w_start}
+                onChange={(n) =>
                   update({
                     frameMemberUDLs: v.frameMemberUDLs.map((q, k) =>
-                      k === i ? { ...q, w_start: Number(e.target.value) } : q,
+                      k === i ? { ...q, w_start: n } : q,
                     ),
                   })
                 }
@@ -661,18 +652,15 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               w at end (optional — trapezoidal)
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(u.w_end)}
+                value={u.w_end ?? null}
                 placeholder="same as start"
-                onChange={(e) =>
+                onChange={(n) =>
                   update({
                     frameMemberUDLs: v.frameMemberUDLs.map((q, k) =>
-                      k === i
-                        ? { ...q, w_end: e.target.value === "" ? null : Number(e.target.value) }
-                        : q,
+                      k === i ? { ...q, w_end: n } : q,
                     ),
                   })
                 }
@@ -756,15 +744,14 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               Magnitude ({v.frameForceUnit})
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(p.magnitude)}
-                onChange={(e) =>
+                value={p.magnitude}
+                onChange={(n) =>
                   update({
                     frameMemberPointLoads: v.frameMemberPointLoads.map((q, k) =>
-                      k === i ? { ...q, magnitude: Number(e.target.value) } : q,
+                      k === i ? { ...q, magnitude: n } : q,
                     ),
                   })
                 }
@@ -772,15 +759,14 @@ export function FrameInputs({
             </label>
             <label className="text-xs">
               Position from start (m)
-              <input
+              <NumberField
                 className={field}
-                type="number"
                 step="any"
-                value={display(p.position)}
-                onChange={(e) =>
+                value={p.position}
+                onChange={(n) =>
                   update({
                     frameMemberPointLoads: v.frameMemberPointLoads.map((q, k) =>
-                      k === i ? { ...q, position: Number(e.target.value) } : q,
+                      k === i ? { ...q, position: n } : q,
                     ),
                   })
                 }

@@ -9,3 +9,4 @@ from . import bearing_capacity  # noqa: F401  self-registers geotech.bearing_cap
 from . import lateral_earth_pressure  # noqa: F401  self-registers geotech.lateral_earth_pressure
 from . import slope_stability  # noqa: F401  self-registers geotech.slope_stability
 from . import consolidation  # noqa: F401  self-registers geotech.consolidation
+from . import pile_capacity  # noqa: F401  self-registers geotech.pile_capacity
