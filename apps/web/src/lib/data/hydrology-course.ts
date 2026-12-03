@@ -9,13 +9,15 @@ import {
 /** Hydrology & water resources (300 level, Water & Hydraulics track).
  *
  *  Rainfall, runoff and hydrographs — how much water a catchment delivers
- *  to the channel. There is no engine module for hydrology, so all four
- *  worked examples are hand-verified: every number was checked by hand
- *  against the stated inputs, and each example says so in its summary,
- *  assumptions and provenance. The catchment is the same 2.5 km²
- *  throughout, so the lessons build on each other. Track-exam values in
- *  exam-questions-water-surveying.ts come only from this course's worked
- *  examples.
+ *  to the channel. All four worked examples are engine examples
+ *  (hyd.rational_runoff, hyd.unit_hydrograph, hyd.flood_frequency,
+ *  hyd.infiltration — Chow, Applied Hydrology), imported verbatim from
+ *  the compute library, so the course teaches the exact numbers the
+ *  platform computes. The catchment is the same 2.5 km² throughout, so
+ *  the lessons build on each other. The intensity stays a given input,
+ *  read from the local IDF curves — it is never calculated. Track-exam
+ *  values in exam-questions-water-surveying.ts come only from this
+ *  course's worked examples.
  */
 export const HYDROLOGY_COURSE: Course = {
   id: "hydrology",
@@ -69,7 +71,7 @@ export const HYDROLOGY_COURSE: Course = {
         {
           kind: "worked",
           example: HYDRO_RATIONAL_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — the rational method on the worked catchment (module hyd.rational_runoff).",
         },
         {
           kind: "checkpoint",
@@ -116,7 +118,7 @@ export const HYDROLOGY_COURSE: Course = {
         {
           kind: "worked",
           example: HYDRO_RATIONAL_EXAMPLE,
-          note: "The same worked example as the last lesson — this time read the time-of-concentration step. Hand-verified.",
+          note: "The same worked example as the last lesson — this time read the time-of-concentration step. Engine example (module hyd.rational_runoff).",
         },
         {
           kind: "checkpoint",
@@ -161,7 +163,7 @@ export const HYDROLOGY_COURSE: Course = {
         {
           kind: "worked",
           example: HYDRO_HYDROGRAPH_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — the triangular hydrograph on the worked storm (module hyd.unit_hydrograph).",
         },
         {
           kind: "checkpoint",
@@ -214,7 +216,7 @@ export const HYDROLOGY_COURSE: Course = {
         {
           kind: "worked",
           example: HYDRO_FLOOD_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — the Gumbel 100-year flood on the worked record (module hyd.flood_frequency).",
         },
         {
           kind: "checkpoint",
@@ -261,7 +263,7 @@ export const HYDROLOGY_COURSE: Course = {
         {
           kind: "worked",
           example: HYDRO_INFILTRATION_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — the Φ-index of the worked storm (module hyd.infiltration).",
         },
         {
           kind: "checkpoint",

@@ -9,13 +9,12 @@ import { SOIL_PHASE_EXAMPLE } from "@/lib/compute/soil-index-examples";
  *
  *  Atterberg limits, particle-size grading, compaction and classification
  *  — what the soil is before you test its strength. The phase-relationship
- *  example is hand-verified (no engine module covers it): every number
- *  was checked by hand against the stated inputs, and the example says so
- *  in its summary, assumptions and provenance. The Atterberg, grading and
- *  compaction lessons reuse the engine's own ATTERBERG_EXAMPLE,
- *  PARTICLE_SIZE_EXAMPLE and COMPACTION_EXAMPLE. Track-exam values in
+ *  example is the engine's own output (module geotech.phase_relationships,
+ *  Das — Geotechnical Engineering). The Atterberg, grading and compaction
+ *  lessons reuse the engine's own ATTERBERG_EXAMPLE, PARTICLE_SIZE_EXAMPLE
+ *  and COMPACTION_EXAMPLE. Track-exam values in
  *  exam-questions-geotechnical.ts come only from this course's worked
- *  examples, hand-verified ones included.
+ *  examples.
  */
 export const SOIL_INDEX_PROPERTIES_COURSE: Course = {
   id: "soil-index-properties",
@@ -81,7 +80,7 @@ export const SOIL_INDEX_PROPERTIES_COURSE: Course = {
         {
           kind: "worked",
           example: SOIL_PHASE_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module geotech.phase_relationships, Das — Geotechnical Engineering.",
         },
         {
           kind: "checkpoint",

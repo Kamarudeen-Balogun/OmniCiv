@@ -373,6 +373,18 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       ],
       points: 1,
     },
+    {
+      id: "steel-design-theory-6",
+      prompt:
+        "The same 200 × 12 mm S275 bar with two 22 mm holes resists 579.6 kN to EC3, 617.8 kN to BS 5950 and 594.0 kN to AISC 360. Explain why the three codes differ, and which section governs in each.",
+      guide: [
+        "States EC3 §6.2.3 gives N_u,Rd = 0.9·A_net·f_u/γ_M2 = 579.6 kN against N_pl,Rd = 660.0 kN, so the holes govern",
+        "States BS 5950-1 §4.6 with cl 3.4.3 credits the net section with K_e = 1.2 (S275), giving A_e = 2,246.4 mm² and P_t,net = 617.8 kN against 660.0 kN gross, so the holes govern at the higher value",
+        "States AISC 360 Ch. D splits the check into yielding (0.90·F_y·A_g = 594.0 kN) and rupture (0.75·F_u·A_e = 603.7 kN, U = 1.0 for a plate bolted through its full width), so yielding on the gross section governs at 594.0 kN",
+        "States the differences are the codes' safety formats for the same physics — a reduction on the net section (EC3), an allowance on it (BS 5950), or separate resistance factors for the two failure modes (AISC)",
+      ],
+      points: 1,
+    },
   ],
   "rc-beam-shear": [
     {
@@ -707,7 +719,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       prompt:
         "A portal frame has m = 3 members, r = 6 reaction components and j = 4 joints. Calculate its degree of indeterminacy using 3m + r − 3j.",
       expected: 3,
-      unit: "",
+      unit: null,
       tolerance: 0.02,
       points: 1,
       source: "indeterminate-structures:frame",
@@ -904,6 +916,46 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       points: 1,
       source: "reinforced-concrete-beam:rc-slab-punching",
     },
+    {
+      id: "reinforced-concrete-beam-calc-15",
+      prompt:
+        "An interior two-way panel, 5000 × 5000 mm, carries a total design load w_Ed = 20 kN/m² to BS 8110-1 §3.5.3. The Table 3.14 coefficients are β_sx,neg = 0.031, β_sx,pos = 0.024, β_sy,neg = 0.032, β_sy,pos = 0.024. Calculate the long-span support moment m_sy,sup in kN·m/m.",
+      expected: 16.0,
+      unit: "kN·m/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab-two-way",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-16",
+      prompt:
+        "The same interior two-way panel (5000 × 5000 mm, w_Ed = 20 kN/m², d = 150 mm, f_cu = 30 MPa, f_y = 460 MPa) has a governing long-span support moment of 16.0 kN·m/m. The K-method gives K = 0.0237 against K′ = 0.1558, so the lever arm is capped at z = 0.95d = 142.5 mm and f_yd = 460/1.05 = 438.095 MPa. Calculate the required steel in the long direction A_sy in mm²/m.",
+      expected: 256.3,
+      unit: "mm²/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab-two-way",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-17",
+      prompt:
+        "A two-way flat-plate floor, 6000 × 4000 mm, 500 mm square columns, no beams, carries a total factored load q_u = 12.56 kN/m² to ACI 318-19 §8.10 (Direct Design Method). The clear span in the direction of the moments is l_n = 5500 mm. Calculate the total factored static moment M_o in kN·m.",
+      expected: 189.97,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab-ddm",
+    },
+    {
+      id: "reinforced-concrete-beam-calc-18",
+      prompt:
+        "The same flat-plate floor (M_o = 189.97 kN·m) has an end-span interior-negative total of 132.98 kN·m, of which the 2000 mm wide column strip takes 0.75. The column-strip moment is 99.73 kN·m at d = 170 mm, f′c = 25 MPa, f_y = 420 MPa; the Whitney block gives R_n = 1.917 MPa and ρ = 0.00479. Calculate the required steel in that column strip in mm².",
+      expected: 1629.2,
+      unit: "mm²",
+      tolerance: 0.02,
+      points: 1,
+      source: "reinforced-concrete-beam:rc-slab-ddm",
+    },
   ],
   "column-buckling": [
     {
@@ -1023,7 +1075,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       prompt:
         "A steel column has squash load A·f_y = 2,750 kN and Euler critical load N_cr = 1,827.7 kN. Calculate its non-dimensional slenderness λ̄ = √(A·f_y/N_cr).",
       expected: 1.227,
-      unit: "",
+      unit: null,
       tolerance: 0.02,
       points: 1,
       source: "steel-design:steel-ec3",
@@ -1097,6 +1149,46 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "steel-design:steel-beam-aisc",
+    },
+    {
+      id: "steel-design-calc-14",
+      prompt:
+        "The same 200 × 12 mm S275 bar (p_y = 275 MPa) is checked to BS 5950-1 §4.6: with K_e = 1.2 the effective net area is A_e = 2,246.4 mm². Calculate the net-section tension capacity P_t,net = p_y·A_e in kN.",
+      expected: 617.8,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-tension-bs5950",
+    },
+    {
+      id: "steel-design-calc-15",
+      prompt:
+        "The same 200 × 12 mm S275 bar (F_y = 275 MPa, gross area A_g = 2,400 mm²) is checked to AISC 360 Ch. D §D2: the resistance factor for tensile yielding is φ_t = 0.90. Calculate the tensile yielding strength φ_t·P_n = 0.90·F_y·A_g in kN.",
+      expected: 594.0,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-tension-aisc",
+    },
+    {
+      id: "steel-design-calc-16",
+      prompt:
+        "The same four-bolt joint is checked to BS 5950-1 §6.3: each M20 grade 8.8 bolt shears at P_s = 91.9 kN and bears at P_bs = 110.4 kN, and the four bolts share the load equally. Calculate the connection resistance F_Rd = n·min(P_s, P_bs) in kN.",
+      expected: 367.5,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-connection-bs5950",
+    },
+    {
+      id: "steel-design-calc-17",
+      prompt:
+        "The same four-bolt joint is checked to AISC 360 Ch. J (LRFD): each A325 bolt shears at φR_n,v = 87.7 kN and bears at φR_n,b = 185.8 kN, and the four bolts share the load equally. Calculate the connection resistance F_Rd = n·min(φR_n,v, φR_n,b) in kN.",
+      expected: 350.6,
+      unit: "kN",
+      tolerance: 0.02,
+      points: 1,
+      source: "steel-design:steel-connection-aisc",
     },
   ],
   "rc-beam-shear": [
@@ -1211,6 +1303,16 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       tolerance: 0.02,
       points: 1,
       source: "rc-column:rc-column",
+    },
+    {
+      id: "rc-column-calc-6",
+      prompt:
+        "A 300 × 500 mm column to BS 8110-1 carries N_Ed = 981.69 kN with M_Edx = 200 kN·m and M_Edy = 100 kN·m. The Table 3.22 coefficient at N/(b·h·f_cu) = 0.218 is β = 0.748, and the effective depths are h' = 450 mm and b' = 250 mm. M_x/h' = 0.444 exceeds M_y/b' = 0.400, so the x-axis governs (eq 40). Calculate the equivalent uniaxial moment M_x' = M_x + β·(h'/b')·M_y in kN·m.",
+      expected: 334.68,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "rc-column:rc-column-biaxial",
     },
   ],
 };

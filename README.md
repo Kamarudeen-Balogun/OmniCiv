@@ -81,7 +81,7 @@ re-seed, Docker, and every HTTP endpoint. (Windows/PowerShell notes included.)
 Verify the engine any time:
 
 ```bash
-# 432 golden tests across the 28 live modules
+# 850 tests across the 59 live modules
 python -m pytest services/compute/tests -q
 ```
 
@@ -108,16 +108,29 @@ python -m pytest services/compute/tests -q
 
 🟢 **Working platform.** Both **Practice** and **Learn** run on the live engine today:
 
-- **28 deterministic compute modules live across all 7 domains** —
-  *geotechnical* (triaxial CU, Atterberg limits, Proctor compaction,
-  particle-size, direct-shear), *structural* (simply-supported beam, RC beam
-  flexure, column buckling, planar frame by direct stiffness), *hydraulics* (Manning open-channel, hydraulic jump),
-  *materials* (concrete strength, flexural strength), *environmental* (DO-sag),
-  *surveying* (traverse adjustment), and *transportation* (vertical curve) —
-  each backed by **golden tests** (432 passing) against textbook / standard
-  worked examples.
-- **120-method catalog** (30 live; the rest scoped as *planned*),
-  browsable across the 7 domains, with a `⌘K` command palette. New users pick
+- **57 deterministic compute modules live across 9 domains** —
+  *geotechnical* (12: triaxial CU, Atterberg limits, Proctor compaction,
+  particle-size, direct shear, bearing capacity, lateral earth pressure,
+  slope stability, consolidation, pile capacity, phase relationships,
+  pile group), *structural* (18: simply-supported beam, axial/bending/
+  shear stress, torsion, RC beam flexure, RC beam shear, RC column,
+  RC section, column buckling, load combinations, pad footing, RC slab,
+  steel beam, steel tension, steel bolted connection, truss, planar
+  frame by direct stiffness), *hydraulics* (9: Manning open-channel,
+  hydraulic jump, pipe flow, rational runoff, unit hydrograph, flood
+  frequency, infiltration, hydrostatic pressure, venturi meter),
+  *materials* (2: concrete strength, flexural strength),
+  *environmental* (4: DO sag, sedimentation, water filtration, water
+  disinfection), *surveying* (3: traverse adjustment, levelling,
+  circular curve), *transportation* (5: pavement traffic, flexible
+  pavement, rigid pavement, vertical curve, horizontal curve),
+  *mathematics* (3: beam calculus, linear system 2×2, beam ODE), and
+  *general* (1: author-defined custom formula) —
+  each backed by **golden tests** (808 passing) against textbook / standard
+  worked examples. See [docs/COMPUTE_MODULES.md](docs/COMPUTE_MODULES.md)
+  for the full registry.
+- **136-method catalog** (58 live; the rest scoped as *planned*),
+  browsable across the 8 catalog domains, with a `⌘K` command palette. New users pick
   a practice category at join (Nigeria & West Africa, Europe & Commonwealth,
   or United States) and the catalog puts their pack first; a first-run
   checklist on the dashboard assigns the doing — run an analysis, save a
@@ -134,7 +147,7 @@ python -m pytest services/compute/tests -q
   rate, total re-summed), rates entered by the author — no price database —
   and cheaper options only from what-if variants the engine re-verified.
 - **OmniCiv Guides** — an in-app textbook (Knowledge tab).
-- **Live data** on Supabase (Postgres, **59 migrations**) with **auth on**
+- **Live data** on Supabase (Postgres, **87 migrations**) with **auth on**
   (email + password) and row-level security across all tables.
 - **Collaboration** — per-project invites (email link, 7 days) with viewer /
   editor roles, managed from the People section on each project page;

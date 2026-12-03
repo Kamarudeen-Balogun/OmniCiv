@@ -51,6 +51,8 @@ import {
   RC_SLAB_EC2_EXAMPLE,
   RC_SLAB_ACI_EXAMPLE,
 } from "@/lib/compute/rc-slab-example";
+import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
+import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
 import {
@@ -58,7 +60,7 @@ import {
   COLUMN_BUCKLING_EC3_EXAMPLE,
   COLUMN_BUCKLING_AISC_EXAMPLE,
 } from "@/lib/compute/column-buckling-example";
-import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { RC_COLUMN_EXAMPLE, RC_COLUMN_BS8110_BIAXIAL_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
 import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
@@ -104,8 +106,12 @@ export type CheckpointExampleRef =
   | "hydro-flood"
   | "hydro-infiltration"
   | "steel-tension"
+  | "steel-tension-bs5950"
+  | "steel-tension-aisc"
   | "steel-ec3"
   | "steel-connection"
+  | "steel-connection-bs5950"
+  | "steel-connection-aisc"
   | "steel-beam"
   | "steel-beam-ec3"
   | "steel-beam-aisc"
@@ -114,6 +120,8 @@ export type CheckpointExampleRef =
   | "deep-group"
   | "deep-pad"
   | "rc-slab"
+  | "rc-slab-two-way"
+  | "rc-slab-ddm"
   | "pavement-traffic"
   | "pavement-flexible"
   | "pavement-rigid"
@@ -125,7 +133,8 @@ export type CheckpointExampleRef =
   | "design-beam"
   | "design-column"
   | "design-bearing"
-  | "design-drain";
+  | "design-drain"
+  | "rc-column-biaxial";
 
 /** A block of lesson content — a small discriminated union so lessons are
  *  structured (prose, math, nomenclature, diagrams, full worked examples)
@@ -2037,13 +2046,15 @@ const SOON: Course[] = [
       {
         id: "rc-slab-design",
         title: "One-way RC slabs — the 1 m strip and punching",
-        minutes: 12,
-        summary: "Design a one-way spanning solid slab as a 1 m wide strip — flexure, minimum and distribution steel, one-way shear and deflection — then check punching shear where the slab meets a column.",
+        minutes: 16,
+        summary: "Design a one-way spanning solid slab as a 1 m wide strip — flexure, minimum and distribution steel, one-way shear and deflection — then check punching shear where the slab meets a column, design a two-way slab by the BS 8110 coefficient tables, and design a two-way flat plate by the ACI 318 Direct Design Method.",
         objectives: [
           "Design a one-way slab as a 1 m strip and find the main steel for the governing moment",
           "Apply the code minimum and distribution steel, and say when the minimum governs",
           "Check one-way shear and deflection, and find the required depth",
           "Check punching shear at an internal slab–column connection",
+          "Design a two-way slab by the BS 8110 coefficient tables and say when they apply",
+          "Design one direction of a two-way flat plate by the ACI 318 Direct Design Method and say when it applies",
         ],
         blocks: [
           { kind: "prose", text: "A slab is the first element in the load path — slab → beam → column → foundation — and a **one-way slab** carries its load to the supports in one direction only, so it is designed as a **1 m wide strip** of slab: a beam 1000 mm wide whose load is the design pressure w_Ed in kN/m². The strip's moments and shear come from elastic analysis of a single span with the stated support condition: simply supported (wL²/8 at midspan), one end continuous (wL²/8 at the support, 9wL²/128 in the span), both ends continuous (wL²/12 at the supports, wL²/24 in the span) or cantilever (wL²/2 at the support). Flexure on the strip is the same K-method you used for beams, on a 1000 mm wide section: the demand ratio K against the balanced limit K′, the lever arm z, and A_s = M/(f_yd·z)." },
@@ -2069,11 +2080,19 @@ const SOON: Course[] = [
           { kind: "worked", example: RC_SLAB_EC2_EXAMPLE, note: "Engine example — module struct.rc_slab, EC2 (BS EN 1992-1-1). Same slab as the BS 8110 example." },
           { kind: "worked", example: RC_SLAB_ACI_EXAMPLE, note: "Engine example — module struct.rc_slab, ACI 318-19 Ch. 7. Same slab as the BS 8110 example." },
           { kind: "prose", text: "Where a flat slab meets a column, the column load punches through the slab on a critical perimeter around the column — at 1.5d for BS 8110 (square corners), at 2d for EC2 (rounded corners, β = 1.15 for a concentric interior load), at d/2 for ACI (φ = 0.75). The check is optional: supply the column load N_Ed and the column width b_c and the engine checks it; leave them out and the slab is designed as a one-way strip only, as in the three worked examples above. The engine's punching scenario is a check-mode run — L = 5000 mm, w = 12 kN/m², d = 250 mm, h = 275 mm, N_Ed = 500 kN on a 400 × 400 mm column, A_s,prov = 500 mm²/m each way (M_Ed = 37.5 kN·m/m, V_Ed = 30.0 kN/m). To BS 8110 the stress on the 1.5d perimeter is v = 0.4210 MPa against v_c = 0.4417 MPa (utilisation 0.953, governing); to EC2 it is v_Ed = 0.4623 MPa against v_Rd,c = 0.4999 MPa on the 2d perimeter (v_min governs, 0.925); to ACI it is v_u = 0.7614 MPa against φv_c = 1.3556 MPa on the d/2 perimeter (0.562) — but the ACI steel minimum of 495.0 mm²/m against 500 provided governs that run at 0.990. Punching is a local failure with no warning, so a utilisation near 1.0 here is a design that needs a thicker slab or a column head, not a rounding error to accept." },
+          { kind: "prose", text: "A slab supported on all four sides with ly/lx ≤ 2.0 carries load in **both** directions — a two-way slab — and BS 8110 sizes it by coefficient tables instead of a strip. **Table 3.14** covers restrained panels (corners held down, provision for torsion): nine edge conditions from an interior panel (four edges continuous) through one or two edges discontinuous to four edges discontinuous. **Table 3.13** covers a panel simply supported on four sides with corners free to lift — a different case with no support moments and no torsion provision. In both tables the moment per unit width is m = β·n·l_x², with n the total design load and l_x the SHORTER span; β_sx and β_sy are read for the panel's edge condition at the ly/lx ratio, linearly interpolated between the tabulated ratios (1.0 to 2.0). The moments apply to the **middle strips** only (the middle 3/4 of the width; each edge strip is 1/8), the edge-strip steel need not exceed the Table 3.25 minimum, and the Table 3.14 moments are NOT redistributed. The tables apply to rectangular panels under a uniformly distributed load with no holes or openings; for continuous slabs the loads and spans on adjacent panels must be approximately the same. Torsion steel is still required at corners by §3.5.3.5 rules 5–7 (full at a corner simply supported on both meeting edges, half where continuous over one edge only, none where continuous over both) — the module states the rule but does not compute the amounts. EC2 has no equivalent coefficient table (it analyses the plate or uses yield-line), so the BS 8110 tables are one route — and the ACI 318 Direct Design Method (§8.10), a floor-system method for flat plates, is the other, covered next." },
+          { kind: "math", latex: "m_{sx} = \\beta_{sx}\\,n\\,l_x^{2}, \\qquad m_{sy} = \\beta_{sy}\\,n\\,l_x^{2}, \\qquad \\dfrac{l_y}{l_x} \\le 2.0", caption: "Two-way slab moments by the BS 8110 coefficient tables (Tables 3.13/3.14, §3.5.3.4) — β from the panel's edge condition at the ly/lx ratio, n the total design load, l_x the shorter span." },
+          { kind: "prose", text: "The worked panel is an interior panel, 5000 × 5000 mm, w_Ed = 20 kN/m², d = 150 mm, h = 175 mm, f_cu = 30 MPa, f_y = 460 MPa. At ly/lx = 1.000 the Table 3.14 coefficients are β_sx,neg 0.031, β_sx,pos 0.024, β_sy,neg 0.032, β_sy,pos 0.024, and n·l_x² = 20 × 5² = 500 kN·m/m, so m_sx,sup = 15.5, m_sx,span = 12.0, m_sy,sup = 16.0, m_sy,span = 12.0 kN·m/m. The K-method sizes the steel per moment (f_yd = 460/1.05 = 438.095 MPa, z capped at 0.95d = 142.5 mm): 248.3 mm²/m short direction, 256.3 mm²/m long direction, against a Table 3.25 minimum of 227.5 mm²/m — flexure governs both ways. Shear from Table 3.15 is V_Ed = 33.0 kN/m against V_Rd = 70.7 kN/m, and deflection (§3.5.7, basic 26, MF = 1.8168) allows l_x/d = 47.24 against an actual 33.33 — utilisation 0.706, governing; the required depth is 130.3 mm. Two honest notes from the published examples: between tabulated ratios the module interpolates linearly, while Brooker's worked example rounds the ratio UP to the next tabulated value (his 7200 × 9000 mm panel reads the 1.3 column, so his moments run ~4% above the interpolated ones — same table, different between-table rule); and both published examples size steel with 0.87·f_y, while this module uses f_y/1.05 as BS 8110-1:1997 as amended requires, so its steel is ~0.914× the published areas for the same moments." },
+          { kind: "worked", example: RC_SLAB_TWO_WAY_EXAMPLE, note: "Engine example — module struct.rc_slab_two_way, BS 8110-1:1997 §3.5.3 (Tables 3.13/3.14). Interior panel, 5000 × 5000 mm. Deflection governs at 0.706; the required depth is 130.3 mm." },
+          { kind: "prose", text: "A flat plate designed to ACI 318 does not use coefficient tables at all — it uses the **Direct Design Method (§8.10)**, a floor-system method: the total factored static moment for one direction, M_o = q_u·l_2·l_n²/8, is first distributed along the span and then across the strip. The method only applies to a regular floor: at least three continuous spans in each direction, rectangular panels with longer/shorter ≤ 2.0, successive spans within one-third of the longer, columns offset at most 10% of the span, gravity loads only, uniformly distributed, and unfactored L/D ≤ 2. Along the span (§8.10.4) an interior span takes negative 0.65·M_o and positive 0.35·M_o; an end span of a flat plate without an edge beam takes exterior negative 0.26·M_o, positive 0.52·M_o and interior negative 0.70·M_o (Table 8.10.4.2). Across the strip (§8.10.5/§8.10.6, no beams) the column strip — 0.25·l_1 or 0.25·l_2 each side of the column centreline, whichever is smaller — takes 1.00 of the exterior negative, 0.60 of the positive and 0.75 of the interior negative moments; the middle strip takes the remainder. Steel is sized per strip location by the Whitney block (φ = 0.90, verified tension-controlled), with the §8.6.1.1 minimum of 0.0018·b·h; beam shear (Table 22.5.5.1(c)) and punching shear at the interior column (Table 22.6.5.2) are checked, and Table 8.3.1.1 sets the minimum thickness. One run designs one direction — run it again with l1 and l2 swapped for the other direction." },
+          { kind: "math", latex: "M_o = \\dfrac{q_u\\,l_2\\,l_n^{2}}{8}, \\qquad M_{neg,int} = 0.65\\,M_o, \\qquad M_{pos,int} = 0.35\\,M_o", caption: "Total factored static moment and its longitudinal distribution (ACI 318-19 §8.10.3.2/§8.10.4) — end-span factors for a flat plate without edge beam are 0.26/0.52/0.70 (Table 8.10.4.2)." },
+          { kind: "prose", text: "The worked floor is SkyCiv's ACI 318-19 example: a flat plate 6000 × 4000 mm, 500 mm square columns, no beams, q_u = 12.56 kN/m² (D = 7.8, L = 2.0 kN/m²), 3 × 3 spans, h = 200 mm, d = 170 mm, f′c = 25 MPa, f_y = 420 MPa. The clear span is l_n = 6000 − 500 = 5500 mm, so M_o = 12.56 × 4 × 5.5²/8 = 189.97 kN·m. The end-span totals are 49.39 (exterior negative), 98.78 (positive) and 132.98 kN·m (interior negative); the interior-span totals are 123.48 and 66.49 kN·m. The column strip is 2000 mm wide and takes 0.75 of the interior negative, 99.73 kN·m; the Whitney block sizes its steel at 1629.2 mm² (R_n = 1.917 MPa, ε_t = 0.024) — the governing steel. Beam shear is 129.62 kN against φV_c = 433.50 kN and punching shear 295.80 kN against φV_c = 563.80 kN, both comfortable; the minimum thickness (Table 8.3.1.1, 5500/30 = 183.3 mm against h = 200 mm) governs the utilisation at 0.917. Two honest notes from the published example: SkyCiv prints its strip moments as 2-dp fractions of M_o (its column-strip interior negative is 0.53·M_o = 100.68 kN·m against the exact 0.75·0.70·M_o = 99.73), and it sizes steel with the approximate lever arm A_s = M_u/(φ·0.9·d·f_y) (1740.8 mm² against the exact Whitney 1629.2) — the totals, M_o and both shear checks agree exactly." },
+          { kind: "worked", example: RC_SLAB_DDM_EXAMPLE, note: "Engine example — module struct.rc_slab_ddm, ACI 318-19 §8.10 (Direct Design Method). Flat plate 6000 × 4000 mm, longitudinal direction. Minimum thickness governs at 0.917; the governing steel is 1629.2 mm²." },
           {
             kind: "callout",
             tone: "warn",
             title: "What this module does not do",
-            text: "Two-way slab moments by coefficient tables are out of scope — BS 8110 Tables 3.13/3.14, the EC2 analysis approach and the ACI Direct Design Method are not the same method across the three codes, so the module does not force one. Prestressing, openings, edge or corner columns for punching and moment transfer at the slab–column connection are likewise out of scope; a slab that needs any of those needs a fuller design, not this strip.",
+            text: "Two-way slab moments are now computed by the RC slab — two-way method (BS 8110 Tables 3.13/3.14 only) and the RC slab — two-way design (ACI Direct Design Method) method — but the EC2 analysis approach is still out of scope, because EN 1992-1-1 publishes no coefficient table for two-way slabs: Annex I requires a proven analysis (grillage, finite element, yield line or equivalent frame), and the IStructE Manual's Table 5.3 coefficients are the BS 8110 values, not an EN clause. The §3.5.3.6 adjustment for adjacent panels with unequal conditions, torsion reinforcement amounts, and edge-strip steel beyond the Table 3.25 minimum are likewise not computed. The DDM is flat plate without beams and exterior edge without edge beam: slabs with beams, drop panels, moment transfer to columns and the Equivalent Frame Method are out of scope; a slab that needs any of those needs a fuller design, not this strip.",
           },
           // Check yourself — the teaching above is what these check.
           { kind: "checkpoint", key: "slab-moment", type: "fill-value", exampleRef: "rc-slab", stepIndex: 2, prompt: "What is the design span moment of the worked slab, in kN·m/m?" },
@@ -2083,6 +2102,9 @@ const SOON: Course[] = [
           { kind: "checkpoint", key: "slab-shear", type: "fill-value", exampleRef: "rc-slab", stepIndex: 6, prompt: "What is the one-way shear resistance of the worked slab, in kN/m?" },
           { kind: "checkpoint", key: "slab-deflection", type: "fill-value", exampleRef: "rc-slab", stepIndex: 7, prompt: "What is the allowable span/effective-depth ratio for the worked slab?" },
           { kind: "checkpoint", key: "slab-dreq", type: "fill-value", exampleRef: "rc-slab", stepIndex: 8, prompt: "What is the required effective depth of the worked slab, in mm?" },
+          { kind: "checkpoint", key: "slab-twoway-moment", type: "fill-value", exampleRef: "rc-slab-two-way", stepIndex: 3, prompt: "What is the largest design moment of the worked two-way panel, in kN·m/m?" },
+          { kind: "checkpoint", key: "slab-twoway-steel", type: "fill-value", exampleRef: "rc-slab-two-way", stepIndex: 4, prompt: "What is the required steel in the long direction of the worked two-way panel, in mm²/m?" },
+          { kind: "checkpoint", key: "slab-ddm-mo", type: "fill-value", exampleRef: "rc-slab-ddm", stepIndex: 2, prompt: "What is the total factored static moment M_o of the worked DDM floor, in kN·m?" },
         ],
       },
     ],
@@ -2096,7 +2118,7 @@ const SOON: Course[] = [
       { id: "rc-design-mode", topic: "any-section-codes", core: true, prompt: "In design mode the engine is given M_Ed and returns:", choices: ["The applied load", "The required area of steel A_s", "The span length", "The concrete grade"], answer: 1, points: 20, explanation: "Design is the inverse of analysis: given the demand moment M_Ed, the module sizes the required tension steel A_s (and compression steel A′_s when needed)." },
       { id: "rc-k-method", topic: "any-section-codes", prompt: "In the K-method, K ≤ K′ tells you that:", choices: ["The beam has failed", "A singly-reinforced section is adequate (no compression steel needed)", "The concrete has cracked", "The span is too long"], answer: 1, points: 20, explanation: "K is the demand ratio and K′ the balanced limit; K ≤ K′ means the concrete can carry the compression ductilely, so the section is singly-reinforced." },
       { id: "rc-aci-phi", topic: "any-section-codes", prompt: "In ACI 318, a tension-controlled section uses a strength-reduction factor φ of:", choices: ["0.65", "0.75", "0.90", "1.00"], answer: 2, points: 20, explanation: "A tension-controlled section (net tensile strain ε_t ≥ 0.005) uses φ = 0.90; φ falls toward 0.65 as the section becomes compression-controlled." },
-      { id: "rc-slab-strip", topic: "rc-slab-design", core: true, prompt: "A one-way slab is designed as:", choices: ["A 1 m wide strip — a beam 1000 mm wide loaded by the design pressure w_Ed", "A two-way plate analysed by coefficient tables", "A column with axial load only", "A footing sized by bearing pressure"], answer: 0, points: 20, explanation: "A one-way slab carries load in one direction, so the strip is a 1000 mm wide beam whose load is w_Ed in kN/m². Two-way coefficient moments are out of this module's scope." },
+      { id: "rc-slab-strip", topic: "rc-slab-design", core: true, prompt: "A one-way slab is designed as:", choices: ["A 1 m wide strip — a beam 1000 mm wide loaded by the design pressure w_Ed", "A two-way plate analysed by coefficient tables", "A column with axial load only", "A footing sized by bearing pressure"], answer: 0, points: 20, explanation: "A one-way slab carries load in one direction, so the strip is a 1000 mm wide beam whose load is w_Ed in kN/m². Two-way coefficient moments are handled by the separate RC slab — two-way method (BS 8110 Tables 3.13/3.14)." },
       { id: "rc-slab-moment", topic: "rc-slab-design", core: true, prompt: "A simply supported slab spans 4000 mm under a total design load of 12 kN/m² (including self-weight). Its design span moment is:", choices: ["12.0 kN·m/m", "24.0 kN·m/m", "48.0 kN·m/m", "96.0 kN·m/m"], answer: 1, points: 20, explanation: "M_Ed = wL²/8 = 12 × 4²/8 = 24.000 kN·m/m for a simply supported span." },
       { id: "rc-slab-minsteel", topic: "rc-slab-design", core: true, prompt: "The worked BS 8110 slab needs 311.7 mm²/m of steel for flexure, and the Table 3.25 minimum is 273.0 mm²/m. The steel provided is governed by:", choices: ["The minimum — 273.0 mm²/m", "Flexure — 311.7 mm²/m", "The distribution steel alone", "Deflection, which needs no steel"], answer: 1, points: 20, explanation: "Flexure needs 311.7 mm²/m, above the 273.0 minimum, so flexure governs — but only just. In a lightly loaded slab the minimum often wins instead." },
       { id: "rc-slab-dist", topic: "rc-slab-design", prompt: "The distribution (transverse) steel in the worked BS 8110 slab is 273.0 mm²/m because:", choices: ["It is 20% of the main steel", "It is the Table 3.25 minimum (0.13% of the gross section), the same as the main-steel minimum", "It equals the flexure steel", "It is the shrinkage steel 0.0018·b·h"], answer: 1, points: 20, explanation: "BS 8110 takes the distribution steel as the Table 3.25 minimum, 0.13% × 1000 × 210 = 273.0 mm²/m. EC2 instead takes 20% of the main steel (62.8 mm²/m) and ACI takes the §24.4.3.2 shrinkage-and-temperature steel (378.0 mm²/m)." },
@@ -2104,6 +2126,9 @@ const SOON: Course[] = [
       { id: "rc-slab-deflection", topic: "rc-slab-design", core: true, prompt: "What governs the worked BS 8110 slab's utilisation of 0.753?", choices: ["Flexure — the steel is at its limit", "One-way shear — 24.0 kN/m against 83.2 kN/m", "Deflection — the allowable L/d is 28.73 against an actual 21.62", "Punching — the column load is too large"], answer: 2, points: 20, explanation: "Deflection governs: the span/effective-depth check gives 21.62/28.73 = 0.753, above the 0.288 for one-way shear. The slab is deflection-controlled, so deepening it buys more than adding steel." },
       { id: "rc-slab-codes", topic: "rc-slab-design", prompt: "The same slab needs 311.7 mm²/m to BS 8110, 314.1 mm²/m to EC2 and 378.0 mm²/m to ACI 318. The ACI figure is the highest because:", choices: ["The ACI moment is larger", "The Whitney block needs more steel than the other codes", "The ACI §7.6.1.1 minimum (0.0018·b·h) governs over the 348.6 mm²/m flexure needs", "ACI uses a thinner slab"], answer: 2, points: 20, explanation: "The moment is 24.000 kN·m/m in all three codes. ACI's flexure steel is 348.6 mm²/m, but the §7.6.1.1 minimum of 378.0 mm²/m governs — and is also the shrinkage-and-temperature steel." },
       { id: "rc-slab-punch", topic: "rc-slab-design", core: true, prompt: "Punching shear at an internal column is checked on a critical perimeter at:", choices: ["1.5d from the column faces to BS 8110 (2d to EC2, d/2 to ACI 318)", "d/2 from the column faces to BS 8110 (1.5d to EC2, 2d to ACI 318)", "The column face itself in all three codes", "The edge of the slab"], answer: 0, points: 20, explanation: "BS 8110 puts the first punching perimeter at 1.5d, EC2 at 2d and ACI at d/2. In the worked check (N_Ed = 500 kN, d = 250 mm) BS 8110 gives v = 0.4210 MPa against v_c = 0.4417 MPa." },
+      { id: "rc-slab-twoway-coeff", topic: "rc-slab-design", prompt: "An interior two-way panel, 5000 × 5000 mm, carries a total design load of 20 kN/m². Its Table 3.14 coefficient for the long-span support moment is β_sy,neg = 0.032. The long-span support moment is:", choices: ["12.0 kN·m/m", "16.0 kN·m/m", "20.0 kN·m/m", "32.0 kN·m/m"], answer: 1, points: 20, explanation: "m_sy,sup = β_sy,neg·n·l_x² = 0.032 × 20 × 5² = 16.000 kN·m/m — the moment uses the SHORTER span l_x in both directions." },
+      { id: "rc-slab-twoway-scope", topic: "rc-slab-design", prompt: "The BS 8110 two-way coefficient tables (Tables 3.13/3.14) apply to:", choices: ["Rectangular panels on four sides under a uniformly distributed load, with ly/lx ≤ 2.0", "Any panel shape, including panels with holes or openings", "Pattern loading with different loads on adjacent panels", "Any code — EC2 and ACI 318 use the same tables"], answer: 0, points: 20, explanation: "The tables are for rectangular panels under UDL with ly/lx ≤ 2.0 (above 2.0 the panel is one-way); holes, pattern loading and unequal adjacent panels are outside them, and EC2/ACI do not codify two-way moments the same way — the BS tables are BS 8110 only, while ACI 318 uses the Direct Design Method (§8.10) and EC2 analyses the plate." },
+      { id: "rc-slab-ddm-mo", topic: "rc-slab-design", prompt: "A flat-plate floor, 6000 × 4000 mm, 500 mm square columns, carries a total factored load q_u = 12.56 kN/m². By the ACI 318 Direct Design Method, the total factored static moment M_o in the long direction is:", choices: ["189.97 kN·m", "132.98 kN·m", "99.73 kN·m", "66.49 kN·m"], answer: 0, points: 20, explanation: "M_o = q_u·l_2·l_n²/8 with l_n = 6000 − 500 = 5500 mm: 12.56 × 4 × 5.5²/8 = 189.97 kN·m. The other values are the interior-negative total (132.98), the column-strip interior negative (99.73) and the interior-span positive total (66.49) — distributions of M_o, not M_o itself." },
       {
         id: "order-rc-slab",
         kind: "order-steps",
@@ -2379,12 +2404,13 @@ const SOON: Course[] = [
     curriculumLevel: 400,
     prerequisites: ["reinforced-concrete-beam", "column-buckling"],
     icon: "cube",
-    summary: "Build the axial–moment interaction diagram of a short reinforced-concrete column from strain compatibility, find the moment capacity at a given axial load, and check a demand point against the envelope — for a rectangular or circular section by Eurocode 2 or ACI 318, grounded in the engine.",
+    summary: "Build the axial–moment interaction diagram of a short reinforced-concrete column from strain compatibility, find the moment capacity at a given axial load, and check a demand point against the envelope — for a rectangular or circular section by Eurocode 2, ACI 318 or BS 8110, including the BS 8110 §3.8.4.5 biaxial check, grounded in the engine.",
     outcomes: [
       "Explain why a column's strength is an interaction diagram, not a single number",
       "Locate the four anchor points — squash load, balanced point, pure bending and pure tension",
       "Find the moment capacity M_Rd at a given axial load, or check a demand pair (N_Ed, M_Ed)",
       "Compare the EC2 rectangular stress block with the ACI 318 Whitney block and φ factor",
+      "Apply the BS 8110 §3.8.4.5 equivalent-moment check for a column bent about both axes",
     ],
     lessons: [
       {
@@ -2434,9 +2460,9 @@ const SOON: Course[] = [
       {
         id: "codes-and-sections",
         title: "EC2, ACI 318 and any section",
-        minutes: 12,
-        summary: "Compare the EC2 rectangular block with the ACI Whitney block, and generalise to rectangular or circular sections.",
-        objectives: ["State the EC2 and ACI concrete stress blocks and design strengths", "Solve for the moment capacity or check a utilisation, for a rectangular or circular section"],
+        minutes: 14,
+        summary: "Compare the EC2 rectangular block with the ACI Whitney block, generalise to rectangular or circular sections, and check biaxial bending to BS 8110 §3.8.4.5.",
+        objectives: ["State the EC2 and ACI concrete stress blocks and design strengths", "Solve for the moment capacity or check a utilisation, for a rectangular or circular section", "Apply the BS 8110 §3.8.4.5 equivalent-moment check for biaxial bending"],
         blocks: [
           { kind: "prose", text: "Eurocode 2 models the compression zone as a rectangular block of depth λ·c at a uniform stress η·f_cd, with f_cd = α_cc·f_ck/γ_c (α_cc = 0.85, γ_c = 1.5), f_yd = f_yk/γ_s (γ_s = 1.15) and ε_cu = 0.0035 up to C50/60. Summing the block and every reinforcement layer at its own strain gives N(c) and M(c) for any neutral-axis depth." },
           { kind: "math", latex: "f_{cd} = \\dfrac{\\alpha_{cc} f_{ck}}{\\gamma_c}, \\quad f_{yd} = \\dfrac{f_{yk}}{\\gamma_s}, \\quad \\text{block: depth } \\lambda c \\text{ at } \\eta f_{cd}, \\;\\; \\varepsilon_{cu} = 0.0035", caption: "EC2 §3.1.7 design strengths and the rectangular stress-block geometry." },
@@ -2450,6 +2476,16 @@ const SOON: Course[] = [
             title: "Design concrete strength (EC2)",
             text: "f_cd = α_cc·f_ck/γ_c with α_cc = 0.85 (UK National Annex; EC2 recommended value 1.0) — this course uses α_cc = 0.85, so f_cd = 17 MPa for C30.",
           },
+          { kind: "prose", text: "A corner column bends about **both** axes at once, and checking each axis separately overstates its strength — the two moments interact. BS 8110-1 §3.8.4.5 handles this without a full three-dimensional interaction surface: for a **symmetrically-reinforced rectangular** section, the two moments are combined into a single **equivalent uniaxial moment M′** about the governing axis, and the section is then designed for the axial load plus M′ about that one axis. Which axis governs is decided by the moment per unit effective depth: if M_x/h′ ≥ M_y/b′ the x-axis governs (eq 40), otherwise the y-axis governs (eq 41). The effective depths h′ and b′ are the distances from the compression face to the tension steel in each direction — here h′ = h − cover and b′ = b − cover, since each face carries one layer of steel at the cover. The coefficient β comes from Table 3.22 at the axial ratio N/(b·h·f_cu): 1.00 at zero axial load, falling to 0.30 at a ratio of 0.6 or more (β = 0.748 at 0.218 here, by linear interpolation between the tabulated 0.77 at 0.2 and 0.65 at 0.3)." },
+          { kind: "math", latex: "M_x' = M_x + \\beta\\,\\dfrac{h'}{b'}\\,M_y \\;\\; (M_x/h' \\ge M_y/b'), \\qquad M_y' = M_y + \\beta\\,\\dfrac{b'}{h'}\\,M_x \\;\\; (M_x/h' < M_y/b'), \\qquad \\text{util} = \\dfrac{M'}{M_{R,gov}} \\le 1", caption: "BS 8110-1 §3.8.4.5 eqs 40–41: the equivalent uniaxial moment and its utilisation against the governing-axis capacity." },
+          { kind: "worked", example: RC_COLUMN_BS8110_BIAXIAL_EXAMPLE, note: "Worked section: the same 300 × 500 mm BS 8110 column, now under N_Ed = 981.69 kN with M_Edx = 200 kN·m and M_Edy = 100 kN·m. The uniaxial capacities at that axial load are M_Rx = 379.28 kN·m and M_Ry = 197.29 kN·m; β = 0.748, the x-axis governs, and the equivalent moment M_x' = 334.68 kN·m sits at util 0.882 — inside the envelope." },
+          {
+            kind: "callout",
+            tone: "warn",
+            title: "BS 8110 only — EC2 and ACI do it differently",
+            text: "Do not carry eqs 40/41 across codes. Eurocode 2 §5.8.9 checks biaxial bending with a power law, (M_Edz/M_Rdz)^a + (M_Edy/M_Rdy)^a ≤ 1, where the exponent a rises from 1.0 to 2.0 with the axial load ratio — and ACI 318 has no simplified biaxial equation at all (the full 3D interaction surface, or the Bresler reciprocal-load approximation in commentary). This module's biaxial mode is BS 8110 only, rectangular sections only, and compressive axial load only.",
+          },
+          { kind: "checkpoint", key: "rcc-biaxial-meq", type: "fill-value", exampleRef: "rc-column-biaxial", stepIndex: 9, prompt: "What is the equivalent uniaxial moment M′ for the worked biaxial column, in kN·m?" },
         ],
       },
     ],
@@ -2463,6 +2499,7 @@ const SOON: Course[] = [
       { id: "rcc-blocks", topic: "codes-and-sections", core: true, prompt: "The EC2 rectangular block and the ACI 318 Whitney block are both:", choices: ["Exact stress distributions", "Simplified equivalent compression blocks, each chosen to match the resultant force and lever arm of the true parabolic stress distribution", "Only valid for circular sections", "Identical in depth and stress"], answer: 1, points: 20, explanation: "Both replace the true parabolic concrete stress with an equivalent rectangle (λc at η·f_cd for EC2; β₁c at 0.85f'_c for ACI) chosen to match the compression resultant and its position." },
       { id: "rcc-phi", topic: "codes-and-sections", prompt: "In ACI 318, the strength-reduction factor φ for a tied column:", choices: ["Is fixed at 1.0", "Rises from 0.65 (compression-controlled) toward 0.90 (tension-controlled)", "Falls as the section becomes more ductile", "Applies only to the axial load"], answer: 1, points: 20, explanation: "φ rewards ductility — 0.65 for compression-controlled sections rising to 0.90 once the section is tension-controlled." },
       { id: "rcc-check", topic: "codes-and-sections", prompt: "Checking a demand pair (N_Ed, M_Ed) means:", choices: ["Confirming N_Ed = N₀", "Finding M_Rd at that N_Ed and confirming M_Ed/M_Rd ≤ 1", "Ignoring the axial load", "Testing the column in the lab"], answer: 1, points: 20, explanation: "The check finds the moment capacity M_Rd at the given axial load and reports the utilisation util = M_Ed/M_Rd; the point is inside the envelope when util ≤ 1." },
+      { id: "rcc-biaxial", topic: "codes-and-sections", prompt: "A 300 × 500 mm BS 8110 column carries N_Ed = 981.69 kN, M_Edx = 200 kN·m and M_Edy = 100 kN·m. With β = 0.748, h′ = 450 mm and b′ = 250 mm, the equivalent uniaxial moment M′ is:", choices: ["334.68 kN·m", "300.00 kN·m", "379.28 kN·m", "200.00 kN·m"], answer: 0, points: 20, explanation: "M_x/h′ = 200/450 = 0.444 ≥ M_y/b′ = 100/250 = 0.400, so the x-axis governs (eq 40): M_x′ = 200 + 0.748·(450/250)·100 = 334.68 kN·m, checked against M_Rx = 379.28 kN·m at util 0.882." },
     ],
     passPct: 70,
     status: "available",

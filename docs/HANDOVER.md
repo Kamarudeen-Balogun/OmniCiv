@@ -7488,3 +7488,3027 @@ of the water-treatment course reference content follows after the deploy.
   from the catalog once wizard wiring lands; Publish the water-treatment
   course from admin Settings after the deploy; the testing-account
   refresh for the two new modules.
+
+## Hydrology engine modules (2026-12-03 ~02:35–03:15 WAT, Phase 2 worker)
+
+Four engine modules for the hydrology course, same pattern as the
+design, pavement and water-treatment batches (one module per topic).
+The catchment is the same 2.5 km² throughout, so the lessons build on
+each other. Push HELD (owner asleep, cannot approve push cards —
+parent pushes when he is back).
+
+**Module 1 — hyd.rational_runoff v0.1.0:** rational method + Kirpich
+Tc. Golden (A 2.5 km², C 0.45, L 800 m, S 0.02, i 80 mm/hr GIVEN IDF
+input): Tc 15.1 min, Qp 25.0 m³/s, q 10.0 m³/s/km². Tests 7/7 (golden,
+worked-calc, reproducible, large-catchment limitation at A 10 km²,
+steep short catchment, validation incl. C > 1 and S ≤ 0 refused).
+Registration: key hyd.rational_runoff, domain 'hyd',
+input_schema_ref schemas/hyd.rational_runoff.input.json, output_keys
+["Tc","Qp","q"]. The intensity is a GIVEN input, read from the local
+IDF curves at duration Tc — the module never invents an IDF equation.
+
+**Module 2 — hyd.unit_hydrograph v0.1.0:** triangular hydrograph from
+rainfall excess. Golden (P 80 mm, losses 30 mm, A 2.5 km², T_b 6 hr):
+P_e 50 mm, V 125,000 m³, Qp 11.57 m³/s, Qavg 5.79 m³/s (exactly half
+the peak — the triangle checking itself). Tests 6/6 (golden,
+worked-calc, reproducible, average-is-half-the-peak, short-sharp storm
+doubles the peak at the same volume, validation incl. losses ≥
+rainfall refused). Registration: key hyd.unit_hydrograph, domain 'hyd',
+input_schema_ref schemas/hyd.unit_hydrograph.input.json, output_keys
+["Pe","runoff_volume","Qp","Qavg"]. The method is the TRIANGULAR
+hydrograph of the hand example; SCS / Snyder synthetic-UH convolution
+is NOT implemented (no verifiable closed form reproduced here) and the
+methods.ts summary now says triangular.
+
+**Module 3 — hyd.flood_frequency v0.1.0:** Gumbel by the method of
+moments. Golden (mean 45 m³/s, s 12 m³/s, n 20 years, T 100 years):
+β 9.36 m³/s, u 39.60 m³/s, y_100 4.60, Q100 82.6 m³/s. Tests 7/7
+(golden, worked-calc, reproducible, T = 10 case y 2.25 / Q 60.7, T =
+50 case y 3.90 / Q 76.1, short-record limitation at n < 30, validation
+incl. T ≤ 1 and s ≤ 0 refused). Registration: key
+hyd.flood_frequency, domain 'hyd', input_schema_ref
+schemas/hyd.flood_frequency.input.json, output_keys ["beta",
+"gumbel_location","y_T","Q_T"]. Rounding never happens mid-chain:
+β, u and y_T are carried unrounded through the quantile, so Q₁₀₀
+comes out at 82.6 (the rounded intermediates would give 82.7); the
+quantile step shows the unrounded intermediates so the arithmetic
+reproduces exactly. Log-Pearson III is NOT implemented; the methods.ts
+summary now says Gumbel only.
+
+**Module 4 — hyd.infiltration v0.1.0:** Φ-index of a storm. Golden
+(P 60 mm, R 24 mm, t 3 hr): losses L 36 mm, Φ 12.0 mm/hr. Tests 7/7
+(golden, worked-calc, reproducible, wetter storm, heavy-losses storm,
+zero-runoff edge, validation incl. runoff > rainfall refused).
+Registration: key hyd.infiltration, domain 'hyd', input_schema_ref
+schemas/hyd.infiltration.input.json, output_keys ["losses",
+"phi_index"]. Time-varying infiltration (Horton decay / Green–Ampt)
+is NOT implemented; the methods.ts summary now says Φ-index.
+
+**Codes/standards:** no `code` field on any module — rational /
+Kirpich / Gumbel / Φ-index are method-level first principles, not
+code-specific paths. All four cite "Chow — Applied Hydrology"
+(references.ts code, textbook, already present). No clause, edition or
+page number is cited anywhere. Left out and flagged in code: the IDF
+lookup (intensity is given); SCS/Snyder convolution; Log-Pearson III;
+Horton/Green–Ampt time-varying infiltration.
+
+**Web wiring (all done here):** four engine example files
+(hydrology-rational/hydrograph/flood/infiltration-example.ts, values
+copied verbatim from the engine dumps — verified against the generated
+fallback with a comparison script: results, result labels, steps,
+step citations, checks, parameters, assumptions and provenance all
+match, including formulaLatex); hydrology-examples.ts is now a
+re-export shim (pavement/water pattern — checkpoints.ts keeps
+importing from it); run.ts ComputeBody fields (hr*/hh*/hf*/hi*
+prefixes) + four MODULES entries + kebab/snake aliases
+("rational-runoff", "kirpich", "unit-hydrograph",
+"triangular-hydrograph", "flood-frequency", "gumbel",
+"infiltration", "phi-index", …) + FORMULA_LATEX
+entries for all 16 hydrology formula_ids (hyphenated keys matching
+the engine formula_ids); methods.ts four entries flipped planned →
+live (standards "Chow — Applied Hydrology"); testing-inputs.ts four
+baselines (all status ok); result-meta.ts 12 new result keys + 4
+MODULE_NAMES entries. Three renames for RESULT_META collisions
+(water-batch lesson): hydrograph volume "V" → "runoff_volume" ("V" is
+"Mean velocity", hyd.manning), flood location "u" →
+"gumbel_location" ("u" is "Pore pressure on the slip plane", slope
+stability), Φ-index "phi" → "phi_index" ("phi" is "Angle of shearing
+resistance"); "Qp" is shared between the rational and hydrograph
+modules (same symbol, same label).
+
+**Learn rewire (hydrology course):** all four lessons now teach the
+engine examples — no hand-verified example remains for this course.
+No new checkpoints, quiz or exam items were needed: the eight existing
+checkpoints (rat-q / rat-formula / tc-value / hydro-qp /
+hydro-peak-formula / flood-q100 / flood-quantile / phi-value) resolve
+against the engine steps at the same step indices, and the quiz +
+exam bank numbers are unchanged because the engine reproduces the
+hand numbers exactly. The worked-block notes now say "Engine example
+— … (module hyd.…)".
+
+**Verification actually run:** engine suite **705 passed** (678 on
+arrival + 27 new: 7 rational + 6 hydrograph + 7 flood + 7
+infiltration); typecheck 0; build 0 (sequential, SW 148, 0 warnings);
+node tests **17/17** (testing-sync, citations, levelling) after the
+fallback regen (**50** examples, --check passes — 46 → 50; the four
+new fallback entries match the TS examples value for value);
+course-build smoke **1,495 checks, 0 failures** (unchanged count —
+no new checkpoints/quiz/exam items). One fix during the build: the
+infiltration module's first two step expressions were tautological
+("P = P", "R = R") — now "P (given)" / "R (given)". Fallback regen
+ran against the local engine on 127.0.0.1:8000 (started for the
+regen, stopped afterwards).
+
+**Migration OWED (apply before pushing):**
+supabase/migrations/20261203031000_register_hydrology_modules.sql.
+Parent applies; worker only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/hydrology-batch-push-manifest.txt
+(26 files). Overlap note: run.ts, methods.ts, testing-inputs.ts,
+result-meta.ts, verified-testing-examples.json and docs/HANDOVER.md
+are ALSO in the pavement and water-treatment manifests (and
+HANDOVER.md in the flag-report manifest) — push flag-report first,
+then pile-fix, then pavement, then water-treatment, then this one;
+the changes are additive in each shared file. This push WILL trigger
+the auto-publish workflow (services/compute/** and
+apps/web/src/lib/compute/** touched) — Publish of the hydrology
+course reference content follows after the deploy.
+
+**Remaining work / owed:**
+- WIZARD WIRING DEFERRED (blocked, not forgotten): NewAnalysisWizard.tsx
+  is owned by the unpushed pile fix (push-pile-fix-manifest.txt) and was
+  NOT modified. Once that push lands, a follow-up adds, per method
+  (rational-runoff / unit-hydrograph / flood-frequency / infiltration):
+  state (useState<number|null>, defaults = the goldens — rational
+  hrArea 2.5, hrCoeff 0.45, hrFlowPath 800, hrSlope 0.02, hrIntensity
+  80; hydrograph hhRainfall 80, hhLosses 30, hhArea 2.5, hhBaseTime 6;
+  flood hfMean 45, hfStd 12, hfReturnPeriod 100, hfNYears 20;
+  infiltration hiRainfall 60, hiRunoff 24, hiDuration 3), NumberField
+  inputs (never Number(e.target.value)), inputsValid branches
+  (rational: area>0, path>0, slope>0, intensity>0, coeff in (0,1];
+  hydrograph: rainfall>0, area>0, base>0, losses ≥ 0 and < rainfall;
+  flood: mean>0, std>0, T>1, n integer ≥ 2; infiltration: rainfall>0,
+  duration>0, runoff ≥ 0 and ≤ rainfall), and EVERY state var read
+  added to the inputsValid useMemo deps (per-branch audit, 0 missing).
+  run.ts buildInputs + testing baselines are already wired, so the
+  wizard is the only missing surface. Live check owed after that push
+  (mide): run each of the four methods from the wizard on the golden
+  defaults, plus a large-catchment run (must carry the small-catchment
+  limitation) and a short-record run (must carry the limitation).
+- Pre-existing "channel-routing" / "reservoir-routing" / "well-hydraulics"
+  / "weir-orifice" / "pump-sizing" / "gvf-profile" / "best-hydraulic-section"
+  / "pipe-network" / "water-hammer" / "culvert-design" planned entries
+  are untouched — no new duplicates created (rational-runoff,
+  unit-hydrograph, flood-frequency and infiltration were the planned
+  entries themselves, flipped to live).
+- No hydrology diagram renderer yet (plots []), same as pad footing.
+- Live checks owed after the push (parent, mide): the four methods run
+  from the catalog once wizard wiring lands; Publish the hydrology
+  course from admin Settings after the deploy; the testing-account
+  refresh for the four new modules.
+
+## Strength-of-materials engine modules (2026-12-03 ~02:45–03:30 WAT, Phase 2 worker)
+
+Four engine modules for the strength-of-materials course, same pattern as
+the design, pavement, water-treatment and hydrology batches (one module
+per topic). The bar, the section, the beam and the shaft are the course's
+own hand examples, now engine-driven. Push HELD (owner asleep, cannot
+approve push cards — parent pushes when he is back).
+
+**Module 1 — struct.axial_stress v0.1.0:** axial stress, strain and
+extension of a prismatic bar. Golden (P 120 kN tension, A 600 mm²,
+E 200 GPa, L 2 m, f_y 275 MPa S275): σ 200 MPa (P/A), ε 0.001 (σ/E),
+δ 2.0 mm (εL), PL/AE check 2.0 mm — agrees. Tests 7/7 (golden,
+worked-calc, reproducible, compression case, overload anomaly at
+σ 333 MPa > f_y 275, aluminium bar, validation incl. P = 0 and f_y ≤ 0
+refused). Registration: key struct.axial_stress, domain 'struct',
+input_schema_ref schemas/struct.axial_stress.input.json, output_keys
+["sigma","epsilon","extension"]. Tension positive; compression
+(negative P) allowed — same formulas, shortening, |σ| checked against
+f_y, with a buckling limitation (see struct.column_buckling). The one
+honest change to the hand example: the "Below yield" check had no yield
+strength to check against, so the engine example takes f_y = 275 MPa
+(S275 structural steel) as a GIVEN input and the check is real.
+
+**Module 2 — struct.bending_stress v0.1.0:** maximum bending stress in
+a rectangular section by the flexure formula. Golden (M 20 kN·m
+sagging, rectangle b 100 mm, d 200 mm): I 66,666,666.67 mm⁴ (bd³/12),
+Z 666,667 mm³ (I/y_max), σ_max 30 MPa (M/Z), My/I check 30 MPa —
+agrees. Tests 7/7 (golden, worked-calc, reproducible, deeper-section
+case, hogging sign case, half-moment case, validation incl. M = 0 and
+d ≤ 0 refused). Registration: key struct.bending_stress, domain
+'struct', input_schema_ref schemas/struct.bending_stress.input.json,
+output_keys ["I","Z","sigma_max_bend"]. Rectangular section only;
+sagging positive, hogging negative (sign carries through σ_max). Left
+out and flagged: non-rectangular sections (I/Z must be given — not
+implemented); no yield check (the hand example has no f_y input).
+
+**Module 3 — struct.shear_stress v0.1.0:** shear stress in a
+rectangular beam. Golden (V 30 kN, rectangle b 100 mm, d 200 mm):
+τ_avg 1.5 MPa (V/A), τ_max 2.25 MPa (1.5× average at the neutral
+axis), 0 MPa at the outer fibres, VQ/Ib check 2.25 MPa (Q 500,000 mm³,
+I 66,666,666.67 mm⁴) — agrees. Tests 7/7 (golden, worked-calc,
+reproducible, double-shear case, thin-section case, negative-shear
+case, validation incl. V = 0 and b ≤ 0 refused). Registration: key
+struct.shear_stress, domain 'struct', input_schema_ref
+schemas/struct.shear_stress.input.json, output_keys
+["tau_avg","tau_max"]. Rectangular section only — the 1.5 factor is a
+property of the rectangle's parabolic shear distribution (shown by the
+VQ/Ib check step, which the hand example did not carry), not a general
+rule. Left out and flagged: I-beam / general-section VQ/Ib; no shear
+check against a material allowable (no τ_allow input).
+
+**Module 4 — struct.torsion v0.1.0:** shear stress and angle of twist
+of a solid circular shaft. Golden (T 1 kN·m, solid shaft d 50 mm,
+G 79 GPa, L 1.5 m): J 613,592 mm⁴ (πd⁴/32), τ_max 40.7 MPa (Tr/J,
+r = 25 mm), τ_mid 20.4 MPa (r = 12.5 mm), φ 1.77° (TL/GJ = 0.0309
+rad). Tests 7/7 (golden, worked-calc, reproducible, double-torque
+case, fatter-shaft case, longer-shaft case, validation incl. T = 0 and
+G ≤ 0 refused). Registration: key struct.torsion, domain 'struct',
+input_schema_ref schemas/struct.torsion.input.json, output_keys
+["J","tau_max","twist_angle"]. Solid circular shaft only. Left out and
+flagged: hollow shafts (J = π(D⁴−d⁴)/32 not implemented); no numeric
+shear-yield verification — the elastic-range condition is a statement
+check + limitation (same precedent as hyd.rational_runoff's
+duration_equals_tc), because no τ_y is supplied and a shear-yield
+criterion from f_y (von Mises/Tresca) is not taught in the lesson.
+
+**Codes/standards:** no `code` field on any module — σ=P/A, ε=σ/E,
+δ=PL/AE, σ=My/I, τ=VQ/Ib, τ=Tr/J, φ=TL/GJ are method-level first
+principles, not code-specific paths. All four cite "Gere & Goodno —
+Mechanics of Materials" (new references.ts entry, textbook, structural,
+Cengage). No clause, edition or page number is cited anywhere.
+
+**Web wiring (all done here):** four engine example files
+(strength-axial/bending/shear/torsion-example.ts, values copied
+verbatim from the engine dumps — verified against the generated
+fallback with a comparison script: results, steps, checks, parameters,
+assumptions and provenance all match, including formulaLatex);
+strength-of-materials-examples.ts is now a re-export shim
+(pavement/water/hydrology pattern — checkpoints.ts keeps importing
+from it, same SOM_* names); run.ts ComputeBody fields (ax*/bn*/ss*/to*
+prefixes) + four MODULES entries + kebab/snake aliases
+("axial-stress", "bending-stress", "shear-stress", "torsion",
+"hookes-law", "flexure-formula", "angle-of-twist", …) + FORMULA_LATEX
+entries for all 16 strength formula_ids (hyphenated keys matching the
+engine formula_ids); methods.ts four NEW live entries (no planned
+entries existed — axial-stress / bending-stress / shear-stress /
+torsion, category "Strength of materials", standards "Gere & Goodno —
+Mechanics of Materials"); testing-inputs.ts four baselines (all status
+ok); result-meta.ts 10 new result keys + 4 MODULE_NAMES entries. Three
+renames for RESULT_META collisions (water/hydrology-batch lesson):
+axial extension "delta" → "extension" ("delta" is "Deflection", beam);
+bending max stress "sigma_max" → "sigma_max_bend" ("sigma_max" is
+"Governing load stress", pavement rigid); torsion angle "phi" →
+"twist_angle" ("phi" is "Angle of shearing resistance", direct shear).
+"tau_max" is SHARED between the shear and torsion modules (same symbol,
+same label) — same precedent as shared "Qp".
+
+**Learn rewire (strength-of-materials course):** all four lessons now
+teach the engine examples — no hand-verified example remains for this
+course. The axial prose now names f_y = 275 MPa (S275) as a given
+input; the shear prose notes the new VQ/Ib check step. No new
+checkpoints, quiz or exam items were needed: the seven existing
+checkpoints (axial-sigma / axial-hooke / bend-sigma / bend-inertia /
+shear-tmax / tors-tau / tors-twist) resolve against the engine steps at
+the same step indices, and the quiz + exam bank numbers are unchanged
+because the engine reproduces the hand numbers exactly. The buckling
+lesson is untouched (already engine-driven).
+
+**Verification actually run:** engine suite **733 passed** (705 on
+arrival + 28 new: 7 axial + 7 bending + 7 shear + 7 torsion); typecheck
+0; build 0 (sequential, SW 148, 0 warnings); node tests **17/17**
+(testing-sync, citations, levelling) after the fallback regen (**54**
+examples, --check passes — 50 → 54; the four new fallback entries
+match the TS examples value for value); course-build smoke **1,495
+checks, 0 failures** (unchanged count — no new checkpoints/quiz/exam
+items). Checkpoint spot-check: all 7 lesson checkpoints resolve and
+all 4 guided-solve plans cover every step (4 questions over 4 steps
+each). Two fixes during the build: (1) the `:g` format in all four
+modules printed large numbers in scientific notation in the
+substituted lines (bending "2e+07", torsion "1e+06", shear
+"6.66667e+07") — fixed with a `_num` helper (fixed form, never
+scientific), re-dumped and re-tested; (2) the `flexure` alias collided
+in run.ts ALIASES (already maps to struct.rc_beam_flexure) — removed
+from the new alias block. Fallback regen ran against the local engine
+on 127.0.0.1:8000 (started for the dumps/regen, stopped afterwards).
+
+**Migration OWED (apply before pushing):**
+supabase/migrations/20261203033000_register_strength_modules.sql.
+Parent applies; worker only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/strength-batch-push-manifest.txt
+(26 files). Overlap note: run.ts, methods.ts, testing-inputs.ts,
+result-meta.ts, references.ts, verified-testing-examples.json,
+strength-of-materials-course.ts and docs/HANDOVER.md are ALSO in the
+pavement, water-treatment and/or hydrology manifests (and HANDOVER.md
+in the flag-report manifest) — push flag-report first, then pile-fix,
+then pavement, then water-treatment, then hydrology, then this one;
+the changes are additive in each shared file. This push WILL trigger
+the auto-publish workflow (services/compute/** and
+apps/web/src/lib/compute/** touched) — Publish of the
+strength-of-materials course reference content follows after the deploy.
+
+**Remaining work / owed:**
+- WIZARD WIRING DEFERRED (blocked, not forgotten): NewAnalysisWizard.tsx
+  is owned by the unpushed pile fix (push-pile-fix-manifest.txt) and was
+  NOT modified. Once that push lands, a follow-up adds, per method
+  (axial-stress / bending-stress / shear-stress / torsion): state
+  (useState<number|null>, defaults = the goldens — axial axLoad 120,
+  axArea 600, axModulus 200, axLength 2, axYield 275; bending bnMoment
+  20, bnWidth 100, bnDepth 200; shear ssShear 30, ssWidth 100, ssDepth
+  200; torsion toTorque 1, toDiameter 50, toShearModulus 79, toLength
+  1.5), NumberField inputs (never Number(e.target.value)),
+  inputsValid branches (axial: load ≠ 0, area/modulus/length/yield > 0;
+  bending: moment ≠ 0, width/depth > 0; shear: shear ≠ 0, width/depth
+  > 0; torsion: torque ≠ 0, diameter/modulus/length > 0), and EVERY
+  state var read added to the inputsValid useMemo deps (per-branch
+  audit, 0 missing). run.ts buildInputs + testing baselines are already
+  wired, so the wizard is the only missing surface. Live check owed
+  after that push (mide): run each of the four methods from the wizard
+  on the golden defaults, plus an overload run (must fail the
+  below-yield check honestly at σ 333 MPa) and a compression run (must
+  carry the buckling limitation).
+- No strength-of-materials diagram renderer yet (plots []), same as pad
+  footing.
+- Live checks owed after the push (parent, mide): the four methods run
+  from the catalog once wizard wiring lands; Publish the
+  strength-of-materials course from admin Settings after the deploy; the
+  testing-account refresh for the four new modules.
+
+## Engineering-maths engine modules (2026-12-03 ~03:00–03:45 WAT, Phase 2 worker)
+
+Three engine modules for the engineering-mathematics course, same pattern
+as the design, pavement, water-treatment, hydrology and strength batches
+(one module per topic). The 6 m beam is the same one throughout, so the
+lessons build on each other. Push HELD (owner asleep, cannot approve push
+cards — parent pushes when he is back).
+
+**Reuse check first (before any module):** `struct.beam_simply_supported`
+run on the lesson's own inputs (L 6 m, w 10 kN/m, EI 20,000 kN·m²)
+returns R_A 30, R_B 30 kN, M_max 45 kN·m, V_max 30 kN and δ_max 8.437 mm
+(double integration of M/EI) — so it already produces the reactions, the
+max moment AND the deflection the ODE lesson teaches. The three modules
+below are genuinely new, not duplicates, because of what it does NOT
+produce: no diagram area (∫V dx, ∫M dx, trapezoidal/Simpson estimates),
+no linear-system solver anywhere in the engine, and no integration
+constants or support slope (its deflection step carries only δ_max).
+
+**Module 1 — math.beam_calculus v0.1.0:** beam calculus, load to moment
+to area. Golden (L 6 m, w 10 kN/m, n 6 intervals of h 1 m): R_A = R_B =
+30 kN, M_max 45 kN·m, ∫V dx = 0 kN·m, ∫M dx = 180 kN·m² (exact, wL³/12),
+trapezoidal 175 kN·m² (2.8% low — straight chords under a sagging
+parabola), Simpson 180 kN·m² (exact for a quadratic). Tests 7/7 (golden,
+worked-calc, reproducible, second beam L 8 m / w 5 kN/m / n 8 → M_max 40,
+area_M 213.333, trap 210, Simpson 213.333, finer spacing closes on exact
+175 → 178.75 at n 12, validation incl. w = 0, L ≤ 0, odd n and n < 2
+refused). Registration: key math.beam_calculus, domain 'math',
+input_schema_ref schemas/math.beam_calculus.input.json, output_keys
+["R_A","R_B","M_max","area_V","area_M","area_trap","area_simpson"].
+Full-span UDL only — partial/triangular loads stay with
+struct.beam_simply_supported.
+
+**Module 2 — math.linear_system_2x2 v0.1.0:** two simultaneous equations.
+Golden (2x + 3y = 13, 5x − y = 7): det A = −17, x = 2 (Cramer's rule),
+y = 3 (substitution from equation (2)), both equations verified by
+substitution. Tests 7/7 (golden, worked-calc, reproducible, second system
+x + y = 5 / x − y = 1 → 3, 2, fractional case 3x + 2y = 7 / x − y = 1 →
+1.8, 0.8, y-from-equation-(1) fallback when b₂ = 0 → 2.6667, singular
+det = 0 refused via schema + validation_error via the registry run).
+Registration: key math.linear_system_2x2, domain 'math', input_schema_ref
+schemas/math.linear_system_2x2.input.json, output_keys
+["det","x_sol","y_sol"]. 2×2 only — the lesson's 3×3 stays prose-taught
+(see below).
+
+**Module 3 — math.beam_ode v0.1.0:** the beam equation, integrated to the
+deflection. Golden (L 6 m, w 10 kN/m, EI 20,000 kN·m² assumed): C₁ = −90
+kN·m², C₂ = 0, δ_mid 8.44 mm downward (168.75/EI), slope_A −0.0045 rad.
+Cross-checks: 5wL⁴/384EI = 8.44 mm agrees; y(0) = y(6) = 0; the general
+beam module's δ_max 8.437 mm agrees to rounding (asserted in-test against
+struct.beam_simply_supported). Tests 7/7 (golden, worked-calc incl. the
+valueless equation steps 0–2, reproducible, second beam L 8 m / w 5 kN/m /
+EI 10,000 → C₁ −106.667, δ_mid 26.67, slope_A −0.010667, stiffer-beam
+halving, beam-module cross-check, validation incl. w = 0, EI ≤ 0, L ≤ 0
+refused). Registration: key math.beam_ode, domain 'math',
+input_schema_ref schemas/math.beam_ode.input.json, output_keys
+["C1","delta_mid","slope_A"]. Simply-supported full-span UDL only; EI is
+an ASSUMED input, not measured. slope_A has no dedicated step (the hand
+example has none either) — it is C₁/EI, reproducible from step 3 and the
+given EI, and the lesson prose states it.
+
+**Codes/standards:** no `code` field on any module — differentiation /
+integration, linear algebra and ODEs are method-level first principles,
+not code-specific paths. Calculus cites "Stewart — Calculus" (James
+Stewart, Cengage); the linear system and the beam ODE cite "Kreyszig —
+Advanced Engineering Mathematics" (Erwin Kreyszig, Wiley — Part A ODEs,
+Part B Ch. 7 linear systems incl. Cramer's rule; both verified by search
+2026-12-03). New references.ts entries, textbook, domain "general"
+(cross-cutting). No clause, edition or page number is cited anywhere.
+
+**New domain:** the engine gains a `mathematics` package (keys `math.*`,
+domain "mathematics"); the DB short domain is 'math' (new — parent to
+confirm at apply time, same caveat as hydrology's 'hyd'). methods.ts
+gains an 8th DOMAINS entry "mathematics" (catalog-sync upserts DOMAINS
+into method_domains on Publish, so the new department flows through
+automatically); all three methods sit in category "Engineering
+mathematics".
+
+**Web wiring (all done here):** three engine example files
+(maths-beam-calculus / maths-linear-system / maths-beam-ode-example.ts,
+values copied verbatim from the engine dumps — verified against the
+generated fallback with a comparison script: results, steps, checks,
+parameters, assumptions and provenance all match, including formulaLatex);
+engineering-maths-examples.ts is now a re-export shim
+(pavement/water/hydrology/strength pattern — checkpoints.ts keeps
+importing from it); run.ts ComputeBody fields (bc*/mx*/bo* prefixes) +
+three MODULES entries + kebab/snake aliases ("beam-calculus",
+"linear-system-2x2", "simultaneous-equations", "beam-ode",
+"beam-equation", "cramer", …) + FORMULA_LATEX entries for all 15 maths
+formula_ids (hyphenated keys matching the engine formula_ids); methods.ts
+three NEW live entries (no planned entries existed); references.ts two
+new textbook entries; testing-inputs.ts three baselines (all status ok);
+result-meta.ts 10 new result keys + 3 MODULE_NAMES entries. Two renames
+for RESULT_META collisions: matrix unknowns "x" → "x_sol" ("x" is
+"Neutral-axis depth", RC beam) and "y" → "y_sol" (same reason, kept
+symmetric); "R_A", "R_B" and "M_max" are SHARED with the beam module
+(same symbol, same label).
+
+**Learn rewire (engineering-mathematics course):** all three lessons now
+teach the engine examples — no hand-verified example remains for this
+course. The course docstring is rewritten (no longer "no engine module
+for pure mathematics") and the worked-block notes say "Engine example —
+module math.…". No new checkpoints, quiz or exam items were needed: the
+eight existing checkpoints (diff-formula / diff-mmax / int-simpson /
+int-trap / matrix-x / matrix-y / ode-delta / ode-setup) resolve against
+the engine steps at the same step indices, and the quiz + exam bank
+numbers are unchanged because the engine reproduces the hand numbers
+exactly. The 3×3 system in the matrix lesson's prose (x + y + z = 6,
+2x − y + z = 3, x + 2y − z = 2 → 1, 2, 3) stays prose-taught + quiz-only
+(maths-3x3-check) — the module is 2×2 only and no 3×3 solver was built;
+flagged, not hidden.
+
+**Verification actually run:** engine suite **754 passed** (733 on
+arrival + 21 new: 7 beam-calculus + 7 linear-system + 7 beam-ode);
+typecheck 0; build 0 (sequential, SW 148, 0 warnings); node tests
+**17/17** (testing-sync, citations, levelling) after the fallback regen
+(**57** examples, --check passes — 54 → 57; the three new fallback
+entries match the TS examples value for value); course-build smoke
+**1,495 checks, 0 failures** (unchanged count — no new checkpoints/quiz/
+exam items). Checkpoint spot-check: all 8 lesson checkpoints resolve
+(pick-formula ones with 4 choices each) and all 3 guided-solve plans
+cover every step (7 questions over 7 steps, 3 over 3, 5 over 5). Two
+fixes during the build: (1) my own second-beam test expectation (M_max
+80) was wrong arithmetic — 5·8²/8 = 40, the engine was right; test
+corrected; (2) `_num` now renders negatives with the Unicode minus
+(−17, as the hand examples) instead of the ASCII hyphen — applied to all
+three maths modules. Fallback regen ran against the local engine on
+127.0.0.1:8000 (started for the dumps/regen, stopped afterwards).
+
+**Migration OWED (apply before pushing):**
+supabase/migrations/20261203034500_register_maths_modules.sql.
+Parent applies; worker only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/maths-batch-push-manifest.txt
+(25 files). Overlap note: run.ts, methods.ts, testing-inputs.ts,
+result-meta.ts, references.ts, verified-testing-examples.json and
+docs/HANDOVER.md are ALSO in the pavement, water-treatment, hydrology
+and/or strength manifests (and HANDOVER.md in the flag-report manifest)
+— push flag-report first, then pile-fix, then pavement, then
+water-treatment, then hydrology, then strength, then this one; the
+changes are additive in each shared file. This push WILL trigger the
+auto-publish workflow (services/compute/** and
+apps/web/src/lib/compute/** touched) — Publish of the
+engineering-mathematics course reference content follows after the
+deploy (it also syncs the new "mathematics" domain and the two textbook
+references).
+
+**Remaining work / owed:**
+- WIZARD WIRING DEFERRED (blocked, not forgotten): NewAnalysisWizard.tsx
+  is owned by the unpushed pile fix (push-pile-fix-manifest.txt) and was
+  NOT modified. Once that push lands, a follow-up adds, per method
+  (beam-calculus / linear-system-2x2 / beam-ode): state
+  (useState<number|null>, defaults = the goldens — calculus bcSpan 6,
+  bcUdl 10, bcIntervals 6; matrix mxA1 2, mxB1 3, mxC1 13, mxA2 5, mxB2
+  -1, mxC2 7; ode boSpan 6, boUdl 10, boEI 20000), NumberField inputs
+  (never Number(e.target.value)), inputsValid branches (calculus:
+  span>0, udl≠0, intervals an even integer ≥ 2; matrix: all six
+  coefficients finite — any may legitimately be zero; ode: span>0,
+  udl≠0, EI>0), and EVERY state var read added to the inputsValid
+  useMemo deps (per-branch audit, 0 missing). run.ts buildInputs +
+  testing baselines are already wired, so the wizard is the only missing
+  surface. Live check owed after that push (mide): run each of the three
+  methods from the wizard on the golden defaults, plus a singular-system
+  run (must refuse honestly at det = 0) and an odd-intervals run (must
+  refuse — Simpson needs even n).
+- No maths diagram renderer yet (plots []), same as pad footing.
+- Live checks owed after the push (parent, mide): the three methods run
+  from the catalog once wizard wiring lands; Publish the
+  engineering-mathematics course from admin Settings after the deploy;
+  the testing-account refresh for the three new modules.
+
+## Steel-design engine modules (2026-12-03 ~03:15–03:45 WAT, Phase 2 worker)
+
+Two engine modules for the steel-design course, same pattern as the
+design, pavement, water-treatment, hydrology, strength and maths batches
+(one module per topic). Both hand-verified examples are now
+engine-driven — no hand-verified example remains for this course. Push
+HELD (owner asleep, cannot approve push cards — parent pushes when he is
+back).
+
+**Reuse check first (before any module):** `struct.axial_stress` run on
+the tension lesson's own numbers (P 579.6 kN, A 2400 mm²) returns only
+σ 241.5 MPa, ε 0.001208 and extension 2.42 mm — stress under a given
+load, no resistances. `registry.get('struct.bolted_connection')` and
+`registry.get('struct.steel_tension')` are both None, and a grep over the
+engine finds no bolt module and no F_v_Rd / F_b_Rd / N_pl_Rd / N_u_Rd /
+N_t_Rd keys. `struct.column_buckling` is compression-only (the
+compression lesson already reuses its COLUMN_BUCKLING_EC3_EXAMPLE — not
+rebuilt). Both modules below are genuinely new.
+
+**Module 1 — struct.steel_tension v0.1.0:** flat bar in tension, gross
+vs net section. Golden (200 × 12 mm S275 bar, f_y 275 / f_u 430 MPa,
+2 × 22 mm holes): A 2400 mm², A_net 1872 mm², EC3 N_pl,Rd 660.0 kN,
+N_u,Rd 579.6 kN, N_t,Rd 579.6 kN (holes govern — identical to the hand
+example); BS 5950 A_e 2246.4 mm² (K_e 1.2), P_t 617.8 kN; AISC yielding
+594.0 vs rupture 603.7 kN → 594.0 kN (yielding governs). Tests 10/10
+(golden, worked-calc, reproducible, BS 5950 S355 → 731.0 kN, AISC U =
+0.85 → rupture governs 513.2 kN, hole-less bar gross governs 660.0 kN,
+smaller bar 100 × 10 / 1 × 18 mm → 253.9 kN, validation incl. holes
+wider than the bar, missing d0, f_u < f_y, BS 5950 f_y > 355 refused).
+Registration: key struct.steel_tension, domain 'struct',
+input_schema_ref schemas/struct.steel_tension.input.json, output_keys
+["A_gross","A_net","A_eff","N_pl_Rd","N_u_Rd","N_t_Rd"]. Two fixes
+during the build: (1) the EC3 `net_below_gross` check failed a hole-less
+bar (N_u,Rd 743.0 > N_pl,Rd 660.0) — the check now asserts only for
+holed bars and asserts gross governs when n = 0; (2) substituted lines
+showed unrounded finals (579.5712 kN vs the 579.6 kN step value) — the
+trailing value in every resistance step is now the rounded step value,
+exact intermediates kept.
+
+**Module 2 — struct.steel_bolted_connection v0.1.0:** one bolt group,
+shear vs bearing, checked against the member. Golden (four M20 grade
+8.8, f_ub 800 MPa, A_s 245 mm², single shear, threads in the plane, on
+the same 200 × 12 mm S275 bar, e_1 70, e_2 40, p_1 90 mm; gauge p_2 =
+b − 2·e_2 = 120 mm, bolts read as two lines of two): EC3 F_v,Rd 94.1,
+F_b,Rd 206.4 (k_1 = 2.5, α_b = 1.0), F_Rd 376.3 kN — identical to the
+hand example; BS 5950 P_s 91.9 (p_s = 375 Table 30), P_bs 110.4 (p_bs =
+460 Table 32, end-distance term 193.2 does not bind), group 367.5 kN;
+AISC φR_n,v 87.7 (A325, F_nv = 372 Table J3.2), φR_n,b 185.8 (L_c =
+59 mm; tearout 365.33, bearing cap 247.68 binds), group 350.6 kN. The
+group step uses UNROUNDED per-bolt values (4 × 94.08 = 376.32 → 376.3,
+not 4 × 94.1 = 376.4). Tests 10/10 (golden, worked-calc, reproducible,
+BS 5950, AISC, double shear → 188.2 kN/bolt and the MEMBER governs at
+752.6 kN, short end distance e_1 = 30 mm → bearing governs at 93.8 kN,
+AISC threads-excluded → 110.5 kN/bolt, no-member case (3 steps, 1
+check), validation incl. d0 ≤ d, e_1 ≤ d0/2, 2·e_2 ≥ b, p_1 ≤ d0, EC3
+grade outside the α_v table, BS 5950 plate_fy > 355 refused).
+Registration: key struct.steel_bolted_connection, domain 'struct',
+input_schema_ref schemas/struct.steel_bolted_connection.input.json,
+output_keys ["F_v_Rd","F_b_Rd","F_Rd"]. Two fixes during the build: (1)
+EC3 α_v is 0.6 for EVERY grade through the unthreaded shank (Table 3.4)
+— the first build used the grade table (0.5 for 10.9) even with the
+threads excluded; (2) my own double-shear test expectation (bearing
+governs) was wrong arithmetic — 188.2 < 206.4, so shear still governs
+the bolt and only the member flip is real; the engine was right, the
+test was corrected.
+
+**Codes/standards:** EC3 is the lesson-taught default (the course
+summary says "to Eurocode 3"); BS 5950-1 / AISC 360 are variants only
+where verified honestly — same code-aware pattern as struct.steel_beam.
+All variant formulas were verified by web search 2026-12-03, two
+independent sources each unless noted: EC3 §6.2.3 tension; EC3 §3.6.1 /
+Table 3.4 connection (α_v 0.6 for 4.6/5.6/8.8, 0.5 for 4.8/5.8/6.8/10.9;
+k_1 from e_2 and p_2, α_b from e_1 and p_1); BS 5950-1 §4.6.1 / cl
+3.4.3 tension (P_t = p_y·A_e, K_e 1.2 S275 / 1.1 S355, capped at gross
+capacity); BS 5950-1 §6.3 connection (P_s = p_s·A_s Table 30, p_s = 375
+N/mm² for 8.8 threads-in-plane; P_bs = k_bs·d·t·p_bs ≤ 0.5·k_bs·e·t·p_bs,
+k_bs = 1.0, p_bs 460 S275 / 550 S355 Table 32); AISC 360 Ch. D tension
+(0.90·F_y·A_g, 0.75·F_u·A_e, U = 1.0 plate bolted through its full
+width, Table D3.1 case 7); AISC 360 Ch. J connection (φR_n = 0.75·F_nv·
+A_b, Table J3.2 A325-N 372, A325-X 469, A490-N 469, A490-X 579 MPa;
+bearing/tearout min(1.2·L_c·t·F_u, 2.4·d·t·F_u), φ = 0.75). No new
+references.ts entries — "BS 5950-1", "BS EN 1993-1-1", "BS EN
+1993-1-8" and "AISC 360" already exist (kind "code", domain
+"structural"). Left out and flagged (in code + lesson callout where
+applicable): block shear tearing (EC3 §3.10.2 / BS 5950-1 §6.2.4);
+staggered-hole net area (s²/4g); slip-critical/preloaded bolts (EC3
+§3.9, BS 5950-1 §6.4); combined shear + tension on a bolt (EC3 §3.6.3,
+AISC J3.7); bolt tension capacity (EC3 §3.6.2); prying; AISC ASD (LRFD
+only); BS 5950 p_s for grades other than 8.8 threads-in-plane (typed
+input, Table 30); K_e / p_bs for grades above S355 (refused honestly).
+
+**Web wiring (all done here):** two engine example files
+(steel-tension-example.ts / steel-connection-example.ts, three code
+variants each, values copied verbatim from the engine dumps — verified
+against the generated fallback with a comparison script: results,
+steps, checks, parameters, assumptions, provenance and inputs all
+match, including formulaLatex); steel-design-examples.ts is now a
+re-export shim (pavement/water/hydrology/strength/maths pattern —
+checkpoints.ts keeps importing from it); run.ts ComputeBody fields
+(tn* tension, cn* connection — see the prefix fix below) + two MODULES
+entries (fallback, fallbackFor per code, standardFor, buildInputs,
+inputsSummary — mirroring struct.steel_beam) + kebab/snake aliases
+("tension-member", "tension", "steel_tension", "bolted-connection",
+"steel_bolted_connection") + FORMULA_LATEX entries for all 18 new
+formula_ids (hyphenated keys matching the engine formula_ids);
+methods.ts: NEW live entry "tension-member" (category "Steel design",
+standards BS EN 1993-1-1 / BS 5950-1 / AISC 360) and
+"bolted-connection" flipped planned → live (standards gain BS 5950-1,
+outputs ["F_v,Rd","F_b,Rd","F_Rd"], moduleKey
+struct.steel_bolted_connection, href
+/analyses/new?method=bolted-connection — its old summary wrongly
+promised "tension capacity", which is out of scope); testing-inputs.ts
+two baselines (EC3 goldens, status ok); result-meta.ts 9 new result
+keys + 2 MODULE_NAMES entries. Prefix fix during wiring: `bc*` was NOT
+free in ComputeBody despite the earlier check — bearing capacity owns
+bcB/bcMethod/… and beam-calculus owns bcSpan/bcUdl/bcIntervals. The
+duplicate bcB broke typecheck (duplicate identifier + a knock-on
+NewAnalysisWizard.tsx error at the bearing-capacity `body.bcB = bcB`
+assignment — caused by my collision, not by the pile-fix work).
+Connection fields renamed `bc*` → `cn*` in run.ts and the baseline;
+bearing-capacity and beam-calculus `bc*` fields untouched. Lesson
+recorded: check a prefix against ALL of ComputeBody, not a grep for the
+module name.
+
+**Learn rewire (steel-design course):** both lessons now teach the
+engine examples — the course docstring is rewritten and the
+worked-block notes say "Engine example — module struct.…". The
+tension and connection lessons each gain a code-comparison prose block
+plus the BS 5950 and AISC worked examples (the beam lesson's pattern)
+and two new variant checkpoints (tens-bs5950-net step 4 → 617.8,
+tens-aisc-yield step 3 → 594.0, conn-bs5950-group step 2 → 367.5,
+conn-aisc-group step 2 → 350.6; new exampleRefs steel-tension-bs5950 /
+steel-tension-aisc / steel-connection-bs5950 / steel-connection-aisc in
+checkpoints.ts + the CheckpointExampleRef union in learn.ts). The
+connection prose now states α_v per grade honestly (0.6 for 4.6/5.6/8.8
+threads-in-plane, 0.5 for 4.8/5.8/6.8/10.9, 0.6 for any grade through
+the shank) and that k₁/α_b come from the geometry. Two new quiz items
+(steel-tension-codes, steel-connection-codes). Exam bank: theory-6
+(three-code tension comparison) + calc-14–17 (BS 5950 tension 617.8,
+AISC tension 594.0, BS 5950 connection 367.5, AISC connection 350.6).
+The EC3 checkpoints resolve at the same step indices as the hand
+examples (tens-nu step 3, conn-fv step 0), and the quiz + existing exam
+numbers are unchanged because the engine reproduces the hand numbers
+exactly.
+
+**Verification actually run:** engine suite **774 passed** (754 on
+arrival + 20 new: 10 steel_tension + 10 steel_bolted_connection);
+typecheck 0; build 0 (sequential, SW 148, 0 warnings); node tests
+**17/17** (testing-sync, citations, levelling) after the fallback regen
+(**59** examples, --check passes — 57 → 59; the two new fallback
+entries match the TS examples value for value, compare script ALL
+MATCH); course-build smoke **1,511 checks, 0 failures** (was 1,495 in
+maths — +16 from the 4 new checkpoints, 2 new quiz items and 5 new exam
+items). Checkpoint spot-check: all 8 steel-design lesson checkpoints
+resolve (pick-formula ones with 4 choices each) and all 6 guided-solve
+plans cover every step (5 over 5, 6 over 6, 6 over 6, 4 over 4, 4 over 4,
+4 over 4). Fallback regen ran against the local engine on 127.0.0.1:8000
+(started for the dumps/regen, stopped afterwards).
+
+**Migration OWED (apply before pushing):**
+supabase/migrations/20261203033500_register_steel_design_modules.sql.
+Parent applies; worker only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/steel-design-batch-push-manifest.txt
+(21 files). Overlap note: run.ts, methods.ts, testing-inputs.ts,
+result-meta.ts, verified-testing-examples.json and docs/HANDOVER.md are
+ALSO in the pavement, water-treatment, hydrology, strength and/or maths
+manifests, and
+services/compute/omniciv_compute/modules/structural/__init__.py is ALSO
+in the strength manifest (additive in each shared file); the exam bank
+file apps/web/src/lib/data/exam-questions-structures.ts, the course
+file steel-design-course.ts, checkpoints.ts and learn.ts are new to this
+batch. Push order: flag-report → pile-fix → pavement →
+water-treatment → hydrology → strength → maths → this one. This push
+WILL trigger the auto-publish workflow (services/compute/** and
+apps/web/src/lib/compute/** touched) — Publish of the steel-design
+course reference content follows after the deploy.
+
+**Remaining work / owed:**
+- WIZARD WIRING DEFERRED (blocked, not forgotten): NewAnalysisWizard.tsx
+  is owned by the unpushed pile fix (push-pile-fix-manifest.txt) and was
+  NOT modified. Once that push lands, a follow-up adds, per method:
+  - tension-member: state (useState<number|null>, defaults = the
+    goldens — tnCode "EC3", tnB 200, tnT 12, tnFy 275, tnFu 430, tnHoles
+    2, tnD0 22; gamma_M0/M2 left unset for the engine defaults 1.0 /
+    1.25; tnU unset for the AISC plate default 1.0), NumberField inputs
+    (never Number(e.target.value)), inputsValid branch (b>0, t>0,
+    fy>0, fu>0, and holes>0 ⇒ d0>0; code selector EC3/BS5950/AISC),
+    and EVERY state var read added to the inputsValid useMemo deps
+    (per-branch audit, 0 missing).
+  - bolted-connection: state (defaults = the goldens — cnCode "EC3",
+    cnBolts 4, cnPlanes 1, cnD 20, cnD0 22, cnAs 245, cnGrade "8.8",
+    cnFub 800, cnThreadsInPlane true, cnFu 430, cnPlateFy 275, cnT 12,
+    cnB 200, cnE1 70, cnE2 40, cnP1 90, cnMemberKn 579.6), NumberField
+    inputs, inputsValid branch (n ≥ 1, d>0, d0>d, t>0, b>0, e1>d0/2,
+    2·e2<b, p1>d0, fu>0; non-AISC ⇒ f_ub>0 and (threads ⇒ A_s>0);
+    BS5950 ⇒ plate_fy>0; AISC ⇒ bolt type A325/A490; member resistance
+    optional > 0), and EVERY state var read added to the inputsValid
+    useMemo deps (per-branch audit, 0 missing). run.ts buildInputs +
+    testing baselines are already wired, so the wizard is the only
+    missing surface. Live check owed after that push (mide): run each
+    of the two methods from the wizard on the golden defaults, plus a
+    double-shear run (member must govern) and a short-end-distance run
+    (bearing must govern).
+- No steel-design diagram renderer yet (plots []), same as pad footing.
+- Live checks owed after the push (parent, mide): the two methods run
+  from the catalog once wizard wiring lands; Publish the steel-design
+  course from admin Settings after the deploy; the testing-account
+  refresh for the two new modules.
+
+## Fluid-mechanics engine modules (2026-12-03 ~03:45–04:20 WAT, Phase 2 worker)
+
+Two engine modules for the fluid-mechanics course, same pattern as the
+design, pavement, water-treatment, hydrology, strength, maths and
+steel-design batches (one module per topic). Both hand-verified examples
+are now engine-driven — no hand-verified example remains for this
+course. Push HELD (owner asleep, cannot approve push cards — parent
+pushes when he is back).
+
+**Reuse check first (before any module):** `hyd.pipe_flow` run on the
+Venturi's own flow (Q 0.1 m³/s, D 0.3 m) returns V = 1.4147 m/s — the
+Venturi's upstream velocity, the same number the pipe-flow lesson
+teaches. It does NOT compute the throat area, throat velocity, pressure
+drop or head difference (its output keys are only hf, h, V, Re, f).
+`registry.get('hyd.hydrostatic_pressure')` and
+`registry.get('hyd.venturi_meter')` are both None, and a grep over the
+engine finds no hydrostatic-pressure or Venturi module (only incidental
+mentions: lateral-earth-pressure's hydrostatic thrust below a water
+table, the hydraulic jump's hydrostatic assumption). Both modules below
+are genuinely new, and the Venturi lesson honestly notes V₁ agrees
+with the pipe-flow example.
+
+**Module 1 — hyd.hydrostatic_pressure v0.1.0:** gauge pressure at a
+depth, the total force on a vertical gate, absolute pressure, pressure
+head. Golden (water ρ 1000, g 9.81, gate 2 m × 1 m, top 2 m, pressure
+depth 5 m, p_atm 101.3 kPa): p_gauge 49.05 kPa, p_centroid 29.43 kPa
+(centroid at 3 m), F 58.86 kN, p_abs 150.35 kPa, head 5.0 m. Tests 7/7
+(golden, worked-calc, reproducible, deeper gate, shallow gate at the
+surface, water defaults, validation incl. depth/rho/gate-height/p_atm
+zero and negative top_depth refused). Registration: key
+hyd.hydrostatic_pressure, domain 'hyd', input_schema_ref
+schemas/hyd.hydrostatic_pressure.input.json, output_keys
+["p_gauge","p_centroid","F","p_abs","head"]. ONE HONEST CORRECTION to
+the hand example: it printed "49.05 + 101.3 = 150.38 kPa", but that
+sum is 150.35 kPa — 150.38 is what the unrounded standard atmosphere
+(101.325 kPa) gives. The engine reports the sum of the stated inputs,
+and the quiz item fluid-gauge-abs is corrected to 150.35 (choice +
+explanation). Same precedent as the pavement batch's SN_req correction.
+
+**Module 2 — hyd.venturi_meter v0.1.0:** the Venturi meter —
+continuity through the contraction, Bernoulli for the pressure drop,
+head difference. Golden (0.3 m pipe → 0.15 m throat, Q 0.1 m³/s, water
+ρ 1000, g 9.81): A₁ 0.070686 m², V₁ 1.4147 m/s, A₂ 0.017671 m², V₂
+5.6588 m/s, Δp 15.01 kPa, Δh 1.53 m — identical to the hand example.
+Tests 8/8 (golden, worked-calc, reproducible, upstream-velocity-matches-
+pipe_flow cross-check asserted in-test, bigger meter, gentler
+contraction, water defaults, validation incl. D2 = D1, D2 > D1, Q = 0,
+D1 = 0 refused). Registration: key hyd.venturi_meter, domain 'hyd',
+input_schema_ref schemas/hyd.venturi_meter.input.json, output_keys
+["V1","V2","dp","dh"].
+
+**Codes/standards:** no `code` field on either module — p = ρgh,
+F = p_c·A, continuity A₁V₁ = A₂V₂ and Bernoulli are method-level first
+principles, not code-specific paths. Both cite "White — Fluid
+Mechanics" (references.ts code, textbook, already present). No clause,
+edition or page number is cited anywhere. Left out and flagged (in
+code + module docstrings): inclined-surface force (centre of pressure /
+moment about a hinge); discharge from a measured Δp (the meter used
+backwards — Q = A₂·√(2Δp/ρ(1−β⁴)) not implemented); discharge
+coefficient / real-meter head loss (ideal Bernoulli only — the lesson's
+callout already says a real meter reads slightly less); non-horizontal
+meters (no elevation term); compressible flow.
+
+**Web wiring (all done here):** two engine example files
+(fluid-hydrostatic-example.ts / fluid-venturi-example.ts, values copied
+verbatim from the engine dumps — verified against the generated
+fallback with a comparison script: results, steps, checks, parameters,
+assumptions and provenance all match, including formulaLatex);
+fluid-mechanics-examples.ts is now a re-export shim
+(pavement/water/hydrology/strength/maths/steel pattern —
+checkpoints.ts keeps importing from it, same FLUID_PRESSURE_EXAMPLE /
+FLUID_VENTURI_EXAMPLE names); run.ts ComputeBody fields (hp*/vn*
+prefixes — verified free against ALL of ComputeBody; the only hp/vn
+matches in run.ts are FORMULA_LATEX keys "aci_vn"/"lvl_hpc" and the
+"hpc-method" alias, not fields) + two MODULES entries + kebab/snake
+aliases ("hydrostatic-pressure", "gate-force", "venturi-meter",
+"venturi", …) + FORMULA_LATEX entries for all 8 new formula_ids
+(hyphenated keys matching the engine formula_ids); methods.ts two NEW
+live entries (no planned entries existed — "hydrostatic-pressure" /
+"venturi-meter", category "Fluid mechanics", standards "White — Fluid
+Mechanics"); testing-inputs.ts two baselines (both status ok);
+result-meta.ts 8 new result keys + 2 MODULE_NAMES entries. "V1" is
+SHARED with hyd.hydraulic_jump (same symbol, same label — upstream
+velocity); the TS result labels match RESULT_META exactly (caught
+before regen: the first draft used the hand labels "Gauge pressure at
+5 m depth" / "Total force on the gate" / "Absolute pressure at 5 m
+depth" / "Pressure head at 5 m depth" — now the generic RESULT_META
+labels).
+
+**Learn rewire (fluid-mechanics course):** both lessons now teach the
+engine examples — no hand-verified example remains for this course.
+The course docstring is rewritten and the worked-block notes say
+"Engine example — module hyd.…". The quiz item fluid-gauge-abs is
+corrected 150.38 → 150.35. No new checkpoints, quiz or exam items were
+needed: the four existing checkpoints (press-p5 step 0, press-force
+step 1, vent-v2 step 3, vent-dp step 4) resolve against the engine
+steps at the same step indices, and the quiz + exam bank numbers are
+unchanged because the engine reproduces the hand numbers exactly
+(except the 150.35 correction). The exam bank is untouched.
+
+**Verification actually run:** engine suite **789 passed** (774 on
+arrival + 15 new: 7 hydrostatic + 8 venturi); typecheck 0; build 0
+(sequential, SW 148, 0 warnings); node tests **17/17** (testing-sync,
+citations, levelling) after the fallback regen (**61** examples,
+--check passes — 59 → 61; the two new fallback entries match the TS
+examples value for value, compare script ALL MATCH); course-build
+smoke **1,511 checks, 0 failures** (unchanged count — no new
+checkpoints/quiz/exam items). Checkpoint spot-check: all 4 lesson
+checkpoints resolve (pick-formula ones with 4 choices each) and both
+guided-solve plans cover every step (4 questions over 4 steps, 6 over
+6). One fix during the compare: the TS hydrostatic parameter name said
+"Density of water" (hand example) while the engine says "Fluid density"
+— TS corrected to the engine's wording. Fallback regen ran against the
+local engine on 127.0.0.1:8000 (started for the regen, stopped
+afterwards).
+
+**Migration OWED (apply before pushing):**
+supabase/migrations/20261203040000_register_fluid_modules.sql.
+Parent applies; worker only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/fluid-mechanics-batch-push-manifest.txt
+(18 files). Overlap note: run.ts, methods.ts, testing-inputs.ts,
+result-meta.ts, verified-testing-examples.json and docs/HANDOVER.md are
+ALSO in the pavement, water-treatment, hydrology, strength, maths
+and/or steel-design manifests; the course file
+fluid-mechanics-course.ts is new to this batch. Push order:
+flag-report → pile-fix → pavement → water-treatment → hydrology →
+strength → maths → steel-design → this one. This push WILL trigger
+the auto-publish workflow (services/compute/** and
+apps/web/src/lib/compute/** touched) — Publish of the fluid-mechanics
+course reference content follows after the deploy.
+
+**Remaining work / owed:**
+- WIZARD WIRING DEFERRED (blocked, not forgotten): NewAnalysisWizard.tsx
+  is owned by the unpushed pile fix (push-pile-fix-manifest.txt) and was
+  NOT modified. Once that push lands, a follow-up adds, per method
+  (hydrostatic-pressure / venturi-meter): state (useState<number|null>,
+  defaults = the goldens — hydrostatic hpRho 1000, hpG 9.81, hpDepth 5,
+  hpTopDepth 2, hpGateHeight 2, hpGateWidth 1, hpPatm 101.3; venturi
+  vnD1 0.3, vnD2 0.15, vnDischarge 0.1, vnRho 1000, vnG 9.81),
+  NumberField inputs (never Number(e.target.value)), inputsValid
+  branches (hydrostatic: rho>0, g>0, depth>0, top≥0, height>0, width>0,
+  p_atm>0; venturi: D1>0, D2>0, D2<D1, Q>0, rho>0, g>0), and EVERY state
+  var read added to the inputsValid useMemo deps (per-branch audit, 0
+  missing). run.ts buildInputs + testing baselines are already wired, so
+  the wizard is the only missing surface. Live check owed after that
+  push (mide): run each of the two methods from the wizard on the
+  golden defaults, plus a throat-as-wide-as-the-pipe run (must refuse
+  honestly) and a deeper-gate run (must return 98.1 kPa / 392.4 kN).
+- No fluid-mechanics diagram renderer yet (plots []), same as pad
+  footing.
+- Live checks owed after the push (parent, mide): the two methods run
+  from the catalog once wizard wiring lands; Publish the fluid-mechanics
+  course from admin Settings after the deploy; the testing-account
+  refresh for the two new modules.
+
+## Final hand-verified batch — soil phase relationships + pile group (2026-12-03 ~04:25–04:50 WAT, Phase 2 worker)
+
+The LAST TWO hand-verified examples on the platform, one module per
+topic, same pattern as the design, pavement, water-treatment, hydrology,
+strength, maths, steel-design and fluid-mechanics batches. Both
+hand-verified examples are now engine-driven — no hand-verified example
+remains for either course, or anywhere on the platform (grep for `hand.`
+moduleKeys across apps/web/src/lib/compute/*-examples.ts returns 0).
+Push HELD (owner asleep, cannot approve push cards — parent pushes when
+he is back).
+
+**Reuse check first (before any module):** `registry.get('geotech.phase_relationships')`
+and `registry.get('geotech.pile_group')` are both None, and a grep over
+the engine finds no phase-relationships or pile-group module and no
+porosity / S_r / block-failure keys anywhere. Both modules below are
+genuinely new. `geotech.pile_capacity` run on the single-pile lesson's
+own soil (clay c_u 60 kPa average / 80 kPa at the base, α = 0.7,
+N_c = 9, D = 0.6 m, L = 15 m, FS 2.5) returns Q_s = 1,187.5,
+Q_b = 203.6, Q_u = 1,391.1 kN, f_s = 42.0 kPa, q_b = 720.0 kPa —
+EXACTLY the pile-group hand example's given inputs — so the group
+module takes Q_u, f_s and q_b as GIVEN inputs and never re-derives them
+from c_u; the cross-check is asserted in-test.
+
+**Module 1 — geotech.phase_relationships v0.1.0:** porosity, degree of
+saturation and unit weights from the phase diagram. Golden (e 0.85,
+w 30%, G_s 2.70, γ_w 9.81): n 45.9%, S_r 95.3%, γ_d 14.32 kN/m³,
+γ 18.61 kN/m³ — identical to the hand example, with ONE honest note:
+the hand example printed "14.32 × 1.30 = 18.61 kN/m³", but
+14.32 × 1.30 is 18.62; the hand value 18.61 comes from the unrounded
+dry unit weight (14.3173 × 1.30 = 18.61), which the engine carries and
+shows in the substituted line. Tests 9/9 (golden, worked-calc,
+reproducible, dense sand, fully saturated, dry soil,
+oversaturated-is-an-anomaly at S_r 162%, water defaults, validation
+incl. e/w/G_s/γ_w zero and negative w refused). Registration: key
+geotech.phase_relationships, domain 'geotech', input_schema_ref
+schemas/geotech.phase_relationships.input.json, output_keys
+["porosity","Sr","gamma_d","gamma"].
+
+**Module 2 — geotech.pile_group v0.1.0:** individual piles versus
+block failure. Golden (3 × 3 = 9 piles, s 1.8 m, D 0.6 m, L 15 m,
+Q_u 1,391.1 kN, f_s 42 kPa, q_b 720 kPa): B 4.2 m, Q_u,ind 12,519.9 kN,
+Q_s,block 10,584 kN, Q_b,block 12,700.8 kN, Q_u,block 23,284.8 kN,
+Q_u,group 12,519.9 kN (individuals govern) — identical to the hand
+example. The module generalises to rectangular groups
+(B_x = (cols−1)s + D, B_y = (rows−1)s + D, perimeter 2(B_x+B_y), base
+B_x·B_y); the square golden is the special case. Tests 8/8 (golden,
+worked-calc, reproducible, single-pile cross-check asserted in-test,
+block-governs flip, rectangular 2 × 3 group, 1 × 1 group, validation
+incl. rows/spacing/diameter/length/single-capacity zero and negative
+f_s refused). Registration: key geotech.pile_group, domain 'geotech',
+input_schema_ref schemas/geotech.pile_group.input.json, output_keys
+["block_width","block_length","Qu_ind","Qs_block","Qb_block","Qu_block","Qu_group"].
+
+**Codes/standards:** no `code` field on either module — the phase
+relationships and the individual-vs-block group check are method-level
+first principles, not code-specific paths. Both cite "Das —
+Geotechnical Engineering" (references.ts code, textbook, already
+present). No clause, edition or page number is cited anywhere. Left
+out and flagged (in code + module docstrings): phase — the saturated
+unit weight γ_sat is not a separate output (at full saturation
+γ = γ_sat); S_r above 100% is reported as an anomaly with the inputs
+flagged inconsistent, never silently corrected; group — group
+efficiency beyond the min() comparison, group settlement, and lateral
+loading (none computed); the block model assumes the piles and the
+soil between them move together as one block; no factor of safety is
+applied — Q_u,group is the ultimate group capacity, divide by the
+project FS for the allowable.
+
+**Web wiring (all done here):** two engine example files
+(soil-phase-example.ts / pile-group-example.ts, values copied verbatim
+from the engine dumps — verified against the generated fallback with a
+comparison script: results, steps, checks, parameters, assumptions and
+provenance all match, including formulaLatex); soil-index-examples.ts
+is now a re-export shim and deep-foundations-examples.ts re-exports the
+group example the same way (pavement/water/hydrology/strength/maths/
+steel/fluid pattern — checkpoints.ts keeps importing from the shims,
+same SOIL_PHASE_EXAMPLE / PILE_GROUP_EXAMPLE names); run.ts
+ComputeBody fields (ph*/pg* prefixes — verified free against ALL of
+ComputeBody; the only ph/pg matches in run.ts are FORMULA_LATEX keys
+such as "phi-index" and "aci_vn", not fields) + two MODULES entries +
+kebab/snake aliases ("phase-relationships", "phase", "soil-phase",
+"pile-group", "pile-groups", …) + FORMULA_LATEX entries for all 9 new
+formula_ids (hyphenated keys matching the engine formula_ids);
+methods.ts: "phase-relationships" flipped planned → live (standards
+"Das — Geotechnical Engineering") and "pile-group" NEW live entry
+(category "Foundations"); testing-inputs.ts two baselines (both status
+ok); result-meta.ts 11 new result keys + 2 MODULE_NAMES entries.
+"porosity" is the porosity ("n" is "Manning roughness",
+hyd.manning); "gamma" is free; "block_width" / "block_length" are the
+block sides ("B" is "Footing width / diameter", bearing capacity);
+"Qu_ind" / "Qu_block" / "Qu_group" are free ("Qult" is the single
+pile's ultimate capacity). The TS result labels match RESULT_META
+exactly (caught by the compare script, not by eye).
+
+**Learn rewire (soil-index-properties + deep-foundations courses):**
+both lessons now teach the engine examples — the course docstrings
+are rewritten and the worked-block notes say "Engine example — module
+geotech.…". No new checkpoints, quiz or exam items were needed: the
+four existing checkpoints (phase-sr step 1, phase-gammad step 2,
+group-qu step 4, group-block step 3) resolve against the engine steps
+at the same step indices, and the quiz + exam bank numbers are
+unchanged because the engine reproduces the hand numbers exactly (the
+14.3173 note changes no value). The exam bank is untouched.
+
+**Verification actually run:** engine suite **806 passed** (789 on
+arrival + 17 new: 9 phase + 8 group); typecheck 0; build 0
+(sequential, SW 148, 0 warnings); node tests **17/17** (testing-sync,
+citations, levelling) after the fallback regen (**63** examples,
+--check passes — 61 → 63; the two new fallback entries match the TS
+examples value for value, compare script ALL MATCH); course-build
+smoke **1,511 checks, 0 failures** (unchanged count — no new
+checkpoints/quiz/exam items). Checkpoint spot-check: all 4 lesson
+checkpoints resolve (pick-formula ones with 4 choices each) and both
+guided-solve plans cover every step (4 questions over 4 steps, 5 over
+5). Zero-hand-examples grep: `grep -rn "hand." apps/web/src/lib/compute/*-examples.ts`
+→ **0 matches**; no `hand.soil-index-properties` /
+`hand.deep-foundations` anywhere in apps/web/src; no "Hand-verified"
+mentions left in apps/web/src/lib. Fallback regen ran against the
+local engine on 127.0.0.1:8000 (started for the dumps/regen, stopped
+afterwards).
+
+**Migration OWED (apply before pushing):**
+supabase/migrations/20261203043000_register_final_hand_modules.sql.
+Parent applies; worker only names the file. Push manifest:
+~/workspace/omniciv-diagnosis/final-hand-batch-push-manifest.txt
+(20 files). Overlap note: run.ts, methods.ts, testing-inputs.ts,
+result-meta.ts, verified-testing-examples.json and docs/HANDOVER.md are
+ALSO in the pavement, water-treatment, hydrology, strength, maths,
+steel-design and/or fluid-mechanics manifests, and
+services/compute/omniciv_compute/modules/geotechnical/__init__.py is
+ALSO in the design-batch manifest (additive in each shared file); the
+course files soil-index-properties-course.ts and
+deep-foundations-course.ts, the two new example files, the two new
+schemas/modules/tests and the migration are new to this batch. Push
+order: flag-report → pile-fix → pavement → water-treatment →
+hydrology → strength → maths → steel-design → fluid-mechanics → this
+one. This push WILL trigger the auto-publish workflow
+(services/compute/** and apps/web/src/lib/compute/** touched) —
+Publish of the soil-index-properties and deep-foundations course
+reference content follows after the deploy.
+
+**Remaining work / owed:**
+- WIZARD WIRING DEFERRED (blocked, not forgotten): NewAnalysisWizard.tsx
+  is owned by the unpushed pile fix (push-pile-fix-manifest.txt) and was
+  NOT modified. Once that push lands, a follow-up adds, per method
+  (phase-relationships / pile-group): state (useState<number|null>,
+  defaults = the goldens — phase phE 0.85, phW 30, phGs 2.7, phGammaW
+  9.81; group pgRows 3, pgCols 3, pgSpacing 1.8, pgDiameter 0.6,
+  pgLength 15, pgSingleQu 1391.1, pgFs 42, pgQb 720), NumberField inputs
+  (never Number(e.target.value)), inputsValid branches (phase: e>0,
+  w≥0, Gs>0, γ_w>0; group: rows/cols integers ≥ 1, spacing>0,
+  diameter>0, length>0, single Q_u>0, f_s≥0, q_b≥0), and EVERY state
+  var read added to the inputsValid useMemo deps (per-branch audit, 0
+  missing). run.ts buildInputs + testing baselines are already wired, so
+  the wizard is the only missing surface. Live check owed after that
+  push (mide): run each of the two methods from the wizard on the
+  golden defaults, plus an oversaturated phase run (must refuse
+  honestly as an anomaly) and a block-governs group run (must return
+  the block capacity, 4,284 kN on the low-resistance inputs).
+- No soil-index / deep-foundations diagram renderer yet (plots []),
+  same as pad footing.
+- Live checks owed after the push (parent, mide): the two methods run
+  from the catalog once wizard wiring lands; Publish the
+  soil-index-properties and deep-foundations courses from admin
+  Settings after the deploy; the testing-account refresh for the two
+  new modules.
+
+## Docs reconciliation — registry docs vs live engine (2026-12-03 ~04:10–04:18 WAT, Phase 2 worker)
+
+Docs-only batch: README.md + docs/COMPUTE_MODULES.md reconciled against
+the LIVE engine registry (read from `registry.describe_all()`, not from
+memory). No code, no methods.ts, no run.ts, no compute file touched.
+No migration — docs only. Push HELD (owner asleep, cannot approve push
+cards — parent pushes when he is back).
+
+**Verified counts (all read live 2026-12-03):**
+- Engine registry: **57 live modules across 9 domains** — geotechnical
+  12, structural 18, hydraulics 9, materials 2, environmental 4,
+  surveying 3, transportation 5, mathematics 3, general 1.
+- Engine suite: **806 passed** (`pytest services/compute/tests -q`,
+  30.78 s, 1 warning — the pre-existing httpx/starlette TestClient
+  deprecation warning).
+- Methods catalog (`apps/web/src/lib/data/methods.ts`): **138 methods
+  (58 live, 80 planned)** across 8 catalog domains; 56 distinct live
+  moduleKeys (`geotech.consolidation` and
+  `geotech.lateral_earth_pressure` each back two methods); every live
+  method's moduleKey exists in the registry; the only registry module
+  with no catalog method is `custom.formula` (authoring tool, by design).
+- Testing examples (`verified-testing-examples.json`): **63** (unchanged).
+- Migrations in tree: **87** `.sql` files in `supabase/migrations/`.
+- Reference library (`lib/data/references.ts`): **110 entries** (see the
+  flagged item below).
+
+**What was stale and fixed:**
+- README line 84: "432 golden tests across the 28 live modules" →
+  "806 tests across the 57 live modules".
+- README status bullet: "28 deterministic compute modules live across
+  all 7 domains … (432 passing)" → 57 modules across 9 domains with the
+  full per-domain list, 806 passing, pointer to COMPUTE_MODULES.md.
+- README: "120-method catalog (30 live …) across the 7 domains" → 138
+  methods, 58 live, 8 catalog domains.
+- README: "59 migrations" → 87 migrations.
+- COMPUTE_MODULES.md §2: full rewrite. Every section audited against
+  the registry. False live claims removed: `struct.beam` (real key
+  `struct.beam_simply_supported`), `materials.concrete_mix` +
+  `materials.interlocking_block` (no engine module; now ◻ planned),
+  `hydro.epanet_network` (no engine module; now ◻ planned),
+  `transport.flexible_pavement` / `rigid_pavement` / `traffic` /
+  `earthworks` (first three now live as `transport.pavement_flexible` /
+  `pavement_rigid` / `pavement_traffic`; earthworks still ◻).
+  Newly live keys added: `geotech.consolidation`,
+  `geotech.bearing_capacity`, `geotech.slope_stability`,
+  `geotech.pile_capacity`, `geotech.phase_relationships`,
+  `geotech.pile_group`, `struct.load_combinations`, `struct.rc_slab`,
+  `struct.rc_section`, `struct.steel_tension`,
+  `struct.steel_bolted_connection`, `struct.axial_stress`,
+  `struct.bending_stress`, `struct.shear_stress`, `struct.torsion`,
+  `struct.rc_column`, `struct.column_buckling`, `struct.pad_footing`,
+  `hyd.pipe_flow`, `hyd.unit_hydrograph`, `hyd.flood_frequency`,
+  `hyd.infiltration`, `hyd.hydrostatic_pressure`, `hyd.venturi_meter`,
+  `trn.horizontal_curve`, `svy.circular_curve`, plus new §§2.8–2.10
+  (environmental 4, mathematics 3, general `custom.formula`).
+  Old planned keys now covered by live modules under real keys are
+  noted in place (`struct.rc_beam_design` → rc_beam_flexure/shear,
+  `struct.column` → rc_column/column_buckling, `struct.slab` →
+  rc_slab, `struct.foundation` → pad_footing). Standards per live
+  module taken from methods.ts (the verified catalog source).
+- COMPUTE_MODULES.md §3: the triaxial example was pre-v0.2.0
+  (σ₁-direct inputs, φ′ 24.32° / c′ 25.82 kPa — those values appear
+  nowhere in the live tests). Rewritten to the live v0.2.0 golden:
+  raw bench readings → φ′ 24.27°, c′ 25.26 kPa, φ_cu 19.43°,
+  c_cu 20.61 kPa, with the real substituted lines from a live run.
+- COMPUTE_MODULES.md §4: registration step corrected — modules call
+  `registry.register(...)` in their own file and are imported by their
+  domain `__init__.py` (not "register in core/registry.py"); the
+  formula-pack YAML path (`knowledge/formulas/…`) replaced — no such
+  tree exists in the repo; formulas live in the DB `formulas` table.
+
+**Verification actually run (final tree):** engine suite 806 passed;
+typecheck 0; build 0 (sequential); bidirectional key check script
+`~/workspace/omniciv-diagnosis/docs-recon-verify.py` — every ✅ key in
+COMPUTE_MODULES.md exists in the registry (57/57) and every registry
+module appears in the doc (57/57); full log
+`~/workspace/omniciv-diagnosis/docs-recon-batch-log.md`.
+
+**Flagged, NOT fixed (left as dated history, not rewritten):**
+- `docs/LIVE-DATA-ROADMAP.md:81` — "96 real sources" (2026-08-25
+  entry); the library now holds 110 entries. It is a dated log entry
+  recording what was true then, so it was left untouched rather than
+  rewritten as if it were current.
+- `docs/LIVE-DATA-ROADMAP.md:94` — "5 live modules total" (same dated
+  entry, 2026-08-25 state). Same treatment.
+
+**Push manifest:** `~/workspace/omniciv-diagnosis/docs-recon-batch-push-manifest.txt`
+(3 files: README.md, docs/COMPUTE_MODULES.md, docs/HANDOVER.md).
+Overlap: only docs/HANDOVER.md is shared with earlier manifests
+(flag-report, pile-fix, pavement, water-treatment, hydrology, strength,
+maths, steel-design, fluid-mechanics, final-hand). This push does NOT
+trigger auto-publish (no services/compute/** or
+apps/web/src/lib/compute/** paths). Push order: anywhere after
+flag-report in the queue.
+
+## BS 8110 display-fixes batch (2026-12-03 ~04:20–04:40 WAT, Phase 2 worker)
+
+Four minor display gaps from the 2026-12-02 live check (cloud browser, mide).
+All four were display-only — the engine numbers were already correct; no
+engine module, golden, or computed value was changed. One was fixed in code;
+three were traced to their root cause and flagged, per the batch's
+flag-and-leave-out rule (each genuinely needs a forbidden file).
+
+**Fixed — item 3, diagram code label (display components only).** Under
+BS 8110 the diagrams collapsed the code to EC2 (`code === "ACI" ? "ACI 318" :
+"EC2"`). All four label sites are now 3-way
+(`code === "BS8110" ? "BS 8110" : code === "ACI" ? "ACI 318" : "EC2"`,
+matching the wizard's `rcCodeLabel` and the run.ts inputsSummary ternaries):
+- `apps/web/src/components/compute/ShearTruss.tsx:161` — the code badge; this
+  was the literal "EC2 · rectangular · b_w = 300 mm" label from the live
+  check. Now "BS 8110 · rectangular · b_w = 300 mm" for BS 8110 runs.
+- `apps/web/src/components/compute/RcInteraction.tsx:105` — `codeLabel`, used
+  by the legend ("{codeLabel} envelope") and the svg aria-label. Now
+  "BS 8110 envelope" for BS 8110 runs.
+- `apps/web/src/components/compute/plot-figures.tsx:801` — the rc_interaction
+  figure caption ("…under the {code} code:"). Now "under the BS 8110 code".
+- `apps/web/src/components/compute/RcSection.tsx:213` — the code badge
+  rendered the raw token ("BS8110", "ACI"); normalised to the display
+  pattern ("BS 8110" / "ACI 318" / "EC2").
+
+**Traced, NOT fixed — item 1, column utilisation.** The moment-mode golden
+run (N_Ed 981.69, M_Rd 379.28) has no utilisation value to display: the
+engine appends the `utilization` result only in `solve_for == "check"`
+(`rc_column.py:526–528`, util = M_Ed/M_Rd), and moment mode has no M_Ed
+demand. Verified by a real probe against the local engine: check mode
+(M_Ed 300) already returns `utilization = 0.791` with the label "Utilisation
+ratio (demand ÷ capacity)" (from `RESULT_META`) and the "Utilisation against
+the interaction envelope" step, and it already flows through `mapEngine` /
+`VerifiablePanel` to the page, saved or unsaved. Inventing a moment-mode
+value (e.g. N_Ed/N0) would be an uncomputed number (GUARDRAILS §1/§2) — not
+done. Parent decision owed: either moment mode gains an engine utilisation,
+or the gap is closed as "utilisation is a check-mode value, already shown".
+
+**Traced, NOT fixed — item 2, shear capacity heading "required links".**
+The live BS 8110 capacity run (Asw 157 @ s 200, d 450 → V_Rd 247.65, engine
+values exact) is titled "RC beam shear — required links (BS 8110-1)" because
+the title is `fallback.title` and `fallbackFor` in run.ts returns the
+DESIGN (links) BS 8110 example for every BS 8110 shear run — no BS 8110
+capacity example exists (EC2/ACI both have one). Fix spec: author
+`RC_BEAM_SHEAR_BS8110_CAPACITY_EXAMPLE` in
+`apps/web/src/lib/compute/rc-beam-shear-example.ts` from the engine golden
+(title "RC beam shear — capacity of a section with links (BS 8110-1)",
+matching the EC2/ACI capacity titles), then wire it in `fallbackFor`
+(BS8110 + capacity) and the wizard's `variantExample` (BS8110 + capacity).
+Both files are forbidden to this batch, so no code was changed and no unwired
+example was authored.
+
+**Traced, NOT fixed — item 4, N0 worked-step rounding.** The literal
+"3258.50" is not reproducible: full-tree grep finds every 3258 as 3258.6,
+and the live engine run shows squash step value 3258.6, substituted
+"= 3258.6 kN", headline N_0 3258.6 — they already agree. The same-page audit
+found ONE real mismatch of the same family: the moment-capacity step
+substituted line says "M_Rd = 379.3 kN·m" (BS 8110) / "M_Rd = 408.0 kN·m"
+(EC2) while the step value and headline are 379.28 / 408.04. Root cause:
+the engine formats that substituted line with `{M_Rd:.1f}` while the step
+value and result use `round(M_Rd, 2)`. Fix: `{M_Rd:.2f}` in that one
+substituted string in `rc_column.py` (engine — forbidden here). Deliberately
+NOT "fixed" in the TS examples: the fallback is contractually a verbatim
+copy of the engine output, and the wizard's EC2 fallback comes from the
+engine-generated `verified-testing-examples.json` — a TS-only edit would
+make the fallback disagree with the live engine instead.
+
+**Adjacent defects found while tracing (flagged, not fixed):**
+- Live column runs label the neutral-axis depth `c` "Cohesion intercept"
+  (probe-verified) — the engine ships no label for `c`, so `mapEngine`
+  falls back to `RESULT_META["c"]`, which is direct shear's meaning. The TS
+  example carries the correct label ("Neutral-axis depth"). Needs an
+  engine-side label or a per-module override in run.ts (forbidden here);
+  changing shared `RESULT_META["c"]` would mislabel direct shear.
+- A check-mode column run's page title reads "…moment capacity at N_Ed"
+  (probe-verified) — the title comes from `fallback.title` in run.ts; the
+  column has no check-mode worked example to point at.
+- Under BS 8110 the rc_section caption still describes the EC2 stress block
+  ("η·f_cd over depth λx"; BS 8110 is 0.67f_cu/γ_m over 0.9x) and the
+  shear_truss caption still says "the flattest strut the web-crushing limit
+  allows" (BS 8110 has no strut angle); the ShearTruss "45° panels" fallback
+  text and aria-label "strut angle θ = 45.0°" also fire for BS 8110. These
+  are caption/diagram-fidelity decisions, not label fixes — left for the
+  parent.
+
+**Verification actually run (final tree, sequential):** display smoke
+`~/workspace/omniciv-diagnosis/bs8110-display-smoke.mts` **30 passed,
+0 failed** (renders ShearTruss / RcInteraction / RcSection and the
+plotFigures captions + nodes under the stub-react harness for code BS8110 /
+EC2 / ACI; asserts the exact badge/legend/caption strings and that BS 8110
+output never contains "EC2" or the raw token "BS8110"); engine suite
+**806 passed, 1 warning** (pre-existing starlette TestClient warning);
+typecheck **0**; build **0** (sequential, SW 148 files precached,
+0 warnings); node tests **17/17** (testing-sync, citations, levelling);
+course-build smoke **1,511 checks, 0 failures**. Probe:
+`~/workspace/omniciv-diagnosis/bs8110-display-probe.mts` (local engine
+127.0.0.1:8000, started for the probe, stopped afterwards). Full log:
+`~/workspace/omniciv-diagnosis/bs8110-display-batch-log.md`.
+
+**Push manifest:** `~/workspace/omniciv-diagnosis/bs8110-display-batch-push-manifest.txt`
+(5 files: the four components above + docs/HANDOVER.md). Overlap: only
+docs/HANDOVER.md is shared with earlier manifests (flag-report, pile-fix,
+pavement, water-treatment, hydrology, strength, maths, steel-design,
+fluid-mechanics, final-hand, docs-recon). This push does NOT trigger
+auto-publish (no services/compute/** or apps/web/src/lib/compute/** paths).
+Push order: anywhere after flag-report in the queue.
+
+**Live checks owed (parent, mide):** column page diagram label under BS 8110
+("BS 8110", EC2 still "EC2", ACI still "ACI 318"); shear capacity heading
+STILL reads "required links" (item 2 flagged, not fixed); column utilisation
+already shown in check mode (0.791 for M_Ed 300), none in moment mode;
+column N0 already agrees at 3258.6, moment-capacity step still 379.3 vs
+headline 379.28 (engine fix owed).
+
+## BS 8110 shear capacity example batch (2026-12-03 ~04:50–05:15 WAT, Phase 2 worker)
+
+Follow-up to the BS 8110 display-fixes batch, item 2 — now FIXED. A live
+BS 8110 shear capacity run was titled "RC beam shear — required links
+(BS 8110-1)" (the design-mode title) because `fallbackFor` in run.ts
+returned the DESIGN BS 8110 example for every BS 8110 shear run: no BS 8110
+capacity example existed, while EC2/ACI both had one. The doc comment above
+`fallbackFor` (run.ts ~2082) already promised "a capacity run gets the
+capacity example's title, and no run ever falls back to a wrong-code or
+wrong-mode example" — the BS 8110 capacity case violated it; it no longer
+does.
+
+**What changed (code only; no migration, no engine change):**
+- `apps/web/src/lib/compute/rc-beam-shear-example.ts` — new
+  `RC_BEAM_SHEAR_BS8110_CAPACITY_EXAMPLE`, modelled exactly on the EC2/ACI
+  capacity examples in the same file (same structure, steps, checks,
+  provenance shape). Title "RC beam shear — capacity of a section with
+  links (BS 8110-1)". Inputs b=300, d=450, Asw=157 @ s=200, Asl=1470,
+  fcu=30, fyv=460 → V_Rd 247.65, V_c 93.28, V_s 154.37, V_Rd_max 675.00,
+  asw/s 0.7850; steps: f_yv/v_max (5.00 N/mm² → V_Rd,max 675.00 kN),
+  Table 3.8 v_c 0.6909 → V_c 93.28 kN, link contribution V_s 154.37 kN
+  (v_s = 1.1435 N/mm²), V_Rd = min(93.28+154.37, 675.00) = 247.65 kN.
+  Every value probe-verified against the local engine before authoring
+  (see below) — none copied on trust. One deliberate wording choice: the
+  summary does NOT claim "the same section" as the BS 8110 design example,
+  because the design example runs at d = 500 mm while this one runs at
+  d = 450 mm; it says the links are supplied and V_Rd is the answer
+  instead of a demand sizing the links. Checks are the engine's own
+  capacity checks (links_spacing_ok s = 200 ≤ 0.75d = 337.5 mm,
+  links_above_minimum 0.7850 ≥ 0.2746, resistance_positive).
+- `apps/web/src/lib/compute/run.ts` — import added; `fallbackFor` for
+  `struct.rc_beam_shear` now nests the BS8110 arm on solve_for exactly
+  like the ACI arm (BS8110 + capacity → the new example, BS8110 + links →
+  the design example). `standardFor` already returned the BS 8110 citation
+  for every BS8110 run — untouched.
+
+**Deliberately NOT changed:**
+- `NewAnalysisWizard.tsx` — owned by the unpushed pile-fix
+  (push-pile-fix-manifest.txt). Its `variantExample` (BS8110 + capacity,
+  ~1717–1718) still points at `RC_BEAM_SHEAR_BS8110_EXAMPLE`. DEFERRED
+  spec for the pile-fix owner (or the next batch that owns the wizard):
+  in `apps/web/src/components/analyses/NewAnalysisWizard.tsx`, import
+  `RC_BEAM_SHEAR_BS8110_CAPACITY_EXAMPLE` from
+  `@/lib/compute/rc-beam-shear-example` (alongside the existing
+  `RC_BEAM_SHEAR_BS8110_EXAMPLE` import at ~61) and change the
+  `rc-beam-shear` arm of `variantExample` (~1717–1718) from
+  `rsCode === "BS8110" ? RC_BEAM_SHEAR_BS8110_EXAMPLE : …` to
+  `rsCode === "BS8110" ? (rsSolveFor === "capacity"
+  ? RC_BEAM_SHEAR_BS8110_CAPACITY_EXAMPLE : RC_BEAM_SHEAR_BS8110_EXAMPLE)
+  : …` — the exact mirror of the ACI arm directly above it (~1714–1715).
+  Also rewrite the stale comment above `variantExample` (~1682–1686),
+  which claims "no BS 8110 design example is authored yet" (the design
+  example exists and is what the arm uses today) — it should state the
+  BS8110 arm now mirrors the ACI arm: capacity → capacity example,
+  links → design example. What still reads wrong until that lands: only
+  the wizard's opt-in bundled worked-example panel on the Run step
+  (`VerifiablePanel example={fallbackExample}`, ~13844), which for a
+  BS8110 capacity run still renders the design example titled "required
+  links (BS 8110-1)". The run's own result title is fixed by this batch
+  (it comes from `runComputeInputs` / `fallbackFor`, not the wizard), and
+  the Review assumptions are already mode-filtered (the design-mode chip
+  is dropped for capacity runs at ~1756–1761), so Review is unaffected.
+- Learn course / checkpoints / exam bank / guide / seed — checked, no
+  change: the rc-beam-shear course (learn.ts), its guide (guides.ts) and
+  the exam bank (exam-questions-structures.ts, calc-3 source
+  "rc-beam-shear:rc-beam-shear-capacity" → the EC2 capacity example via
+  courses.ts:101) cite only the EC2/ACI shear examples and never the old
+  BS 8110 fallback title. No BS 8110 lesson was added — that is a course
+  decision, not part of this one-item fix. The seed's identity-based
+  exampleRef/plotRef needs no new entry: the new example is referenced by
+  no seeded lesson.
+- `verified-testing-examples.json` — UNCHANGED (verified no-change):
+  baselines are one per module and the shear baseline stays the EC2 links
+  run (testing-inputs.ts:313); `generate-testing-fallbacks.cjs --check`
+  passes against the local engine with the file untouched (63 examples).
+  The fallback path uses the module-default golden only for the default
+  variant; other variants fall back to their own authored example — the
+  same arrangement as the ACI capacity example, which likewise added no
+  JSON key.
+
+**Verification actually run (final tree, sequential):** engine probe
+`~/workspace/omniciv-diagnosis/shear-capacity-probe.mts` (local engine
+127.0.0.1:8000, started for the probe, stopped afterwards — reproduced the
+bug first: live engine path AND `fallbackForModule` both titled the BS 8110
+capacity run "required links", then confirmed the fix); smoke
+`~/workspace/omniciv-diagnosis/shear-capacity-example-smoke.mts` **40
+passed, 0 failed** (new example's numbers vs the engine golden, all six
+code × mode `fallbackFor` titles, live engine-path titles incl. BS8110
+links / EC2 capacity / ACI capacity unchanged); engine suite **806
+passed, 1 warning** (pre-existing starlette TestClient warning; no engine
+code touched); node tests **17/17** (testing-sync, citations,
+levelling); course-build smoke **1,511 checks, 0 failures**; fallback
+regen `--check` passes (63 examples, no change); typecheck **0**; build
+**exit 0** (sequential after typecheck, SW 148 files precached,
+0 warnings). Full log:
+`~/workspace/omniciv-diagnosis/shear-capacity-example-batch-log.md`.
+
+**Push manifest:** `~/workspace/omniciv-diagnosis/shear-capacity-example-batch-push-manifest.txt`
+(3 files: rc-beam-shear-example.ts, run.ts, docs/HANDOVER.md). Overlaps:
+run.ts + rc-beam-shear-example.ts + docs/HANDOVER.md are shared with
+earlier manifests (incl. flag-report, pile-fix, design, final-hand,
+bs8110, alpha-cc-aci-fix). This push DOES trigger auto-publish (it
+touches apps/web/src/lib/compute/**). Push order: anywhere after
+flag-report in the queue.
+
+**Live checks owed (parent, mide):** run a BS 8110 capacity run
+(b=300, d=450, Asw 157 @ s=200, Asl 1470, fcu 30, fyv 460) and confirm
+the title reads "RC beam shear — capacity of a section with links
+(BS 8110-1)" with V_Rd 247.65, V_c 93.28, V_s 154.37; EC2 capacity title
+("…capacity of a section with links (EC2)", V_Rd 345.60) and ACI capacity
+title ("…capacity of a section with stirrups (ACI 318)", φV_n 226.75)
+unchanged; BS 8110 links run still "required links (BS 8110-1)".
+The wizard's opt-in bundled worked-example panel for a BS 8110 capacity
+run still shows the design example titled "required links" until the
+deferred wizard edit above lands — check that separately after the
+pile-fix push.
+
+## Column M_Rd rounding fix (2026-12-03, follow-up to BS 8110 display-fixes item 4)
+
+The moment-capacity substituted line printed M_Rd at 1dp while the step value
+and headline print it at 2dp (BS 8110 "379.3" vs 379.28; EC2 "408.0" vs
+408.04). One-line engine format fix; no computed value changes.
+
+Files: `services/compute/omniciv_compute/modules/structural/rc_column.py:456`
+(`{M_Rd:.1f}` → `{M_Rd:.2f}` in the "Moment capacity at the axial demand"
+substituted line); `services/compute/tests/test_rc_column.py` (one new
+regression test asserting the substituted line reads 379.28 / 408.04 and
+matches the step value and headline for both goldens — no golden numeric
+value changed); `apps/web/src/lib/compute/rc-column-example.ts` (the two
+moment-capacity substituted lines, EC2 408.0 → 408.04 and BS 8110 379.3 →
+379.28, so the fallbacks mirror the engine verbatim);
+`apps/web/src/lib/compute/verified-testing-examples.json` (regen: only the
+`struct.rc_column` entry's capacity substituted line changed, 408.0 →
+408.04; inputHash and slugBasis unchanged; `--check` passes, 63 examples).
+Neighbour audit in the same function: squash (1dp vs `round(..., 1)`),
+balanced (`(M_bal, N_bal)` 1dp vs `round(..., 1)` results), pure-bending
+(1dp vs `round(..., 1)`) and utilisation (`M_Rd:.2f`, `util:.3f`) all
+already agree — no other line changed. Deliberately untouched: balanced-step
+`(408.0, 1107.6)` / `(379.3, 981.7)` and `M_bal` 408.0/379.3 (M_bal is
+`round(..., 1)` by design); guides/learn prose rounding; the wizard's
+`M_Rd = 408.0` comment (forbidden file here, pile fix owns it).
+
+Checks run: engine suite **807 passed, 1 warning** (806 baseline + 1 new
+test; pre-existing starlette TestClient warning); column tests **24 passed**;
+typecheck **0**; build **exit 0** (sequential after typecheck, SW 148 files
+precached, 0 warnings); node tests **17/17**; course-build smoke **1,511
+checks, 0 failures**; fallback regen `--check` passes (63 examples). Golden
+probe: BS 8110 substituted/step/headline all 379.28; EC2 all 408.04. Full log:
+`~/workspace/omniciv-diagnosis/column-mrd-rounding-batch-log.md`.
+
+**No migration, no version bump:** values unchanged (display format only),
+module stays `struct.rc_column` v0.2.0, no schema or catalog change, no
+re-publish needed. **Push manifest:**
+`~/workspace/omniciv-diagnosis/column-mrd-rounding-batch-push-manifest.txt`
+(5 files). **This push WILL trigger auto-publish** (touches
+`services/compute/**`). Overlaps: `docs/HANDOVER.md` shared with many
+earlier manifests; `verified-testing-examples.json` shared with design,
+steel-design, final-hand, fluid-mechanics, hydrology, maths, pavement,
+strength, water-treatment, prefills, alpha-cc-aci-fix, audit-fix-1-engine,
+combined, nits-fix; `rc_column.py` / `test_rc_column.py` /
+`rc-column-example.ts` shared with the 2026-12-02 BS 8110 push manifest,
+prefills, alpha-cc-aci-fix. Push order: anywhere after flag-report in the
+queue.
+
+**Live checks owed (parent, mide):** column page, BS 8110 golden run —
+moment-capacity step now "M_Rd = 379.28 kN·m" vs headline 379.28; EC2 golden
+run — step now "M_Rd = 408.04 kN·m" vs headline 408.04. Balanced step
+unchanged ("(379.3 kN·m, 981.7 kN)" / "(408.0 kN·m, 1107.6 kN)").
+
+## Column `c` label fix — neutral-axis depth, not cohesion intercept (2026-12-03, follow-up to BS 8110 display-fixes item 1 adjacent defect (b))
+
+Live column runs labelled the neutral-axis depth `c` as "Cohesion intercept".
+Root cause: `RESULT_META["c"]` is direct shear's meaning, and the column
+engine shipped no label for `c`, so `mapEngine` (`run.ts:1242`,
+`r.label ?? RESULT_META[r.key]?.label ?? ...`) fell back to it. Fix is
+engine-side labels, which win over RESULT_META by design — the same
+convention other modules already use (e.g. consolidation ships
+`"label": "Primary consolidation settlement"` on its results).
+
+Files: `services/compute/omniciv_compute/modules/structural/rc_column.py:533`
+(`c` result gains `"label": "Neutral-axis depth"`, after `symbol`, matching
+the established convention; value 277.59/276.78 unchanged) and `:542` (same-
+family fix found by audit — see below); `services/compute/tests/test_rc_column.py`
+(one new regression test `test_result_labels_override_shared_result_meta`
+asserting the `c` label on the EC2 and BS 8110 goldens and the `phi` label on
+an ACI run, plus that the `c` values are unchanged — no golden numeric value
+changed); `apps/web/src/lib/compute/verified-testing-examples.json` (regen:
+only the `struct.rc_column` entry changed, `c` label "Cohesion intercept" →
+"Neutral-axis depth", value 277.59 unchanged; `--check` passes, 63 examples).
+
+Same-family audit of every other `rc_column` output key against its
+RESULT_META label: `M_Rd` "Design moment of resistance" (generic, correct for
+a moment capacity), `N_Ed` "Factored axial load", `e` "Load eccentricity
+(M/N)" (correct — the column's `e` IS M/N; lateral earth pressure already
+ships its own engine label for its different `e`), `N_0` "Squash load (pure
+axial)", `N_bal` "Balanced-point axial load", `M_bal` "Balanced-point
+moment", `M_0` "Pure-bending moment capacity", `N_t` "Pure tension
+capacity", `utilization` "Utilisation ratio (demand ÷ capacity)" — all
+correct, untouched. ONE more clear mislabel found and fixed in this batch:
+`phi` (ACI only) fell back to RESULT_META "Angle of shearing resistance"
+(direct shear's meaning); the column's φ is the ACI strength-reduction
+factor (0.65 → 0.90, parameter name "Strength-reduction factor (...)"), so
+the engine now ships `"label": "Strength-reduction factor"` on it. The
+fallback JSON has no `phi` entry (its rc_column example is EC2), so the phi
+label is covered by the regression test only. Deliberately untouched:
+`RESULT_META["c"]` and `RESULT_META["phi"]` (direct shear ships no label for
+either key, so it still falls back to "Cohesion intercept" / "Angle of
+shearing resistance" — verified live on the engine golden: direct shear
+returns `phi` 26.57 / `c` 15.0 with no label), `direct_shear.py`,
+`NewAnalysisWizard.tsx` (pile fix owns it).
+
+Checks run: engine suite **808 passed, 1 warning** (807 baseline + 1 new
+test; pre-existing starlette TestClient warning); column tests **25 passed**;
+typecheck **0**; build **exit 0** (sequential after typecheck, SW 148 files
+precached, 0 warnings); node tests **17/17**; course-build smoke **1,511
+checks, 0 failures**; fallback regen `--check` passes (63 examples). Golden
+probe (engine, direct module run): EC2 `c` 277.59 "Neutral-axis depth",
+BS 8110 `c` 276.78 "Neutral-axis depth", ACI `c` 124.97 "Neutral-axis depth"
++ `phi` 0.9 "Strength-reduction factor"; all values identical to the
+pre-change goldens. `mapEngine` trace verified in code: `run.ts:1238-1242`
+engine label wins, and `EngineResult` (`run.ts:461`) carries `label?`.
+Full log: `~/workspace/omniciv-diagnosis/column-c-label-batch-log.md`.
+
+**No migration, no version bump:** labels only, no computed value changes,
+module stays `struct.rc_column` v0.2.0, no schema, catalog or registration
+change — nothing for the parent to apply, no re-publish needed (the fallback
+JSON is runtime data shipped with the push, not a catalog publish).
+**Push manifest:**
+`~/workspace/omniciv-diagnosis/column-c-label-batch-push-manifest.txt`
+(4 files). **This push WILL trigger auto-publish** (touches
+`services/compute/**`). Overlaps: `docs/HANDOVER.md` shared with many
+earlier manifests; `verified-testing-examples.json` shared with design,
+steel-design, final-hand, fluid-mechanics, hydrology, maths, pavement,
+strength, water-treatment, prefills, alpha-cc-aci-fix, audit-fix-1-engine,
+combined, nits-fix, column-mrd-rounding; `rc_column.py` /
+`test_rc_column.py` shared with the column-mrd-rounding manifest, the
+2026-12-02 BS 8110 push manifest, prefills, alpha-cc-aci-fix. Push order:
+anywhere after flag-report in the queue.
+
+**Live checks owed (parent, mide):** column page, any code (EC2/BS 8110/ACI)
+— neutral-axis depth now labelled "Neutral-axis depth", not "Cohesion
+intercept"; ACI column run — φ now labelled "Strength-reduction factor",
+not "Angle of shearing resistance". Direct-shear page still "Cohesion
+intercept" / "Angle of shearing resistance" (unchanged, correct).
+
+## Planned-entry cleanup: remove duplicate `isolated-footing` + `esal-traffic` (2026-12-03 ~05:00–05:20 WAT, Phase 2 worker)
+
+Catalog hygiene, Phase 2 continuation. Two pre-existing PLANNED entries in
+`apps/web/src/lib/data/methods.ts` duplicated live methods and were removed
+one at a time, each verified before the next. Push HELD (owner asleep, cannot
+approve push cards — parent pushes when he is back).
+
+**1. `isolated-footing` (was methods.ts ~line 624) — DUPLICATE CONFIRMED.**
+Planned entry: "Base size for allowable bearing, then punching, shear and
+flexural reinforcement of a pad footing", standards BS 8110-1 / BS EN
+1992-1-1 / BS EN 1997-1 / BS 8004, outputs Base size / A_s / Punching
+check. Live `pad-footing` (`struct.pad_footing`, BS 8110 design batch)
+covers the same scope and more: plan size from column load vs bearing
+pressure, bottom steel for the bending moment at the column face, one-way
+(beam) shear, punching shear and shear at the column face — to BS 8110,
+EC2/EC7 or ACI 318, in design (sizes a square pad + steel) and check
+(verifies a given footing + steel) modes. The planned entry adds nothing:
+no moment/eccentric load, no strip/combined footing, no extra code. Full-tree
+grep before removal: referenced NOWHERE else in `apps/web/src` (0 refs).
+Removed.
+
+**2. `esal-traffic` (was methods.ts ~line 984) — DUPLICATE CONFIRMED.**
+Planned entry: "Design equivalent single-axle loads over the design life
+from axle spectra, growth and lane distribution", standards AASHTO 1993,
+outputs ESALs / Growth factor. Live `pavement-traffic`
+(`transport.pavement_traffic`, pavement batch) covers the same calculation:
+AADT, % heavy, directional + lane distribution and truck factor give daily
+ESALs, the growth factor compounds the growth rate over the design life
+into design ESALs W18. One wording delta, no capability lost: the planned
+summary says "axle spectra" where the live method uses a truck factor as
+the aggregate input — the planned entry has no module, no inputs and no
+implementation behind it, so removing it removes no working capability; an
+axle-spectra input route, if ever wanted, would be an enhancement to
+`pavement-traffic`, not something this placeholder preserved. Full-tree grep
+before removal: referenced NOWHERE else in `apps/web/src` (0 refs).
+Removed.
+
+**Counts updated (read live from the catalog, not from memory):** 138 → **136
+methods (58 live, 78 planned)**; practice packs nigeria 58 → **57**,
+eurocode 21 → **20**, us 54 → **53**; 66 methods cite no pack (unchanged —
+both removed entries were in packs). Updated: README ("138-method catalog"
+→ 136), `docs/COMPUTE_MODULES.md` §2 ("138 methods (58 live, 80 planned)"
+→ 136 / 58 / 78), `apps/web/src/lib/data/practice-categories.ts` header
+comment (was already stale — said 122 methods, 55/18/49, 56 code-less,
+measured 2026-12-02; now 136 methods, 57/20/53, 66 code-less, measured
+2026-12-03). The docs-recon batch's HANDOVER entries recording 138/58/80
+are history and were left as written; this section is the current record.
+No count is asserted by any node test: `infra/tests/testing-sync`,
+`citations`, `levelling-examples` enumerate testing examples / citations /
+course content, never the methods list or its length. `CATALOG_STATS` is
+computed from `METHODS` at runtime, so the hub totals follow automatically.
+Nothing else keys off the list length. Untouched as instructed:
+`NewAnalysisWizard.tsx` (pile fix owns it), `services/compute/**`,
+`run.ts`, `testing-inputs.ts`, `verified-testing-examples.json` — no change
+was needed in any of them.
+
+**Publish / DB — the claim in the task was WRONG in one respect, verified
+in code:** the Methods catalog IS DB-driven — the hub reads
+`method_catalog` via `fetchCatalog()` (`lib/db/methods.ts`), and
+`syncReferenceCatalog` (`lib/db/catalog-sync.ts`) upserts EVERY entry in
+`METHODS` (planned included, with `status`) into `method_catalog` — so the
+DB does hold both removed rows today. But Publish alone will NOT remove
+them: the sync is upsert-only (no delete of stale method rows — unlike
+lesson blocks, which do get stale-row cleanup). After the push + Publish,
+the two rows would still sit in `method_catalog` and still render in the
+catalog. A DELETE is needed for the live catalog to actually drop them:
+`DELETE FROM method_catalog WHERE id IN ('isolated-footing',
+'esal-traffic');` — parent to run it (or fold it into a migration) after
+the push; Publish first is harmless but does not substitute for the
+delete. NO migration file is included in this batch (catalog entries
+only; no engine module, no DB row shape change) — the delete is a
+one-line data cleanup, not a schema change.
+
+**Verification actually run (all on the final tree, sequential):**
+typecheck **0** (`pnpm -r typecheck`); build **exit 0** (sequential after
+typecheck, SW 148 files precached, 0 warnings); engine suite **808 passed,
+1 warning** (pre-existing starlette TestClient deprecation — no engine code
+changed); node tests **17/17** (`node --test infra/tests/testing-sync.test.cjs
+infra/tests/citations.test.cjs infra/tests/levelling-examples.test.cjs`);
+course-build smoke **1,511 checks, 0 failures**; final grep proves **zero**
+references to `isolated-footing` / `esal-traffic` remain in `apps/web/src`.
+Full log: `~/workspace/omniciv-diagnosis/planned-cleanup-batch-log.md`.
+
+**No migration.** Push manifest:
+`~/workspace/omniciv-diagnosis/planned-cleanup-batch-push-manifest.txt`
+(5 files: methods.ts, practice-categories.ts, README.md,
+docs/COMPUTE_MODULES.md, docs/HANDOVER.md). **This push will NOT trigger
+auto-publish** (no `services/compute/**` or `apps/web/src/lib/compute/**`
+paths touched) — but a Publish is still owed for the catalog change, and
+it must be paired with the `method_catalog` DELETE above or the entries
+will persist in the live DB. Overlaps: `methods.ts` is shared with many
+earlier manifests, so these removals will ride along with the next push of
+methods.ts (pavement) if that push lands first; `docs/HANDOVER.md` is
+shared with every recent manifest. Push order: anywhere after flag-report
+in the queue.
+
+**Live checks owed (parent, mide):** after push + Publish + the
+`method_catalog` DELETE — catalog no longer lists `isolated-footing` or
+`esal-traffic` (search both ids, and confirm the planned counts read 78);
+`pad-footing` and `pavement-traffic` still live and findable (catalog
+search + `?method=pad-footing` / `?method=pavement-traffic` wizard links);
+catalog totals read 136 / 58 live.
+
+**Known stale artifact, not touched:** the diagnosis smoke
+`~/workspace/omniciv-diagnosis/bs8110-codes-smoke.mts` asserts
+`isolated-footing` cites BS 8110-1 / BS 8004 and total methods 122 with
+packs 55/18/49/56 — it was already stale before this batch (actual was
+138, packs 58/21/54) and its isolated-footing assertions now fail by
+design. It is a historical diagnosis script, not a repo test and not in
+any manifest; left as-is and flagged here rather than silently rewritten.
+
+## RC column check-mode example batch (2026-12-03 ~05:05–05:15 WAT, Phase 2 worker)
+
+Follow-up to the BS 8110 display-fixes batch, item 1 adjacent defect (a)
+— now FIXED. A check-mode column run was titled "RC column N–M
+interaction (moment capacity at N_Ed)" (the moment-mode title) because
+`fallbackFor` in run.ts branched on `code` only, never on `solve_for`,
+and no check-mode column example existed. The doc comment above
+`fallbackFor` (run.ts ~2082) already promised "a capacity run gets the
+capacity example's title, and no run ever falls back to a wrong-code or
+wrong-mode example" — the check case violated it; it no longer does.
+
+**What changed (code only; no migration, no engine change):**
+- `apps/web/src/lib/compute/rc-column-example.ts` — two new examples,
+  modelled exactly on the moment examples in the same file (same
+  structure, steps, checks, provenance shape; the interaction curves are
+  the shared consts, since the probe confirmed the check curves are
+  identical to the moment ones). `RC_COLUMN_CHECK_EXAMPLE`, title "RC
+  column N–M interaction — checking a section under a given moment": the
+  same 300 × 500 mm EC2 column as the moment example (C30/500, As
+  1470/face, N_Ed 1107.57 on the balanced point), now checked under
+  M_Ed 300 kN·m → utilisation 0.735 (first result), M_Rd 408.04 kN·m,
+  c 277.59 mm, N_0 3778.3 kN, N_bal 1107.6 kN, M_bal 408.0 kN·m,
+  M_0 261.7 kN·m, N_t −1278.3 kN; 7 steps (the moment example's 6 + the
+  utilisation step, "util = 300/408.04 = 0.735 → INSIDE the envelope
+  (OK)"). `RC_COLUMN_BS8110_CHECK_EXAMPLE`, title "RC column N–M
+  interaction (BS 8110-1) — checking a section under a given moment":
+  the same 300 × 500 mm BS 8110 column (fcu 30, fy 460, N_Ed 981.69 on
+  the balanced point), M_Ed 300 kN·m → utilisation 0.791, M_Rd 379.28
+  kN·m, c 276.78 mm, N_0 3258.6 kN, N_bal 981.7 kN, M_bal 379.3 kN·m,
+  M_0 261.7 kN·m, N_t −1288.0 kN; 8 steps (the BS moment example's 7 +
+  the utilisation step, "util = 300/379.28 = 0.791 → INSIDE the envelope
+  (OK)"). Both carry the M_Ed input + parameter rows, plot mode "check"
+  with marker label "demand", the engine's own checks in engine order,
+  and provenance formulaId rc_col_utilization. Every value
+  probe-verified against the local engine before authoring (see below)
+  — none copied on trust. No ACI check example: the moment examples
+  exist for EC2 + BS8110 only, so the check pair mirrors exactly that;
+  an ACI check run falls back to the EC2 check example (mode-correct,
+  code-neutral title — the same compromise ACI moment runs already
+  have), and its live numbers were probe-verified too (N_Ed 500,
+  M_Ed 300 → util 0.826, M_Rd 363.01, φ 0.90).
+- `apps/web/src/lib/compute/run.ts` — imports added; `fallbackFor` for
+  `struct.rc_column` now nests on solve_for exactly like the shear arms
+  (BS8110 + check → the new BS check example, BS8110 + moment → the BS
+  moment example; EC2/ACI + check → the new EC2 check example, EC2/ACI
+  + moment → the EC2 moment example). `standardFor` already returned the
+  right citation per code — untouched.
+- `README.md` + `docs/COMPUTE_MODULES.md` — the stale "806" engine-suite
+  figure updated to **808** (README lines 84 + 129, COMPUTE_MODULES.md
+  reconciled banner), verified by re-running the suite in this batch
+  (808 passed). The only other "806" hits in README/docs are migration
+  timestamps (docs/LEVELLING.md) and historical batch records
+  (docs/HANDOVER.md) — not live figures, left untouched.
+
+**Deliberately NOT changed:**
+- `NewAnalysisWizard.tsx` — owned by the unpushed pile-fix
+  (push-pile-fix-manifest.txt). Its `variantExample` (rc-column arm,
+  lines 1731–1733) still returns `RC_COLUMN_BS8110_EXAMPLE` for BS8110
+  and `null` otherwise, so the wizard's opt-in worked-example panel on
+  the Run step still renders the moment example for a check-mode run.
+  DEFERRED spec for the pile-fix owner (or the next batch that owns the
+  wizard): in `apps/web/src/components/analyses/NewAnalysisWizard.tsx`,
+  import `RC_COLUMN_CHECK_EXAMPLE` + `RC_COLUMN_BS8110_CHECK_EXAMPLE`
+  from `@/lib/compute/rc-column-example` (alongside the existing import
+  at line 65) and change the `rc-column` arm of `variantExample` from
+  `rcolCode === "BS8110" ? RC_COLUMN_BS8110_EXAMPLE : null` to nest on
+  the mode exactly like the `rc-beam-shear` arm directly above it:
+  `rcolCode === "BS8110" ? rcolSolveFor === "check" ?
+  RC_COLUMN_BS8110_CHECK_EXAMPLE : RC_COLUMN_BS8110_EXAMPLE :
+  rcolSolveFor === "check" ? RC_COLUMN_CHECK_EXAMPLE : null`
+  (`rcolSolveFor` is the existing `"moment" | "check"` state, line 1330;
+  the `null` for EC2/ACI moment keeps the current fall-through to
+  cfg.example / the verified JSON, which IS the EC2 moment example).
+  Also correct the stale comment above `variantExample` (lines
+  1682–1690), which claims "no BS 8110 design example is authored yet".
+  What still reads wrong until that lands: only the wizard's opt-in
+  bundled worked-example panel on the Run step (`VerifiablePanel
+  example={fallbackExample}`, ~13844). The run's own result title is
+  fixed by this batch (it comes from `runComputeInputs` / `fallbackFor`,
+  not the wizard), and the Review row already says "utilisation check"
+  for check runs, so Review is unaffected.
+- Learn / checkpoints / exam bank / guides: checked, no change. The
+  rc-column course and guide use the EC2 moment example only, in worked
+  blocks about the envelope and the anchor points; the course summary,
+  outcomes and quiz rcc-check already describe the check question in
+  prose — nothing cites a check-mode example title and nothing expects
+  the moment title for check runs. No lesson added (a course decision).
+  testing-inputs.ts keeps the EC2 moment baseline (one baseline per
+  module); verified-testing-examples.json regen `--check` passes with no
+  change (63 examples), so it is NOT in this push.
+- Pre-existing drift, flagged not fixed: the authored EC2 MOMENT example
+  (`RC_COLUMN_EXAMPLE`) disagrees with the current live engine on two
+  substituted lines — the engine appends " [N₀ (with EC2
+  minimum-eccentricity to be verified separately)]" to the squash step
+  and ";  short-column strength only — slenderness / second-order
+  effects not included" to the moment-capacity step (the BS moment
+  example already carries the second tail). The new check examples were
+  authored from the verbatim engine output. Editing the moment
+  example's text is a separate correctness claim (it also feeds Learn,
+  the guide, checkpoints and the exam bank) — parent to decide whether
+  to bring its two lines to the engine text or drop the engine note.
+
+**Verification actually run (final tree, sequential):** smoke
+`~/workspace/omniciv-diagnosis/column-check-example-smoke.mts` **95
+passed, 0 failed** (both new examples' numbers vs the engine goldens,
+all code × mode fallbackFor titles + identity checks, live engine-path
+titles incl. EC2/BS8110 moment and ACI check, live engine results +
+step values/substituted lines + plot mode/marker + checks identical to
+the authored examples); engine suite **808 passed, 1 warning**
+(pre-existing starlette TestClient warning; no engine code touched);
+node tests **17/17**; course-build smoke **1,511 checks, 0 failures**;
+fallback regen `--check` passes (63 examples, no change); typecheck **0
+errors**; build **exit 0** (SW 148 files precached, 0 warnings). Probe:
+`~/workspace/omniciv-diagnosis/column-check-probe.mts` (+
+`column-check-probe.out`), local engine 127.0.0.1:8000, stopped
+afterwards. No live-browser check run here — owed to the parent (mide).
+
+**No migration.** Push manifest:
+`~/workspace/omniciv-diagnosis/column-check-example-batch-push-manifest.txt`
+(5 files: rc-column-example.ts, run.ts, README.md,
+docs/COMPUTE_MODULES.md, docs/HANDOVER.md). **This push WILL trigger
+auto-publish** (it touches `apps/web/src/lib/compute/**`). Overlaps:
+`rc-column-example.ts` is also in the column-mrd-rounding manifest
+(that batch's changes are already in this tree; this batch only appends
+two exports after them); `run.ts` is shared with the shear-capacity
+manifest and earlier manifests; `README.md` +
+`docs/COMPUTE_MODULES.md` are shared with the planned-cleanup manifest;
+`docs/HANDOVER.md` is shared with every recent manifest. Push order:
+anywhere after flag-report in the queue.
+
+**Live checks owed (parent, mide):** EC2 check run (300 × 500, As
+1470/face, C30/500, N_Ed 1107.57, M_Ed 300) — title reads "RC column
+N–M interaction — checking a section under a given moment", utilisation
+0.735 shown first, M_Rd 408.04; BS 8110 check run (same section, fcu 30,
+fy 460, N_Ed 981.69, M_Ed 300) — title reads "RC column N–M interaction
+(BS 8110-1) — checking a section under a given moment", utilisation
+0.791, M_Rd 379.28; ACI check run (N_Ed 500, M_Ed 300) — code-neutral
+check title, utilisation 0.826, M_Rd 363.01; moment-mode titles
+unchanged (EC2 "…(moment capacity at N_Ed)", BS 8110 "…(BS 8110-1) —
+moment capacity at N_Ed"). Wizard opt-in worked-example panel for a
+check-mode run still shows the moment example until the deferred wizard
+edit lands — check separately after the pile-fix push.
+
+## RC column EC2 moment-example sync batch (2026-12-03 ~05:15–05:45 WAT, Phase 2 worker)
+
+Follow-up to the check-mode example batch — closes its flagged
+"Pre-existing drift" (deliberately NOT fixed there). The authored EC2
+MOMENT example (`RC_COLUMN_EXAMPLE`) disagreed with the current live
+engine on two substituted lines; platform rule (M_Rd rounding batch):
+TS examples and fallbacks mirror the engine verbatim — the EXAMPLE was
+brought to the ENGINE text, not the other way round.
+
+**What changed (code only; no migration, no engine change):**
+- `apps/web/src/lib/compute/rc-column-example.ts` — two substituted
+  lines in `RC_COLUMN_EXAMPLE`, probe-verified verbatim against the
+  local engine before editing (none copied on trust):
+  - Squash step (`rc_col_squash`): `… max design axial ≈ 3778.3 kN` →
+    `… max design axial ≈ 3778.3 kN [N₀ (with EC2 minimum-eccentricity
+    to be verified separately)]`.
+  - Moment-capacity step (`rc_col_capacity`): `c = 277.59 mm → M_Rd =
+    408.04 kN·m at N_Ed = 1107.57 kN;  at the balanced point` → `… at
+    the balanced point;  short-column strength only — slenderness /
+    second-order effects not included`.
+  - No numeric value changes; no other line changes. Both tails match
+    character for character the ones the check batch already authored
+    verbatim into `RC_COLUMN_CHECK_EXAMPLE` from check-mode engine
+    output.
+- BS moment example VERIFIED, not changed: the probe diffed all 7 BS
+  steps + 9 results against fresh engine output — all exact, including
+  its squash-step eq-38 bracket and capacity-step short-column tail.
+  The check batch's claim is confirmed.
+- Learn / checkpoints / exam bank / guides: checked, no change. No
+  lesson, guide, checkpoint or exam text quotes either substituted
+  line verbatim — the Learn note (learn.ts:2429) and guide note
+  (guides.ts:1957) are prose paraphrases whose numbers are still true;
+  exam calc questions are numeric expectations only (3778.3 kN,
+  277.59 mm, 261.7 kN·m); checkpoints resolve "design-column" →
+  `RC_COLUMN_EXAMPLE` by object reference, so they pick the fix up
+  automatically.
+- Fallback regen: `verified-testing-examples.json` UNCHANGED (md5
+  a35de2a2eeccc0f61720c79a1c15dbfe before and after regen) — the asset is
+  generated from the live engine, so its rc-column baseline (the EC2
+  moment run) already carried both appended strings; the drift existed
+  only in the authored TS example. `--check` passes, 63 examples.
+
+**Verification (final tree, sequential):** post-fix probe
+`column-moment-sync-probe.mts` **50 PASS, 0 FAIL** (EC2 + BS moment,
+every step substituted line + value, every result, vs fresh engine
+output; before-fix run had exactly the 2 FAILs); engine suite **808
+passed, 1 warning** (pre-existing starlette TestClient warning; no
+engine code touched); node tests **17/17**; course-build smoke **1,511
+checks, 0 failures**; fallback `--check` passes; typecheck **0
+errors**; build **exit 0** (SW 148 files precached, 0 warnings). Probe:
+`~/workspace/omniciv-diagnosis/column-moment-sync-probe.mts` (+
+`column-moment-sync-probe.out` before, `column-moment-sync-probe-after.out`
+after), local engine 127.0.0.1:8000, stopped afterwards. No live-browser
+check run here — owed to the parent (mide).
+
+**No migration.** Push manifest:
+`~/workspace/omniciv-diagnosis/column-moment-sync-batch-push-manifest.txt`
+(2 files: rc-column-example.ts, docs/HANDOVER.md). **This push WILL
+trigger auto-publish** (it touches `apps/web/src/lib/compute/**`).
+Overlaps: `rc-column-example.ts` is also in the column-check-example
+manifest (that batch appended the two check examples to the same file)
+and in the column-mrd-rounding manifest; `docs/HANDOVER.md` is shared
+with every recent manifest. Push order: anywhere after flag-report in
+the queue.
+
+**Live checks owed (parent, mide):** EC2 column moment run (300 × 500,
+As 1470/face, C30/500, N_Ed 1107.57) — squash step now carries the
+min-eccentricity bracket after "max design axial ≈ 3778.3 kN",
+capacity step now carries the short-column tail after "at the balanced
+point"; M_Rd 408.04 kN·m, title unchanged. BS moment run (same section,
+fcu 30, fy 460, N_Ed 981.69) — unchanged, squash eq-38 bracket and
+short-column tail were already there; M_Rd 379.28 kN·m.
+
+## BS 8110 diagram-caption batch (2026-12-03 ~05:20–05:30 WAT, Phase 2 worker)
+
+Follow-up to the BS 8110 display-fixes batch — the flagged
+caption/diagram-fidelity items ("Also flagged (not fixed)" list). Under
+BS 8110 three diagram texts stated EC2 things that are false for BS 8110.
+Wording only — no diagram was redrawn and no geometry changed (the
+stirrups redraw stays a separate improvement idea awaiting the owner's
+yes/no). No engine code, no lib/compute code, no NewAnalysisWizard.tsx
+touched; display components only. No migration.
+
+**Fix 1 — RC section stress block (RcSection.tsx + plot-figures.tsx
+rc_section / rc-section-3d).** The caption described the EC2 block
+("η·f_cd over depth λx"). BS 8110 uses the simplified stress block:
+uniform stress 0.67·f_cu/γ_m over 0.9x (engine `rc_beam_flexure.py`:
+"BS 8110-1:1997 — simplified stress block (Fig 3.3)", `fcd =
+0.67 * fck / 1.5`, `beta = 0.9`; verified on the golden — etaFcd 13.4 =
+0.67·30/1.5, lambdaX 160.199 = 0.9·177.999). The RcSection stress label
+now reads "0.67·f_cu/γ_m = 13.4 MPa" for BS 8110 (EC2 keeps the
+η·f_cd SvgLabel, ACI keeps "0.85·f′c"); the 2D caption now says
+"0.67·f_cu/γ_m over depth 0.9x"; the 3D caption now says "over 0.9x =
+160.2 mm" (EC2 "over λx = 125.3 mm", ACI "over β₁c = 96.1 mm"
+unchanged). Header comment and the two in-diagram comments now name all
+three codes (λx / 0.9x / β₁c).
+
+**Fix 2 — shear truss 2D caption + title (plot-figures.tsx
+shear_truss).** The EC2 variable-strut sentence ("the flattest strut
+the web-crushing limit V_Rd,max allows, minimising steel") fired for
+BS 8110. The BS 8110 caption now states the engine's §3.4.5 wording
+(`rc_beam_shear.py`: "v = V/(b_v d), v_c from Table 3.8, links from
+Table 3.7, v ≤ min(0.8·f_cu, 5)"): "Shear is carried by the concrete
+and the vertical links over the effective depth d: the concrete alone
+resists the design shear stress v_c (Table 3.8), and the links supply
+v_s = V_s/(b_v·d) under the Table 3.7 link requirement, within the
+v ≤ min(0.8·f_cu, 5) N/mm² limit. There is no strut angle in this model
+— the truss drawing is schematic." The figure title is now
+"Shear model — concrete and vertical links" for BS 8110 (EC2 keeps
+"Shear model — strut-and-tie truss"). Applies to both modes (links and
+capacity examples verified).
+
+**Fix 3 — strut-angle text (plot-figures.tsx shear-truss-3d +
+ShearTruss.tsx).** The 3D caption ("θ = …° / 45°, vertical link ties"),
+the "45° panels" fallback text and the aria-label ("strut angle θ =
+45.0°") all fired for BS 8110, which has no strut angle (the engine
+ships thetaDeg null for every BS 8110 shear run — verified on both
+BS8110 examples). The 3D caption now says "concrete and vertical link
+ties — no strut angle under BS 8110"; ShearTruss renders no θ marker
+and no "45° panels" text for BS 8110 (the θ-marker gate is now
+`thetaDeg != null && code !== "BS8110"`, so a stray thetaDeg could
+never leak one in), and the aria-label drops the strut-angle clause
+("Shear model (BS8110): shear resistance V_Rd = …"). ACI keeps its
+45° fixed panels — verified, not assumed: its engine V_s term carries
+d, not z·cot θ (`rc_beam_shear.py` ACI path), i.e. the 45° truss. The
+ShearTruss header and geometry comments now state the BS 8110 position
+(diagonals drawn at 45° as a schematic only). Geometry unchanged.
+
+**Item-4 sweep (same three files).** Every remaining "λx", "η·f_cd",
+"strut", "θ", "45°", "V_Rd,max", "β₁", "flattest" hit was re-checked:
+all are now inside an EC2- or ACI-only branch, a code comment, drawing
+geometry (variable names, not rendered claims), or the unrelated slope
+stability θ_cr caption. One extra found and fixed in the sweep: the
+rc-section-3d caption's "over λx" and the shear-truss 2D figure title
+("strut-and-tie truss") both fired for BS 8110 — both now
+code-conditional (see fixes 1–2). V_Rd,max as a BS 8110 *value* is real
+(the engine computes it from the v_max cap in capacity mode), so it was
+not stripped where the engine itself reports it — only the
+strut-crushing *mechanism* wording was removed; the plot-figures
+comment says so explicitly.
+
+**Flagged, NOT fixed (left for the parent).**
+- `ShearTruss3D.tsx:102,108–109,123` — the 3D component's own
+  aria-label ("strut angle θ = 45.0°"), footer ("Struts at θ = 45.0°")
+  and in-scene "θ = 45.0°" label still fire for BS 8110. Not touched:
+  this batch's scope is the three named files, and the task forbids
+  touching 3D aria-labels carrying the raw "(BS8110)" token. The
+  plot-figures 3D *caption* (in scope) is fixed; the 3D *component*
+  text is not. Same-file fix spec when it is owned: gate the θ clause
+  on `code !== "BS8110"` exactly as done in 2D ShearTruss.
+- `RcSection3D.tsx:154,175,252` — the 3D section's footer ("stress
+  block over λx") and in-scene "λx" label still fire for BS 8110 (and
+  ACI). Same reason: out of the three-file scope. The plot-figures 3D
+  caption is fixed; the component's own λx labels are not.
+- Noticed, deliberately left per "ACI wording unchanged": the ACI
+  rc_section 2D caption renders "0.85·f_cd over depth β₁c" — f_cd is
+  the EC2 symbol; ACI's is f′_c. One-symbol fix for a later batch if
+  the owner wants it.
+
+**Verification actually run (final tree, sequential):** display smoke
+`~/workspace/omniciv-diagnosis/bs8110-display-smoke.mts` **76 passed,
+0 failed** (30 baseline + 46 new caption checks: BS8110/EC2/ACI stress
+labels, rc_section + rc-section-3d captions, shear 2D caption + title
+for both BS8110 modes, ShearTruss angle text + aria-labels, shear 3D
+captions; BS8110 output asserts no "θ", no "45°", no "V_Rd,max", no
+"flattest strut", no "λx", no "η·"); engine suite **808 passed,
+1 warning** (pre-existing starlette TestClient warning; no engine code
+touched); typecheck **0**; build **exit 0** (sequential after
+typecheck, SW 148 files precached, 0 warnings); node tests **17/17**
+(testing-sync, citations, levelling); course-build smoke **1,511
+checks, 0 failures**. No live-browser check run here — owed to the
+parent (mide). Full log:
+`~/workspace/omniciv-diagnosis/bs8110-captions-batch-log.md`.
+
+**No migration.** Push manifest:
+`~/workspace/omniciv-diagnosis/bs8110-captions-batch-push-manifest.txt`
+(4 files: RcSection.tsx, plot-figures.tsx, ShearTruss.tsx,
+docs/HANDOVER.md). **This push does NOT trigger auto-publish**
+(components only — no services/compute/** or
+apps/web/src/lib/compute/** paths). Overlaps: docs/HANDOVER.md is
+shared with every recent manifest (flag-report, pile-fix, pavement,
+water-treatment, hydrology, strength, maths, steel-design,
+fluid-mechanics, final-hand, docs-recon, bs8110-display, shear-capacity,
+column-mrd-rounding, column-c-label, column-check-example,
+column-moment-sync); the three components are also in the
+bs8110-display manifest (same files, earlier batch). Push order:
+anywhere after flag-report in the queue.
+
+**Live checks owed (parent, mide):** BS 8110 section run — caption
+reads "0.67·f_cu/γ_m over depth 0.9x" and the diagram label reads
+"0.67·f_cu/γ_m = 13.4 MPa"; BS 8110 shear run (links + capacity) —
+2D caption reads the Table 3.8 / Table 3.7 wording with "no strut angle
+in this model", title "Shear model — concrete and vertical links", 3D
+caption "no strut angle under BS 8110", no "45° panels" text; EC2
+section/shear captions and ACI shear "45° panels" unchanged. The 3D
+shear component's own "Struts at θ = 45.0°" footer text is still
+expected to show under BS 8110 until the flagged 3D-component fix
+lands — do not mistake it for a regression in this batch.
+
+## BS 8110 3D-caption batch (2026-12-03 ~05:30–05:45 WAT, Phase 2 worker)
+
+Follow-up to the BS 8110 diagram-caption batch — the flagged 3D items
+("Flagged, NOT fixed" list). The 2D captions were code-correct, but the
+3D components' own aria-labels, footers and in-scene labels still stated
+EC2 things under BS 8110. Wording only — no 3D geometry, faces, or layout
+changed. No engine code, no lib/compute code, no NewAnalysisWizard.tsx
+touched; display components only. No migration.
+
+**Fix 1 — ShearTruss3D θ text (`ShearTruss3D.tsx`).** The aria-label
+("strut angle θ = 45.0°"), footer ("Struts at θ = 45.0°", "advance
+z·cot θ per panel") and in-scene "θ = 45.0°" label all fired for
+BS 8110, where the engine ships thetaDeg null (no strut angle —
+`rc_beam_shear.py`: `theta_deg = None` default; both BS 8110 examples
+carry thetaDeg null). Each θ clause is now gated on
+`code !== "BS8110"`, exactly as the 2D caption batch did: the BS 8110
+aria-label reads "Shear model in 3D (BS8110): shear resistance V_Rd = …
+kN" (the strut-angle clause dropped — and the "strut-and-tie truss"
+name with it, mirroring the 2D aria-label "Shear model (BS8110)"; the
+raw "(BS8110)" token is the correct code, left as-is); the BS 8110
+footer reads "A representative 4-panel length; the payload carries no
+beam length. Concrete and vertical link ties — no strut angle under
+BS 8110 — lever arm z = …"; the in-scene θ label is omitted for
+BS 8110. EC2 keeps "Struts at θ = 23.6°" / "advance z·cot θ per panel"
+and its aria-label; ACI keeps "Struts at θ = 45.0°" and its aria-label
+— verified, not assumed: its engine V_s term carries d, not z·cot θ
+(`rc_beam_shear.py` ACI path), i.e. the 45° truss. The header comment
+now states the BS 8110 position (diagonals drawn at 45° as a schematic
+only). Geometry unchanged.
+
+**Fix 2 — RcSection3D stress-block depth (`RcSection3D.tsx`).** The
+footer ("blue is the stress block over λx = …") and the in-scene "λx"
+label fired for BS 8110 (depth is 0.9x) and ACI (depth is β₁c). Both
+are now code-aware via one `blockDepthLabel`
+(`code === "BS8110" ? "0.9x" : code === "ACI" ? "β₁c" : "λx"`),
+mirroring the 2D caption fix in plot-figures.tsx:393: footer "over
+0.9x = 160.2 mm" for BS 8110, "over β₁c = 96.1 mm" for ACI, "over λx
+= 125.3 mm" for EC2; in-scene label "0.9x" / "β₁c" / "λx" by code
+(the label string also feeds `rcSectionLabels` box widths, so the
+longer "0.9x"/"β₁c" strings size their own boxes). Depths verified
+from the engine (`rc_beam_flexure.py`: BS 8110 `beta = 0.9`,
+ACI `beta = beta1`, σ = 0.85·f′_c) and the goldens (BS 8110
+lambdaX 160.199 = 0.9·177.999; ACI 96.078). The header comment now
+names all three codes. Geometry unchanged.
+
+**Fix 3 — ACI rc_section caption (`plot-figures.tsx:338`).** The ACI
+caption rendered "0.85·f_cd over depth β₁c" — f_cd is the EC2 symbol;
+ACI's is f′_c (engine `rc_beam_flexure.py:253`: σ = 0.85·f′_c). Now
+"0.85·f′_c over depth β₁c". The 2D RcSection ACI label was verified
+already correct ("0.85·f′c", `RcSection.tsx:116`) and left alone.
+
+**Item-4 sweep (both 3D files).** Every remaining "λx", "θ", "45°",
+"strut", "V_Rd,max", "β₁", "f_cd", "η·" hit re-checked: all are now
+inside a BS 8110-gated-out branch, an EC2/ACI-only branch, a code
+comment (header comments now state the BS 8110 position), drawing
+geometry (variable names like `strutT`, the 45° fallback in
+`theta = thetaDeg != null ? thetaDeg : 45` — geometry, not a rendered
+claim), or the negated footer phrase "no strut angle under BS 8110"
+(the same negation the 3D caption already uses). No "V_Rd,max" is
+rendered by either 3D component, so nothing was stripped there; V_Rd
+as a BS 8110 *value* is real (the engine computes it — 400 kN links,
+247.65 kN capacity) and stays wherever the engine reports it.
+
+**Verification actually run (final tree, sequential):** display smoke
+`~/workspace/omniciv-diagnosis/bs8110-display-smoke.mts` **123 passed,
+0 failed** (76 baseline + 47 new: the ACI caption fix + 46 3D checks).
+The 3D components render for real under the stub-react harness — a
+new `renderFull()` resolver invokes every function-type stub element
+(component → IsoView → svg, unwrapping the stub's single-child array
+so IsoView's render-prop `children` arrives as a function), so the
+footer, the in-scene labels and the aria-labels are all asserted from
+rendered output, not from a code trace: BS 8110 3D shear output
+contains no "θ" / "45°" / "Struts at" / "z·cot θ" (links + capacity);
+BS 8110 3D section footer says "0.9x = 160.2 mm" and its in-scene
+label "0.9x"; ACI 3D section footer says "β₁c = 96.1 mm" and the
+caption "0.85·f′_c"; EC2/ACI shear 3D unchanged ("Struts at θ =
+23.6°" / "45.0°", φV_n). Engine suite **808 passed, 1 warning**
+(pre-existing starlette TestClient warning; no engine code touched);
+typecheck **0**; build **exit 0** (sequential after typecheck, SW 148
+files precached, 0 warnings); node tests **17/17** (testing-sync,
+citations, levelling); course-build smoke **1,511 checks, 0 failures**.
+No live-browser check run here — owed to the parent (mide). Full log:
+`~/workspace/omniciv-diagnosis/bs8110-3d-captions-batch-log.md`.
+
+**No migration.** Push manifest:
+`~/workspace/omniciv-diagnosis/bs8110-3d-captions-batch-push-manifest.txt`
+(4 files: ShearTruss3D.tsx, RcSection3D.tsx, plot-figures.tsx,
+docs/HANDOVER.md). **This push does NOT trigger auto-publish**
+(components only — no services/compute/** or
+apps/web/src/lib/compute/** paths). Overlaps: docs/HANDOVER.md is
+shared with every recent manifest (flag-report, pile-fix, pavement,
+water-treatment, hydrology, strength, maths, steel-design,
+fluid-mechanics, final-hand, docs-recon, bs8110-display, shear-capacity,
+column-mrd-rounding, column-c-label, column-check-example,
+column-moment-sync, bs8110-captions); plot-figures.tsx is also in the
+bs8110-display and bs8110-captions manifests (same file, earlier
+batches). Push order: anywhere after flag-report in the queue.
+
+**Live checks owed (parent, mide):** BS 8110 shear run — 3D view
+footer reads "Concrete and vertical link ties — no strut angle under
+BS 8110", no in-scene θ label, aria-label "Shear model in 3D
+(BS8110)"; BS 8110 section run — 3D footer reads "over 0.9x =
+160.2 mm" and the in-scene label reads "0.9x"; ACI section run — 3D
+footer reads "over β₁c = 96.1 mm" and the 2D caption reads
+"0.85·f′_c over depth β₁c"; EC2/ACI shear 3D unchanged ("Struts at
+θ = 23.6°" / "45.0°"). The flagged 3D items from the captions batch
+are now fully closed — nothing from that list remains.
+
+## Pad-footing diagram — `footing_plan` plot + plan figure (2026-12-03 ~05:40–06:00 WAT, Phase 2 worker)
+
+Closes the flagged gap from the BS 8110 design batch: "no pad-footing
+diagram renderer yet (`plots: []`)". `struct.pad_footing` now emits one
+`footing_plan` plot and the web renders it as a 2D-only plan figure. Push
+HELD (owner asleep, cannot approve push cards — parent pushes when he is
+back). No migration.
+
+**Plot spec** (`struct.pad_footing`, built in the normal return path, so an
+anomaly WITH results still carries the plan; `_fail` — no results — still
+carries `plots: []`): footing outline B×L, column (itself the bending
+section at the column face), one-way shear section at d from the face,
+punching perimeter at the code's offset — every dimension a value the run
+already computed. Golden (B=L=2850, column 400×400, d=550, cantilever
+1225): BS 8110 punching at 1.5d — offset 825, square corners, rect
+2050×2050, u₁ = 8200 mm (§3.7.7); EC2 at 2d — offset 1100, corners radius
+2d, rect 2600×2600, u₁ = 8511.5 mm (§6.4, rounded-rect perimeter verified
+in the test); ACI at d/2 — offset 275, square corners, rect 950×950,
+b₀ = 3800 mm (§22.6.4.1). `oneway_inside_B/L` flags (l_v = l_c − d > 0)
+omit a direction's section lines when they fall outside the footing —
+never drawn as if there. Caption values are the run's own results
+(q 147.74 kPa, M 110.849 kN·m/m, A_s,req 845.0 / 828.4 / 1170.0 mm²/m,
+U 0.985). Not drawn (module does not compute them): bar layout (no bar
+data in the payload) and the overall depth h (plan view, not a section);
+face shear needs no extra line — it is checked on the column perimeter.
+
+**Web:** `lib/compute/types.ts` gains `FootingPlanPlot` + union entry;
+`lib/compute/run.ts` gains the `mapPlot` `footing_plan` branch (same
+pattern as `bearing_capacity`); new `components/compute/FootingPlan.tsx`
+(dependency-free SVG plan, one scale for B and L, dashed punching
+rectangle, dotted one-way lines per inside direction, `role="img"`
+aria-label); `components/compute/plot-figures.tsx` gains the
+`footing_plan` case after `bearing_capacity` — one figure, id
+`footing-plan`, no group (2D-only by definition). Caption is code-aware
+per the caption batches' rules (BS 8110 "first perimeter at 1.5d
+(§3.7.7)", bending §3.11.2.2, one-way §3.11.3.3; EC2 "control perimeter
+at 2d (§6.4)"; ACI "critical perimeter at d/2 (§22.6)"), with conditional
+sentences for a punching perimeter beyond the footing edge and a one-way
+section outside the footing (names the direction). 2D ONLY in this batch
+by instruction — a 3D footing block is a follow-up against GUARDRAILS.md
+§9, not built here. The Learn pad-footing lesson uses
+`PAD_FOOTING_EXAMPLE`, so it gains the figure with no Learn code touched.
+
+**No version bump, no migration.** `struct.pad_footing` stays v0.1.0:
+precedent is the 3D batch's `bearing_capacity` plot-spec extension (Df +
+L added to the plot dict, "no new computation", shipped at v0.1.0 with no
+bump and no migration). No computed value changed here — results, steps,
+checks and provenance are identical — only `plots: []` → one plot spec.
+A bump would have forced a `compute_modules` registration migration
+before the auto-publish recalculate; nothing here needs it. Older stored
+runs carry `plot: null` and render no figure.
+
+**Examples + fallback:** `pad-footing-example.ts` gains `plot:` on all
+three examples, transcribed verbatim from engine dumps of the three
+golden runs. Fallback regen ran against the local engine (:8000);
+`--check` failed first as expected, then passed after regen: "Verified
+63 reproducible fallback examples." Only the `struct.pad_footing` entry
+changed in `verified-testing-examples.json` (`"plot": null` → the
+`footing_plan` plot; `footing_plan` occurs exactly once in the file).
+
+**Verification actually run (final tree, sequential for typecheck/build):**
+engine suite **814 passed**, 1 warning (pre-existing starlette TestClient
+warning) — 808 baseline + 6 new plot tests (per-code perimeters incl. the
+rounded-rect identity, check-mode plan, failed run carries no plot,
+one-way section outside the footing flagged); pad-footing tests 20/20;
+typecheck 0; build exit 0 (SW 148 files, 0 warnings); node tests **17/17**;
+course-build smoke **1,511 checks, 0 failures**; display smoke
+`~/workspace/omniciv-diagnosis/bs8110-display-smoke.mts` **208 passed,
+0 failed** (123 baseline + 85 new: per-code captions/labels/aria-labels,
+cross-code negative wording checks, outside-footing + one-direction-
+outside cases). No live-browser check run here — owed to the parent
+(mide), below. Full log:
+`~/workspace/omniciv-diagnosis/pad-footing-diagram-batch-log.md`.
+
+**Flagged, NOT fixed (left for the parent).**
+- 3D footing block for this plan (GUARDRAILS §9 follow-up).
+- Punching perimeter vs footing edge: on a small footing the computed
+  perimeter can leave the footing outline (e.g. 1200 mm footing, 2050 mm
+  perimeter) — module and renderer both use the full computed perimeter
+  honestly and the caption says so; whether §3.7.7 should limit the
+  perimeter at the footing edge is a maths question for a later batch.
+
+**No migration.** Push manifest:
+`~/workspace/omniciv-diagnosis/pad-footing-diagram-batch-push-manifest.txt`
+(9 files: pad_footing.py, test_pad_footing.py, types.ts, run.ts,
+FootingPlan.tsx (new), plot-figures.tsx, pad-footing-example.ts,
+verified-testing-examples.json, docs/HANDOVER.md). **This push WILL
+trigger auto-publish** (`services/compute/**` touched). Overlaps:
+`plot-figures.tsx` also in bs8110-display, bs8110-captions,
+bs8110-3d-captions; `run.ts` also in pavement, water-treatment,
+hydrology, strength, maths, steel-design, fluid-mechanics;
+`verified-testing-examples.json` also in pavement, water-treatment,
+hydrology, strength, maths, steel-design, fluid-mechanics,
+column-c-label, column-mrd-rounding; `docs/HANDOVER.md` shared with
+every recent manifest. Push order: anywhere after flag-report in the
+queue.
+
+**Live checks owed (parent, mide):** pad-footing run (BS 8110 golden) —
+plan figure shows B×L 2850×2850, the column, the bending section at the
+column face, the one-way shear lines at d = 550 mm and the punching
+rectangle u₁ = 8200 mm at 1.5d; caption reads the §3.7.7 / §3.11.2.2 /
+§3.11.3.3 wording with A_s = 845.0 and U = 0.985. EC2 run: same figure,
+control perimeter u₁ = 8511.5 mm at 2d (§6.4), A_s = 828.4. ACI run: same
+figure, critical perimeter b₀ = 3800 mm at d/2 (§22.6), A_s = 1170.0.
+Learn deep-foundations pad-footing lesson shows the same figure.
+
+## Pad-footing 3D view — `footing-plan-3d` block + 2D/3D switch (2026-12-03 ~06:00–06:30 WAT, Phase 2 worker)
+
+Closes the GUARDRAILS.md §9 follow-up flagged by the diagram batch: the
+`footing_plan` figure was 2D-only. It now has a 3D sibling behind the
+shared 2D/3D switch (default 2D, one view at a time). Push HELD (owner
+asleep, cannot approve push cards — parent pushes when he is back). No
+migration, no version bump, no engine change. This push touches web code
+only, so it will NOT trigger auto-publish (no `services/compute/**`).
+
+## How the existing pattern was followed
+
+- The switch is the established one, not a new mechanism: `plotFigures`
+  returns the 2D plan and the 3D block as one group (`"footing-plan"`,
+  views `2d`/`3d`), `groupFigures` merges them, and `FigureGroup`
+  renders the `DiagramViewToggle` (default 2D) — the same path as
+  `rc-section`, `shear-truss`, `bearing_capacity` (footing pair) and the
+  rest. That is the only wiring: analysis results, Learn worked examples
+  (`VerifiablePanel`) and insights all render through `plotFigures` →
+  `groupFigures` → `FigureGroup`, so the switch appears everywhere the
+  2D figure already appeared, with no change to `run.ts`,
+  `VerifiablePanel`, or any other consumer. `LessonContent`'s local
+  `PlotFigure` has no `footing_plan` case (it returns null for the kind)
+  and the pad-footing lesson carries no `figure` block — its figure is
+  the worked example, which gains the switch through `VerifiablePanel`
+  — so no `LessonContent` / `LessonFigure` change was needed. If a
+  future lesson `figure` block uses `footing_plan`, add the case there
+  plus a `"footing-plan"` entry in `LessonFigure`'s `GROUP_MIN_WIDTH`.
+- `FootingPlan3D.tsx` (new) follows `Footing3D` / `RcSection3D`: an
+  `IsoView` shell (orbit, Front/Iso/Top/Side presets, reset, zoom) over
+  `axisBox` faces from the plot payload only — the view computes
+  nothing. The one-way shear section is NOT drawn in 3D (the caption
+  says it lives in the 2D plan); no bar layout is drawn (no bar data in
+  the payload).
+
+## Geometry and the depth decision
+
+- Block: B×L plan, drawn to the effective depth d — the payload's only
+  depth value. The payload carries NO overall depth h (the golden run's
+  h = 650 mm is in its inputs/parameters, not in the plot dict), so the
+  block is drawn to d = 550 mm and the footer + caption say so plainly
+  ("the payload carries no overall depth h") — the `RcSection3D`
+  precedent, whose prism is likewise drawn to d with the same
+  statement. No engine change was made: extending the payload with h
+  would have forced a fallback regen and an auto-publish trigger for a
+  100 mm difference the footer already discloses; if the owner wants
+  true thickness, the minimal extension is one `h` field on the
+  `footing_plan` plot dict (null when not supplied) + `run.ts` mapping.
+- Column stub: bc×hc, rising 1 m — a stated nominal height, since the
+  payload carries no column height (the 1 m nominal convention of
+  `RcSection3D` / `ChannelSection3D` / `RcColumn3D`).
+- Punching perimeter: dashed accent outline on the top (plan) face at
+  its computed size (punchWidth × punchLength), square corners for
+  BS 8110 / ACI, sampled rounded corners of radius punchCornerRadius
+  for EC2 (1100 mm on the golden). Drawn at full computed size even
+  where it leaves the footing edge, like the 2D plan, and the caption
+  says so. Labels: B, d, column bc×hc, punching word + symbol +
+  perimeter; all carry the `var(--bg)` halo (the λx blue-on-blue fix).
+  Footer and aria-label are code-aware (punching / control / critical
+  perimeter; u₁ / b₀; 1.5d / 2d / d/2) reusing the 2D figure's wording.
+
+## Files changed (3, in the manifest)
+
+- `apps/web/src/components/compute/FootingPlan3D.tsx` (new)
+- `apps/web/src/components/compute/plot-figures.tsx` (`footing_plan`
+  case: 2D figure gains `group: "footing-plan", view: "2d"`; new
+  `footing-plan-3d` figure)
+- `docs/HANDOVER.md` (this section)
+
+Not in the manifest (outside the repo): the display smoke
+(`~/workspace/omniciv-diagnosis/bs8110-display-smoke.mts`, extended
+208 → 295 checks), this batch's log
+(`~/workspace/omniciv-diagnosis/pad-footing-3d-batch-log.md`), the
+manifest itself, `.next/`, regenerated `sw.js` / `workbox-*`.
+
+## Verification actually run (final tree, sequential for typecheck/build)
+
+Engine suite **814 passed** (1 warning — the pre-existing starlette
+TestClient warning; no engine code changed, so no new engine tests);
+typecheck 0 errors; build exit 0 (SW 148 files precached, 0 warnings);
+node tests **17/17**; course-build smoke **1,511 checks, 0 failures**;
+display smoke **295 passed, 0 failed** (208 baseline + 87 new: per-code
+3D captions/labels/aria-labels, cross-code negative wording checks on
+the 3D captions, EC2 rounded corners, direct `FootingPlan3D` calls,
+outside-footing 3D, `groupFigures` merging the pair); diagram-toggle
+smoke **62 passed, 0 failed**; fallback regen `--check` passes
+("Verified 63 reproducible fallback examples.") and
+`verified-testing-examples.json` is UNCHANGED — no regen ran. No
+live-browser check run here — owed to the parent (mide), below. Full
+log: `~/workspace/omniciv-diagnosis/pad-footing-3d-batch-log.md`.
+
+## Flagged, left out (not built)
+
+- True block thickness h: see the depth decision above — block is
+  drawn to d with the footer stating it; a one-field payload extension
+  is the future option, not built here.
+- One-way shear lines in 3D: deliberately not drawn (they are section
+  lines on a plan, not 3D geometry); the 3D caption points at the 2D
+  plan for them.
+- Punching perimeter vs footing edge: unchanged from the 2D batch —
+  the module does not clip or re-check it, and neither does the
+  renderer; both draw/report the full computed perimeter honestly and
+  the caption says so. Whether BS 8110 §3.7.7 should limit the
+  perimeter at the footing edge is a maths question for a later batch.
+
+## No version bump, no migration — why
+
+`struct.pad_footing` stays v0.1.0: no engine file was touched, no
+computed value changed, and the plot payload is byte-identical — the
+3D view reads the existing `footing_plan` payload. No migration: no DB
+change in this task. **This push will NOT trigger auto-publish**
+(web-only change).
+
+## Push
+
+Manifest:
+`~/workspace/omniciv-diagnosis/pad-footing-3d-batch-push-manifest.txt`
+(NUL-separated, exactly one trailing NUL — verified with `od -c`).
+Push order: anywhere after flag-report in the queue, after (or with)
+the pad-footing diagram batch it builds on. Overlaps (same file also
+in another queued manifest — the parent pushes the working tree, so
+each push carries the file's current content; no content conflict, just
+shared files): `plot-figures.tsx` also in bs8110-display,
+bs8110-captions, bs8110-3d-captions and pad-footing-diagram;
+`docs/HANDOVER.md` shared with every recent manifest.
+`FootingPlan3D.tsx` is in no other manifest.
+
+## Live checks owed (parent, mide)
+
+Pad-footing run (BS 8110 golden: N 1200 kN, q 150 kPa, 400×400 col,
+d 550): the figure now has a 2D/3D switch — default is 2D (the plan as
+before); switching to 3D shows the 2850×2850 block drawn to d = 550
+mm, the 400×400 column stub, and the dashed punching outline
+u₁ = 8200 mm at 1.5d on the top face. Drag/rotate works on the phone
+(pinch/rotate itself is owner's-fingers-only to verify). EC2 run: same
+switch, control perimeter u₁ = 8511.5 mm at 2d with rounded corners.
+ACI run: critical perimeter b₀ = 3800 mm at d/2. Learn
+deep-foundations pad-footing lesson shows the same switch on its
+worked examples.
+
+## Pad-footing true depth — `footing_plan` plot carries h (2026-12-03 ~06:30–07:00 WAT, Phase 2 worker)
+
+Closes the flagged item from the pad-footing 3D batch: the 3D block was
+drawn to the effective depth d = 550 mm on the golden because the plot
+carried no overall depth h — the true depth is h = 650 mm, so the block
+was 100 mm short. One field, done fully. Push HELD (owner asleep,
+cannot approve push cards — parent pushes when he is back). No version
+bump, no migration (see below).
+
+**Payload change:** `struct.pad_footing` plot dict gains `"h": h` — the
+value of `h` when the run supplied it, `None` (null) when absent. No
+other engine change: results, steps, checks, parameters, assumptions
+and provenance are identical, `input_hash` unchanged. Golden (all three
+codes, design mode, h = 650 supplied): plot carries h = 650. Design
+mode without h carries h = null. Web: `FootingPlanPlot` gains
+`h: number | null` (required-nullable, the bearing-capacity Df/L
+precedent); `run.ts` `footing_plan` branch maps it (`?? null` for older
+stored runs/fallbacks).
+
+**3D behaviour:** `FootingPlan3D.tsx` draws the block to h when present,
+else to d with the footer disclosure kept. The left-face depth label
+shows the drawn depth (`h = 650 mm` / `d = 550 mm`). Footer and
+aria-label state the true depth when h is present — "Block drawn to the
+overall depth h = 650 mm (effective depth d = 550 mm)" — and keep the
+disclosure only when absent. `plot-figures.tsx` 3D caption is
+conditional the same way and passes `h` to the node. The 2D plan is
+untouched (no depth in a plan view). Not touched:
+`NewAnalysisWizard.tsx` (pile fix owns it), `methods.ts`,
+`references.ts`, any other engine module.
+
+**Examples + fallback:** `pad-footing-example.ts` gains `h: 650` on all
+three plots, verbatim from fresh engine dumps (dumped plot dicts match
+the TS plots field for field). Fallback regen: `--check` failed first
+as expected, regen ran against the local engine (:8000), `--check`
+then passed ("Verified 63 reproducible fallback examples."). Only the
+`struct.pad_footing` entry changed in `verified-testing-examples.json`
+(plot gains `"h": 650`); inputPayload, inputHash, slugBasis,
+engineVersion and provenance moduleVersion (0.1.0) all unchanged.
+
+**No version bump, no migration — why:** `struct.pad_footing` stays
+v0.1.0. The precedent holds exactly: the 2D plot-spec extension shipped
+at v0.1.0 with no bump because no computed value changed, and the
+bearing-capacity Df + L plot fields shipped the same way. One payload
+field, no computed value, no input/schema change — so no bump and
+therefore no `compute_modules` registration migration (the registered
+row in `20261203003000_register_design_batch_modules.sql` still says
+`'struct.pad_footing', '0.1.0'`, still correct). No migration file was
+prepared, because none is needed. **This push WILL trigger
+auto-publish** (`services/compute/**` touched) — expected and safe: the
+recalculate re-runs the same inputs and gets the same numbers, with the
+plot now carrying h.
+
+**Tests:** the BS 8110 / EC2 / ACI plot tests assert `p["h"] == 650.0`;
+two new tests — the plot echoes the run's own h (h = 700 supplied →
+h = 700, A_s,req 910.0) and carries null when not supplied (design
+mode without h still succeeds on the flexure steel, 484.3 mm²/m).
+Pad-footing tests 22/22.
+
+**Verification actually run (final tree, sequential for typecheck/build):**
+engine suite **816 passed** (1 pre-existing starlette TestClient
+warning) — 814 baseline + 2 new; typecheck 0 errors; build exit 0 (SW
+148 files, 0 warnings); node tests **17/17**; course-build smoke
+**1,511 checks, 0 failures**; display smoke
+**326 passed, 0 failed** (295 baseline + 31 new h checks: per-code
+h = 650 caption/footer/aria/label, direct `FootingPlan3D` calls with
+and without h, outside-footing `h: null` figure fallback, 2D caption
+never mentions the overall depth); diagram-toggle smoke **62 passed,
+0 failed**; fallback regen `--check` passes. No live-browser check run
+here — owed to the parent (mide), below. Full log:
+`~/workspace/omniciv-diagnosis/pad-footing-h-batch-log.md`.
+
+**Files changed (9, in the manifest):** `pad_footing.py` (plot dict
+gains `"h": h`), `test_pad_footing.py` (h assertions + 2 new tests),
+`types.ts` (`FootingPlanPlot` gains `h`), `run.ts` (`footing_plan`
+maps `h`), `FootingPlan3D.tsx` (block to h / d fallback + wording),
+`plot-figures.tsx` (3D caption conditional, passes `h`),
+`pad-footing-example.ts` (three plots gain `h: 650`),
+`verified-testing-examples.json` (only the `struct.pad_footing` entry:
+plot gains `"h": 650`), `docs/HANDOVER.md` (this section).
+
+**Push:** manifest
+`~/workspace/omniciv-diagnosis/pad-footing-h-batch-push-manifest.txt`
+(NUL-separated, exactly one trailing NUL — verified with `od -c`).
+**This push WILL trigger auto-publish** (`services/compute/**`
+touched). Push order: anywhere after flag-report in the queue, after
+(or with) the pad-footing diagram + 3D batches it builds on. Overlaps
+(same file also in another queued manifest — the parent pushes the
+working tree, so each push carries the file's current content; no
+content conflict, just shared files): `pad_footing.py` also in
+pad-footing-diagram; `test_pad_footing.py` also in pad-footing-diagram;
+`types.ts` also in pad-footing-diagram; `run.ts` also in
+pad-footing-diagram, pavement, water-treatment, hydrology, strength,
+maths, steel-design, fluid-mechanics; `FootingPlan3D.tsx` also in
+pad-footing-3d; `plot-figures.tsx` also in bs8110-display,
+bs8110-captions, bs8110-3d-captions, pad-footing-diagram and
+pad-footing-3d; `pad-footing-example.ts` also in pad-footing-diagram;
+`verified-testing-examples.json` also in pad-footing-diagram, pavement,
+water-treatment, hydrology, strength, maths, steel-design,
+fluid-mechanics, column-c-label, column-mrd-rounding;
+`docs/HANDOVER.md` shared with every recent manifest.
+
+## Live checks owed (parent, mide)
+
+Pad-footing run (BS 8110 golden: N 1200 kN, q 150 kPa, 400×400 col,
+d 550, h 650): the figure's 2D/3D switch — default is 2D (the plan as
+before, unchanged); switching to 3D now shows the 2850×2850 block drawn
+to the true depth h = 650 mm (was 550 mm), the 400×400 column stub, and
+the dashed punching outline u₁ = 8200 mm at 1.5d on the top face; the
+footer reads "Block drawn to the overall depth h = 650 mm (effective
+depth d = 550 mm)". A run without h (design mode, h omitted) still
+shows the block drawn to d = 550 mm with the footer disclosure "the
+payload carries no overall depth h". EC2 run: same switch, block to
+h = 650 mm, control perimeter u₁ = 8511.5 mm at 2d with rounded corners.
+ACI run: block to h = 650 mm, critical perimeter b₀ = 3800 mm at d/2.
+Learn deep-foundations pad-footing lesson shows the same switch on its
+worked examples.
+
+## Punching perimeter vs footing edge — researched, NOT implemented (2026-12-03 ~07:00–08:00 WAT, Phase 2 worker)
+
+Closes the flagged maths question from the pad-footing diagram batch
+(1200 mm footing, 2050 mm BS 8110 perimeter rect) with a research
+answer, not a code change. **Nothing was implemented, no manifest
+was prepared — explicitly: no manifest, nothing to push.** No
+migration, no version bump. The only repo file touched is this
+HANDOVER section (rides in a later push).
+
+**The finding, in one line:** no code gives a verified, computable
+clip/limit rule for the flagged case — a CONCENTRIC column whose
+perimeter exceeds a small footing on all four sides at once. Every
+edge rule found is written for a load close to ONE free edge (an
+edge/corner column, with moment/eccentricity consequences), and the
+module takes no eccentricity, edge distance or column-position input
+(its β = 1.15 / α_s = 40 are interior-column values throughout).
+
+**Per code (full sources + quotes in
+`~/workspace/omniciv-diagnosis/punching-perimeter-batch-log.md`):**
+
+- BS 8110 (primary code) — §3.7.7.6 checks first on the 1.5d
+  perimeter; §3.7.7.8 says a load "close to a free edge" takes the
+  lesser of the two perimeters in Figure 3.19, and §1.3.3.3 defines
+  effective length as reduced "for the effects of holes or external
+  edges". But the two Figure 3.19 candidates exist only as a
+  drawing — no text or secondary source gives their lengths — and
+  §3.11 (bases) adds no within-1.5d rule. Secondary practice is
+  split: Structville's BS 8110 strip-footing example says punching
+  at 1.5d "is also ok (falls outside the footing dimensions)", while
+  an Eng-Tips pile-cap thread warns a surface interrupted by an edge
+  loses capacity and must not simply be ignored. Unverifiable as a
+  computable rule for this case; stays as-is.
+- EC2 — §6.4.2(2) says perimeters at less than 2d "should be
+  considered where the concentrated force is opposed by a high
+  pressure (e.g. soil pressure on a base)", and §6.4.4(2) requires
+  column bases to be "verified at control perimeters within 2d from
+  the periphery of the column", with v_Rd enhanced by 2d/a
+  (Eq. 6.50). That is a verified principle — but it prescribes
+  checking perimeters (plural), NOT a single clipped perimeter, and
+  prescribes no search set: SkyCiv checks a discrete set
+  {2d, 1.5d, 1d, 0.75d, 0.5d, 0.25d} plus the edge distance, Dlubal
+  iterates continuously. A single clip to a = l_c is demonstrably
+  not governing: on the flagged geometry the utilisation peaks at
+  an interior distance (a ≈ 200 mm, U ≈ 0.053) while at a = l_c
+  = 400 mm it is 0. Implementing any search now would be inventing
+  the method — the half-verified fix the task forbids. Stays as-is.
+- ACI 318 — §22.6.4.1 is the d/2 closed perimeter for an interior
+  column; the edge/corner truncation (α_s 40/30/20) is a vendor
+  implementation of the column classification, and ACI has no
+  explicit minimum edge-distance rule (§22.6.4.3 is about openings,
+  4h). The flagged geometry does not even arise under ACI until
+  l_c < d/2. Unverifiable for this case; stays as-is.
+
+**Why the current behaviour is already honest:** when the nominal
+perimeter's enclosed area A_in exceeds the footing area, the
+module's net force is V_net = max(N − q·A_in, 0) = 0 (q_app·B·L = N
+by definition), so the punching check passes vacuously rather than
+failing on a surface that does not exist in concrete — consistent
+with the Structville practice above. Capping A_in at B·L would
+change nothing numerically. The drawing and caption still show and
+state the full computed perimeter.
+
+**Follow-ups (owner/parent decisions, not built):** (1) EC2
+governing-perimeter search per §6.4.4(2) — decide discrete vs
+continuous search, truncated-perimeter β, which perimeter the plot
+draws, and a hand-verified worked example; it changes computed
+values on small footings, so it needs a version bump (0.1.0 →
+0.2.0) + registration migration + Publish + recalculate when built.
+(2) BS 8110 Figure 3.19 — read the figure from a licensed copy;
+even then it covers edge/corner columns, which need inputs the
+module does not take. (3) ACI: nothing unless the module gains
+edge/corner columns.
+
+**Verification actually run (final tree, sequential for
+typecheck/build):** engine suite **816 passed** (baseline,
+unchanged); pad-footing tests 22/22; typecheck 0 errors; build exit
+0; node tests **17/17**; course-build smoke **1,511 checks,
+0 failures**; display smoke **326 passed, 0 failed** (unchanged);
+fallback regen `--check` passes ("Verified 63 reproducible fallback
+examples.") and `verified-testing-examples.json` is UNCHANGED — no
+regen ran. Full log:
+`~/workspace/omniciv-diagnosis/punching-perimeter-batch-log.md`.
+
+**No live checks owed from this batch** — no behaviour changed.
+The pad-footing live checks from the diagram, 3D and true-depth
+batches still stand.
+
+## Two-way slab engine module — struct.rc_slab_two_way (2026-12-03 ~06:20–09:30 WAT, Phase 2 worker)
+
+Closes the biggest remaining flagged scope item from the BS 8110 design
+batch: "Two-way slab moments scoped OUT". One new engine module, BS 8110
+ONLY. Push HELD (owner asleep, cannot approve push cards — parent pushes
+when he is back; push order: flag-report → pile-fix → pavement →
+water-treatment → hydrology → strength → maths → steel-design →
+fluid-mechanics → final-hand → … → slab-two-way). Migration
+`supabase/migrations/20261203062000_register_slab_two_way.sql` must be
+applied BEFORE the push lands (auto-publish recalculate refuses an
+unregistered module).
+
+**Phase 1 — research (verified to the coefficient level, before any
+code):** BS 8110-1:1997 Tables 3.13 (simply supported, §3.5.3.3, eqs
+10–13), 3.14 (restrained panels, §3.5.3.4, eqs 14–15) and 3.15 (shear,
+§3.5.3.7, eqs 19–20), plus the §3.5.3.5 conditions (rectangular panels
+on four sides under UDL; ly/lx ≤ 2.0 for two-way; lx the shorter span;
+adjacent-panel loads and spans approximately the same for continuous
+slabs; moments apply to middle strips only — middle 3/4 width, each
+edge strip 1/8; NO redistribution; torsion rules 5–7) and §3.5.7
+deflection (span/effective-depth ratio on the shorter span; Table 3.9
+basic ratios, Table 3.10 modification factor). Verified from the
+standard text itself (pp. 37–38, 40) AND two independent secondary
+sources agreeing cell for cell: IStructE "Restrained slabs" (Owen
+Brooker, CCIP-018 — Tables 3.11/3.12/3.13 = 3.13/3.14/3.15, plus worked
+example 3) and a textbook excerpt (§8.5, Tables 8.4/8.5 = 3.13/3.14).
+Linear interpolation between tabulated ratios is accepted practice
+(Structville). Full tables, sources with URLs, and the two honest
+divergences below are in
+`~/workspace/omniciv-diagnosis/slab-two-way-batch-log.md`.
+
+**Module — struct.rc_slab_two_way v0.1.0:** inputs edge_condition (10
+values: simply_supported + 9 Table 3.14 panel types), lx, ly (mm),
+w_Ed (kN/m²), d, optional dy (inner-layer depth, defaults to d),
+optional h, fcu, fy. Outputs M_sx_sup, M_sx_span, M_sy_sup, M_sy_span,
+A_sx_req, A_sy_req, V_Ed, V_Rd, d_req, utilisation. Steps: fcd, fyd,
+coefficients, moments, steel per moment (K-method, K′ = 0.1558),
+Table 3.25 minimum, shear (Table 3.15, restrained panels only), §3.5.7
+deflection, d_req (flexure + deflection bisection, same as
+struct.rc_slab), governing utilisation = max(shear, deflection, K/K′).
+Checks: section_ductile, minimum_reinforcement, shear_adequate,
+deflection_adequate. Registration: key struct.rc_slab_two_way, domain
+'struct', input_schema_ref schemas/struct.rc_slab_two_way.input.json,
+output_keys as above.
+
+**Goldens (all hand-computed, engine confirmed):** (A) interior panel,
+5000 × 5000 mm, w 20, d 150, h 175, fcu 30, fy 460 — β 0.031/0.024/
+0.032/0.024, moments 15.5/12.0/16.0/12.0 kN·m/m, A_sx 248.3, A_sy
+256.3 mm²/m (minimum 227.5), V 33.0/70.7 kN/m, deflection governs U
+0.706, d_req 130.3 mm (bisection root, NOT the 58.5 mm flexure depth).
+(B) simply supported, blogspot example, 4000 × 5000 mm, w 12.08, d
+145, dy 135, fcu 30, fy 500 — moments 17.11/11.02 kN·m/m EXACT match to
+published; steel 260.8/180.4 by the platform convention (f_y/1.05) vs
+published 285/197 (0.87·f_y); deflection honestly FAILS (U 1.105) in
+design mode — the example passes only with provided steel 393 mm²/m.
+(C) two adjacent edges, Brooker worked example 3, 7200 × 9000 mm, w
+18.5, d 217, h 250, fcu 35, fy 500 — interpolated moments 63.3/47.0/
+43.2/32.6 kN·m/m, steel 644.8/439.6, shear 64.6/119.3 kN/m, deflection
+honestly FAILS (U 1.081) in design mode. Tests 12/12 (goldens A/B/C,
+exact ratio 1.5, ratio-2.0 boundary, "—" cases, validation incl.
+lx>ly, ratio>2, dy>d, h≤d, over-reinforced w 150 → anomaly with no
+fabricated results, dy defaults to d, minimum not evaluated without h).
+
+**Two honest divergences (documented in the module docstring, test
+docstring, lesson and log — NOT papered over):** (1) interpolation vs
+rounding up — Brooker reads the 1.3 column for ly/lx = 1.25 (his
+moments 66.2/48.9), the module interpolates linearly (63.3/47.0, ~4%
+lower); same table, different between-table rule. (2) steel factor —
+both published examples use 0.87·f_y (γ_m = 1.15, pre-Amendment-6);
+the module follows BS 8110-1:1997 as amended and struct.rc_slab,
+f_yd = f_y/1.05, so its steel is ~0.914× the published areas; moments
+agree exactly. Two fixes during the build: (1) the shear-coefficient
+`max(...)` list build dropped the discontinuous value when a
+continuous one existed (Python conditional-expression precedence) —
+rebuilt as an explicit list; (2) the deflection basic ratio is 20
+where NO edge is continuous (simply supported AND the
+four-edges-discontinuous restrained panel, which has no moment
+restraint anywhere) and 26 where ANY edge is continuous — the
+standard does not tabulate two-way panels by edge condition, so this
+mapping is the module's stated rule; it matches Brooker (26 for a
+two-adjacent-edges panel). My own test expectations were wrong twice
+and the engine right twice (two-long-edges β_sx,pos at 1.25 is 0.0605
+not 0.059 — the log's table row; d_req for Golden A is the 130.3 mm
+bisection root, not the 58.5 mm flexure depth).
+
+**Web wiring:** run.ts `tw*` fields (checked free against ALL of
+ComputeBody), MODULES entry (fallback RC_SLAB_TWO_WAY_EXAMPLE,
+standardFor "BS 8110-1:1997, §3.5.3", buildInputs mapping fck→fcu,
+fyk→fy, edge validated against the 10 Literals), kebab+snake aliases
+("rc-slab-two-way", rc_slab_two_way, "two-way-slab"),
+FORMULA_LATEX slab_twoway_moments (the ONLY new entry — existing
+formula_ids keep their rc_slab fallback, which is "" and tolerated).
+methods.ts: new live "rc-slab-two-way" entry (category "RC design",
+standards ["BS 8110-1"], moduleKey struct.rc_slab_two_way) + rc-slab
+summary's stale "One-way only — two-way slab moments are out of
+scope." line now points at the new method. testing-inputs.ts: exactly
+ONE baseline (Golden A). result-meta.ts: 6 new keys (M_sx_sup,
+M_sx_span, M_sy_sup, M_sy_span, A_sx_req, A_sy_req; V_Ed, V_Rd, d_req,
+utilisation already exist) + MODULE_NAMES entry. No references.ts
+change — "BS 8110-1" already catalogued (kind "code", 1997).
+solve-from-photo/methods.ts: new "rc-slab-two-way" entry (edge as a
+text param with the 10 options, default "interior" — user-confirmed in
+the form, per that file's own rule).
+
+**Learn rewire (reinforced-concrete-beam course, rc-slab-design lesson
+ONLY where it teaches two-way action — the one-way lesson is
+untouched):** the "What this module does not do" callout now says
+two-way is computed by the new module (BS 8110 only; EC2/ACI still
+out); new prose block (Table 3.14 panel types, m = β·n·l_x², middle/
+edge strips, no redistribution, interpolation, conditions, torsion
+rules, both divergence notes) + math block + Golden A worked block
+(RC_SLAB_TWO_WAY_EXAMPLE) + 2 checkpoints (two-way span moment
+fill-value step 3 → 16.0, two-way steel fill-value step 4 → 256.3,
+expected values confirmed from resolveTraceCheckpoint) + 2 quiz items
+(topic rc-slab-design) + exam bank calc-15 (m_sy,sup 16.0) and calc-16
+(A_sy 256.3), sources "reinforced-concrete-beam:rc-slab-two-way".
+The rc-slab-strip quiz explanation's stale "out of this module's
+scope" line now names the new method. guides.ts rc-slab chapter: the
+same stale callout sentence updated. checkpoints.ts exampleByRef
+"rc-slab-two-way" → RC_SLAB_TWO_WAY_EXAMPLE; learn.ts
+CheckpointExampleRef union extended. Lesson minutes 12 → 14.
+README: "828 tests across the 58 live modules". docs/COMPUTE_MODULES.md
+§2.2: new row for struct.rc_slab_two_way.
+
+**Verification actually run (final tree, sequential for
+typecheck/build):** engine suite **828 passed, 1 warning** (816 +
+12 new); typecheck 0 errors; build exit 0; node tests **17/17**;
+course-build smoke **1,517 checks, 0 failures** (1,511 baseline + 6
+from the new lesson blocks, checkpoints, quiz and exam items); fallback regen 63 →
+**64 examples**, `--check` passes ("Verified 64 reproducible fallback
+examples."); slab-two-way-compare.mts ALL MATCH (results, steps,
+checks, parameters, assumptions, provenance incl. formulaLatex,
+title, summary — `inputs` and `limitations` excluded by design:
+fallback inputs come from run.ts inputsSummary, and mapEngine drops
+limitations; the one-way rc-slab example has the same inputs
+divergence); slab-two-way-checkpoints.mts: both new checkpoints
+resolve (expected 16.0 / 256.3), guided plan 10 questions over 10
+steps. Full log:
+`~/workspace/omniciv-diagnosis/slab-two-way-batch-log.md`; dump
+`~/workspace/omniciv-diagnosis/dump_slab_two_way.py` (+ .json);
+compare/checkpoint scripts
+`~/workspace/omniciv-diagnosis/slab-two-way-compare.mts`,
+`~/workspace/omniciv-diagnosis/slab-two-way-checkpoints.mts`.
+
+**Flagged, left out (not built):** §3.5.3.6 unequal-adjacent-panel
+adjustment; torsion reinforcement amounts (rules 5–7 stated, not
+computed); edge-strip steel beyond the Table 3.25 minimum; shear for
+simply-supported panels (Table 3.15 covers restrained panels only);
+pattern loading, holes/openings, concentrated loads, prestressing,
+moment redistribution (none allowed by §3.5.3.5 rule 2); EC2/ACI
+two-way (not codified the same way). One presentation wart: the TS
+example cannot carry `limitations` (WorkedExample has no such field
+— typecheck error until removed) and its V_Ed/V_Rd labels must be the
+RESULT_META labels ("Design shear"/"Shear resistance"), not the
+authored ones — mapEngine maps labels through RESULT_META.
+
+**Wizard wiring DEFERRED (NewAnalysisWizard.tsx is owned by the
+unpushed pile-fix — do NOT modify it):** add a "Two-way slab
+(coefficient tables)" method card wired to module "rc-slab-two-way".
+State defaults = the Golden A baseline (twEdge "interior", twLx 5000,
+twLy 5000, twWEd 20, twD 150, twH 175, fck 30, fyk 460). Inputs via
+NumberField (never Number(e.target.value)): twEdge as a select of the
+10 edge conditions (labels: "Interior panel — four edges continuous",
+"Simply supported (Table 3.13)", "One short edge discontinuous",
+"One long edge discontinuous", "Two adjacent edges discontinuous",
+"Two short edges discontinuous", "Two long edges discontinuous",
+"Three edges discontinuous (one long edge continuous)", "Three edges
+discontinuous (one short edge continuous)", "Four edges
+discontinuous"); twLx, twLy, twWEd, twD, twDy (optional), twH
+(optional) as NumberField, fck/fyk shared. inputsValid rules: all of
+twLx, twLy, twWEd, twD, fck, fyk present and > 0; twEdge one of the 10
+values; twDy > 0 when given; twH > 0 when given; lx ≤ ly and ly/lx ≤
+2.0 (the engine refuses otherwise — surface the refusal, do not
+silently swap). inputsValid useMemo deps audit: every field the rule
+reads (twEdge, twLx, twLy, twWEd, twD, twDy, twH, fck, fyk, d) must
+appear in the deps array — audit it the way the pile-fix audit did.
+
+**Push:** manifest
+`~/workspace/omniciv-diagnosis/slab-two-way-batch-push-manifest.txt`
+(NUL-separated, exactly one trailing NUL, verified with `od -c`).
+Shared files with earlier manifests are additive — overlaps verified
+against the manifests on disk: run.ts, methods.ts, testing-inputs.ts,
+result-meta.ts, verified-testing-examples.json, docs/HANDOVER.md are
+also in the pavement / water-treatment / hydrology / strength / maths /
+steel-design / fluid-mechanics / final-hand manifests;
+modules/structural/__init__.py also in strength + steel-design;
+learn.ts, exam-questions-structures.ts, checkpoints.ts also in
+steel-design; guides.ts and solve-from-photo/methods.ts also in
+design-batch; README.md and docs/COMPUTE_MODULES.md also in
+column-check-example / docs-recon / planned-cleanup; docs/HANDOVER.md
+also in flag-report. The pile-fix manifest shares NOTHING with this
+one (it holds only NewAnalysisWizard.tsx, untouched here). This push
+WILL trigger the auto-publish workflow; Publish of the
+reinforced-concrete-beam course follows after deploy (the Learn
+two-way lesson + methods catalog entry go live with it).
+
+**Live checks owed (parent, mide):** (1) wizard run on the two-way
+golden after deploy — interior panel 5000 × 5000, w 20, d 150, h 175,
+fcu 30, fy 460 → moments 15.5/12.0/16.0/12.0, A_sx 248.3, A_sy 256.3,
+U 0.706 (once the wizard wiring above lands — until then the method
+runs via runCompute/buildInputs only, not the wizard UI); (2) methods
+catalog live entry "RC slab — two-way design (coefficient tables)"
+renders with the BS 8110-1 standard; (3) Learn rc-slab-design lesson
+renders the two-way prose + worked panel + both checkpoints; (4)
+Publish of the reinforced-concrete-beam course after deploy.
+
+## Column biaxial bending — struct.rc_column solve_for="biaxial" (2026-12-03 ~06:47–09:30 WAT, Phase 2 worker)
+
+Closes the flagged gap in `struct.rc_column`: "biaxial bending (§3.8.4.5)
+… not covered by this module". One new solve mode on the EXISTING module
+(no new module). Push HELD (owner asleep, cannot approve push cards —
+parent pushes when he is back; push order: flag-report → pile-fix →
+pavement → water-treatment → hydrology → strength → maths → steel-design
+→ fluid-mechanics → final-hand → … → column-biaxial). Migration
+`supabase/migrations/20261203070000_register_rc_column_0_3_0.sql` must be
+applied BEFORE the push lands (auto-publish recalculate refuses a module
+whose registered version does not match the engine's — the same failure
+the BS 8110 batch hit, fixed by 20261202212800).
+
+**Phase 1 — research (verified to the equation level, before any code)
+— and the task's premise was wrong in one material respect.** The task
+framed the check as a power-law interaction with an exponent α_n varying
+with axial load ratio. That exponent rule is real — but it is EC2 §5.8.9
+/ IS 456 cl 39.6, NOT BS 8110. BS 8110-1:1997 §3.8.4.5 contains NO α_n
+and NO power-law interaction. Its rule is the equivalent-uniaxial-moment
+method, eqs 40–41 with coefficient β from Table 3.22. The build follows
+the verified rule, not the premise. Sources (full text + URLs in
+`~/workspace/omniciv-diagnosis/column-biaxial-batch-log.md`): the
+standard text itself (§3.8.4.5 p. 65, Table 3.22 p. 66); FPP Engineering
+worked example (eqs 40/41, N/bhf_cu = 0.084 → β = 0.88, M_x' = 29.148
+kN·m, h'/b' = effective depths); BCA high-strength-concrete Example 3
+(β = 0.53 at ratio 0.4, M_x' = 1268 kN·m — used only as a second witness
+for β and for h'/b' being effective depths; that source prints M_y = 400
+in its loading table but uses 450 in the check, a source typo); doczz
+lecture notes (eqs 40/41 plus closed form β = 1.0 − 0.7N/(0.6·b·h·f_cu),
+not less than 0.3); EC2 §5.8.9 verified as a DIFFERENT equation from two
+agreeing secondary sources (Structural Guide, Dlubal KB 001577 — power
+law (M_Edz/M_Rdz)^a + (M_Edy/M_Rdy)^a ≤ 1, a = 1.0/1.5/2.0); ACI 318-19
+verified as having NO simplified biaxial equation (3D interaction
+surface; Bresler/PCA approximations only in Commentary §R22.4.3).
+
+The verified rule: for M_x/h' ≥ M_y/b', M_x' = M_x + β·(h'/b')·M_y (eq
+40); otherwise M_y' = M_y + β·(b'/h')·M_x (eq 41); h', b' are the
+effective depths from Figure 3.22; β from Table 3.22 at N/(b·h·f_cu)
+(1.00 at 0, 0.88 at 0.1, 0.77 at 0.2, 0.65 at 0.3, 0.53 at 0.4, 0.42 at
+0.5, 0.30 at ≥ 0.6). Conditions: rectangular sections only,
+symmetrically reinforced; short-column section check (§3.8.4, ULS —
+slenderness/additional moments in §3.8.3 are NOT part of this module,
+pre-existing limitation); "in the absence of more rigorous calculations"
+(§3.4.4.1) — eqs 40/41 are the code's simplified alternative; h' = h −
+cover, b' = b − cover here (one steel layer per face at the cover — a
+section with bars at several depths per face would need a weighted
+d_eff, which the module does not take: stated limitation); β between
+tabulated ratios is LINEARLY INTERPOLATED (the standard states no rule;
+the tabulated values are the linear closed form β = 1 − 0.7N/(0.6bhf_cu)
+rounded to 2 dp at every point, max deviation 0.0033, and interpolation
+is the SAFER choice versus the FPP round-up practice — β = 0.899 vs
+0.88 at ratio 0.084, a larger, more conservative equivalent moment);
+compression only (tensile N_Ed refused); BS 8110-only.
+
+**Build — new solve_for="biaxial" mode reusing the uniaxial kernel:**
+engine `rc_column.py` v0.2.0 → 0.3.0 (schema: `M_Edx`, `M_Edy`;
+validator refuses non-BS8110 / circular / tensile N_Ed / missing
+moments). The kernel was refactored to take a geometry dict so the
+biaxial branch reuses it for the rotated (y-axis) section (b ↔ h, same
+layer areas at same cover): M_Ry from the same strain-compatibility
+kernel, β (Table 3.22, linear interpolation, 0.30 floor at ratio ≥ 0.6),
+governing-axis selection by M_x/h' vs M_y/b', equivalent moment (eq
+40/41), utilisation M'/M_R,gov, check `biaxial_within_envelope`. Plot is
+drawn on the GOVERNING axis (curve + anchors from that axis; b/h in the
+payload stay the physical section); marker = the equivalent moment at
+N_Ed. New result keys: M_eq, M_Rx, M_Ry, beta_biaxial, c_y (checked free
+in result-meta.ts — "beta" is taken, Gumbel scale parameter). Web
+`rcolMx` / `rcolMy` (checked free against ALL of run.ts ComputeBody —
+the only existing `rcolM*` field is `rcolMEd`). FORMULA_LATEX entries
+for all five new formula_ids; `standardFor` biaxial BS8110 →
+"BS 8110-1:1997, §3.8.4.5"; `fallbackFor` biaxial first →
+RC_COLUMN_BS8110_BIAXIAL_EXAMPLE. `references.ts` needed NO change
+("BS 8110-1" already catalogued). `testing-inputs.ts` UNCHANGED — the
+single EC2 moment baseline stays; the biaxial example is a second
+example, not a second baseline. No solve-from-photo entry: that file
+has NO rc-column entry at all, so a biaxial-only entry would be
+inconsistent (decision recorded here and in the log).
+
+**Goldens (hand-computed BEFORE running the engine; engine confirmed
+exactly):** golden section reuses the BS 8110 golden (b = 300, h = 500,
+cover 50, As1 = As2 = 1470, fcu 30, fy 460, N_Ed = 981.69,
+N/(bh·f_cu) = 0.218, β = 0.748, h' = 450, b' = 250, M_Rx = 379.28).
+Pass, x governs (Mx = 200, My = 100): M_eq = 334.68, util 0.882, M_Ry =
+197.29, c_y = 158.23. Fail, x governs (Mx = 280, My = 150): M_eq =
+482.02, util 1.271. Pass, y governs (Mx = 60, My = 120): M_eq = 144.94
+(eq 41), util 0.735. Fail, y governs (Mx = 100, My = 200): M_eq =
+241.57, util 1.224. Zero axial (N = 0): β = 1.00, M_eq = 190.00. Ratio
+0.4 (N = 1800): β = 0.53 exactly (matches the BCA worked-example
+value). Ratio ≥ 0.6 (N = 2700): β = 0.30. M_Ry hand-verified by
+independent strain-compatibility equilibrium at c_y = 158.23 (Fc =
+954.13, F_sc = 624.30, F_st = −596.82 → N = 981.61 ≈ 981.69, M = 197.30
+≈ 197.29); y-axis balanced point hand-checked (907.6, 201.8) vs engine
+plot anchors (907.51, 201.75). Dump + full JSON:
+`~/workspace/omniciv-diagnosis/dump_column_biaxial.py` /
+`dump_column_biaxial.json`.
+
+**Version decision — bump 0.2.0 → 0.3.0 + registration migration.**
+Reasoning: no computed value changes on existing inputs (all 25
+pre-existing engine tests still pass), but a new solve mode is a new
+computation path and the version is the provenance pinned on every
+biaxial result — the same reasoning as the BS 8110 batch, which bumped
+for new code paths. The counter-argument (additive-only, no value
+changes) was considered and rejected: without the bump + migration,
+"Refresh my calculations" and the auto-publish recalculate step would
+refuse the module (version mismatch), exactly as the BS 8110 batch
+demonstrated. Migration
+`supabase/migrations/20261203070000_register_rc_column_0_3_0.sql`
+(ON CONFLICT DO UPDATE, version + output_keys with the five new keys)
+is prepared; the PARENT applies it before pushing.
+
+**Web + Learn + exam + guides:** TS example
+RC_COLUMN_BS8110_BIAXIAL_EXAMPLE (pass golden, 11 steps — 7 identical
+to the BS 8110 moment example + 4 biaxial steps; all four existing
+examples' provenance bumped 0.2.0 → 0.3.0). methods.ts rc-column entry
+mentions the §3.8.4.5 check, outputs gain M_eq + M_Ry. result-meta.ts
+gains M_Rx, M_Ry, M_eq, beta_biaxial, c_y. Learn rc-column course:
+"codes-and-sections" lesson gains the biaxial prose + math + worked
+panel + warn callout (BS 8110 only — EC2 power law, ACI none) + 1
+fill-value checkpoint (rcc-biaxial-meq, step 9, M_eq = 334.68);
+outcomes gain the biaxial outcome; minutes 12 → 14; course summary no
+longer says "by Eurocode 2 or ACI 318". Quiz gains 1 NON-core item
+(rcc-biaxial) — non-core keeps the attempt at 10 questions. Exam bank
+gains rc-column-calc-6 (M_eq 334.68, source
+"rc-column:rc-column-biaxial") — this CLOSES the honest rc-column
+shortfall the exam smoke documented since 2026-12-01 (5 calc → full
+6-calc quota, fresh draws across 3 attempts); the smoke's rc-column
+expectations were updated accordingly (its other 6 failures are
+pre-existing drift from other batches, not this one). Guides rc-column
+chapter: BS 8110-1 added to standards/summary + "Biaxial bending
+(BS 8110-1 §3.8.4.5)" heading/prose/math. docs/COMPUTE_MODULES.md
+§2.2 rc_column row + README test count 828 → 835. Fallback regen: 64
+examples, count UNCHANGED (no new baseline); the rc_column fallback
+stays the EC2 moment baseline (M_Rd 408.04, N_Ed 1107.57) at 0.3.0.
+
+**Transcription catch (fixed during verification):** the TS biaxial
+example was first transcribed from the dump, whose steps cite
+"BS 8110-1:1997, §3.8.4" (the dump passed that citation). A live run
+passes standardFor's "§3.8.4.5", and the engine stamps the passed
+citation on EVERY step — so the compare caught all 11 step citations
+mismatching. All 11 were corrected to §3.8.4.5; the compare then passed
+ALL MATCH. Lesson: authored examples must match the live call path,
+not the dump call.
+
+**Wizard wiring DEFERRED (NewAnalysisWizard.tsx is owned by the
+unpushed pile-fix — do NOT modify it):** add "Biaxial check
+(BS 8110 §3.8.4.5)" as a third `rcolSolveFor` option, shown only when
+code is BS8110 and shape is rectangular (fall back to "moment" when the
+user switches code/shape away). State defaults = the goldens (rcolCode
+BS8110, rcolShape rectangular, rcolSolveFor biaxial, rcolB 300, rcolH
+500, rcolAs1/rcolAs2 1470, rcolCover 50, rcolNEd 981.69, rcolMx 200,
+rcolMy 100, fck 30, fyk 460). Inputs via NumberField (never
+Number(e.target.value)): rcolMx, rcolMy as NumberField; restore via
+`oneOf(pick("solve_for", "rcolSolveFor"), ["moment", "check", "biaxial"],
+"moment")`, `num(pick("M_Edx", "rcolMx"), 200)`,
+`num(pick("M_Edy", "rcolMy"), 100)` (N_Ed restore default 981.69 when
+solve_for is biaxial — the existing 1107.57 default is the EC2 golden).
+inputsValid rules: biaxial requires code BS8110 (the engine refuses
+EC2/ACI — surface the refusal, do not silently fall back), shape
+rectangular, N_Ed ≥ 0, M_Edx/M_Edy present and ≥ 0; existing
+geometry/material rules unchanged. inputsValid useMemo deps audit:
+every field the rule reads (rcolCode, rcolShape, rcolSolveFor, rcolB,
+rcolH, rcolCover, rcolAs1, rcolAs2, rcolNEd, rcolMx, rcolMy, rcolFck,
+rcolFyk) must appear in the deps array — audit it the way the pile-fix
+audit did. Until this lands, biaxial runs via runCompute/buildInputs
+only, not the wizard UI. run.ts buildInputs + testing baselines ARE
+wired (this batch).
+
+**Flagged, left out (not built):** EC2 §5.8.9 power law; ACI
+Bresler/3D surface; §3.8.4.4 eq 39 (verified as a formula — N =
+0.35·f_cu·A_c + 0.7·A_sc·f_y — but it is an axial capacity for a
+specific beam-arrangement condition the module cannot check, so
+reporting it unconditionally would mislead; follow-up); §3.8.4.6 shear
+in columns; circular sections; tensile axial load; weighted d_eff for
+multi-depth bar layouts; slender-column additional moments (§3.8.3 —
+pre-existing limitation).
+
+**Verification (all on the final tree):** engine suite **835 passed**
+(828 + 7 new biaxial tests; 25 pre-existing rc_column tests still
+pass); `pnpm -r typecheck` 0 errors; `pnpm -r build` exit 0; node tests
+**17/17**; course-build smoke **1521 checks, 0 failures** (baseline
+1517); fallback regen `--check` passes ("Verified 64 reproducible
+fallback examples"); `column-biaxial-compare.mts` ALL MATCH (TS
+biaxial example vs the live engine: results, steps, checks,
+parameters, assumptions, provenance, status, plot incl. curve vs the
+BS 8110 moment example and vs live); `column-biaxial-checkpoints.mts`
+ALL CHECKPOINTS RESOLVE (guided plan 11 questions over 11 steps);
+exam-questions-structures smoke 585 passed, 6 failed — all 6 are
+pre-existing drift (reinforced-concrete-beam counts + totals +
+unexpected courses, from other batches since 2026-12-01), none
+rc-column. Note: `pnpm` was not on PATH in this session — typecheck
+and build ran via `npx -y pnpm@9.0.0` (repo pins pnpm@9.0.0).
+
+**Push:** manifest
+`~/workspace/omniciv-diagnosis/column-biaxial-batch-push-manifest.txt`
+(NUL-separated, exactly one trailing NUL, verified with `od -c`).
+Shared files with earlier manifests are additive — overlaps verified
+against the manifests on disk: run.ts, methods.ts, result-meta.ts,
+verified-testing-examples.json, docs/HANDOVER.md are also in the
+pavement / water-treatment / hydrology / strength / maths /
+steel-design / fluid-mechanics / final-hand / slab-two-way manifests;
+learn.ts, checkpoints.ts, exam-questions-structures.ts also in
+steel-design / slab-two-way / design-batch; guides.ts also in
+slab-two-way / design-batch; README.md and docs/COMPUTE_MODULES.md
+also in slab-two-way / column-check-example / docs-recon /
+planned-cleanup; rc_column engine files, tests and
+rc-column-example.ts also in the earlier column batches
+(column-c-label, column-mrd-rounding, column-check-example,
+column-moment-sync). The pile-fix manifest shares NOTHING with this
+one (it holds only NewAnalysisWizard.tsx, untouched here). This push
+WILL trigger the auto-publish workflow; Publish of the
+reinforced-concrete-beam course follows after deploy (the Learn
+biaxial lesson + methods catalog entry go live with it). The migration
+must be applied BEFORE the push lands.
+
+**Live checks owed (parent, mide):** (1) wizard run on the biaxial
+golden after deploy AND after the wizard wiring above lands — BS8110,
+rectangular 300 × 500, cover 50, As 1470/1470, N_Ed 981.69, M_Edx 200,
+M_Edy 100, fcu 30, fy 460 → β 0.748, M_Ry 197.29, M_eq 334.68, util
+0.882, status ok (until the wizard wiring lands, run it via
+runCompute/buildInputs only); (2) methods catalog live entry for
+struct.rc_column mentions the BS 8110 §3.8.4.5 biaxial check; (3) Learn
+rc-column "codes-and-sections" lesson renders the biaxial prose +
+worked panel + checkpoint; (4) Publish of the reinforced-concrete-beam
+course after deploy.
+
+## Exam-bank smoke drift — 4× `unit: ""` → `unit: null` + geotechnical smoke repair (2026-12-03 ~07:30 WAT, worker #26)
+
+The 6 pre-existing exam-smoke failures the biaxial batch's report noted
+were stale expectations in two local diagnosis scripts, not repo code —
+and fixing them uncovered two real defects (empty units + an out-of-date
+smoke). The structures smoke was already fixed by the coordinator; this
+batch fixed the remaining two unit failures in it and repaired the
+geotechnical smoke.
+
+**Unit fixes (repo, dimensionless quantities — `unit: null` is the
+established convention, already used 3× in exam-questions-structures.ts
+and 11× in exam-questions-geotechnical.ts; the type is
+`unit: string | null` in `lib/data/learn.ts`):**
+indeterminate-structures-calc-1 (degree of indeterminacy, expected 3) and
+steel-design-calc-6 (λ̄, expected 1.227) in exam-questions-structures.ts;
+soil-index-properties-calc-4 (C_u 13.33) and soil-index-properties-calc-5
+(C_c 1.2) in exam-questions-geotechnical.ts. Safety verified, not assumed:
+`lib/learn/track-exam.ts` passes `unit` through typed `string | null`, and
+the only renderers (`ExamRunner.tsx:270`, `QuizRunner.tsx:881`) are
+`{q.unit ? <span>…</span> : null}` — null renders nothing. The
+geotechnical file's header comment was corrected at the same time ("(5
+courses)" → "(7 courses)"; the "single worked-example object" sentence
+now names the two multi-example courses; deep calc-7/8's EC7/ACI goldens
+noted). No other `unit: ""` remains in either exam file.
+
+**Geotechnical smoke (`~/workspace/omniciv-diagnosis/validate-exam-geotechnical.mts`,
+local script, NOT in the repo):** COURSES gained "soil-index-properties"
+and "deep-foundations"; the exact-count checks became minimums (at least 3
+theory / at least 6 calc — the real invariant is freshness across 3
+attempts, same rationale as the structures smoke fix; totals floors added
+at 22/52); the expected-in-example check now merges numbers from every
+cited worked example per course. Every new expected value was probed
+BEFORE the merge and is genuinely present: soil-index across its four
+examples (phase / Atterberg / PSD / compaction); deep-foundations across
+pile / group / pad plus the EC7 pile golden (calc-7, 507.0 kN), the ACI
+pile golden (calc-8, 885.4 kN) and the pad EC2/ACI variants (calc-16,
+828.4; calc-17, 1,170.0) — the course file's own docstring grounds those
+goldens as exam sources. Lateral-earth-pressure has only 6 calc (not 12)
+on its single example; all 6 present, no second example merged.
+
+**Brief-vs-bank correction:** the task brief's per-course counts were
+wrong in two places (lateral is 3 theory / 6 calc, not 6/12; consolidation
+3/6 was omitted) — totals still 22/52, which hid the errors. Actual bank:
+theory 3, 3, 3, 3, 3, 3, 4 = 22; calc 6, 6, 6, 6, 6, 6, 16 = 52.
+
+**Gaps noted, NOT renumbered:** deep-foundations calc ids skip calc-9
+(1–8, 10–17) and theory ids skip theory-3 (1, 2, 4, 5). Harmless — the
+smokes check namespacing/uniqueness — and renumbering would churn
+published question ids.
+
+**Verification:** structures smoke **898 passed, 0 failed** (was 896/2;
+theory 35, calc 81); geotechnical smoke **ALL CHECKS PASSED, exit 0**
+(totals 22/52; was 4 failures); `pnpm -r typecheck` 0 errors;
+`pnpm -r build` exit 0 (sequential; pnpm via `npx -y pnpm@9.0.0`, not on
+PATH); node tests `node --test infra/tests/*.test.cjs` **21/21 pass**
+(testing-sync alone is 10/10 — no single 17-test runner exists in the
+tree; the "17/17" in HANDOVER is the levelling-era total). Engine suite
+untouched (no compute changes) — not re-run.
+
+**Push:** manifest
+`~/workspace/omniciv-diagnosis/exam-smoke-drift-batch-push-manifest.txt`
+(NUL-separated, exactly one trailing NUL, verified with `od -c`) — the
+TWO repo files only, no migration. This push will NOT trigger
+auto-publish (lib/data, not lib/compute). Full log:
+`~/workspace/omniciv-diagnosis/exam-smoke-drift-batch-log.md`. NOTE for
+the coordinator: `docs/HANDOVER.md` is NOT in this manifest per the
+task's "TWO repo files only" instruction — every prior batch manifest
+included it, so add it to the push or this section is lost.
+
+**Live checks owed:** none — data-only change; the exam runner already
+renders `unit: null` questions correctly.
+
+## Two-way slab — ACI 318 Direct Design Method, struct.rc_slab_ddm v0.1.0 (2026-12-03 ~07:19–07:40 WAT, worker #27, closed mid-batch by parent order)
+
+Extends batch 24 (`struct.rc_slab_two_way`, BS 8110-only). **Worker #27 was stopped by the coordinator mid-batch** (parent: stop spawning new workers, consolidate the overnight queue for one push) after it had written the full implementation but before it finished verification, the manifest, or this HANDOVER section. The coordinator verified the final tree itself (below) and completed the record-keeping; no code was changed after the stop.
+
+### Phase 1 — RESEARCH FIRST (worker, sources in `~/workspace/omniciv-diagnosis/slab-two-way-codes-batch-log.md`)
+
+- **EC2 — NEGATIVE, not built.** EN 1992-1-1:2004 contains NO coefficient table for two-way slabs on linear supports comparable to BS 8110 Tables 3.13–3.15: §5 lists only analysis methods (linear elastic §5.4, limited redistribution §5.5, plastic incl. yield line §5.6.2, non-linear §5.7). Confirmed from the standard text itself (archive.org copy) + IStructE Manual for EC2. EC2 two-way design needs analysis / yield-line — no coefficient path to build.
+- **ACI 318 Direct Design Method (§8.10) — VERIFIES to the coefficient level, built** as a new sibling module `struct.rc_slab_ddm` v0.1.0 (flat plate without beams, exterior edge without edge beam). Sources: ACI 318-14/19 §8.10 (chapter 8; §13.6 in 318-05/11) + StructurePoint "Two-Way Flat Plate Concrete Floor System Design (ACI 318-14)" after PCA Notes Example 20.1 + SkyCiv "ACI Slab Design Example and Comparison with SkyCiv" + lecture notes (Examples 1–3). Verified rule: limits §8.10.2 (≥ 3 continuous spans each direction, gravity UDL only, L/D ≤ 2); M_o = q_u·l_2·l_n²/8 (§8.10.3.2); longitudinal distribution §8.10.4 (interior 0.65/0.35; end span without edge beam Table 8.10.4.2: exterior negative 0.26, positive 0.52, interior negative 0.70 — the other four Table 8.10.4.2 columns need αf/βt for beams/torsion, NOT verified, NOT built); lateral distribution §8.10.5/§8.10.6 at αf = 0 (column strip 1.00 exterior negative / 0.60 positive / 0.75 interior negative, middle strip the remainder); steel by exact Whitney block per platform ACI convention (φ = 0.90 assumed then verified ε_t ≥ 0.005); As,min = 0.0018·A_g (§8.6.1.1, on h not d); beam shear Table 22.5.5.1(c); punching Table 22.6.5.2 (interior column); minimum thickness Table 8.3.1.1 (exterior l_n/30, interior l_n/33 at f_y 420).
+- **BS 8110 §3.5.3.6 — verified as WORDS, not as a computable rule, LEFT OUT.** Clause text verified from the standard; no worked example exists in any secondary source; (c) never defines "relative stiffness" for a slab panel, (e)–(h) need a bar diameter the module does not take, and it is a two-panel procedure the single-panel module cannot take. Same reasoning as the punching-perimeter batch.
+
+### Goldens (SkyCiv example, hand-computed before running the engine)
+
+l_n = 5500 mm → M_o = 12.56·4·5.5²/8 = **189.97 kN·m** (long), **115.40** transverse; end span 0.26·M_o = 49.39, positive 0.52·M_o = 98.78, interior negative 0.70·M_o = 132.98; interior span 0.65·M_o = 123.48, positive 0.35·M_o = 66.49; governing steel **1629.2 mm²** (ε_t 0.024); minimum thickness governs utilisation. Baghdad Example 2 cross-check: M_o = 138 kN·m, column-strip negative 67.275 = 0.75×89.7 exactly.
+
+### Three honest divergences from the published examples (documented in module, tests and lesson — NOT papered over)
+
+1. Exact products vs SkyCiv's rounded M_o fractions (0.53·M_o = 100.68 vs exact 0.75·0.70·M_o = 99.73) — module moments sit up to ~1% below SkyCiv's printed strip moments; TOTALS and M_o agree exactly.
+2. Exact Whitney steel vs the examples' approximate lever arm (SkyCiv A_s = M_u/(φ·0.9·d·f_y)) — module steel runs ~5–7% below SkyCiv's (governing 1629.2 vs 1740.8 mm²); MOMENTS agree exactly.
+3. Minimum steel on h, not d (ACI §8.6.1.1: 0.0018·b·h = 720 mm²; SkyCiv's 0.0018·b·d = 612 mm² is their simplification).
+
+### Verification (coordinator, final tree, after the stop)
+
+Engine suite **850 passed** (835 + 15 new DDM tests); `pnpm -r typecheck` 0 errors; `pnpm -r build` exit 0 (SW 148); fallback regen `--check` passes (**65 examples** — DDM is #65); `slab-ddm-compare.mts` ALL MATCH; `slab-ddm-checkpoints.mts` ALL CHECKPOINTS RESOLVE (11 questions over 11 steps); node tests **21/21**; course-build smoke **1525 checks, 0 failures**. README now "850 tests across the 59 live modules".
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/slab-ddm-batch-push-manifest.txt` (20 files, NUL-separated, exactly one trailing NUL). Migration `supabase/migrations/20261203080000_register_rc_slab_ddm.sql` — **parent applies BEFORE pushing** (new module row; without it the auto-publish recalculate refuses `struct.rc_slab_ddm`). This push WILL trigger auto-publish; Publish of the reinforced-concrete-beam course follows after deploy. Wizard wiring DEFERRED (NewAnalysisWizard.tsx — now unblocked, pile fix pushed as bf046f39 — full spec to be written when the wiring batch runs; run.ts buildInputs + testing baselines ARE wired).
+
+### Live checks owed (parent, mide, after push + deploy + Publish)
+
+Wizard run on the DDM golden after deploy *and* after the deferred wizard wiring lands (M_o 189.97, end-span 49.39/98.78/132.98, governing steel 1629.2); methods catalog entry renders with ACI 318 §8.10; Learn rc-slab-design lesson renders the DDM prose + worked panel + checkpoints; Publish reinforced-concrete-beam after deploy.

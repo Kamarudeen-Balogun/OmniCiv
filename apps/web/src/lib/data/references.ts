@@ -97,6 +97,7 @@ export const REFERENCES: Reference[] = [
   { code: "AISC 360", title: "Specification for Structural Steel Buildings", family: "AISC", domain: "structural", kind: "code", publisher: "American Institute of Steel Construction", region: "US" },
   { code: "ASCE 7", title: "Minimum Design Loads and Associated Criteria for Buildings and Other Structures", family: "ASCE", domain: "structural", kind: "code", publisher: "ASCE", region: "US" },
   { code: "Hibbeler — Structural Analysis", title: "Structural Analysis — R. C. Hibbeler", family: "Textbook", domain: "structural", kind: "textbook", publisher: "Pearson" },
+  { code: "Gere & Goodno — Mechanics of Materials", title: "Mechanics of Materials — J. M. Gere & B. J. Goodno", family: "Textbook", domain: "structural", kind: "textbook", publisher: "Cengage" },
   { code: "Mosley — RC Design", title: "Reinforced Concrete Design to Eurocode 2 — Mosley, Bungey & Hulse", family: "Textbook", domain: "structural", kind: "textbook", publisher: "Palgrave" },
   { code: "Steel Designers' Manual", title: "Steel Designers' Manual — SCI", family: "Textbook", domain: "structural", kind: "textbook", publisher: "Wiley-Blackwell" },
 
@@ -164,11 +165,16 @@ export const REFERENCES: Reference[] = [
   { code: "Crittenden — Water Treatment", title: "MWH's Water Treatment: Principles and Design — Crittenden et al.", family: "Textbook", domain: "environmental", kind: "textbook", publisher: "Wiley" },
   { code: "WHO Drinking-water Guidelines", title: "Guidelines for Drinking-water Quality", family: "Design manuals", domain: "environmental", kind: "guide", publisher: "World Health Organization", region: "International" },
   { code: "Ten States Standards", title: "Recommended Standards for Water Works (Ten States Standards)", family: "Design manuals", domain: "environmental", kind: "manual", publisher: "GLUMRB", region: "US" },
+  { code: "USEPA SWTR", title: "Surface Water Treatment Rules — CT tables for Giardia and virus inactivation", family: "US federal", domain: "environmental", kind: "standard", publisher: "U.S. Environmental Protection Agency", region: "US" },
   { code: "ISO 9613-2", title: "Acoustics — Attenuation of sound during propagation outdoors — General method of calculation", family: "ISO", domain: "environmental", kind: "standard", publisher: "ISO", region: "International" },
 
   // ── OmniCiv manuals (tied to the live compute modules) ─────────────────────
   { code: "OMNICIV-GEO-01", title: "Mohr–Coulomb effective-stress strength (reference notes)", family: "OmniCiv manuals", domain: "geotechnical", kind: "manual", publisher: "OmniCiv", region: "global", year: 2025 },
   { code: "OMNICIV-STR-01", title: "Statics of simply supported beams (reference notes)", family: "OmniCiv manuals", domain: "structural", kind: "manual", publisher: "OmniCiv", region: "global", year: 2025 },
+
+  // ── Mathematics (cross-cutting: the engineering-maths course) ─────────────
+  { code: "Stewart — Calculus", title: "Calculus — James Stewart", family: "Textbook", domain: "general", kind: "textbook", publisher: "Cengage" },
+  { code: "Kreyszig — Advanced Engineering Mathematics", title: "Advanced Engineering Mathematics — Erwin Kreyszig", family: "Textbook", domain: "general", kind: "textbook", publisher: "Wiley" },
 ];
 
 // ── "Where to find it" resolver ──────────────────────────────────────────────

@@ -226,7 +226,8 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       prompt:
         "Explain filtration and disinfection as the final barriers: how a rapid sand filter is sized and run, and how the CT rule sets the chlorine dose.",
       guide: [
-        "States filter area = flow ÷ rate, and that the worked plant needs 83.33 m² as four beds of 21 m² so one can be backwashed",
+        "States filter area = flow ÷ rate, and that the worked plant needs 83.33 m² as four beds of 21 m² (20.83 rounded up, so the real rate is 4.96 m/h)",
+        "States that with one bed out for backwash the rate on the remaining three rises to 6.61 m/h, above the 5 m/h design rate — the plant runs faster during backwash or carries a standby bed",
         "Explains backwash: clean water up through the bed for ten minutes, taking 4.2% of production — the plant is sized on net production",
         "States the CT rule (concentration × contact time) and the worked plant's CT = 45 mg·min/L against the 3-log Giardia requirement of 45 at 10 °C",
         "Notes the requirement is met exactly with no margin, and that colder water raises it — a prudent design carries margin",
@@ -368,8 +369,8 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       guide: [
         "States SN = a₁D₁ + a₂D₂m₂ + a₃D₃m₃, with thicknesses in inches and drainage coefficients on the granular layers",
         "Explains the layer coefficients as each material's structural value per inch — asphalt 0.44, base 0.14, subbase 0.11 — and that the design trades expensive asphalt against cheap granular thickness",
-        "Says the required SN comes from the AASHTO nomograph for the design traffic, reliability and subgrade modulus",
-        "Judges the worked section: SN = 3.48 provided against 3.40 required — adequate, with 0.08 to spare",
+        "Says the required SN is solved from the AASHTO 1993 equation (bisection, verified by substitution) — the nomograph reading of 3.40 is superseded by the equation's 3.47",
+        "Judges the worked section: SN = 3.56 provided against 3.47 required — adequate, with 0.09 to spare; a 150 mm base would have provided only 3.43 and failed",
       ],
       points: 1,
     },
@@ -379,9 +380,9 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explain how a concrete slab carries a wheel load, what Westergaard's stress depends on, and what the stress ratio says about fatigue.",
       guide: [
         "Explains that a rigid pavement works by the slab bending and spreading the load itself, unlike a flexible pavement's layered spread",
-        "States Westergaard's interior stress and that it falls with the square of the slab thickness",
-        "Distinguishes interior, edge and corner loading, with interior the lowest and edge/corner higher, so all three must be checked",
-        "Interprets the stress ratio: below ~0.45 the concrete effectively never fatigues, so joint faulting and pumping govern the slab's life instead",
+        "States Westergaard's interior stress and that it falls with the square of the slab thickness, and that the radius of relative stiffness l is computed from E, h, μ and k — never taken as a given",
+        "Distinguishes interior, edge and corner loading, with interior the lowest and edge/corner higher, so all three must be checked — here the edge governs (2.415 MPa)",
+        "Interprets the stress ratio: the interior ratio 0.36 is below ~0.45 and effectively never fatigues, but the governing edge ratio 0.54 is above it — a finite fatigue life at the edge, not an overstress (2.415 < 4.5 MPa)",
       ],
       points: 1,
     },
@@ -760,6 +761,26 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       points: 1,
       source: "water-treatment:water-dosag",
     },
+    {
+      id: "water-treatment-calc-7",
+      prompt:
+        "A 10,000 m³/day plant filters at 5 m/h through four beds of 21 m² (84 m² in total). Calculate the actual filtration rate v = Q/A in m/h.",
+      expected: 4.96,
+      unit: "m/h",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-treatment:water-filtration",
+    },
+    {
+      id: "water-treatment-calc-8",
+      prompt:
+        "A 10,000 m³/day plant doses chlorine at 1.5 mg/L. Calculate the daily chlorine use M = Q × D in kg/day (1.5 mg/L is 1.5 g per cubic metre).",
+      expected: 15,
+      unit: "kg/day",
+      tolerance: 0.02,
+      points: 1,
+      source: "water-treatment:water-disinfection",
+    },
   ],
   "levelling-reduction": [
     {
@@ -981,8 +1002,8 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "pavement-design-calc-4",
       prompt:
-        "A flexible pavement has 100 mm asphalt (a₁ = 0.44), 150 mm base (a₂ = 0.14, m₂ = 1.0) and 200 mm subbase (a₃ = 0.11, m₃ = 1.0). Calculate the provided structural number SN = 0.44×4 + 0.14×6×1.0 + 0.11×8×1.0 (thicknesses in inches).",
-      expected: 3.48,
+        "A flexible pavement has 100 mm asphalt (a₁ = 0.44), 175 mm base (a₂ = 0.14, m₂ = 1.0) and 200 mm subbase (a₃ = 0.11, m₃ = 1.0). Calculate the provided structural number SN = 0.44×3.94 + 0.14×6.89×1.0 + 0.11×7.87×1.0 (thicknesses in inches, converted exactly from mm).",
+      expected: 3.56,
       unit: null,
       tolerance: 0.02,
       points: 1,
@@ -1001,8 +1022,28 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "pavement-design-calc-6",
       prompt:
-        "A 200 mm concrete slab under a 50 kN wheel load has Westergaard interior stress σ = 1.65 MPa and flexural strength 4.5 MPa. Calculate the stress ratio SR = σ/f_r.",
-      expected: 0.37,
+        "A 200 mm concrete slab under a 50 kN wheel load has Westergaard interior stress σ = 1.62 MPa and flexural strength 4.5 MPa. Calculate the stress ratio SR = σ/f_r.",
+      expected: 0.36,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "pavement-design:pavement-rigid",
+    },
+    {
+      id: "pavement-design-calc-7",
+      prompt:
+        "A flexible pavement provides SN = 3.56 against a required SN_req = 3.47. Calculate the margin over the required structural number.",
+      expected: 0.09,
+      unit: null,
+      tolerance: 0.02,
+      points: 1,
+      source: "pavement-design:pavement-flexible",
+    },
+    {
+      id: "pavement-design-calc-8",
+      prompt:
+        "A 200 mm concrete slab under a 50 kN wheel load has a governing (edge) Westergaard stress of 2.42 MPa and flexural strength 4.5 MPa. Calculate the governing stress ratio SR = σ/f_r.",
+      expected: 0.54,
       unit: null,
       tolerance: 0.02,
       points: 1,

@@ -10,15 +10,13 @@ import {
 /** Water supply & treatment design (400 level, Water & Hydraulics track).
  *
  *  From source to tap: treatment trains, sizing and the hydraulics of a
- *  water works. Sedimentation and the oxygen sag are engine examples
- *  (reused from the sedimentation-settling course and the DO-sag module);
- *  filtration and disinfection have no engine module, so those two
- *  worked examples are hand-verified: every number was checked by hand
- *  against the stated inputs, and each example says so in its summary,
- *  assumptions and provenance. The plant is the same one throughout
- *  (10,000 m³/day), so the lessons build on each other. Track-exam
- *  values in exam-questions-water-surveying.ts come only from this
- *  course's worked examples.
+ *  water works. All four worked examples are engine examples —
+ *  sedimentation and the oxygen sag reuse their own modules, and
+ *  filtration (env.water_filtration) and disinfection
+ *  (env.water_disinfection) are engine-driven too. The plant is the same
+ *  one throughout (10,000 m³/day), so the lessons build on each other.
+ *  Track-exam values in exam-questions-water-surveying.ts come only from
+ *  this course's worked examples.
  */
 export const WATER_TREATMENT_COURSE: Course = {
   id: "water-treatment",
@@ -160,7 +158,7 @@ export const WATER_TREATMENT_COURSE: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "After sedimentation the water is clearer but not clean: fine particles and most pathogens remain. **Rapid sand filtration** passes it down through a bed of sand at about 5 m/h — the particles are strained and adsorbed in the top few centimetres. The sizing is one division: area = flow ÷ rate. A 10,000 m³/day plant needs 83.33 m², built as four beds of 21 m² so one can be out of service for **backwash** — clean water pumped up through the bed for ten minutes, which takes 4.2% of production. A filter run ends when the head loss gets too high or the turbidity breaks through; either way, it is backwashed, not run harder.",
+          text: "After sedimentation the water is clearer but not clean: fine particles and most pathogens remain. **Rapid sand filtration** passes it down through a bed of sand at about 5 m/h — the particles are strained and adsorbed in the top few centimetres. The sizing is one division: area = flow ÷ rate. A 10,000 m³/day plant needs 83.33 m², built as four beds of 21 m² (the 20.83 m² each is rounded up, so the real rate is 4.96 m/h, just under the design rate). One bed at a time goes out of service for **backwash** — clean water pumped up through the bed for ten minutes, which takes 4.2% of production — but with one bed out the remaining three carry the whole flow at 6.61 m/h, above the design rate, so the plant runs faster during backwash or carries a standby bed. A filter run ends when the head loss gets too high or the turbidity breaks through; either way, it is backwashed, not run harder.",
         },
         {
           kind: "math",
@@ -174,12 +172,12 @@ export const WATER_TREATMENT_COURSE: Course = {
         {
           kind: "worked",
           example: WATER_FILTRATION_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — rapid sand filtration sizing on the worked plant (module env.water_filtration).",
         },
         {
           kind: "worked",
           example: WATER_DISINFECTION_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — chlorination on the worked plant (module env.water_disinfection).",
         },
         {
           kind: "checkpoint",
@@ -191,11 +189,27 @@ export const WATER_TREATMENT_COURSE: Course = {
         },
         {
           kind: "checkpoint",
+          key: "filter-actual-rate",
+          type: "fill-value",
+          exampleRef: "water-filtration",
+          stepIndex: 3,
+          prompt: "On the four rounded-up beds of 21 m², what is the actual filtration rate, in m/h?",
+        },
+        {
+          kind: "checkpoint",
           key: "chlorine-ct-formula",
           type: "pick-formula",
           exampleRef: "water-disinfection",
           stepIndex: 1,
           prompt: "Which formula gives the disinfection achieved (CT)?",
+        },
+        {
+          kind: "checkpoint",
+          key: "chlorine-daily",
+          type: "fill-value",
+          exampleRef: "water-disinfection",
+          stepIndex: 3,
+          prompt: "How much chlorine does the plant use in a day, in kg/day?",
         },
       ],
     },
@@ -417,7 +431,7 @@ export const WATER_TREATMENT_COURSE: Course = {
       steps: WATER_FILTRATION_EXAMPLE.steps.map((s) => ({ label: s.label })),
       points: 20,
       explanation:
-        "Hourly flow first, then total area, then area per filter, then the backwash check.",
+        "Hourly flow first, then total area, then area per filter, then the actual rate on the rounded-up beds, then the backwash check.",
     },
     {
       id: "order-wt-disinfection",

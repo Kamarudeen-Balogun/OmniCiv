@@ -9,18 +9,18 @@ import type { Method } from "@/lib/data/methods";
  * Nigerian curriculum, and there is no alternate path to switch to yet.
  *
  * Categories are grounded in the standards the catalog actually cites
- * (measured 2026-12-02 against lib/data/methods.ts — 122 parsed methods):
+ * (measured 2026-12-03 against lib/data/methods.ts — 136 parsed methods):
  *
- *   • nigeria — the BS family (55 methods): BS 1377 test standards + BS EN
+ *   • nigeria — the BS family (57 methods): BS 1377 test standards + BS EN
  *     + BS 8110-1 and BS 8004, i.e. BS & Eurocode as used in Nigerian
  *     practice. Nigeria's practice IS the British family, so this pack and
  *     the Eurocode pack genuinely overlap — the difference is scope, not a
  *     different code base.
- *   • eurocode — the Eurocodes proper, BS EN 199x (18 methods): EC2/EC3/EC7
+ *   • eurocode — the Eurocodes proper, BS EN 199x (20 methods): EC2/EC3/EC7
  *     design codes, without the BS test standards.
- *   • us — ACI / ASTM / AASHTO (49 methods): the US code family.
+ *   • us — ACI / ASTM / AASHTO (53 methods): the US code family.
  *
- * 56 methods cite neither family — first-principles and classical-theory
+ * 66 methods cite neither family — first-principles and classical-theory
  * methods (beam, truss, frame, Manning, …) that belong to no code. They match
  * no pack and are never hidden; they show in the full catalog below the pack,
  * as they should.

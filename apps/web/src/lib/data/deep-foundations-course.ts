@@ -14,13 +14,15 @@ import {
  *  Pile capacity, group action and raft design — what carries a building
  *  when shallow footings cannot. The single-pile example is the engine's
  *  own output (module geotech.pile_capacity, BS 8004); the pile-group
- *  example is hand-verified — group failure is out of that module's scope
- *  (single pile only), so it says so in its summary, assumptions and
- *  provenance. The first lesson reuses the engine's own
- *  BEARING_CAPACITY_EXAMPLE as the shallow-footing contrast, and the
- *  pad-footing lesson designs the reinforced-concrete pad itself from the
- *  engine's own PAD_FOOTING_EXAMPLE (module struct.pad_footing, BS 8110
- *  default, with EC2 and ACI variants of the same footing).
+ *  example is the engine's own output too (module geotech.pile_group,
+ *  Das — Geotechnical Engineering) — the single-pile capacity and the
+ *  unit resistances are given from the single-pile lesson's soil, and the
+ *  module compares the individual and block failure modes. The first
+ *  lesson reuses the engine's own BEARING_CAPACITY_EXAMPLE as the
+ *  shallow-footing contrast, and the pad-footing lesson designs the
+ *  reinforced-concrete pad itself from the engine's own PAD_FOOTING_EXAMPLE
+ *  (module struct.pad_footing, BS 8110 default, with EC2 and ACI variants
+ *  of the same footing).
  *  Track-exam values in exam-questions-geotechnical.ts come from this
  *  course's worked examples and from the pile module's other code-path
  *  goldens (EC7, ACI, pile length).
@@ -285,7 +287,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         {
           kind: "worked",
           example: PILE_GROUP_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module geotech.pile_group, Das — Geotechnical Engineering.",
         },
         {
           kind: "checkpoint",

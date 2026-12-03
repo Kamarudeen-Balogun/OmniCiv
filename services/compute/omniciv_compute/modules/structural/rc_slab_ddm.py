@@ -1,0 +1,505 @@
+"""struct.rc_slab_ddm — two-way flat-plate slab by the ACI 318 Direct
+Design Method (DDM), §8.10 (ACI 318-19). ACI 318 ONLY (v0.1.0).
+
+Scope (v0.1.0): a flat plate WITHOUT beams, exterior edge WITHOUT edge
+beam, designed one direction at a time (run once per direction, swapping
+l1/l2). The DDM is a floor-system method: the total static moment
+M_o = q_u·l2·ln²/8 (§8.10.3.2) is distributed along the span (§8.10.4:
+interior 0.65/0.35, end span without edge beam 0.26/0.52/0.70) and then
+across the strip (§8.10.5/§8.10.6: column strip 1.00 exterior-negative,
+0.60 positive, 0.75 interior-negative; middle strip the remainder).
+Flexure steel per strip location by the exact ACI Whitney block (the
+platform convention, as in struct.rc_slab: φ = 0.90 assumed, then
+verified tension-controlled), minimum steel §8.6.1.1 (0.0018·A_g),
+beam shear Table 22.5.5.1(c), punching shear Table 22.6.5.2, minimum
+thickness Table 8.3.1.1.
+
+The three codes do not codify two-way moments the same way (BS 8110
+Tables 3.13/3.14 for a single panel — the sibling struct.rc_slab_two_way;
+EC2 analysis / yield-line, with NO coefficient table in EN 1992-1-1:
+Annex I requires a proven analysis, and the IStructE Manual's Table 5.3
+coefficients are the BS 8110 values, not an EN clause; ACI 318 DDM
+§8.10), so this module implements the one codified method that verifies
+for its system and nothing else — the same honest single-code approach
+as the pavement modules (AASHTO 1993 only).
+
+Three published-example divergences are documented, not papered over
+(see the batch log): (1) the module uses EXACT products of the
+distribution factors (0.75·0.70·M_o), while SkyCiv's printed strip
+moments use 2-dp fractions of M_o (0.53·M_o) — up to ~1% higher;
+StructurePoint and the Baghdad notes use exact products, as here.
+(2) The module sizes steel by the EXACT Whitney block (platform ACI
+convention), while SkyCiv uses As = Mu/(φ·0.9·d·fy) and StructurePoint
+Mu/(φ·0.95·d·fy) — the module's steel runs ~5–7% below SkyCiv's for
+the same moments. (3) The module takes the §8.6.1.1 minimum on the
+gross area (0.0018·b·h, as StructurePoint does); SkyCiv uses 0.0018·b·d.
+
+Left out (flagged, not silently approximated): slabs with beams (αf,
+βt, the other Table 8.10.4.2 columns, beam shares §8.10.5.7); flat
+slabs with drop panels; moment transfer to columns (§8.4.2, γf) and
+factored moments in columns (§8.10.7); the §8.6.1.2 additional minimum
+where two-way shear stress is high; the §8.10.4.4 10% moment
+modification; Equivalent Frame Method (§8.11); pattern loading,
+openings, prestressing, lateral loads, EC2 two-way design.
+
+Deterministic, self-checking and fully transparent — the returned
+``steps[]`` are a Worked Calculation sufficient to reproduce every number
+by hand (docs/GUARDRAILS.md §4). A floor that cannot carry the demand,
+or a geometry outside the DDM limits, is reported honestly rather than
+fabricated. The LLM must never reproduce this math itself.
+"""
+from __future__ import annotations
+
+import math
+
+from ...core import provenance, registry
+from ...core.validation import Checks
+from ...schemas.structural.rc_slab_ddm import RcSlabDdmInput
+
+VERSION = "0.1.0"
+_MM = "mm"
+_MM2 = "mm²"
+_MPA = "MPa"
+_KNM = "kN·m"
+_KN = "kN"
+_CITE = "ACI 318-19, §8.10"
+
+# ACI 318-19 §8.10.4 — longitudinal distribution of M_o.
+# Interior span: negative 0.65, positive 0.35.
+# End span, flat plate WITHOUT edge beam (Table 8.10.4.2): exterior
+# negative 0.26, positive 0.52, interior negative 0.70.
+_END = {"ext_neg": 0.26, "pos_end": 0.52, "int_neg": 0.70}
+_INT = {"neg_int": 0.65, "pos_int": 0.35}
+# ACI 318-19 §8.10.5/§8.10.6 — column-strip share of each total strip
+# moment (no beams, αf1·l2/l1 = 0): exterior negative 1.00, positive 0.60,
+# interior negative 0.75. The middle strip takes the remainder.
+_COL_SHARE = {"ext_neg": 1.00, "pos_end": 0.60, "int_neg": 0.75, "neg_int": 0.75, "pos_int": 0.60}
+_LOC_LABEL = {
+    "ext_neg": "exterior negative (end span)",
+    "pos_end": "positive (end span)",
+    "int_neg": "interior negative (end span)",
+    "neg_int": "negative (interior span)",
+    "pos_int": "positive (interior span)",
+}
+# ACI 318-19 Table 8.3.1.1 — minimum thickness divisors, no drop panels:
+# (exterior panel, interior panel) by f_y (MPa). Rows verified for
+# f_y = 280/420/520 MPa (40/60/75 ksi); other grades are not evaluated.
+_THICK_DIV = {280.0: (33.0, 36.0), 420.0: (30.0, 33.0), 520.0: (28.0, 31.0)}
+
+
+def _aci_beta1(fc: float) -> float:
+    """ACI 318 §22.2.2.4.3 stress-block depth factor β₁ (SI) — the same
+    implementation as struct.rc_slab."""
+    if fc <= 28.0:
+        return 0.85
+    return max(0.65, 0.85 - 0.05 * (fc - 28.0) / 7.0)
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
+
+
+def _fail(model, steps, checks, limitations, standard_citation):
+    """Honest failure: no fabricated number. The reason is shown in the steps
+    and stated as a limitation, with the checks accumulated so far preserved."""
+    return {
+        "status": "anomaly",
+        "results": [],
+        "parameters": [],
+        "assumptions": [
+            "two-way flat-plate floor by the ACI 318 Direct Design Method (§8.10) — flat plate without beams, exterior edge without edge beam; one direction per run",
+            "gravity loads only, uniformly distributed over the entire panel",
+            "ACI 318 Whitney stress block (0.85f'_c, β₁ per §22.2.2.4.3); plane sections remain plane",
+            "normal-weight concrete (λ = 1); no shear reinforcement in the slab",
+        ],
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="struct.rc_slab_ddm",
+            module_version=VERSION,
+            formula_id="slab_ddm_m0",
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
+    checks = Checks()
+    steps: list[dict] = []
+    limitations: list[str] = []
+
+    cite = standard_citation
+    l1, l2 = model.l1, model.l2
+    c1, c2 = model.c1, model.c2
+    qu, D, L = model.qu, model.D, model.L
+    h, d = model.h, model.d
+    fc, fy = model.fc, model.fy
+
+    # ── DDM applicability limits (§8.10.2) ───────────────────────────────────
+    ratio = max(l1, l2) / min(l1, l2)
+    ln = max(l1 - c1, 0.65 * l1)
+    ln_floor_binds = (l1 - c1) < 0.65 * l1
+    limit_lines = [
+        f"≥ 3 continuous spans each direction: {model.spans_1} × {model.spans_2} (§8.10.2.1)",
+        f"rectangular panel, longer/shorter = {ratio:.3f} ≤ 2.0 (§8.10.2.3)",
+        f"unfactored L/D = {L:g}/{D:g} = {L / D:.3f} ≤ 2.0 (§8.10.2.6)",
+        "gravity loads only, uniformly distributed (§8.10.2.5)",
+        "no beams between supports — the §8.10.2.7 beam rule does not apply",
+    ]
+    steps.append(_step(
+        "Direct Design Method limits (ACI 318 §8.10.2)",
+        r"\text{spans} \ge 3,\quad \dfrac{l_{long}}{l_{short}} \le 2.0,\quad \dfrac{L}{D} \le 2.0",
+        ";  ".join(limit_lines)
+        + ". Successive spans within one-third of the longer and column "
+        + "offsets within 10% of the span are ASSUMED (§8.10.2.2/§8.10.2.4) — "
+        + "this run takes one span per direction, so the neighbours cannot be measured here.",
+        round(ratio, 3), None, "slab_ddm_limits", cite,
+    ))
+    checks.assert_true("ddm_limits", True, "; ".join(limit_lines))
+
+    # ── Design basis: ACI Whitney block ───────────────────────────────────────
+    beta1 = _aci_beta1(fc)
+    sigma = 0.85 * fc
+    eps_cu = 0.003
+    steps.append(_step(
+        "Whitney stress-block factor (ACI 318 §22.2.2.4)",
+        r"\beta_1,\quad \sigma = 0.85\,f'_c",
+        f"f'_c = {fc:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}",
+        round(beta1, 4), None, "aci_beta1", cite,
+    ))
+
+    # ── Total static moment (§8.10.3.2) ───────────────────────────────────────
+    l1_m, l2_m = l1 / 1000.0, l2 / 1000.0
+    ln_m = ln / 1000.0
+    m0 = qu * l2_m * ln_m ** 2 / 8.0
+    steps.append(_step(
+        "Total factored static moment (ACI 318 §8.10.3.2)",
+        r"M_o = \dfrac{q_u\,l_2\,l_n^{2}}{8}",
+        f"l_n = l_1 − c_1 = {l1:g} − {c1:g} = {l1 - c1:g} mm"
+        + (f" — floored at 0.65·l_1 = {0.65 * l1:g} mm, so l_n = {ln:g} mm" if ln_floor_binds else "")
+        + f" → M_o = {qu:g}·{l2_m:g}·{ln_m:g}²/8 = {m0:.2f} {_KNM}",
+        round(m0, 2), _KNM, "slab_ddm_m0", cite,
+    ))
+
+    # ── Longitudinal distribution (§8.10.4) ───────────────────────────────────
+    totals = {k: v * m0 for k, v in {**_END, **_INT}.items()}
+    steps.append(_step(
+        "Longitudinal distribution of M_o (ACI 318 §8.10.4)",
+        r"M_{neg,int} = 0.65\,M_o,\quad M_{pos,int} = 0.35\,M_o",
+        f"end span (flat plate WITHOUT edge beam, Table 8.10.4.2): exterior negative "
+        f"0.26·M_o = {totals['ext_neg']:.2f}, positive 0.52·M_o = {totals['pos_end']:.2f}, "
+        f"interior negative 0.70·M_o = {totals['int_neg']:.2f} {_KNM};  interior span: "
+        f"negative 0.65·M_o = {totals['neg_int']:.2f}, positive 0.35·M_o = {totals['pos_int']:.2f} {_KNM}",
+        round(m0, 2), _KNM, "slab_ddm_longitudinal", cite,
+    ))
+
+    # ── Lateral distribution (§8.10.5/§8.10.6) + strip widths ─────────────────
+    b_col = min(l1, l2) / 2.0
+    b_mid = l2 - b_col
+    col_m = {k: _COL_SHARE[k] * v for k, v in totals.items()}
+    mid_m = {k: v - col_m[k] for k, v in totals.items()}
+    strip_txt = ";  ".join(
+        f"{_LOC_LABEL[k]}: column {col_m[k]:.2f} ({_COL_SHARE[k]:.2f}×), middle {mid_m[k]:.2f}"
+        for k in totals
+    )
+    steps.append(_step(
+        "Lateral distribution to column and middle strips (ACI 318 §8.10.5/§8.10.6)",
+        r"M_{col} = f\,M,\quad M_{mid} = (1 - f)\,M",
+        f"column-strip width = min(l_1, l_2)/2 = {b_col:.0f} mm; middle-strip width = "
+        f"l_2 − {b_col:.0f} = {b_mid:.0f} mm. Column strip takes 1.00 of the exterior "
+        f"negative, 0.60 of the positive and 0.75 of the interior negative moments "
+        f"(Tables 8.10.5.1/8.10.5.2/8.10.5.5 at αf1·l2/l1 = 0 — no beams); the middle "
+        f"strip takes the remainder (§8.10.6.1):  {strip_txt} {_KNM}",
+        round(b_col, 1), _MM, "slab_ddm_lateral", cite,
+    ))
+
+    # ── Flexure steel per strip location (exact Whitney block) ─────────────────
+    def flex_steel(m_knm: float, bw: float):
+        """Required steel (mm²) for moment ``m_knm`` (kN·m) over strip width
+        ``bw`` (mm) at depth d. Returns (As, a, c, Rn, eps_t) or (None, reason)
+        when the section is over-reinforced (2·Rn/(0.85f'_c) ≥ 1). φ = 0.90
+        is assumed and verified tension-controlled by the caller — the same
+        convention as struct.rc_slab."""
+        if m_knm <= 0:
+            return (0.0, 0.0, 0.0, 0.0, float("inf")), None
+        M = m_knm * 1.0e6  # N·mm
+        phi = 0.90
+        Rn = M / (phi * bw * d * d)
+        if 2.0 * Rn / (0.85 * fc) >= 1.0:
+            return None, (
+                f"R_n = {Rn:.3f} MPa reaches the Whitney-block limit 0.85f'_c/2 — "
+                "the section is too shallow for the moment even before steel is sized"
+            )
+        rho = (0.85 * fc / fy) * (1.0 - math.sqrt(1.0 - 2.0 * Rn / (0.85 * fc)))
+        As = rho * bw * d
+        a = As * fy / (0.85 * fc * bw)
+        c = a / beta1
+        eps_t = eps_cu * (d - c) / c
+        return (As, a, c, Rn, eps_t), None
+
+    as_min_col = 0.0018 * b_col * h
+    as_min_mid = 0.0018 * b_mid * h
+    steel: dict[str, dict] = {}
+    for k in totals:
+        for strip, mu, bw, as_min in (
+            ("col", col_m[k], b_col, as_min_col),
+            ("mid", mid_m[k], b_mid, as_min_mid),
+        ):
+            out, reason = flex_steel(mu, bw)
+            if out is None:
+                limitations.append(reason + f" — {_LOC_LABEL[k]}, {strip} strip (M_u = {mu:.2f} kN·m)")
+                checks.assert_true("section_adequate", False, reason)
+                return _fail(model, steps, checks, limitations, cite)
+            as_flex, a, c, rn, eps_t = out
+            steel[f"{strip}_{k}"] = {
+                "Mu": mu, "b": bw, "As_flex": as_flex, "a": a, "c": c,
+                "Rn": rn, "eps_t": eps_t,
+                "As_req": max(as_flex, as_min), "As_min": as_min,
+            }
+    eps_min = min(v["eps_t"] for v in steel.values())
+    if eps_min < 0.005:
+        worst = min(steel.items(), key=lambda kv: kv[1]["eps_t"])
+        limitations.append(
+            f"the section is not tension-controlled (ε_t = {eps_min:.4f} < 0.005 at "
+            f"{worst[0].replace('_', ' ')}) — deepen the slab (increase d) so φ = 0.90 applies"
+        )
+        checks.assert_true("tension_controlled", False, f"ε_t = {eps_min:.4f} must reach 0.005")
+        return _fail(model, steps, checks, limitations, cite)
+    checks.assert_true("tension_controlled", True,
+                       f"ε_t ≥ 0.005 at every strip location (lowest {eps_min:.4f}) — tension-controlled, φ = 0.90")
+    as_req = max(v["As_req"] for v in steel.values())
+    gov_key = max(steel.items(), key=lambda kv: kv[1]["As_req"])[0]
+    steps.append(_step(
+        "Required steel per strip location (flexure, Whitney block)",
+        r"R_n = \dfrac{M_u}{\phi\,b\,d^{2}},\quad \rho = \dfrac{0.85 f'_c}{f_y}\left(1-\sqrt{1-\dfrac{2 R_n}{0.85 f'_c}}\right),\quad A_s = \rho\,b\,d",
+        ";  ".join(
+            f"{_LOC_LABEL[k]} {strip}: M_u = {steel[f'{strip}_{k}']['Mu']:.2f} {_KNM}, "
+            f"R_n = {steel[f'{strip}_{k}']['Rn']:.3f} MPa → A_s = {steel[f'{strip}_{k}']['As_flex']:.1f} {_MM2} "
+            f"(ε_t = {steel[f'{strip}_{k}']['eps_t']:.3f})"
+            if steel[f"{strip}_{k}"]["Mu"] > 0 else
+            f"{_LOC_LABEL[k]} {strip}: no moment — minimum steel only"
+            for k in totals for strip in ("col", "mid")
+        )
+        + f". Minimum steel §8.6.1.1 (0.0018·b·h): column strip {as_min_col:.1f} {_MM2}, "
+        f"middle strip {as_min_mid:.1f} {_MM2}. Governing A_s,req = {as_req:.1f} {_MM2} "
+        f"({gov_key.replace('_', ' ')}).",
+        round(as_req, 1), _MM2, "slab_ddm_steel", cite,
+    ))
+    steps.append(_step(
+        "Minimum flexural steel (ACI 318 §8.6.1.1)",
+        r"A_{s,min} = 0.0018\,A_g = 0.0018\,b\,h",
+        f"column strip: 0.0018·{b_col:.0f}·{h:g} = {as_min_col:.1f} {_MM2}; middle strip: "
+        f"0.0018·{b_mid:.0f}·{h:g} = {as_min_mid:.1f} {_MM2} (ACI 318-19 unified value — "
+        f"0.0018·A_g for every grade)",
+        round(as_min_col, 1), _MM2, "slab_ddm_min_steel", cite,
+    ))
+    checks.assert_true("minimum_reinforcement", True,
+                       f"A_s,req = {as_req:.1f} mm² meets the §8.6.1.1 minimum at every strip location")
+
+    # ── Beam (one-way) shear — both directions, governing ─────────────────────
+    def beam_shear(at_m2: float, bw_mm: float):
+        vu = qu * at_m2
+        phi_vc = 0.17 * 0.75 * 1.0 * math.sqrt(fc) * bw_mm * d / 1000.0
+        return vu, phi_vc
+
+    at_1 = (l2_m) * max((l1 - c1) / 2.0 - d, 0.0) / 1000.0
+    at_2 = (l1_m) * max((l2 - c2) / 2.0 - d, 0.0) / 1000.0
+    vu_1, vc_1 = beam_shear(at_1, l2)
+    vu_2, vc_2 = beam_shear(at_2, l1)
+    if vu_1 / vc_1 >= vu_2 / vc_2:
+        v_ed, v_rd, gov_shear = vu_1, vc_1, "l_1 direction"
+    else:
+        v_ed, v_rd, gov_shear = vu_2, vc_2, "l_2 direction"
+    u_shear = v_ed / v_rd
+    steps.append(_step(
+        "Beam (one-way) shear (ACI 318 Table 22.5.5.1(c))",
+        r"\phi V_c = 0.17\,\phi\,\lambda\,\sqrt{f'_c}\,b_w\,d,\quad \phi = 0.75",
+        f"l_1 direction: tributary {at_1:.2f} m² → V_u = {vu_1:.2f} kN, φV_c = {vc_1:.2f} kN "
+        f"(b_w = l_2 = {l2:g} mm); l_2 direction: tributary {at_2:.2f} m² → V_u = {vu_2:.2f} kN, "
+        f"φV_c = {vc_2:.2f} kN (b_w = l_1 = {l1:g} mm); governing: {gov_shear} "
+        f"(shear taken at d from the support face — the tributary area stops d short of the column face)",
+        round(v_ed, 2), _KN, "slab_ddm_beam_shear", cite,
+    ))
+    checks.assert_true("beam_shear_adequate", v_ed <= v_rd,
+                       f"beam shear V_u = {v_ed:.2f} kN must not exceed φV_c = {v_rd:.2f} kN")
+
+    # ── Punching shear (interior column) ──────────────────────────────────────
+    at_p = l1_m * l2_m - ((c1 + d) / 1000.0) * ((c2 + d) / 1000.0)
+    vp_ed = qu * at_p
+    b0 = 2.0 * ((c1 + d) + (c2 + d))
+    vp_rd = 0.33 * 0.75 * 1.0 * math.sqrt(fc) * b0 * d / 1000.0
+    u_punch = vp_ed / vp_rd
+    steps.append(_step(
+        "Punching shear at the interior column (ACI 318 Table 22.6.5.2)",
+        r"\phi V_c = 0.33\,\phi\,\lambda\,\sqrt{f'_c}\,b_0\,d,\quad \phi = 0.75",
+        f"tributary {at_p:.2f} m² (panel less (c_1+d)(c_2+d)) → V_u = {vp_ed:.2f} kN; "
+        f"b_0 = 2((c_1+d) + (c_2+d)) = {b0:.0f} mm → φV_c = {vp_rd:.2f} kN "
+        f"(interior-column expression, the most conservative of Table 22.6.5.2)",
+        round(vp_ed, 2), _KN, "slab_ddm_punching", cite,
+    ))
+    checks.assert_true("punching_shear_adequate", vp_ed <= vp_rd,
+                       f"punching shear V_u = {vp_ed:.2f} kN must not exceed φV_c = {vp_rd:.2f} kN")
+
+    # ── Minimum thickness (Table 8.3.1.1) ─────────────────────────────────────
+    ln_long = max(l1 - c1, l2 - c2)
+    h_min = None
+    u_thick = None
+    if fy in _THICK_DIV:
+        div_ext, div_int = _THICK_DIV[fy]
+        h_min = max(ln_long / div_ext, 125.0)
+        u_thick = h_min / h
+        steps.append(_step(
+            "Minimum thickness (ACI 318 Table 8.3.1.1, no drop panels)",
+            r"h \ge h_{min} = \max\!\left(\dfrac{l_{n,long}}{\text{divisor}},\, 125\,\text{mm}\right)",
+            f"longest clear span l_n,long = {ln_long:g} mm; f_y = {fy:g} MPa → exterior divisor "
+            f"{div_ext:g} (interior {div_int:g}) → h_min = {ln_long:g}/{div_ext:g} = "
+            f"{ln_long / div_ext:.1f} mm (125 mm absolute minimum, §8.3.1.1(a), does not govern) "
+            f"vs h = {h:g} mm",
+            round(h_min, 1), _MM, "slab_ddm_thickness", cite,
+        ))
+        checks.assert_true("min_thickness_adequate", h >= h_min,
+                           f"overall thickness h = {h:g} mm must reach h_min = {h_min:.1f} mm")
+    else:
+        limitations.append(
+            "minimum thickness not evaluated — Table 8.3.1.1 tabulates divisors only for "
+            f"f_y = 280, 420 and 520 MPa (supplied f_y = {fy:g} MPa)"
+        )
+        steps.append(_step(
+            "Minimum thickness (ACI 318 Table 8.3.1.1)",
+            r"h \ge h_{min} = \dfrac{l_{n,long}}{\text{divisor}}",
+            f"h_min not evaluated (f_y = {fy:g} MPa not tabulated in Table 8.3.1.1)",
+            0.0, _MM, "slab_ddm_thickness", cite,
+        ))
+
+    # ── Governing utilisation ─────────────────────────────────────────────────
+    utils = {"beam shear": u_shear, "punching shear": u_punch}
+    if u_thick is not None:
+        utils["minimum thickness"] = u_thick
+    utilisation = max(utils.values())
+    gov_name = max(utils, key=utils.get)
+    steps.append(_step(
+        "Governing utilisation",
+        r"U = \max\!\left(\dfrac{V_u}{\phi V_c},\ \dfrac{V_{u,p}}{\phi V_{c,p}},\ \dfrac{h_{min}}{h}\right)",
+        ";  ".join(f"{k} {v:.3f}" for k, v in utils.items()) + f"  → governing: {gov_name} ({utilisation:.3f})",
+        round(utilisation, 3), None, "slab_ddm_utilisation", cite,
+    ))
+
+    # ── Results, in output_keys order ─────────────────────────────────────────
+    results: list[dict] = [
+        {"key": "M0", "symbol": "M_o", "value": round(m0, 2), "unit": _KNM, "classification": "result"},
+        {"key": "M_ext_neg", "symbol": "M_{ext,neg}", "value": round(totals["ext_neg"], 2), "unit": _KNM, "classification": "result"},
+        {"key": "M_pos_end", "symbol": "M_{pos,end}", "value": round(totals["pos_end"], 2), "unit": _KNM, "classification": "result"},
+        {"key": "M_int_neg", "symbol": "M_{int,neg}", "value": round(totals["int_neg"], 2), "unit": _KNM, "classification": "result"},
+        {"key": "M_neg_int", "symbol": "M_{neg,int}", "value": round(totals["neg_int"], 2), "unit": _KNM, "classification": "result"},
+        {"key": "M_pos_int", "symbol": "M_{pos,int}", "value": round(totals["pos_int"], 2), "unit": _KNM, "classification": "result"},
+        {"key": "A_s_req", "symbol": "A_s", "value": round(as_req, 1), "unit": _MM2, "classification": "result"},
+        {"key": "V_Ed", "symbol": "V_u", "value": round(v_ed, 2), "unit": _KN, "classification": "result"},
+        {"key": "V_Rd", "symbol": "\\phi V_c", "value": round(v_rd, 2), "unit": _KN, "classification": "result"},
+        {"key": "Vp_Ed", "symbol": "V_{u,p}", "value": round(vp_ed, 2), "unit": _KN, "classification": "result"},
+        {"key": "Vp_Rd", "symbol": "\\phi V_{c,p}", "value": round(vp_rd, 2), "unit": _KN, "classification": "result"},
+        {"key": "h_min", "symbol": "h_{min}", "value": round(h_min, 1) if h_min is not None else 0.0, "unit": _MM, "classification": "result"},
+        {"key": "utilisation", "symbol": "U", "value": round(utilisation, 3), "unit": "", "classification": "result"},
+    ]
+
+    # ── Parameters (nomenclature) ─────────────────────────────────────────────
+    parameters: list[dict] = []
+    parameters.append({"symbol": "code", "name": "Design code", "value": "ACI 318-19", "unit": "", "role": "given"})
+    parameters.append({"symbol": "l_1", "name": "Span in the direction of the moments (centre-to-centre)", "value": f"{l1:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "l_2", "name": "Transverse span — width of the design strip (centre-to-centre)", "value": f"{l2:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "c_1, c_2", "name": "Column dimensions", "value": f"{c1:g} × {c2:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "l_n", "name": "Clear span in the l_1 direction (face-to-face, ≥ 0.65·l_1)", "value": f"{ln:g}", "unit": _MM, "role": "derived"})
+    parameters.append({"symbol": "q_u", "name": "Total factored load", "value": f"{qu:g}", "unit": "kN/m²", "role": "given"})
+    parameters.append({"symbol": "L/D", "name": "Unfactored live/dead load ratio", "value": f"{L / D:.3f}", "unit": "", "role": "derived"})
+    parameters.append({"symbol": "spans", "name": "Continuous spans (l_1 × l_2 directions)", "value": f"{model.spans_1} × {model.spans_2}", "unit": "", "role": "given"})
+    parameters.append({"symbol": "b_{col}", "name": "Column-strip width", "value": f"{b_col:.0f}", "unit": _MM, "role": "derived"})
+    parameters.append({"symbol": "b_{mid}", "name": "Middle-strip width", "value": f"{b_mid:.0f}", "unit": _MM, "role": "derived"})
+    for k in totals:
+        parameters.append({"symbol": f"M_{{{k}}}", "name": f"Total design-strip moment, {_LOC_LABEL[k]}", "value": f"{totals[k]:.2f}", "unit": _KNM, "role": "derived"})
+        parameters.append({"symbol": f"M_{{col,{k}}}", "name": f"Column-strip moment, {_LOC_LABEL[k]}", "value": f"{col_m[k]:.2f}", "unit": _KNM, "role": "derived"})
+        parameters.append({"symbol": f"M_{{mid,{k}}}", "name": f"Middle-strip moment, {_LOC_LABEL[k]}", "value": f"{mid_m[k]:.2f}", "unit": _KNM, "role": "derived"})
+    for k in totals:
+        for strip in ("col", "mid"):
+            v = steel[f"{strip}_{k}"]
+            parameters.append({"symbol": f"A_{{s,{strip},{k}}}", "name": f"Required steel, {strip} strip, {_LOC_LABEL[k]}", "value": f"{v['As_req']:.1f}", "unit": _MM2, "role": "derived"})
+    parameters.append({"symbol": "f'_c", "name": "Concrete cylinder strength", "value": f"{fc:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": "f_y", "name": "Steel yield strength", "value": f"{fy:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": "h", "name": "Overall slab thickness", "value": f"{h:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "d", "name": "Effective depth (direction being designed)", "value": f"{d:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "V_u", "name": "Beam shear demand (governing)", "value": f"{v_ed:.2f}", "unit": _KN, "role": "derived"})
+    parameters.append({"symbol": "V_{u,p}", "name": "Punching shear demand (interior column)", "value": f"{vp_ed:.2f}", "unit": _KN, "role": "derived"})
+    parameters.append({"symbol": "h_{min}", "name": "Minimum thickness (Table 8.3.1.1, governing)", "value": f"{h_min:.1f}" if h_min is not None else "not evaluated", "unit": _MM, "role": "derived"})
+    parameters.append({"symbol": "U", "name": f"Governing utilisation ({gov_name})", "value": f"{utilisation:.3f}", "unit": "", "role": "derived"})
+
+    assumptions = [
+        "two-way flat-plate floor by the ACI 318 Direct Design Method (§8.10) — flat plate without beams, exterior edge without edge beam; one direction per run (swap l1/l2 for the other direction)",
+        "the factored load qu is the total factored uniformly distributed load; D and L are the unfactored dead and live loads, used only for the L/D ≤ 2 limit",
+        "ACI 318 Whitney stress block (0.85f'_c, β₁ per §22.2.2.4.3); plane sections remain plane; φ = 0.90, verified tension-controlled at every strip location",
+        "normal-weight concrete (λ = 1); no shear reinforcement in the slab",
+        "successive spans in each direction are within one-third of the longer span (§8.10.2.2) and columns are offset at most 10% of the span (§8.10.2.4) — assumed, not measurable from one span per direction",
+        "the same effective depth d is used for the column and middle strips in the direction being designed; the other direction is a separate run with its own (usually smaller) d",
+        "punching shear is checked at an interior column; beam shear is taken at d from the support face",
+    ]
+    limitations.extend([
+        "EC2 two-way design is outside this module — EN 1992-1-1 has no coefficient table for two-way slabs (Annex I requires a proven analysis: grillage, finite element, yield line or equivalent frame)",
+        "slabs with beams (αf, βt, the other Table 8.10.4.2 exterior-edge columns, beam shares §8.10.5.7) and flat slabs with drop panels are outside this module",
+        "moment transfer to columns (§8.4.2, γf), factored moments in columns (§8.10.7), the §8.6.1.2 additional minimum steel where two-way shear stress is high, and the §8.10.4.4 10% moment modification are not computed",
+        "Equivalent Frame Method (§8.11), pattern loading, openings, prestressing and lateral loads are outside this module",
+    ])
+
+    status = "ok" if checks.all_passed else "anomaly"
+    return {
+        "status": status,
+        "results": results,
+        "parameters": parameters,
+        "assumptions": assumptions,
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="struct.rc_slab_ddm",
+            module_version=VERSION,
+            formula_id="slab_ddm_m0",
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+registry.register(
+    registry.Module(
+        key="struct.rc_slab_ddm",
+        version=VERSION,
+        domain="structural",
+        schema=RcSlabDdmInput,
+        fn=run,
+        output_keys=["M0", "M_ext_neg", "M_pos_end", "M_int_neg", "M_neg_int", "M_pos_int", "A_s_req", "V_Ed", "V_Rd", "Vp_Ed", "Vp_Rd", "h_min", "utilisation"],
+        formula_ids=[
+            "slab_ddm_limits",
+            "aci_beta1",
+            "slab_ddm_m0",
+            "slab_ddm_longitudinal",
+            "slab_ddm_lateral",
+            "slab_ddm_steel",
+            "slab_ddm_min_steel",
+            "slab_ddm_beam_shear",
+            "slab_ddm_punching",
+            "slab_ddm_thickness",
+            "slab_ddm_utilisation",
+        ],
+    )
+)

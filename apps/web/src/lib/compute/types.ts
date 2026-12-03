@@ -466,6 +466,50 @@ export type BearingCapacityPlot = {
 };
 
 /**
+ * Footing plan for struct.pad_footing. One plan view: the footing outline
+ * B×L, the column, the bending section at the column face (the column
+ * outline itself), the one-way shear section at d from the face, and the
+ * punching perimeter at the code's offset — BS 8110 1.5d (square-cornered),
+ * EC2 2d (rounded corners of radius 2d), ACI d/2 (square-cornered). Every
+ * dimension is a value the engine run already computed; the renderer draws
+ * them and derives nothing. `onewayInsideB/L` say whether that direction's
+ * d-offset section falls inside the footing at all (a short cantilever can
+ * put it outside — the renderer omits that direction's lines, never draws
+ * them as if they were there). `qApplied`/`mFace`/`asReq`/`utilisation`
+ * are the run's own results, carried so the caption can cite them.
+ * `h` is the overall depth the run was supplied (null when it was not —
+ * design mode may omit it); the 3D view draws the block to h when present
+ * and falls back to d, with the disclosure, when it is null. The 2D plan
+ * has no depth and ignores h.
+ */
+export type FootingPlanPlot = {
+  kind: "footing_plan";
+  code: string; // "BS8110" | "EC2" | "ACI"
+  mode: string; // solve_for: "design" | "check"
+  B: number; // footing width, mm
+  L: number; // footing length, mm
+  bc: number; // column width, mm
+  hc: number; // column depth, mm
+  d: number; // effective depth, mm
+  h: number | null; // overall depth, mm — null when not supplied
+  unit: string; // "mm"
+  cantileverB: number; // overhang past the column face, B-direction, mm
+  cantileverL: number; // overhang past the column face, L-direction, mm
+  onewayOffset: number; // one-way shear section at this distance from the face, mm (= d)
+  onewayInsideB: boolean;
+  onewayInsideL: boolean;
+  punchOffset: number; // punching perimeter offset from the column face, mm
+  punchPerimeter: number; // mm — the perimeter the checks used
+  punchCornerRadius: number; // mm (2d for EC2, 0 for BS 8110 / ACI)
+  punchWidth: number; // mm (bc + 2·offset)
+  punchLength: number; // mm (hc + 2·offset)
+  qApplied: number; // kPa
+  mFace: number; // kN·m/m
+  asReq: number; // mm²/m
+  utilisation: number;
+};
+
+/**
  * Lateral earth-pressure distribution for geotech.lateral_earth_pressure.
  * Carries the pressure-vs-depth profile (split into the effective earth pressure
  * and the hydrostatic water pressure, plus their sum) so the renderer draws the
@@ -773,6 +817,7 @@ export type PlotSpec =
   | ColumnCurvePlot
   | RcInteractionPlot
   | BearingCapacityPlot
+  | FootingPlanPlot
   | EarthPressurePlot
   | SlopeStabilityPlot
   | HorizontalCurvePlot

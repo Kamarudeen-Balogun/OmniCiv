@@ -1,16 +1,20 @@
 import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
 
 /**
- * Track-exam questions for the Geotechnical track (5 courses).
+ * Track-exam questions for the Geotechnical track (7 courses).
  *
  * Every calculation `expected` is copied from a worked example in that
  * course's lessons — never invented, never re-computed. Where a course's
  * worked examples are hand-verified rather than engine runs (stated in
  * that course's file), the exam values are those hand-verified values.
- * Each course has a single worked-example object, referenced from several
+ * Most courses have a single worked-example object, referenced from several
  * lessons, so the six calculation questions spread across the example's
  * distinct values (and the lessons that use them) rather than across
- * separate examples. Two lessons carry no numeric engine value at all:
+ * separate examples. Two courses draw on several: soil-index-properties
+ * spreads its six across the phase / Atterberg / particle-size /
+ * compaction examples, and deep-foundations across the single-pile,
+ * pile-group and pad-footing examples (plus the pile module's EC7/ACI
+ * code-path goldens and the pad's EC2/ACI variants — see below). Two lessons carry no numeric engine value at all:
  * slope-stability's method-of-slices lesson (no Fellenius/Bishop FS is
  * bundled in SLOPE_STABILITY_EXAMPLE) and consolidation's time-rate
  * lesson (no Tv / U / cv number is bundled in CONSOLIDATION_EXAMPLE) —
@@ -23,7 +27,10 @@ import type { TheoryQuestion, CalculationQuestion } from "@/lib/data/learn";
  * numbers added to the engine example first. Deep-foundations
  * calc-10–17 come from the pad-footing engine example
  * (struct.pad_footing): calc-10–15 are the BS 8110 design of the worked
- * pad, calc-16/17 the EC2 and ACI minima on the same footing.
+ * pad, calc-16/17 the EC2 and ACI minima on the same footing. Deep-foundations
+ * calc-7/8 come from the pile module's other code-path goldens: calc-7 is
+ * the EC7 design resistance (507.0 kN) and calc-8 the ACI sand-pile
+ * capacity (885.4 kN).
  */
 export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
   "soil-index-properties": [
@@ -343,7 +350,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       prompt:
         "A sieve analysis gives D10 = 0.15 mm and D60 = 2.0 mm. Calculate the uniformity coefficient C_u = D60/D10.",
       expected: 13.33,
-      unit: "",
+      unit: null,
       tolerance: 0.02,
       points: 1,
       source: "soil-index-properties:soil-psd",
@@ -353,7 +360,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       prompt:
         "A sieve analysis gives D10 = 0.15 mm, D30 = 0.6 mm and D60 = 2.0 mm. Calculate the coefficient of curvature C_c = D30²/(D10·D60).",
       expected: 1.2,
-      unit: "",
+      unit: null,
       tolerance: 0.02,
       points: 1,
       source: "soil-index-properties:soil-psd",

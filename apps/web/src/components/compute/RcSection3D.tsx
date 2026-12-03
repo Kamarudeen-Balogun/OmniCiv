@@ -7,7 +7,8 @@ import { rcSectionLabelFitPoints, rcSectionLabels } from "./rc-section-labels";
 
 /**
  * RcSection3D — the RC flexure section (struct.rc_beam_flexure) extruded
- * into 3D: the concrete prism, the stress block over λx, and the steel bars
+ * into 3D: the concrete prism, the stress block over its depth (λx / 0.9x /
+ * β₁c by code — EC2 / BS 8110 / ACI), and the steel bars
  * at d (tension) and d′ (compression). Drawn from the plot payload only.
  *
  * Honesty notes (also in the caption): the payload carries no beam length
@@ -69,6 +70,10 @@ export function RcSection3D({
 }) {
   const flanged = (shape === "T" || shape === "L") && !!bf && !!hf && !!bw;
   const doubly = !!AsPrime && AsPrime > 0 && dPrime != null;
+  // Stress-block depth label by code, mirroring the 2D caption
+  // (plot-figures.tsx rc_section / rc-section-3d): EC2 λx, BS 8110 0.9x
+  // (engine rc_beam_flexure.py: beta = 0.9), ACI β₁c (beta = beta1).
+  const blockDepthLabel = code === "BS8110" ? "0.9x" : code === "ACI" ? "β₁c" : "λx";
   // Web span the bars sit in: full width rectangular, the web when flanged
   // (centred for T, flush left for L).
   const webX0 = flanged ? (shape === "L" ? -bf! / 2 : -bw! / 2) : -b / 2;
@@ -151,7 +156,7 @@ export function RcSection3D({
       footer={
         <>
           Extruded 1 m (stated nominal — the payload carries no beam length or bar layout). Prism drawn to
-          effective depth d; blue is the stress block over λx = {lambdaX.toFixed(1)} {lengthUnit}; bars are
+          effective depth d; blue is the stress block over {blockDepthLabel} = {lambdaX.toFixed(1)} {lengthUnit}; bars are
           schematic, at d (tension, F_s = {Fs.toFixed(0)} {forceUnit}){doubly && Fsc ? ` and d′ (compression, F_sc = ${Fsc.toFixed(0)} ${forceUnit})` : ""}.{" "}
           F_c = {Fc.toFixed(0)} {forceUnit}, z = {z.toFixed(0)} {lengthUnit}
           {code === "ACI" && phi != null ? `, φ = ${phi.toFixed(2)}` : ""} — all engine values.
@@ -172,7 +177,7 @@ export function RcSection3D({
             b: `b = ${topW} ${lengthUnit}`,
             d: `d = ${d} ${lengthUnit}`,
             na: "N.A.",
-            lx: "λx",
+            lx: blockDepthLabel,
           },
         );
         const poly = (pts: [number, number][], key: string) => {
@@ -192,7 +197,7 @@ export function RcSection3D({
         const naB = toScreen([topW / 2, -x, EXTRUSION_MM]);
         // Side regime: the front-face drawings are edge-on and invisible,
         // so the N.A. line and the stress band run along the length
-        // instead — the band is the top λx of the section, full length.
+        // instead — the band is the top stress-block depth of the section, full length.
         const naC = toScreen([0, -x, 0]);
         const naD = toScreen([0, -x, EXTRUSION_MM]);
         const band = (
@@ -249,7 +254,7 @@ export function RcSection3D({
               d = {d} {lengthUnit}
             </text>
             <text x={labels.lx.x} y={labels.lx.y} textAnchor="middle" fill="rgb(31,111,235)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
-              λx
+              {blockDepthLabel}
             </text>
           </g>
         );

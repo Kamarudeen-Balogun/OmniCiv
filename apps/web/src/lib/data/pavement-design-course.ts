@@ -8,10 +8,10 @@ import {
 /** Pavement design & highway materials (400 level, Surveying & Highways track).
  *
  *  Flexible and rigid pavement design and the materials they are built
- *  from. There is no engine module for pavement design, so all three
- *  worked examples are hand-verified: every number was checked by hand
- *  against the stated inputs, and each example says so in its summary,
- *  assumptions and provenance. The road is the same one throughout
+ *  from. All three worked examples are the engine's own output (modules
+ *  transport.pavement_traffic, transport.pavement_flexible and
+ *  transport.pavement_rigid, AASHTO 1993) — no hand-verified example
+ *  remains for this course. The road is the same one throughout
  *  (AADT 5,000, subgrade CBR 7.5%), so the lessons build on each other.
  *  Track-exam values in exam-questions-water-surveying.ts come only from
  *  this course's worked examples.
@@ -68,7 +68,7 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
         {
           kind: "worked",
           example: PAVEMENT_TRAFFIC_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module transport.pavement_traffic, AASHTO 1993 traffic method.",
         },
         {
           kind: "checkpoint",
@@ -101,7 +101,7 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "A flexible pavement is layers: asphalt surface, granular base, granular subbase, subgrade. The AASHTO method collapses them into one number, the **structural number** SN = a₁D₁ + a₂D₂m₂ + a₃D₃m₃ — each layer's coefficient times its thickness (in inches), with drainage coefficients m for the granular layers. The required SN comes from the AASHTO nomograph for the design traffic, the reliability level and the subgrade modulus. Provide more than required, and the pavement is adequate.",
+          text: "A flexible pavement is layers: asphalt surface, granular base, granular subbase, subgrade. The AASHTO method collapses them into one number, the **structural number** SN = a₁D₁ + a₂D₂m₂ + a₃D₃m₃ — each layer's coefficient times its thickness (in inches), with drainage coefficients m for the granular layers. The required SN comes from the AASHTO 1993 design equation for the design traffic, the reliability level, the serviceability loss and the subgrade modulus — and because SN sits inside logarithms on both sides of that equation, there is no closed form: the engine solves it iteratively (by bisection) and verifies the solve by substituting SN_req back into the equation. Provide more than required, and the pavement is adequate.",
         },
         {
           kind: "math",
@@ -110,25 +110,33 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The worked road carries 2.35 million ESALs on a CBR 7.5% subgrade (M_r = 75 MPa) and needs SN = 3.40 at 90% reliability. The proposed section — 100 mm asphalt, 150 mm base, 200 mm subbase — provides SN = 3.48: adequate, with 0.08 to spare. The asphalt contributes the most per millimetre (a₁ = 0.44), the base less (0.14), the subbase least (0.11) — so the design trades expensive asphalt against cheap granular thickness, and the cheapest adequate section is the one that just beats the required SN.",
+          text: "The worked road carries 2.35 million ESALs on a CBR 7.5% subgrade (M_r = 75 MPa) and needs SN = 3.47 at 90% reliability — solved from the equation, not read off a nomograph (the old nomograph reading was 3.40). The proposed section — 100 mm asphalt, 175 mm base, 200 mm subbase — provides SN = 3.56: adequate, with 0.09 to spare. Note the base is 175 mm, not 150 mm: with the exact millimetre-to-inch conversion (100 mm = 3.94 in, not 4 in) a 150 mm base provides only SN = 3.43 and FAILS against 3.47 — the rounded-inch arithmetic hid a real shortfall. The asphalt contributes the most per millimetre (a₁ = 0.44), the base less (0.14), the subbase least (0.11) — so the design trades expensive asphalt against cheap granular thickness, and the cheapest adequate section is the one that just beats the required SN.",
         },
         {
           kind: "callout",
           tone: "note",
-          title: "The required SN is an input here",
-          text: "The required SN = 3.40 comes from the AASHTO nomograph — a chart that takes traffic, reliability, subgrade modulus and serviceability loss and returns SN. It is given in the worked example, not calculated, because the nomograph itself is the calculation.",
+          title: "The required SN is solved, not read off a chart",
+          text: "The AASHTO nomograph returns about 3.40 for this traffic, reliability and subgrade — the equation itself gives 3.47. The engine solves the equation by bisection and checks the solve by substitution (RHS at SN = 3.47 is 6.372 = log₁₀(W18)), so the required SN is a computed value with its own worked step, not an input.",
         },
         {
           kind: "worked",
           example: PAVEMENT_FLEXIBLE_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module transport.pavement_flexible, AASHTO 1993 equation (SN_req solved by bisection).",
+        },
+        {
+          kind: "checkpoint",
+          key: "flex-sn-req",
+          type: "fill-value",
+          exampleRef: "pavement-flexible",
+          stepIndex: 1,
+          prompt: "What structural number does the AASHTO equation require for this road?",
         },
         {
           kind: "checkpoint",
           key: "flex-sn",
           type: "fill-value",
           exampleRef: "pavement-flexible",
-          stepIndex: 3,
+          stepIndex: 4,
           prompt: "What is the provided structural number of the proposed section?",
         },
         {
@@ -136,7 +144,7 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
           key: "flex-sn-formula",
           type: "pick-formula",
           exampleRef: "pavement-flexible",
-          stepIndex: 3,
+          stepIndex: 4,
           prompt: "Which formula gives the provided structural number?",
         },
       ],
@@ -154,7 +162,7 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "A rigid pavement is a concrete slab, and it works differently from a flexible one: instead of spreading the load through layers, the slab **bends** and spreads it itself. **Westergaard's equation** gives the stress under the wheel: σ = 0.316·P/h²·[4·log₁₀(l/b) + 1.069], where h is the slab thickness, l the radius of relative stiffness (slab versus subgrade), and b the contact radius. The stress falls with the square of the thickness — 20 mm more slab cuts the stress by about a fifth.",
+          text: "A rigid pavement is a concrete slab, and it works differently from a flexible one: instead of spreading the load through layers, the slab **bends** and spreads it itself. **Westergaard's equation** gives the stress under the wheel: σ = 0.316·P/h²·[4·log₁₀(l/b) + 1.069], where h is the slab thickness, l the radius of relative stiffness (slab versus subgrade) and b the equivalent radius of the contact — and l is computed from the slab and subgrade stiffness, l = [E·h³/(12·(1−μ²)·k)]^¼, never taken as a given. The stress falls with the square of the thickness — 20 mm more slab cuts the stress by about a fifth.",
         },
         {
           kind: "math",
@@ -163,12 +171,12 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The worked slab is 200 mm thick under a 50 kN wheel: the interior stress is 1.65 MPa against a 4.5 MPa flexural strength, a stress ratio of 0.37. Below a ratio of about 0.45, concrete effectively never fatigues — so this slab's life will be governed by joint faulting and pumping, not by load stress. Note the case: interior loading, wheel mid-slab, is the lowest stress. Edge and corner loads are higher, and the design checks all three — a slab that passes at mid-slab can still fail at the edge.",
+          text: "The worked slab is 200 mm thick under a 50 kN wheel: the computed radius of relative stiffness is l = 799.81 mm and the contact radius is b = 140.68 mm, giving an interior stress of 1.615 MPa against a 4.5 MPa flexural strength — a stress ratio of 0.36. Below a ratio of about 0.45, concrete effectively never fatigues at that position. But the interior is the kindest case: the edge stress is 2.415 MPa and GOVERNS, with a ratio of 0.537 — above 0.45, so the edge has a finite fatigue life even though the slab is not overstressed (2.415 < 4.5 MPa). The design checks all three positions — interior, edge and corner — because a slab that passes at mid-slab can still fatigue at the edge.",
         },
         {
           kind: "worked",
           example: PAVEMENT_RIGID_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module transport.pavement_rigid, Westergaard stresses (AASHTO 1993 rigid background).",
         },
         {
           kind: "checkpoint",
@@ -185,6 +193,14 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
           exampleRef: "pavement-rigid",
           stepIndex: 2,
           prompt: "Which formula gives the Westergaard interior stress?",
+        },
+        {
+          kind: "checkpoint",
+          key: "rigid-sigma-edge",
+          type: "fill-value",
+          exampleRef: "pavement-rigid",
+          stepIndex: 3,
+          prompt: "What is the governing edge stress, in MPa?",
         },
       ],
     },
@@ -315,16 +331,16 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
     {
       id: "pave-sn-compare",
       topic: "flexible-aashto",
-      prompt: "The proposed section provides SN = 3.48 against a required 3.40. It is:",
+      prompt: "The proposed section provides SN = 3.56 against a required 3.47. It is:",
       choices: [
-        "Inadequate — it must exceed 3.48",
-        "Adequate, with 0.08 to spare",
+        "Inadequate — it must exceed 3.56",
+        "Adequate, with 0.09 to spare",
         "Adequate only if the drainage is perfect",
         "Over-designed by a factor of two",
       ],
       answer: 1,
       points: 20,
-      explanation: "3.48 > 3.40 — adequate, with a small margin. A thinner base would have failed it.",
+      explanation: "3.56 > 3.47 — adequate, with a small margin. A 150 mm base would have provided only 3.43 and failed it.",
     },
     {
       id: "pave-asphalt-coefficient",
@@ -362,16 +378,16 @@ export const PAVEMENT_DESIGN_COURSE: Course = {
     {
       id: "pave-stress-ratio",
       topic: "rigid-pavement",
-      prompt: "The worked slab's stress ratio is 0.37. What follows?",
+      prompt: "The worked slab's governing (edge) stress ratio is 0.54. What follows?",
       choices: [
-        "The slab will fatigue quickly",
-        "Below ~0.45 concrete effectively never fatigues — joint faulting and pumping will govern its life instead",
-        "The slab is overstressed",
-        "The slab needs to be thicker",
+        "The slab will fail at once — the edge stress exceeds the strength",
+        "The slab is not overstressed (2.42 < 4.5 MPa), but the edge has a finite fatigue life — repeated loading matters there",
+        "The slab needs to be thicker before it can carry any wheel",
+        "The interior ratio is what governs, so the edge can be ignored",
       ],
       answer: 1,
       points: 20,
-      explanation: "SR = 1.65/4.5 = 0.37 — fatigue is not the concern; the joints and drainage are.",
+      explanation: "SR_e = 2.415/4.5 = 0.54 — above 0.45, so the edge fatigues over repetitions; below the strength, so it is not an overstress. The interior ratio (0.36) is below 0.45 and effectively never fatigues.",
     },
     {
       id: "pave-load-position",

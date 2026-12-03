@@ -8,12 +8,16 @@ import { memberBox, type IsoFace, type V3 } from "./iso-projection";
  * ShearTruss3D — the RC shear strut-and-tie truss (struct.rc_beam_shear)
  * extruded across the web width bw: top compression chord and bottom tension
  * chord z apart, inclined concrete struts at θ, vertical link ties. Drawn
- * from the plot payload only.
+ * from the plot payload only. BS 8110 has no strut angle: its diagonals are
+ * drawn at 45° as a schematic only, and no angle is labelled (same gate as
+ * the 2D truss — `code !== "BS8110"`). ACI is drawn at fixed 45° — its
+ * engine V_s term carries d, not z·cot θ, i.e. the 45° truss.
  *
  * The extrusion IS the web width bw (in the payload — no nominal depth
  * here). The beam length is a representative 4 panels (advance z·cot θ per
- * panel) — the payload carries no beam length, and the 2D truss is drawn
- * the same way, as a schematic of the model rather than one beam.
+ * panel where a strut angle exists) — the payload carries no beam length,
+ * and the 2D truss is drawn the same way, as a schematic of the model
+ * rather than one beam.
  */
 const CHORD_TOP = "rgb(71,85,105)";
 const CHORD_BOTTOM = "rgb(14,159,110)";
@@ -99,14 +103,32 @@ export function ShearTruss3D({
   return (
     <IsoView
       faces={faces}
-      ariaLabel={`Shear strut-and-tie truss in 3D (${code}): strut angle θ = ${theta.toFixed(1)}°, shear resistance ${code === "ACI" ? "φV_n" : "V_Rd"} = ${(VRd ?? 0).toFixed(0)} ${forceUnit}`}
+      // BS 8110 has no strut angle (the engine ships thetaDeg null), so the
+      // aria-label drops the strut-angle clause — and the "strut-and-tie
+      // truss" name with it, mirroring the 2D ShearTruss aria-label
+      // ("Shear model (BS8110)"). The raw "(BS8110)" code token is the
+      // correct code and is left as-is. EC2/ACI keep the angle clause.
+      ariaLabel={
+        code === "BS8110"
+          ? `Shear model in 3D (${code}): shear resistance V_Rd = ${(VRd ?? 0).toFixed(0)} ${forceUnit}`
+          : `Shear strut-and-tie truss in 3D (${code}): strut angle θ = ${theta.toFixed(1)}°, shear resistance ${code === "ACI" ? "φV_n" : "V_Rd"} = ${(VRd ?? 0).toFixed(0)} ${forceUnit}`
+      }
       extraPoints={extra}
       className={className}
       footer={
         <>
-          Extruded across the web width b_w = {bw} {lengthUnit} (in the payload — no nominal depth). A
-          representative {PANELS}-panel length (advance z·cot θ per panel); the payload carries no beam
-          length. Struts at θ = {theta.toFixed(1)}°, lever arm z = {z.toFixed(0)} {lengthUnit},{" "}
+          Extruded across the web width b_w = {bw} {lengthUnit} (in the payload — no nominal depth).{" "}
+          {code === "BS8110" ? (
+            <>
+              A representative {PANELS}-panel length; the payload carries no beam length. Concrete and
+              vertical link ties — no strut angle under BS 8110 — lever arm z = {z.toFixed(0)} {lengthUnit},{" "}
+            </>
+          ) : (
+            <>
+              A representative {PANELS}-panel length (advance z·cot θ per panel); the payload carries no beam
+              length. Struts at θ = {theta.toFixed(1)}°, lever arm z = {z.toFixed(0)} {lengthUnit},{" "}
+            </>
+          )}
           {code === "ACI" ? "φV_n" : "V_Rd"} = {(VRd ?? 0).toFixed(0)} {forceUnit}
           {mode === "links" && VEd != null ? ` (V_Ed = ${VEd.toFixed(0)} ${forceUnit})` : ""}
           {aswS != null ? `, A_sw/s = ${aswS.toFixed(4)} mm²/mm` : ""} — all engine values.
@@ -119,9 +141,13 @@ export function ShearTruss3D({
         const bwL = toScreen([length / 2, 40, bw]);
         return (
           <g>
-            <text x={th.x} y={th.y} fill="rgb(31,111,235)" fontSize={11} fontFamily={MONO}>
-              θ = {theta.toFixed(1)}°
-            </text>
+            {/* In-scene θ label — never for BS 8110, which has no strut angle
+                (same gate as the 2D truss θ marker). EC2/ACI keep it. */}
+            {code !== "BS8110" ? (
+              <text x={th.x} y={th.y} fill="rgb(31,111,235)" fontSize={11} fontFamily={MONO}>
+                θ = {theta.toFixed(1)}°
+              </text>
+            ) : null}
             <text
               x={zL.x}
               y={zL.y}

@@ -7,7 +7,11 @@ import {
   STEEL_BEAM_EXAMPLE,
 } from "@/lib/compute/steel-beam-example";
 import {
+  STEEL_CONNECTION_AISC_EXAMPLE,
+  STEEL_CONNECTION_BS5950_EXAMPLE,
   STEEL_CONNECTION_EXAMPLE,
+  STEEL_TENSION_AISC_EXAMPLE,
+  STEEL_TENSION_BS5950_EXAMPLE,
   STEEL_TENSION_EXAMPLE,
 } from "@/lib/compute/steel-design-examples";
 
@@ -15,17 +19,13 @@ import {
  *
  *  Tension and compression members, beams, connections and frames to
  *  Eurocode 3 — the steel counterpart to the RC design courses. The
- *  tension and connection examples are hand-verified (no engine module
- *  covers them): every number was checked by hand against the stated
- *  inputs, and each example says so in its summary, assumptions and
- *  provenance. The compression lesson reuses the engine's own
- *  COLUMN_BUCKLING_EC3_EXAMPLE. The beams lesson designs the worked
- *  beam from the engine's own STEEL_BEAM_EXAMPLE (module
- *  struct.steel_beam, BS 5950 default, with EC3 and AISC variants of
- *  the same beam) — lateral-torsional buckling governs the utilisation,
- *  which is why the lesson teaches it first. Track-exam values in
+ *  tension and connection lessons are engine-driven (modules
+ *  struct.steel_tension and struct.steel_bolted_connection, EC3 default
+ *  with BS 5950-1 and AISC 360 variants of the same bar and joint), as
+ *  is the beams lesson (struct.steel_beam) and the compression lesson
+ *  (struct.column_buckling). Track-exam values in
  *  exam-questions-structures.ts come only from this course's worked
- *  examples, hand-verified ones included.
+ *  examples.
  */
 export const STEEL_DESIGN_COURSE: Course = {
   id: "steel-design",
@@ -119,7 +119,21 @@ export const STEEL_DESIGN_COURSE: Course = {
         {
           kind: "worked",
           example: STEEL_TENSION_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module struct.steel_tension v0.1.0, BS EN 1993-1-1 §6.2.3.",
+        },
+        {
+          kind: "prose",
+          text: "The same bar to the other two codes keeps the same areas — the holes do not change — but the resistance moves. To **BS 5950-1**, the effective net area is A_e = K_e·A_net = 1.2 × 1,872 = 2,246.4 mm² (K_e = 1.2 for S275, cl 3.4.3), so the net-section capacity is P_t,net = 275 × 2,246.4/10³ = 617.8 kN against a gross capacity of 660.0 kN — the holes govern again, but at 617.8 kN rather than 579.6 kN, because BS 5950 credits the net section with the K_e allowance instead of EC3's 0.9. To **AISC 360**, the check splits into yielding on the gross section (0.90 × 275 × 2,400/10³ = 594.0 kN) and rupture on the effective net section (0.75 × 430 × 1,872/10³ = 603.7 kN, with U = 1.0 for a plate bolted through its full width) — and here the gross section governs, at 594.0 kN. Three codes, three answers — 579.6, 617.8, 594.0 kN — and in each the same question decides it: which section, gross or net, fails first.",
+        },
+        {
+          kind: "worked",
+          example: STEEL_TENSION_BS5950_EXAMPLE,
+          note: "Engine example — module struct.steel_tension v0.1.0, BS 5950-1:2000 §4.6. Same bar as the EC3 example.",
+        },
+        {
+          kind: "worked",
+          example: STEEL_TENSION_AISC_EXAMPLE,
+          note: "Engine example — module struct.steel_tension v0.1.0, AISC 360 Ch. D. Same bar as the EC3 example.",
         },
         {
           kind: "checkpoint",
@@ -136,6 +150,22 @@ export const STEEL_DESIGN_COURSE: Course = {
           exampleRef: "steel-tension",
           stepIndex: 3,
           prompt: "Which formula gives the ultimate resistance of the net section?",
+        },
+        {
+          kind: "checkpoint",
+          key: "tens-bs5950-net",
+          type: "fill-value",
+          exampleRef: "steel-tension-bs5950",
+          stepIndex: 4,
+          prompt: "To BS 5950-1, what is the net-section tension capacity of the same bar, in kN?",
+        },
+        {
+          kind: "checkpoint",
+          key: "tens-aisc-yield",
+          type: "fill-value",
+          exampleRef: "steel-tension-aisc",
+          stepIndex: 3,
+          prompt: "To AISC 360, what is the tensile yielding strength of the gross section, in kN?",
         },
       ],
     },
@@ -205,7 +235,7 @@ export const STEEL_DESIGN_COURSE: Course = {
       blocks: [
         {
           kind: "prose",
-          text: "A bolted connection is checked bolt by bolt, and each bolt is checked twice: **shear** — the bolt shank cut across — and **bearing** — the plate crushing against the shank. Shear is F_v,Rd = α_v·f_ub·A_s/γ_M2 (α_v = 0.6 with threads in the shear plane, 0.5 for higher grades); bearing is F_b,Rd = k₁·α_b·f_u·d·t/γ_M2, growing with plate thickness and bolt diameter. The bolt's resistance is the smaller of the two, and the group's is n times that — assuming the load shares equally, which is true only for compact, well-fitted joints.",
+          text: "A bolted connection is checked bolt by bolt, and each bolt is checked twice: **shear** — the bolt shank cut across — and **bearing** — the plate crushing against the shank. Shear is F_v,Rd = α_v·f_ub·A_s/γ_M2, with α_v = 0.6 for grades 4.6, 5.6 and 8.8 with the threads in the shear plane, 0.5 for 4.8, 5.8, 6.8 and 10.9 — and 0.6 for any grade where the shear plane passes through the unthreaded shank. Bearing is F_b,Rd = k₁·α_b·f_u·d·t/γ_M2, growing with plate thickness and bolt diameter — and with the geometry: k₁ comes from the edge distance e₂ and the gauge p₂, α_b from the end distance e₁ and the pitch p₁, so a short end distance cuts the bearing resistance directly. The bolt's resistance is the smaller of the two, and the group's is n times that — assuming the load shares equally, which is true only for compact, well-fitted joints.",
         },
         {
           kind: "math",
@@ -219,7 +249,21 @@ export const STEEL_DESIGN_COURSE: Course = {
         {
           kind: "worked",
           example: STEEL_CONNECTION_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module struct.steel_bolted_connection v0.1.0, BS EN 1993-1-8 §3.6.",
+        },
+        {
+          kind: "prose",
+          text: "The same joint to the other two codes keeps the same bolts and the same plate — only the safety format moves. To **BS 5950-1**, the shear capacity is P_s = p_s·A_s = 375 × 245/10³ = 91.9 kN (Table 30, grade 8.8 with the threads in the plane) and the bearing capacity is P_bs = min(20 × 12 × 460, 0.5 × 70 × 12 × 460)/10³ = 110.4 kN (Table 32, p_bs = 460 N/mm² for S275) — so the group gives 367.5 kN, and the connection governs against the bar's 617.8 kN. To **AISC 360**, the shear strength is φR_n = 0.75 × 372 × 314.16/10³ = 87.7 kN (A325, F_nv = 372 MPa, Table J3.2) and the bearing/tearout strength is 185.8 kN — the tearout term 1.2·L_c·t·F_u with L_c = 59 mm gives 365.33 kN, but the bearing cap 2.4·d·t·F_u = 247.68 kN binds first — so the group gives 350.6 kN, and the connection governs against the bar's 594.0 kN. Three codes, three group resistances — 376.3, 367.5, 350.6 kN — and shear governs the bolts in each, because the plate is thick enough that bearing never gets a chance.",
+        },
+        {
+          kind: "worked",
+          example: STEEL_CONNECTION_BS5950_EXAMPLE,
+          note: "Engine example — module struct.steel_bolted_connection v0.1.0, BS 5950-1:2000 §6.3. Same joint as the EC3 example.",
+        },
+        {
+          kind: "worked",
+          example: STEEL_CONNECTION_AISC_EXAMPLE,
+          note: "Engine example — module struct.steel_bolted_connection v0.1.0, AISC 360 Ch. J. Same joint as the EC3 example.",
         },
         {
           kind: "checkpoint",
@@ -236,6 +280,22 @@ export const STEEL_DESIGN_COURSE: Course = {
           exampleRef: "steel-connection",
           stepIndex: 0,
           prompt: "Which formula gives a bolt's shear resistance?",
+        },
+        {
+          kind: "checkpoint",
+          key: "conn-bs5950-group",
+          type: "fill-value",
+          exampleRef: "steel-connection-bs5950",
+          stepIndex: 2,
+          prompt: "To BS 5950-1, what is the connection resistance of the four-bolt joint, in kN?",
+        },
+        {
+          kind: "checkpoint",
+          key: "conn-aisc-group",
+          type: "fill-value",
+          exampleRef: "steel-connection-aisc",
+          stepIndex: 2,
+          prompt: "To AISC 360, what is the connection resistance of the four-bolt joint, in kN?",
         },
       ],
     },
@@ -473,6 +533,20 @@ export const STEEL_DESIGN_COURSE: Course = {
       explanation: "The holes concentrate stress, so the net section fails before the gross section yields everywhere.",
     },
     {
+      id: "steel-tension-codes",
+      topic: "tension-members",
+      prompt: "The same 200 × 12 mm bar with two 22 mm holes resists 579.6 kN to EC3, 617.8 kN to BS 5950 and 594.0 kN to AISC 360. Which code gives the highest resistance, and why?",
+      choices: [
+        "EC3 — its 0.9 factor is the most generous",
+        "BS 5950 — its K_e = 1.2 allowance credits the net section instead of EC3's 0.9 reduction, so the net section reaches 617.8 kN",
+        "AISC — its resistance factors are the highest",
+        "All three must agree — the difference is a mistake",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "BS 5950's K_e = 1.2 lifts the effective net area to 2,246.4 mm², so P_t,net = 617.8 kN. AISC's yielding governs at 594.0 kN, and EC3's 0.9 factor holds the net section to 579.6 kN.",
+    },
+    {
       id: "steel-chi-meaning",
       topic: "compression-ec3",
       core: true,
@@ -557,6 +631,20 @@ export const STEEL_DESIGN_COURSE: Course = {
       answer: 1,
       points: 20,
       explanation: "The joint is the weakest link. The member's extra capacity cannot be used until the connection catches up.",
+    },
+    {
+      id: "steel-connection-codes",
+      topic: "connections",
+      prompt: "The same four-bolt joint resists 376.3 kN to EC3, 367.5 kN to BS 5950 and 350.6 kN to AISC 360. What governs the bolts in all three codes?",
+      choices: [
+        "Bearing — the plate is too thin in every code",
+        "Shear — 94.1, 91.9 and 87.7 kN per bolt against bearing of 206.4, 110.4 and 185.8 kN",
+        "Block shear tearing",
+        "Bolt tension",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "Shear governs in each: the 12 mm plate is thick enough that bearing never gets a chance. The three shear values differ only by the codes' safety formats — α_v/γ_M2, p_s, and φ·F_nv.",
     },
     {
       id: "steel-ltb-restraint",

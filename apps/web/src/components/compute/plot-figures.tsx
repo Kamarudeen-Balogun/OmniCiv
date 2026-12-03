@@ -40,6 +40,8 @@ import { Wall3D } from "./Wall3D";
 import { Slope3D } from "./Slope3D";
 import { Layer3D } from "./Layer3D";
 import { FootingSection } from "./FootingSection";
+import { FootingPlan } from "./FootingPlan";
+import { FootingPlan3D } from "./FootingPlan3D";
 import { Footing3D } from "./Footing3D";
 import { beamPlotToFramePlot, trussPlotToFramePlot } from "@/lib/compute/plot-to-frame";
 import { Sci } from "./Sci";
@@ -327,7 +329,23 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           caption: (
             <>
               The neutral axis sits at depth x; concrete above it carries a rectangular stress block
-              {plot.code === "ACI" ? " 0.85·" : " η·"}<Sci>f_cd</Sci> over depth {plot.code === "ACI" ? "β₁c" : "λx"}. Its resultant <Sci>F_c</Sci>{" "}
+              {plot.code === "BS8110" ? (
+                <>
+                  {" "}
+                  0.67·<Sci>f_cu/γ_m</Sci> over depth 0.9x
+                </>
+              ) : plot.code === "ACI" ? (
+                <>
+                  {" "}
+                  0.85·<Sci>f′_c</Sci> over depth β₁c
+                </>
+              ) : (
+                <>
+                  {" "}
+                  η·<Sci>f_cd</Sci> over depth λx
+                </>
+              )}
+              . Its resultant <Sci>F_c</Sci>{" "}
               balances the steel tension <Sci>F_s</Sci>
               {plot.AsPrime ? <> (with compression steel <Sci>F_sc</Sci> at d′)</> : null} — equilibrium the engine
               solved — and <Sci>M_Rd</Sci> is that couple over the lever arm z
@@ -363,7 +381,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           // The same section extruded 1 m (a stated nominal length — the
           // payload carries no beam length or bar layout). The prism is
           // drawn to the effective depth d; the blue block is the stress
-          // block over λx; the bars are schematic, at d and d′.
+          // block over its depth (λx / 0.9x / β₁c by code); the bars are
+          // schematic, at d and d′.
           id: "rc-section-3d",
           title: "Section — 3D view",
           group: "rc-section",
@@ -372,7 +391,8 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
             <>
               The same section in 3D, extruded 1 m — a stated nominal length, since the payload carries no
               beam length or bar layout. The concrete prism is drawn to the effective depth d; the blue
-              block is the stress block over λx = {plot.lambdaX.toFixed(1)} {plot.lengthUnit}; the bars are
+              block is the stress block over{" "}
+              {plot.code === "BS8110" ? "0.9x" : plot.code === "ACI" ? "β₁c" : "λx"} = {plot.lambdaX.toFixed(1)} {plot.lengthUnit}; the bars are
               schematic, at d (tension) and d′ (compression), not a real cage. Every dimension is the
               engine&apos;s; drag to orbit, or use Front / Iso / Top / Side.
             </>
@@ -408,10 +428,22 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
       return [
         {
           id: "shear-truss",
-          title: "Shear model — strut-and-tie truss",
+          // BS 8110 has no strut-and-tie truss (no θ; its V_Rd,max is the
+          // v ≤ min(0.8·f_cu, 5) cap, not a strut-crushing limit) — its title
+          // and caption say so, and the engine's §3.4.5 wording (v = V/(b_v·d),
+          // v_c Table 3.8, links Table 3.7) is what the caption states instead.
+          title: plot.code === "BS8110" ? "Shear model — concrete and vertical links" : "Shear model — strut-and-tie truss",
           group: "shear-truss",
           view: "2d",
-          caption: (
+          caption: plot.code === "BS8110" ? (
+            <>
+              Shear is carried by the concrete and the vertical links over the effective depth d: the
+              concrete alone resists the design shear stress <Sci>v_c</Sci> (Table 3.8), and the links
+              supply <Sci>v_s</Sci> = <Sci>V_s</Sci>/(<Sci>b_v</Sci>·d) under the Table 3.7 link
+              requirement, within the v ≤ min(0.8·<Sci>f_cu</Sci>, 5) N/mm² limit. There is no strut
+              angle in this model — the truss drawing is schematic.
+            </>
+          ) : (
             <>
               Shear is carried by an internal truss over the lever arm z: the top compression chord and the
               bottom tension chord (the longitudinal steel) sit z apart, the inclined concrete struts run at
@@ -439,12 +471,21 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
         {
           // The same strut-and-tie truss extruded across the web width bw —
           // the extrusion is honest (bw is in the payload). A representative
-          // 4-panel length; the payload carries no beam length.
+          // 4-panel length; the payload carries no beam length. For BS 8110
+          // the truss is schematic only (no strut angle), so the 3D caption
+          // says so instead of naming an angle.
           id: "shear-truss-3d",
           title: "Shear model — 3D view",
           group: "shear-truss",
           view: "3d",
-          caption: (
+          caption: plot.code === "BS8110" ? (
+            <>
+              The same model in 3D, extruded across the web width b_w = {plot.bw} {plot.lengthUnit} — no
+              nominal depth here, b_w is in the payload. Top compression chord and bottom tension chord z ={" "}
+              {plot.z.toFixed(0)} {plot.lengthUnit} apart, concrete and vertical link ties — no strut angle
+              under BS 8110. A representative 4-panel length; drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ) : (
             <>
               The same truss in 3D, extruded across the web width b_w = {plot.bw} {plot.lengthUnit} — no
               nominal depth here, b_w is in the payload. Top compression chord and bottom tension chord z ={" "}
@@ -798,7 +839,7 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
           view: "2d",
           caption: (
             <>
-              The strength envelope of this {plot.shape} section under the {plot.code === "ACI" ? "ACI 318" : "EC2"} code:
+              The strength envelope of this {plot.shape} section under the {plot.code === "BS8110" ? "BS 8110" : plot.code === "ACI" ? "ACI 318" : "EC2"} code:
               every point is a different neutral-axis depth, from pure tension up to the squash load <Sci>N_0</Sci>. The
               widest point is the balanced point, where the extreme steel yields just as the concrete crushes. The marked
               point is {plot.mode === "check" ? "the factored demand (N_Ed, M_Ed)" : "this column's capacity M_Rd at the axial demand N_Ed"} —
@@ -951,6 +992,152 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               },
             ]
           : []),
+      ];
+    }
+
+    case "footing_plan": {
+      const codeLabel = plot.code === "BS8110" ? "BS 8110" : plot.code === "ACI" ? "ACI 318" : "EC2";
+      const punchSymbol = plot.code === "ACI" ? "b_o" : "u_1";
+      const punchClause =
+        plot.code === "BS8110"
+          ? "the first perimeter at 1.5d (BS 8110-1 §3.7.7)"
+          : plot.code === "ACI"
+            ? "the critical perimeter at d/2 (ACI 318 §22.6)"
+            : "the control perimeter at 2d (EC2 §6.4)";
+      const bendingClause =
+        plot.code === "BS8110"
+          ? "§3.11.2.2"
+          : plot.code === "ACI"
+            ? "§13.2.7.1"
+            : "§6.1";
+      const onewayClause =
+        plot.code === "BS8110"
+          ? "§3.11.3.3"
+          : plot.code === "ACI"
+            ? "§13.2.7.2"
+            : "§6.2.2";
+      const punchOutside = plot.punchWidth > plot.B || plot.punchLength > plot.L;
+      const onewayOutsideB = !plot.onewayInsideB;
+      const onewayOutsideL = !plot.onewayInsideL;
+      const punchWord =
+        plot.code === "EC2"
+          ? "control perimeter"
+          : plot.code === "ACI"
+            ? "critical perimeter"
+            : "punching perimeter";
+      return [
+        {
+          id: "footing-plan",
+          title: "Footing plan — column, bending and shear sections",
+          group: "footing-plan",
+          view: "2d",
+          caption: (
+            <>
+              Plan of the {plot.B} × {plot.L} {plot.unit} pad under the {plot.bc} × {plot.hc} {plot.unit}{" "}
+              column ({codeLabel}
+              {plot.code === "BS8110" ? " §3.11" : plot.code === "ACI" ? " Ch. 13" : " §6"}). The column
+              outline is the bending section — the moment <Sci>M</Sci> = {plot.mFace} kN·m/m is taken at
+              the column face ({bendingClause}). The dotted lines are the one-way shear section at d ={" "}
+              {plot.d} {plot.unit} from the face ({onewayClause}); the dashed rectangle is the punching
+              perimeter <Sci>{punchSymbol}</Sci> = {plot.punchPerimeter} {plot.unit} — {punchClause}.
+              Applied pressure <Sci>q</Sci> = {plot.qApplied} kPa, required steel <Sci>A_s</Sci> ={" "}
+              {plot.asReq} mm²/m, utilisation <Sci>U</Sci> = {plot.utilisation}. Every dimension is the
+              engine&apos;s.
+              {punchOutside && (
+                <> The punching perimeter extends beyond the footing edge — the check uses the full
+                computed perimeter, not a clipped one.</>
+              )}
+              {(onewayOutsideB || onewayOutsideL) && (
+                <> The one-way section at d from the face falls outside the footing
+                {onewayOutsideB && onewayOutsideL
+                  ? " in both directions"
+                  : onewayOutsideB
+                    ? " in the B direction"
+                    : " in the L direction"}
+                , so it is not drawn there.</>
+              )}
+            </>
+          ),
+          node: (
+            <FootingPlan
+              code={plot.code}
+              mode={plot.mode}
+              B={plot.B}
+              L={plot.L}
+              bc={plot.bc}
+              hc={plot.hc}
+              d={plot.d}
+              unit={plot.unit}
+              cantileverB={plot.cantileverB}
+              cantileverL={plot.cantileverL}
+              onewayOffset={plot.onewayOffset}
+              onewayInsideB={plot.onewayInsideB}
+              onewayInsideL={plot.onewayInsideL}
+              punchOffset={plot.punchOffset}
+              punchPerimeter={plot.punchPerimeter}
+              punchCornerRadius={plot.punchCornerRadius}
+              punchWidth={plot.punchWidth}
+              punchLength={plot.punchLength}
+              qApplied={plot.qApplied}
+              mFace={plot.mFace}
+              asReq={plot.asReq}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+        {
+          // The same footing as a 3D block (GUARDRAILS.md §9): the pad
+          // drawn to the overall depth h when the payload carries it,
+          // else to the effective depth d (with the disclosure), the
+          // column stub rising from it (1 m, stated nominal), and the
+          // punching perimeter on the top face. Same payload as
+          // the 2D plan; the view computes nothing.
+          id: "footing-plan-3d",
+          title: "Footing — 3D view",
+          group: "footing-plan",
+          view: "3d",
+          caption: (
+            <>
+              The same footing in 3D: the {plot.B} × {plot.L} {plot.unit} pad as a block drawn to{" "}
+              {plot.h != null ? (
+                <>
+                  the overall depth h = {plot.h} {plot.unit} (effective depth d = {plot.d} {plot.unit})
+                </>
+              ) : (
+                <>
+                  the effective depth d = {plot.d} {plot.unit} — the payload carries no overall depth h
+                </>
+              )}{" "}
+              — with the {plot.bc} × {plot.hc} {plot.unit} column stub rising from it (1 m, stated nominal —
+              the payload carries no column height). The dashed outline on the top face is the{" "}
+              {punchWord} <Sci>{punchSymbol}</Sci> = {plot.punchPerimeter} {plot.unit} — {punchClause}.
+              The one-way shear section at d from the face is drawn in the 2D plan, not here, and no bar
+              layout is drawn — the payload carries no bar data. Drag to orbit, or use Front / Iso / Top /
+              Side.
+              {punchOutside && (
+                <> The punching perimeter extends beyond the footing edge — the check uses the full
+                computed perimeter, not a clipped one.</>
+              )}
+            </>
+          ),
+          node: (
+            <FootingPlan3D
+              code={plot.code}
+              B={plot.B}
+              L={plot.L}
+              bc={plot.bc}
+              hc={plot.hc}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              punchOffset={plot.punchOffset}
+              punchPerimeter={plot.punchPerimeter}
+              punchCornerRadius={plot.punchCornerRadius}
+              punchWidth={plot.punchWidth}
+              punchLength={plot.punchLength}
+            />
+          ),
+        },
       ];
     }
 

@@ -16,11 +16,23 @@ import {
   RC_SLAB_EC2_EXAMPLE,
   RC_SLAB_EXAMPLE,
 } from "@/lib/compute/rc-slab-example";
+import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
+import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
 import {
   STEEL_BEAM_AISC_EXAMPLE,
   STEEL_BEAM_EC3_EXAMPLE,
   STEEL_BEAM_EXAMPLE,
 } from "@/lib/compute/steel-beam-example";
+import {
+  STEEL_TENSION_AISC_EXAMPLE,
+  STEEL_TENSION_BS5950_EXAMPLE,
+  STEEL_TENSION_EXAMPLE,
+} from "@/lib/compute/steel-tension-example";
+import {
+  STEEL_CONNECTION_AISC_EXAMPLE,
+  STEEL_CONNECTION_BS5950_EXAMPLE,
+  STEEL_CONNECTION_EXAMPLE,
+} from "@/lib/compute/steel-connection-example";
 import {
   RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE,
   RC_BEAM_FLEXURE_ACI_EXAMPLE,
@@ -31,6 +43,7 @@ import {
 import {
   RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE,
   RC_BEAM_SHEAR_ACI_EXAMPLE,
+  RC_BEAM_SHEAR_BS8110_CAPACITY_EXAMPLE,
   RC_BEAM_SHEAR_BS8110_EXAMPLE,
   RC_BEAM_SHEAR_CAPACITY_EXAMPLE,
   RC_BEAM_SHEAR_EXAMPLE,
@@ -41,13 +54,18 @@ import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-examp
 import { COLUMN_BUCKLING_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import { LOAD_COMBINATIONS_BS8110_EXAMPLE, LOAD_COMBINATIONS_EXAMPLE } from "@/lib/compute/load-combinations-example";
 import { RC_SECTION_BS8110_EXAMPLE, RC_SECTION_EXAMPLE } from "@/lib/compute/rc-section-example";
-import { RC_COLUMN_BS8110_EXAMPLE, RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { RC_COLUMN_BS8110_CHECK_EXAMPLE, RC_COLUMN_BS8110_EXAMPLE, RC_COLUMN_BS8110_BIAXIAL_EXAMPLE, RC_COLUMN_CHECK_EXAMPLE, RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { BEARING_CAPACITY_EXAMPLE } from "@/lib/compute/bearing-capacity-example";
 import {
   PILE_CAPACITY_ACI_EXAMPLE,
   PILE_CAPACITY_EC7_EXAMPLE,
   PILE_CAPACITY_EXAMPLE,
 } from "@/lib/compute/pile-capacity-example";
+import { SOIL_PHASE_ENGINE_EXAMPLE } from "@/lib/compute/soil-phase-example";
+import { PILE_GROUP_ENGINE_EXAMPLE } from "@/lib/compute/pile-group-example";
+import { PAVEMENT_TRAFFIC_EXAMPLE } from "@/lib/compute/pavement-traffic-example";
+import { PAVEMENT_FLEXIBLE_EXAMPLE } from "@/lib/compute/pavement-flexible-example";
+import { PAVEMENT_RIGID_EXAMPLE } from "@/lib/compute/pavement-rigid-example";
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
 import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
@@ -59,6 +77,21 @@ import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
+import { WATER_FILTRATION_EXAMPLE } from "@/lib/compute/water-filtration-example";
+import { WATER_DISINFECTION_EXAMPLE } from "@/lib/compute/water-disinfection-example";
+import { HYDRO_RATIONAL_EXAMPLE } from "@/lib/compute/hydrology-rational-example";
+import { HYDRO_HYDROGRAPH_EXAMPLE } from "@/lib/compute/hydrology-hydrograph-example";
+import { HYDRO_FLOOD_EXAMPLE } from "@/lib/compute/hydrology-flood-example";
+import { HYDRO_INFILTRATION_EXAMPLE } from "@/lib/compute/hydrology-infiltration-example";
+import { FLUID_HYDROSTATIC_EXAMPLE } from "@/lib/compute/fluid-hydrostatic-example";
+import { FLUID_VENTURI_EXAMPLE } from "@/lib/compute/fluid-venturi-example";
+import { SOM_AXIAL_ENGINE_EXAMPLE } from "@/lib/compute/strength-axial-example";
+import { SOM_BENDING_ENGINE_EXAMPLE } from "@/lib/compute/strength-bending-example";
+import { SOM_SHEAR_ENGINE_EXAMPLE } from "@/lib/compute/strength-shear-example";
+import { SOM_TORSION_ENGINE_EXAMPLE } from "@/lib/compute/strength-torsion-example";
+import { MATHS_BEAM_CALCULUS_ENGINE_EXAMPLE } from "@/lib/compute/maths-beam-calculus-example";
+import { MATHS_MATRIX_ENGINE_EXAMPLE } from "@/lib/compute/maths-linear-system-example";
+import { MATHS_BEAM_ODE_ENGINE_EXAMPLE } from "@/lib/compute/maths-beam-ode-example";
 import { LEVELLING_EXAMPLE } from "@/lib/compute/levelling-example";
 import { CUSTOM_FORMULA_EXAMPLE } from "@/lib/compute/custom-example";
 import {
@@ -138,6 +171,26 @@ const FORMULA_LATEX: Record<string, string> = {
   rc_neutral_axis: "x = \\dfrac{A_s\\,f_{yd}}{\\eta\\,f_{cd}\\,b\\,\\lambda}",
   rc_lever_arm: "z = \\min\\!\\left(d - \\tfrac{\\lambda x}{2},\\; 0.95\\,d\\right)",
   rc_moment_resistance: "M_{Rd} = A_s\\,f_{yd}\\,z",
+  // rc slab two-way (struct.rc_slab_two_way) — BS 8110-1 Table 3.14/3.13
+  slab_twoway_moments: "m_{sx} = \\beta_{sx}\\,n\\,l_x^{2},\\quad m_{sy} = \\beta_{sy}\\,n\\,l_x^{2}",
+  // rc slab DDM (struct.rc_slab_ddm) — ACI 318-19 Direct Design Method §8.10
+  slab_ddm_limits:
+    "\\text{spans} \\ge 3,\\quad \\dfrac{l_{long}}{l_{short}} \\le 2.0,\\quad \\dfrac{L}{D} \\le 2.0",
+  slab_ddm_m0: "M_o = \\dfrac{q_u\\,l_2\\,l_n^{2}}{8}",
+  slab_ddm_longitudinal:
+    "M_{neg,int} = 0.65\\,M_o,\\quad M_{pos,int} = 0.35\\,M_o",
+  slab_ddm_lateral: "M_{col} = f\\,M,\\quad M_{mid} = (1 - f)\\,M",
+  slab_ddm_steel:
+    "R_n = \\dfrac{M_u}{\\phi\\,b\\,d^{2}},\\quad \\rho = \\dfrac{0.85 f'_c}{f_y}\\left(1-\\sqrt{1-\\dfrac{2 R_n}{0.85 f'_c}}\\right),\\quad A_s = \\rho\\,b\\,d",
+  slab_ddm_min_steel: "A_{s,min} = 0.0018\\,A_g = 0.0018\\,b\\,h",
+  slab_ddm_beam_shear:
+    "\\phi V_c = 0.17\\,\\phi\\,\\lambda\\,\\sqrt{f'_c}\\,b_w\\,d,\\quad \\phi = 0.75",
+  slab_ddm_punching:
+    "\\phi V_c = 0.33\\,\\phi\\,\\lambda\\,\\sqrt{f'_c}\\,b_0\\,d,\\quad \\phi = 0.75",
+  slab_ddm_thickness:
+    "h \\ge h_{min} = \\max\\!\\left(\\dfrac{l_{n,long}}{\\text{divisor}},\\, 125\\,\\text{mm}\\right)",
+  slab_ddm_utilisation:
+    "U = \\max\\!\\left(\\dfrac{V_u}{\\phi V_c},\\ \\dfrac{V_{u,p}}{\\phi V_{c,p}},\\ \\dfrac{h_{min}}{h}\\right)",
   // rc beam shear (struct.rc_beam_shear) — EC2 variable-strut truss + ACI V_c+V_s
   rcs_lever_arm: "z \\approx 0.9\\,d",
   rcs_nu1: "\\nu_1 = 0.6\\left(1 - \\dfrac{f_{ck}}{250}\\right)",
@@ -242,6 +295,15 @@ const FORMULA_LATEX: Record<string, string> = {
   rc_col_capacity: "M_{Rd} = M(c)\\big|_{N(c) = N_{Ed}}",
   rc_col_utilization: "U = \\dfrac{M_{Ed}}{M_{Rd}\\;\\text{at}\\;N_{Ed}}",
   rc_col_interaction: "\\text{envelope } (N, M) \\text{ over neutral-axis depth } c",
+  // rc column biaxial bending (struct.rc_column, BS 8110-1 §3.8.4.5) — eq 40/41
+  rc_col_biaxial_beta:
+    "\\beta = \\beta\\left(\\dfrac{N}{b\\,h\\,f_{cu}}\\right)\\;\\text{(Table 3.22)}",
+  rc_col_biaxial_mry: "M_{Ry} = M(c_y)\\big|_{N(c_y) = N_{Ed}}",
+  rc_col_biaxial_equiv:
+    "M_x' = M_x + \\beta\\,\\dfrac{h'}{b'}\\,M_y \\;\\; \\text{or} \\;\\; M_y' = M_y + \\beta\\,\\dfrac{b'}{h'}\\,M_x",
+  rc_col_biaxial:
+    "M_x' = M_x + \\beta\\,\\dfrac{h'}{b'}\\,M_y \\;\\; \\text{or} \\;\\; M_y' = M_y + \\beta\\,\\dfrac{b'}{h'}\\,M_x",
+  rc_col_biaxial_utilization: "U = \\dfrac{M'}{M_{R,gov}}",
   // bearing capacity (geotech.bearing_capacity) — three-term superposition
   bc_factors:
     "N_q = e^{\\pi\\tan\\varphi}\\tan^2\\!\\left(45+\\tfrac{\\varphi}{2}\\right),\\; N_c = (N_q-1)\\cot\\varphi,\\; N_\\gamma",
@@ -283,6 +345,86 @@ const FORMULA_LATEX: Record<string, string> = {
   sed_required_area: "v_o = v_s \\;\\Rightarrow\\; A = \\dfrac{Q}{v_s}",
   sed_critical_diameter: "d^{*} = \\sqrt{\\dfrac{18\\,\\mu\\,v_o}{g\\,(\\rho_p - \\rho)}}",
   sed_detention_time: "t_d = \\dfrac{V}{Q} = \\dfrac{A\\,H}{Q}",
+  // rapid sand filtration (env.water_filtration) + chlorination (env.water_disinfection)
+  "filter-area": "A = \\frac{Q_h}{v}",
+  "chlorine-ct": "CT = C \\times t",
+  // hydrology (hyd.rational_runoff / hyd.unit_hydrograph / hyd.flood_frequency /
+  // hyd.infiltration — Chow, Applied Hydrology)
+  "kirpich-tc": "T_c = 0.01947\\,L^{0.77}\\,S^{-0.385}",
+  "idf-intensity": "i = i_{IDF}(T_c)",
+  "rational-method": "Q_p = \\frac{C\\,i\\,A}{3.6}",
+  "specific-discharge": "q = \\frac{Q_p}{A}",
+  "rainfall-excess": "P_e = P - L",
+  "runoff-volume": "V = P_e\\,A",
+  "triangular-peak": "Q_p = \\frac{2V}{T_b}",
+  "hydrograph-average": "Q_{avg} = \\frac{V}{T_b}",
+  "gumbel-scale": "\\beta = s\\,\\frac{\\sqrt{6}}{\\pi}",
+  "gumbel-location": "u = \\bar{Q} - 0.5772\\,\\beta",
+  "gumbel-variate": "y_T = -\\ln\\left(-\\ln\\left(1 - \\tfrac{1}{T}\\right)\\right)",
+  "gumbel-quantile": "Q_T = u + \\beta\\,y_T",
+  "storm-total": "P\\ \\text{(given)}",
+  "runoff-depth": "R\\ \\text{(given)}",
+  "infiltration-losses": "L = P - R",
+  "phi-index": "\\Phi = \\frac{L}{t}",
+  // fluid mechanics (hyd.hydrostatic_pressure / hyd.venturi_meter —
+  // White, Fluid Mechanics; first principles, no code paths)
+  "hydrostatic-pressure": "p = \\rho g h",
+  "pressure-force": "F = p_c A",
+  "absolute-pressure": "p_{abs} = p_{gauge} + p_{atm}",
+  "pressure-head": "h = \\frac{p}{\\rho g}",
+  "venturi-area": "A = \\frac{\\pi}{4}D^2",
+  "venturi-velocity": "V = \\frac{Q}{A}",
+  "venturi-pressure": "\\Delta p = \\tfrac12\\rho\\left(V_2^2 - V_1^2\\right)",
+  "venturi-head": "\\Delta h = \\frac{\\Delta p}{\\rho g}",
+  // soil phase relationships (geotech.phase_relationships) + pile group
+  // (geotech.pile_group) — Das, Geotechnical Engineering; first
+  // principles, no code paths.
+  "porosity": "n = \\frac{e}{1+e}",
+  "degree-of-saturation": "S_r = \\frac{w\\,G_s}{e}",
+  "dry-unit-weight": "\\gamma_d = \\frac{G_s\\,\\gamma_w}{1+e}",
+  "bulk-unit-weight": "\\gamma = \\gamma_d\\,(1 + w)",
+  "group-individual": "Q_{u,ind} = n\\,Q_u",
+  "group-block-shaft": "Q_{s,block} = P\\,L\\,f_s",
+  "group-block-base": "Q_{b,block} = B_x\\,B_y\\,q_b",
+  "group-block-total": "Q_{u,block} = Q_{s,block} + Q_{b,block}",
+  "group-governs": "Q_{u,group} = \\min(Q_{u,ind},\\,Q_{u,block})",
+  // strength of materials (struct.axial_stress / struct.bending_stress /
+  // struct.shear_stress / struct.torsion — Gere & Goodno, Mechanics of
+  // Materials; first-principles mechanics, no code paths)
+  "axial-stress": "\\sigma = \\frac{P}{A}",
+  "hookes-law": "\\epsilon = \\frac{\\sigma}{E}",
+  "axial-deformation": "\\delta = \\epsilon L",
+  "axial-deformation-check": "\\delta = \\frac{PL}{AE}",
+  "second-moment": "I = \\frac{bd^3}{12}",
+  "section-modulus": "Z = \\frac{I}{y_{max}} = \\frac{bd^2}{6}",
+  "bending-stress": "\\sigma_{max} = \\frac{M}{Z}",
+  "flexure-formula": "\\sigma = \\frac{My}{I}",
+  "shear-stress-average": "\\tau_{avg} = \\frac{V}{A}",
+  "shear-stress-rect": "\\tau_{max} = 1.5\\,\\frac{V}{A}",
+  "shear-stress-profile": "\\tau = 0 \\text{ at } y = \\pm d/2",
+  "shear-stress-vqib": "\\tau = \\frac{VQ}{Ib}",
+  "polar-moment": "J = \\frac{\\pi d^4}{32}",
+  "torsion-stress": "\\tau = \\frac{Tr}{J}",
+  "torsion-stress-mid": "\\tau_{mid} = \\frac{Tr_{mid}}{J}",
+  "angle-of-twist": "\\phi = \\frac{TL}{GJ}",
+  // engineering mathematics (math.beam_calculus / math.linear_system_2x2 /
+  // math.beam_ode — Stewart, Calculus; Kreyszig, Advanced Engineering
+  // Mathematics; first-principles maths, no code paths)
+  "beam-reactions": "R_A = \\frac{wL}{2}",
+  "shear-function": "V(x) = R_A - wx",
+  "max-moment-location": "x = \\frac{L}{2}",
+  "max-moment": "M_{max} = \\frac{wL^2}{8}",
+  "shear-area": "\\int_0^L V\\,dx = \\left[R_A x - \\frac{w}{2}x^2\\right]_0^L",
+  trapezoidal: "A \\approx h\\left(\\tfrac12 M_0 + M_1 + \\cdots + M_{n-1} + \\tfrac12 M_n\\right)",
+  simpson: "A \\approx \\frac{h}{3}\\left(M_0 + 4M_1 + 2M_2 + 4M_3 + \\cdots + M_n\\right)",
+  "matrix-determinant": "\\det A = a_1 b_2 - b_1 a_2",
+  "cramer-rule": "x = \\frac{\\det\\begin{pmatrix}c_1 & b_1\\\\ c_2 & b_2\\end{pmatrix}}{\\det A}",
+  "matrix-substitute": "y = \\frac{c_2 - a_2 x}{b_2}",
+  "beam-ode-setup": "EI\\,y'' = M(x)",
+  "beam-ode-slope": "EI\\,y' = \\frac{R_A}{2}x^2 - \\frac{w}{6}x^3 + C_1",
+  "beam-ode-deflection": "EI\\,y = \\frac{R_A}{6}x^3 - \\frac{w}{24}x^4 + C_1 x + C_2",
+  "beam-ode-constants": "y(0) = 0,\\quad y(L) = 0",
+  "beam-ode-value": "\\delta_{mid} = \\frac{|EI\\,y|_{mid}}{EI}",
   // differential (spirit) levelling reduction (svy.levelling)
   lvl_rf: "RL_i = RL_{i-1} + \\text{rise} - \\text{fall},\\quad \\text{diff} = r_{i-1} - r_i",
   lvl_hpc: "HPC = RL + BS\\quad(\\text{one per instrument set-up})",
@@ -321,6 +463,28 @@ const FORMULA_LATEX: Record<string, string> = {
   frame_deflection: "\\delta(x) = \\int\\!\\int \\tfrac{M(x)}{EI}\\,dx\\,dx",
   frame_stiffness:
     "\\mathbf{K\\,u = F};\\quad \\text{reactions from equilibrium at restrained joints}",
+  // steel tension member (struct.steel_tension) — EC3 §6.2.3 / BS 5950-1
+  // §4.6 / AISC 360 Ch. D
+  "tension-gross-area": "A = b\\,t",
+  "tension-net-area": "A_{net} = A - n\\,d_0\\,t",
+  "tension-effective-area": "A_e = K_e\\,A_{net}",
+  "tension-plastic": "N_{pl,Rd} = \\dfrac{A\\,f_y}{\\gamma_{M0}}",
+  "tension-ultimate": "N_{u,Rd} = \\dfrac{0.9\\,A_{net}\\,f_u}{\\gamma_{M2}}",
+  "tension-governs": "N_{t,Rd} = \\min(N_{pl,Rd},\\,N_{u,Rd})",
+  "tension-bs5950-gross": "P_t = p_y\\,A",
+  "tension-bs5950-net": "P_t = p_y\\,A_e,\\quad A_e = K_e\\,A_{net}",
+  "tension-aisc-yield": "\\phi_t P_n = 0.90\\,F_y\\,A_g",
+  "tension-aisc-rupture": "\\phi_t P_n = 0.75\\,F_u\\,A_e",
+  // bolted connection (struct.steel_bolted_connection) — EC3 §3.6 /
+  // BS 5950-1 §6.3 / AISC 360 Ch. J
+  "bolt-shear": "F_{v,Rd} = \\dfrac{\\alpha_v\\,f_{ub}\\,A_s}{\\gamma_{M2}}",
+  "bolt-bearing": "F_{b,Rd} = \\dfrac{k_1\\,\\alpha_b\\,f_u\\,d\\,t}{\\gamma_{M2}}",
+  "bolt-group": "F_{Rd} = n\\,\\min(F_{v,Rd},\\,F_{b,Rd})",
+  "connection-governs": "F_{Rd} < N_{t,Rd}\\ \\text{(connection governs)}",
+  "bolt-shear-bs5950": "P_s = p_s\\,A_s",
+  "bolt-bearing-bs5950": "P_{bs} = k_{bs}\\,d\\,t\\,p_{bs} \\le 0.5\\,k_{bs}\\,e\\,t\\,p_{bs}",
+  "bolt-shear-aisc": "\\phi R_n = 0.75\\,F_{nv}\\,A_b",
+  "bolt-bearing-aisc": "R_n = \\min(1.2\\,L_c\\,t\\,F_u,\\ 2.4\\,d\\,t\\,F_u)",
 };
 
 const deg = (u?: string | null) => (u === "deg" ? "°" : (u ?? null));
@@ -734,6 +898,36 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       },
       qUnit: (p.q_unit as string) ?? "kPa",
       bUnit: (p.B_unit as string) ?? "m",
+    };
+  }
+  if (p.kind === "footing_plan") {
+    return {
+      kind: "footing_plan",
+      code: (p.code as string) ?? "BS8110",
+      mode: (p.mode as string) ?? "design",
+      B: (p.B as number) ?? 0,
+      L: (p.L as number) ?? 0,
+      bc: (p.bc as number) ?? 0,
+      hc: (p.hc as number) ?? 0,
+      d: (p.d as number) ?? 0,
+      // h arrived in the engine plot dict in Dec 2026; older stored runs
+      // and fallbacks have none — the 3D view falls back to d then.
+      h: (p.h as number | null) ?? null,
+      unit: (p.unit as string) ?? "mm",
+      cantileverB: (p.cantilever_B as number) ?? 0,
+      cantileverL: (p.cantilever_L as number) ?? 0,
+      onewayOffset: (p.oneway_offset as number) ?? 0,
+      onewayInsideB: (p.oneway_inside_B as boolean) ?? true,
+      onewayInsideL: (p.oneway_inside_L as boolean) ?? true,
+      punchOffset: (p.punch_offset as number) ?? 0,
+      punchPerimeter: (p.punch_perimeter as number) ?? 0,
+      punchCornerRadius: (p.punch_corner_radius as number) ?? 0,
+      punchWidth: (p.punch_width as number) ?? 0,
+      punchLength: (p.punch_length as number) ?? 0,
+      qApplied: (p.q_applied as number) ?? 0,
+      mFace: (p.M_face as number) ?? 0,
+      asReq: (p.A_s_req as number) ?? 0,
+      utilisation: (p.utilisation as number) ?? 0,
     };
   }
   if (p.kind === "earth_pressure") {
@@ -1367,6 +1561,33 @@ export type ComputeBody = {
   slNEd?: number; // design column load N_Ed (kN) — punching check; needs slBc
   slBc?: number; // column width b_c (mm) — punching check; needs slNEd
   slHc?: number; // column depth h_c (mm) — punching check; defaults to b_c
+  // rc slab two-way (struct.rc_slab_two_way) — two-way solid slab by the
+  // BS 8110-1:1997 coefficient tables (Tables 3.13/3.14 moments,
+  // Table 3.15 shear); BS 8110 only, EC2/ACI do not codify two-way
+  // moments the same way.
+  twEdge?: string; // edge condition — one of the Table 3.14 panel types
+  // ("interior", "one_short_edge_discontinuous", ...) or
+  // "simply_supported" (Table 3.13)
+  twLx?: number; // short span l_x (mm) — must be the shorter span
+  twLy?: number; // long span l_y (mm); ly/lx must not exceed 2.0
+  twWEd?: number; // total design load w_Ed, incl. self-weight (kN/m²)
+  twD?: number; // effective depth d (mm; falls back to shared d)
+  twDy?: number; // effective depth of the long-span (inner-layer) steel d_y (mm) — defaults to d
+  twH?: number; // overall depth h (mm) — enables the Table 3.25 minimum
+  // rc slab DDM (struct.rc_slab_ddm) — two-way flat plate by the ACI 318
+  // Direct Design Method (§8.10); ACI 318 only, flat plate without beams,
+  // exterior edge without edge beam, one direction per run.
+  ddmL1?: number; // span in the direction of the moments l_1, centre-to-centre (mm)
+  ddmL2?: number; // transverse span l_2 — width of the design strip (mm)
+  ddmC1?: number; // column dimension in the l_1 direction c_1 (mm)
+  ddmC2?: number; // column dimension in the l_2 direction c_2 (mm)
+  ddmQu?: number; // total factored uniformly distributed load q_u (kN/m²)
+  ddmD?: number; // unfactored dead load D (kN/m²) — L/D ≤ 2 limit only
+  ddmL?: number; // unfactored live load L (kN/m²) — L/D ≤ 2 limit only
+  ddmSpans1?: number; // continuous spans in the l_1 direction (≥ 3)
+  ddmSpans2?: number; // continuous spans in the l_2 direction (≥ 3)
+  ddmH?: number; // overall slab thickness h (mm)
+  ddmDepth?: number; // effective depth d (mm; falls back to shared d)
   // steel beam (struct.steel_beam) — hot-rolled I-section under a uniform
   // vertical load, any code (BS 5950-1 / EC3 / AISC 360), solving for the
   // capacities + utilisations (check) or the required section (design).
@@ -1397,6 +1618,40 @@ export type ComputeBody = {
   sbDeflLimit?: number; // deflection limit as span/deflection (360 = L/360)
   sbRestrained?: boolean; // compression flange fully restrained — skip LTB
   sbLEFactor?: number; // effective-length factor for LTB (L_E = factor × L_b)
+  // steel tension member (struct.steel_tension) — flat bar with bolt
+  // holes, any code (EC3 / BS 5950-1 / AISC 360).
+  tnCode?: string; // "EC3" | "BS5950" | "AISC"
+  tnB?: number; // bar width b (mm)
+  tnT?: number; // bar thickness t (mm)
+  tnFy?: number; // yield strength f_y / p_y / F_y (MPa)
+  tnFu?: number; // ultimate strength f_u / F_u (MPa)
+  tnHoles?: number; // number of holes across the section
+  tnD0?: number; // hole diameter d_0 (mm)
+  tnGammaM0?: number; // EC3 partial factor γ_M0
+  tnGammaM2?: number; // EC3 partial factor γ_M2
+  tnU?: number; // AISC shear-lag factor U — omit for the plate default 1.0
+  // steel bolted connection (struct.steel_bolted_connection) — one bolt
+  // group, any code (EC3 / BS 5950-1 / AISC 360).
+  cnCode?: string; // "EC3" | "BS5950" | "AISC"
+  cnBolts?: number; // number of bolts n
+  cnPlanes?: number; // shear planes per bolt (1 | 2)
+  cnD?: number; // bolt diameter d (mm)
+  cnD0?: number; // hole diameter d_0 (mm)
+  cnAs?: number; // tensile stress area A_s (mm²) — omit with threads excluded
+  cnGrade?: string; // bolt grade, e.g. "8.8"
+  cnFub?: number; // bolt ultimate strength f_ub (MPa) — omit for AISC
+  cnBoltType?: string; // AISC bolt type: "A325" | "A490"
+  cnThreadsInPlane?: boolean; // threads in the shear plane (default true)
+  cnFu?: number; // plate ultimate strength f_u / F_u (MPa)
+  cnPlateFy?: number; // plate yield strength (MPa) — BS 5950 bearing grade
+  cnT?: number; // plate thickness t (mm)
+  cnB?: number; // plate width b (mm)
+  cnE1?: number; // end distance e_1 (mm)
+  cnE2?: number; // edge distance e_2 (mm)
+  cnP1?: number; // pitch along the load p_1 (mm)
+  cnGammaM2?: number; // EC3 partial factor γ_M2
+  cnPs?: number; // BS 5950 shear strength p_s (N/mm²) — omit for the 8.8 default
+  cnMemberKn?: number; // connected member's design tension resistance (kN) — omit to skip the member check
   // rc beam shear — any section (rect / T / L web-governed), any code
   // (EC2 variable-strut / ACI V_c+V_s / BS 8110 v_c+links), solving for
   // capacity (links → V_Rd) or required links (V_Ed → A_sw/s).
@@ -1490,7 +1745,7 @@ export type ComputeBody = {
   // builds the interaction diagram from strain compatibility and reports anchors.
   rcolCode?: string; // "EC2" | "ACI" | "BS8110"
   rcolShape?: string; // "rectangular" | "circular"
-  rcolSolveFor?: string; // "moment" | "check"
+  rcolSolveFor?: string; // "moment" | "check" | "biaxial" (biaxial = BS 8110 §3.8.4.5 only)
   rcolB?: number; // rectangular width b (mm)
   rcolH?: number; // rectangular depth h (mm)
   rcolD?: number; // circular diameter D (mm)
@@ -1501,6 +1756,8 @@ export type ComputeBody = {
   rcolAsTotal?: number; // total longitudinal steel A_s,tot (mm²) — circular
   rcolNEd?: number | null; // factored axial load N_Ed / P_u (kN, + compression)
   rcolMEd?: number | null; // factored moment M_Ed / M_u (kN·m) — required for check
+  rcolMx?: number | null; // factored moment about the x-axis M_Edx (kN·m) — required for biaxial
+  rcolMy?: number | null; // factored moment about the y-axis M_Edy (kN·m) — required for biaxial
   // closed-loop traverse (svy.traverse_bowditch) — legs as surveyed; the engine
   // derives latitudes/departures, misclosure, Bowditch corrections, adjusted
   // coordinates and the enclosed area.
@@ -1594,6 +1851,64 @@ export type ComputeBody = {
   pcCapAsProvL?: number | null; // cap provided bottom steel, L-direction total (mm²) — cap check; defaults to pcCapAsProv
   pcCapNPiles?: number | null; // piles under the cap — square grid: 1, 4, 9, 16 or 25
   pcCapSpacing?: number | null; // pile centre-to-centre spacing s (mm) — cap check
+  // soil phase relationships (geotech.phase_relationships) — porosity,
+  // degree of saturation and unit weights from the phase diagram
+  // (Das — Geotechnical Engineering; first principles, no code paths).
+  phE?: number; // void ratio e (volume of voids / volume of solids)
+  phW?: number; // water content w (%) — mass of water / mass of solids × 100
+  phGs?: number; // specific gravity of the solids G_s
+  phGammaW?: number; // unit weight of water γ_w (kN/m³) — omit for 9.81
+  // pile group (geotech.pile_group) — individual piles versus block
+  // failure (Das — Geotechnical Engineering; first principles, no code
+  // paths). The single-pile capacity and the unit resistances are GIVEN
+  // from the single-pile calculation, never re-derived from c_u here.
+  pgRows?: number; // piles along one side of the grid
+  pgCols?: number; // piles along the other side of the grid
+  pgSpacing?: number; // centre-to-centre pile spacing s (m)
+  pgDiameter?: number; // pile diameter D (m)
+  pgLength?: number; // pile length L (m)
+  pgSingleQu?: number; // ultimate capacity Q_u of one pile (kN) — given
+  pgFs?: number; // unit shaft friction f_s (kPa) — given
+  pgQb?: number; // end-bearing pressure q_b (kPa) — given
+  // pavement design traffic (transport.pavement_traffic) — AASHTO 1993
+  // ESAL method: AADT, % heavy, directional + lane distribution, truck
+  // factor, growth rate and design life → daily ESALs, growth factor G
+  // and design ESALs W18.
+  ptAADT?: number; // annual average daily traffic, both directions (veh/day)
+  ptPctHeavy?: number | null; // heavy vehicles as % of AADT (0–100); 0 is meaningful — the engine flags it
+  ptDD?: number | null; // directional distribution (0–1; 0.5 = half each way)
+  ptLDF?: number | null; // lane distribution factor (0–1; 0.8 = two lanes each way)
+  ptTF?: number | null; // truck factor (ESALs per heavy vehicle)
+  ptGrowth?: number | null; // traffic growth rate r (%/year)
+  ptLife?: number | null; // design life n (years)
+  // flexible pavement (transport.pavement_flexible) — AASHTO 1993
+  // equation: the required structural number is SOLVED, never given;
+  // the provided SN comes from the layer coefficients, thicknesses
+  // (mm) and drainage coefficients.
+  pvW18?: number; // design ESALs W18 over the design life (from pavement traffic)
+  pvCBR?: number; // subgrade California bearing ratio (%)
+  pvReliability?: number | null; // design reliability R (%); default 90
+  pvS0?: number | null; // overall standard deviation S0; default 0.45
+  pvP0?: number | null; // initial serviceability p0; default 4.2
+  pvPt?: number | null; // terminal serviceability pt; default 2.5 (must be below p0)
+  pvA1?: number; // surface layer coefficient a1 (asphalt ≈ 0.44)
+  pvD1?: number; // surface thickness D1 (mm)
+  pvA2?: number | null; // base layer coefficient a2 (granular ≈ 0.14)
+  pvD2?: number | null; // base thickness D2 (mm) — omit for no base
+  pvM2?: number | null; // base drainage coefficient m2 (1.0 = good drainage)
+  pvA3?: number | null; // subbase layer coefficient a3 (granular ≈ 0.11)
+  pvD3?: number | null; // subbase thickness D3 (mm) — omit for no subbase
+  pvM3?: number | null; // subbase drainage coefficient m3 (1.0 = good drainage)
+  // rigid pavement (transport.pavement_rigid) — Westergaard load
+  // stresses (AASHTO 1993 rigid background): the radius of relative
+  // stiffness l is COMPUTED from E, h, μ and k, never taken as a given.
+  prE?: number | null; // concrete elastic modulus E (MPa); default 30,000
+  prH?: number | null; // slab thickness h (mm)
+  prK?: number | null; // modulus of subgrade reaction k (MPa/mm)
+  prMu?: number | null; // Poisson's ratio of the concrete μ; default 0.15
+  prP?: number | null; // wheel load P (kN)
+  prA?: number | null; // contact radius of the wheel load a (mm); default 150
+  prFr?: number | null; // concrete flexural strength f_r, modulus of rupture (MPa)
   // lateral earth pressure on a retaining wall (geotech.lateral_earth_pressure) —
   // Rankine / Coulomb, active / passive / at-rest, solving for the resultant
   // thrust & line of action or a gravity wall's factors of safety.
@@ -1707,6 +2022,101 @@ export type ComputeBody = {
   sedLength?: number | null; // basin length (m) — with width, an alternative to surface area
   sedWidth?: number | null; // basin width (m) — with length, an alternative to surface area
   sedDepth?: number | null; // basin side water depth H (m) — for the detention time (optional)
+  // rapid sand filtration (env.water_filtration) — design flow and filtration
+  // rate → total filter area, area per bed (rounded up to whole m²), actual
+  // rate, one-out rate and backwash water; design mode sizes the beds,
+  // check mode verifies beds already sized.
+  wfSolveFor?: string; // "design" | "check"
+  wfFlow?: number; // design flow Q (m³/day)
+  wfRate?: number; // design filtration rate v (m/h)
+  wfNBeds?: number; // number of filter beds n
+  wfBedArea?: number | null; // area per bed A_f (m²) — check mode only
+  wfBackwashRate?: number | null; // backwash rate v_bw (m/h); default 30
+  wfBackwashMin?: number | null; // backwash duration t_bw (min); default 10
+  wfBackwashesPerDay?: number | null; // backwashes per bed per day; default 1
+  // chlorination (env.water_disinfection) — demand + residual → dose; contact
+  // time → CT against a GIVEN required CT; daily chlorine use M = Q × D.
+  wdFlow?: number; // design flow Q (m³/day)
+  wdDemand?: number; // chlorine demand (mg/L)
+  wdResidual?: number; // required free chlorine residual at the tap (mg/L)
+  wdContactMin?: number; // contact time t (min)
+  wdCtReq?: number; // required CT (mg·min/L) — a given regulatory value
+  // rational method + Kirpich Tc (hyd.rational_runoff) — peak runoff from
+  // a small catchment; the intensity is a GIVEN IDF input, never calculated.
+  hrArea?: number; // catchment area A (km²)
+  hrCoeff?: number; // runoff coefficient C (0, 1]
+  hrFlowPath?: number; // longest flow path L (m)
+  hrSlope?: number; // catchment slope S as a fraction (m/m)
+  hrIntensity?: number; // design rainfall intensity i (mm/hr) — given, from the IDF curves at duration Tc
+  // triangular hydrograph (hyd.unit_hydrograph) — rainfall excess to a
+  // hydrograph peak; losses as a single lump.
+  hhRainfall?: number; // storm rainfall P (mm)
+  hhLosses?: number; // losses L (mm)
+  hhArea?: number; // catchment area A (km²)
+  hhBaseTime?: number; // hydrograph base time T_b (hr)
+  // Gumbel flood frequency (hyd.flood_frequency) — design flood from a
+  // record of annual maxima by the method of moments.
+  hfMean?: number; // mean annual maximum flow (m³/s)
+  hfStd?: number; // standard deviation of the annual maxima (m³/s)
+  hfReturnPeriod?: number; // return period T (years)
+  hfNYears?: number; // length of the record (years) — short-record limitation only
+  // Φ-index losses (hyd.infiltration) — storm water balance, losses
+  // spread evenly over the storm.
+  hiRainfall?: number; // storm rainfall P (mm)
+  hiRunoff?: number; // runoff depth R (mm), measured at the outlet
+  hiDuration?: number; // storm duration t (hr)
+  // hydrostatic pressure + gate force (hyd.hydrostatic_pressure) —
+  // p = ρgh, F = p_c·A, p_abs = p_gauge + p_atm, head = p/ρg.
+  hpRho?: number; // fluid density ρ (kg/m³) — omit for water 1000
+  hpG?: number; // gravity g (m/s²) — omit for 9.81
+  hpDepth?: number; // depth h (m) at which the gauge pressure is reported
+  hpTopDepth?: number; // gate top edge below the free surface (m)
+  hpGateHeight?: number; // gate height (m)
+  hpGateWidth?: number; // gate width (m)
+  hpPatm?: number; // atmospheric pressure (kPa) — omit for 101.3
+  // Venturi meter (hyd.venturi_meter) — continuity through the
+  // contraction, Bernoulli for the pressure drop.
+  vnD1?: number; // upstream pipe diameter D₁ (m)
+  vnD2?: number; // throat diameter D₂ (m) — must be smaller than D₁
+  vnDischarge?: number; // discharge Q (m³/s)
+  vnRho?: number; // fluid density ρ (kg/m³) — omit for water 1000
+  vnG?: number; // gravity g (m/s²) — omit for 9.81
+  // axial stress, strain and extension (struct.axial_stress) — σ = P/A,
+  // Hooke's law ε = σ/E, extension δ = PL/AE; f_y is a required input so
+  // the below-yield check that makes Hooke's law valid is a real check.
+  axLoad?: number; // axial load P (kN), tension positive, compression negative
+  axArea?: number; // cross-sectional area A (mm²)
+  axModulus?: number; // modulus of elasticity E (GPa)
+  axLength?: number; // bar length L (m)
+  axYield?: number; // yield strength f_y (MPa)
+  // bending stress in a rectangular section (struct.bending_stress) —
+  // the flexure formula σ = My/I, I = bd³/12, Z = bd²/6.
+  bnMoment?: number; // bending moment M (kN·m), sagging positive
+  bnWidth?: number; // section width b (mm)
+  bnDepth?: number; // section depth d (mm)
+  // shear stress in a rectangular beam (struct.shear_stress) — the peak
+  // is 1.5× the average at the neutral axis, rectangle only.
+  ssShear?: number; // shear force V (kN)
+  ssWidth?: number; // section width b (mm)
+  ssDepth?: number; // section depth d (mm)
+  // torsion of a solid circular shaft (struct.torsion) — τ = Tr/J and
+  // the angle of twist φ = TL/GJ.
+  toTorque?: number; // applied torque T (kN·m)
+  toDiameter?: number; // shaft diameter d (mm), solid circular
+  toShearModulus?: number; // shear modulus G (GPa)
+  toLength?: number; // shaft length L (m)
+  bcSpan?: number; // beam-calculus span L (m)
+  bcUdl?: number; // beam-calculus full-span UDL w (kN/m)
+  bcIntervals?: number; // beam-calculus equal intervals n (even, ≥ 2)
+  mxA1?: number; // linear-system a₁ (equation 1, x coefficient)
+  mxB1?: number; // linear-system b₁ (equation 1, y coefficient)
+  mxC1?: number; // linear-system c₁ (equation 1, right-hand side)
+  mxA2?: number; // linear-system a₂ (equation 2, x coefficient)
+  mxB2?: number; // linear-system b₂ (equation 2, y coefficient)
+  mxC2?: number; // linear-system c₂ (equation 2, right-hand side)
+  boSpan?: number; // beam-ODE span L (m)
+  boUdl?: number; // beam-ODE full-span UDL w (kN/m)
+  boEI?: number; // beam-ODE flexural rigidity EI (kN·m², assumed)
   // differential (spirit) levelling reduction (svy.levelling) — reduce a full level
   // book to reduced levels by rise-and-fall AND height-of-collimation, with the
   // arithmetic / rise-fall / collimation checks, misclosure on a closing benchmark
@@ -2366,6 +2776,138 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "struct.rc_slab_two_way": {
+    engineKey: "struct.rc_slab_two_way",
+    domain: "structural",
+    fallback: RC_SLAB_TWO_WAY_EXAMPLE,
+    defaultStandard: RC_SLAB_TWO_WAY_EXAMPLE.provenance.standard,
+    standardFor: () => "BS 8110-1:1997, §3.5.3",
+    buildInputs: (b) => {
+      const lx = Number(b.twLx);
+      const ly = Number(b.twLy);
+      const wEd = Number(b.twWEd);
+      const depth = Number(b.twD ?? b.d);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // Spans + load + depth + materials are always required; the edge
+      // condition must be one of the Table 3.13/3.14 panel types.
+      if (!(lx > 0 && ly > 0 && wEd > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const edge =
+        b.twEdge === "simply_supported"
+          ? "simply_supported"
+          : b.twEdge === "one_short_edge_discontinuous"
+            ? "one_short_edge_discontinuous"
+            : b.twEdge === "one_long_edge_discontinuous"
+              ? "one_long_edge_discontinuous"
+              : b.twEdge === "two_adjacent_edges_discontinuous"
+                ? "two_adjacent_edges_discontinuous"
+                : b.twEdge === "two_short_edges_discontinuous"
+                  ? "two_short_edges_discontinuous"
+                  : b.twEdge === "two_long_edges_discontinuous"
+                    ? "two_long_edges_discontinuous"
+                    : b.twEdge === "three_edges_discontinuous_one_long_continuous"
+                      ? "three_edges_discontinuous_one_long_continuous"
+                      : b.twEdge === "three_edges_discontinuous_one_short_continuous"
+                        ? "three_edges_discontinuous_one_short_continuous"
+                        : b.twEdge === "four_edges_discontinuous"
+                          ? "four_edges_discontinuous"
+                          : b.twEdge === "interior"
+                            ? "interior"
+                            : null;
+      if (edge === null) return null;
+      const inputs: Record<string, unknown> = { edge_condition: edge, lx, ly, w_Ed: wEd, d: depth, fcu: fck, fy: fyk };
+
+      // Inner-layer depth for the long-span steel; defaults to d (the
+      // engine applies the same default when dy is omitted).
+      if (b.twDy != null && Number(b.twDy) > 0) inputs.dy = Number(b.twDy);
+
+      // Overall depth enables the BS 8110 Table 3.25 gross-area minimum.
+      if (b.twH != null && Number(b.twH) > 0) inputs.h = Number(b.twH);
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const edge =
+        b.twEdge === "simply_supported"
+          ? "Simply supported (Table 3.13)"
+          : b.twEdge === "one_short_edge_discontinuous"
+            ? "One short edge discontinuous"
+            : b.twEdge === "one_long_edge_discontinuous"
+              ? "One long edge discontinuous"
+              : b.twEdge === "two_adjacent_edges_discontinuous"
+                ? "Two adjacent edges discontinuous"
+                : b.twEdge === "two_short_edges_discontinuous"
+                  ? "Two short edges discontinuous"
+                  : b.twEdge === "two_long_edges_discontinuous"
+                    ? "Two long edges discontinuous"
+                    : b.twEdge === "three_edges_discontinuous_one_long_continuous"
+                      ? "Three edges discontinuous (one long edge continuous)"
+                      : b.twEdge === "three_edges_discontinuous_one_short_continuous"
+                        ? "Three edges discontinuous (one short edge continuous)"
+                        : b.twEdge === "four_edges_discontinuous"
+                          ? "Four edges discontinuous"
+                          : "Interior panel — four edges continuous";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: "BS 8110" },
+        { label: "Edge condition", value: edge },
+        { label: "Short span l_x", value: `${b.twLx ?? "?"} mm` },
+        { label: "Long span l_y", value: `${b.twLy ?? "?"} mm` },
+        { label: "Total design load w_Ed", value: `${b.twWEd ?? "?"} kN/m²` },
+        { label: "Effective depth d", value: `${b.twD ?? b.d ?? "?"} mm` },
+      ];
+      if (b.twDy != null && Number(b.twDy) > 0) rows.push({ label: "Inner-layer depth d_y", value: `${b.twDy} mm` });
+      if (b.twH != null && Number(b.twH) > 0) rows.push({ label: "Overall depth h", value: `${b.twH} mm` });
+      rows.push({ label: "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
+      return rows;
+    },
+  },
+  "struct.rc_slab_ddm": {
+    engineKey: "struct.rc_slab_ddm",
+    domain: "structural",
+    fallback: RC_SLAB_DDM_EXAMPLE,
+    defaultStandard: RC_SLAB_DDM_EXAMPLE.provenance.standard,
+    standardFor: () => "ACI 318-19, §8.10",
+    buildInputs: (b) => {
+      const l1 = Number(b.ddmL1);
+      const l2 = Number(b.ddmL2);
+      const c1 = Number(b.ddmC1);
+      const c2 = Number(b.ddmC2);
+      const qu = Number(b.ddmQu);
+      const D = Number(b.ddmD);
+      const L = Number(b.ddmL);
+      const h = Number(b.ddmH);
+      const depth = Number(b.ddmDepth ?? b.d);
+      const fc = Number(b.fck);
+      const fy = Number(b.fyk);
+      // Geometry + load + section + materials are always required; D and
+      // L must be present (the engine enforces L/D ≤ 2 and refuses D = 0
+      // with live load). Spans default to 3 in the engine when omitted.
+      if (!(l1 > 0 && l2 > 0 && c1 > 0 && c2 > 0 && qu > 0 && h > 0 && depth > 0 && fc > 0 && fy > 0)) return null;
+      if (!(D >= 0 && L >= 0)) return null;
+      const inputs: Record<string, unknown> = { l1, l2, c1, c2, qu, D, L, h, d: depth, fc, fy };
+      if (b.ddmSpans1 != null && Number(b.ddmSpans1) > 0) inputs.spans_1 = Number(b.ddmSpans1);
+      if (b.ddmSpans2 != null && Number(b.ddmSpans2) > 0) inputs.spans_2 = Number(b.ddmSpans2);
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: "ACI 318-19" },
+        { label: "Method", value: "Direct Design Method (§8.10) — flat plate, no beams" },
+        { label: "Span l_1 (direction of the moments)", value: `${b.ddmL1 ?? "?"} mm` },
+        { label: "Span l_2 (design-strip width)", value: `${b.ddmL2 ?? "?"} mm` },
+        { label: "Column dimensions c_1 × c_2", value: `${b.ddmC1 ?? "?"} × ${b.ddmC2 ?? "?"} mm` },
+        { label: "Total factored load q_u", value: `${b.ddmQu ?? "?"} kN/m²` },
+        { label: "Unfactored dead load D", value: `${b.ddmD ?? "?"} kN/m²` },
+        { label: "Unfactored live load L", value: `${b.ddmL ?? "?"} kN/m²` },
+        { label: "Continuous spans (l_1 × l_2)", value: `${b.ddmSpans1 ?? 3} × ${b.ddmSpans2 ?? 3}` },
+        { label: "Overall thickness h", value: `${b.ddmH ?? "?"} mm` },
+        { label: "Effective depth d", value: `${b.ddmDepth ?? b.d ?? "?"} mm` },
+        { label: "Concrete strength f′_c", value: `${b.fck ?? "?"} MPa` },
+        { label: "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` },
+      ];
+      return rows;
+    },
+  },
   "struct.steel_beam": {
     engineKey: "struct.steel_beam",
     domain: "structural",
@@ -2471,6 +3013,158 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "struct.steel_tension": {
+    engineKey: "struct.steel_tension",
+    domain: "structural",
+    fallback: STEEL_TENSION_EXAMPLE,
+    defaultStandard: STEEL_TENSION_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "AISC"
+        ? STEEL_TENSION_AISC_EXAMPLE
+        : inputs?.code === "BS5950"
+          ? STEEL_TENSION_BS5950_EXAMPLE
+          : STEEL_TENSION_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "AISC"
+        ? "AISC 360, Ch. D"
+        : inputs?.code === "BS5950"
+          ? "BS 5950-1:2000, §4.6"
+          : "BS EN 1993-1-1:2005, §6.2.3",
+    buildInputs: (b) => {
+      const width = Number(b.tnB);
+      const thick = Number(b.tnT);
+      const fy = Number(b.tnFy);
+      const fu = Number(b.tnFu);
+      // Bar size + both strengths are always required.
+      if (!(width > 0 && thick > 0 && fy > 0 && fu > 0)) return null;
+      const code = b.tnCode === "AISC" ? "AISC" : b.tnCode === "BS5950" ? "BS5950" : "EC3";
+      const holes = Math.max(0, Math.floor(Number(b.tnHoles ?? 0)));
+      const d0 = Number(b.tnD0);
+      // Holed bars need a hole diameter.
+      if (holes > 0 && !(d0 > 0)) return null;
+      const inputs: Record<string, unknown> = { code, b: width, t: thick, fy, fu, n_holes: holes };
+      if (holes > 0) inputs.d0 = d0;
+      // EC3 partial factors only (the engine defaults are the recommended 1.0 / 1.25).
+      if (code === "EC3") {
+        if (b.tnGammaM0 != null && Number(b.tnGammaM0) > 0) inputs.gamma_M0 = Number(b.tnGammaM0);
+        if (b.tnGammaM2 != null && Number(b.tnGammaM2) > 0) inputs.gamma_M2 = Number(b.tnGammaM2);
+      }
+      // AISC shear-lag factor only (omit for the plate default 1.0).
+      if (code === "AISC" && b.tnU != null && Number(b.tnU) > 0) inputs.U = Number(b.tnU);
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.tnCode === "AISC" ? "AISC 360" : b.tnCode === "BS5950" ? "BS 5950-1" : "EC3";
+      const holes = Math.max(0, Math.floor(Number(b.tnHoles ?? 0)));
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Bar", value: `${b.tnB ?? "?"} × ${b.tnT ?? "?"} mm` },
+        { label: code === "AISC 360" ? "Yield strength F_y" : code === "BS 5950-1" ? "Yield strength p_y" : "Yield strength f_y", value: `${b.tnFy ?? "?"} MPa` },
+        { label: code === "AISC 360" ? "Ultimate strength F_u" : "Ultimate strength f_u", value: `${b.tnFu ?? "?"} MPa` },
+      ];
+      rows.push(
+        holes > 0
+          ? { label: "Holes across the section", value: `${holes} × ⌀${b.tnD0 ?? "?"} mm` }
+          : { label: "Holes across the section", value: "none" },
+      );
+      return rows;
+    },
+  },
+  "struct.steel_bolted_connection": {
+    engineKey: "struct.steel_bolted_connection",
+    domain: "structural",
+    fallback: STEEL_CONNECTION_EXAMPLE,
+    defaultStandard: STEEL_CONNECTION_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "AISC"
+        ? STEEL_CONNECTION_AISC_EXAMPLE
+        : inputs?.code === "BS5950"
+          ? STEEL_CONNECTION_BS5950_EXAMPLE
+          : STEEL_CONNECTION_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "AISC"
+        ? "AISC 360, Ch. J"
+        : inputs?.code === "BS5950"
+          ? "BS 5950-1:2000, §6.3"
+          : "BS EN 1993-1-8:2005, §3.6",
+    buildInputs: (b) => {
+      const n = Math.floor(Number(b.cnBolts));
+      const d = Number(b.cnD);
+      const d0 = Number(b.cnD0);
+      const t = Number(b.cnT);
+      const width = Number(b.cnB);
+      const e1 = Number(b.cnE1);
+      const e2 = Number(b.cnE2);
+      const p1 = Number(b.cnP1);
+      const fu = Number(b.cnFu);
+      // Bolt count, sizes, plate and geometry are always required, and the
+      // geometry must leave a gauge and clear the holes.
+      if (!(n >= 1 && d > 0 && d0 > d && t > 0 && width > 0 && e1 > d0 / 2 && 2 * e2 < width && p1 > d0 && fu > 0)) return null;
+      const code = b.cnCode === "AISC" ? "AISC" : b.cnCode === "BS5950" ? "BS5950" : "EC3";
+      const threads = b.cnThreadsInPlane === false ? false : true;
+      const inputs: Record<string, unknown> = {
+        code,
+        n_bolts: n,
+        n_shear_planes: b.cnPlanes === 2 ? 2 : 1,
+        d,
+        d0,
+        threads_in_plane: threads,
+        fu,
+        t,
+        b: width,
+        e1,
+        e2,
+        p1,
+      };
+      // EC3 / BS 5950 shear needs the bolt strength and, with the threads
+      // in the plane, the stress area; AISC reads both from the bolt type.
+      if (code !== "AISC") {
+        const fub = Number(b.cnFub);
+        if (!(fub > 0)) return null;
+        inputs.f_ub = fub;
+        if (threads) {
+          const as = Number(b.cnAs);
+          if (!(as > 0)) return null;
+          inputs.A_s = as;
+        }
+        if (b.cnGrade) inputs.bolt_grade = b.cnGrade;
+      } else {
+        inputs.bolt_type = b.cnBoltType === "A490" ? "A490" : "A325";
+      }
+      // BS 5950 bearing needs the plate grade.
+      if (code === "BS5950") {
+        const plateFy = Number(b.cnPlateFy);
+        if (!(plateFy > 0)) return null;
+        inputs.plate_fy = plateFy;
+        if (b.cnPs != null && Number(b.cnPs) > 0) inputs.p_s = Number(b.cnPs);
+      }
+      // EC3 partial factor only (the engine default is the recommended 1.25).
+      if (code === "EC3" && b.cnGammaM2 != null && Number(b.cnGammaM2) > 0) inputs.gamma_M2 = Number(b.cnGammaM2);
+      // The member check is added only when a member resistance is given.
+      if (b.cnMemberKn != null && Number(b.cnMemberKn) > 0) inputs.member_resistance_kn = Number(b.cnMemberKn);
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.cnCode === "AISC" ? "AISC 360" : b.cnCode === "BS5950" ? "BS 5950-1" : "EC3";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        {
+          label: "Bolts",
+          value:
+            code === "AISC 360"
+              ? `${b.cnBolts ?? "?"} × M${b.cnD ?? "?"} ${b.cnBoltType === "A490" ? "A490" : "A325"}`
+              : `${b.cnBolts ?? "?"} × M${b.cnD ?? "?"} grade ${b.cnGrade ?? "8.8"}`,
+        },
+        { label: "Shear planes per bolt", value: `${b.cnPlanes === 2 ? 2 : 1}` },
+        { label: "Hole diameter d_0", value: `${b.cnD0 ?? "?"} mm` },
+        { label: "Plate", value: `${b.cnB ?? "?"} × ${b.cnT ?? "?"} mm, ${code === "AISC 360" ? "F_u" : "f_u"} ${b.cnFu ?? "?"} MPa` },
+        { label: "Geometry", value: `e_1 ${b.cnE1 ?? "?"} mm, e_2 ${b.cnE2 ?? "?"} mm, p_1 ${b.cnP1 ?? "?"} mm` },
+      ];
+      if (b.cnMemberKn != null && Number(b.cnMemberKn) > 0)
+        rows.push({ label: "Member tension resistance", value: `${b.cnMemberKn} kN` });
+      return rows;
+    },
+  },
   "struct.rc_beam_shear": {
     engineKey: "struct.rc_beam_shear",
     domain: "structural",
@@ -2482,7 +3176,9 @@ const MODULES: Record<string, ModuleSpec> = {
           ? RC_BEAM_SHEAR_ACI_CAPACITY_EXAMPLE
           : RC_BEAM_SHEAR_ACI_EXAMPLE
         : inputs?.code === "BS8110"
-          ? RC_BEAM_SHEAR_BS8110_EXAMPLE
+          ? inputs?.solve_for === "capacity"
+            ? RC_BEAM_SHEAR_BS8110_CAPACITY_EXAMPLE
+            : RC_BEAM_SHEAR_BS8110_EXAMPLE
           : inputs?.solve_for === "capacity"
             ? RC_BEAM_SHEAR_CAPACITY_EXAMPLE
             : RC_BEAM_SHEAR_EXAMPLE,
@@ -2592,17 +3288,29 @@ const MODULES: Record<string, ModuleSpec> = {
     domain: "structural",
     fallback: RC_COLUMN_EXAMPLE,
     defaultStandard: RC_COLUMN_EXAMPLE.provenance.standard,
-    // Citation only (no ACI worked example exists yet, so the fallback
-    // title stays the code-neutral column one): an ACI run must still cite
-    // ACI 318 on every step, never the EC2 default. A BS 8110 run gets the
-    // authored BS 8110 column example as its fallback.
+    // Code + mode: a check run gets the check example's title, never the
+    // moment-capacity one. No ACI worked example exists yet, so an ACI run
+    // uses the EC2 example for its mode — the EC2 titles stay code-neutral,
+    // so an ACI run is never titled with the wrong code. A BS 8110 run gets
+    // the authored BS 8110 column example for its mode; a biaxial run gets
+    // the BS 8110 §3.8.4.5 biaxial example (the only code with a biaxial mode).
     fallbackFor: (inputs) =>
-      inputs?.code === "BS8110" ? RC_COLUMN_BS8110_EXAMPLE : RC_COLUMN_EXAMPLE,
+      inputs?.solve_for === "biaxial"
+        ? RC_COLUMN_BS8110_BIAXIAL_EXAMPLE
+        : inputs?.code === "BS8110"
+          ? inputs?.solve_for === "check"
+            ? RC_COLUMN_BS8110_CHECK_EXAMPLE
+            : RC_COLUMN_BS8110_EXAMPLE
+          : inputs?.solve_for === "check"
+            ? RC_COLUMN_CHECK_EXAMPLE
+            : RC_COLUMN_EXAMPLE,
     standardFor: (inputs) =>
       inputs?.code === "ACI"
         ? "ACI 318"
         : inputs?.code === "BS8110"
-          ? "BS 8110-1:1997, §3.8.4"
+          ? inputs?.solve_for === "biaxial"
+            ? "BS 8110-1:1997, §3.8.4.5"
+            : "BS 8110-1:1997, §3.8.4"
           : RC_COLUMN_EXAMPLE.provenance.standard,
     buildInputs: (b) => {
       const fck = Number(b.fck);
@@ -2610,7 +3318,7 @@ const MODULES: Record<string, ModuleSpec> = {
       if (!(fck > 0 && fyk > 0)) return null;
       const code = b.rcolCode === "ACI" ? "ACI" : b.rcolCode === "BS8110" ? "BS8110" : "EC2";
       const shape = b.rcolShape === "circular" ? "circular" : "rectangular";
-      const solveFor = b.rcolSolveFor === "check" ? "check" : "moment";
+      const solveFor = b.rcolSolveFor === "check" ? "check" : b.rcolSolveFor === "biaxial" ? "biaxial" : "moment";
       if (b.rcolNEd == null || !Number.isFinite(Number(b.rcolNEd))) return null;
       const inputs: Record<string, unknown> = {
         code,
@@ -2650,6 +3358,16 @@ const MODULES: Record<string, ModuleSpec> = {
         inputs.M_Ed = med;
       }
 
+      // Biaxial mode (BS 8110-1 §3.8.4.5 only — the engine refuses other
+      // codes, circular sections and tensile axial load) needs both moments.
+      if (solveFor === "biaxial") {
+        const mx = Number(b.rcolMx);
+        const my = Number(b.rcolMy);
+        if (!(mx >= 0 && my >= 0)) return null;
+        inputs.M_Edx = mx;
+        inputs.M_Edy = my;
+      }
+
       // Only override EC2 defaults when explicitly supplied.
       if (code === "EC2") {
         if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.alphaCc);
@@ -2661,12 +3379,12 @@ const MODULES: Record<string, ModuleSpec> = {
     inputsSummary: (b) => {
       const code = b.rcolCode === "ACI" ? "ACI 318" : b.rcolCode === "BS8110" ? "BS 8110" : "EC2";
       const shape = b.rcolShape === "circular" ? "circular" : "rectangular";
-      const solveFor = b.rcolSolveFor === "check" ? "check" : "moment";
+      const solveFor = b.rcolSolveFor === "check" ? "check" : b.rcolSolveFor === "biaxial" ? "biaxial" : "moment";
       const rows: { label: string; value: string }[] = [
         { label: "Design code", value: code },
         {
           label: "Section / solve for",
-          value: `${shape} · ${solveFor === "check" ? "utilisation check" : "moment capacity at N_Ed"}`,
+          value: `${shape} · ${solveFor === "check" ? "utilisation check" : solveFor === "biaxial" ? "biaxial check (BS 8110 §3.8.4.5)" : "moment capacity at N_Ed"}`,
         },
       ];
       if (shape === "rectangular") {
@@ -2680,6 +3398,10 @@ const MODULES: Record<string, ModuleSpec> = {
       rows.push({ label: "Axial demand N_Ed", value: `${b.rcolNEd ?? "?"} kN` });
       if (solveFor === "check") {
         rows.push({ label: "Moment demand M_Ed", value: `${b.rcolMEd ?? "?"} kN·m` });
+      }
+      if (solveFor === "biaxial") {
+        rows.push({ label: "Moment demand M_Edx", value: `${b.rcolMx ?? "?"} kN·m` });
+        rows.push({ label: "Moment demand M_Edy", value: `${b.rcolMy ?? "?"} kN·m` });
       }
       rows.push({ label: b.rcolCode === "ACI" ? "Concrete strength f′_c" : b.rcolCode === "BS8110" ? "Concrete strength f_cu" : "Concrete strength f_ck", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.rcolCode === "ACI" || b.rcolCode === "BS8110" ? "Steel yield f_y" : "Steel yield f_yk", value: `${b.fyk ?? "?"} MPa` });
@@ -2965,6 +3687,85 @@ const MODULES: Record<string, ModuleSpec> = {
       }
       return rows;
     },
+  },
+  "geotech.phase_relationships": {
+    engineKey: "geotech.phase_relationships",
+    domain: "geotechnical",
+    fallback: SOIL_PHASE_ENGINE_EXAMPLE,
+    defaultStandard: SOIL_PHASE_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const e = Number(b.phE);
+      const w = Number(b.phW);
+      const gs = Number(b.phGs);
+      const gammaW = b.phGammaW != null ? Number(b.phGammaW) : 9.81;
+      // Void ratio and specific gravity must be positive; water content
+      // may be zero (a dry soil) but never negative.
+      if (!(e > 0 && w >= 0 && gs > 0 && gammaW > 0)) return null;
+      return {
+        void_ratio: e,
+        water_content_pct: w,
+        specific_gravity: gs,
+        gamma_w: gammaW,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Void ratio e", value: `${b.phE ?? "?"}` },
+      { label: "Water content w", value: `${b.phW ?? "?"}%` },
+      { label: "Specific gravity G_s", value: `${b.phGs ?? "?"}` },
+      { label: "Unit weight of water γ_w", value: `${b.phGammaW ?? 9.81} kN/m³` },
+    ],
+  },
+  "geotech.pile_group": {
+    engineKey: "geotech.pile_group",
+    domain: "geotechnical",
+    fallback: PILE_GROUP_ENGINE_EXAMPLE,
+    defaultStandard: PILE_GROUP_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const rows = Number(b.pgRows);
+      const cols = Number(b.pgCols);
+      const spacing = Number(b.pgSpacing);
+      const diameter = Number(b.pgDiameter);
+      const length = Number(b.pgLength);
+      const singleQu = Number(b.pgSingleQu);
+      const fs = Number(b.pgFs);
+      const qb = Number(b.pgQb);
+      // The grid must hold whole piles; geometry and the single-pile
+      // capacity must be positive; the unit resistances may be zero
+      // (a frictionless shaft, a tip in nothing) but never negative.
+      if (
+        !(
+          Number.isInteger(rows) &&
+          Number.isInteger(cols) &&
+          rows >= 1 &&
+          cols >= 1 &&
+          spacing > 0 &&
+          diameter > 0 &&
+          length > 0 &&
+          singleQu > 0 &&
+          fs >= 0 &&
+          qb >= 0
+        )
+      )
+        return null;
+      return {
+        rows,
+        cols,
+        spacing,
+        diameter,
+        length,
+        single_capacity: singleQu,
+        shaft_friction: fs,
+        base_pressure: qb,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Pile group", value: `${b.pgRows ?? "?"} × ${b.pgCols ?? "?"} piles, spacing s = ${b.pgSpacing ?? "?"} m` },
+      { label: "Pile diameter D", value: `${b.pgDiameter ?? "?"} m` },
+      { label: "Pile length L", value: `${b.pgLength ?? "?"} m` },
+      { label: "Single-pile capacity Q_u", value: `${b.pgSingleQu ?? "?"} kN (given)` },
+      { label: "Unit shaft friction f_s", value: `${b.pgFs ?? "?"} kPa (given)` },
+      { label: "End-bearing pressure q_b", value: `${b.pgQb ?? "?"} kPa (given)` },
+    ],
   },
   "geotech.lateral_earth_pressure": {
     engineKey: "geotech.lateral_earth_pressure",
@@ -4013,6 +4814,146 @@ const MODULES: Record<string, ModuleSpec> = {
       return rows;
     },
   },
+  "transport.pavement_traffic": {
+    engineKey: "transport.pavement_traffic",
+    domain: "transportation",
+    fallback: PAVEMENT_TRAFFIC_EXAMPLE,
+    defaultStandard: PAVEMENT_TRAFFIC_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const aadt = Number(b.ptAADT);
+      const tf = Number(b.ptTF);
+      const growth = b.ptGrowth != null ? Number(b.ptGrowth) : NaN;
+      const life = Number(b.ptLife);
+      // AADT, truck factor, growth and life are always required; the
+      // distributions default in the engine (0.5 / 0.8) when omitted.
+      // pct_heavy = 0 is meaningful — the engine flags the zero-traffic
+      // road as an anomaly with results, so it passes through.
+      if (!(aadt > 0 && tf > 0 && life > 0)) return null;
+      if (!Number.isFinite(growth) || growth < 0) return null;
+      const pct = b.ptPctHeavy != null ? Number(b.ptPctHeavy) : NaN;
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) return null;
+      const inputs: Record<string, unknown> = {
+        code: "AASHTO",
+        AADT: aadt,
+        pct_heavy: pct,
+        truck_factor: tf,
+        growth_rate: growth,
+        design_life: life,
+      };
+      if (b.ptDD != null && Number(b.ptDD) > 0 && Number(b.ptDD) <= 1)
+        inputs.directional_distribution = Number(b.ptDD);
+      if (b.ptLDF != null && Number(b.ptLDF) > 0 && Number(b.ptLDF) <= 1)
+        inputs.lane_distribution = Number(b.ptLDF);
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const rows: { label: string; value: string }[] = [
+        { label: "Design standard", value: "AASHTO 1993" },
+        { label: "AADT", value: `${b.ptAADT ?? "?"} veh/day` },
+        { label: "Heavy vehicles", value: `${b.ptPctHeavy ?? "?"}% of AADT` },
+        { label: "Directional distribution", value: `${b.ptDD ?? 0.5}` },
+        { label: "Lane distribution factor", value: `${b.ptLDF ?? 0.8}` },
+        { label: "Truck factor", value: `${b.ptTF ?? "?"} ESALs/HV` },
+        { label: "Growth rate r", value: `${b.ptGrowth ?? "?"}%/year` },
+        { label: "Design life n", value: `${b.ptLife ?? "?"} years` },
+      ];
+      return rows;
+    },
+  },
+  "transport.pavement_flexible": {
+    engineKey: "transport.pavement_flexible",
+    domain: "transportation",
+    fallback: PAVEMENT_FLEXIBLE_EXAMPLE,
+    defaultStandard: PAVEMENT_FLEXIBLE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const w18 = Number(b.pvW18);
+      const cbr = Number(b.pvCBR);
+      const a1 = Number(b.pvA1);
+      const d1 = Number(b.pvD1);
+      // Traffic, subgrade and the surface layer are always required; the
+      // base and subbase are optional (omitted = no such layer).
+      if (!(w18 > 0 && cbr > 0 && a1 > 0 && d1 > 0)) return null;
+      const inputs: Record<string, unknown> = {
+        code: "AASHTO",
+        W18: w18,
+        CBR: cbr,
+        a1,
+        D1_mm: d1,
+      };
+      if (b.pvReliability != null && Number(b.pvReliability) > 0)
+        inputs.reliability = Number(b.pvReliability);
+      if (b.pvS0 != null && Number(b.pvS0) > 0) inputs.S0 = Number(b.pvS0);
+      if (b.pvP0 != null && Number(b.pvP0) > 0) inputs.p0 = Number(b.pvP0);
+      if (b.pvPt != null && Number(b.pvPt) > 0) inputs.pt = Number(b.pvPt);
+      if (b.pvD2 != null && Number(b.pvD2) > 0) {
+        inputs.D2_mm = Number(b.pvD2);
+        if (b.pvA2 != null && Number(b.pvA2) > 0) inputs.a2 = Number(b.pvA2);
+        if (b.pvM2 != null && Number(b.pvM2) > 0) inputs.m2 = Number(b.pvM2);
+      }
+      if (b.pvD3 != null && Number(b.pvD3) > 0) {
+        inputs.D3_mm = Number(b.pvD3);
+        if (b.pvA3 != null && Number(b.pvA3) > 0) inputs.a3 = Number(b.pvA3);
+        if (b.pvM3 != null && Number(b.pvM3) > 0) inputs.m3 = Number(b.pvM3);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const rows: { label: string; value: string }[] = [
+        { label: "Design standard", value: "AASHTO 1993" },
+        { label: "Design ESALs W₁₈", value: `${b.pvW18 ?? "?"} ESALs` },
+        { label: "Subgrade CBR", value: `${b.pvCBR ?? "?"}%` },
+        { label: "Reliability R", value: `${b.pvReliability ?? 90}%` },
+        { label: "Overall standard deviation S₀", value: `${b.pvS0 ?? 0.45}` },
+        { label: "Serviceability p₀ / p_t", value: `${b.pvP0 ?? 4.2} / ${b.pvPt ?? 2.5}` },
+        { label: "Surface", value: `${b.pvD1 ?? "?"} mm (a₁ = ${b.pvA1 ?? "?"})` },
+      ];
+      if (b.pvD2 != null)
+        rows.push({ label: "Base", value: `${b.pvD2} mm (a₂ = ${b.pvA2 ?? 0.14}, m₂ = ${b.pvM2 ?? 1.0})` });
+      if (b.pvD3 != null)
+        rows.push({ label: "Subbase", value: `${b.pvD3} mm (a₃ = ${b.pvA3 ?? 0.11}, m₃ = ${b.pvM3 ?? 1.0})` });
+      return rows;
+    },
+  },
+  "transport.pavement_rigid": {
+    engineKey: "transport.pavement_rigid",
+    domain: "transportation",
+    fallback: PAVEMENT_RIGID_EXAMPLE,
+    defaultStandard: PAVEMENT_RIGID_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const h = Number(b.prH);
+      const k = Number(b.prK);
+      const P = Number(b.prP);
+      const fr = Number(b.prFr);
+      // Slab, subgrade, load and strength are always required; E, μ and
+      // the contact radius default in the engine (30,000 MPa, 0.15, 150 mm).
+      if (!(h > 0 && k > 0 && P > 0 && fr > 0)) return null;
+      const inputs: Record<string, unknown> = {
+        code: "AASHTO",
+        h,
+        k,
+        P,
+        f_r: fr,
+      };
+      if (b.prE != null && Number(b.prE) > 0) inputs.E = Number(b.prE);
+      if (b.prMu != null && Number(b.prMu) >= 0 && Number(b.prMu) < 0.5)
+        inputs.mu = Number(b.prMu);
+      if (b.prA != null && Number(b.prA) > 0) inputs.a = Number(b.prA);
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const rows: { label: string; value: string }[] = [
+        { label: "Design standard", value: "AASHTO 1993" },
+        { label: "Concrete modulus E", value: `${b.prE ?? 30000} MPa` },
+        { label: "Slab thickness h", value: `${b.prH ?? "?"} mm` },
+        { label: "Subgrade reaction k", value: `${b.prK ?? "?"} MPa/mm` },
+        { label: "Poisson's ratio μ", value: `${b.prMu ?? 0.15}` },
+        { label: "Wheel load P", value: `${b.prP ?? "?"} kN` },
+        { label: "Contact radius a", value: `${b.prA ?? 150} mm` },
+        { label: "Flexural strength f_r", value: `${b.prFr ?? "?"} MPa` },
+      ];
+      return rows;
+    },
+  },
   "svy.circular_curve": {
     engineKey: "svy.circular_curve",
     domain: "surveying",
@@ -4204,6 +5145,453 @@ const MODULES: Record<string, ModuleSpec> = {
       }
       return rows;
     },
+  },
+  "env.water_filtration": {
+    engineKey: "env.water_filtration",
+    domain: "environmental",
+    fallback: WATER_FILTRATION_EXAMPLE,
+    defaultStandard: WATER_FILTRATION_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const solveFor = b.wfSolveFor === "check" ? "check" : "design";
+      const flow = Number(b.wfFlow);
+      const rate = Number(b.wfRate);
+      const n = Number(b.wfNBeds);
+      // Flow, rate and bed count are always required. In check mode the bed
+      // area is the given being verified; in design mode it is the answer
+      // and must not be sent (the engine refuses it there).
+      if (!(flow > 0 && rate > 0 && Number.isInteger(n) && n >= 1)) return null;
+      const inputs: Record<string, unknown> = {
+        solve_for: solveFor,
+        flow_m3_day: flow,
+        filtration_rate: rate,
+        n_beds: n,
+      };
+      if (solveFor === "check") {
+        const bedArea = Number(b.wfBedArea);
+        if (!(bedArea > 0)) return null;
+        inputs.bed_area = bedArea;
+      }
+      if (b.wfBackwashRate != null && Number(b.wfBackwashRate) > 0)
+        inputs.backwash_rate = Number(b.wfBackwashRate);
+      if (b.wfBackwashMin != null && Number(b.wfBackwashMin) > 0)
+        inputs.backwash_duration_min = Number(b.wfBackwashMin);
+      if (b.wfBackwashesPerDay != null && Number(b.wfBackwashesPerDay) >= 0)
+        inputs.backwashes_per_day = Number(b.wfBackwashesPerDay);
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const rows: { label: string; value: string }[] = [
+        { label: "Mode", value: b.wfSolveFor === "check" ? "Check given beds" : "Design — size the beds" },
+        { label: "Design flow Q", value: `${b.wfFlow ?? "?"} m³/day` },
+        { label: "Filtration rate v", value: `${b.wfRate ?? "?"} m/h` },
+        { label: "Number of filter beds", value: `${b.wfNBeds ?? "?"}` },
+      ];
+      if (b.wfSolveFor === "check")
+        rows.push({ label: "Area per bed A_f", value: `${b.wfBedArea ?? "?"} m²` });
+      rows.push({ label: "Backwash", value: `${b.wfBackwashRate ?? 30} m/h for ${b.wfBackwashMin ?? 10} min` });
+      return rows;
+    },
+  },
+  "env.water_disinfection": {
+    engineKey: "env.water_disinfection",
+    domain: "environmental",
+    fallback: WATER_DISINFECTION_EXAMPLE,
+    defaultStandard: WATER_DISINFECTION_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const flow = Number(b.wdFlow);
+      const demand = Number(b.wdDemand);
+      const residual = Number(b.wdResidual);
+      const t = Number(b.wdContactMin);
+      const ctReq = Number(b.wdCtReq);
+      // Flow, contact time and the required CT must be positive; demand and
+      // residual may be zero (the engine's dose check refuses a zero dose).
+      // CT_req is a given regulatory value, never looked up.
+      if (!(flow > 0 && t > 0 && ctReq > 0)) return null;
+      if (!(demand >= 0 && residual >= 0)) return null;
+      return {
+        flow_m3_day: flow,
+        chlorine_demand: demand,
+        residual_required: residual,
+        contact_time_min: t,
+        ct_required: ctReq,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Design flow Q", value: `${b.wdFlow ?? "?"} m³/day` },
+      { label: "Chlorine demand", value: `${b.wdDemand ?? "?"} mg/L` },
+      { label: "Required residual", value: `${b.wdResidual ?? "?"} mg/L at the tap` },
+      { label: "Contact time t", value: `${b.wdContactMin ?? "?"} minutes` },
+      { label: "Required CT", value: `${b.wdCtReq ?? "?"} mg·min/L (given)` },
+    ],
+  },
+  "hyd.rational_runoff": {
+    engineKey: "hyd.rational_runoff",
+    domain: "hydraulics",
+    fallback: HYDRO_RATIONAL_EXAMPLE,
+    defaultStandard: HYDRO_RATIONAL_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const area = Number(b.hrArea);
+      const coeff = Number(b.hrCoeff);
+      const path = Number(b.hrFlowPath);
+      const slope = Number(b.hrSlope);
+      const intensity = Number(b.hrIntensity);
+      // Area, path, slope and intensity must be positive; the coefficient
+      // is a fraction (0, 1]. The intensity is a given IDF input — the
+      // engine never calculates it.
+      if (!(area > 0 && path > 0 && slope > 0 && intensity > 0)) return null;
+      if (!(coeff > 0 && coeff <= 1)) return null;
+      return {
+        area_km2: area,
+        runoff_coefficient: coeff,
+        flow_path_m: path,
+        slope,
+        intensity_mm_hr: intensity,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Catchment area A", value: `${b.hrArea ?? "?"} km²` },
+      { label: "Runoff coefficient C", value: `${b.hrCoeff ?? "?"}` },
+      { label: "Longest flow path L", value: `${b.hrFlowPath ?? "?"} m` },
+      { label: "Catchment slope S", value: `${b.hrSlope ?? "?"}` },
+      { label: "Design intensity i", value: `${b.hrIntensity ?? "?"} mm/hr (IDF, duration = Tc)` },
+    ],
+  },
+  "hyd.unit_hydrograph": {
+    engineKey: "hyd.unit_hydrograph",
+    domain: "hydraulics",
+    fallback: HYDRO_HYDROGRAPH_EXAMPLE,
+    defaultStandard: HYDRO_HYDROGRAPH_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const rainfall = Number(b.hhRainfall);
+      const losses = Number(b.hhLosses);
+      const area = Number(b.hhArea);
+      const base = Number(b.hhBaseTime);
+      // Rainfall, area and base time must be positive; losses may be zero
+      // but must be smaller than the rainfall (the engine refuses a
+      // non-positive excess).
+      if (!(rainfall > 0 && area > 0 && base > 0)) return null;
+      if (!(losses >= 0 && losses < rainfall)) return null;
+      return {
+        rainfall_mm: rainfall,
+        losses_mm: losses,
+        area_km2: area,
+        base_time_hr: base,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Storm rainfall P", value: `${b.hhRainfall ?? "?"} mm` },
+      { label: "Losses L", value: `${b.hhLosses ?? "?"} mm` },
+      { label: "Catchment area A", value: `${b.hhArea ?? "?"} km²` },
+      { label: "Hydrograph base time T_b", value: `${b.hhBaseTime ?? "?"} hr` },
+    ],
+  },
+  "hyd.flood_frequency": {
+    engineKey: "hyd.flood_frequency",
+    domain: "hydraulics",
+    fallback: HYDRO_FLOOD_EXAMPLE,
+    defaultStandard: HYDRO_FLOOD_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const mean = Number(b.hfMean);
+      const std = Number(b.hfStd);
+      const t = Number(b.hfReturnPeriod);
+      const n = Number(b.hfNYears);
+      // Mean and spread must be positive, the return period greater than
+      // 1 (T = 1 makes the reduced variate undefined), the record at
+      // least 2 years.
+      if (!(mean > 0 && std > 0 && t > 1)) return null;
+      if (!(Number.isInteger(n) && n >= 2)) return null;
+      return {
+        mean,
+        std_dev: std,
+        return_period: t,
+        n_years: n,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Mean annual maximum", value: `${b.hfMean ?? "?"} m³/s` },
+      { label: "Standard deviation", value: `${b.hfStd ?? "?"} m³/s` },
+      { label: "Return period T", value: `${b.hfReturnPeriod ?? "?"} years` },
+      { label: "Record length", value: `${b.hfNYears ?? "?"} years` },
+    ],
+  },
+  "hyd.infiltration": {
+    engineKey: "hyd.infiltration",
+    domain: "hydraulics",
+    fallback: HYDRO_INFILTRATION_EXAMPLE,
+    defaultStandard: HYDRO_INFILTRATION_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const rainfall = Number(b.hiRainfall);
+      const runoff = Number(b.hiRunoff);
+      const duration = Number(b.hiDuration);
+      // Rainfall and duration must be positive; runoff may be zero (a
+      // catchment can keep the whole storm) but must not exceed the
+      // rainfall (the engine refuses a broken water balance).
+      if (!(rainfall > 0 && duration > 0)) return null;
+      if (!(runoff >= 0 && runoff <= rainfall)) return null;
+      return {
+        rainfall_mm: rainfall,
+        runoff_mm: runoff,
+        duration_hr: duration,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Storm rainfall P", value: `${b.hiRainfall ?? "?"} mm` },
+      { label: "Runoff depth R", value: `${b.hiRunoff ?? "?"} mm` },
+      { label: "Storm duration t", value: `${b.hiDuration ?? "?"} hr` },
+    ],
+  },
+  "hyd.hydrostatic_pressure": {
+    engineKey: "hyd.hydrostatic_pressure",
+    domain: "hydraulics",
+    fallback: FLUID_HYDROSTATIC_EXAMPLE,
+    defaultStandard: FLUID_HYDROSTATIC_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const rho = b.hpRho != null ? Number(b.hpRho) : 1000;
+      const g = b.hpG != null ? Number(b.hpG) : 9.81;
+      const depth = Number(b.hpDepth);
+      const top = Number(b.hpTopDepth);
+      const height = Number(b.hpGateHeight);
+      const width = Number(b.hpGateWidth);
+      const pAtm = b.hpPatm != null ? Number(b.hpPatm) : 101.3;
+      // Depth, gate geometry and the atmosphere must all be positive;
+      // the gate top may sit at the surface (0) but not above it.
+      if (!(rho > 0 && g > 0 && depth > 0 && top >= 0 && height > 0 && width > 0 && pAtm > 0))
+        return null;
+      return {
+        rho,
+        g,
+        depth,
+        top_depth: top,
+        gate_height: height,
+        gate_width: width,
+        p_atm: pAtm,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Fluid density ρ", value: `${b.hpRho ?? 1000} kg/m³` },
+      { label: "Gravity g", value: `${b.hpG ?? 9.81} m/s²` },
+      { label: "Depth h", value: `${b.hpDepth ?? "?"} m` },
+      { label: "Gate top depth", value: `${b.hpTopDepth ?? "?"} m` },
+      { label: "Gate height", value: `${b.hpGateHeight ?? "?"} m` },
+      { label: "Gate width", value: `${b.hpGateWidth ?? "?"} m` },
+      { label: "Atmospheric pressure", value: `${b.hpPatm ?? 101.3} kPa` },
+    ],
+  },
+  "hyd.venturi_meter": {
+    engineKey: "hyd.venturi_meter",
+    domain: "hydraulics",
+    fallback: FLUID_VENTURI_EXAMPLE,
+    defaultStandard: FLUID_VENTURI_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const D1 = Number(b.vnD1);
+      const D2 = Number(b.vnD2);
+      const Q = Number(b.vnDischarge);
+      const rho = b.vnRho != null ? Number(b.vnRho) : 1000;
+      const g = b.vnG != null ? Number(b.vnG) : 9.81;
+      // Both diameters and the discharge must be positive, and the
+      // throat must be narrower than the pipe (the engine refuses a
+      // throat as wide as the pipe or wider).
+      if (!(D1 > 0 && D2 > 0 && D2 < D1 && Q > 0 && rho > 0 && g > 0)) return null;
+      return { D1, D2, Q, rho, g };
+    },
+    inputsSummary: (b) => [
+      { label: "Upstream diameter D₁", value: `${b.vnD1 ?? "?"} m` },
+      { label: "Throat diameter D₂", value: `${b.vnD2 ?? "?"} m` },
+      { label: "Discharge Q", value: `${b.vnDischarge ?? "?"} m³/s` },
+      { label: "Fluid density ρ", value: `${b.vnRho ?? 1000} kg/m³` },
+    ],
+  },
+  "struct.axial_stress": {
+    engineKey: "struct.axial_stress",
+    domain: "structural",
+    fallback: SOM_AXIAL_ENGINE_EXAMPLE,
+    defaultStandard: SOM_AXIAL_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const load = Number(b.axLoad);
+      const area = Number(b.axArea);
+      const modulus = Number(b.axModulus);
+      const length = Number(b.axLength);
+      const yieldMpa = Number(b.axYield);
+      // Load must be non-zero (tension positive, compression negative);
+      // area, modulus, length and yield must all be positive.
+      if (!(load !== 0 && area > 0 && modulus > 0 && length > 0 && yieldMpa > 0)) return null;
+      return {
+        load_kn: load,
+        area_mm2: area,
+        modulus_gpa: modulus,
+        length_m: length,
+        yield_mpa: yieldMpa,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Axial load P", value: `${b.axLoad ?? "?"} kN (${Number(b.axLoad) < 0 ? "compression" : "tension"})` },
+      { label: "Cross-sectional area A", value: `${b.axArea ?? "?"} mm²` },
+      { label: "Modulus of elasticity E", value: `${b.axModulus ?? "?"} GPa (steel)` },
+      { label: "Bar length L", value: `${b.axLength ?? "?"} m` },
+      { label: "Yield strength f_y", value: `${b.axYield ?? "?"} MPa (S275 steel)` },
+    ],
+  },
+  "struct.bending_stress": {
+    engineKey: "struct.bending_stress",
+    domain: "structural",
+    fallback: SOM_BENDING_ENGINE_EXAMPLE,
+    defaultStandard: SOM_BENDING_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const moment = Number(b.bnMoment);
+      const width = Number(b.bnWidth);
+      const depth = Number(b.bnDepth);
+      // Moment must be non-zero (sagging positive, hogging negative);
+      // width and depth must be positive (rectangular section only).
+      if (!(moment !== 0 && width > 0 && depth > 0)) return null;
+      return {
+        moment_knm: moment,
+        width_mm: width,
+        depth_mm: depth,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Bending moment M", value: `${b.bnMoment ?? "?"} kN·m (${Number(b.bnMoment) < 0 ? "hogging" : "sagging"})` },
+      { label: "Section", value: `Rectangle, b = ${b.bnWidth ?? "?"} mm, d = ${b.bnDepth ?? "?"} mm` },
+    ],
+  },
+  "struct.shear_stress": {
+    engineKey: "struct.shear_stress",
+    domain: "structural",
+    fallback: SOM_SHEAR_ENGINE_EXAMPLE,
+    defaultStandard: SOM_SHEAR_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const shear = Number(b.ssShear);
+      const width = Number(b.ssWidth);
+      const depth = Number(b.ssDepth);
+      // Shear must be non-zero; width and depth must be positive
+      // (rectangular section only — the 1.5 factor belongs to rectangles).
+      if (!(shear !== 0 && width > 0 && depth > 0)) return null;
+      return {
+        shear_kn: shear,
+        width_mm: width,
+        depth_mm: depth,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Shear force V", value: `${b.ssShear ?? "?"} kN` },
+      { label: "Section", value: `Rectangle, b = ${b.ssWidth ?? "?"} mm, d = ${b.ssDepth ?? "?"} mm` },
+    ],
+  },
+  "struct.torsion": {
+    engineKey: "struct.torsion",
+    domain: "structural",
+    fallback: SOM_TORSION_ENGINE_EXAMPLE,
+    defaultStandard: SOM_TORSION_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const torque = Number(b.toTorque);
+      const diameter = Number(b.toDiameter);
+      const modulus = Number(b.toShearModulus);
+      const length = Number(b.toLength);
+      // Torque must be non-zero; diameter, shear modulus and length must
+      // all be positive (solid circular shaft only).
+      if (!(torque !== 0 && diameter > 0 && modulus > 0 && length > 0)) return null;
+      return {
+        torque_knm: torque,
+        diameter_mm: diameter,
+        shear_modulus_gpa: modulus,
+        length_m: length,
+      };
+    },
+    inputsSummary: (b) => [
+      { label: "Torque T", value: `${b.toTorque ?? "?"} kN·m` },
+      { label: "Shaft diameter d", value: `${b.toDiameter ?? "?"} mm (solid circular)` },
+      { label: "Shear modulus G", value: `${b.toShearModulus ?? "?"} GPa (steel)` },
+      { label: "Shaft length L", value: `${b.toLength ?? "?"} m` },
+    ],
+  },
+  "math.beam_calculus": {
+    engineKey: "math.beam_calculus",
+    domain: "mathematics",
+    fallback: MATHS_BEAM_CALCULUS_ENGINE_EXAMPLE,
+    defaultStandard: MATHS_BEAM_CALCULUS_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const span = Number(b.bcSpan);
+      const udl = Number(b.bcUdl);
+      const intervals = b.bcIntervals == null ? null : Number(b.bcIntervals);
+      // Span must be positive; the load must be non-zero (an unloaded beam
+      // has no moment diagram to integrate). Intervals, when given, must be
+      // an even integer ≥ 2 (Simpson's rule); omitted → the engine default 6.
+      if (!(span > 0 && udl !== 0)) return null;
+      if (intervals != null && !(Number.isInteger(intervals) && intervals % 2 === 0 && intervals >= 2)) return null;
+      return {
+        span_m: span,
+        udl_kn_m: udl,
+        ...(intervals != null ? { intervals } : {}),
+      };
+    },
+    inputsSummary: (b) => {
+      const n = b.bcIntervals ?? 6;
+      const h = b.bcSpan != null && n ? b.bcSpan / n : null;
+      return [
+        { label: "Span L", value: `${b.bcSpan ?? "?"} m` },
+        { label: "Uniform load w", value: `${b.bcUdl ?? "?"} kN/m (full span)` },
+        { label: "Intervals n", value: `${n} (h = ${h ?? "?"} m)` },
+      ];
+    },
+  },
+  "math.linear_system_2x2": {
+    engineKey: "math.linear_system_2x2",
+    domain: "mathematics",
+    fallback: MATHS_MATRIX_ENGINE_EXAMPLE,
+    defaultStandard: MATHS_MATRIX_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const a1 = Number(b.mxA1);
+      const b1 = Number(b.mxB1);
+      const c1 = Number(b.mxC1);
+      const a2 = Number(b.mxA2);
+      const b2 = Number(b.mxB2);
+      const c2 = Number(b.mxC2);
+      // All six coefficients must be finite numbers — any of them may
+      // legitimately be zero (a missing term), so the check is finiteness,
+      // not truthiness. The singular (det = 0) refusal is the engine's.
+      if (![a1, b1, c1, a2, b2, c2].every((v) => Number.isFinite(v))) return null;
+      return { a1, b1, c1, a2, b2, c2 };
+    },
+    inputsSummary: (b) => {
+      // Render each equation with its signs carried by the operators
+      // ("5x − y = 7", never "5x + -1y = 7").
+      const eq = (a: number | undefined, c: number | undefined, rhs: number | undefined) => {
+        const av = a ?? 0;
+        const cv = c ?? 0;
+        const xTerm = av === 1 ? "x" : av === -1 ? "−x" : av === 0 ? "0" : `${av}x`;
+        const yTerm =
+          cv === 0 ? "" : cv === 1 ? " + y" : cv === -1 ? " − y" : cv > 0 ? ` + ${cv}y` : ` − ${-cv}y`;
+        return `${xTerm}${yTerm} = ${rhs ?? "?"}`;
+      };
+      return [
+        { label: "Equation (1)", value: eq(b.mxA1, b.mxB1, b.mxC1) },
+        { label: "Equation (2)", value: eq(b.mxA2, b.mxB2, b.mxC2) },
+      ];
+    },
+  },
+  "math.beam_ode": {
+    engineKey: "math.beam_ode",
+    domain: "mathematics",
+    fallback: MATHS_BEAM_ODE_ENGINE_EXAMPLE,
+    defaultStandard: MATHS_BEAM_ODE_ENGINE_EXAMPLE.provenance.standard,
+    buildInputs: (b) => {
+      const span = Number(b.boSpan);
+      const udl = Number(b.boUdl);
+      const ei = Number(b.boEI);
+      // Span and EI must be positive; the load must be non-zero (an
+      // unloaded beam does not deflect).
+      if (!(span > 0 && udl !== 0 && ei > 0)) return null;
+      return { span_m: span, udl_kn_m: udl, ei_knm2: ei };
+    },
+    inputsSummary: (b) => [
+      { label: "Span L", value: `${b.boSpan ?? "?"} m` },
+      { label: "Uniform load w", value: `${b.boUdl ?? "?"} kN/m (full span)` },
+      {
+        label: "Flexural rigidity EI",
+        value: `${b.boEI?.toLocaleString("en-US") ?? "?"} kN·m² (assumed for this worked example)`,
+      },
+      { label: "Supports", value: "Pin (A) + roller (B) — deflection zero at both ends" },
+    ],
   },
   "svy.levelling": {
     engineKey: "svy.levelling",
@@ -4676,8 +6064,19 @@ const ALIASES: Record<string, string> = {
   pad_footing: "struct.pad_footing",
   "rc-slab": "struct.rc_slab",
   rc_slab: "struct.rc_slab",
+  "rc-slab-two-way": "struct.rc_slab_two_way",
+  rc_slab_two_way: "struct.rc_slab_two_way",
+  "two-way-slab": "struct.rc_slab_two_way",
+  "rc-slab-ddm": "struct.rc_slab_ddm",
+  rc_slab_ddm: "struct.rc_slab_ddm",
+  "slab-ddm": "struct.rc_slab_ddm",
   "steel-beam": "struct.steel_beam",
   steel_beam: "struct.steel_beam",
+  "tension-member": "struct.steel_tension",
+  tension: "struct.steel_tension",
+  steel_tension: "struct.steel_tension",
+  "bolted-connection": "struct.steel_bolted_connection",
+  steel_bolted_connection: "struct.steel_bolted_connection",
   "rc-beam-shear": "struct.rc_beam_shear",
   shear: "struct.rc_beam_shear",
   "beam-shear": "struct.rc_beam_shear",
@@ -4714,6 +6113,13 @@ const ALIASES: Record<string, string> = {
   "pile-capacity": "geotech.pile_capacity",
   pile_capacity: "geotech.pile_capacity",
   pile: "geotech.pile_capacity",
+  "phase-relationships": "geotech.phase_relationships",
+  phase_relationships: "geotech.phase_relationships",
+  phase: "geotech.phase_relationships",
+  "soil-phase": "geotech.phase_relationships",
+  "pile-group": "geotech.pile_group",
+  pile_group: "geotech.pile_group",
+  "pile-groups": "geotech.pile_group",
   "shallow-foundation": "geotech.bearing_capacity",
   footing: "geotech.bearing_capacity",
   "footing-design": "geotech.bearing_capacity",
@@ -4766,6 +6172,15 @@ const ALIASES: Record<string, string> = {
   "sag-curve": "trn.vertical_curve",
   "horizontal-curve": "trn.horizontal_curve",
   "horizontal-curve-design": "trn.horizontal_curve",
+  "pavement-traffic": "transport.pavement_traffic",
+  pavement_traffic: "transport.pavement_traffic",
+  "design-traffic": "transport.pavement_traffic",
+  "pavement-flexible": "transport.pavement_flexible",
+  pavement_flexible: "transport.pavement_flexible",
+  "flexible-pavement": "transport.pavement_flexible",
+  "pavement-rigid": "transport.pavement_rigid",
+  pavement_rigid: "transport.pavement_rigid",
+  "rigid-pavement": "transport.pavement_rigid",
   superelevation: "trn.horizontal_curve",
   "curve-superelevation": "trn.horizontal_curve",
   "superelevation-design": "trn.horizontal_curve",
@@ -4816,6 +6231,77 @@ const ALIASES: Record<string, string> = {
   "stokes-law": "env.sedimentation",
   stokes: "env.sedimentation",
   "particle-settling": "env.sedimentation",
+  "water-filtration": "env.water_filtration",
+  water_filtration: "env.water_filtration",
+  "rapid-sand-filter": "env.water_filtration",
+  "filter-sizing": "env.water_filtration",
+  "sand-filter": "env.water_filtration",
+  filtration: "env.water_filtration",
+  "water-disinfection": "env.water_disinfection",
+  water_disinfection: "env.water_disinfection",
+  chlorination: "env.water_disinfection",
+  "chlorine-dose": "env.water_disinfection",
+  disinfection: "env.water_disinfection",
+  "disinfection-ct": "env.water_disinfection",
+  "rational-runoff": "hyd.rational_runoff",
+  rational_runoff: "hyd.rational_runoff",
+  "rational-method": "hyd.rational_runoff",
+  "peak-runoff": "hyd.rational_runoff",
+  kirpich: "hyd.rational_runoff",
+  "time-of-concentration": "hyd.rational_runoff",
+  "axial-stress": "struct.axial_stress",
+  axial_stress: "struct.axial_stress",
+  "axial-load": "struct.axial_stress",
+  "stress-strain": "struct.axial_stress",
+  "hookes-law": "struct.axial_stress",
+  "bending-stress": "struct.bending_stress",
+  bending_stress: "struct.bending_stress",
+  "flexure-formula": "struct.bending_stress",
+  "second-moment": "struct.bending_stress",
+  "shear-stress": "struct.shear_stress",
+  shear_stress: "struct.shear_stress",
+  "beam-shear-stress": "struct.shear_stress",
+  torsion: "struct.torsion",
+  "torsion-stress": "struct.torsion",
+  "angle-of-twist": "struct.torsion",
+  "shaft-torsion": "struct.torsion",
+  "beam-calculus": "math.beam_calculus",
+  beam_calculus: "math.beam_calculus",
+  "beam-areas": "math.beam_calculus",
+  "trapezoidal-rule": "math.beam_calculus",
+  "simpsons-rule": "math.beam_calculus",
+  "linear-system-2x2": "math.linear_system_2x2",
+  linear_system_2x2: "math.linear_system_2x2",
+  "simultaneous-equations": "math.linear_system_2x2",
+  "two-equations": "math.linear_system_2x2",
+  "cramers-rule": "math.linear_system_2x2",
+  cramer: "math.linear_system_2x2",
+  "beam-ode": "math.beam_ode",
+  beam_ode: "math.beam_ode",
+  "beam-equation": "math.beam_ode",
+  "beam-deflection-ode": "math.beam_ode",
+  "unit-hydrograph": "hyd.unit_hydrograph",
+  unit_hydrograph: "hyd.unit_hydrograph",
+  "triangular-hydrograph": "hyd.unit_hydrograph",
+  "rainfall-excess": "hyd.unit_hydrograph",
+  hydrograph: "hyd.unit_hydrograph",
+  "flood-frequency": "hyd.flood_frequency",
+  flood_frequency: "hyd.flood_frequency",
+  gumbel: "hyd.flood_frequency",
+  "gumbel-flood": "hyd.flood_frequency",
+  "hundred-year-flood": "hyd.flood_frequency",
+  "design-flood": "hyd.flood_frequency",
+  infiltration: "hyd.infiltration",
+  "phi-index": "hyd.infiltration",
+  "phi": "hyd.infiltration",
+  "storm-losses": "hyd.infiltration",
+  "losses-phi": "hyd.infiltration",
+  "hydrostatic-pressure": "hyd.hydrostatic_pressure",
+  hydrostatic_pressure: "hyd.hydrostatic_pressure",
+  "gate-force": "hyd.hydrostatic_pressure",
+  "venturi-meter": "hyd.venturi_meter",
+  venturi_meter: "hyd.venturi_meter",
+  venturi: "hyd.venturi_meter",
   "removal-efficiency": "env.sedimentation",
   levelling: "svy.levelling",
   leveling: "svy.levelling",

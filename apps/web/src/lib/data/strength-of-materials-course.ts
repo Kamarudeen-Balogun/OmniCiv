@@ -12,13 +12,14 @@ import {
  *
  *  Stress and strain, axial load, bending stress, shear stress, torsion
  *  and deflection — how materials behave under load, behind every structure
- *  course. The axial, bending, shear and torsion examples are hand-verified
- *  (no engine module covers them): every number was checked by hand
- *  against the stated inputs, and each example says so in its summary,
- *  assumptions and provenance. The buckling lesson reuses the engine's own
+ *  course. The axial, bending, shear and torsion examples are the
+ *  engine's own output (modules struct.axial_stress,
+ *  struct.bending_stress, struct.shear_stress and struct.torsion — Gere
+ *  & Goodno, Mechanics of Materials); no hand-verified example remains
+ *  for this course. The buckling lesson reuses the engine's own
  *  COLUMN_BUCKLING_EXAMPLE. Track-exam values in
  *  exam-questions-structures.ts come only from this course's worked
- *  examples, hand-verified ones included.
+ *  examples.
  */
 export const STRENGTH_OF_MATERIALS_COURSE: Course = {
   id: "strength-of-materials",
@@ -79,12 +80,12 @@ export const STRENGTH_OF_MATERIALS_COURSE: Course = {
           kind: "callout",
           tone: "warn",
           title: "Hooke's law stops at yield",
-          text: "σ = Eε holds only while the material is elastic. Past the yield strength the strain grows far faster than the stress, and none of the formulas in this course apply. The worked example's 200 MPa is below the yield of structural steel — that condition is what makes the calculation valid, and it is checked in the example.",
+          text: "σ = Eε holds only while the material is elastic. Past the yield strength the strain grows far faster than the stress, and none of the formulas in this course apply. The worked example's 200 MPa is below its given yield strength f_y = 275 MPa (S275 steel) — that condition is what makes the calculation valid, and the engine checks it.",
         },
         {
           kind: "worked",
           example: SOM_AXIAL_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module struct.axial_stress v0.1.0, Gere & Goodno — Mechanics of Materials.",
         },
         {
           kind: "checkpoint",
@@ -137,7 +138,7 @@ export const STRENGTH_OF_MATERIALS_COURSE: Course = {
         {
           kind: "worked",
           example: SOM_BENDING_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module struct.bending_stress v0.1.0, Gere & Goodno — Mechanics of Materials.",
         },
         {
           kind: "checkpoint",
@@ -174,7 +175,7 @@ export const STRENGTH_OF_MATERIALS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "For a rectangle the distribution is a parabola and the peak is exactly 1.5 times the average shear V/A — the worked example's 30 kN on 100 × 200 mm gives 2.25 MPa at the neutral axis against a 1.5 MPa average. But the 1.5 is a property of the rectangle, not a general rule: in an I-beam the thin web carries nearly all the shear, the flanges almost none, and the peak is close to V divided by the web area alone. Using 1.5 on an I-beam would be wrong by a wide margin.",
+          text: "For a rectangle the distribution is a parabola and the peak is exactly 1.5 times the average shear V/A — the worked example's 30 kN on 100 × 200 mm gives 2.25 MPa at the neutral axis against a 1.5 MPa average. But the 1.5 is a property of the rectangle, not a general rule: in an I-beam the thin web carries nearly all the shear, the flanges almost none, and the peak is close to V divided by the web area alone. Using 1.5 on an I-beam would be wrong by a wide margin. The worked example carries the VQ/Ib check as a fourth step — Q = 500,000 mm³ and I = 66.67 × 10⁶ mm⁴ at the neutral axis give the same 2.25 MPa — which is where the 1.5 comes from.",
         },
         {
           kind: "callout",
@@ -185,7 +186,7 @@ export const STRENGTH_OF_MATERIALS_COURSE: Course = {
         {
           kind: "worked",
           example: SOM_SHEAR_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module struct.shear_stress v0.1.0, Gere & Goodno — Mechanics of Materials.",
         },
         {
           kind: "checkpoint",
@@ -224,7 +225,7 @@ export const STRENGTH_OF_MATERIALS_COURSE: Course = {
         {
           kind: "worked",
           example: SOM_TORSION_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module struct.torsion v0.1.0, Gere & Goodno — Mechanics of Materials.",
         },
         {
           kind: "checkpoint",

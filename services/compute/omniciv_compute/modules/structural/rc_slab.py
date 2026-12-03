@@ -1024,7 +1024,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
     else:
         assumptions.append("check mode: the same provided steel per metre is assumed top and bottom (span and support)")
     limitations.extend([
-        "two-way slab moments by coefficient tables are outside this module — the three codes do not codify them the same way (BS 8110 Tables 3.13/3.14, EC2 analysis / yield-line, ACI 318 Direct Design Method §8.10)",
+        "two-way slab moments by coefficient tables are outside this module — use struct.rc_slab_two_way (BS 8110 Tables 3.13/3.14) or struct.rc_slab_ddm (ACI 318 Direct Design Method §8.10); EC2 has no coefficient table (analysis / yield-line)",
         "continuous multi-span moments from code coefficient tables (BS 8110 Table 3.12 §3.5.2.4, ACI 318 Table 6.5.2) are not applied — the stated support conditions are single-span idealisations",
         "prestressing, openings, edge/corner columns for punching and moment transfer at the slab–column connection are outside this module",
     ])

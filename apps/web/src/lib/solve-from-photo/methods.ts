@@ -3,6 +3,8 @@ import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { PAD_FOOTING_EXAMPLE } from "@/lib/compute/pad-footing-example";
 import { PILE_CAPACITY_EXAMPLE } from "@/lib/compute/pile-capacity-example";
 import { RC_SLAB_EXAMPLE } from "@/lib/compute/rc-slab-example";
+import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
+import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
 import { STEEL_BEAM_EXAMPLE } from "@/lib/compute/steel-beam-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
@@ -66,6 +68,8 @@ export const PHOTO_STANDARDS: Record<string, string> = {
   "pad-footing": PAD_FOOTING_EXAMPLE.provenance.standard,
   "pile-capacity": PILE_CAPACITY_EXAMPLE.provenance.standard,
   "rc-slab": RC_SLAB_EXAMPLE.provenance.standard,
+  "rc-slab-two-way": RC_SLAB_TWO_WAY_EXAMPLE.provenance.standard,
+  "rc-slab-ddm": RC_SLAB_DDM_EXAMPLE.provenance.standard,
   "steel-beam": STEEL_BEAM_EXAMPLE.provenance.standard,
   manning: MANNING_EXAMPLE.provenance.standard,
   "circular-curve": CIRCULAR_CURVE_EXAMPLE.provenance.standard,
@@ -238,6 +242,96 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       };
       const h = num(v.h);
       if (h > 0) body.slH = h;
+      return body;
+    },
+  },
+  {
+    key: "rc-slab-two-way",
+    moduleKey: "struct.rc_slab_two_way",
+    name: "RC slab — two-way design (coefficient tables)",
+    blurb: "Two-way solid slab by the BS 8110 coefficient tables: moments in both directions, steel per direction, shear and deflection (BS 8110 only).",
+    params: [
+      { name: "edge", label: "Edge condition", unit: "", required: true, kind: "text", options: ["interior", "simply_supported", "one_short_edge_discontinuous", "one_long_edge_discontinuous", "two_adjacent_edges_discontinuous", "two_short_edges_discontinuous", "two_long_edges_discontinuous", "three_edges_discontinuous_one_long_continuous", "three_edges_discontinuous_one_short_continuous", "four_edges_discontinuous"], defaultValue: "interior", hint: "Table 3.14 panel type (or simply supported, Table 3.13)." },
+      { name: "lx", label: "Short span l_x", unit: "mm", required: true, kind: "number", hint: "The shorter span; ly/lx must not exceed 2.0." },
+      { name: "ly", label: "Long span l_y", unit: "mm", required: true, kind: "number" },
+      { name: "w_Ed", label: "Total design load w_Ed", unit: "kN/m²", required: true, kind: "number", hint: "Total load including self-weight." },
+      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
+      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the Table 3.25 minimum steel; leave blank to skip it." },
+      { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number" },
+      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number" },
+    ],
+    buildBody: (v, standard) => {
+      const lx = num(v.lx);
+      const ly = num(v.ly);
+      const wEd = num(v.w_Ed);
+      const d = num(v.d);
+      const fck = num(v.fck);
+      const fyk = num(v.fyk);
+      if (!(lx > 0 && ly > 0 && wEd > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
+      const edge = String(v.edge ?? "interior");
+      const body: ComputeBody = {
+        module: "rc-slab-two-way",
+        twEdge: edge,
+        twLx: lx,
+        twLy: ly,
+        twWEd: wEd,
+        twD: d,
+        fck,
+        fyk,
+        standard,
+      };
+      const h = num(v.h);
+      if (h > 0) body.twH = h;
+      return body;
+    },
+  },
+  {
+    key: "rc-slab-ddm",
+    moduleKey: "struct.rc_slab_ddm",
+    name: "RC slab — two-way design (ACI Direct Design Method)",
+    blurb: "Two-way flat plate by the ACI 318 Direct Design Method: total static moment, strip distribution, steel per strip, beam and punching shear, minimum thickness (ACI 318 only, one direction per run).",
+    params: [
+      { name: "l1", label: "Span l_1 (direction of the moments)", unit: "mm", required: true, kind: "number", hint: "Centre-to-centre of supports." },
+      { name: "l2", label: "Span l_2 (design-strip width)", unit: "mm", required: true, kind: "number", hint: "Longer/shorter must not exceed 2.0." },
+      { name: "c1", label: "Column dimension c_1", unit: "mm", required: true, kind: "number" },
+      { name: "c2", label: "Column dimension c_2", unit: "mm", required: true, kind: "number" },
+      { name: "qu", label: "Total factored load q_u", unit: "kN/m²", required: true, kind: "number", hint: "Total factored uniformly distributed load." },
+      { name: "D", label: "Unfactored dead load D", unit: "kN/m²", required: true, kind: "number", hint: "For the L/D ≤ 2 limit." },
+      { name: "L", label: "Unfactored live load L", unit: "kN/m²", required: true, kind: "number", hint: "For the L/D ≤ 2 limit." },
+      { name: "h", label: "Overall thickness h", unit: "mm", required: true, kind: "number" },
+      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
+      { name: "fck", label: "Concrete f′_c", unit: "MPa", required: true, kind: "number" },
+      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number" },
+    ],
+    buildBody: (v, standard) => {
+      const l1 = num(v.l1);
+      const l2 = num(v.l2);
+      const c1 = num(v.c1);
+      const c2 = num(v.c2);
+      const qu = num(v.qu);
+      const D = num(v.D);
+      const L = num(v.L);
+      const h = num(v.h);
+      const d = num(v.d);
+      const fck = num(v.fck);
+      const fyk = num(v.fyk);
+      if (!(l1 > 0 && l2 > 0 && c1 > 0 && c2 > 0 && qu > 0 && h > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(D >= 0 && L >= 0)) return null;
+      const body: ComputeBody = {
+        module: "rc-slab-ddm",
+        ddmL1: l1,
+        ddmL2: l2,
+        ddmC1: c1,
+        ddmC2: c2,
+        ddmQu: qu,
+        ddmD: D,
+        ddmL: L,
+        ddmH: h,
+        ddmDepth: d,
+        fck,
+        fyk,
+        standard,
+      };
       return body;
     },
   },

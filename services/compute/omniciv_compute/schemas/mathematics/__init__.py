@@ -1,0 +1,1 @@
+"""Mathematics input schemas."""

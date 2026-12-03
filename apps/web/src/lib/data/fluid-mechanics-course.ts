@@ -11,15 +11,19 @@ import {
 /** Fluid mechanics fundamentals (200 level, Water & Hydraulics track).
  *
  *  Pressure, continuity, Bernoulli, Reynolds number and laminar versus
- *  turbulent flow — the foundation for pipe flow and open channels. The
- *  hydrostatics and Venturi examples are hand-verified (no engine module
- *  covers them): every number was checked by hand against the stated
- *  inputs, and each example says so in its summary, assumptions and
- *  provenance. The pipe-flow, Manning and hydraulic-jump lessons reuse
- *  the engine's own PIPE_FLOW_EXAMPLE, MANNING_EXAMPLE and
- *  HYDRAULIC_JUMP_EXAMPLE. Track-exam values in
- *  exam-questions-water-surveying.ts come only from this course's worked
- *  examples, hand-verified ones included.
+ *  turbulent flow — the foundation for pipe flow and open channels. All
+ *  five worked examples are engine-driven: the hydrostatics and Venturi
+ *  examples run modules hyd.hydrostatic_pressure and hyd.venturi_meter
+ *  (White — Fluid Mechanics), and the pipe-flow, Manning and
+ *  hydraulic-jump lessons reuse the engine's own PIPE_FLOW_EXAMPLE,
+ *  MANNING_EXAMPLE and HYDRAULIC_JUMP_EXAMPLE. No hand-verified example
+ *  remains for this course. One honest correction from the conversion:
+ *  the hand pressure example printed "49.05 + 101.3 = 150.38 kPa", but
+ *  that sum is 150.35 kPa (150.38 is what the unrounded standard
+ *  atmosphere 101.325 kPa gives) — the engine reports the sum of the
+ *  stated inputs, and the quiz is corrected to match. Track-exam values
+ *  in exam-questions-water-surveying.ts come only from this course's
+ *  worked examples.
  */
 export const FLUID_MECHANICS_COURSE: Course = {
   id: "fluid-mechanics",
@@ -84,7 +88,7 @@ export const FLUID_MECHANICS_COURSE: Course = {
         {
           kind: "worked",
           example: FLUID_PRESSURE_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run.",
+          note: "Engine example — module hyd.hydrostatic_pressure, White — Fluid Mechanics.",
         },
         {
           kind: "checkpoint",
@@ -137,7 +141,7 @@ export const FLUID_MECHANICS_COURSE: Course = {
         {
           kind: "worked",
           example: FLUID_VENTURI_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run. The upstream velocity is the same flow the engine's pipe-flow example carries.",
+          note: "Engine example — module hyd.venturi_meter, White — Fluid Mechanics. The upstream velocity is the same flow the engine's pipe-flow example carries.",
         },
         {
           kind: "checkpoint",
@@ -333,10 +337,10 @@ export const FLUID_MECHANICS_COURSE: Course = {
       id: "fluid-gauge-abs",
       topic: "pressure",
       prompt: "A gauge reads 49.05 kPa at 5 m depth. The absolute pressure there is:",
-      choices: ["49.05 kPa", "101.3 kPa", "150.38 kPa — gauge plus atmospheric", "0 kPa"],
+      choices: ["49.05 kPa", "101.3 kPa", "150.35 kPa — gauge plus atmospheric", "0 kPa"],
       answer: 2,
       points: 20,
-      explanation: "Absolute = gauge + atmospheric: 49.05 + 101.3 = 150.38 kPa.",
+      explanation: "Absolute = gauge + atmospheric: 49.05 + 101.3 = 150.35 kPa.",
     },
     {
       id: "fluid-force-centroid",

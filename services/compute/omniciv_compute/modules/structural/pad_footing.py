@@ -35,6 +35,16 @@ materially, run the sizing on the service load and the RC checks on the
 factored load and take the larger plan / deeper section. The footing's own
 self-weight is not included in N_Ed.
 
+The run also emits one ``footing_plan`` plot: the footing outline B×L, the
+column, the bending section at the column face, the one-way shear section
+at d from the face, and the punching perimeter — every dimension a value
+this run already computed (plan size, column, d, the code's punching
+offset). The plot also carries the overall depth ``h`` when it was
+supplied (``None`` when it was not), so the 3D view can draw the block to
+its true thickness instead of to the effective depth d. A run that fails
+before any result exists (``_fail``) carries no plot; a run with results —
+even an anomaly — carries the plan of the footing it checked.
+
 Deterministic, self-checking and fully transparent — the returned ``steps[]``
 are a Worked Calculation sufficient to reproduce every number by hand
 (docs/GUARDRAILS.md §4). A footing that cannot carry the demand, or a
@@ -528,6 +538,8 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         checks.assert_true("face_shear_adequate", v_ed0 <= v_rd_max,
                            f"face shear v_Ed,0 = {v_ed0:.3f} MPa must not exceed v_Rd,max = {v_rd_max:.3f} MPa")
         v_rdc_out = v_rdc
+        # Control perimeter at 2d, rounded corners of radius 2d (§6.4.2).
+        punch_offset, punch_corner, punch_perimeter = 2.0 * d, 2.0 * d, u1
     elif code == "BS8110":
         u1 = 2.0 * (bc + hc) + 12.0 * d                   # square-cornered perimeter at 1.5d
         a_in_m2 = (bc + 3.0 * d) * (hc + 3.0 * d) / 1e6
@@ -554,6 +566,8 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         checks.assert_true("face_shear_adequate", v0 <= v0_lim,
                            f"face shear v_0 = {v0:.3f} MPa must not exceed {v0_lim:.3f} MPa")
         v_rdc_out = vc
+        # First perimeter at 1.5d, square-cornered (§3.7.7).
+        punch_offset, punch_corner, punch_perimeter = 1.5 * d, 0.0, u1
     else:  # ACI — §22.6.4.1 (d/2), Table 22.6.5.2
         bo = 2.0 * (bc + hc) + 4.0 * d                    # critical perimeter at d/2
         a_in_m2 = (bc + d) * (hc + d) / 1e6
@@ -574,6 +588,8 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
             round(v_u, 4), _MPA, "pad_aci_punching", cite,
         ))
         v_ed, v_rdc_out = v_u, phi_vc
+        # Critical perimeter at d/2, square-cornered (§22.6.4.1).
+        punch_offset, punch_corner, punch_perimeter = 0.5 * d, 0.0, bo
 
     checks.assert_true("punching_adequate", v_ed <= v_rdc_out,
                        f"punching stress v_Ed = {v_ed:.4f} MPa must not exceed v_Rd = {v_rdc_out:.4f} MPa")
@@ -622,6 +638,48 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         ";  ".join(f"{k} {v:.3f}" for k, v in utils.items()) + f"  → governing: {gov_name} ({utilisation:.3f})",
         round(utilisation, 3), None, "pad_bearing_pressure", cite,
     ))
+
+    # ── Footing-plan plot ──────────────────────────────────────────────────
+    # Plan view: footing outline, column, bending section at the column
+    # face, one-way shear section at d from the face, punching perimeter.
+    # Every dimension is a value this run already computed — the renderer
+    # draws them, it never derives an engineering number. The one-way
+    # section of a direction is drawn only when it falls inside the
+    # footing (l_v = l_c − d > 0); a section outside the footing is
+    # flagged, never drawn as if it were there. The overall depth h is
+    # carried as well (None when not supplied) so the 3D view can draw
+    # the block to its true thickness; the plan itself has no depth.
+    # The punching rectangle (column + 2·offset each way) has the same perimeter the checks used:
+    # square-cornered 2·(w + l) for BS 8110 / ACI, rounded corners of
+    # radius 2d for EC2 (2·(w + l) − 8·2d + 2π·2d).
+    punch_w = bc + 2.0 * punch_offset
+    punch_l = hc + 2.0 * punch_offset
+    plot = {
+        "kind": "footing_plan",
+        "code": code,
+        "mode": solve_for,
+        "B": B,
+        "L": L,
+        "bc": bc,
+        "hc": hc,
+        "d": d,
+        "h": h,
+        "unit": "mm",
+        "cantilever_B": round(lc_B * 1000.0, 1),
+        "cantilever_L": round(lc_L * 1000.0, 1),
+        "oneway_offset": d,
+        "oneway_inside_B": ow_B["lv"] > 0,
+        "oneway_inside_L": ow_L["lv"] > 0,
+        "punch_offset": punch_offset,
+        "punch_perimeter": round(punch_perimeter, 1),
+        "punch_corner_radius": punch_corner,
+        "punch_width": round(punch_w, 1),
+        "punch_length": round(punch_l, 1),
+        "q_applied": round(q_app, 2),
+        "M_face": round(m_gov, 3),
+        "A_s_req": round(as_req_gov, 1),
+        "utilisation": round(utilisation, 3),
+    }
 
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [
@@ -692,7 +750,7 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

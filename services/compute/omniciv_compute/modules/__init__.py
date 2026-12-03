@@ -12,3 +12,4 @@ from . import surveying  # noqa: F401
 from . import transportation  # noqa: F401
 from . import environmental  # noqa: F401
 from . import general  # noqa: F401
+from . import mathematics  # noqa: F401

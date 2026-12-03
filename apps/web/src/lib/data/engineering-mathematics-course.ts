@@ -10,13 +10,13 @@ import {
 /** Engineering mathematics (100 level, Foundations).
  *
  *  Calculus, linear algebra and differential equations as a civil engineer
- *  uses them — the maths every later course stands on. There is no engine
- *  module for pure mathematics, so the worked examples are hand-verified:
- *  every number was checked by hand against the stated inputs (and
- *  re-checked with a calculator before authoring), and each example says
- *  so in its summary, assumptions and provenance. Where the hand work
- *  meets the engine — the 6 m beam, R = 30 kN, M_max = 45 kN·m — the
- *  numbers are the same ones the beam module returns for those inputs.
+ *  uses them — the maths every later course stands on. All three worked
+ *  examples are the engine's own output: math.beam_calculus (Stewart —
+ *  Calculus), math.linear_system_2x2 and math.beam_ode (Kreyszig —
+ *  Advanced Engineering Mathematics). Where the engine meets the beam
+ *  module — the 6 m beam, R = 30 kN, M_max = 45 kN·m, δ = 8.44 mm — the
+ *  numbers are the same ones struct.beam_simply_supported returns for
+ *  those inputs (δ_max = 8.437 mm there, 8.44 mm here, to rounding).
  *  No track: this is the foundation every track stands on, not a track
  *  course, so it carries no track-exam questions.
  */
@@ -82,7 +82,7 @@ export const ENGINEERING_MATHEMATICS_COURSE: Course = {
         {
           kind: "worked",
           example: MATHS_BEAM_CALCULUS_EXAMPLE,
-          note: "Hand-verified — checked by hand against the stated inputs; not an engine run. The beam numbers agree with the engine's beam module for the same inputs.",
+          note: "Engine example — module math.beam_calculus (Stewart — Calculus). The beam numbers also agree with the engine's beam module for the same inputs.",
         },
         {
           kind: "checkpoint",
@@ -135,7 +135,7 @@ export const ENGINEERING_MATHEMATICS_COURSE: Course = {
         {
           kind: "worked",
           example: MATHS_BEAM_CALCULUS_EXAMPLE,
-          note: "The same worked example as the last lesson — this time read the area steps. Hand-verified.",
+          note: "The same worked example as the last lesson — this time read the area steps. Engine example — module math.beam_calculus.",
         },
         {
           kind: "checkpoint",
@@ -192,7 +192,7 @@ export const ENGINEERING_MATHEMATICS_COURSE: Course = {
         {
           kind: "worked",
           example: MATHS_MATRIX_EXAMPLE,
-          note: "Hand-verified — the 2×2 system, solved twice and checked by substitution.",
+          note: "Engine example — module math.linear_system_2x2 (Kreyszig — Advanced Engineering Mathematics).",
         },
         {
           kind: "checkpoint",
@@ -249,7 +249,7 @@ export const ENGINEERING_MATHEMATICS_COURSE: Course = {
         {
           kind: "worked",
           example: MATHS_BEAM_ODE_EXAMPLE,
-          note: "Hand-verified — EI = 20,000 kN·m² is assumed for this worked example, not measured.",
+          note: "Engine example — module math.beam_ode. EI = 20,000 kN·m² is assumed for this worked example, not measured.",
         },
         {
           kind: "checkpoint",

@@ -290,3 +290,156 @@ def test_bs8110_min_steel_untabulated_grade():
     assert out["status"] == "ok"
     assert any("Table 3.25" in lim and "250 and 460" in lim for lim in out.get("limitations", []))
     assert "minimum_reinforcement" not in {c["name"] for c in out["checks"]}
+
+
+# ── Footing-plan plot (kind "footing_plan") ───────────────────────────────────
+# One plan view, drawn only from values this run already computed: footing
+# outline B×L, column, bending section at the column face, one-way shear
+# section at d from the face, punching perimeter at the code's offset
+# (BS 8110 1.5d, EC2 2d, ACI d/2). The drawn punching rectangle must have
+# the same perimeter the checks used.
+
+def _plot(out):
+    assert len(out["plots"]) == 1, "exactly one plot — the footing plan"
+    p = out["plots"][0]
+    assert p["kind"] == "footing_plan"
+    return p
+
+
+def test_bs8110_plot_spec_matches_golden():
+    out = _result({**BASE, "fck": 30.0, "fyk": 460.0})
+    p = _plot(out)
+    assert p["code"] == "BS8110"
+    assert p["mode"] == "design"
+    assert p["unit"] == "mm"
+    assert p["B"] == 2850.0 and p["L"] == 2850.0
+    assert p["bc"] == 400.0 and p["hc"] == 400.0
+    assert p["d"] == 550.0
+    # Overall depth h is carried on the plot: the golden run supplied
+    # h = 650 mm, so the 3D view can draw the block to its true thickness.
+    assert p["h"] == 650.0
+    # Cantilever past the column face each way: (2850 − 400)/2 = 1225 mm.
+    assert p["cantilever_B"] == 1225.0 and p["cantilever_L"] == 1225.0
+    # One-way shear section at d from the face, inside the footing both ways
+    # (l_v = 1225 − 550 = 675 mm > 0).
+    assert p["oneway_offset"] == 550.0
+    assert p["oneway_inside_B"] is True and p["oneway_inside_L"] is True
+    # Punching at 1.5d (§3.7.7): offset 825 mm, square corners, rectangle
+    # (400 + 2·825) × (400 + 2·825) = 2050 × 2050, perimeter 8200 mm.
+    assert p["punch_offset"] == 825.0
+    assert p["punch_corner_radius"] == 0.0
+    assert p["punch_width"] == 2050.0 and p["punch_length"] == 2050.0
+    assert p["punch_perimeter"] == 8200.0
+    assert math.isclose(2.0 * (p["punch_width"] + p["punch_length"]),
+                        p["punch_perimeter"], abs_tol=0.5)
+    # Caption values are the run's own results, not re-typed numbers.
+    assert math.isclose(p["q_applied"], 147.74, abs_tol=0.05)
+    assert math.isclose(p["M_face"], 110.849, abs_tol=0.01)
+    assert math.isclose(p["A_s_req"], 845.0, abs_tol=0.5)
+    assert math.isclose(p["utilisation"], 0.985, abs_tol=0.002)
+
+
+def test_ec2_plot_punching_perimeter_at_2d():
+    out = _result({**BASE, "code": "EC2", "fck": 30.0, "fyk": 500.0},
+                  citation="BS EN 1992-1-1:2004, §6.4")
+    p = _plot(out)
+    assert p["code"] == "EC2"
+    assert p["B"] == 2850.0 and p["L"] == 2850.0
+    assert p["h"] == 650.0
+    assert p["oneway_offset"] == 550.0
+    # Control perimeter at 2d (§6.4): offset 1100 mm, corners rounded to
+    # radius 2d, rectangle (400 + 2·1100) × (400 + 2·1100) = 2600 × 2600.
+    assert p["punch_offset"] == 1100.0
+    assert p["punch_corner_radius"] == 1100.0
+    assert p["punch_width"] == 2600.0 and p["punch_length"] == 2600.0
+    assert math.isclose(p["punch_perimeter"], 8511.5, abs_tol=0.5)
+    # Rounded-rectangle perimeter matches the engine's u₁:
+    # 2·(2600 + 2600) − 8·1100 + 2π·1100.
+    rounded = (2.0 * (p["punch_width"] + p["punch_length"])
+               - 8.0 * p["punch_corner_radius"]
+               + 2.0 * math.pi * p["punch_corner_radius"])
+    assert math.isclose(rounded, p["punch_perimeter"], abs_tol=0.5)
+    assert math.isclose(p["A_s_req"], 828.4, abs_tol=0.5)
+
+
+def test_aci_plot_punching_perimeter_at_d_over_2():
+    out = _result({**BASE, "code": "ACI", "fck": 30.0, "fyk": 420.0},
+                  citation="ACI 318-19, Ch. 13")
+    p = _plot(out)
+    assert p["code"] == "ACI"
+    assert p["B"] == 2850.0 and p["L"] == 2850.0
+    assert p["h"] == 650.0
+    # Critical perimeter at d/2 (§22.6.4.1): offset 275 mm, square corners,
+    # rectangle (400 + 2·275) × (400 + 2·275) = 950 × 950, perimeter 3800.
+    assert p["punch_offset"] == 275.0
+    assert p["punch_corner_radius"] == 0.0
+    assert p["punch_width"] == 950.0 and p["punch_length"] == 950.0
+    assert p["punch_perimeter"] == 3800.0
+    assert math.isclose(2.0 * (p["punch_width"] + p["punch_length"]),
+                        p["punch_perimeter"], abs_tol=0.5)
+    assert math.isclose(p["A_s_req"], 1170.0, abs_tol=0.5)
+
+
+def test_check_mode_plot_uses_given_plan():
+    """Rectangular 3200 × 2600 mm footing in check mode: the plan draws the
+    given B×L (not a re-sized square) and the mode says check."""
+    out = _result({
+        "solve_for": "check", **BASE, "B": 3200.0, "L": 2600.0,
+        "As_prov": 3000.0, "As_prov_L": 2600.0, "fck": 30.0, "fyk": 460.0,
+    })
+    p = _plot(out)
+    assert p["mode"] == "check"
+    assert p["B"] == 3200.0 and p["L"] == 2600.0
+    assert p["cantilever_B"] == 1400.0 and p["cantilever_L"] == 1100.0
+    assert p["punch_width"] == 2050.0 and p["punch_length"] == 2050.0
+
+
+def test_plot_h_echoes_supplied_h():
+    """The plot carries the run's own h, not a hardcoded 650: a run
+    supplied h = 700 mm carries h = 700 mm (minimum steel 0.13%·1000·700
+    = 910.0 mm²/m governs, so the run still succeeds)."""
+    out = _result({**BASE, "h": 700.0, "fck": 30.0, "fyk": 460.0})
+    assert out["status"] == "ok"
+    p = _plot(out)
+    assert p["h"] == 700.0
+    assert math.isclose(p["A_s_req"], 910.0, abs_tol=0.5)
+
+
+def test_plot_h_null_when_not_supplied():
+    """Design mode without h: the plot carries h = None (null) — the 3D
+    view falls back to drawing the block to d, with the disclosure.
+    The run itself still succeeds (on the flexure steel, 484.3 mm²/m)."""
+    out = _result({"N_Ed": 1200.0, "q_allow": 150.0, "bc": 400.0, "d": 550.0,
+                   "fck": 30.0, "fyk": 460.0})
+    assert out["status"] == "ok"
+    p = _plot(out)
+    assert p["h"] is None
+    assert p["d"] == 550.0
+
+
+def test_failed_run_carries_no_plot():
+    """Over-balanced design (no results): no diagram — a plot of a footing
+    that was never sized would be a fabrication."""
+    out = _result({"N_Ed": 3000.0, "q_allow": 150.0, "bc": 400.0, "d": 250.0,
+                   "h": 300.0, "fck": 30.0, "fyk": 460.0})
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert out["plots"] == []
+
+
+def test_oneway_section_outside_footing_is_flagged():
+    """A 1200 × 1200 mm footing with d = 550 mm: the cantilever past the
+    face is only (1200 − 400)/2 = 400 mm, so the section at d from the face
+    falls outside the footing (l_v = −150 mm) — flagged per direction,
+    never drawn as if it were there."""
+    out = _result({
+        "solve_for": "check", **BASE, "B": 1200.0, "L": 1200.0,
+        "As_prov": 3000.0, "fck": 30.0, "fyk": 460.0,
+    })
+    p = _plot(out)
+    assert p["B"] == 1200.0 and p["L"] == 1200.0
+    assert p["cantilever_B"] == 400.0 and p["cantilever_L"] == 400.0
+    assert p["oneway_inside_B"] is False and p["oneway_inside_L"] is False
+    # The punching perimeter is still the computed one (2050 × 2050) —
+    # the renderer draws it honestly even where it leaves the footing.
+    assert p["punch_width"] == 2050.0 and p["punch_length"] == 2050.0

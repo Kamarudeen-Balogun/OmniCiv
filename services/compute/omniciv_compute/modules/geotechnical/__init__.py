@@ -10,3 +10,5 @@ from . import lateral_earth_pressure  # noqa: F401  self-registers geotech.later
 from . import slope_stability  # noqa: F401  self-registers geotech.slope_stability
 from . import consolidation  # noqa: F401  self-registers geotech.consolidation
 from . import pile_capacity  # noqa: F401  self-registers geotech.pile_capacity
+from . import phase_relationships  # noqa: F401  self-registers geotech.phase_relationships
+from . import pile_group  # noqa: F401  self-registers geotech.pile_group

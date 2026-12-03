@@ -4,14 +4,14 @@ import { SvgLabel } from "./SvgLabel";
  * RcSection — a dependency-free SVG of a reinforced-concrete section at the
  * ultimate limit state (module struct.rc_beam_flexure). Handles any section the
  * engine solves: rectangular or T/L flanged, singly- or doubly-reinforced, under
- * EC2 or ACI. Two panels sharing one depth scale:
+ * EC2, BS 8110 or ACI. Two panels sharing one depth scale:
  *
  *   • left  — the concrete section (rectangular, or a flange b_f × h_f on a web
- *             b_w): the compression zone (depth λx / β₁c) shaded, the neutral
+ *             b_w): the compression zone (depth λx / 0.9x / β₁c) shaded, the neutral
  *             axis at depth x, the tension steel at effective depth d, and any
  *             compression steel A_s' at depth d′;
- *   • right — the equivalent rectangular stress block (η·f_cd, or 0.85 f′_c, over
- *             depth λx) with the internal couple F_c (concrete), F_s (steel) and,
+ *   • right — the equivalent rectangular stress block (η·f_cd, 0.67·f_cu/γ_m,
+ *             or 0.85 f′_c, over depth λx / 0.9x / β₁c) with the internal couple F_c (concrete), F_s (steel) and,
  *             when doubly-reinforced, F_sc (compression steel), plus the lever
  *             arm z between the concrete and steel lines of action.
  *
@@ -109,7 +109,11 @@ export function RcSection({
     ? `${secX0},${topY} ${secX1},${topY} ${secX1},${yHf} ${webX1},${yHf} ${webX1},${botY} ${webX0},${botY} ${webX0},${yHf} ${secX0},${yHf}`
     : null;
 
-  const stressLabel = code === "ACI" ? "0.85·f′c" : null;
+  // EC2 renders η·f_cd via SvgLabel below; ACI and BS 8110 carry their own
+  // stress in plain text (0.85·f′c, 0.67·f_cu/γ_m — the BS 8110 simplified
+  // stress block, engine rc_beam_flexure.py: the uniform stress 0.67·f_cu/γ_m
+  // over 0.9x).
+  const stressLabel = code === "ACI" ? "0.85·f′c" : code === "BS8110" ? "0.67·f_cu/γ_m" : null;
 
   return (
     <figure className={className}>
@@ -120,7 +124,7 @@ export function RcSection({
         aria-label={`Reinforced-concrete ${shape} section (${code}): neutral axis x = ${x.toFixed(1)} mm, lever arm z = ${z.toFixed(1)} mm`}
       >
         {/* ── Left: concrete section ──────────────────────────────────────── */}
-        {/* compression zone (stress-block depth λx): flange part, then web part */}
+        {/* compression zone (stress-block depth): flange part, then web part */}
         {flanged ? (
           <>
             <rect x={secX0} y={topY} width={secW} height={Math.min(yBlock, yHf) - topY} fill="var(--primary)" fillOpacity={0.16} />
@@ -171,7 +175,7 @@ export function RcSection({
         {/* ── Right: stress block + internal force couple ─────────────────── */}
         {/* reference (compression) face */}
         <line x1={baseX} y1={topY} x2={baseX} y2={botY} stroke="var(--border)" strokeWidth={1} />
-        {/* rectangular stress block over depth λx */}
+        {/* rectangular stress block over its depth (λx / 0.9x / β₁c by code) */}
         <rect x={baseX} y={topY} width={stressW} height={yBlock - topY} fill="var(--primary)" fillOpacity={0.16} stroke="var(--primary)" strokeWidth={1.2} />
         {stressLabel ? (
           <text x={baseX + stressW / 2} y={topY - 4} textAnchor="middle" fill="var(--primary)" style={{ fontSize: 8, fontFamily: "JetBrains Mono, monospace" }}>
@@ -210,7 +214,7 @@ export function RcSection({
 
         {/* code / φ badge */}
         <text x={W - 6} y={topY - 15} textAnchor="end" fill="var(--text-faint)" style={{ fontSize: 8, fontFamily: "JetBrains Mono, monospace" }}>
-          {code}
+          {code === "BS8110" ? "BS 8110" : code === "ACI" ? "ACI 318" : "EC2"}
           {code === "ACI" && phi != null ? `  φ=${phi.toFixed(2)}` : ""}
         </text>
 

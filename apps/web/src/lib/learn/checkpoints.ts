@@ -31,7 +31,11 @@ import {
 } from "@/lib/compute/hydrology-examples";
 import { COLUMN_BUCKLING_EC3_EXAMPLE } from "@/lib/compute/column-buckling-example";
 import {
+  STEEL_CONNECTION_AISC_EXAMPLE,
+  STEEL_CONNECTION_BS5950_EXAMPLE,
   STEEL_CONNECTION_EXAMPLE,
+  STEEL_TENSION_AISC_EXAMPLE,
+  STEEL_TENSION_BS5950_EXAMPLE,
   STEEL_TENSION_EXAMPLE,
 } from "@/lib/compute/steel-design-examples";
 import {
@@ -57,8 +61,10 @@ import {
   WATER_FILTRATION_EXAMPLE,
 } from "@/lib/compute/water-treatment-examples";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
-import { RC_COLUMN_EXAMPLE } from "@/lib/compute/rc-column-example";
+import { RC_COLUMN_EXAMPLE, RC_COLUMN_BS8110_BIAXIAL_EXAMPLE } from "@/lib/compute/rc-column-example";
 import { RC_SLAB_EXAMPLE } from "@/lib/compute/rc-slab-example";
+import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
+import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
 import type { WorkedExample } from "@/lib/compute/types";
 import type { CheckpointExampleRef, LessonBlock } from "@/lib/data/learn";
 
@@ -147,8 +153,12 @@ function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "hydro-flood") return HYDRO_FLOOD_EXAMPLE;
   if (ref === "hydro-infiltration") return HYDRO_INFILTRATION_EXAMPLE;
   if (ref === "steel-tension") return STEEL_TENSION_EXAMPLE;
+  if (ref === "steel-tension-bs5950") return STEEL_TENSION_BS5950_EXAMPLE;
+  if (ref === "steel-tension-aisc") return STEEL_TENSION_AISC_EXAMPLE;
   if (ref === "steel-ec3") return COLUMN_BUCKLING_EC3_EXAMPLE;
   if (ref === "steel-connection") return STEEL_CONNECTION_EXAMPLE;
+  if (ref === "steel-connection-bs5950") return STEEL_CONNECTION_BS5950_EXAMPLE;
+  if (ref === "steel-connection-aisc") return STEEL_CONNECTION_AISC_EXAMPLE;
   if (ref === "steel-beam") return STEEL_BEAM_EXAMPLE;
   if (ref === "steel-beam-ec3") return STEEL_BEAM_EC3_EXAMPLE;
   if (ref === "steel-beam-aisc") return STEEL_BEAM_AISC_EXAMPLE;
@@ -157,6 +167,8 @@ function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "deep-group") return PILE_GROUP_EXAMPLE;
   if (ref === "deep-pad") return PAD_EXAMPLE;
   if (ref === "rc-slab") return RC_SLAB_EXAMPLE;
+  if (ref === "rc-slab-two-way") return RC_SLAB_TWO_WAY_EXAMPLE;
+  if (ref === "rc-slab-ddm") return RC_SLAB_DDM_EXAMPLE;
   if (ref === "pavement-traffic") return PAVEMENT_TRAFFIC_EXAMPLE;
   if (ref === "pavement-flexible") return PAVEMENT_FLEXIBLE_EXAMPLE;
   if (ref === "pavement-rigid") return PAVEMENT_RIGID_EXAMPLE;
@@ -167,6 +179,7 @@ function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "design-frame") return FRAME_EXAMPLE;
   if (ref === "design-beam") return RC_BEAM_FLEXURE_EXAMPLE;
   if (ref === "design-column") return RC_COLUMN_EXAMPLE;
+  if (ref === "rc-column-biaxial") return RC_COLUMN_BS8110_BIAXIAL_EXAMPLE;
   if (ref === "design-bearing") return BEARING_CAPACITY_EXAMPLE;
   if (ref === "design-drain") return MANNING_EXAMPLE;
   return undefined;

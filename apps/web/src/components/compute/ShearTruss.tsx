@@ -5,14 +5,16 @@ import { SvgLabel } from "./SvgLabel";
  * (module struct.rc_beam_shear). Shows the section reduced to a truss over the
  * lever arm z: a compression chord (top) and tension chord (bottom) z apart, the
  * inclined concrete struts at angle θ (EC2 variable-strut-inclination truss;
- * fixed 45° panels for the ACI V_c + V_s model), and the vertical shear links
- * acting as the truss ties. A caption strip carries the governing numbers —
- * strut angle θ, resistance V_Rd (and demand V_Ed in design mode) and the link
- * intensity A_sw/s.
+ * fixed 45° panels for the ACI V_c + V_s model — its V_s term carries d, not
+ * z·cot θ, i.e. the 45° truss), and the vertical shear links acting as the
+ * truss ties. BS 8110 has no strut angle: the diagonals are drawn at 45° as a
+ * schematic only, and no angle is labelled for it. A caption strip carries the
+ * governing numbers — strut angle θ where one exists, resistance V_Rd (and
+ * demand V_Ed in design mode) and the link intensity A_sw/s.
  *
- * Pure presentation of engine output — θ, V_Rd and A_sw/s are all solved in
- * Python. Defaults render the EC2 golden example (b_w = 300, d = 500, θ = 21.8°,
- * V_Rd = 400 kN, A_sw/s = 0.8178 mm²/mm).
+ * Pure presentation of engine output — θ (EC2/ACI only), V_Rd and A_sw/s are
+ * all solved in Python. Defaults render the EC2 golden example (b_w = 300,
+ * d = 500, θ = 21.8°, V_Rd = 400 kN, A_sw/s = 0.8178 mm²/mm).
  */
 export function ShearTruss({
   code = "EC2",
@@ -48,7 +50,8 @@ export function ShearTruss({
 
   // Truss panel geometry. The compression (top) and tension (bottom) chords span
   // the drawing width; the struts run between them at the strut angle θ. ACI has
-  // no variable strut, so it is drawn at 45°.
+  // no variable strut, so it is drawn at 45°. BS 8110 has no strut angle at all,
+  // so its diagonals are the same 45° schematic, with no angle labelled.
   const left = 40;
   const right = W - 40;
   const topY = 46;
@@ -87,7 +90,11 @@ export function ShearTruss({
         viewBox={`0 0 ${W} ${H}`}
         className="h-auto w-full"
         role="img"
-        aria-label={`Shear truss model (${code}): strut angle θ = ${theta.toFixed(1)}°, shear resistance V_Rd = ${(VRd ?? 0).toFixed(0)} ${forceUnit}`}
+        aria-label={
+          code === "BS8110"
+            ? `Shear model (${code}): shear resistance V_Rd = ${(VRd ?? 0).toFixed(0)} ${forceUnit}`
+            : `Shear truss model (${code}): strut angle θ = ${theta.toFixed(1)}°, shear resistance V_Rd = ${(VRd ?? 0).toFixed(0)} ${forceUnit}`
+        }
       >
         {/* ── Chords ──────────────────────────────────────────────────────── */}
         {/* compression chord (top) */}
@@ -131,8 +138,10 @@ export function ShearTruss({
           </g>
         ))}
 
-        {/* strut angle θ marker at the first strut base (EC2 only) */}
-        {thetaDeg != null ? (
+        {/* strut angle θ marker at the first strut base (EC2 only — never for
+            BS 8110, which has no strut angle; the thetaDeg != null gate alone
+            would not be enough if a caller ever passed one) */}
+        {thetaDeg != null && code !== "BS8110" ? (
           <>
             <path
               d={`M ${left + 22} ${botY} A 22 22 0 0 0 ${left + 22 * Math.cos((theta * Math.PI) / 180)} ${botY - 22 * Math.sin((theta * Math.PI) / 180)}`}
@@ -142,7 +151,7 @@ export function ShearTruss({
             />
             <SvgLabel x={left + 27} y={botY - 8} anchor="start" base="θ" tail={` = ${theta.toFixed(1)}°`} fill="var(--text-muted)" size={8.5} mono />
           </>
-        ) : (
+        ) : code === "BS8110" ? null : (
           <text x={left + 6} y={botY - 8} fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: "JetBrains Mono, monospace" }}>
             45° panels
           </text>
@@ -158,7 +167,7 @@ export function ShearTruss({
 
         {/* code badge */}
         <text x={W - 6} y={16} textAnchor="end" fill="var(--text-faint)" style={{ fontSize: 8, fontFamily: "JetBrains Mono, monospace" }}>
-          {code === "ACI" ? "ACI 318" : "EC2"} · {shape} · b_w = {bw} {lengthUnit}
+          {code === "BS8110" ? "BS 8110" : code === "ACI" ? "ACI 318" : "EC2"} · {shape} · b_w = {bw} {lengthUnit}
         </text>
 
         {/* ── Caption strip — the governing numbers ───────────────────────── */}

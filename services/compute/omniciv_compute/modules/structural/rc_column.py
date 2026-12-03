@@ -52,6 +52,19 @@ Solve for
   sits relative to the balanced point. The default.
 * ``check`` — UTILISATION of a demand pair ``(N_Ed, M_Ed)``: return the capacity
   ``M_Rd`` at ``N_Ed`` and the ratio ``M_Ed / M_Rd`` (≤ 1 ⇒ inside the envelope).
+* ``biaxial`` — BS 8110-1:1997 §3.8.4.5 ONLY (symmetrically-reinforced
+  rectangular sections, compressive axial load): given ``(N_Ed, M_Edx, M_Edy)``,
+  read the coefficient ``β`` from Table 3.22 at ``N/(b·h·f_cu)`` (linear
+  interpolation; β = 0.30 at a ratio ≥ 0.6), pick the governing axis by
+  ``M_x/h'`` vs ``M_y/b'`` (``h' = h − cover``, ``b' = b − cover`` — the
+  effective depths of Figure 3.22), form the equivalent uniaxial moment
+  ``M'`` (eq 40/41), and check ``M'`` against the uniaxial capacity about
+  that axis at the same ``N_Ed``. The y-axis capacity is the capacity of the
+  section rotated 90° (same layer areas at the same cover) — the clause's
+  symmetrically-reinforced assumption applied to this module's two-layer
+  steel model. EC2 §5.8.9 is a different rule (a power-law interaction) and
+  ACI 318 has no simplified biaxial equation, so biaxial is refused for
+  those codes and for circular sections.
 
 The full interaction diagram (anchors + the demand/capacity marker) is returned
 as a plot for every mode. Lengths in mm, strengths in MPa, forces in kN, moments
@@ -68,13 +81,35 @@ from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.structural.rc_column import RcColumnInput
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 _MM = "mm"
 _MM2 = "mm²"
 _MPA = "MPa"
 _KNM = "kN·m"
 _KN = "kN"
 _ES = 200000.0  # modulus of elasticity of reinforcement, MPa
+
+# BS 8110-1:1997 Table 3.22 — coefficient β for biaxial bending (§3.8.4.5),
+# against N/(b·h·f_cu). The tabulated values are the linear form
+# β = 1 − 0.7·N/(0.6·b·h·f_cu) rounded to 2 dp at every point (max deviation
+# 0.0033), so linear interpolation between them is the module's rule; at a
+# ratio ≥ 0.6 the table gives β = 0.30.
+_BETA_TABLE_3_22: tuple[tuple[float, float], ...] = (
+    (0.0, 1.00), (0.1, 0.88), (0.2, 0.77), (0.3, 0.65),
+    (0.4, 0.53), (0.5, 0.42), (0.6, 0.30),
+)
+
+
+def _beta_3_22(ratio: float) -> float:
+    """β from BS 8110-1 Table 3.22, linearly interpolated; 0.30 at ratio ≥ 0.6."""
+    if ratio <= 0.0:
+        return 1.00
+    if ratio >= 0.6:
+        return 0.30
+    for (r0, b0), (r1, b1) in zip(_BETA_TABLE_3_22, _BETA_TABLE_3_22[1:]):
+        if r0 <= ratio <= r1:
+            return b0 + (ratio - r0) / (r1 - r0) * (b1 - b0)
+    return 0.30
 
 
 def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
@@ -302,22 +337,30 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
 
     # ── Section-force kernel: given the neutral-axis depth c, return the nominal
     # axial N_n (kN) and moment M_n (kN·m) about the centroid, plus the extreme
-    # tensile strain ε_t (positive in tension) used for the ACI φ factor. ────────
-    def _forces(c: float) -> tuple[float, float, float]:
+    # tensile strain ε_t (positive in tension) used for the ACI φ factor. The
+    # kernel is parameterised by a geometry dict so the biaxial mode can reuse
+    # it for the rotated (y-axis) section: geom_x is the section as given,
+    # geom_y swaps b ↔ h with the same layer areas at the same cover. ────────
+    geom_x = {
+        "shape": shape, "b": b, "h": h, "D": D, "layers": layers,
+        "y_c": y_c, "A_gross": A_gross, "d_max": d_max, "H": H,
+    }
+
+    def _forces(c: float, g: dict) -> tuple[float, float, float]:
         a = beta * c
-        c_area, c_qtop = _concrete_block(shape, b, h, D, a)
+        c_area, c_qtop = _concrete_block(g["shape"], g["b"], g["h"], g["D"], a)
         Fc = sigma * c_area                       # N, compression +ve
         c_depth = (c_qtop / c_area) if c_area > 0 else 0.0
         N = Fc
-        M = Fc * (y_c - c_depth)
-        for a_si, d_i in layers:
+        M = Fc * (g["y_c"] - c_depth)
+        for a_si, d_i in g["layers"]:
             eps_i = eps_cu * (c - d_i) / c        # +ve compression
             f_i = max(-fyd, min(fyd, _ES * eps_i))
             inside = d_i <= a
             F_i = a_si * (f_i - (sigma if inside else 0.0))
             N += F_i
-            M += F_i * (y_c - d_i)
-        eps_t = eps_cu * (d_max - c) / c          # +ve when the extreme bar is in tension
+            M += F_i * (g["y_c"] - d_i)
+        eps_t = eps_cu * (g["d_max"] - c) / c     # +ve when the extreme bar is in tension
         return N / 1e3, M / 1e6, eps_t
 
     def _phi(eps_t: float) -> tuple[float, str]:
@@ -325,9 +368,9 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             return _aci_phi(max(eps_t, 0.0), eps_ty)
         return 1.0, "—"
 
-    def _design(c: float) -> tuple[float, float, float, float, str]:
+    def _design(c: float, g: dict) -> tuple[float, float, float, float, str]:
         """(N_d, M_d, φ, ε_t, label) — the design point on the curve at depth c."""
-        N_n, M_n, eps_t = _forces(c)
+        N_n, M_n, eps_t = _forces(c, g)
         phi, label = _phi(eps_t)
         return phi * N_n, phi * M_n, phi, eps_t, label
 
@@ -360,34 +403,50 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     ))
 
     # Monotone root-find: N_design(c) rises with c, so bisect for a target axial.
-    def _solve_c(target_Nd: float) -> float | None:
-        lo, hi = 1e-4 * H, 1e-4 * H
+    def _solve_c(target_Nd: float, g: dict) -> float | None:
+        H_g = g["H"]
+        lo, hi = 1e-4 * H_g, 1e-4 * H_g
         # expand hi until it carries at least the target (or we hit the ceiling)
-        hi = 0.05 * H
+        hi = 0.05 * H_g
         guard = 0
-        while _design(hi)[0] < target_Nd and guard < 200:
+        while _design(hi, g)[0] < target_Nd and guard < 200:
             hi *= 1.3
             guard += 1
-            if hi > 500.0 * H:
+            if hi > 500.0 * H_g:
                 break
-        if _design(hi)[0] < target_Nd:
+        if _design(hi, g)[0] < target_Nd:
             return None
         # ensure the low end is below the target
-        if _design(lo)[0] > target_Nd:
+        if _design(lo, g)[0] > target_Nd:
             return lo
         for _ in range(200):
             mid = 0.5 * (lo + hi)
-            if _design(mid)[0] < target_Nd:
+            if _design(mid, g)[0] < target_Nd:
                 lo = mid
             else:
                 hi = mid
-            if (hi - lo) < 1e-6 * H:
+            if (hi - lo) < 1e-6 * H_g:
                 break
         return 0.5 * (lo + hi)
 
+    def _axis_anchors(g: dict) -> tuple[float, float, float, float, float | None, float]:
+        """Balanced point + pure-bending anchor for one axis geometry.
+
+        Returns (c_bal, N_bal, M_bal, φ_bal, c_pb, M_0) — the design values
+        on that axis's interaction curve.
+        """
+        d_g = g["d_max"]
+        c_bal_g = eps_cu / (eps_cu + eps_ty) * d_g
+        n_bal_g, m_bal_g, phi_bal_g, _e_bal, _l_bal = _design(c_bal_g, g)
+        c_pb_g = _solve_c(0.0, g)
+        if c_pb_g is not None:
+            _n0_g, m0_g, _p0_g, _e0_g, _l0_g = _design(c_pb_g, g)
+        else:
+            m0_g = 0.0
+        return c_bal_g, n_bal_g, m_bal_g, phi_bal_g, c_pb_g, m0_g
+
     # Balanced point: extreme tension steel reaches yield as concrete crushes.
-    c_bal = eps_cu / (eps_cu + eps_ty) * d_max
-    Nbal_d, Mbal_d, phibal, epsbal, _lbl = _design(c_bal)
+    c_bal, Nbal_d, Mbal_d, phibal, c_pb, M0_d = _axis_anchors(geom_x)
     steps.append(_step(
         "Balanced point (extreme steel yields as concrete crushes)",
         r"c_{bal} = \dfrac{\varepsilon_{cu}}{\varepsilon_{cu}+\varepsilon_{y}}\,d",
@@ -397,12 +456,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         round(c_bal, 2), _MM, "rc_col_balanced", cite,
     ))
 
-    # Pure-bending anchor (N = 0).
-    c_pb = _solve_c(0.0)
-    if c_pb is not None:
-        _n0, M0_d, _p0, _e0, _l0 = _design(c_pb)
-    else:
-        M0_d = 0.0
+    # Pure-bending anchor (N = 0) — already computed by _axis_anchors above.
     steps.append(_step(
         "Pure-bending capacity (N = 0)",
         r"\text{find } c:\; N_{d}(c) = 0 \Rightarrow M_0",
@@ -432,12 +486,12 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         # At the pure-tension corner the moment capacity is zero.
         c_star, M_Rd, phi_star, eps_t_star, cls = None, 0.0, (0.90 if code == "ACI" else 1.0), eps_ty, "pure tension"
     else:
-        c_star = _solve_c(N_Ed)
+        c_star = _solve_c(N_Ed, geom_x)
         if c_star is None:
             limitations.append("could not locate a neutral-axis depth for the axial demand within the modelled range")
             checks.assert_true("interaction_solved", False, "the interaction root-find did not converge")
             return _fail(model, steps, checks, limitations, cite)
-        _nd, M_Rd, phi_star, eps_t_star, cls = _design(c_star)
+        _nd, M_Rd, phi_star, eps_t_star, cls = _design(c_star, geom_x)
 
     # Classification relative to the balanced point.
     if c_star is None:
@@ -453,7 +507,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     steps.append(_step(
         "Moment capacity at the axial demand",
         r"\text{find } c:\; N_d(c) = N_{Ed} \Rightarrow M_{Rd} = M_d(c)",
-        (f"c = {c_star:.2f} mm → M_Rd = {M_Rd:.1f} kN·m at N_Ed = {N_Ed:g} kN"
+        (f"c = {c_star:.2f} mm → M_Rd = {M_Rd:.2f} kN·m at N_Ed = {N_Ed:g} kN"
          if c_star is not None else f"N_Ed = {N_Ed:g} kN at the pure-tension corner → M_Rd = 0")
         + (f";  ε_t = {eps_t_star:.5f} → φ = {phi_star:.3f} ({cls})" if code == "ACI" and c_star is not None else "")
         + f";  {region}"
@@ -462,6 +516,90 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     ))
     checks.assert_true("axial_within_capacity", True, "N_Ed lies within the pure-tension … axial-cap window")
     checks.non_negative("moment_capacity_nonneg", M_Rd, "M_Rd")
+
+    # ── Biaxial bending (BS 8110-1 §3.8.4.5, equivalent uniaxial moment) ─────
+    # M_Rd above is the x-axis capacity M_Rx. The y-axis capacity comes from
+    # the same kernel on the rotated section; β from Table 3.22 picks the
+    # governing axis, and the equivalent moment M' is checked against that
+    # axis's capacity. The plot below is drawn on the governing axis.
+    M_Ry = c_y = M_eq = beta_biaxial = util_biax = None
+    gov_axis = "x"
+    plot_geom = geom_x
+    if solve_for == "biaxial":
+        As2v = model.As2 if model.As2 is not None else model.As1
+        layers_y = [(float(As2v), float(model.cover)),
+                    (float(model.As1), float(model.b) - float(model.cover))]
+        geom_y = {
+            "shape": "rectangular", "b": h, "h": b, "D": 0.0, "layers": layers_y,
+            "y_c": b / 2.0, "A_gross": A_gross, "d_max": b - float(model.cover), "H": b,
+        }
+        c_y = _solve_c(N_Ed, geom_y)
+        if c_y is None:
+            limitations.append("could not locate a neutral-axis depth for the y-axis capacity at the axial demand within the modelled range")
+            checks.assert_true("interaction_solved", False, "the y-axis interaction root-find did not converge")
+            return _fail(model, steps, checks, limitations, cite)
+        _nd_y, M_Ry, _phi_y, _eps_y, _cls_y = _design(c_y, geom_y)
+        steps.append(_step(
+            "Uniaxial moment capacity about the y-axis at N_Ed",
+            r"\text{find } c_y:\; N_d(c_y) = N_{Ed} \Rightarrow M_{Ry} = M_d(c_y)",
+            f"rotated section {h:g}×{b:g} (b ↔ h, same layers at {model.cover:g} mm cover): "
+            f"c_y = {c_y:.2f} mm → M_Ry = {M_Ry:.2f} kN·m at N_Ed = {N_Ed:g} kN",
+            round(M_Ry, 2), _KNM, "rc_col_biaxial_mry", cite,
+        ))
+        # Table 3.22 coefficient + effective depths (Figure 3.22).
+        ratio_n = N_Ed * 1e3 / (b * h * fck)
+        beta_biaxial = _beta_3_22(ratio_n)
+        h_prime = h - float(model.cover)
+        b_prime = b - float(model.cover)
+        steps.append(_step(
+            "Biaxial coefficient β (BS 8110-1 Table 3.22)",
+            r"\beta = \beta\left(\dfrac{N}{b\,h\,f_{cu}}\right),\quad h' = h - \mathrm{cover},\quad b' = b - \mathrm{cover}",
+            f"N/(b·h·f_cu) = {N_Ed:g}·10³/({b:g}·{h:g}·{fck:g}) = {ratio_n:.3f} → β = {beta_biaxial:.3f} "
+            f"(Table 3.22, linear interpolation; β = 0.30 at a ratio ≥ 0.6);  h' = {h:g}−{model.cover:g} = {h_prime:.1f} mm;  "
+            f"b' = {b:g}−{model.cover:g} = {b_prime:.1f} mm",
+            round(beta_biaxial, 3), "", "rc_col_biaxial_beta", cite,
+        ))
+        # Governing axis + equivalent moment (eq 40/41).
+        M_Edx = float(model.M_Edx)
+        M_Edy = float(model.M_Edy)
+        if M_Edx / h_prime >= M_Edy / b_prime:
+            gov_axis = "x"
+            M_eq = M_Edx + beta_biaxial * (h_prime / b_prime) * M_Edy
+            M_Rgov = M_Rd
+            eq_txt = (f"M_x' = M_x + β·(h'/b')·M_y = {M_Edx:g} + {beta_biaxial:.3f}·"
+                      f"({h_prime:.1f}/{b_prime:.1f})·{M_Edy:g} = {M_eq:.2f} kN·m (eq 40)")
+        else:
+            gov_axis = "y"
+            M_eq = M_Edy + beta_biaxial * (b_prime / h_prime) * M_Edx
+            M_Rgov = M_Ry
+            eq_txt = (f"M_y' = M_y + β·(b'/h')·M_x = {M_Edy:g} + {beta_biaxial:.3f}·"
+                      f"({b_prime:.1f}/{h_prime:.1f})·{M_Edx:g} = {M_eq:.2f} kN·m (eq 41)")
+        steps.append(_step(
+            "Equivalent uniaxial moment (BS 8110-1 §3.8.4.5)",
+            r"M_x' = M_x + \beta\,\dfrac{h'}{b'}\,M_y \;\; \text{or} \;\; M_y' = M_y + \beta\,\dfrac{b'}{h'}\,M_x",
+            f"M_x/h' = {M_Edx:g}/{h_prime:.1f} = {M_Edx / h_prime:.4f} kN·m/mm;  "
+            f"M_y/b' = {M_Edy:g}/{b_prime:.1f} = {M_Edy / b_prime:.4f} kN·m/mm → "
+            f"{gov_axis}-axis governs;  {eq_txt}",
+            round(M_eq, 2), _KNM, "rc_col_biaxial_equiv", cite,
+        ))
+        # Utilisation of the equivalent moment against the governing capacity.
+        if M_Rgov <= 1e-9:
+            util_biax = math.inf if M_eq > 1e-9 else 0.0
+        else:
+            util_biax = M_eq / M_Rgov
+        inside_biax = util_biax <= 1.0 + 1e-9
+        steps.append(_step(
+            "Biaxial utilisation against the governing-axis capacity",
+            r"\text{util} = \dfrac{M'}{M_{R,gov}} \le 1",
+            f"util = {M_eq:.2f}/{M_Rgov:.2f} = {util_biax:.3f} → {'INSIDE the envelope (OK)' if inside_biax else 'OUTSIDE the envelope (FAILS)'}"
+            + f"  (equivalent moment about the {gov_axis}-axis; demand N_Ed = {N_Ed:g} kN, M_Edx = {M_Edx:g} kN·m, M_Edy = {M_Edy:g} kN·m)",
+            round(util_biax, 3) if math.isfinite(util_biax) else None, "", "rc_col_biaxial_utilization", cite,
+        ))
+        checks.assert_true(
+            "biaxial_within_envelope", inside_biax,
+            f"the equivalent moment M' = {M_eq:.2f} kN·m must not exceed the {gov_axis}-axis capacity M_R,gov = {M_Rgov:.2f} kN·m at N_Ed = {N_Ed:g} kN (BS 8110-1 §3.8.4.5)",
+        )
+        plot_geom = geom_y if gov_axis == "y" else geom_x
 
     # Utilisation (check mode).
     util = None
@@ -485,18 +623,25 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         )
 
     # ── Interaction diagram: sample the design curve from tension to squash ─────
+    # In biaxial mode the curve is the GOVERNING axis's envelope (the axis the
+    # equivalent moment is checked against); otherwise it is the x-axis envelope.
+    plot_H = plot_geom["H"]
+    _c_bal_p, _n_bal_p, _m_bal_p, _phi_p, _c_pb_p, _m0_p = _axis_anchors(plot_geom)
     curve: list[dict] = []
     n_samples = 48
-    c_top = max(c_bal * 6.0, H * 3.0)
+    c_top = max(_c_bal_p * 6.0, plot_H * 3.0)
     for i in range(n_samples + 1):
-        cc = 1e-3 * H + (c_top - 1e-3 * H) * i / n_samples
-        nd, md, _p, _e, _l = _design(cc)
+        cc = 1e-3 * plot_H + (c_top - 1e-3 * plot_H) * i / n_samples
+        nd, md, _p, _e, _l = _design(cc, plot_geom)
         curve.append({"M": round(md, 2), "N": round(nd, 2)})
     # cap the compression end at the code axial limit and close to the squash line
     curve.append({"M": 0.0, "N": round(N_axial_cap, 2)})
     curve.sort(key=lambda p: p["N"])
-    marker = {"M": round(M_Rd, 2), "N": round(N_Ed, 2),
-              "label": ("demand" if solve_for == "check" else "capacity at N_Ed")}
+    if solve_for == "biaxial":
+        marker = {"M": round(M_eq, 2), "N": round(N_Ed, 2), "label": "equivalent moment"}
+    else:
+        marker = {"M": round(M_Rd, 2), "N": round(N_Ed, 2),
+                  "label": ("demand" if solve_for == "check" else "capacity at N_Ed")}
 
     plot = {
         "kind": "rc_interaction",
@@ -512,8 +657,8 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         "anchors": {
             "squash": {"M": 0.0, "N": round(N_axial_cap if code == "ACI" else N0, 2)},
             "squash_nominal": {"M": 0.0, "N": round(N0, 2)},
-            "balanced": {"M": round(Mbal_d, 2), "N": round(Nbal_d, 2)},
-            "pure_bending": {"M": round(M0_d, 2), "N": 0.0},
+            "balanced": {"M": round(_m_bal_p, 2), "N": round(_n_bal_p, 2)},
+            "pure_bending": {"M": round(_m0_p, 2), "N": 0.0},
             "pure_tension": {"M": 0.0, "N": round(Nt_d, 2)},
         },
         "marker": marker,
@@ -527,10 +672,24 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         results.append({"key": "utilization", "symbol": r"M_{Ed}/M_{Rd}",
                         "value": round(util, 3) if (util is not None and math.isfinite(util)) else None,
                         "unit": "", "classification": "result"})
+    if solve_for == "biaxial":
+        results.append({"key": "utilization", "symbol": r"M'/M_{R,gov}",
+                        "value": round(util_biax, 3) if (util_biax is not None and math.isfinite(util_biax)) else None,
+                        "unit": "", "classification": "result"})
+        results.append({"key": "M_eq", "symbol": r"M'_{eq}",
+                        "value": round(M_eq, 2), "unit": _KNM, "classification": "result"})
     results.append({"key": "M_Rd", "symbol": "M_{Rd}", "value": round(M_Rd, 2), "unit": _KNM, "classification": "result"})
+    if solve_for == "biaxial":
+        results.append({"key": "M_Rx", "symbol": "M_{Rx}", "value": round(M_Rd, 2), "unit": _KNM, "classification": "intermediate"})
+        results.append({"key": "M_Ry", "symbol": "M_{Ry}", "value": round(M_Ry, 2), "unit": _KNM, "classification": "intermediate"})
+        results.append({"key": "beta_biaxial", "symbol": r"\beta",
+                        "label": "Biaxial coefficient (BS 8110-1 Table 3.22)",
+                        "value": round(beta_biaxial, 3), "unit": "", "classification": "intermediate"})
     results.append({"key": "N_Ed", "symbol": "N_{Ed}", "value": round(N_Ed, 2), "unit": _KN, "classification": "result"})
     if c_star is not None:
-        results.append({"key": "c", "symbol": "c", "value": round(c_star, 2), "unit": _MM, "classification": "intermediate"})
+        results.append({"key": "c", "symbol": "c", "label": "Neutral-axis depth", "value": round(c_star, 2), "unit": _MM, "classification": "intermediate"})
+    if solve_for == "biaxial" and c_y is not None:
+        results.append({"key": "c_y", "symbol": "c_y", "label": "Neutral-axis depth, y-axis", "value": round(c_y, 2), "unit": _MM, "classification": "intermediate"})
     if ecc is not None:
         results.append({"key": "e", "symbol": "e = M/N", "value": round(ecc, 1), "unit": _MM, "classification": "intermediate"})
     results.append({"key": "N_0", "symbol": "N_0", "value": round(N0, 1), "unit": _KN, "classification": "intermediate"})
@@ -539,7 +698,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     results.append({"key": "M_0", "symbol": "M_0", "value": round(M0_d, 1), "unit": _KNM, "classification": "intermediate"})
     results.append({"key": "N_t", "symbol": "N_t", "value": round(Nt_d, 1), "unit": _KN, "classification": "intermediate"})
     if code == "ACI":
-        results.append({"key": "phi", "symbol": r"\phi", "value": round(phi_star, 3), "unit": "", "classification": "intermediate"})
+        results.append({"key": "phi", "symbol": r"\phi", "label": "Strength-reduction factor", "value": round(phi_star, 3), "unit": "", "classification": "intermediate"})
 
     # ── Parameters (nomenclature) ──────────────────────────────────────────────
     parameters: list[dict] = [
@@ -557,6 +716,9 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     parameters.append({"symbol": "N_{Ed}", "name": "Axial demand", "value": f"{N_Ed:g}", "unit": _KN, "role": "given"})
     if solve_for == "check":
         parameters.append({"symbol": "M_{Ed}", "name": "Moment demand", "value": f"{model.M_Ed:g}", "unit": _KNM, "role": "given"})
+    if solve_for == "biaxial":
+        parameters.append({"symbol": "M_{Edx}", "name": "Moment demand about the x-axis", "value": f"{model.M_Edx:g}", "unit": _KNM, "role": "given"})
+        parameters.append({"symbol": "M_{Edy}", "name": "Moment demand about the y-axis", "value": f"{model.M_Edy:g}", "unit": _KNM, "role": "given"})
     parameters.extend([
         {"symbol": ("f_{cd}" if code == "EC2" else "0.67 f_{cu}/\\gamma_m" if code == "BS8110" else "0.85f'_c"), "name": "Design concrete stress", "value": f"{sigma:.3f}", "unit": _MPA, "role": "derived"},
         {"symbol": "N_0", "name": "Squash load", "value": f"{N0:.1f}", "unit": _KN, "role": "derived"},
@@ -564,6 +726,15 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
         {"symbol": "M_{bal}", "name": "Balanced moment", "value": f"{Mbal_d:.1f}", "unit": _KNM, "role": "derived"},
         {"symbol": "M_{Rd}", "name": "Moment capacity at N_Ed", "value": f"{M_Rd:.2f}", "unit": _KNM, "role": "derived"},
     ])
+    if solve_for == "biaxial":
+        parameters.extend([
+            {"symbol": r"\beta", "name": "Biaxial coefficient (BS 8110-1 Table 3.22)", "value": f"{beta_biaxial:.3f}", "unit": "", "role": "derived"},
+            {"symbol": "h'", "name": "Effective depth, x-axis (h − cover)", "value": f"{h_prime:.1f}", "unit": _MM, "role": "derived"},
+            {"symbol": "b'", "name": "Effective depth, y-axis (b − cover)", "value": f"{b_prime:.1f}", "unit": _MM, "role": "derived"},
+            {"symbol": "M_{Rx}", "name": "Uniaxial capacity about the x-axis at N_Ed", "value": f"{M_Rd:.2f}", "unit": _KNM, "role": "derived"},
+            {"symbol": "M_{Ry}", "name": "Uniaxial capacity about the y-axis at N_Ed", "value": f"{M_Ry:.2f}", "unit": _KNM, "role": "derived"},
+            {"symbol": "M'_{eq}", "name": f"Equivalent uniaxial moment ({gov_axis}-axis governs, eq 40)" if gov_axis == "x" else f"Equivalent uniaxial moment ({gov_axis}-axis governs, eq 41)", "value": f"{M_eq:.2f}", "unit": _KNM, "role": "derived"},
+        ])
     if code == "ACI":
         parameters.append({"symbol": r"\phi", "name": f"Strength-reduction factor ({cls})", "value": f"{phi_star:.3f}", "unit": "", "role": "derived"})
 
@@ -576,11 +747,22 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
     if code == "EC2":
         limitations.append("EC2 minimum first-order eccentricity e₀ = max(h/30, 20 mm) must be applied to the axial demand separately")
     elif code == "BS8110":
-        limitations.append(
-            "BS 8110-1 §3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y) applies to columns without significant moments — apply separately; "
-            "§3.8.4.4 eq 39 (short braced columns with an approximately symmetrical beam arrangement) is not evaluated here; "
-            "biaxial bending (§3.8.4.5) and shear in columns (§3.8.4.6) are not covered by this module"
-        )
+        if solve_for == "biaxial":
+            limitations.append(
+                "biaxial bending checked by the BS 8110-1 §3.8.4.5 equivalent-moment method (eq 40/41, Table 3.22) — "
+                "the simplified alternative to a rigorous biaxial strain-compatibility analysis; "
+                "§3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y) applies to columns without significant moments — apply separately; "
+                "§3.8.4.4 eq 39 (short braced columns with an approximately symmetrical beam arrangement) is not evaluated here; "
+                "shear in columns (§3.8.4.6) is not covered by this module; "
+                "h' and b' are the single-layer effective depths (h − cover, b − cover) — a section with bars at several depths per face would need a weighted effective depth, which this module does not take"
+            )
+        else:
+            limitations.append(
+                "BS 8110-1 §3.8.4.3 eq 38 (N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y) applies to columns without significant moments — apply separately; "
+                "§3.8.4.4 eq 39 (short braced columns with an approximately symmetrical beam arrangement) is not evaluated here; "
+                "biaxial bending (§3.8.4.5) is covered only in solve_for='biaxial' (BS 8110 rectangular sections); "
+                "shear in columns (§3.8.4.6) is not covered by this module"
+            )
     else:
         limitations.append("ACI tied-column axial cap φ·0.80·P₀ applied; φ varies with the extreme tensile strain (0.65 → 0.90)")
 
@@ -596,7 +778,9 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
              else "ACI 318 Whitney stress block") + "; plane sections remain plane",
             "steel elastic–perfectly-plastic to ±f_yd; concrete tensile strength neglected",
             "interaction diagram built by strain compatibility over the neutral-axis depth",
-        ],
+        ] + ([
+            "biaxial check by the BS 8110-1 §3.8.4.5 equivalent-moment method: the two moments are combined into one equivalent moment about the governing axis (β from Table 3.22, h' = h − cover, b' = b − cover); the y-axis capacity is the capacity of the section rotated 90° (same layer areas at the same cover)",
+        ] if solve_for == "biaxial" else []),
         "limitations": limitations,
         "steps": steps,
         "plots": [plot],
@@ -605,7 +789,7 @@ def run(model: RcColumnInput, standard_citation: str | None = None) -> dict:
             inputs=model.model_dump(),
             module_key="struct.rc_column",
             module_version=VERSION,
-            formula_id="rc_col_capacity" if solve_for == "moment" else "rc_col_utilization",
+            formula_id="rc_col_biaxial" if solve_for == "biaxial" else "rc_col_capacity" if solve_for == "moment" else "rc_col_utilization",
             standard_citation=standard_citation,
         ),
     }
@@ -618,7 +802,8 @@ registry.register(
         domain="structural",
         schema=RcColumnInput,
         fn=run,
-        output_keys=["M_Rd", "N_Ed", "c", "e", "N_0", "N_bal", "M_bal", "M_0", "N_t", "phi", "utilization"],
+        output_keys=["M_Rd", "N_Ed", "c", "e", "N_0", "N_bal", "M_bal", "M_0", "N_t", "phi", "utilization",
+                      "M_eq", "M_Rx", "M_Ry", "beta_biaxial", "c_y"],
         formula_ids=[
             "rc_col_fcd",
             "bs8110_col_stress",
@@ -631,6 +816,11 @@ registry.register(
             "rc_col_capacity",
             "rc_col_utilization",
             "rc_col_interaction",
+            "rc_col_biaxial",
+            "rc_col_biaxial_beta",
+            "rc_col_biaxial_mry",
+            "rc_col_biaxial_equiv",
+            "rc_col_biaxial_utilization",
         ],
     )
 )

@@ -102,7 +102,7 @@ export function RcInteraction({
   const line = (pts: Pt[]) =>
     pts.map((p, i) => `${i === 0 ? "M" : "L"}${px(p.M).toFixed(2)},${py(p.N).toFixed(2)}`).join(" ");
 
-  const codeLabel = code === "ACI" ? "ACI 318" : "EC2";
+  const codeLabel = code === "BS8110" ? "BS 8110" : code === "ACI" ? "ACI 318" : "EC2";
 
   // Named anchors, drawn as small dots with a short label.
   const anchorDots: { p: Pt; label: string; dx: number; dy: number }[] = [

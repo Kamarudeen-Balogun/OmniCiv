@@ -68,12 +68,40 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   A_s_dist: { symbol: "A_{s,trans}", label: "Transverse / distribution steel" },
   V_Ed: { symbol: "V_Ed", label: "Design shear" },
   d_req: { symbol: "d_{req}", label: "Required effective depth" },
+  // struct.rc_slab_two_way (two-way solid slab, BS 8110 coefficient tables)
+  M_sx_sup: { symbol: "m_{sx,sup}", label: "Design support moment, short span" },
+  M_sx_span: { symbol: "m_{sx,span}", label: "Design span moment, short span" },
+  M_sy_sup: { symbol: "m_{sy,sup}", label: "Design support moment, long span" },
+  M_sy_span: { symbol: "m_{sy,span}", label: "Design span moment, long span" },
+  A_sx_req: { symbol: "A_{sx}", label: "Required steel, short direction" },
+  A_sy_req: { symbol: "A_{sy}", label: "Required steel, long direction" },
+  // struct.rc_slab_ddm (two-way flat plate, ACI 318 Direct Design Method §8.10)
+  M0: { symbol: "M_o", label: "Total factored static moment" },
+  M_ext_neg: { symbol: "M_{ext,neg}", label: "Design-strip moment, exterior negative (end span)" },
+  M_pos_end: { symbol: "M_{pos,end}", label: "Design-strip moment, positive (end span)" },
+  M_int_neg: { symbol: "M_{int,neg}", label: "Design-strip moment, interior negative (end span)" },
+  M_neg_int: { symbol: "M_{neg,int}", label: "Design-strip moment, negative (interior span)" },
+  M_pos_int: { symbol: "M_{pos,int}", label: "Design-strip moment, positive (interior span)" },
+  Vp_Ed: { symbol: "V_{u,p}", label: "Punching shear demand (interior column)" },
+  Vp_Rd: { symbol: "\\phi V_{c,p}", label: "Punching shear resistance" },
+  h_min: { symbol: "h_{min}", label: "Minimum thickness (Table 8.3.1.1)" },
   // struct.steel_beam (hot-rolled I-section, BS 5950-1 / EC3 / AISC 360)
   M_b_Rd: { symbol: "M_{b,Rd}", label: "Lateral-torsional buckling resistance" },
   S_req: { symbol: "S_{req}", label: "Required plastic section modulus" },
   I_req: { symbol: "I_{req}", label: "Required second moment of area" },
   delta: { symbol: "\\delta", label: "Deflection" },
-  // struct.rc_column (N–M interaction — any section, EC2 / ACI)
+  // struct.steel_tension (flat bar in tension, BS 5950-1 / EC3 / AISC 360)
+  A_gross: { symbol: "A", label: "Gross cross-sectional area" },
+  A_net: { symbol: "A_{net}", label: "Net cross-sectional area" },
+  A_eff: { symbol: "A_e", label: "Effective cross-sectional area" },
+  N_pl_Rd: { symbol: "N_{pl,Rd}", label: "Plastic resistance of the gross section" },
+  N_u_Rd: { symbol: "N_{u,Rd}", label: "Ultimate resistance of the net section" },
+  N_t_Rd: { symbol: "N_{t,Rd}", label: "Design tension resistance" },
+  // struct.steel_bolted_connection (bolted joint, BS 5950-1 / EC3 / AISC 360)
+  F_v_Rd: { symbol: "F_{v,Rd}", label: "Shear resistance per bolt" },
+  F_b_Rd: { symbol: "F_{b,Rd}", label: "Bearing resistance per bolt" },
+  F_Rd: { symbol: "F_{Rd}", label: "Connection resistance" },
+  // struct.rc_column (N–M interaction — any section, EC2 / ACI; biaxial BS 8110 §3.8.4.5)
   N_Ed: { symbol: "N_Ed", label: "Factored axial load" },
   N_0: { symbol: "N_0", label: "Squash load (pure axial)" },
   N_bal: { symbol: "N_bal", label: "Balanced-point axial load" },
@@ -82,6 +110,11 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   N_t: { symbol: "N_t", label: "Pure tension capacity" },
   e: { symbol: "e", label: "Load eccentricity (M/N)" },
   utilization: { symbol: "U", label: "Utilisation ratio (demand ÷ capacity)" },
+  M_eq: { symbol: "M'_{eq}", label: "Equivalent uniaxial moment (BS 8110-1 §3.8.4.5)" },
+  M_Rx: { symbol: "M_{Rx}", label: "Uniaxial moment capacity about the x-axis at N_Ed" },
+  M_Ry: { symbol: "M_{Ry}", label: "Uniaxial moment capacity about the y-axis at N_Ed" },
+  beta_biaxial: { symbol: "\\beta", label: "Biaxial coefficient (BS 8110-1 Table 3.22)" },
+  c_y: { symbol: "c_y", label: "Neutral-axis depth, y-axis" },
   // struct.rc_beam_shear (EC2 variable-strut truss + ACI V_c + V_s)
   asw_s: { symbol: "A_sw/s", label: "Link intensity (area per unit length)" },
   V_Rd: { symbol: "V_Rd", label: "Shear resistance" },
@@ -168,6 +201,27 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   turning_elevation: { symbol: "y_t", label: "Turning-point elevation" },
   bvc_elevation: { symbol: "y_BVC", label: "BVC elevation" },
   evc_elevation: { symbol: "y_EVC", label: "EVC elevation" },
+  // transport.pavement_traffic (AASHTO 1993 ESAL method)
+  ESAL_day: { symbol: "ESAL_{day}", label: "Daily ESALs (design lane)" },
+  G: { symbol: "G", label: "Growth factor" },
+  W18: { symbol: "W_{18}", label: "Design ESALs" },
+  W18_millions: { symbol: "W_{18}", label: "Design ESALs (millions)" },
+  // transport.pavement_flexible (AASHTO 1993 structural number)
+  Mr: { symbol: "M_r", label: "Subgrade resilient modulus" },
+  Mr_psi: { symbol: "M_r", label: "Subgrade resilient modulus (psi)" },
+  SN_req: { symbol: "SN_{req}", label: "Required structural number" },
+  SN_prov: { symbol: "SN", label: "Provided structural number" },
+  margin: { symbol: "SN - SN_{req}", label: "Margin over required SN" },
+  // transport.pavement_rigid (Westergaard load stresses, AASHTO 1993)
+  l: { symbol: "l", label: "Radius of relative stiffness" },
+  b: { symbol: "b", label: "Equivalent radius of resisting section" },
+  sigma_i: { symbol: "\\sigma_i", label: "Interior load stress" },
+  sigma_e: { symbol: "\\sigma_e", label: "Edge load stress" },
+  sigma_c: { symbol: "\\sigma_c", label: "Corner load stress" },
+  sigma_max: { symbol: "\\sigma_{max}", label: "Governing load stress" },
+  SR_i: { symbol: "SR_i", label: "Interior stress ratio" },
+  SR_e: { symbol: "SR_e", label: "Edge stress ratio" },
+  SR_c: { symbol: "SR_c", label: "Corner stress ratio" },
   // env.do_sag
   do_min: { symbol: "DO_min", label: "Minimum dissolved oxygen" },
   critical_deficit: { symbol: "D_c", label: "Critical (maximum) deficit" },
@@ -209,6 +263,26 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   cap_v_Ed: { symbol: "v_{Ed}", label: "Cap punching shear stress" },
   cap_v_Rd: { symbol: "v_{Rd}", label: "Cap punching shear resistance" },
   cap_utilization: { symbol: "U_{cap}", label: "Governing cap utilisation" },
+  // geotech.phase_relationships (porosity, saturation, unit weights from
+  // the phase diagram) + geotech.pile_group (individual piles versus
+  // block failure) — Das, Geotechnical Engineering. "porosity" is the
+  // porosity ("n" is "Manning roughness", hyd.manning); "gamma_d" /
+  // "gamma" are the dry / bulk unit weights ("gamma" is free — no other
+  // module uses it as a result key); "block_width" / "block_length" are
+  // the block sides ("B" is "Footing width / diameter", bearing
+  // capacity). "Sr" is free; "Qu_ind" / "Qu_block" / "Qu_group" are
+  // free ("Qult" is the single pile's ultimate capacity).
+  porosity: { symbol: "n", label: "Porosity" },
+  Sr: { symbol: "S_r", label: "Degree of saturation" },
+  gamma_d: { symbol: "\\gamma_d", label: "Dry unit weight" },
+  gamma: { symbol: "\\gamma", label: "Bulk unit weight" },
+  block_width: { symbol: "B_x", label: "Block width" },
+  block_length: { symbol: "B_y", label: "Block length" },
+  Qu_ind: { symbol: "Q_{u,ind}", label: "Sum of individual capacities" },
+  Qs_block: { symbol: "Q_{s,block}", label: "Block shaft resistance" },
+  Qb_block: { symbol: "Q_{b,block}", label: "Block base resistance" },
+  Qu_block: { symbol: "Q_{u,block}", label: "Block-failure capacity" },
+  Qu_group: { symbol: "Q_{u,group}", label: "Group capacity" },
   // geotech.lateral_earth_pressure (retaining wall — Rankine / Coulomb; active /
   // passive / at-rest; thrust or gravity-wall stability). Keys "K" and "e"
   // collide with other modules, so the engine ships its own label for those two.
@@ -291,6 +365,91 @@ export const RESULT_META: Record<string, { symbol?: string; label: string }> = {
   surface_area: { symbol: "A", label: "Required surface area" },
   d_crit: { symbol: "d*", label: "Smallest fully-removed particle" },
   t_detention: { symbol: "t_d", label: "Detention (retention) time" },
+  // env.water_filtration (rapid sand filtration — Ten States Standards
+  // practice) + env.water_disinfection (chlorination — USEPA SWTR CT
+  // tables). "utilisation" is shared with the pavement modules (same
+  // meaning, same label); the rest of these keys are unique to this module.
+  Q_m3_h: { symbol: "Q_h", label: "Design flow (hourly)" },
+  filter_area: { symbol: "A", label: "Total filter area" },
+  bed_area: { symbol: "A_f", label: "Area per filter" },
+  area_provided: { symbol: "A_{prov}", label: "Area provided" },
+  v_actual: { symbol: "v_{actual}", label: "Actual filtration rate" },
+  v_one_out: { symbol: "v_{one\\ out}", label: "Rate with one bed out of service" },
+  backwash_m3_day: { symbol: "V_{bw}", label: "Backwash water per day" },
+  backwash_pct: { symbol: "%_{bw}", label: "Backwash share of production" },
+  dose: { symbol: "D", label: "Chlorine dose" },
+  CT: { symbol: "CT", label: "CT achieved" },
+  ct_margin: { symbol: "CT - CT_{req}", label: "CT margin over the requirement" },
+  daily_kg: { symbol: "M_{Cl}", label: "Daily chlorine use" },
+  // hyd.rational_runoff (rational method + Kirpich Tc) + hyd.unit_hydrograph
+  // (triangular hydrograph) + hyd.flood_frequency (Gumbel by moments) +
+  // hyd.infiltration (Φ-index) — Chow, Applied Hydrology. "Qp" is shared
+  // between the rational and hydrograph modules (same symbol, same label);
+  // "runoff_volume" is the hydrograph's volume key ("V" is "Mean velocity",
+  // hyd.manning), "gumbel_location" is the flood location ("u" is "Pore
+  // pressure on the slip plane", slope stability), and "phi_index" is the
+  // Φ-index ("phi" is "Angle of shearing resistance").
+  Tc: { symbol: "T_c", label: "Time of concentration" },
+  Qp: { symbol: "Q_p", label: "Peak discharge" },
+  q: { symbol: "q", label: "Specific discharge" },
+  Pe: { symbol: "P_e", label: "Rainfall excess" },
+  runoff_volume: { symbol: "V", label: "Runoff volume" },
+  Qavg: { symbol: "Q_{avg}", label: "Average flow" },
+  beta: { symbol: "\\beta", label: "Gumbel scale parameter" },
+  gumbel_location: { symbol: "u", label: "Gumbel location parameter" },
+  y_T: { symbol: "y_T", label: "Reduced variate" },
+  Q_T: { symbol: "Q_T", label: "T-year flood" },
+  losses: { symbol: "L", label: "Total losses" },
+  phi_index: { symbol: "\\Phi", label: "Φ-index" },
+  // hyd.hydrostatic_pressure (hydrostatic pressure + the force on a
+  // vertical gate) + hyd.venturi_meter (the Venturi meter — continuity
+  // meets Bernoulli) — White, Fluid Mechanics. "V1" is shared with
+  // hyd.hydraulic_jump (same symbol, same label — upstream velocity);
+  // "F" is the total hydrostatic force ("Q" is discharge elsewhere,
+  // and no other module uses "F" as a result key).
+  p_gauge: { symbol: "p", label: "Gauge pressure at the reported depth" },
+  p_centroid: { symbol: "p_c", label: "Pressure at the gate centroid" },
+  F: { symbol: "F", label: "Total hydrostatic force on the gate" },
+  p_abs: { symbol: "p_{abs}", label: "Absolute pressure" },
+  head: { symbol: "h", label: "Pressure head" },
+  V2: { symbol: "V_2", label: "Throat velocity" },
+  dp: { symbol: "\\Delta p", label: "Pressure drop" },
+  dh: { symbol: "\\Delta h", label: "Head difference" },
+  // struct.axial_stress (axial load — stress, strain, extension) +
+  // struct.bending_stress (flexure formula) + struct.shear_stress
+  // (rectangular beam) + struct.torsion (solid circular shaft) — Gere &
+  // Goodno, Mechanics of Materials. "extension" is the axial extension
+  // ("delta" is "Deflection", beam); "sigma_max_bend" is the bending
+  // maximum ("sigma_max" is "Governing load stress", pavement rigid);
+  // "twist_angle" is the angle of twist ("phi" is "Angle of shearing
+  // resistance", direct shear). "tau_max" is shared between the shear
+  // and torsion modules (same symbol, same label).
+  sigma: { symbol: "\\sigma", label: "Axial stress" },
+  epsilon: { symbol: "\\epsilon", label: "Axial strain" },
+  extension: { symbol: "\\delta", label: "Extension" },
+  I: { symbol: "I", label: "Second moment of area" },
+  Z: { symbol: "Z", label: "Section modulus" },
+  sigma_max_bend: { symbol: "\\sigma_{max}", label: "Maximum bending stress" },
+  tau_avg: { symbol: "\\tau_{avg}", label: "Average shear stress" },
+  tau_max: { symbol: "\\tau_{max}", label: "Maximum shear stress" },
+  J: { symbol: "J", label: "Polar second moment of area" },
+  twist_angle: { symbol: "\\phi", label: "Angle of twist" },
+  // math.beam_calculus (beam calculus — load to moment to area) +
+  // math.linear_system_2x2 (two simultaneous equations) + math.beam_ode
+  // (the beam equation) — Stewart, Calculus; Kreyszig, Advanced
+  // Engineering Mathematics. "x_sol"/"y_sol" are the unknowns ("x" is
+  // "Neutral-axis depth", RC beam); "R_A", "R_B" and "M_max" are shared
+  // with the beam module (same symbol, same label).
+  area_V: { symbol: "\\int V\\,dx", label: "Net area under the shear diagram" },
+  area_M: { symbol: "\\int M\\,dx", label: "Area under the moment diagram (exact)" },
+  area_trap: { symbol: "A_{trap}", label: "Trapezoidal estimate of the moment area" },
+  area_simpson: { symbol: "A_{Simp}", label: "Simpson estimate of the moment area" },
+  det: { symbol: "\\det A", label: "Determinant of the coefficient matrix" },
+  x_sol: { symbol: "x", label: "First unknown" },
+  y_sol: { symbol: "y", label: "Second unknown" },
+  C1: { symbol: "C_1", label: "First integration constant" },
+  delta_mid: { symbol: "\\delta_{mid}", label: "Midspan deflection" },
+  slope_A: { symbol: "y'(0)", label: "Slope at the left support" },
   // svy.levelling (differential levelling reduction — rise-and-fall / height of
   // collimation). "misclosure" is shared with svy.traverse_bowditch; the engine
   // ships a levelling-specific label so both read correctly, and the compact
@@ -336,6 +495,10 @@ export const MODULE_NAMES: Record<string, string> = {
     "Bearing capacity (shallow foundation, Terzaghi / Meyerhof / EC7, capacity or footing size)",
   "geotech.pile_capacity":
     "Axial pile capacity (single pile, shaft + end bearing, BS 8004 / EC7 / ACI, capacity or pile length, optional pile-cap check)",
+  "geotech.phase_relationships":
+    "Phase relationships (porosity, degree of saturation, dry and bulk unit weights from the phase diagram)",
+  "geotech.pile_group":
+    "Pile group (individual piles versus block failure — the smaller of n × single-pile capacity and the block capacity)",
   "geotech.lateral_earth_pressure":
     "Lateral earth pressure (retaining wall, Rankine / Coulomb, active / passive / at-rest, thrust or wall stability)",
   "geotech.slope_stability":
@@ -345,9 +508,15 @@ export const MODULE_NAMES: Record<string, string> = {
   "struct.rc_beam_flexure": "RC beam flexure (any section, EC2 / ACI, analysis or design)",
   "struct.pad_footing": "Pad footing design (concentric square/rectangular pad, BS 8110 / EC2 / ACI, design or check)",
   "struct.rc_slab": "RC slab — one-way design & punching check (one-way solid slab, BS 8110 / EC2 / ACI, design or check)",
+  "struct.rc_slab_two_way": "RC slab — two-way design (two-way solid slab, BS 8110 coefficient tables §3.5.3)",
+  "struct.rc_slab_ddm": "RC slab — two-way design (two-way flat plate, ACI 318 Direct Design Method §8.10)",
   "struct.steel_beam": "Steel beam — bending, buckling & deflection (hot-rolled I-section, BS 5950-1 / EC3 / AISC 360, design or check)",
+  "struct.steel_tension":
+    "Steel tension member — gross vs net section (flat bar, BS 5950-1 / EC3 / AISC 360)",
+  "struct.steel_bolted_connection":
+    "Bolted connection — shear vs bearing (BS 5950-1 / EC3 / AISC 360)",
   "struct.rc_beam_shear": "RC beam shear (any section, EC2 / ACI, capacity or required links)",
-  "struct.rc_column": "RC column N–M interaction (any section, EC2 / ACI, capacity or check)",
+  "struct.rc_column": "RC column N–M interaction (any section, EC2 / ACI, capacity or check; biaxial BS 8110 §3.8.4.5)",
   "hyd.manning": "Manning open-channel flow (any section, any unknown)",
   "hyd.pipe_flow":
     "Pipe flow head loss (pressurised, Darcy–Weisbach / Colebrook / Hazen–Williams, head loss / flow / diameter)",
@@ -367,10 +536,46 @@ export const MODULE_NAMES: Record<string, string> = {
   "trn.vertical_curve": "Vertical curve (crest / sag)",
   "trn.horizontal_curve":
     "Horizontal curve & superelevation (min radius, superelevation, safe speed, or side-friction check; metric / US)",
+  "transport.pavement_traffic":
+    "Pavement design traffic (AASHTO 1993 ESAL method — daily ESALs, growth factor, design ESALs W18)",
+  "transport.pavement_flexible":
+    "Flexible pavement (AASHTO 1993 — required structural number solved from the design equation, provided SN from the layers)",
+  "transport.pavement_rigid":
+    "Rigid pavement (Westergaard load stresses, AASHTO 1993 — interior / edge / corner stresses and stress ratios)",
   "env.do_sag": "River DO sag (Streeter–Phelps)",
   "hyd.hydraulic_jump": "Hydraulic jump (sequent depth, energy loss)",
   "env.sedimentation":
     "Sedimentation / discrete settling (Stokes–Newton drag, overflow rate; efficiency / velocity / area / smallest-removed particle)",
+  "env.water_filtration":
+    "Rapid sand filtration (Ten States Standards — total filter area, area per bed, actual rate, backwash water)",
+  "env.water_disinfection":
+    "Chlorination (USEPA SWTR CT tables — dose, CT achieved against a given required CT, daily chlorine use)",
+  "hyd.rational_runoff":
+    "Peak runoff (rational method + Kirpich time of concentration — catchment area, runoff coefficient, design intensity given from the IDF curves)",
+  "hyd.unit_hydrograph":
+    "Unit hydrograph & runoff (triangular hydrograph — rainfall excess, runoff volume, peak and average flow)",
+  "hyd.flood_frequency":
+    "Flood frequency analysis (Gumbel by the method of moments — scale, location, reduced variate, T-year flood)",
+  "hyd.infiltration":
+    "Infiltration — Φ-index of a storm (storm water balance, total losses, steady loss rate)",
+  "hyd.hydrostatic_pressure":
+    "Hydrostatic pressure & gate force (p = ρgh, F = p_c·A, absolute pressure, pressure head)",
+  "hyd.venturi_meter":
+    "Venturi meter — continuity meets Bernoulli (upstream and throat velocities, pressure drop, head difference)",
+  "struct.axial_stress":
+    "Axial stress, strain & extension (σ = P/A, Hooke's law, δ = PL/AE, stress checked against the yield strength)",
+  "struct.bending_stress":
+    "Bending stress — the flexure formula (I = bd³/12, Z = bd²/6, σ_max = M/Z cross-checked by My/I)",
+  "struct.shear_stress":
+    "Shear stress in a rectangular beam (τ_avg = V/A, τ_max = 1.5× the average at the neutral axis, cross-checked by VQ/Ib)",
+  "struct.torsion":
+    "Torsion of a solid circular shaft (J = πd⁴/32, τ_max = Tr/J, angle of twist φ = TL/GJ)",
+  "math.beam_calculus":
+    "Beam calculus — load to moment to area (shear from moment, M_max where V = 0, the shear area closes, the moment area exact and by the trapezoidal and Simpson rules)",
+  "math.linear_system_2x2":
+    "Solving two simultaneous equations (determinant, x by Cramer's rule, y by substitution, checked by substitution into both equations)",
+  "math.beam_ode":
+    "The beam equation — integrating to the deflection (EI·y″ = M(x), constants from the supports, midspan deflection and support slope, checked against 5wL⁴/384EI)",
   "svy.levelling":
     "Levelling reduction (rise-and-fall & height of collimation, arithmetic checks, misclosure & adjustment)",
 };

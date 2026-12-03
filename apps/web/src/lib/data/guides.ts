@@ -41,6 +41,7 @@ import {
   RC_SLAB_EC2_EXAMPLE,
   RC_SLAB_EXAMPLE,
 } from "@/lib/compute/rc-slab-example";
+import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
 import {
   STEEL_BEAM_AISC_EXAMPLE,
   STEEL_BEAM_EC3_EXAMPLE,
@@ -999,11 +1000,26 @@ const RC_SLAB = defineGuide({
       kind: "prose",
       text: "Where a flat slab meets a column, the column load punches through the slab on a critical perimeter around the column — at 1.5d for BS 8110 (square corners), at 2d for EC2 (rounded corners, β = 1.15 for a concentric interior load), at d/2 for ACI (φ = 0.75). The check is optional: supply the column load N_Ed and the column width b_c and the engine checks it; leave them out and the slab is designed as a one-way strip only. Only internal columns are covered — an edge or corner column, or moment transfer at the connection, needs a different calculation.",
     },
+    { kind: "heading", text: "Two-way flat plate — the ACI 318 Direct Design Method" },
+    {
+      kind: "prose",
+      text: "A flat plate designed to ACI 318 does not use coefficient tables — it uses the Direct Design Method (§8.10), a floor-system method: the total factored static moment for one direction, M_o = q_u·l_2·l_n²/8, is first distributed along the span and then across the strip. The method only applies to a regular floor: at least three continuous spans in each direction, rectangular panels with longer/shorter ≤ 2.0, successive spans within one-third of the longer, columns offset at most 10% of the span, gravity loads only, uniformly distributed, and unfactored L/D ≤ 2. Along the span (§8.10.4) an interior span takes negative 0.65·M_o and positive 0.35·M_o; an end span of a flat plate without an edge beam takes exterior negative 0.26·M_o, positive 0.52·M_o and interior negative 0.70·M_o (Table 8.10.4.2). Across the strip (§8.10.5/§8.10.6, no beams) the column strip — 0.25·l_1 or 0.25·l_2 each side of the column centreline, whichever is smaller — takes 1.00 of the exterior negative, 0.60 of the positive and 0.75 of the interior negative moments; the middle strip takes the remainder. Steel is sized per strip location by the Whitney block (φ = 0.90, verified tension-controlled), with the §8.6.1.1 minimum of 0.0018·b·h; beam shear (Table 22.5.5.1(c)) and punching shear at the interior column (Table 22.6.5.2) are checked, and Table 8.3.1.1 sets the minimum thickness. One run designs one direction — run it again with l1 and l2 swapped for the other direction. The BS 8110 two-way coefficient tables (Tables 3.13/3.14) are a different method for a single panel, covered in the Learn course; EC2 has no coefficient method for two-way slabs (EN 1992-1-1 Annex I requires a proven analysis).",
+    },
+    {
+      kind: "math",
+      latex: "M_o = \\\\dfrac{q_u\\\\\\\\,l_2\\\\\\\\,l_n^{2}}{8}, \\\\\\\\qquad M_{neg,int} = 0.65\\\\\\\\,M_o, \\\\\\\\qquad M_{pos,int} = 0.35\\\\\\\\,M_o",
+      caption: "Total factored static moment and its longitudinal distribution (ACI 318-19 §8.10.3.2/§8.10.4) — end-span factors for a flat plate without edge beam are 0.26/0.52/0.70 (Table 8.10.4.2).",
+    },
+    {
+      kind: "worked",
+      example: RC_SLAB_DDM_EXAMPLE,
+      note: "SkyCiv's ACI 318-19 example: a flat plate 6000 × 4000 mm, 500 mm square columns, no beams, q_u = 12.56 kN/m² (D = 7.8, L = 2.0 kN/m²), 3 × 3 spans, h = 200 mm, d = 170 mm, f′c = 25 MPa, f_y = 420 MPa. l_n = 5500 mm, so M_o = 189.97 kN·m; the end-span totals are 49.39 / 98.78 / 132.98 kN·m and the interior-span totals 123.48 / 66.49 kN·m. The column strip (2000 mm) takes 0.75 of the interior negative, 99.73 kN·m, and its steel governs at 1629.2 mm². Beam shear 129.62 kN < φV_c = 433.50 kN; punching shear 295.80 kN < φV_c = 563.80 kN; the minimum thickness (5500/30 = 183.3 mm against h = 200 mm) governs the utilisation at 0.917.",
+    },
     {
       kind: "callout",
       tone: "warn",
       title: "What this module does not do",
-      text: "Two-way slab moments by coefficient tables are out of scope — BS 8110 Tables 3.13/3.14, the EC2 analysis approach and the ACI Direct Design Method are not the same method across the three codes, so the module does not force one. Prestressing, openings, edge/corner punching and moment transfer are likewise out of scope; a slab that needs any of those needs a fuller design, not this strip.",
+      text: "Two-way slab moments are now computed by the RC slab — two-way method (BS 8110 Tables 3.13/3.14 only) and the RC slab — two-way design (ACI Direct Design Method) method — but the EC2 analysis approach is still out of scope, because EN 1992-1-1 publishes no coefficient table for two-way slabs. The DDM is flat plate without beams and exterior edge without edge beam: slabs with beams, drop panels, moment transfer to columns and the Equivalent Frame Method are out of scope. Prestressing, openings, edge/corner punching and moment transfer are likewise out of scope; a slab that needs any of those needs a fuller design, not this strip.",
     },
   ],
 });
@@ -1870,8 +1886,8 @@ const RC_COLUMN = defineGuide({
   icon: "cube",
   status: "grounded",
   summary:
-    "A short reinforced-concrete column carries axial load and bending together, and its strength is not a single number but an envelope of (N, M) pairs — the interaction diagram. This builds that diagram from strain compatibility: the squash load, the balanced point, pure bending and pure tension anchors, then the moment capacity M_Rd at a given axial load, or a utilisation check of a demand pair. Works for a rectangular or circular section by EC2 or ACI 318.",
-  standards: ["BS EN 1992-1-1", "ACI 318"],
+    "A short reinforced-concrete column carries axial load and bending together, and its strength is not a single number but an envelope of (N, M) pairs — the interaction diagram. This builds that diagram from strain compatibility: the squash load, the balanced point, pure bending and pure tension anchors, then the moment capacity M_Rd at a given axial load, or a utilisation check of a demand pair. Works for a rectangular or circular section by EC2, ACI 318 or BS 8110, and for a rectangular section under biaxial bending to BS 8110-1 §3.8.4.5.",
+  standards: ["BS 8110-1", "BS EN 1992-1-1", "ACI 318"],
   methodKey: "struct.rc_column",
   blocks: [
     { kind: "heading", text: "Why a column has an interaction diagram" },
@@ -1962,6 +1978,16 @@ const RC_COLUMN = defineGuide({
       caption:
         "The interaction envelope for the worked column, swept from pure tension (N_t = −1278 kN) through pure bending (M₀ = 262 kN·m) and the balanced point to the squash load (N₀ = 3778 kN). The marker at (M = 408, N = 1108) sits on the balanced nose, where moment capacity peaks.",
       plot: RC_COLUMN_EXAMPLE.plot as PlotSpec,
+    },
+    { kind: "heading", text: "Biaxial bending (BS 8110-1 §3.8.4.5)" },
+    {
+      kind: "prose",
+      text: "A corner column bends about **both** axes at once, and checking each axis separately overstates its strength. For a symmetrically-reinforced rectangular section, BS 8110-1 §3.8.4.5 combines the two moments into a single **equivalent uniaxial moment M′** about the governing axis: M_x′ = M_x + β·(h′/b′)·M_y when M_x/h′ ≥ M_y/b′ (eq 40), otherwise M_y′ = M_y + β·(b′/h′)·M_x (eq 41). The coefficient β comes from Table 3.22 at the axial ratio N/(b·h·f_cu) — 1.00 at zero axial load, falling to 0.30 at a ratio of 0.6 or more — and h′ and b′ are the effective depths from Figure 3.22 (h − cover and b − cover here, since each face carries one layer of steel). The equivalent moment is then checked against the uniaxial capacity about the governing axis at the same axial load, util = M′/M_R,gov ≤ 1. The method is BS 8110 only: Eurocode 2 §5.8.9 uses a power-law interaction instead, and ACI 318 has no simplified biaxial equation at all.",
+    },
+    {
+      kind: "math",
+      latex: "M_x' = M_x + \\beta\\,\\dfrac{h'}{b'}\\,M_y \\;\\; (M_x/h' \\ge M_y/b'), \\qquad M_y' = M_y + \\beta\\,\\dfrac{b'}{h'}\\,M_x \\;\\; (M_x/h' < M_y/b'), \\qquad \\text{util} = \\dfrac{M'}{M_{R,gov}} \\le 1",
+      caption: "BS 8110-1 §3.8.4.5 eqs 40–41: the equivalent uniaxial moment and its utilisation.",
     },
   ],
 });

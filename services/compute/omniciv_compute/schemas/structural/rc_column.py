@@ -41,6 +41,17 @@ Solve for
   to the balanced point. The default.
 * ``check`` — UTILISATION: given a demand pair ``(N_Ed, M_Ed)``, return whether it
   lies inside the interaction envelope and the utilisation ratio.
+* ``biaxial`` — BS 8110-1:1997 §3.8.4.5 ONLY (rectangular sections, compressive
+  axial load): given a demand triple ``(N_Ed, M_Edx, M_Edy)``, convert the two
+  moments to a single equivalent uniaxial moment ``M'`` about the governing axis
+  (eq 40/41, coefficient ``β`` from Table 3.22, interpolated linearly) and check
+  ``M'`` against the uniaxial capacity about that axis at the same ``N_Ed``.
+  The other codes have no equivalent rule in this form — EC2 §5.8.9 is a
+  power-law interaction ``(M_Edz/M_Rdz)^a + (M_Edy/M_Rdy)^a ≤ 1`` and ACI 318
+  has no simplified biaxial equation (3D interaction surface; Bresler
+  reciprocal-load approximation in commentary §R22.4.3 only) — so biaxial is
+  refused for EC2/ACI, and for circular sections (the clause covers
+  symmetrically-reinforced rectangular sections only).
 
 The full interaction diagram (anchor points + the demand/capacity marker) is
 returned as a plot for every mode. Lengths in mm, strengths in MPa, forces in kN,
@@ -64,9 +75,10 @@ class RcColumnInput(BaseModel):
         default="rectangular",
         description="Section shape: rectangular (b × h, steel by face) or circular (D, n bars on a ring)",
     )
-    solve_for: Literal["moment", "check"] = Field(
+    solve_for: Literal["moment", "check", "biaxial"] = Field(
         default="moment",
-        description="moment = capacity at a given axial load N_Ed; check = utilisation of a demand pair (N_Ed, M_Ed)",
+        description="moment = capacity at a given axial load N_Ed; check = utilisation of a demand pair (N_Ed, M_Ed); "
+        "biaxial = BS 8110-1 §3.8.4.5 equivalent-moment check of (N_Ed, M_Edx, M_Edy) — BS 8110 rectangular only",
     )
 
     # ── Geometry ──────────────────────────────────────────────────────────────
@@ -86,6 +98,8 @@ class RcColumnInput(BaseModel):
     # ── Demand ────────────────────────────────────────────────────────────────
     N_Ed: float = Field(description="Factored axial load N_Ed / P_u (kN, + compression)", ge=-1000000, le=1000000)
     M_Ed: Optional[float] = Field(default=None, description="Factored moment M_Ed / M_u (kN·m) — required when solve_for='check'", ge=0, le=1000000)
+    M_Edx: Optional[float] = Field(default=None, description="Factored moment about the x-axis M_Edx (kN·m, bending in the h-direction) — required when solve_for='biaxial'", ge=0, le=1000000)
+    M_Edy: Optional[float] = Field(default=None, description="Factored moment about the y-axis M_Edy (kN·m, bending in the b-direction) — required when solve_for='biaxial'", ge=0, le=1000000)
 
     # ── Material strengths ─────────────────────────────────────────────────────
     fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
@@ -115,4 +129,18 @@ class RcColumnInput(BaseModel):
         # 2) The inputs the chosen solve target depends on must be present.
         if self.solve_for == "check" and self.M_Ed is None:
             raise ValueError("utilisation (solve_for='check') requires the demand moment M_Ed")
+        if self.solve_for == "biaxial":
+            # BS 8110-1 §3.8.4.5 covers symmetrically-reinforced RECTANGULAR
+            # sections only, under compressive axial load; EC2 §5.8.9 is a
+            # different (power-law) rule and ACI 318 has no simplified
+            # equivalent — neither is implemented here.
+            if self.code != "BS8110":
+                raise ValueError("biaxial bending (solve_for='biaxial') is BS 8110-1 §3.8.4.5 only — EC2 and ACI 318 use different biaxial rules that this module does not implement")
+            if self.shape != "rectangular":
+                raise ValueError("biaxial bending (solve_for='biaxial') applies to symmetrically-reinforced rectangular sections only (BS 8110-1 §3.8.4.5)")
+            missing = [nm for nm, v in (("moment about the x-axis M_Edx", self.M_Edx), ("moment about the y-axis M_Edy", self.M_Edy)) if v is None]
+            if missing:
+                raise ValueError("biaxial bending (solve_for='biaxial') requires " + ", ".join(missing))
+            if self.N_Ed < 0:
+                raise ValueError("biaxial bending (solve_for='biaxial') requires a compressive axial load (N_Ed ≥ 0) — Table 3.22 is tabulated for N/(b·h·f_cu) ≥ 0")
         return self
