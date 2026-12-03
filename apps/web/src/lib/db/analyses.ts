@@ -7,6 +7,7 @@ import {
   requireProjectEditor,
 } from "@/lib/db/project-access";
 import { relativeTime } from "@/lib/db/relative-time";
+import { guardNullResult } from "@/lib/db/null-guard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
 import type { WorkedExample } from "@/lib/compute/types";
@@ -509,6 +510,12 @@ export async function fetchAnalysisBySlug(
     .eq("id", projectId)
     .maybeSingle();
   if (pErr) throw new Error(`fetchAnalysisBySlug.project(${projectSlug}): ${pErr.message}`);
+  // The project id just resolved, so a clean zero-row re-read here is a
+  // load failure (transient session/DB fault), not a missing project —
+  // the layout already proved the project exists. Under a stale session
+  // the guard throws (retryable load error); under a valid session this
+  // null is genuine and the page 404s honestly.
+  if (!proj) await guardNullResult();
   if (!proj) return null;
 
   const cols = "slug,id,method_key,status,created_at,result_payload,input_payload,engine_version";
@@ -532,6 +539,9 @@ export async function fetchAnalysisBySlug(
     row = byId.data;
   }
 
+  // Zero rows after both lookups: 404 only under a valid session — see
+  // the guard (lib/db/null-guard.ts).
+  if (!row || !row.result_payload) await guardNullResult();
   if (!row || !row.result_payload) return null;
 
   // What-if baseline link — best-effort: the column is absent until the
@@ -642,12 +652,20 @@ export async function fetchAnalysisById(analysisId: string): Promise<AnalysisDet
     .eq("id", analysisId)
     .maybeSingle();
   if (error) throw new Error(`fetchAnalysisById(${analysisId}): ${error.message}`);
+  // Zero rows: 404 only under a valid session — see the guard
+  // (lib/db/null-guard.ts).
+  if (!row || !row.result_payload) await guardNullResult();
   if (!row || !row.result_payload) return null;
-  const { data: p } = await db
+  const { data: p, error: pErr } = await db
     .from("projects")
     .select("id,name,slug")
     .eq("id", row.project_id)
     .maybeSingle();
+  // A query error is a load failure, not "no such project" — the analysis
+  // row just proved the project id exists, so swallowing this into null
+  // turned transient faults into detail-page 404s.
+  if (pErr) throw new Error(`fetchAnalysisById.project(${analysisId}): ${pErr.message}`);
+  if (!p) await guardNullResult();
   if (!p) return null;
   const source = await fetchAnalysisSource(db, row.id);
   return {

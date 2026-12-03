@@ -10,6 +10,15 @@ const nextConfig = {
   // except the offline Pyodide core-calc path behind FEATURE_OFFLINE_PYODIDE.
   experimental: {
     typedRoutes: true,
+    // 2026-12-03 intermittent-404 / stale-render fix: the Next 14 client
+    // router cache reuses dynamic segments for 30 s (and static ones for
+    // 5 min) on client-side navigation, so a page could show a stale
+    // render — or a stale layout — that a fresh direct load did not
+    // (the "Calculation reports needs review" link that appeared on a
+    // client-side visit to Reports and vanished on a direct load).
+    // Every gated page is force-dynamic and its data comes from the
+    // server; refetching on every navigation is the honest behaviour.
+    staleTimes: { dynamic: 0, static: 0 },
   },
   // Security headers (hardening batch, Dec 2026). The app previously sent
   // none, so any injected markup ran with the page's full authority.

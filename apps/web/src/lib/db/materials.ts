@@ -1,5 +1,6 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import { guardNullResult } from "@/lib/db/null-guard";
 import { relativeTime } from "@/lib/db/relative-time";
 import type { Json, Tables, TablesInsert } from "@/lib/db/database.types";
 import type { Material, MaterialCategory, MaterialParam, MaterialSource } from "@/lib/data/materials";
@@ -97,6 +98,9 @@ export async function fetchMaterialDetail(slug: string): Promise<MaterialDetail 
     .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
     .maybeSingle();
   if (error) throw new Error(`fetchMaterialDetail(${slug}): ${error.message}`);
+  // Zero rows: 404 only under a valid session — see the guard
+  // (lib/db/null-guard.ts).
+  if (!row) await guardNullResult();
   if (!row) return null;
 
   const material = toMaterial(row);

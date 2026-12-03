@@ -4,6 +4,7 @@ import "server-only";
 import { LEVELLING_FIELD_EXAMPLES } from "@/lib/data/levelling-field-content";
 import { TRAVERSE_FIELD_EXAMPLES } from "@/lib/data/traverse-field-content";
 import { getDbContext } from "@/lib/db/context";
+import { guardNullResult } from "@/lib/db/null-guard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Tables } from "@/lib/db/database.types";
 import type { Parameter, PlotSpec, WorkedExample } from "@/lib/compute/types";
@@ -301,6 +302,9 @@ export async function fetchCourse(slug: string): Promise<Course | null> {
     .or(`workspace_id.is.null,workspace_id.eq.${workspaceId}`)
     .maybeSingle();
   if (error) throw new Error(`fetchCourse(${slug}): ${error.message}`);
+  // Zero rows: 404 only under a valid session — see the guard
+  // (lib/db/null-guard.ts).
+  if (!path) await guardNullResult();
   if (!path) return null;
 
   const { data: lessonRows, error: lErr } = await db

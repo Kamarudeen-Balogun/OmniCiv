@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/database.types";
 import { getDbContext } from "@/lib/db/context";
+import { guardNullLookup } from "@/lib/db/null-guard";
 
 /**
  * Per-project access — the sharing boundary since the 2026-12-01 rework.
@@ -35,7 +36,12 @@ async function projectWorkspace(
     .select("workspace_id, created_by")
     .eq("id", projectId)
     .maybeSingle();
-  if (error || !data) return null;
+  // A query error is a load failure, not "no such project" — swallowing it
+  // here turned every transient DB/auth failure into a layout 404 for
+  // every project tab (2026-12-03 intermittent-404 fix). Only a clean
+  // zero-row result reads as absent.
+  if (error) throw new Error(`projectWorkspace(${projectId}): ${error.message}`);
+  if (!data) return null;
   return { workspaceId: data.workspace_id, createdBy: data.created_by ?? null };
 }
 
@@ -107,30 +113,38 @@ export async function requireProjectEditor(
  * Resolve a project slug to its id. Own workspace first (the common path),
  * then any project with that slug the caller can see through RLS — that is
  * how an invited viewer opens a project that lives in someone else's
- * workspace. Returns null when nothing accessible matches.
+ * workspace. Returns null when nothing accessible matches — but only after
+ * the null guard: a zero-row result under a stale session is a load
+ * failure, not a missing project (see lib/db/null-guard.ts).
  */
 export async function resolveAccessibleProjectId(
   db: DbClient,
   workspaceId: string,
   slug: string,
 ): Promise<string | null> {
-  const { data: own, error: ownErr } = await db
-    .from("projects")
-    .select("id")
-    .eq("workspace_id", workspaceId)
-    .eq("slug", slug)
-    .maybeSingle();
-  if (!ownErr && own) return own.id;
-  const { data: shared, error: sharedErr } = await db
-    .from("projects")
-    .select("id")
-    .neq("workspace_id", workspaceId)
-    .eq("slug", slug)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (!sharedErr && shared) return shared.id;
-  return null;
+  return guardNullLookup(async () => {
+    const { data: own, error: ownErr } = await db
+      .from("projects")
+      .select("id")
+      .eq("workspace_id", workspaceId)
+      .eq("slug", slug)
+      .maybeSingle();
+    // A query error is not "not found" — it must surface as a load error
+    // (the error boundary offers a retry) rather than a layout 404.
+    if (ownErr) throw new Error(`resolveAccessibleProjectId(${slug}): ${ownErr.message}`);
+    if (own) return own.id;
+    const { data: shared, error: sharedErr } = await db
+      .from("projects")
+      .select("id")
+      .neq("workspace_id", workspaceId)
+      .eq("slug", slug)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (sharedErr) throw new Error(`resolveAccessibleProjectId(${slug}): ${sharedErr.message}`);
+    if (shared) return shared.id;
+    return null;
+  });
 }
 
 /** Role + capabilities for the current user on one project (by slug). */

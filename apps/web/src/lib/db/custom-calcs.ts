@@ -1,5 +1,6 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import { guardNullResult } from "@/lib/db/null-guard";
 import {
   validateDefinition,
   type CustomDefinition,
@@ -63,7 +64,11 @@ export async function getCustomCalc(id: string): Promise<CustomCalcRow | null> {
     .eq("id", id)
     .single();
   if (error?.code === "42P01") return null;
-  if (error?.code === "PGRST116") return null;
+  // PGRST116 is `.single()` reporting zero rows: 404 only under a valid
+  // session — see the guard (lib/db/null-guard.ts). The 42P01 branch
+  // above stays as-is: a missing table pre-migration is not a session
+  // failure.
+  if (error?.code === "PGRST116") return guardNullResult();
   if (error || !data) throw new Error(error?.message ?? "Could not load the calculation.");
   return toRow(data as Record<string, unknown>);
 }

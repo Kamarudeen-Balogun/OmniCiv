@@ -1,5 +1,6 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import { guardNullResult } from "@/lib/db/null-guard";
 import type { Tables } from "@/lib/db/database.types";
 import { DOMAINS } from "@/lib/data/methods";
 import { REFERENCE_FAMILIES, REFERENCE_KINDS, type ReferenceKind } from "@/lib/data/references";
@@ -175,6 +176,9 @@ export async function fetchStandardDetail(slug: string): Promise<StandardDetail 
     if (all.error) throw new Error(`fetchStandardDetail: ${all.error.message}`);
     row = (all.data ?? []).find((r) => (r.slug ?? slugify(r.code)) === slug) ?? null;
   }
+  // Zero rows after both lookups: 404 only under a valid session — see
+  // the guard (lib/db/null-guard.ts).
+  if (!row) await guardNullResult();
   if (!row) return null;
 
   const entry = toEntry(row);

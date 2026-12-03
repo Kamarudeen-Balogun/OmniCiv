@@ -10,7 +10,8 @@
  * - App shell + static assets: precached (hashed JS/CSS, icons, manifest).
  * - App navigations (documents under /dashboard, /projects, /analyses,
  *   /chat, /learn, /methods, /classes, /custom-calcs, /materials,
- *   /knowledge, /notifications, /more, /settings, /reports, /login):
+ *   /knowledge, /notifications, /more, /settings, /reports, /certificates,
+ *   /login):
  *   NetworkOnly — app pages are data pages; a stale copy is worse than
  *   an honest load error, and the RSC fetches behind client-side
  *   navigation already bypass the worker.
@@ -122,6 +123,11 @@ const out = await generateSW({
           "/more",
           "/settings",
           "/reports",
+          // 2026-12-03 intermittent-404 fix: /certificates is a gated
+          // (app) route — it was missing here, so it fell through to the
+          // public NetworkFirst cache below and a cold start past the
+          // 30 s timeout could serve a stale cached document for it.
+          "/certificates",
           "/login",
         ].some((p) => url.pathname === p || url.pathname.startsWith(`${p}/`)),
       handler: "NetworkOnly",

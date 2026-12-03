@@ -12,6 +12,7 @@ import {
   requireProjectEditor,
 } from "@/lib/db/project-access";
 import { relativeTime } from "@/lib/db/relative-time";
+import { guardNullResult } from "@/lib/db/null-guard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json, TablesInsert } from "@/lib/db/database.types";
 import type { WorkedExample } from "@/lib/compute/types";
@@ -121,6 +122,11 @@ async function resolveProject(
     .eq("id", projectId)
     .maybeSingle();
   if (error) throw new Error(`resolveProject(${slug}): ${error.message}`);
+  // The id just resolved via resolveAccessibleProjectId, so a clean
+  // zero-row re-read is a load failure, not a missing project — the guard
+  // throws (retryable) under a stale session and only then lets the page
+  // 404 under a valid one.
+  if (!data) await guardNullResult();
   if (!data) return null;
   return { id: data.id, name: data.name, standards: data.standards ?? [], slug: data.slug ?? data.id, workspaceId: data.workspace_id };
 }
@@ -173,7 +179,13 @@ async function resolveReport(
   }
   const data = await selectOne("slug");
   if (data) return data;
-  if (UUID_RE.test(reportSlug)) return selectOne("id");
+  if (UUID_RE.test(reportSlug)) {
+    const byId = await selectOne("id");
+    if (byId) return byId;
+  }
+  // Zero rows after both lookups: 404 only under a valid session — see
+  // the guard (lib/db/null-guard.ts).
+  await guardNullResult();
   return null;
 }
 
@@ -195,8 +207,11 @@ async function resolveAnalysis(
   if (UUID_RE.test(analysisSlug)) {
     const byId = await db.from("analyses").select(cols).eq("project_id", projectId).eq("id", analysisSlug).maybeSingle();
     if (byId.error) throw new Error(`resolveAnalysis.byId(${analysisSlug}): ${byId.error.message}`);
-    return byId.data;
+    if (byId.data) return byId.data;
   }
+  // Zero rows after both lookups: 404 only under a valid session — see
+  // the guard (lib/db/null-guard.ts).
+  await guardNullResult();
   return null;
 }
 

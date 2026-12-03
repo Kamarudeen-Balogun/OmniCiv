@@ -1,5 +1,6 @@
 import "server-only";
 import { getDbContext } from "@/lib/db/context";
+import { guardNullResult } from "@/lib/db/null-guard";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/db/database.types";
 import type { WorkedExample } from "@/lib/compute/types";
@@ -96,6 +97,9 @@ export async function fetchProjectInsights(projectSlug: string): Promise<Project
     .eq("slug", projectSlug)
     .maybeSingle();
   if (pErr) throw new Error(`fetchProjectInsights.project(${projectSlug}): ${pErr.message}`);
+  // Zero rows: 404 only under a valid session — see the guard
+  // (lib/db/null-guard.ts).
+  if (!project) await guardNullResult();
   if (!project) return null;
 
   const projectSeeded = isSeededProject(project);
