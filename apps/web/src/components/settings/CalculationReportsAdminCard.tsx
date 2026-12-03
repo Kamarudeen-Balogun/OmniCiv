@@ -6,6 +6,7 @@ import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { listCalculationReportsAction } from "@/app/(app)/settings/actions";
+import { fmtNum } from "@/lib/compute/what-if";
 import {
   REPORT_REASON_LABELS,
   REPORT_STATUSES,
@@ -133,8 +134,8 @@ export function CalculationReportsAdminCard({ initialPage }: { initialPage: Admi
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           disabled={loading}
-          placeholder="Search analysis, module or reporter…"
-          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm disabled:opacity-60"
+          placeholder="Search reports…"
+          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm placeholder:truncate disabled:opacity-60"
         />
         <button type="submit" disabled={loading} className="btn btn-primary h-11 px-4 text-sm disabled:opacity-60">
           Search
@@ -175,7 +176,14 @@ export function CalculationReportsAdminCard({ initialPage }: { initialPage: Admi
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   <Chip variant={STATUS_CHIP[r.status]}>{REPORT_STATUS_LABELS[r.status]}</Chip>
                   <span className="font-medium">{REPORT_REASON_LABELS[r.reason]}</span>
-                  {r.resultLabel ? <span className="text-muted">· {r.resultLabel}</span> : null}
+                  {r.resultLabel ? (
+                    <span className="text-muted">
+                      · {r.resultLabel}
+                      {r.resultValue !== null
+                        ? ` — ${fmtNum(r.resultValue)}${r.resultUnit ? ` ${r.resultUnit}` : ""}`
+                        : ""}
+                    </span>
+                  ) : null}
                 </p>
                 <p className="mt-1 text-sm">
                   {link ? (

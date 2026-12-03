@@ -53,6 +53,16 @@ export type CalculationReport = {
   status: ReportStatus;
   resultKey: string | null;
   resultLabel: string | null;
+  /** Numeric value of the flagged result line at filing time, with its
+   *  unit — null when the report concerns the whole calculation, or when
+   *  it was filed before values were captured (2026-12-03). The re-run
+   *  compares against this, never against a re-read analysis. */
+  resultValue: number | null;
+  resultUnit: string | null;
+  /** The engine's own input rows ({label, value} with units) exactly as
+   *  the reporter saw them on the analysis page — display only, never a
+   *  re-run input. Absent for reports filed before display rows landed. */
+  inputsDisplay?: { label: string; value: string }[] | null;
   moduleKey: string;
   moduleVersion: string | null;
   engineVersion: string | null;
@@ -66,8 +76,11 @@ export type CalculationReport = {
   isMine: boolean;
 };
 
-/** Outcome of an admin re-run of a reported calculation against the live engine. */
-export type ReportRerunOutcome = "match" | "mismatch" | "engine-unavailable" | "no-inputs" | "no-original";
+/** Outcome of an admin re-run of a reported calculation against the live engine.
+ *  "no-comparison" is the honest verdict when the report carries no stored
+ *  result value to compare against — the fresh numbers are shown, but no row
+ *  is ever badged "Differs" against a blank Reported column. */
+export type ReportRerunOutcome = "match" | "mismatch" | "engine-unavailable" | "no-inputs" | "no-comparison";
 /** The re-run verdict: fresh engine numbers compared against the reported
  *  (stored) results, plus whether the module or engine moved since the
  *  report was filed. Nothing here is written back — a re-run is a check,

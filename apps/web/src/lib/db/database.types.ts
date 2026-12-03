@@ -412,6 +412,7 @@ export type Database = {
           created_at: string
           engine_version: string | null
           id: string
+          inputs_display: Json | null
           inputs_snapshot: Json | null
           module_key: string
           module_version: string | null
@@ -425,6 +426,8 @@ export type Database = {
           resolved_by: string | null
           result_key: string | null
           result_label: string | null
+          result_unit: string | null
+          result_value: number | null
           status: string
           updated_at: string
           workspace_id: string
@@ -436,6 +439,7 @@ export type Database = {
           created_at?: string
           engine_version?: string | null
           id?: string
+          inputs_display?: Json | null
           inputs_snapshot?: Json | null
           module_key: string
           module_version?: string | null
@@ -449,6 +453,8 @@ export type Database = {
           resolved_by?: string | null
           result_key?: string | null
           result_label?: string | null
+          result_unit?: string | null
+          result_value?: number | null
           status?: string
           updated_at?: string
           workspace_id: string
@@ -460,6 +466,7 @@ export type Database = {
           created_at?: string
           engine_version?: string | null
           id?: string
+          inputs_display?: Json | null
           inputs_snapshot?: Json | null
           module_key?: string
           module_version?: string | null
@@ -473,6 +480,8 @@ export type Database = {
           resolved_by?: string | null
           result_key?: string | null
           result_label?: string | null
+          result_unit?: string | null
+          result_value?: number | null
           status?: string
           updated_at?: string
           workspace_id?: string

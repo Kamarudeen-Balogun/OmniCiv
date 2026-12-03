@@ -55,6 +55,9 @@ export async function fileCalculationReportAction(input: {
   note?: string | null;
   resultKey?: string | null;
   resultLabel?: string | null;
+  resultValue?: number | null;
+  resultUnit?: string | null;
+  inputsDisplay?: { label: string; value: string }[] | null;
   moduleKey: string;
   moduleVersion?: string | null;
   engineVersion?: string | null;

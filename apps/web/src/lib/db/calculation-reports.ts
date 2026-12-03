@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getDbContext } from "@/lib/db/context";
+import { guardNullResult } from "@/lib/db/null-guard";
 import { myProjectRole } from "@/lib/db/project-access";
 import { fetchDisplayName, resolveCommentTarget } from "@/lib/db/notifications";
 import type { Json } from "@/lib/db/database.types";
@@ -17,7 +18,8 @@ import {
 } from "@/lib/calculation-reports";
 import { fetchAnalysisBySlug } from "@/lib/db/analyses";
 import { runComputeInputs } from "@/lib/compute/run";
-import { compareResultSets, type ResultCheck } from "@/lib/compute/verify";
+import { compareAgainstStoredResult } from "@/lib/compute/verify";
+import { getAdminClient } from "@/lib/supabase/admin";
 import { summarizeInputs } from "@/lib/compute/what-if";
 import type { ResultValue } from "@/lib/compute/types";
 
@@ -57,6 +59,9 @@ type ReportRow = {
   status: string;
   result_key: string | null;
   result_label: string | null;
+  result_value: number | null;
+  result_unit: string | null;
+  inputs_display?: Json | null;
   module_key: string;
   module_version: string | null;
   engine_version: string | null;
@@ -76,6 +81,29 @@ export async function isCallerGlobalAdmin(): Promise<boolean> {
     .eq("id", userId)
     .maybeSingle();
   return !error && data?.role_global === "admin";
+}
+
+/** The stored engine input rows ({label, value} with units) — only a real
+ *  array of label/value string pairs counts; anything else reads as absent,
+ *  never as invented rows. */
+function parseInputsDisplay(v: Json | null | undefined): { label: string; value: string }[] | null {
+  if (!Array.isArray(v)) return null;
+  const rows: { label: string; value: string }[] = [];
+  for (const row of v) {
+    if (
+      typeof row === "object" &&
+      row !== null &&
+      !Array.isArray(row) &&
+      typeof (row as Record<string, unknown>).label === "string" &&
+      typeof (row as Record<string, unknown>).value === "string"
+    ) {
+      rows.push({
+        label: (row as Record<string, unknown>).label as string,
+        value: (row as Record<string, unknown>).value as string,
+      });
+    }
+  }
+  return rows.length > 0 ? rows : null;
 }
 
 async function toReports(rows: ReportRow[], userId: string): Promise<CalculationReport[]> {
@@ -99,6 +127,9 @@ async function toReports(rows: ReportRow[], userId: string): Promise<Calculation
     status: r.status as ReportStatus,
     resultKey: r.result_key,
     resultLabel: r.result_label,
+    resultValue: typeof r.result_value === "number" ? r.result_value : null,
+    resultUnit: typeof r.result_unit === "string" && r.result_unit ? r.result_unit : null,
+    inputsDisplay: parseInputsDisplay(r.inputs_display),
     moduleKey: r.module_key,
     moduleVersion: r.module_version,
     engineVersion: r.engine_version,
@@ -112,22 +143,31 @@ async function toReports(rows: ReportRow[], userId: string): Promise<Calculation
 }
 
 const SELECT_COLS =
-  "id, analysis_id, analysis_title, project_slug, analysis_slug, reporter_id, reason, note, status, result_key, result_label, module_key, module_version, engine_version, resolution_note, resolved_at, resolved_by, created_at";
+  "id, analysis_id, analysis_title, project_slug, analysis_slug, reporter_id, reason, note, status, result_key, result_label, result_value, result_unit, module_key, module_version, engine_version, resolution_note, resolved_at, resolved_by, created_at";
 
-/** The detail select: the list columns plus the stored inputs snapshot. */
-const SELECT_COLS_DETAIL = `${SELECT_COLS}, inputs_snapshot`;
+/** The detail select: the list columns plus the stored inputs snapshot and
+ *  the engine's display rows. Lists stay light without them. */
+const SELECT_COLS_DETAIL = `${SELECT_COLS}, inputs_snapshot, inputs_display`;
 
 export type ReportDetailAdmin = {
   report: CalculationReport;
   liveAnalysis: { url: string; title: string; results: ResultValue[] } | null;
+  /** Where the reported analysis actually stands. "elsewhere" means the
+   *  row exists but lives in a workspace this admin cannot open — it is
+   *  NOT deleted, and the page must never say it is. Only "deleted"
+   *  (no row at all) earns the deleted wording. */
+  analysisState: "live" | "elsewhere" | "deleted";
   nextOpenId: string | null;
 };
 
 /** One report, with its inputs snapshot and the live analysis it concerns —
  *  global admins only. The live analysis is null when it has been deleted
- *  (the snapshot still survives); nextOpenId is the next open report in
- *  newest-first order after this one, so the admin can work through the
- *  queue without going back to the list. */
+ *  OR when it lives in a workspace this admin cannot open — the two are
+ *  told apart by analysisState, which is checked against the row itself,
+ *  not through the workspace-scoped lookup (that lookup returning null
+ *  is what wrongly called a live analysis "deleted"). nextOpenId is the
+ *  next open report in newest-first order after this one, so the admin
+ *  can work through the queue without going back to the list. */
 export async function fetchReportDetailAdmin(reportId: string): Promise<ReportDetailAdmin | null> {
   if (!(await isCallerGlobalAdmin())) return null;
   const { db, userId } = await getDbContext();
@@ -136,7 +176,14 @@ export async function fetchReportDetailAdmin(reportId: string): Promise<ReportDe
     .select(SELECT_COLS_DETAIL)
     .eq("id", reportId)
     .maybeSingle();
-  if (error || !row) return null;
+  // A query error is a load failure, not "no such report" — swallowing it
+  // turned transient faults into settings-report 404s. The non-admin null
+  // above stays: that is authorization, not a load failure.
+  if (error) throw new Error(`fetchReportDetailAdmin(${reportId}): ${error.message}`);
+  // Zero rows: 404 only under a valid session — see the guard
+  // (lib/db/null-guard.ts).
+  if (!row) await guardNullResult();
+  if (!row) return null;
   const [report] = await toReports([row as ReportRow], userId);
   if (!report) return null;
 
@@ -154,6 +201,29 @@ export async function fetchReportDetailAdmin(reportId: string): Promise<ReportDe
     } catch {
       // A deleted or unreachable analysis leaves the snapshot as the record.
       liveAnalysis = null;
+    }
+  }
+
+  // Does the analysis row itself still exist? Asked of the service-role
+  // client (this function is admin-gated already) so a workspace the
+  // admin cannot open does not read as a deletion. One id column only —
+  // the snapshot on the report is the record, not the analysis row.
+  let analysisState: ReportDetailAdmin["analysisState"] = "deleted";
+  if (liveAnalysis) {
+    analysisState = "live";
+  } else {
+    try {
+      const admin = getAdminClient();
+      const { data: exists } = await admin
+        .from("analyses")
+        .select("id")
+        .eq("id", report.analysisId)
+        .maybeSingle();
+      analysisState = exists ? "elsewhere" : "deleted";
+    } catch {
+      // An unreadable existence check is not a deletion — say elsewhere
+      // rather than claim a row is gone on no evidence.
+      analysisState = "elsewhere";
     }
   }
 
@@ -183,14 +253,23 @@ export async function fetchReportDetailAdmin(reportId: string): Promise<ReportDe
     nextOpenId = (newer?.[0]?.id as string | undefined) ?? null;
   }
 
-  return { report, liveAnalysis, nextOpenId };
+  return { report, liveAnalysis, analysisState, nextOpenId };
 }
 
 /**
  * Re-run the reported calculation through the sandboxed engine and compare
- * the fresh headline results against the stored originals. Admin only.
- * Never the LLM — the engine is the only thing that computes. Nothing is
- * written back; a re-run is a check, not an edit.
+ * the fresh headline results against the report's OWN stored result — the
+ * value the reporter saw at filing time. Admin only. Never the LLM — the
+ * engine is the only thing that computes. Nothing is written back; a
+ * re-run is a check, not an edit.
+ *
+ * The comparison deliberately never re-reads the live analysis: the
+ * analysis may live in another workspace (invisible to this admin) or be
+ * deleted, and neither changes what the reporter saw. When the report
+ * carries no stored result (filed before values were captured, or filed
+ * against the whole calculation), the verdict is "no-comparison" — the
+ * fresh numbers are shown, nothing is judged, and no row is ever badged
+ * "Differs" against a blank Reported column.
  */
 export async function rerunReportCalculation(
   reportId: string,
@@ -252,55 +331,32 @@ export async function rerunReportCalculation(
   const engineChanged =
     engineVersion !== null && report.engineVersion !== null ? engineVersion !== report.engineVersion : false;
 
-  // The original results are the live analysis's stored results — the
-  // numbers the reporter saw. If the analysis is gone, only the fresh
-  // numbers can be shown; that is said plainly, never papered over.
-  let originalResults: ResultValue[] | null = null;
-  if (report.projectSlug && report.analysisSlug) {
-    try {
-      const detail = await fetchAnalysisBySlug(report.projectSlug, report.analysisSlug);
-      originalResults = detail?.example.results ?? null;
-    } catch {
-      originalResults = null;
-    }
-  }
-  if (!originalResults || originalResults.length === 0) {
-    const checks: ResultCheck[] = fresh.results.map((r) => ({
-      key: r.key,
-      symbol: r.symbol,
-      label: r.label,
-      unit: r.unit,
-      stored: null,
-      fresh: r.value,
-      match: false,
-    }));
-    return {
-      ...base,
-      outcome: "no-original",
-      checks,
-      engineVersion,
-      freshModuleVersion,
-      moduleChanged,
-      engineChanged,
-      message:
-        "The original analysis has been deleted, so there is no stored result to compare against — the numbers below are the fresh re-run only.",
-    };
-  }
-
-  const checks = compareResultSets(originalResults, fresh.results);
-  const differing = checks.filter((c) => !c.match).length;
-  const match = checks.length > 0 && differing === 0;
+  // The stored flagged result is the comparison baseline. A null value
+  // means the report never captured one — judge nothing, say so plainly.
+  const stored =
+    report.resultKey && report.resultValue !== null
+      ? {
+          key: report.resultKey,
+          label: report.resultLabel ?? report.resultKey,
+          unit: report.resultUnit ?? "",
+          value: report.resultValue,
+        }
+      : null;
+  const { outcome: verdict, checks } = compareAgainstStoredResult(stored, fresh.results);
   return {
     ...base,
-    outcome: match ? "match" : "mismatch",
+    outcome: verdict,
     checks,
     engineVersion,
     freshModuleVersion,
     moduleChanged,
     engineChanged,
-    message: match
-      ? null
-      : `${differing} of ${checks.length} headline result${checks.length === 1 ? "" : "s"} differ${differing === 1 ? "s" : ""} from the reported calculation.`,
+    message:
+      verdict === "match"
+        ? null
+        : verdict === "mismatch"
+          ? "The re-run value for the flagged result differs from the value the reporter saw."
+          : "This report has no stored result value to compare against — it was filed before result values were captured, or against the whole calculation. The numbers below are the fresh re-run only.",
   };
 }
 
@@ -313,6 +369,13 @@ export async function fileCalculationReport(input: {
   note?: string | null;
   resultKey?: string | null;
   resultLabel?: string | null;
+  /** Numeric value + unit of the flagged result line, exactly as shown on
+   *  the analysis page — the admin's re-run compares against this. */
+  resultValue?: number | null;
+  resultUnit?: string | null;
+  /** The engine's own input rows ({label, value} with units) as shown on
+   *  the analysis page — display only, never a re-run input. */
+  inputsDisplay?: { label: string; value: string }[] | null;
   moduleKey: string;
   moduleVersion?: string | null;
   engineVersion?: string | null;
@@ -351,6 +414,15 @@ export async function fileCalculationReport(input: {
       status: "open",
       result_key: input.resultKey ?? null,
       result_label: input.resultLabel ?? null,
+      result_value: typeof input.resultValue === "number" && Number.isFinite(input.resultValue) ? input.resultValue : null,
+      result_unit:
+        typeof input.resultValue === "number" && Number.isFinite(input.resultValue) && input.resultUnit
+          ? input.resultUnit
+          : null,
+      inputs_display:
+        input.inputsDisplay && input.inputsDisplay.length > 0
+          ? (input.inputsDisplay as unknown as Json)
+          : null,
       module_key: input.moduleKey,
       module_version: input.moduleVersion ?? null,
       engine_version: input.engineVersion ?? null,
@@ -382,6 +454,12 @@ export async function fileCalculationReport(input: {
       status: "open",
       resultKey: input.resultKey ?? null,
       resultLabel: input.resultLabel ?? null,
+      resultValue: typeof input.resultValue === "number" && Number.isFinite(input.resultValue) ? input.resultValue : null,
+      resultUnit:
+        typeof input.resultValue === "number" && Number.isFinite(input.resultValue) && input.resultUnit
+          ? input.resultUnit
+          : null,
+      inputsDisplay: input.inputsDisplay && input.inputsDisplay.length > 0 ? input.inputsDisplay : null,
       moduleKey: input.moduleKey,
       moduleVersion: input.moduleVersion ?? null,
       engineVersion: input.engineVersion ?? null,

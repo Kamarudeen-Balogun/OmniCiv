@@ -45,7 +45,7 @@ export function CommentsCard({
   targetId: string;
   initial: Comment[];
   heading: string;
-  resultLines?: { key: string; label: string; value: string }[];
+  resultLines?: { key: string; label: string; value: string; numericValue?: number; unit?: string }[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -307,7 +307,7 @@ function CommentRow({
 }: {
   comment: Comment;
   replies: Comment[];
-  resultLines?: { key: string; label: string; value: string }[];
+  resultLines?: { key: string; label: string; value: string; numericValue?: number; unit?: string }[];
   pending: boolean;
   /** Which write is running, so this row names its own action. */
   busy: { kind: "post" | "reply" | "resolve"; id?: string } | null;

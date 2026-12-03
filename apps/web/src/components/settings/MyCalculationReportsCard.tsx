@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
+import { fmtNum } from "@/lib/compute/what-if";
 import {
   REPORT_REASON_LABELS,
   REPORT_STATUS_LABELS,
@@ -53,7 +54,14 @@ export function MyCalculationReportsCard({ initial }: { initial: CalculationRepo
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   <Chip variant={STATUS_CHIP[r.status]}>{REPORT_STATUS_LABELS[r.status]}</Chip>
                   <span className="font-medium">{REPORT_REASON_LABELS[r.reason]}</span>
-                  {r.resultLabel ? <span className="text-muted">· {r.resultLabel}</span> : null}
+                  {r.resultLabel ? (
+                    <span className="text-muted">
+                      · {r.resultLabel}
+                      {r.resultValue !== null
+                        ? ` — ${fmtNum(r.resultValue)}${r.resultUnit ? ` ${r.resultUnit}` : ""}`
+                        : ""}
+                    </span>
+                  ) : null}
                 </p>
                 <p className="mt-1 text-sm">
                   {link ? (

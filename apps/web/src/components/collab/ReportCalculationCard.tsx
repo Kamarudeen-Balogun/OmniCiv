@@ -7,6 +7,7 @@ import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { fileCalculationReportAction } from "@/components/collab/actions";
+import { fmtNum } from "@/lib/compute/what-if";
 import {
   REPORT_REASONS,
   REPORT_REASON_LABELS,
@@ -47,6 +48,7 @@ export function ReportCalculationCard({
   analysisTitle,
   inputPayload,
   resultLines,
+  inputsDisplay,
   initial,
 }: {
   analysisId: string;
@@ -57,7 +59,10 @@ export function ReportCalculationCard({
   engineVersion: string | null;
   analysisTitle: string;
   inputPayload: Json | null;
-  resultLines?: { key: string; label: string; value: string }[];
+  resultLines?: { key: string; label: string; value: string; numericValue?: number; unit?: string }[];
+  /** The engine's own input rows ({label, value} with units) as shown on
+   *  this analysis page — stored with the report so the admin sees units. */
+  inputsDisplay?: { label: string; value: string }[];
   initial: CalculationReport[];
 }) {
   const router = useRouter();
@@ -85,7 +90,8 @@ export function ReportCalculationCard({
 
   function confirmSend() {
     setConfirmOpen(false);
-    const linkLabel = resultKey ? (resultLabelFor(resultKey) ?? null) : null;
+    const picked = resultKey ? resultLines?.find((r) => r.key === resultKey) : undefined;
+    const linkLabel = picked?.label ?? null;
     startTransition(async () => {
       const res = await fileCalculationReportAction({
         analysisId,
@@ -95,6 +101,9 @@ export function ReportCalculationCard({
         note: note.trim() || null,
         resultKey: resultKey || null,
         resultLabel: linkLabel,
+        resultValue: picked && typeof picked.numericValue === "number" ? picked.numericValue : null,
+        resultUnit: picked && typeof picked.numericValue === "number" ? (picked.unit ?? null) : null,
+        inputsDisplay: inputsDisplay && inputsDisplay.length > 0 ? inputsDisplay : null,
         moduleKey,
         moduleVersion,
         engineVersion,
@@ -225,7 +234,14 @@ export function ReportCalculationCard({
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   <Chip variant={STATUS_CHIP[r.status]}>{REPORT_STATUS_LABELS[r.status]}</Chip>
                   <span className="font-medium">{REPORT_REASON_LABELS[r.reason]}</span>
-                  {r.resultLabel ? <span className="text-muted">· {r.resultLabel}</span> : null}
+                  {r.resultLabel ? (
+                    <span className="text-muted">
+                      · {r.resultLabel}
+                      {r.resultValue !== null
+                        ? ` — ${fmtNum(r.resultValue)}${r.resultUnit ? ` ${r.resultUnit}` : ""}`
+                        : ""}
+                    </span>
+                  ) : null}
                   <span className="text-faint">
                     · {new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                   </span>

@@ -278,7 +278,10 @@ export default async function AnalysisDetailPage({
           key: r.key,
           label: `${r.symbol} — ${r.label}`,
           value: `${r.value} ${r.unit}`.trim(),
+          numericValue: r.value,
+          unit: r.unit,
         }))}
+        inputsDisplay={detail.example.inputs}
         initial={calculationReports}
       />
 
@@ -299,6 +302,8 @@ export default async function AnalysisDetailPage({
           key: r.key,
           label: `${r.symbol} — ${r.label}`,
           value: `${r.value} ${r.unit}`.trim(),
+          numericValue: r.value,
+          unit: r.unit,
         }))}
       />
 

@@ -34,7 +34,7 @@ const VERDICT: Record<ReportRerun["outcome"], { label: string; variant: "verifie
   mismatch: { label: "Re-run differs from the reported calculation", variant: "danger" },
   "engine-unavailable": { label: "Engine unavailable", variant: "info" },
   "no-inputs": { label: "No stored inputs to re-run", variant: "neutral" },
-  "no-original": { label: "Original analysis gone — fresh numbers only", variant: "info" },
+  "no-comparison": { label: "No reported result to compare against", variant: "neutral" },
 };
 
 /**
@@ -49,14 +49,19 @@ const VERDICT: Record<ReportRerun["outcome"], { label: string; variant: "verifie
  * anything — it is a check, not an edit. Reports are never deleted.
  */
 export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin }) {
-  const { report, liveAnalysis, nextOpenId } = detail;
+  const { report, liveAnalysis, analysisState, nextOpenId } = detail;
   const toast = useToast();
   const router = useRouter();
 
+  // The flagged inputs, as filed — the engine's own display rows first
+  // (they carry units, e.g. "300 mm"); reports filed before display rows
+  // landed fall back to the raw snapshot rendered generically.
   const inputs =
-    report.inputsSnapshot && typeof report.inputsSnapshot === "object" && !Array.isArray(report.inputsSnapshot)
-      ? summarizeInputs(report.inputsSnapshot as Record<string, unknown>)
-      : null;
+    report.inputsDisplay && report.inputsDisplay.length > 0
+      ? report.inputsDisplay
+      : report.inputsSnapshot && typeof report.inputsSnapshot === "object" && !Array.isArray(report.inputsSnapshot)
+        ? summarizeInputs(report.inputsSnapshot as Record<string, unknown>)
+        : null;
 
   // Re-run state.
   const [rerun, setRerun] = useState<ReportRerun | null>(null);
@@ -113,11 +118,18 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
             <Link href={liveAnalysis.url as Route} className="font-medium text-primary hover:underline">
               {report.analysisTitle}
             </Link>
-          ) : (
+          ) : analysisState === "deleted" ? (
             <>
               <span className="font-medium">{report.analysisTitle}</span>{" "}
               <span className="text-muted">
                 This analysis has been deleted — only the snapshot below survives.
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium">{report.analysisTitle}</span>{" "}
+              <span className="text-muted">
+                This analysis is in another workspace — only the snapshot below survives.
               </span>
             </>
           )}
@@ -136,6 +148,13 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
           <p className="mt-2 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
             <span className="font-medium">Flagged result: </span>
             {report.resultLabel}
+            {report.resultValue !== null ? (
+              <span className="font-mono">
+                {" — "}
+                {fmtNum(report.resultValue)}
+                {report.resultUnit ? ` ${report.resultUnit}` : ""}
+              </span>
+            ) : null}
           </p>
         ) : null}
         {report.resolutionNote ? (
@@ -215,7 +234,7 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
                 </p>
               ) : null}
               {rerun.checks.length > 0 &&
-              (rerun.outcome === "match" || rerun.outcome === "mismatch" || rerun.outcome === "no-original") ? (
+              (rerun.outcome === "match" || rerun.outcome === "mismatch" || rerun.outcome === "no-comparison") ? (
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {rerun.checks.map((c) => (
                     <li key={c.key} className="px-3 py-2">
@@ -224,7 +243,11 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
                           {c.label}
                           {c.unit ? <span className="font-normal text-muted"> ({c.unit})</span> : null}
                         </span>
-                        <Chip variant={c.match ? "verified" : "danger"}>{c.match ? "Match" : "Differs"}</Chip>
+                        {c.match === null ? (
+                          <Chip variant="neutral">No comparison</Chip>
+                        ) : (
+                          <Chip variant={c.match ? "verified" : "danger"}>{c.match ? "Match" : "Differs"}</Chip>
+                        )}
                       </p>
                       <p className="mt-0.5 font-mono text-sm text-muted">
                         Reported: {c.stored !== null ? `${fmtNum(c.stored)}${c.unit ? ` ${c.unit}` : ""}` : "—"}
