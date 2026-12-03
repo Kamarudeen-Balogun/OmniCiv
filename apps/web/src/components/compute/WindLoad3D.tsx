@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
+import { svgTextWidth } from "./SvgWrappedText";
 import { axisBox, type IsoFace, type V3 } from "./iso-projection";
 
 /**
@@ -98,10 +99,33 @@ export function WindLoad3D({
             <polygon points={head(wf, wt)} fill="var(--accent)" />
             <line x1={lf.x} y1={lf.y} x2={lt.x} y2={lt.y} stroke="var(--accent)" strokeWidth={1.5} />
             <polygon points={head(lf, lt)} fill="var(--accent)" />
-            <text x={wf.x - 6} y={wf.y - 8} textAnchor="end" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
+            {/* Pressure labels are anchored to the arrow ends, which sit
+                ~2–8 units past the 640-wide viewBox at the default orbit.
+                Clamp each label (not the arrow) inside the viewBox. */}
+            <text
+              x={Math.max(wf.x - 6, svgTextWidth(`p_D = ${pWindward} ${pressureUnit}`, 11) + 4)}
+              y={wf.y - 8}
+              textAnchor="end"
+              fill="var(--text-muted)"
+              stroke="var(--bg)"
+              strokeWidth={3}
+              paintOrder="stroke"
+              fontSize={11}
+              fontFamily={MONO}
+            >
               p_D = {pWindward} {pressureUnit}
             </text>
-            <text x={lt.x + 6} y={lt.y - 8} textAnchor="start" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
+            <text
+              x={Math.min(lt.x + 6, 640 - svgTextWidth(`p_E = ${pLeeward} ${pressureUnit}`, 11) - 4)}
+              y={lt.y - 8}
+              textAnchor="start"
+              fill="var(--text-muted)"
+              stroke="var(--bg)"
+              strokeWidth={3}
+              paintOrder="stroke"
+              fontSize={11}
+              fontFamily={MONO}
+            >
               p_E = {pLeeward} {pressureUnit}
             </text>
             <text x={tp.x} y={tp.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>

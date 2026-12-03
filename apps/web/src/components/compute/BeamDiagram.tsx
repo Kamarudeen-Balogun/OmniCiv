@@ -101,7 +101,17 @@ export function BeamDiagram({
               <path d={area} fill="var(--primary)" fillOpacity={0.1} />
               <polyline points={poly(curve)} fill="none" stroke="var(--primary)" strokeWidth={2} strokeLinejoin="round" />
               <line x1={X(0)} y1={zeroY} x2={X(length)} y2={zeroY} stroke="var(--border-strong)" strokeWidth={1.25} />
-              <ValueTag x={X(shear[0].x)} y={yV(shear[0].v)} dy={-4} text={`${fmt(shear[0].v)}`} color="var(--primary)" />
+              {/* First value tag: when the opening shear is at the top of
+                  the panel (v = ±vAbs) the tag at dy −4 sat 7 units below
+                  the panel label's baseline and the boxes overlapped;
+                  drop it below the point instead. */}
+              <ValueTag
+                x={X(shear[0].x)}
+                y={yV(shear[0].v)}
+                dy={yV(shear[0].v) <= plotTop + 8 ? 14 : -4}
+                text={`${fmt(shear[0].v)}`}
+                color="var(--primary)"
+              />
               <ValueTag
                 x={X(shear[shear.length - 1].x)}
                 y={yV(shear[shear.length - 1].v)}
@@ -156,10 +166,15 @@ export function BeamDiagram({
                 <>
                   <line x1={X(mx.x)} y1={zeroY} x2={X(mx.x)} y2={yM(mx.m)} stroke="var(--accent)" strokeWidth={1} strokeDasharray="3 2" strokeOpacity={0.7} />
                   <circle cx={X(mx.x)} cy={yM(mx.m)} r={3.5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={1.5} />
+                  {/* Governing extreme: a sagging max at the bottom of the
+                      plot (yM ≈ plotBottom) put its tag 4 units below the
+                      x-tick baseline, on top of the tick at the same x
+                      (e.g. "Mmax = 135" over "3"); place it above the
+                      point, inside the filled area, instead. */}
                   <ValueTag
                     x={X(mx.x)}
                     y={yM(mx.m)}
-                    dy={mx.m >= 0 ? 16 : -8}
+                    dy={mx.m >= 0 ? (yM(mx.m) > plotBottom - 24 ? -8 : 16) : -8}
                     anchor={mx.x > length / 2 ? "end" : "start"}
                     base="M"
                     sub="max"

@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
+import { svgTextWidth } from "./SvgWrappedText";
 import { axisBox, extrudePolygon, type IsoFace, type V3 } from "./iso-projection";
 
 /**
@@ -84,13 +85,27 @@ export function TensionBar3D({
       {(toScreen) => {
         const m = toScreen(midAnchor);
         const e = toScreen(endAnchor);
+        // IsoView is 640 × 420 here (its defaults). The end label's centre
+        // lands at x = 592, so its 106-unit width ran 0.6 past the right
+        // edge; clamp both labels' centres so the whole label stays inside.
+        const clampLabel = (p: { x: number; y: number }, text: string) => {
+          const half = svgTextWidth(text, 11) / 2;
+          return {
+            x: Math.max(half + 4, Math.min(p.x, 640 - half - 4)),
+            y: Math.min(Math.max(p.y, 15), 404),
+          };
+        };
+        const midText = `net section · A_net = ${ANet} mm²`;
+        const endText = `N_t,Rd = ${ntRd} ${forceUnit}`;
+        const pm = clampLabel(m, midText);
+        const pe = clampLabel(e, endText);
         return (
           <g>
-            <text x={m.x} y={m.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
-              net section · A_net = {ANet} mm²
+            <text x={pm.x} y={pm.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
+              {midText}
             </text>
-            <text x={e.x} y={e.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
-              N_t,Rd = {ntRd} {forceUnit}
+            <text x={pe.x} y={pe.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
+              {endText}
             </text>
           </g>
         );

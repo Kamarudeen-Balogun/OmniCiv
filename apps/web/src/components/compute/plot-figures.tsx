@@ -3323,6 +3323,10 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               L={plot.L}
               Df={plot.Df}
               q={plot.q}
+              // The elastic footer prints "I = … (…)" from these; the
+              // mapper used to drop them and the footer read "undefined".
+              position={plot.position}
+              IFactor={plot.IFactor}
               sIMm={plot.sIMm}
               sTotalMm={plot.sTotalMm}
               sAllowMm={plot.sAllowMm}

@@ -10,6 +10,8 @@
  * 3D view exists for this kind. One length scale for the whole schedule
  * (the longest cutting length), so the rows compare true.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export type BbsRow = {
@@ -44,7 +46,6 @@ export function BbsSchedule({
 }) {
   const W = 460;
   const ROW_H = 64;
-  const H = 56 + rows.length * ROW_H + 44;
   if (rows.length === 0) {
     return <p className="text-sm text-muted">No bar schedule in this result.</p>;
   }
@@ -59,6 +60,21 @@ export function BbsSchedule({
     `. ` +
     rows.map((r) => `Mark ${r.mark}: ${r.count} No. Y${r.diameterMm}, cutting length ${r.cuttingLengthMm} mm, ${r.weightKg} kg`).join("; ") +
     `.`;
+  // Footer line 2 is 106 glyphs at 8.5px mono — 541 units, wider than the
+  // 460 viewBox, so both ends were cut. Wrap both footers (line 1 fits
+  // today but its values are dynamic) and grow the viewBox for the extra
+  // lines.
+  const FOOT1 = wrapSvgText(
+    `${totalBars} bars · ${totalLengthM} m of bar · ${totalWeightKg} kg net${wastePct > 0 ? ` · ${totalWeightWithWasteKg} kg with ${wastePct}% wastage` : " · no wastage allowance"}`,
+    W - 16,
+    8.5,
+  );
+  const FOOT2 = wrapSvgText(
+    "shape codes are labels only — the segment lengths are the geometry · no 3D view: a developed length is 1-D",
+    W - 16,
+    8.5,
+  );
+  const H = 56 + rows.length * ROW_H + 44 + wrappedExtraHeight(FOOT1, 12) + wrappedExtraHeight(FOOT2, 12);
   return (
     <figure className={className}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
@@ -119,25 +135,34 @@ export function BbsSchedule({
               <text x={x0 + r.cuttingLengthMm * s + 6} y={barY + 10} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
                 L_c {r.cuttingLengthMm}
               </text>
-              <text x={W - 8} y={y + 12} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+              {/* Mark weight: on the second line (y + 28), not the first —
+                  on the first line it ran into the L_c label at the bar end
+                  for full-length bars (audit overlaps 77.1). The per-bar
+                  line sits on the left at y + 26, so the two share the row's
+                  second line without touching. */}
+              <text x={W - 8} y={y + 28} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
                 {r.weightKg} kg
               </text>
-              {/* scale note under the first row */}
+              {/* scale note under the first row — at barY + 38, not + 24:
+                  at + 24 it sat on the per-bar line (audit overlap 69.7). */}
               {i === 0 && (
-                <text x={x0} y={barY + 24} fill="var(--text-faint)" style={{ fontSize: 8, fontFamily: MONO }}>
+                <text x={x0} y={barY + 38} fill="var(--text-faint)" style={{ fontSize: 8, fontFamily: MONO }}>
                   segments in mm, to one scale
                 </text>
               )}
             </g>
           );
         })}
-        <text x={W / 2} y={H - 24} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          {totalBars} bars · {totalLengthM} m of bar · {totalWeightKg} kg net
-          {wastePct > 0 ? ` · ${totalWeightWithWasteKg} kg with ${wastePct}% wastage` : " · no wastage allowance"}
-        </text>
-        <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          shape codes are labels only — the segment lengths are the geometry · no 3D view: a developed length is 1-D
-        </text>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={W / 2}
+          y={H - 8 - FOOT2.length * 12}
+          size={8.5}
+          fill="var(--text-faint)"
+          lineHeight={12}
+          grow="up"
+        />
+        <SvgWrappedText lines={FOOT2} x={W / 2} y={H - 8} size={8.5} fill="var(--text-faint)" lineHeight={12} grow="up" />
       </svg>
     </figure>
   );

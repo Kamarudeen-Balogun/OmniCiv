@@ -65,7 +65,10 @@ export function StripFooting3D({
 
   if (!ok) return <p className="text-sm text-muted">No strip footing in this result.</p>;
 
-  const bAnchor: V3 = [B / 2, 60, RUN_MM + 120];
+  // B label below the base, centred on the front-bottom edge: it used to sit
+  // above the top face (y = 60), where its left end met the vertical h/d
+  // label on the left face and the two overlapped at the corner.
+  const bAnchor: V3 = [B / 2, -depth - 70, RUN_MM + 120];
   const dAnchor: V3 = [-140, -depth / 2, RUN_MM / 2];
   const wallAnchor: V3 = [B / 2, STUB_MM + 140, RUN_MM / 2];
   const extra: V3[] = [bAnchor, dAnchor, wallAnchor];

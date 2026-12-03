@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
+import { svgTextWidth } from "./SvgWrappedText";
 import { axisBox, extrudePolygon, type IsoFace, type V3 } from "./iso-projection";
 
 /**
@@ -162,13 +163,30 @@ export function StressProfile3D({
       {(toScreen) => {
         const a = toScreen(anchors[0]);
         const b2 = toScreen(anchors[1]);
+        // IsoView is 640 × 420 here (its defaults). Clamp each label's
+        // centre so the whole label stays inside the viewBox.
+        const clampLabel = (p: { x: number; y: number }, text: string, dy = 0) => {
+          const half = svgTextWidth(text, 11) / 2;
+          return {
+            x: Math.max(half + 4, Math.min(p.x, 640 - half - 4)),
+            y: Math.min(Math.max(p.y + dy, 15), 404),
+          };
+        };
+        const label1 = isRadial ? `τ_max = ${tauMax} ${stressUnit} at the surface` : `${valueLabel} = ${profile[0].value} ${stressUnit}`;
+        const label2 = isRadial ? `T = ${T} ${momentUnit} · φ = ${phiDeg}°` : `${valueLabel} = ${profile[profile.length - 1].value} ${stressUnit}`;
+        // Torsion: the surface point and the cone apex project to almost
+        // the same screen point in the default view (106, 364) vs (90, 364),
+        // so the two labels sat exactly on top of each other. Lift the
+        // T / φ label 28px above the τ_max label.
+        const p1 = clampLabel(a, label1);
+        const p2 = clampLabel(b2, label2, isRadial ? -28 : 0);
         return (
           <g>
-            <text x={a.x} y={a.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
-              {isRadial ? `τ_max = ${tauMax} ${stressUnit} at the surface` : `${valueLabel} = ${profile[0].value} ${stressUnit}`}
+            <text x={p1.x} y={p1.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
+              {label1}
             </text>
-            <text x={b2.x} y={b2.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
-              {isRadial ? `T = ${T} ${momentUnit} · φ = ${phiDeg}°` : `${valueLabel} = ${profile[profile.length - 1].value} ${stressUnit}`}
+            <text x={p2.x} y={p2.y} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" fontSize={11} fontFamily={MONO}>
+              {label2}
             </text>
           </g>
         );

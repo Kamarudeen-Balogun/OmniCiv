@@ -13,6 +13,8 @@
  * the two short (or long) edges is the discontinuous one, so drawing
  * one specific edge as discontinuous would invent it.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 const EDGE_LABEL: Record<string, string> = {
@@ -70,7 +72,6 @@ export function SlabTwoWayPlan({
   className?: string;
 }) {
   const W = 460;
-  const H = 360;
   if (lx <= 0 || ly <= 0 || d <= 0) {
     return <p className="text-sm text-muted">No two-way slab panel in this result.</p>;
   }
@@ -91,6 +92,20 @@ export function SlabTwoWayPlan({
     `Two-way slab panel (${edgeLabel}): ${lx} by ${ly} ${unit}, effective depth ${d} ${unit}. ` +
     `Short-span moments: support ${mSxSup}, span ${mSxSpan} kN·m/m; long-span moments: support ` +
     `${mSySup}, span ${mSySpan} kN·m/m. Required steel ${asxReq} (short) and ${asyReq} (long) mm²/m.`;
+  // Both footers are wider than the 460 viewBox (line 1: 106 glyphs, 541
+  // units; line 2: 92 glyphs, 469 units), so both ends were cut. Wrap them
+  // and grow the viewBox for the extra lines.
+  const FOOT1 = wrapSvgText(
+    `BS 8110 · ${edgeLabel} · d = ${d} ${unit}${dy !== d ? ` · d_y = ${dy} ${unit}` : ""}${h != null ? ` · h = ${h} ${unit}` : ""} · A_sx ${asxReq} · A_sy ${asyReq} mm²/m`,
+    W - 16,
+    8.5,
+  );
+  const FOOT2 = wrapSvgText(
+    `moments are middle-strip moments (kN·m/m) · V ${vEd} (V_Rd ${vRd}) kN/m · d_req ${dReq} ${unit} · U ${utilisation}`,
+    W - 16,
+    8.5,
+  );
+  const H = 360 + wrappedExtraHeight(FOOT1, 12) + wrappedExtraHeight(FOOT2, 12);
   return (
     <figure className={className}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
@@ -163,14 +178,16 @@ export function SlabTwoWayPlan({
           l_y = {ly} {unit}
         </text>
 
-        <text x={W / 2} y={H - 24} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          BS 8110 · {edgeLabel} · d = {d} {unit}
-          {dy !== d ? ` · d_y = ${dy} ${unit}` : ""}
-          {h != null ? ` · h = ${h} ${unit}` : ""} · A_sx {asxReq} · A_sy {asyReq} mm²/m
-        </text>
-        <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          moments are middle-strip moments (kN·m/m) · V {vEd} (V_Rd {vRd}) kN/m · d_req {dReq} {unit} · U {utilisation}
-        </text>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={W / 2}
+          y={H - 8 - FOOT2.length * 12}
+          size={8.5}
+          fill="var(--text-faint)"
+          lineHeight={12}
+          grow="up"
+        />
+        <SvgWrappedText lines={FOOT2} x={W / 2} y={H - 8} size={8.5} fill="var(--text-faint)" lineHeight={12} grow="up" />
       </svg>
     </figure>
   );

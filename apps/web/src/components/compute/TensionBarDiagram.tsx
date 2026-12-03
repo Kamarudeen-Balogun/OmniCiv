@@ -8,6 +8,8 @@
  * spacing is not an input either). Every number on the diagram is the
  * run's own.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function TensionBarDiagram({
@@ -38,7 +40,17 @@ export function TensionBarDiagram({
   className?: string;
 }) {
   const W = 460;
-  const H = 300;
+  // Head is 76 glyphs at 11px mono — 502 units, wider than the 460 viewBox,
+  // so it was cut at both edges; it also sat 8px above the "net section"
+  // label (baselines 36 vs 44). Wrap it and shift the bar down by the extra
+  // line so the second head line clears "net section". The A_net line is
+  // 76 glyphs in the AISC case (same overflow) — wrap it too and shift the
+  // dimension block below it down by its extra lines.
+  const HEAD = wrapSvgText(`A = ${A} mm² · holes evenly spaced across the width (spacing not an input)`, W - 16, 11);
+  const headExtra = wrappedExtraHeight(HEAD, 15);
+  const ANET = wrapSvgText(`A_net = ${ANet} mm² · N_t,Rd = ${ntRd} ${forceUnit} (${governing} governs)`, W - 16, 11);
+  const anetExtra = wrappedExtraHeight(ANET, 15);
+  const H = 300 + headExtra + anetExtra;
   if (b <= 0 || lengthMm <= 0) {
     return <p className="text-sm text-muted">No tension bar in this result.</p>;
   }
@@ -46,7 +58,7 @@ export function TensionBarDiagram({
   const bw = lengthMm * s;
   const bh = b * s;
   const x0 = 230 - bw / 2;
-  const top = 120 - bh / 2;
+  const top = 120 - bh / 2 + headExtra;
   const bot = top + bh;
   const mid = (top + bot) / 2;
   const holeR = Math.max((d0 * s) / 2, 4);
@@ -87,20 +99,16 @@ export function TensionBarDiagram({
         <text x={x0 + bw / 2} y={top - 20} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           net section
         </text>
-        <text x={x0 + bw / 2} y={bot + 30} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          A_net = {ANet} mm² · N_t,Rd = {ntRd} {forceUnit} ({governing} governs)
-        </text>
+        <SvgWrappedText lines={ANET} x={x0 + bw / 2} y={bot + 30} size={11} lineHeight={15} grow="down" />
 
         {/* dimensions */}
-        <line x1={x0} y1={bot + 48} x2={x0 + bw} y2={bot + 48} stroke="var(--text-muted)" strokeWidth={1} />
-        <line x1={x0} y1={bot + 42} x2={x0} y2={bot + 54} stroke="var(--text-muted)" strokeWidth={1} />
-        <line x1={x0 + bw} y1={bot + 42} x2={x0 + bw} y2={bot + 54} stroke="var(--text-muted)" strokeWidth={1} />
-        <text x={x0 + bw / 2} y={bot + 66} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
+        <line x1={x0} y1={bot + 48 + anetExtra} x2={x0 + bw} y2={bot + 48 + anetExtra} stroke="var(--text-muted)" strokeWidth={1} />
+        <line x1={x0} y1={bot + 42 + anetExtra} x2={x0} y2={bot + 54 + anetExtra} stroke="var(--text-muted)" strokeWidth={1} />
+        <line x1={x0 + bw} y1={bot + 42 + anetExtra} x2={x0 + bw} y2={bot + 54 + anetExtra} stroke="var(--text-muted)" strokeWidth={1} />
+        <text x={x0 + bw / 2} y={bot + 66 + anetExtra} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           L = {lengthMm} {lengthUnit} (nominal, 3×b) · b = {b} mm · t = {t} mm · d₀ = {d0} mm
         </text>
-        <text x={230} y={36} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          A = {A} mm² · holes evenly spaced across the width (spacing not an input)
-        </text>
+        <SvgWrappedText lines={HEAD} x={230} y={24} size={11} lineHeight={15} grow="down" />
       </svg>
     </figure>
   );

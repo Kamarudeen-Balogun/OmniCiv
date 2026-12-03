@@ -10,6 +10,7 @@
 
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 import { axisBox, type IsoFace, type V3 } from "./iso-projection";
 
 const MONO = "JetBrains Mono, monospace";
@@ -56,7 +57,14 @@ export function MixStacks({
   className?: string;
 }) {
   const W = 460;
-  const H = 320;
+  // Footer is 73 glyphs at 10px mono from x = 60 — 498 units, 38 past the
+  // right edge. Wrap it and grow the viewBox for the extra line.
+  const FOOT = wrapSvgText(
+    `Ratio 1 : ${ratioFine} : ${ratioCoarse} (cement : fine : coarse) · f_cr ${fCr} MPa · w/c ${wcRatio}`,
+    W - 60 - 8,
+    10,
+  );
+  const H = 320 + wrappedExtraHeight(FOOT, 14);
   const colW = 110;
   const massX = 90;
   const volX = 280;
@@ -107,7 +115,7 @@ export function MixStacks({
               <text x={volX + colW / 2} y={vy + Math.max(10, h / 2) + 3} textAnchor="middle" fill={r.key === "air" ? "var(--text-muted)" : "var(--surface)"} style={{ fontSize: 10, fontFamily: MONO }}>
                 {volumes[r.key]}
               </text>
-              <text x={volX + colW + 6} y={vy + Math.max(10, h / 2) + 3} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+              <text x={W - 4} y={vy + Math.max(10, h / 2) + 3} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
                 {r.label}
               </text>
             </g>
@@ -121,9 +129,7 @@ export function MixStacks({
         <text x={volX} y={top + stackH + 18} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           ΣV = 1.000 m³
         </text>
-        <text x={60} y={H - 8} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Ratio 1 : {ratioFine} : {ratioCoarse} (cement : fine : coarse) · f_cr {fCr} MPa · w/c {wcRatio}
-        </text>
+        <SvgWrappedText lines={FOOT} x={60} y={H - 8} size={10} anchor="start" lineHeight={14} grow="up" />
       </svg>
     </figure>
   );

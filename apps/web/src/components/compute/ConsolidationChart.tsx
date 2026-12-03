@@ -476,10 +476,15 @@ export function ConsolidationLayerSchematic({
           ε_v = {strain != null ? fmtTick(strain) : "—"}%   Δσ' = {deltaSigma != null ? fmtTick(deltaSigma) : "—"} {stressUnit}
         </text>
 
-        {/* applied load Δσ over both columns */}
+        {/* applied load Δσ over both columns — one label, over the AFTER
+            column: the legend's second line already states Δσ′, and a label
+            over the before column (y = beforeTopY − 34) sat 4 units above
+            that legend line's baseline and overlapped it. Over the after
+            column its x-range (272–348) never meets the legend line's
+            (24–~164), at any strain. */}
         {arrow(xBefore + colW / 2, beforeTopY)}
         {arrow(xAfter + colW / 2, afterTopY)}
-        <text x={xBefore + colW / 2} y={beforeTopY - 34} textAnchor="middle" fill="var(--danger, #ef4444)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+        <text x={xAfter + colW / 2} y={afterTopY - 34} textAnchor="middle" fill="var(--danger, #ef4444)" style={{ fontSize: 8.5, fontFamily: MONO }}>
           Δσ&apos; = {deltaSigma != null ? fmtTick(deltaSigma) : "—"} {stressUnit}
         </text>
 

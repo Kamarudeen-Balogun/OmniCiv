@@ -15,6 +15,7 @@ import { useMemo } from "react";
 import { IsoView } from "./IsoView";
 import { axisBox, type IsoFace, type V3 } from "./iso-projection";
 import { fmtTick } from "./plot-utils";
+import { svgTextWidth } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 const ROAD = "rgb(100,116,139)";
@@ -126,14 +127,26 @@ export function SightDistanceDiagram({
             </text>
           </g>
         )}
-        {provided != null && (
-          <g>
-            <line x1={xOf(provided)} y1={yRoad0 - 24} x2={xOf(provided)} y2={segY + segH + 8} stroke={provided >= ssd ? "var(--accent)" : OBJECT} strokeWidth={1.5} strokeDasharray="6 3" />
-            <text x={Math.min(xOf(provided) + 4, x1 - 110)} y={yRoad0 - 28} fill={provided >= ssd ? "var(--accent)" : OBJECT} style={{ fontSize: 10, fontFamily: MONO }}>
-              provided {provided} — {provided >= ssd ? "adequate" : `short ${fmtTick(ssd - provided)}`}
-            </text>
-          </g>
-        )}
+        {provided != null &&
+          (() => {
+            // The label sat at yRoad0 − 28, one line above the "object at
+            // SSD" label (baselines 3.7 apart in the example, boxes
+            // overlapping by 168): it now sits beside the provided line
+            // below the road (yRoad0 + 40), clear of the object label above
+            // (its box bottom is at most yRoad1 − 13.5 ≤ 110.5) and of the
+            // grade label below (box top 144.5). Clamped by measured width
+            // so it can never run past the right edge either.
+            const providedLabel = `provided ${provided} — ${provided >= ssd ? "adequate" : `short ${fmtTick(ssd - provided)}`}`;
+            const providedLabelX = Math.min(xOf(provided) + 4, W - 4 - svgTextWidth(providedLabel, 10));
+            return (
+              <g>
+                <line x1={xOf(provided)} y1={yRoad0 - 24} x2={xOf(provided)} y2={segY + segH + 8} stroke={provided >= ssd ? "var(--accent)" : OBJECT} strokeWidth={1.5} strokeDasharray="6 3" />
+                <text x={providedLabelX} y={yRoad0 + 40} fill={provided >= ssd ? "var(--accent)" : OBJECT} style={{ fontSize: 10, fontFamily: MONO }}>
+                  {providedLabel}
+                </text>
+              </g>
+            );
+          })()}
         {psdParts && (
           <text x={x0} y={H - 8} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
             PSD = d1 {psdParts.d1} + d2 {psdParts.d2} + d3 {psdParts.d3} + d4 {psdParts.d4} = {psd} {lengthUnit}

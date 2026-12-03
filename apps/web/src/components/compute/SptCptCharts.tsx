@@ -17,6 +17,7 @@
  *   sit at points whose I_c the formula gives (verified by hand).
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 
@@ -46,7 +47,15 @@ export function SptChainChart({
   className?: string;
 }) {
   const W = 460;
-  const H = 240;
+  // Footer lines wrap to the width right of the row labels and the viewBox
+  // grows for the extra lines, so the φ′ / D_r citation line is never clipped.
+  const sptFooter1 = `×C_E ${CE} · ×C_R ${CR} · ×C_S ${CS} · ×C_B ${CB} · ×C_n ${Cn}`;
+  const sptFooter2 =
+    (phi != null ? `φ′ = ${phi}° (Peck, Hanson & Thornburn 1974, EMPIRICAL)` : "φ′ withheld — (N1)60 outside 4–50") +
+    (Dr != null ? ` · D_r = ${Dr}% (Skempton 1986, EMPIRICAL)` : " · D_r withheld — (N1)60 above 60");
+  const sptFooterLines1 = wrapSvgText(sptFooter1, W - 190 - 8, 10);
+  const sptFooterLines2 = wrapSvgText(sptFooter2, W - 190 - 8, 10);
+  const H = 240 + Math.max(0, sptFooterLines1.length + sptFooterLines2.length - 2) * 14;
   const n = N ?? 0;
   const n60 = N60 ?? 0;
   const n1_60 = N1_60 ?? 0;
@@ -96,13 +105,8 @@ export function SptChainChart({
             </g>
           );
         })}
-        <text x={x0} y={40 + bars.length * 34 + 28} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          ×C_E {CE} · ×C_R {CR} · ×C_S {CS} · ×C_B {CB} · ×C_n {Cn}
-        </text>
-        <text x={x0} y={40 + bars.length * 34 + 44} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          {phi != null ? `φ′ = ${phi}° (Peck, Hanson & Thornburn 1974, EMPIRICAL)` : "φ′ withheld — (N1)60 outside 4–50"}
-          {Dr != null ? ` · D_r = ${Dr}% (Skempton 1986, EMPIRICAL)` : " · D_r withheld — (N1)60 above 60"}
-        </text>
+        <SvgWrappedText lines={sptFooterLines1} x={x0} y={40 + bars.length * 34 + 28} size={10} anchor="start" lineHeight={14} grow="down" />
+        <SvgWrappedText lines={sptFooterLines2} x={x0} y={40 + bars.length * 34 + 28 + sptFooterLines1.length * 14} size={10} anchor="start" lineHeight={14} grow="down" />
       </svg>
     </figure>
   );
@@ -132,7 +136,16 @@ export function CptConeDiagram({
   className?: string;
 }) {
   const W = 460;
-  const H = 340;
+  // Footer lines wrap to the viewBox width (centred) and the box grows for
+  // the extra lines — the φ′ / s_u citations are long enough to clip when
+  // both are present.
+  const cptFooter1 =
+    (phi != null ? `φ′ = ${phi}° (Robertson & Campanella 1983, EMPIRICAL)` : "") +
+    (su != null ? `s_u = (q_t − σ_v)/N_k = ${su} kPa (EMPIRICAL)` : "");
+  const cptFooter2 = Ic != null ? `I_c = ${Ic} — ${zone}` : "";
+  const cptFooterLines1 = wrapSvgText(cptFooter1, W - 16, 11);
+  const cptFooterLines2 = wrapSvgText(cptFooter2, W - 16, 11);
+  const H = 340 + Math.max(0, cptFooterLines1.length + cptFooterLines2.length - 2) * 16;
   if (qt == null || sigmaV == null || sigmaVEff == null) {
     return <p className="text-sm text-muted">No CPT sounding in this result.</p>;
   }
@@ -179,14 +192,9 @@ export function CptConeDiagram({
             f_s = {fs} kPa
           </text>
         ) : null}
-        <text x={230} y={306} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          {phi != null ? `φ′ = ${phi}° (Robertson & Campanella 1983, EMPIRICAL)` : ""}
-          {su != null ? `s_u = (q_t − σ_v)/N_k = ${su} kPa (EMPIRICAL)` : ""}
-        </text>
+        <SvgWrappedText lines={cptFooterLines1} x={230} y={306} size={11} anchor="middle" lineHeight={16} grow="down" />
         {Ic != null ? (
-          <text x={230} y={324} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-            I_c = {Ic} — {zone}
-          </text>
+          <SvgWrappedText lines={cptFooterLines2} x={230} y={306 + cptFooterLines1.length * 16} size={11} anchor="middle" lineHeight={16} grow="down" />
         ) : null}
       </svg>
     </figure>

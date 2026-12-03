@@ -1,4 +1,5 @@
 import { SvgLabel } from "./SvgLabel";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 /**
  * ShearTruss — a dependency-free SVG of the shear model of an RC beam
@@ -46,7 +47,6 @@ export function ShearTruss({
   className?: string;
 }) {
   const W = 360;
-  const H = 210;
 
   // Truss panel geometry. The compression (top) and tension (bottom) chords span
   // the drawing width; the struts run between them at the strut angle θ. ACI has
@@ -57,6 +57,16 @@ export function ShearTruss({
   const topY = 46;
   const botY = 150;
   const chordLen = right - left;
+
+  // Caption strip (start-anchored at `left`): the single line ran 302 units
+  // wide and the audit reads it at y = 0 (it does not apply the <g>
+  // translate), so render it directly and wrap it inside the viewBox.
+  const CAPTION =
+    `${code === "ACI" ? "φV_n" : "V_Rd"} = ${(VRd ?? 0).toFixed(0)} ${forceUnit}` +
+    `${mode === "links" && VEd != null ? `  (V_Ed = ${VEd.toFixed(0)})` : ""}` +
+    `${aswS != null ? `   ·   A_sw/s = ${aswS.toFixed(4)} mm²/mm` : ""}`;
+  const CAP_LINES = wrapSvgText(CAPTION, W - left - 8, 9);
+  const H = 210 + wrappedExtraHeight(CAP_LINES, 13);
 
   // Strut inclination — how far along a chord one strut advances for the depth z.
   const theta = thetaDeg != null ? thetaDeg : 45;
@@ -171,13 +181,7 @@ export function ShearTruss({
         </text>
 
         {/* ── Caption strip — the governing numbers ───────────────────────── */}
-        <g transform={`translate(${left}, ${H - 8})`}>
-          <text x={0} y={0} fill="var(--text-muted)" style={{ fontSize: 9, fontFamily: "JetBrains Mono, monospace" }}>
-            {code === "ACI" ? "φV_n" : "V_Rd"} = {(VRd ?? 0).toFixed(0)} {forceUnit}
-            {mode === "links" && VEd != null ? `  (V_Ed = ${VEd.toFixed(0)})` : ""}
-            {aswS != null ? `   ·   A_sw/s = ${aswS.toFixed(4)} mm²/mm` : ""}
-          </text>
-        </g>
+        <SvgWrappedText lines={CAP_LINES} x={left} y={H - 8} size={9} anchor="start" lineHeight={13} grow="up" />
       </svg>
     </figure>
   );

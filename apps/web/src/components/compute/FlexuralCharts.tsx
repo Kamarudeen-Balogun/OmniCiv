@@ -11,6 +11,7 @@
 
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 import { axisBox, type IsoFace, type V3 } from "./iso-projection";
 import { niceAxis, fmtTick } from "./plot-utils";
 
@@ -89,12 +90,22 @@ export function FlexuralPrismDiagram({
         <text x={x0} y={barY + barH + 56} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           f_rm {fRm} MPa · f_rk {fRk != null ? `${fRk} MPa` : "—"} · f_spec {specified != null ? `${specified} MPa` : "—"}
         </text>
-        <text x={x0} y={barY + barH + 72} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Load markers show positions only — each specimen broke at a different load, so no
-        </text>
-        <text x={x0} y={barY + barH + 88} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          single force is drawable here; per-specimen values are in the bars below.
-        </text>
+        {/* Note: the two lines were 81 and 73 glyphs at 10px mono from x = 80
+            — 566 and 518 units, past the right edge. Wrap the sentence as
+            one block; three lines at 240/256/272 still fit H = 300. */}
+        <SvgWrappedText
+          lines={wrapSvgText(
+            "Load markers show positions only — each specimen broke at a different load, so no single force is drawable here; per-specimen values are in the bars below.",
+            W - 80 - 8,
+            10,
+          )}
+          x={x0}
+          y={barY + barH + 72}
+          size={10}
+          anchor="start"
+          lineHeight={16}
+          grow="down"
+        />
       </svg>
     </figure>
   );
@@ -114,7 +125,15 @@ export function FlexuralSpecimenBars({
   className?: string;
 }) {
   const W = 460;
-  const H = 240;
+  // Footer is 101 glyphs at 10px mono from x = 110 — 716 units, 256 past
+  // the right edge. Wrap it; the viewBox grows if the extra lines need it.
+  const FOOT = wrapSvgText(
+    `f_rm ${fRm} MPa${fRk != null ? ` · f_rk ${fRk} MPa` : " · f_rk needs at least two specimens"} — characteristic value uses the fractile factor over the sample spread.`,
+    W - 110 - 8,
+    10,
+  );
+  const footY = 44 + specimens.length * 40 + 34;
+  const H = Math.max(240, footY + wrappedExtraHeight(FOOT, 14) + 10);
   const x0 = 110;
   const x1 = 400;
   const maxF = Math.max(...specimens.map((s) => s.fR), specified ?? 0, 1);
@@ -162,9 +181,7 @@ export function FlexuralSpecimenBars({
             </text>
           </>
         )}
-        <text x={x0} y={44 + specimens.length * 40 + 34} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          f_rm {fRm} MPa{fRk != null ? ` · f_rk ${fRk} MPa` : " · f_rk needs at least two specimens"} — characteristic value uses the fractile factor over the sample spread.
-        </text>
+        <SvgWrappedText lines={FOOT} x={x0} y={footY} size={10} anchor="start" lineHeight={14} grow="down" />
       </svg>
     </figure>
   );

@@ -6,6 +6,7 @@
  * extrude.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 
@@ -112,9 +113,17 @@ export function LinearSystemGraph({
             ? `Solution x = ${xSol}, y = ${ySol} · det = ${det} — the two lines cross there.`
             : `det = ${det} — the lines do not cross at a single point.`}
         </text>
-        <text x={x0} y={y1 + 50} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Each line is drawn from the two points the engine computed at the plot window&apos;s edges.
-        </text>
+        {/* 86 glyphs at 10px mono from x = 52 — 568 units, 108 past the
+            right edge. Wrap it; the second line (326) still fits H = 340. */}
+        <SvgWrappedText
+          lines={wrapSvgText("Each line is drawn from the two points the engine computed at the plot window's edges.", W - 52 - 8, 10)}
+          x={x0}
+          y={y1 + 50}
+          size={10}
+          anchor="start"
+          lineHeight={16}
+          grow="down"
+        />
       </svg>
     </figure>
   );

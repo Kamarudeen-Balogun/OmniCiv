@@ -7,6 +7,8 @@
  */
 import { niceAxis, fmtTick } from "./plot-utils";
 
+import { wrapSvgText, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function PumpHeadBars({
@@ -107,18 +109,27 @@ export function PumpHeadBars({
         <text x={x1 + 16} y={y0 + 30} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           P_w = {PWater} {powerUnit}
         </text>
+        {/* The efficiency used to sit on its own line at y0 + 62, where it
+            met the h_minor segment label (overlap 193). It now rides on the
+            shaft-power line — "P = 25.229 kW (η = 0.7)" is 24 glyphs and
+            still ends well inside the viewBox. */}
         <text x={x1 + 16} y={y0 + 46} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          P = {PShaft} {powerUnit}
-        </text>
-        <text x={x1 + 16} y={y0 + 62} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          (η = {efficiency})
+          P = {PShaft} {powerUnit} (η = {efficiency})
         </text>
         <text x={x0} y={y1 + 26} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           H = H_static + h_f + h_minor + H_residual
         </text>
-        <text x={x0} y={y1 + 42} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          P_w = ρgQH, P = P_w / η — the same head the elevation shows
-        </text>
+        {/* Footer line 2 is 60 glyphs at 10px mono — 360 units from x = 150,
+            so it ran 44 past the right edge. Wrap it; the second line lands
+            at y1 + 56, still inside the 320 viewBox. */}
+        <SvgWrappedText
+          lines={wrapSvgText("P_w = ρgQH, P = P_w / η — the same head the elevation shows", W - x0 - 8, 10)}
+          x={x0}
+          y={y1 + 42}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+        />
       </svg>
     </figure>
   );

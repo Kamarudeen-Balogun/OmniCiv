@@ -7,6 +7,8 @@
  * The head stack (static + friction + minor + residual = total dynamic
  * head) is the companion figure. Drawn from the plot payload only.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function PumpDiagram({
@@ -53,7 +55,23 @@ export function PumpDiagram({
   className?: string;
 }) {
   const W = 460;
-  const Hh = 340;
+  // Both footers are start-anchored at x = 36 and run past the right edge
+  // (line 1 by 98, line 2 by 236). Wrap them inside the viewBox and grow the
+  // height for the extra lines; the lowest drawn content (source tank) ends
+  // at y = 314, so the wrapped lines stay clear of it.
+  const FOOT1 = wrapSvgText(
+    `Q = ${Q} m³/s · V = ${V} m/s in ${D} ${lengthUnit} pipe · L = ${L} ${lengthUnit} along the pipe · H = ${H} ${lengthUnit}`,
+    W - 36 - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    `Only the elevations are to scale — horizontal distances are nominal; residual head ${HResidual} ${lengthUnit} is pressure, not height`,
+    W - 36 - 8,
+    10,
+  );
+  const Hh = 354 + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14);
+  // 354 (not 340): the footer block's first line then sits at 332, clear of
+  // the source tank's bottom edge (314) — the old 316 baseline touched it.
   const ySurf = 280; // source surface (datum 0)
   const yDel = 56; // delivery level (H_static)
   const yOf = (e: number) => ySurf - (e / Math.max(HStatic, 0.01)) * (ySurf - yDel);
@@ -123,12 +141,24 @@ export function PumpDiagram({
             ? `NPSHa ${NPSHa} m vs NPSHr ${NPSHr} m (margin ${NPSHMargin} m)`
             : `NPSHa ${NPSHa} m — no NPSHr supplied`}
         </text>
-        <text x={36} y={Hh - 24} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Q = {Q} m³/s · V = {V} m/s in {D} {lengthUnit} pipe · L = {L} {lengthUnit} along the pipe · H = {H} {lengthUnit}
-        </text>
-        <text x={36} y={Hh - 8} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Only the elevations are to scale — horizontal distances are nominal; residual head {HResidual} {lengthUnit} is pressure, not height
-        </text>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={36}
+          y={Hh - 8 - FOOT2.length * 14}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="up"
+        />
+        <SvgWrappedText
+          lines={FOOT2}
+          x={36}
+          y={Hh - 8}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="up"
+        />
       </svg>
     </figure>
   );

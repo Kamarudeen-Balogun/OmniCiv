@@ -6,6 +6,7 @@
  * No 3D: a funnel and a growth curve have no geometry.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 
@@ -21,9 +22,22 @@ export function TrafficFunnel({
   className?: string;
 }) {
   const W = 460;
-  const H = 320;
   const x0 = 110;
   const x1 = 380;
+  // The two footer lines are start-anchored at x = 110 and run past the
+  // right edge (by 118 and 136). Wrap them inside the viewBox and grow the
+  // height for the extra lines; the W18 line below stays a single line.
+  const FOOT1 = wrapSvgText(
+    "Only the heavy vehicles damage the pavement, only the design direction counts,",
+    W - x0 - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    `only the design lane counts — ${esalDay} of ${fmtTick(funnel[0]?.value ?? 0)} vehicles/day reach the design as ESALs.`,
+    W - x0 - 8,
+    10,
+  );
+  const H = 320 + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14);
   const maxV = Math.max(...funnel.map((f) => f.value), 1);
   const rowH = 40;
   const top = 44;
@@ -53,14 +67,25 @@ export function TrafficFunnel({
             </g>
           );
         })}
-        <text x={x0} y={top + funnel.length * rowH + 8} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Only the heavy vehicles damage the pavement, only the design direction counts,
-        </text>
-        <text x={x0} y={top + funnel.length * rowH + 24} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          only the design lane counts — {esalDay} of {fmtTick(funnel[0]?.value ?? 0)} vehicles/day
-          reach the design as ESALs.
-        </text>
-        <text x={x0} y={top + funnel.length * rowH + 40} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={x0}
+          y={top + funnel.length * rowH + 8}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="down"
+        />
+        <SvgWrappedText
+          lines={FOOT2}
+          x={x0}
+          y={top + funnel.length * rowH + 24 + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14)}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="up"
+        />
+        <text x={x0} y={top + funnel.length * rowH + 40 + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14)} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           W18 = {w18Millions} × 10⁶ ESALs over the design life.
         </text>
       </svg>

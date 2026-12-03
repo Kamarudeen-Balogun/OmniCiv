@@ -14,6 +14,7 @@ import { IsoView } from "./IsoView";
 import { axisBox, type IsoFace, type V3 } from "./iso-projection";
 import { cylinderY } from "./cylinderY";
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 const SLAB = "rgb(148,163,184)";
@@ -53,8 +54,21 @@ export function RigidSlabDiagram({
   className?: string;
 }) {
   const W = 460;
-  const H = 320;
   const planX = 40;
+  // Footers 1 and 3 are start-anchored at x = 40 and run past the right
+  // edge (by 30 and 66). Wrap them inside the viewBox and grow the height
+  // for the extra lines; the governing line between them stays one line.
+  const FOOT1 = wrapSvgText(
+    `plan 2l × 2l = ${fmtTick(2 * lMm)} mm · h ${hMm} mm · l ${lMm} mm · b ${bMm} mm · a ${aMm} mm`,
+    W - planX - 8,
+    10,
+  );
+  const FOOT3 = wrapSvgText(
+    "corner stress is tension at the TOP of the slab; interior and edge at the bottom.",
+    W - planX - 8,
+    10,
+  );
+  const H = 320 + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT3, 14);
   const planY = 44;
   const planS = 200;
   const half = lMm; // plan is 2l × 2l
@@ -91,15 +105,27 @@ export function RigidSlabDiagram({
         <text x={planX + planS - 4} y={planY - 6} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           corner σ_c {sigmaC} · SR {srC}
         </text>
-        <text x={planX} y={planY + planS + 18} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          plan 2l × 2l = {fmtTick(2 * lMm)} mm · h {hMm} mm · l {lMm} mm · b {bMm} mm · a {aMm} mm
-        </text>
-        <text x={planX} y={planY + planS + 34} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={planX}
+          y={planY + planS + 18}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="down"
+        />
+        <text x={planX} y={planY + planS + 34 + wrappedExtraHeight(FOOT1, 14)} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           governing: {governing} {sigmaMax} MPa (U {fR > 0 ? fmtTick(sigmaMax / fR) : "—"})
         </text>
-        <text x={planX} y={planY + planS + 50} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          corner stress is tension at the TOP of the slab; interior and edge at the bottom.
-        </text>
+        <SvgWrappedText
+          lines={FOOT3}
+          x={planX}
+          y={planY + planS + 50 + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT3, 14)}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="up"
+        />
       </svg>
     </figure>
   );
@@ -121,9 +147,17 @@ export function RigidStressBars({
   className?: string;
 }) {
   const W = 460;
-  const H = 220;
   const x0 = 90;
   const x1 = 400;
+  // The footer is start-anchored at x = 90 and runs 224 past the right
+  // edge. Wrap it inside the viewBox and grow the height for the extra
+  // line; its first baseline stays at the original y = 212.
+  const FOOT = wrapSvgText(
+    "A ratio above 0.45 means a finite fatigue life, not an overstress — the check fails only above f_r.",
+    W - x0 - 8,
+    10,
+  );
+  const H = 220 + wrappedExtraHeight(FOOT, 14);
   const rows = [
     { label: "interior σ_i", v: sigmaI },
     { label: "edge σ_e", v: sigmaE },
@@ -164,9 +198,15 @@ export function RigidStressBars({
         <text x={xOf(fR)} y={36} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           f_r {fR}
         </text>
-        <text x={x0} y={212} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          A ratio above 0.45 means a finite fatigue life, not an overstress — the check fails only above f_r.
-        </text>
+        <SvgWrappedText
+          lines={FOOT}
+          x={x0}
+          y={212 + wrappedExtraHeight(FOOT, 14)}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="up"
+        />
       </svg>
     </figure>
   );

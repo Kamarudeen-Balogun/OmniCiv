@@ -118,12 +118,15 @@ export function BearingCapacityChart({
           terms.cohesion,
         )}, surcharge ${fmtTick(terms.surcharge)} and self-weight ${fmtTick(terms.selfWeight)} ${qUnit}.`}
       >
-        {/* legend — the three superposition terms */}
+        {/* legend — the three superposition terms. Absolute coordinates, not
+            translated groups: the three labels sit at x = 68, 200 and 332
+            (widths ~77, ~82, ~101), so they never overlap — the audit's
+            overlap was an artefact of the shared <g transform>. */}
         <g>
           {TERM_STYLE.map((t, i) => (
-            <g key={t.key} transform={`translate(${padL + i * 132}, 0)`}>
-              <rect x={0} y={7} width={10} height={10} fill={t.color} rx={1} />
-              <text x={14} y={15} fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: MONO }}>
+            <g key={t.key}>
+              <rect x={padL + i * 132} y={7} width={10} height={10} fill={t.color} rx={1} />
+              <text x={padL + i * 132 + 14} y={15} fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: MONO }}>
                 {t.label}
               </text>
             </g>

@@ -10,6 +10,8 @@
  * footing; the footing slab itself is drawn to the base (its own
  * thickness is not an input). Drawn from the plot payload only.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 const LAYER_SHADES = ["rgb(183,121,31)", "rgb(14,159,110)", "rgb(31,111,235)", "rgb(214,69,69)"];
 
@@ -55,7 +57,20 @@ export function SettlementProfile({
   className?: string;
 }) {
   const W = 460;
-  const H = 400;
+  // Footer: the elastic line is 101 glyphs at 10px mono — 606 units, wider
+  // than the viewBox — so it was cut at both edges. Wrap it and grow the
+  // viewBox for the extra line. (The mapper used to drop `position` and
+  // `IFactor`, so this printed "I = undefined (undefined)"; that is fixed
+  // in plot-figures.tsx, and the guard below keeps it from ever printing
+  // "undefined" again if a payload omits them.)
+  const FOOT = wrapSvgText(
+    method === "elastic"
+      ? `Elastic: ${IFactor != null ? `I = ${IFactor} (${position}) · ` : ""}soil drawn to 2B (display depth — the method names no influence depth)`
+      : `Schmertmann (1970): I_z triangle over the ${layers.length}-layer stack to ${zinfM} m`,
+    W - 16,
+    10,
+  );
+  const H = 400 + wrappedExtraHeight(FOOT, 14);
   const depth = layers.length > 0 ? layers[layers.length - 1].bottomM : 2 * B;
   if (!(B > 0) || !(depth > 0)) {
     return <p className="text-sm text-muted">No settlement profile in this result.</p>;
@@ -69,6 +84,9 @@ export function SettlementProfile({
   const footW = Math.min(150, Math.max(70, B * 60));
   const footX0 = 150 - footW / 2;
   const footX1 = 150 + footW / 2;
+  // Width of the "base · Df = … m" label at 10px mono (6 units per glyph) —
+  // the clamp at its render site uses this to keep it inside the viewBox.
+  const baseLabelWidth = `base · Df = ${Df} m`.length * 6;
   const izX0 = 300; // I_z axis (Schmertmann only)
   const izScale = izp && izp > 0 ? 90 / izp : 0;
   const izLine =
@@ -134,7 +152,16 @@ export function SettlementProfile({
         </text>
         {/* base line + Df dimension */}
         <line x1={footX0 - 24} y1={base} x2={footX1 + 24} y2={base} stroke="var(--text-muted)" strokeWidth={1} strokeDasharray="4 3" />
-        <text x={footX0 - 8} y={base + 4} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+        {/* "base · Df = 1 m" was end-anchored at footX0 - 8 = 82, so its first
+            glyphs ran past the left viewBox edge ("ase · Df = 1 m"). Clamp
+            the anchor so the whole label stays inside. */}
+        <text
+          x={Math.max(footX0 - 8, baseLabelWidth + 4)}
+          y={base + 4}
+          textAnchor="end"
+          fill="var(--text-muted)"
+          style={{ fontSize: 10, fontFamily: MONO }}
+        >
           base · Df = {Df} m
         </text>
         {/* settlement arrow at the base (fixed length — mm vs m, not to scale) */}
@@ -164,11 +191,7 @@ export function SettlementProfile({
             </text>
           </g>
         ) : null}
-        <text x={230} y={386} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          {method === "elastic"
-            ? `Elastic: I = ${IFactor} (${position}) · soil drawn to 2B (display depth — the method names no influence depth)`
-            : `Schmertmann (1970): I_z triangle over the ${layers.length}-layer stack to ${zinfM} m`}
-        </text>
+        <SvgWrappedText lines={FOOT} x={230} y={H - 14} size={10} lineHeight={14} grow="up" />
       </svg>
     </figure>
   );

@@ -8,6 +8,8 @@
  * thin cylinder next to a tall head) — only heights are to scale.
  * Drawn from the plot payload only.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function PermeabilityDiagram({
@@ -117,6 +119,12 @@ export function PermeabilityDiagram({
     mode === "constant_head"
       ? `k = V·L/(A·h·t) = ${kCmS} cm/s = ${kMs} m/s`
       : `k = (a·L/(A·t))·ln(h1/h2) = ${kCmS} cm/s = ${kMs} m/s`;
+  // Footer wraps to the viewBox width and the box grows for the extra lines;
+  // the last baseline sits extra lines below 348 so the first line stays at
+  // 348, clear of the outlet label at y = 332.
+  const footerLines = wrapSvgText(`${kText} — ${band}`, W - 16, 11);
+  const footerExtra = wrappedExtraHeight(footerLines, 15);
+  const headH = H + footerExtra;
   const ariaLabel =
     mode === "constant_head"
       ? `Constant-head test: specimen ${L} mm long, diameter ${diameterMm} mm, head difference ${headMm} mm, ` +
@@ -126,7 +134,7 @@ export function PermeabilityDiagram({
 
   return (
     <figure className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${W} ${headH}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
         <text x={230} y={30} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           {mode === "constant_head" ? "Constant-head test (Darcy)" : "Falling-head test"}
         </text>
@@ -179,9 +187,7 @@ export function PermeabilityDiagram({
         <text x={(specX0 + specX1) / 2} y={specBot + 32} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           {mode === "constant_head" ? `V = ${volumeCm3} cm³ in t = ${timeS} s` : `t = ${timeS} s for h1 → h2`}
         </text>
-        <text x={230} y={348} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          {kText} — {band}
-        </text>
+        <SvgWrappedText lines={footerLines} x={230} y={348 + footerExtra} size={11} anchor="middle" lineHeight={15} grow="up" />
       </svg>
     </figure>
   );

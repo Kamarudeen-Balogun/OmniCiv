@@ -14,6 +14,8 @@
  * (the maximum maps to ~0.75× the section depth); the numbers on it
  * are the engine's.
  */
+import { wrapSvgText, svgTextWidth, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function StressProfileDiagram({
@@ -88,6 +90,24 @@ export function StressProfileDiagram({
       : distribution === "parabolic"
         ? `Shear stress — V = ${V} ${forceUnit}, τ_max = ${tauMax} ${stressUnit} (τ_avg = ${tauAvg} ${stressUnit})`
         : `Torsional shear — T = ${T} ${momentUnit}, τ_max = ${tauMax} ${stressUnit}, φ = ${phiDeg}° over L = ${L} ${lengthUnit === "m" ? "m" : lengthUnit}`;
+  // The torsion head is 71 glyphs at 11px mono — 469 units, wider than the
+  // 460 viewBox, so it was cut at both edges. Wrap it; the second line
+  // (baseline 39) still clears the section labels at y = 60.
+  const HEAD = wrapSvgText(head, W - 16, 11);
+  // End labels: the first point is the TOP fibre for a rectangular section
+  // and the BOTTOM (centre, r = 0) for a radial one, and vice versa for the
+  // last point — so the offset that clears the top row (b label, axis
+  // title) and the bottom row (σ = 0 label) flips between the two shapes.
+  // Rectangular: top label below its point, bottom label above its point.
+  // Radial: keep the original offsets (bottom label above, top label below).
+  const firstDy = isRadial ? -10 : 20;
+  const lastDy = isRadial ? 20 : -10;
+  const firstLabel = `${valueLabel} = ${profile[0].value} ${stressUnit}`;
+  const lastLabel = `${valueLabel} = ${profile[profile.length - 1].value} ${stressUnit}`;
+  const clampX = (cx: number, text: string) => {
+    const half = svgTextWidth(text, 11) / 2;
+    return Math.max(half + 4, Math.min(cx, W - half - 4));
+  };
   const ariaLabel =
     `${distribution} stress profile (${shape}): ` +
     (isRadial
@@ -97,9 +117,7 @@ export function StressProfileDiagram({
   return (
     <figure className={className}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
-        <text x={230} y={24} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          {head}
-        </text>
+        <SvgWrappedText lines={HEAD} x={230} y={24} size={11} lineHeight={15} grow="down" />
         {isRadial ? (
           <>
             {/* shaft cross-section */}
@@ -143,11 +161,11 @@ export function StressProfileDiagram({
           <circle key={i} cx={xOf(q.value)} cy={yOf(q.x)} r={2} fill="var(--accent)" />
         ))}
         {/* end labels */}
-        <text x={xOf(profile[0].value)} y={yOf(profile[0].x) - 10} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          {valueLabel} = {profile[0].value} {stressUnit}
+        <text x={clampX(xOf(profile[0].value), firstLabel)} y={yOf(profile[0].x) + firstDy} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
+          {firstLabel}
         </text>
-        <text x={xOf(profile[profile.length - 1].value)} y={yOf(profile[profile.length - 1].x) + 20} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          {valueLabel} = {profile[profile.length - 1].value} {stressUnit}
+        <text x={clampX(xOf(profile[profile.length - 1].value), lastLabel)} y={yOf(profile[profile.length - 1].x) + lastDy} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
+          {lastLabel}
         </text>
         <text x={zx + 75} y={top - 10} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           {isRadial ? "τ against radius r" : `${valueLabel} against depth y`}

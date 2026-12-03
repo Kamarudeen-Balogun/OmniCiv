@@ -107,7 +107,10 @@ export function RcInteraction({
   // Named anchors, drawn as small dots with a short label.
   const anchorDots: { p: Pt; label: string; dx: number; dy: number }[] = [
     { p: anc.squashNominal, label: `N₀ squash`, dx: 6, dy: -4 },
-    { p: anc.balanced, label: "balanced", dx: 6, dy: -4 },
+    // Balanced label sits 14 above its dot (was 4): the marker label
+    // "N=…, M=…" sits on the same point in the example and the two
+    // labels shared a baseline, overlapping by 201 units².
+    { p: anc.balanced, label: "balanced", dx: 6, dy: -14 },
     { p: anc.pureBending, label: "M₀ pure bending", dx: 6, dy: 12 },
     { p: anc.pureTension, label: "pure tension", dx: 6, dy: 12 },
   ];
@@ -185,7 +188,17 @@ export function RcInteraction({
           <line x1={px(marker.M)} y1={py(marker.N)} x2={px(marker.M)} y2={bottomY} stroke="var(--warning)" strokeWidth={1} strokeDasharray="3 3" />
           <line x1={leftX} y1={py(marker.N)} x2={px(marker.M)} y2={py(marker.N)} stroke="var(--warning)" strokeWidth={1} strokeDasharray="3 3" />
           <circle cx={px(marker.M)} cy={py(marker.N)} r={4} fill="var(--warning)" stroke="var(--surface)" strokeWidth={1.5} />
-          <text x={px(marker.M) + 7} y={py(marker.N) - 6} fill="var(--warning)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+          {/* Below the point (was 6 above it, on the balanced label's
+              baseline) with a halo so it stays legible over the envelope. */}
+          <text
+            x={px(marker.M) + 7}
+            y={py(marker.N) + 16}
+            fill="var(--warning)"
+            stroke="var(--surface)"
+            strokeWidth={3}
+            paintOrder="stroke"
+            style={{ fontSize: 8.5, fontFamily: MONO }}
+          >
             {`N=${fmtTick(marker.N)}, M=${fmtTick(marker.M)}`}
           </text>
         </g>

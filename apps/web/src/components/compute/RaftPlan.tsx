@@ -17,6 +17,8 @@
  * and interior spans are not checked. One scale for B and L, so the plan
  * reads true.
  */
+import { wrapSvgText, wrappedExtraHeight, svgTextWidth, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function RaftPlan({
@@ -77,7 +79,6 @@ export function RaftPlan({
   className?: string;
 }) {
   const W = 460;
-  const H = 360;
   if (B <= 0 || L <= 0 || bc <= 0 || hc <= 0) {
     return <p className="text-sm text-muted">No raft plan in this result.</p>;
   }
@@ -114,6 +115,25 @@ export function RaftPlan({
       ? `one-way shear section at ${onewayOffset} ${unit} from the face; `
       : `the one-way shear section at ${onewayOffset} ${unit} from the face falls outside the raft; `) +
     `${punchWord} ${punchSymbol} = ${punchPerimeter} ${unit} at ${offsetText} from the face.`;
+  // Punching-perimeter label goes to the right of the perimeter, not above
+  // it: above it the label ran into q_max and the rotated edge-distance
+  // label (audit overlaps up to 459). Clamped so it stays in the viewBox.
+  const punchLabel = `${punchWord} ${punchSymbol} = ${punchPerimeter} ${unit}`;
+  const punchLabelX = Math.min(colCx + pw / 2 + 6, W - svgTextWidth(punchLabel, 8.5) - 4);
+  // Both footers are 106 glyphs at 8.5px mono — 541 units, wider than the
+  // 460 viewBox, so they were cut at both edges. Wrap them and grow the
+  // viewBox for the extra lines.
+  const FOOT1 = wrapSvgText(
+    `${codeLabel} · raft ${B} × ${L} ${unit} · d = ${d} ${unit}${h != null ? ` · h = ${h} ${unit}` : ""} · q_avg ${qAvg} kPa · M ${mB}/${mL} kN·m/m${mode === "check" ? " · given raft" : ""}`,
+    W - 16,
+    8.5,
+  );
+  const FOOT2 = wrapSvgText(
+    `bending at the column face · one-way shear at d from the face · punching at ${offsetText} · A_s ${asReq} mm²/m · U ${utilisation}`,
+    W - 16,
+    8.5,
+  );
+  const H = 360 + wrappedExtraHeight(FOOT1, 12) + wrappedExtraHeight(FOOT2, 12);
 
   return (
     <figure className={className}>
@@ -149,8 +169,8 @@ export function RaftPlan({
           strokeWidth={1.5}
           strokeDasharray="6 3"
         />
-        <text x={colCx} y={colCy - pl / 2 - 4} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          {punchWord} {punchSymbol} = {punchPerimeter} {unit}
+        <text x={punchLabelX} y={colCy} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+          {punchLabel}
         </text>
 
         {/* one-way shear sections at d from the face, towards the edge */}
@@ -213,14 +233,16 @@ export function RaftPlan({
           L = {L} {unit}
         </text>
 
-        <text x={W / 2} y={H - 24} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          {codeLabel} · raft {B} × {L} {unit} · d = {d} {unit}
-          {h != null ? ` · h = ${h} ${unit}` : ""} · q_avg {qAvg} kPa · M {mB}/{mL} kN·m/m
-          {mode === "check" ? " · given raft" : ""}
-        </text>
-        <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          bending at the column face · one-way shear at d from the face · punching at {offsetText} · A_s {asReq} mm²/m · U {utilisation}
-        </text>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={W / 2}
+          y={H - 8 - FOOT2.length * 12}
+          size={8.5}
+          fill="var(--text-faint)"
+          lineHeight={12}
+          grow="up"
+        />
+        <SvgWrappedText lines={FOOT2} x={W / 2} y={H - 8} size={8.5} fill="var(--text-faint)" lineHeight={12} grow="up" />
       </svg>
     </figure>
   );

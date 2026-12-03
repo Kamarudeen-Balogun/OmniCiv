@@ -8,6 +8,7 @@
  * whole catchment. Drawn from the plot payload only.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 
@@ -45,9 +46,25 @@ export function RationalProfile({
   const y0 = 44;
   const y1 = 246;
   const xOf = (d: number) => x0 + (d / Math.max(flowPathM, 0.01)) * (x1 - x0);
-  const yOf = (e: number) => y1 - (e / Math.max(dropM, 0.01)) * (y1 - y0);
   const yAxis = niceAxis(dropM, 4);
+  // Scale by the axis max, not the drop: the top tick (20 for a 16 m drop)
+  // otherwise maps above the plot area and its label clips off the top.
+  const yOf = (e: number) => y1 - (e / yAxis.max) * (y1 - y0);
   const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * flowPathM);
+
+  // Footers wrap inside the viewBox (they ran 96 / 30 past the right edge)
+  // and the viewBox grows for the extra lines.
+  const FOOT1 = wrapSvgText(
+    `T_c = ${TcMin} min — water from the farthest point takes this long to reach the outlet`,
+    W - x0 - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    `Q_p = ${Qp} ${dischargeUnit} · C = ${runoffCoefficient} · i = ${intensityMmHr} mm/hr · A = ${areaKm2} km² · q = ${q} ${dischargeUnit}/km²`,
+    W - x0 - 8,
+    10,
+  );
+  const Hh = H + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14);
 
   const ariaLabel =
     `Catchment profile: longest flow path ${flowPathM} ${lengthUnit} at slope ${slope}, falling ${dropM} ${lengthUnit} ` +
@@ -56,7 +73,7 @@ export function RationalProfile({
 
   return (
     <figure className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${W} ${Hh}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
         <text x={230} y={22} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           Flow path — farthest point to the outlet
         </text>
@@ -100,12 +117,8 @@ export function RationalProfile({
         <text x={(xOf(0) + xOf(flowPathM)) / 2} y={(yOf(dropM) + yOf(0)) / 2 - 8} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           S = {slope} ({(slope * 100).toFixed(0)}%) · fall {dropM} {lengthUnit}
         </text>
-        <text x={x0} y={y1 + 48} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          T_c = {TcMin} min — water from the farthest point takes this long to reach the outlet
-        </text>
-        <text x={x0} y={y1 + 64} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Q_p = {Qp} {dischargeUnit} · C = {runoffCoefficient} · i = {intensityMmHr} mm/hr · A = {areaKm2} km² · q = {q} {dischargeUnit}/km²
-        </text>
+        <SvgWrappedText lines={FOOT1} x={x0} y={Hh - 8 - FOOT2.length * 14} size={10} anchor="start" lineHeight={14} grow="up" />
+        <SvgWrappedText lines={FOOT2} x={x0} y={Hh - 8} size={10} anchor="start" lineHeight={14} grow="up" />
       </svg>
     </figure>
   );

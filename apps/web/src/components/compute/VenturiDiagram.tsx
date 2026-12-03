@@ -10,6 +10,8 @@
  * nominal, only the difference is the measurement. Drawn from the plot
  * payload only.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function VenturiDiagram({
@@ -62,6 +64,20 @@ export function VenturiDiagram({
   const thLevelY = upLevelY + 44;
   const spTopY = 52;
 
+  // Footers wrap inside the viewBox (they ran 128 / 188 past the right
+  // edge) and the viewBox grows for the extra lines; H stays the plot height.
+  const FOOT1 = wrapSvgText(
+    `Δp = ${dp} ${pressureUnit} — the pressure drop the meter measures; halving the diameter quarters the area`,
+    W - x0 - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    `Cone lengths are nominal (not inputs); standpipe levels differ by Δh only — absolute levels are nominal`,
+    W - x0 - 8,
+    10,
+  );
+  const Hh = H + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14);
+
   const ariaLabel =
     `Venturi meter: ${D1} ${lengthUnit} pipe narrowing to a ${D2} ${lengthUnit} throat, discharge ${Q} m³/s. ` +
     `Upstream velocity ${V1} ${velocityUnit}, throat velocity ${V2} ${velocityUnit}; pressure drop ${dp} ${pressureUnit}, ` +
@@ -69,7 +85,7 @@ export function VenturiDiagram({
 
   return (
     <figure className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${W} ${Hh}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
         <text x={230} y={16} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           Venturi meter — faster at the throat, lower in pressure
         </text>
@@ -125,12 +141,8 @@ export function VenturiDiagram({
         <text x={spThX} y={cy + r2 + 14} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           D₂ = {D2} {lengthUnit}
         </text>
-        <text x={x0} y={H - 24} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Δp = {dp} {pressureUnit} — the pressure drop the meter measures; halving the diameter quarters the area
-        </text>
-        <text x={x0} y={H - 8} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Cone lengths are nominal (not inputs); standpipe levels differ by Δh only — absolute levels are nominal
-        </text>
+        <SvgWrappedText lines={FOOT1} x={x0} y={Hh - 8 - FOOT2.length * 14} size={10} anchor="start" lineHeight={14} grow="up" />
+        <SvgWrappedText lines={FOOT2} x={x0} y={Hh - 8} size={10} anchor="start" lineHeight={14} grow="up" />
       </svg>
     </figure>
   );

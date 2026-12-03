@@ -77,7 +77,16 @@ export function SettlementBars({
                 stroke={b.total ? (utilisation > 1 ? "rgb(214,69,69)" : "var(--accent)") : "var(--accent)"}
                 strokeWidth={1}
               />
-              <text x={Math.min(xOf(b.value) + 5, x1 - 4)} y={rowY + 13} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+              {/* Value label: the old clamp `min(xOf + 5, x1 - 4)` capped the
+                  label's left edge only, so "55.21 mm" ran 13.8 past the
+                  right edge. Cap the right edge instead — the label ends at
+                  x1 - 4. */}
+              <text
+                x={Math.min(xOf(b.value) + 5, x1 - 4 - `${b.value} mm`.length * 6)}
+                y={rowY + 13}
+                fill="var(--text-muted)"
+                style={{ fontSize: 10, fontFamily: MONO }}
+              >
                 {b.value} mm
               </text>
             </g>

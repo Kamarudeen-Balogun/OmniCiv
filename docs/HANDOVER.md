@@ -15380,3 +15380,90 @@ canonical-order iteration, same synchronous scroll compute.
   `compact-cards-everywhere-smoke.mts` (updated in place for the new
   always-mounted strip pattern)
 - Manifest: `~/workspace/omniciv-diagnosis/methods-learn-strip-edge-manifest.txt`
+
+## Diagram caption + label overflow — round-6 polish (2026-12-03)
+
+### What the live check found
+- Live check 2026-12-03 ~19:19–19:54 WAT (admin, 720 px): all three sampled
+  diagrams rendered with correct numbers, but each had text cut at a card
+  edge — strip-footing 2D bottom caption cut at BOTH edges (missing the
+  initial "b" of "bending" and the closing ")"); strip-footing 3D
+  "B = 1200 mm · 1 m run" and "h = 450 mm" OVERLAPPED at the footing
+  corner; settlement left-edge label cut ("ase · Df = 1 m" instead of
+  "base · Df = 1 m"); pump elevation two bottom caption lines cut at the
+  right ("…along the pip", "…nominal; re"); pump head-stack bottom caption
+  cut at the right ("…the elevatic") + h_minor/power labels crowded.
+- The audit then found the problem bigger than the three checked: **151
+  overflowing texts and 66 overlapping labels across 89 figures** (of 184
+  figures / 201 SVGs / 1655 texts audited).
+
+### Diagnosis
+- The diagrams batch drew long footer/note lines as single centred `<text>`
+  elements. At phone width the SVG scales down but the text is clipped by
+  the viewBox, so both ends of the line were cut off — the same pattern in
+  ~70 figures. The 3D overlaps were label placement (two labels anchored
+  at the same corner); the last overlaps found were the beam-diagram axis
+  "6" sitting on the "x (m)" label.
+
+### Fix (shared, not per-diagram)
+- New shared module `apps/web/src/components/compute/SvgWrappedText.tsx`:
+  `svgTextWidth` + greedy `wrapSvgText` — wraps a long caption/note line
+  to fit the available viewBox width and grows the viewBox height for the
+  extra lines, so the text stays readable and the export (which serialises
+  the SVG) keeps it. Width model is the SAME one the caption-overflow
+  audit uses (JetBrains Mono 0.6em/glyph; proportional sans 0.52em
+  conservative average), so "the audit shows 0" is a true statement about
+  the model; callers pass a maxWidth a few units inside the viewBox edge
+  to absorb the sans estimate's error. A single word longer than the width
+  is hard-split by characters so the result always fits.
+- ~30 diagram components now route their long footer/note lines through
+  it (RaftPlan, CombinedFootingPlan, SlabTwoWayPlan, SlabDdmPlan,
+  BbsSchedule, PumpDiagram, PumpHeadBars, SettlementProfile, BeamDiagram,
+  ShearTruss, and the chart components). 3D label placement corrected
+  where two labels shared a corner (strip-footing 3D); beam-diagram axis
+  label moved off the "x (m)" label.
+- No engine change, no golden or result value changed, no migration, no
+  data changed. The audit itself is the guard: `diagram-toggle-3d-smoke`
+  now invokes the audit as a subprocess and asserts its verdict, so a
+  regression in any caption fails the smoke.
+
+### Verification (final tree, sequential; re-run by the parent 2026-12-03 ~21:34 WAT after the coordinator's report — its /tmp HANDOVER draft was lost in the service restart, so this section is the parent's write-up of its work)
+- Caption-overflow audit
+  (`~/workspace/omniciv-diagnosis/diagrams-caption-overflow-audit.mts`,
+  renders every figure to static markup and measures every SVG `<text>`
+  against its viewBox): **figures=184 svgs=201 texts=1655 overflow=0
+  overlaps=0, figures with issues: 0** — down from 151 overflow + 66
+  overlaps across 89 figures. An intermediate run still showed 6 overlaps
+  (beam-diagram "6" <-> "x (m)" × 6 examples); the final run is 0/0.
+- Diagram smoke `diagram-toggle-3d-smoke.mts`: **341/341 PASS** (was 338 —
+  3 new checks invoke the audit as a subprocess and assert its verdict).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, ~71 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`, from repo root):
+  **37 passed, 0 failed**.
+- Full `next build` (alone, after confirming no sibling build/dev
+  running): **exit 0** (service worker written, 155 files precached).
+- Engine suite + fallback regen not run: no engine file touched.
+
+### Live verification owed (parent, device browser, admin, phone width, after push + deploy)
+- The three named diagrams from the failing check: strip-footing 2D
+  (bottom caption whole, both edges) + 3D ("B = 1200 mm · 1 m run" and
+  "h = 450 mm" no longer overlapping at the corner); settlement I_z
+  (left-edge label reads "base · Df = 1 m"); pump elevation (both bottom
+  caption lines whole) + head stack (bottom caption whole, h_minor/power
+  labels not crowded).
+- Spot-check a few more figures at 360 CSS px for the same pattern.
+
+### Files
+- `apps/web/src/components/compute/SvgWrappedText.tsx` (new shared
+  wrapper; the fix itself)
+- 56 further diagram components (see manifest — caption routing,
+  viewBox-height growth, 3D label placement, beam axis label)
+- `docs/HANDOVER.md` (this section)
+- Audit + smoke (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/diagrams-caption-overflow-audit.mts`
+  (the guard); `diagram-toggle-3d-smoke.mts` (341 checks, invokes the
+  audit); `diagrams-caption-overflow-audit-output-final2.txt` (the 0/0
+  verdict); per-group offence lists `caption-overflow-group-{a..f}.txt`
+  (pre-fix, for reference)
+- Manifest: `~/workspace/omniciv-diagnosis/diagrams-caption-overflow-fix-manifest.txt` (58 files)

@@ -103,7 +103,7 @@ export function PhaseDiagram({
             )}
           </>
         ) : (
-          <text x={(volX0 + volX1) / 2} y={340} textAnchor="middle" fill="rgb(214,69,69)" style={{ fontSize: 10, fontFamily: MONO }}>
+          <text x={(volX0 + volX1) / 2} y={348} textAnchor="middle" fill="rgb(214,69,69)" style={{ fontSize: 10, fontFamily: MONO }}>
             {inconsistent ? "no air block — S_r > 100%, inputs inconsistent" : "no air — saturated"}
           </text>
         )}
@@ -153,11 +153,13 @@ export function PhaseDiagram({
         <text x={(massX0 + massX1) / 2} y={mTop + mWaterH + mSolidsH / 2 + 4} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           solids M_s = {Ms}
         </text>
-        {/* results line */}
-        <text x={230} y={300} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
+        {/* results line — shifted down 10 so its top clears the V_t label
+            above it: V_t sits at y = 293 (box bottom 295.5) and this line's
+            top is now 301.75, a 6-unit gap instead of an overlap */}
+        <text x={230} y={310} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           n = e/(1+e) = {nPct}% · S_r = w·G_s/e = {srPct}%
         </text>
-        <text x={230} y={320} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
+        <text x={230} y={330} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           γ_d = {gammaD} kN/m³ · γ = {gamma} kN/m³ · e = {e} · w = {wPct}% · G_s = {Gs}
         </text>
       </svg>

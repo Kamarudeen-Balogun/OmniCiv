@@ -7,6 +7,7 @@
  * the worked steps. Drawn from the plot payload only.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, svgTextWidth, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 const LOG_MIN = Math.log10(2);
@@ -50,6 +51,25 @@ export function FloodFrequencyChart({
   const xTicks = [2, 5, 10, 25, 50, 100, 200, 500];
   const line = curve.map((p) => `${xOf(p.T).toFixed(1)},${yOf(p.Q).toFixed(1)}`).join(" ");
 
+  // Design-point label: the old x1-120 clamp assumed a 120-wide label, but
+  // it is 180 wide and ran 40 past the right edge. Clamp by its real width.
+  const dpLabel = `${returnPeriod}-year flood Q_T = ${QT} ${dischargeUnit}`;
+  const dpX = Math.min(xOf(returnPeriod) + 8, x1 - svgTextWidth(dpLabel, 10) - 4);
+
+  // Footers wrap inside the viewBox (the second ran 138 past the right
+  // edge) and the viewBox grows for the extra lines.
+  const FOOT1 = wrapSvgText(
+    `Gumbel fit: β = ${beta}, u = ${location} ${dischargeUnit} · y_T = ${yT} for T = ${returnPeriod} years`,
+    W - x0 - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    `${nYears} years of record — the ${returnPeriod}-year value is an extrapolation, and its uncertainty is large`,
+    W - x0 - 8,
+    10,
+  );
+  const Hh = H + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14);
+
   const ariaLabel =
     `Gumbel flood-frequency curve from ${nYears} years of annual maxima (mean ${mean} ${dischargeUnit}, ` +
     `standard deviation ${stdDev} ${dischargeUnit}; β = ${beta}, u = ${location} ${dischargeUnit}): ` +
@@ -57,7 +77,7 @@ export function FloodFrequencyChart({
 
   return (
     <figure className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${W} ${Hh}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
         <text x={230} y={22} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           Gumbel frequency curve — flood against return period
         </text>
@@ -92,15 +112,11 @@ export function FloodFrequencyChart({
         ))}
         {/* design point */}
         <circle cx={xOf(returnPeriod)} cy={yOf(QT)} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={1.5} />
-        <text x={Math.min(xOf(returnPeriod) + 8, x1 - 120)} y={yOf(QT) - 10} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          {returnPeriod}-year flood Q_T = {QT} {dischargeUnit}
+        <text x={dpX} y={yOf(QT) - 10} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+          {dpLabel}
         </text>
-        <text x={x0} y={y1 + 48} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Gumbel fit: β = {beta}, u = {location} {dischargeUnit} · y_T = {yT} for T = {returnPeriod} years
-        </text>
-        <text x={x0} y={y1 + 64} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          {nYears} years of record — the {returnPeriod}-year value is an extrapolation, and its uncertainty is large
-        </text>
+        <SvgWrappedText lines={FOOT1} x={x0} y={Hh - 8 - FOOT2.length * 14} size={10} anchor="start" lineHeight={14} grow="up" />
+        <SvgWrappedText lines={FOOT2} x={x0} y={Hh - 8} size={10} anchor="start" lineHeight={14} grow="up" />
       </svg>
     </figure>
   );

@@ -14,6 +14,8 @@
  * negative and the interior span's negative), both shown at that
  * support.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function SlabDdmPlan({
@@ -60,7 +62,6 @@ export function SlabDdmPlan({
   className?: string;
 }) {
   const W = 460;
-  const H = 360;
   if (l1 <= 0 || l2 <= 0 || c1 <= 0) {
     return <p className="text-sm text-muted">No DDM design strip in this result.</p>;
   }
@@ -106,6 +107,21 @@ export function SlabDdmPlan({
       sub: `col ${fmt(colMoments.pos_int)} · mid ${fmt(midMoments.pos_int)}`,
     },
   ];
+  // Footer line 1 is 93 glyphs at 8.5px mono — 474 units, wider than the
+  // 460 viewBox, so both ends were cut. Wrap both footers (line 2 fits
+  // today but its values are dynamic) and grow the viewBox for the extra
+  // lines.
+  const FOOT1 = wrapSvgText(
+    `ACI 318 §8.10 · M_o ${M0} kN·m · column strip ${bCol} · middle strip ${bMid} ${unit} · h ${h} · d ${d} ${unit}`,
+    W - 16,
+    8.5,
+  );
+  const FOOT2 = wrapSvgText(
+    `two spans drawn of ${spans1} × ${spans2} in the floor · A_s ${asReq} mm² (governing) · U ${utilisation}`,
+    W - 16,
+    8.5,
+  );
+  const H = 360 + wrappedExtraHeight(FOOT1, 12) + wrappedExtraHeight(FOOT2, 12);
   return (
     <figure className={className}>
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
@@ -178,12 +194,16 @@ export function SlabDdmPlan({
           l2 = {l2} {unit}
         </text>
 
-        <text x={W / 2} y={H - 24} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          ACI 318 §8.10 · M_o {M0} kN·m · column strip {bCol} · middle strip {bMid} {unit} · h {h} · d {d} {unit}
-        </text>
-        <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          two spans drawn of {spans1} × {spans2} in the floor · A_s {asReq} mm² (governing) · U {utilisation}
-        </text>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={W / 2}
+          y={H - 8 - FOOT2.length * 12}
+          size={8.5}
+          fill="var(--text-faint)"
+          lineHeight={12}
+          grow="up"
+        />
+        <SvgWrappedText lines={FOOT2} x={W / 2} y={H - 8} size={8.5} fill="var(--text-faint)" lineHeight={12} grow="up" />
       </svg>
     </figure>
   );

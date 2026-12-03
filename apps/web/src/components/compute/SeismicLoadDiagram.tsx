@@ -7,6 +7,8 @@
  * width is not an input, so the elevation is a nominal width — stated
  * under the diagram — and the storey forces are the run's own.
  */
+import { wrapSvgText, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function SeismicLoadDiagram({
@@ -40,6 +42,14 @@ export function SeismicLoadDiagram({
   const x0 = 230 - bw / 2 - 30;
   const yOf = (h: number) => bot - h * s;
   const maxF = Math.max(V, ...(storeys ?? []).map((q) => q.force), 1e-9);
+  // Header was one centred line, 482 units wide in a 460 viewBox.
+  // Wrap it centred; the second line (baseline 44) stays clear of the
+  // building top at y = 50.
+  const HEAD = wrapSvgText(
+    `${code} · T = ${T} s · building width nominal (no plan width is an input)`,
+    W - 16,
+    11,
+  );
   const arrowLen = (f: number) => 34 + (f / maxF) * 56;
   const ariaLabel =
     `Seismic elevation (${code}): building ${H} ${lengthUnit} high, period T = ${T} s, ` +
@@ -89,9 +99,7 @@ export function SeismicLoadDiagram({
         <text x={x0 - 24} y={(top + bot) / 2} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }} transform={`rotate(-90 ${x0 - 24} ${(top + bot) / 2})`}>
           H = {H} {lengthUnit}
         </text>
-        <text x={230} y={30} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          {code} · T = {T} s · building width nominal (no plan width is an input)
-        </text>
+        <SvgWrappedText lines={HEAD} x={230} y={30} size={11} lineHeight={14} grow="down" />
       </svg>
     </figure>
   );

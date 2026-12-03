@@ -9,6 +9,8 @@
  * payload only; the drawing is a section, so the gate's width reads as a
  * label, not a drawn dimension.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function HydrostaticDiagram({
@@ -53,7 +55,7 @@ export function HydrostaticDiagram({
   const bottomDepth = topDepth + gateHeight;
   const maxDepth = Math.max(depth, bottomDepth, 0.1);
   const pMax = Math.max(pBottom, pGauge, 0.1);
-  const padTop = 30;
+  const padTop = 42; // room for the title (y=16) above the free-surface label (y=surfY-6)
   const padBot = 52;
   const plotH = H - padTop - padBot;
   const yOf = (d: number) => padTop + (d / maxDepth) * plotH;
@@ -72,6 +74,20 @@ export function HydrostaticDiagram({
   const centY = yOf(centroidDepth);
   const depthY = yOf(depth);
 
+  // Footers wrap inside the viewBox (the second ran 58 past the right edge)
+  // and the viewBox grows for the extra lines; H stays the plot height.
+  const FOOT1 = wrapSvgText(
+    `Gate ${gateHeight} × ${gateWidth} ${lengthUnit} · F = p_c × A = ${pCentroid} × ${area} = ${force} ${forceUnit}`,
+    W - waterL - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    `p_abs = ${pAbs} ${pressureUnit} · pressure head = ${head} ${lengthUnit} — the gate feels only the gauge part`,
+    W - waterL - 8,
+    10,
+  );
+  const Hh = H + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14);
+
   const ariaLabel =
     `Hydrostatic pressure on a vertical gate ${gateHeight} ${lengthUnit} tall × ${gateWidth} ${lengthUnit} wide, ` +
     `top edge ${topDepth} ${lengthUnit} below the surface: gauge pressure ${pTop} ${pressureUnit} at the top, ` +
@@ -81,7 +97,7 @@ export function HydrostaticDiagram({
 
   return (
     <figure className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${W} ${Hh}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
         <text x={230} y={16} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           Pressure triangle on the gate — gauge pressure grows with depth
         </text>
@@ -151,12 +167,8 @@ export function HydrostaticDiagram({
         <text x={centX + 8} y={centY + 14} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           h_c = {centroidDepth} {lengthUnit} · p_c = {pCentroid} {pressureUnit}
         </text>
-        <text x={waterL} y={H - 24} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Gate {gateHeight} × {gateWidth} {lengthUnit} · F = p_c × A = {pCentroid} × {area} = {force} {forceUnit}
-        </text>
-        <text x={waterL} y={H - 8} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          p_abs = {pAbs} {pressureUnit} · pressure head = {head} {lengthUnit} — the gate feels only the gauge part
-        </text>
+        <SvgWrappedText lines={FOOT1} x={waterL} y={Hh - 8 - FOOT2.length * 14} size={10} anchor="start" lineHeight={14} grow="up" />
+        <SvgWrappedText lines={FOOT2} x={waterL} y={Hh - 8} size={10} anchor="start" lineHeight={14} grow="up" />
       </svg>
     </figure>
   );

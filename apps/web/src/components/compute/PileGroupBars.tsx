@@ -7,6 +7,7 @@
  * the two. Drawn from the plot payload only.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 
@@ -32,7 +33,14 @@ export function PileGroupBars({
   className?: string;
 }) {
   const W = 460;
-  const H = 240;
+  // Footer wraps to the width right of the row labels and the viewBox grows
+  // for the extra lines, so the long block-capacity note is never clipped.
+  const footerLines = wrapSvgText(
+    `block = shaft ${QsBlock} kN (green) + base ${QbBlock} kN (blue); the group capacity is the smaller of the two — ${governs} failure governs.`,
+    W - 190 - 8,
+    10,
+  );
+  const H = 240 + wrappedExtraHeight(footerLines, 14);
   const maxV = Math.max(QuInd, QuBlock, QuGroup, 1);
   const axis = niceAxis(maxV, 4);
   const x0 = 190;
@@ -87,10 +95,7 @@ export function PileGroupBars({
         <text x={Math.min(xOf(QuGroup) + 5, x1 - 4)} y={rows[2].y + 13} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           {QuGroup} kN
         </text>
-        <text x={x0} y={200} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          block = shaft {QsBlock} kN (green) + base {QbBlock} kN (blue); the group capacity is the
-          smaller of the two — {governs} failure governs.
-        </text>
+        <SvgWrappedText lines={footerLines} x={x0} y={200} size={10} anchor="start" lineHeight={14} grow="down" />
       </svg>
     </figure>
   );

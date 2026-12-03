@@ -5,6 +5,8 @@
  * the Φ-index is the steady loss rate those losses accumulate at
  * (Φ = L/t). Drawn from the plot payload only.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function InfiltrationBalance({
@@ -34,13 +36,30 @@ export function InfiltrationBalance({
   const runoffH = runoffMm * scale;
   const splitY = barTop + lossesH; // losses on top, runoff below
 
+  // Footers wrap inside the viewBox (they ran 8 / 218 past the right edge)
+  // and the viewBox grows for the extra lines; the first line stays at its
+  // original baseline under the bar and the second block starts 16 below
+  // the first block's last line.
+  const FOOT1 = wrapSvgText(
+    `P = R + L: ${rainfallMm} = ${runoffMm} + ${lossesMm} mm — the water balance closes`,
+    W - barX - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    `Losses lump infiltration, interception and storage; Φ spreads them evenly over the storm`,
+    W - barX - 8,
+    10,
+  );
+  const Hh = H + wrappedExtraHeight(FOOT1, 14) + wrappedExtraHeight(FOOT2, 14);
+  const FOOT2_Y = barBot + 24 + (FOOT1.length - 1) * 14 + 16;
+
   const ariaLabel =
     `Storm water balance over ${durationHr} hours: ${rainfallMm} mm of rain splits into ${runoffMm} mm of runoff ` +
     `and ${lossesMm} mm of losses; the Φ-index is ${phiMmHr} mm/hr.`;
 
   return (
     <figure className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${W} ${Hh}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
         <text x={230} y={22} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           Storm water balance — where the rain went
         </text>
@@ -78,12 +97,8 @@ export function InfiltrationBalance({
         <text x={barX + barW + 16} y={barTop + 124} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           contributes none.
         </text>
-        <text x={barX} y={barBot + 24} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          P = R + L: {rainfallMm} = {runoffMm} + {lossesMm} mm — the water balance closes
-        </text>
-        <text x={barX} y={barBot + 40} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Losses lump infiltration, interception and storage; Φ spreads them evenly over the storm
-        </text>
+        <SvgWrappedText lines={FOOT1} x={barX} y={barBot + 24} size={10} anchor="start" lineHeight={14} grow="down" />
+        <SvgWrappedText lines={FOOT2} x={barX} y={FOOT2_Y} size={10} anchor="start" lineHeight={14} grow="down" />
       </svg>
     </figure>
   );

@@ -6,6 +6,8 @@
  * layout is the module's own assumption — an odd bolt count carries no
  * plot at all. Every number is the run's own.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function BoltedConnectionDiagram({
@@ -50,7 +52,22 @@ export function BoltedConnectionDiagram({
   className?: string;
 }) {
   const W = 460;
-  const H = 360;
+  // Both footers are centred single lines ~528/541 units wide in a 460
+  // viewBox, so both ends were cut. Wrap them centred (maxWidth W − 16)
+  // and grow the height for the extra lines; the first footer line keeps
+  // its original baseline (bot + 26) and the second keeps its 18-unit gap
+  // after the first block, with the original 26-unit bottom margin.
+  const FOOT1 = wrapSvgText(
+    `F_Rd = ${fRd} ${forceUnit} (${governing} governs) · F_v,Rd = ${fVRd} ${forceUnit}/bolt · F_b,Rd = ${fBRd} ${forceUnit}/bolt`,
+    W - 16,
+    11,
+  );
+  const FOOT2 = wrapSvgText(
+    `plate ${lengthMm} × ${b} × ${t} ${lengthUnit} · d = ${d} mm in d₀ = ${d0} mm holes` +
+      `${memberResistance != null ? ` · member N_t,Rd = ${memberResistance} ${forceUnit}` : ""}`,
+    W - 16,
+    11,
+  );
   if (lengthMm <= 0 || b <= 0 || rows < 1) {
     return <p className="text-sm text-muted">No bolted connection in this result.</p>;
   }
@@ -60,6 +77,10 @@ export function BoltedConnectionDiagram({
   const x0 = 230 - pw / 2;
   const top = 70;
   const bot = top + ph;
+  // ViewBox height follows the plate bottom so the wrapped footers keep
+  // their original baselines (first line bot + 26, 18-unit block gap,
+  // 26-unit bottom margin) whatever the plate size is.
+  const H = bot + 70 + wrappedExtraHeight(FOOT1, 15) + wrappedExtraHeight(FOOT2, 15);
   const mid = (top + bot) / 2;
   const xs = Array.from({ length: rows }, (_, i) => x0 + (e1 + i * p1) * s);
   const ys = [top + e2 * s, top + (b - e2) * s];
@@ -115,13 +136,22 @@ export function BoltedConnectionDiagram({
         </text>
 
         {/* values */}
-        <text x={230} y={bot + 26} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          F_Rd = {fRd} {forceUnit} ({governing} governs) · F_v,Rd = {fVRd} {forceUnit}/bolt · F_b,Rd = {fBRd} {forceUnit}/bolt
-        </text>
-        <text x={230} y={bot + 44} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          plate {lengthMm} × {b} × {t} {lengthUnit} · d = {d} mm in d₀ = {d0} mm holes
-          {memberResistance != null ? ` · member N_t,Rd = ${memberResistance} ${forceUnit}` : ""}
-        </text>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={230}
+          y={bot + 26 + wrappedExtraHeight(FOOT1, 15)}
+          size={11}
+          lineHeight={15}
+          grow="up"
+        />
+        <SvgWrappedText
+          lines={FOOT2}
+          x={230}
+          y={bot + 26 + wrappedExtraHeight(FOOT1, 15) + 18 + wrappedExtraHeight(FOOT2, 15)}
+          size={11}
+          lineHeight={15}
+          grow="up"
+        />
       </svg>
     </figure>
   );

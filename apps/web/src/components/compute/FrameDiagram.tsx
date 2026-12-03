@@ -281,7 +281,11 @@ export function FrameDiagram({
           return (
             <g key={`jt-${j.name}`}>
               <circle cx={p.x} cy={p.y} r={4} fill="var(--surface)" stroke={MEMBER_COLOR} strokeWidth={2} />
-              <text x={p.x + 10} y={p.y - 8} fontSize={12} fill="var(--text)" fontFamily={MONO}>
+              {/* In the moment variant the end-moment labels sit at p.y − 8
+                  on the same baseline as the joint name, so "B"/"C"/"D"
+                  overlapped the "−23.9"/"11.8" labels. Raise the name to
+                  p.y − 22 there; the other variants keep p.y − 8. */}
+              <text x={p.x + 10} y={p.y + (variant === "moment" ? -22 : -8)} fontSize={12} fill="var(--text)" fontFamily={MONO}>
                 {j.name}
               </text>
             </g>

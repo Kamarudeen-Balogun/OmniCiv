@@ -12,6 +12,7 @@ import { useMemo } from "react";
 import { IsoView } from "./IsoView";
 import { axisBox, type IsoFace, type V3 } from "./iso-projection";
 import { fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 const ROAD = "rgb(100,116,139)";
@@ -55,19 +56,34 @@ export function HighwayPlan({
   className?: string;
 }) {
   const W = 460;
-  const H = 340;
   const x0 = 50;
   const x1 = 440;
+  const len = lengthM ?? 1;
+  // The spacing line (mid-figure) and the FFS footer are start-anchored at
+  // x = 50 and run past the right edge (by 64 and 40). Wrap both inside the
+  // viewBox; the spacing line grows down into the demand/capacity block,
+  // so that block and the LOS scale shift down by its extra lines, and the
+  // height grows for both wraps.
+  const LINE1 = wrapSvgText(
+    `${len} m drawn (three spacings) · mean spacing ${spacingM != null ? fmtTick(spacingM) : "—"} m/vehicle/lane · lane ${laneWidthM} m`,
+    W - x0 - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    "Speed is held at FFS — near capacity the true density and LOS can be worse.",
+    W - x0 - 8,
+    10,
+  );
+  const H = 340 + wrappedExtraHeight(LINE1, 14) + wrappedExtraHeight(FOOT2, 14);
   const planTop = 48;
   const laneH = 22;
   const planH = Math.max(1, numLanes) * laneH;
-  const len = lengthM ?? 1;
   const xOf = (m: number) => x0 + (m / len) * (x1 - x0);
   const carW = Math.max(4, xOf(4.5) - x0);
   // LOS scale: density 0..60 pc/mi/ln
   const losX0 = 50;
   const losX1 = 440;
-  const losY = 236;
+  const losY = 236 + wrappedExtraHeight(LINE1, 14);
   const losOf = (d: number) => losX0 + (Math.min(d, 60) / 60) * (losX1 - losX0);
   const ariaLabel =
     `${facility} segment, ${numLanes} lanes, free-flow speed ${ffs} mph: demand ${vp} pc/h/ln ` +
@@ -94,18 +110,24 @@ export function HighwayPlan({
               );
             }),
           )}
-        <text x={x0} y={planTop + planH + 16} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          {len} m drawn (three spacings) · mean spacing {spacingM != null ? fmtTick(spacingM) : "—"} m/vehicle/lane · lane {laneWidthM} m
-        </text>
+        <SvgWrappedText
+          lines={LINE1}
+          x={x0}
+          y={planTop + planH + 16}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="down"
+        />
         {/* demand vs capacity */}
-        <text x={x0} y={planTop + planH + 40} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+        <text x={x0} y={planTop + planH + 40 + wrappedExtraHeight(LINE1, 14)} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           demand v_p {vp} pc/h/ln
         </text>
-        <rect x={x0} y={planTop + planH + 46} width={((x1 - x0) * vp) / Math.max(capLane, 1)} height={14} fill="var(--accent)" />
-        <text x={x0} y={planTop + planH + 80} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+        <rect x={x0} y={planTop + planH + 46 + wrappedExtraHeight(LINE1, 14)} width={((x1 - x0) * vp) / Math.max(capLane, 1)} height={14} fill="var(--accent)" />
+        <text x={x0} y={planTop + planH + 80 + wrappedExtraHeight(LINE1, 14)} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           capacity {capLane} pc/h/ln/lane · {capTotal} pc/h total · v/c {vcRatio}
         </text>
-        <rect x={x0} y={planTop + planH + 86} width={x1 - x0} height={14} fill="var(--accent)" opacity={0.35} />
+        <rect x={x0} y={planTop + planH + 86 + wrappedExtraHeight(LINE1, 14)} width={x1 - x0} height={14} fill="var(--accent)" opacity={0.35} />
         {/* LOS scale */}
         <text x={x0} y={losY - 22} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           Density {density} pc/mi/ln → LOS {los}
@@ -127,9 +149,15 @@ export function HighwayPlan({
         <text x={x0} y={losY + 30} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           A ≤ 11 · B ≤ 18 · C ≤ 26 · D ≤ 35 · E ≤ 45 · F above 45 or v/c &gt; 1
         </text>
-        <text x={x0} y={losY + 46} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Speed is held at FFS — near capacity the true density and LOS can be worse.
-        </text>
+        <SvgWrappedText
+          lines={FOOT2}
+          x={x0}
+          y={losY + 46 + wrappedExtraHeight(FOOT2, 14)}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="up"
+        />
       </svg>
     </figure>
   );

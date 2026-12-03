@@ -8,6 +8,7 @@
  * per segment, and the totals say when the prismoidal totals are partial.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 const CUT = "rgb(180,83,9)";
@@ -28,7 +29,15 @@ export function EarthworkSegmentBars({
   className?: string;
 }) {
   const W = 460;
-  const H = Math.max(140, 100 + segments.length * 2 * 26);
+  // Footer wraps to the width right of the segment labels and the viewBox
+  // grows for the extra lines, so the prismoidal/end-area note never clips.
+  const segFooterLines = wrapSvgText(
+    "A segment shows the prismoidal volume where a mid-section was supplied, else the end-area volume.",
+    W - 100 - 8,
+    10,
+  );
+  const baseH = Math.max(140, 100 + segments.length * 2 * 26);
+  const H = baseH + wrappedExtraHeight(segFooterLines, 14);
   const x0 = 100;
   const x1 = 400;
   const maxV = Math.max(
@@ -85,9 +94,7 @@ export function EarthworkSegmentBars({
             </g>
           );
         })}
-        <text x={x0} y={H - 10} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          A segment shows the prismoidal volume where a mid-section was supplied, else the end-area volume.
-        </text>
+        <SvgWrappedText lines={segFooterLines} x={x0} y={baseH - 10} size={10} anchor="start" lineHeight={14} grow="down" />
       </svg>
     </figure>
   );
@@ -109,7 +116,18 @@ export function EarthworkTotalsBars({
   className?: string;
 }) {
   const W = 460;
-  const H = 260;
+  // Footer wraps to the width right of the row labels and the viewBox grows
+  // for the extra lines, so the net/spoil/borrow note (plus the partial
+  // prismoidal sentence when present) never clips.
+  const totalsFooterLines = wrapSvgText(
+    "Net = cut − fill; positive means spoil, negative means borrow." +
+      (totals.prismoidalPartial ? " Prismoidal totals cover only the segments with mid-sections." : ""),
+    W - 110 - 8,
+    10,
+  );
+  // +4 slack: the footer starts at y = 258 in a 260 box, so the wrapped
+  // growth alone would leave the last line's bottom exactly on the edge.
+  const H = 264 + wrappedExtraHeight(totalsFooterLines, 14);
   const x0 = 110;
   const x1 = 400;
   const rows: { label: string; value: number }[] = [
@@ -155,10 +173,7 @@ export function EarthworkTotalsBars({
             </g>
           );
         })}
-        <text x={x0} y={44 + rows.length * 30 + 34} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Net = cut − fill; positive means spoil, negative means borrow.
-          {totals.prismoidalPartial ? " Prismoidal totals cover only the segments with mid-sections." : ""}
-        </text>
+        <SvgWrappedText lines={totalsFooterLines} x={x0} y={44 + rows.length * 30 + 34} size={10} anchor="start" lineHeight={14} grow="down" />
       </svg>
     </figure>
   );

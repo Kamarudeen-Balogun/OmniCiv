@@ -144,18 +144,17 @@ export function EarthPressureDiagram({
           hasWater ? ` A water table adds a hydrostatic pressure wedge.` : ""
         }`}
       >
-        {/* legend */}
+        {/* legend — absolute coordinates, not translated groups, so each swatch
+            and label is measured where it is drawn */}
         <g>
-          <g transform={`translate(${padL}, 0)`}>
-            <rect x={0} y={7} width={10} height={10} fill={EARTH_COLOR} opacity={0.5} rx={1} />
-            <text x={14} y={15} fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: MONO }}>
-              earth σ&apos;_h
-            </text>
-          </g>
+          <rect x={padL} y={7} width={10} height={10} fill={EARTH_COLOR} opacity={0.5} rx={1} />
+          <text x={padL + 14} y={15} fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: MONO }}>
+            earth σ&apos;_h
+          </text>
           {hasWater ? (
-            <g transform={`translate(${padL + 96}, 0)`}>
-              <rect x={0} y={7} width={10} height={10} fill={WATER_COLOR} opacity={0.4} rx={1} />
-              <text x={14} y={15} fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: MONO }}>
+            <g>
+              <rect x={padL + 96} y={7} width={10} height={10} fill={WATER_COLOR} opacity={0.4} rx={1} />
+              <text x={padL + 96 + 14} y={15} fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: MONO }}>
                 water u
               </text>
             </g>
@@ -434,15 +433,16 @@ export function GravityWallSchematic({
         <line x1={midThirdB} y1={baseY} x2={midThirdB} y2={baseY + 6} stroke="var(--text-faint)" strokeWidth={1} />
         <circle cx={resX} cy={baseY} r={3} fill="var(--warning)" stroke="var(--surface)" strokeWidth={1} />
 
-        {/* factor-of-safety readout (top-right) */}
-        <g transform={`translate(${W - padR}, ${padT + 6})`}>
-          <text x={0} y={0} textAnchor="end" fill={fsOk(wall.fsOverturning, 2.0) ? "var(--success, #16a34a)" : "var(--warning)"} style={{ fontSize: 9, fontFamily: MONO }}>
+        {/* factor-of-safety readout (top-right) — absolute coordinates, not a
+            translated group, so the text sits where it is measured */}
+        <g>
+          <text x={W - padR} y={padT + 6} textAnchor="end" fill={fsOk(wall.fsOverturning, 2.0) ? "var(--success, #16a34a)" : "var(--warning)"} style={{ fontSize: 9, fontFamily: MONO }}>
             FS_ot = {wall.fsOverturning ?? "∞"} {fsOk(wall.fsOverturning, 2.0) ? "✓" : "✗"}
           </text>
-          <text x={0} y={13} textAnchor="end" fill={fsOk(wall.fsSliding, 1.5) ? "var(--success, #16a34a)" : "var(--warning)"} style={{ fontSize: 9, fontFamily: MONO }}>
+          <text x={W - padR} y={padT + 6 + 13} textAnchor="end" fill={fsOk(wall.fsSliding, 1.5) ? "var(--success, #16a34a)" : "var(--warning)"} style={{ fontSize: 9, fontFamily: MONO }}>
             FS_sl = {wall.fsSliding ?? "∞"} {fsOk(wall.fsSliding, 1.5) ? "✓" : "✗"}
           </text>
-          <text x={0} y={26} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: MONO }}>
+          <text x={W - padR} y={padT + 6 + 26} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 8, fontFamily: MONO }}>
             e = {fmtTick(wall.e)} {depthUnit} (B/6 = {fmtTick(wall.B / 6)})
           </text>
         </g>

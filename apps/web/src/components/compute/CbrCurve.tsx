@@ -7,6 +7,7 @@
  * are. Drawn from the plot payload only.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, SvgWrappedText, svgTextWidth } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 
@@ -32,7 +33,19 @@ export function CbrCurve({
   className?: string;
 }) {
   const W = 460;
-  const H = 320;
+  // Footer lines wrap to the available width (start-anchored at x0) and the
+  // viewBox grows for the extra lines, so neither footer is clipped.
+  const footer1 = `CBR 2.5 mm ${cbr25}% · CBR 5.0 mm ${cbr50}% · governing ${governing}% (${governingAt}) — ${description}`;
+  const footer2 =
+    mr != null
+      ? `M_r = 10 × CBR = ${mr} MPa (Heukelom & Klomp, EMPIRICAL, CBR ≤ 10)`
+      : "M_r withheld — governing CBR above the Heukelom & Klomp range (CBR ≤ 10)";
+  const footerLines1 = wrapSvgText(footer1, W - 56 - 8, 11);
+  const footerLines2 = wrapSvgText(footer2, W - 56 - 8, 11);
+  // The two footers start at y = y1 + 48 = 312 in a 320-tall box, so even the
+  // unwrapped pair already ran 11 units past the bottom; grow by one line
+  // plus one per extra wrapped line.
+  const H = 320 + Math.max(0, footerLines1.length + footerLines2.length - 1) * 16;
   const all = [...testPoints, ...standardPoints];
   if (all.length === 0) {
     return <p className="text-sm text-muted">No CBR test in this result.</p>;
@@ -87,7 +100,7 @@ export function CbrCurve({
         {testPoints.map((p) => (
           <g key={`t${p.penetrationMm}`}>
             <circle cx={xOf(p.penetrationMm)} cy={yOf(p.loadKN)} r={4} fill="var(--accent)" />
-            <text x={xOf(p.penetrationMm) + 8} y={yOf(p.loadKN) - 6} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+            <text x={Math.min(xOf(p.penetrationMm) + 8, W - 4 - svgTextWidth(`${p.loadKN} kN`, 10))} y={yOf(p.loadKN) - 6} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
               {p.loadKN} kN
             </text>
           </g>
@@ -97,17 +110,13 @@ export function CbrCurve({
           .map((p) => (
             <g key={`s${p.penetrationMm}`}>
               <circle cx={xOf(p.penetrationMm)} cy={yOf(p.loadKN)} r={4} fill="var(--surface)" stroke="var(--text-muted)" strokeWidth={1.5} />
-              <text x={xOf(p.penetrationMm) + 8} y={yOf(p.loadKN) + 12} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+              <text x={Math.min(xOf(p.penetrationMm) + 8, W - 4 - svgTextWidth(`${p.loadKN} kN (std)`, 10))} y={yOf(p.loadKN) + 12} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
                 {p.loadKN} kN (std)
               </text>
             </g>
           ))}
-        <text x={x0} y={y1 + 48} fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          CBR 2.5 mm {cbr25}% · CBR 5.0 mm {cbr50}% · governing {governing}% ({governingAt}) — {description}
-        </text>
-        <text x={x0} y={y1 + 48 + 16} fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          {mr != null ? `M_r = 10 × CBR = ${mr} MPa (Heukelom & Klomp, EMPIRICAL, CBR ≤ 10)` : "M_r withheld — governing CBR above the Heukelom & Klomp range (CBR ≤ 10)"}
-        </text>
+        <SvgWrappedText lines={footerLines1} x={x0} y={y1 + 48} size={11} anchor="start" lineHeight={16} grow="down" />
+        <SvgWrappedText lines={footerLines2} x={x0} y={y1 + 48 + footerLines1.length * 16} size={11} anchor="start" lineHeight={16} grow="down" />
         {/* legend */}
         <line x1={330} y1={52} x2={360} y2={52} stroke="var(--accent)" strokeWidth={2} />
         <text x={364} y={56} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>test</text>

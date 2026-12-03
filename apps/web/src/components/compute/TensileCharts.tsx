@@ -12,6 +12,7 @@
 
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 import { axisBox, type IsoFace, type V3 } from "./iso-projection";
 import { cylinderX } from "./cylinderX";
 import { niceAxis, fmtTick } from "./plot-utils";
@@ -87,9 +88,17 @@ export function TensileCouponDiagram({
         <text x={x0} y={barY + barH + 102} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           f_y {fY} MPa · f_u {fU} MPa · f_u/f_y {fuFyRatio}
         </text>
-        <text x={x0} y={barY + barH + 118} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Pull arrows are schematic — the loads are the test readings, not a drawn force.
-        </text>
+        {/* 79 glyphs at 10px mono from x = 60 — 534 units, 74 past the
+            right edge. Wrap it; the second line (254) still fits H = 300. */}
+        <SvgWrappedText
+          lines={wrapSvgText("Pull arrows are schematic — the loads are the test readings, not a drawn force.", W - 60 - 8, 10)}
+          x={x0}
+          y={barY + barH + 118}
+          size={10}
+          anchor="start"
+          lineHeight={16}
+          grow="down"
+        />
       </svg>
     </figure>
   );
@@ -109,7 +118,15 @@ export function TensileStressStrainChart({
   className?: string;
 }) {
   const W = 460;
-  const H = 320;
+  // Note is one sentence split over two lines; the first line alone is
+  // 81 glyphs at 10px mono from x = 64 — 520 units, 60 past the right
+  // edge. Wrap it as one block and grow the viewBox for a third line.
+  const NOTE = wrapSvgText(
+    `${E != null ? `E = ${E.toLocaleString()} MPa (least squares through the origin).` : "No elastic readings — no modulus."} The line stops at yield: the test measured no post-yield curve, so none is drawn.`,
+    W - 64 - 8,
+    10,
+  );
+  const H = 320 + Math.max(0, NOTE.length - 2) * 16;
   const x0 = 64;
   const x1 = 440;
   const y0 = 44;
@@ -166,13 +183,7 @@ export function TensileStressStrainChart({
         <text x={x1 - 4} y={yOf(fU) - 6} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           f_u {fU} MPa (level only)
         </text>
-        <text x={x0} y={y1 + 48} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          {E != null ? `E = ${E.toLocaleString()} MPa (least squares through the origin).` : "No elastic readings — no modulus."}{" "}
-          The line stops at yield:
-        </text>
-        <text x={x0} y={y1 + 64} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          the test measured no post-yield curve, so none is drawn.
-        </text>
+        <SvgWrappedText lines={NOTE} x={x0} y={y1 + 48} size={10} anchor="start" lineHeight={16} grow="down" />
       </svg>
     </figure>
   );

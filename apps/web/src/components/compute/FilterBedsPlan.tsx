@@ -5,6 +5,8 @@
  * one-bed-out velocity is the check that matters: lose a bed and the
  * rest run faster than the design rate. Drawn from the plot payload only.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function FilterBedsPlan({
@@ -44,6 +46,44 @@ export function FilterBedsPlan({
   const xStart = (W - totalW) / 2;
   const overRate = vOneOut != null && vOneOut > filtrationRate;
 
+  // Footer lines wrap inside the viewBox (lines 2 and 3 ran 25 / 13 past
+  // the right edge) and the viewBox grows for the extra lines; each block
+  // starts 16 below the previous block's last line.
+  const FOOT1 = wrapSvgText(
+    `Q = ${Qm3h} m³/h · v = ${vActual} m/day (design rate ${filtrationRate} m/day)`,
+    W - xStart - 8,
+    10,
+  );
+  const FOOT2 = wrapSvgText(
+    vOneOut != null
+      ? overRate
+        ? `One bed out: the remaining beds run at ${vOneOut} m/day — above the design rate`
+        : `One bed out: the remaining beds run at ${vOneOut} m/day`
+      : `Single bed: there is no bed to take out of service`,
+    W - xStart - 8,
+    10,
+  );
+  const FOOT3 = wrapSvgText(
+    `${nBeds} × ${bedArea} m² = ${areaProvided} m² provided vs ${totalArea} m² required · backwash ${backwashPct}% of flow`,
+    W - xStart - 8,
+    10,
+  );
+  const FOOT4 = wrapSvgText(
+    `Beds drawn square — the module sizes area only, not shape`,
+    W - xStart - 8,
+    10,
+  );
+  const Hh =
+    H +
+    wrappedExtraHeight(FOOT1, 14) +
+    wrappedExtraHeight(FOOT2, 14) +
+    wrappedExtraHeight(FOOT3, 14) +
+    wrappedExtraHeight(FOOT4, 14);
+  const FOOT1_Y = yTop + bedPx + 34;
+  const FOOT2_Y = FOOT1_Y + (FOOT1.length - 1) * 14 + 16;
+  const FOOT3_Y = FOOT2_Y + (FOOT2.length - 1) * 14 + 16;
+  const FOOT4_Y = FOOT3_Y + (FOOT3.length - 1) * 14 + 16;
+
   const ariaLabel =
     `${nBeds} filter beds, each ${bedArea} m² (${bedSideM} m square), ${areaProvided} m² provided against ` +
     `${totalArea} m² required. Flow ${Qm3h} m³/h at ${vActual} m/day against a design rate of ${filtrationRate} m/day; ` +
@@ -54,7 +94,7 @@ export function FilterBedsPlan({
 
   return (
     <figure className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${W} ${Hh}`} className="h-auto w-full" role="img" aria-label={ariaLabel}>
         <text x={230} y={22} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
           Rapid-sand filter — bed plan (top view)
         </text>
@@ -75,22 +115,10 @@ export function FilterBedsPlan({
             </g>
           );
         })}
-        <text x={xStart} y={yTop + bedPx + 34} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Q = {Qm3h} m³/h · v = {vActual} m/day (design rate {filtrationRate} m/day)
-        </text>
-        <text x={xStart} y={yTop + bedPx + 50} fill={overRate ? "var(--accent)" : "var(--text-muted)"} style={{ fontSize: 10, fontFamily: MONO }}>
-          {vOneOut != null
-            ? overRate
-              ? `One bed out: the remaining beds run at ${vOneOut} m/day — above the design rate`
-              : `One bed out: the remaining beds run at ${vOneOut} m/day`
-            : `Single bed: there is no bed to take out of service`}
-        </text>
-        <text x={xStart} y={yTop + bedPx + 66} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          {nBeds} × {bedArea} m² = {areaProvided} m² provided vs {totalArea} m² required · backwash {backwashPct}% of flow
-        </text>
-        <text x={xStart} y={yTop + bedPx + 82} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Beds drawn square — the module sizes area only, not shape
-        </text>
+        <SvgWrappedText lines={FOOT1} x={xStart} y={FOOT1_Y} size={10} anchor="start" lineHeight={14} grow="down" />
+        <SvgWrappedText lines={FOOT2} x={xStart} y={FOOT2_Y} size={10} anchor="start" lineHeight={14} grow="down" fill={overRate ? "var(--accent)" : "var(--text-muted)"} />
+        <SvgWrappedText lines={FOOT3} x={xStart} y={FOOT3_Y} size={10} anchor="start" lineHeight={14} grow="down" />
+        <SvgWrappedText lines={FOOT4} x={xStart} y={FOOT4_Y} size={10} anchor="start" lineHeight={14} grow="down" />
       </svg>
     </figure>
   );

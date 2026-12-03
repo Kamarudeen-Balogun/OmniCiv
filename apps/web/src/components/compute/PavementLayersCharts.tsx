@@ -12,6 +12,7 @@ import { useMemo } from "react";
 import { IsoView } from "./IsoView";
 import { axisBox, type IsoFace, type V3 } from "./iso-projection";
 import { fmtTick } from "./plot-utils";
+import { wrapSvgText, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 const LAYER_COLORS = ["rgb(51,65,85)", "rgb(100,116,139)", "rgb(148,163,184)"];
@@ -44,7 +45,9 @@ export function PavementLayersDiagram({
   const pxPerMm = totalThick > 0 ? stackH / totalThick : 0;
   let y = stackTop;
   const barsX = 260;
-  const barsW = 150;
+  // barsW 150 -> 120: the "SN_req 3.47" label starts at barsX + barsW + 10
+  // and at 150 ran 26 past the right edge; at 120 it ends at 456.
+  const barsW = 120;
   const snMax = Math.max(snReq, snProv, 1) * 1.15;
   const snY = (sn: number) => 200 - (sn / snMax) * 140;
   const ariaLabel =
@@ -80,10 +83,21 @@ export function PavementLayersDiagram({
         {layers.map((l, i) => {
           let yy = stackTop;
           for (let j = 0; j < i; j++) yy += layers[j].thicknessMm * pxPerMm;
+          // The name is end-anchored at x = 54, but "Asphalt surface" is
+          // 90 wide and ran 36 past the left edge. Wrap it to the 46 units
+          // available (8..54) and centre the lines on the layer's middle.
+          const nameLines = wrapSvgText(l.name.replace("Granular ", ""), stackX - 6 - 8, 10);
           return (
-            <text key={l.name} x={stackX - 6} y={yy + (l.thicknessMm * pxPerMm) / 2 + 3} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-              {l.name.replace("Granular ", "")}
-            </text>
+            <SvgWrappedText
+              key={l.name}
+              lines={nameLines}
+              x={stackX - 6}
+              y={yy + (l.thicknessMm * pxPerMm) / 2 + 3 - (nameLines.length - 1) * 6}
+              size={10}
+              anchor="end"
+              lineHeight={12}
+              grow="down"
+            />
           );
         })}
         {/* SN comparison */}

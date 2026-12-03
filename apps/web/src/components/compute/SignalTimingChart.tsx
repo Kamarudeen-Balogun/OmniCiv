@@ -6,6 +6,7 @@
  * no geometry.
  */
 import { niceAxis, fmtTick } from "./plot-utils";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 
 const MONO = "JetBrains Mono, monospace";
 
@@ -25,8 +26,25 @@ export function SignalCycleChart({
   className?: string;
 }) {
   const W = 460;
-  const H = 320;
   const x0 = 60;
+  // The pedestrian line and the greens line are start-anchored at x = 60
+  // and run past the right edge (by 68 and 110). Wrap both inside the
+  // viewBox; the lines below them (practical cycle, axis ticks) shift down
+  // by the extra lines, and the height grows for both wraps.
+  const pedGreen = ped ? (phases.find((p) => p.name === ped.phase)?.green ?? null) : null;
+  const PED = ped
+    ? wrapSvgText(
+        `Pedestrian minimum on ${ped.phase}: ${ped.minGreen} s — green there is ${pedGreen ?? "—"} s, ${(pedGreen ?? 0) >= ped.minGreen ? "adequate." : "INADEQUATE."}`,
+        W - x0 - 8,
+        10,
+      )
+    : [];
+  const GREEN = wrapSvgText(
+    `Greens split the practical cycle in proportion to the flow ratios; Σg = C − L = ${fmtTick(cycle - lostTime)} s.`,
+    W - x0 - 8,
+    10,
+  );
+  const H = 320 + wrappedExtraHeight(PED, 14) + wrappedExtraHeight(GREEN, 14);
   const x1 = 440;
   const barY = 84;
   const barH = 44;
@@ -79,23 +97,30 @@ export function SignalCycleChart({
           C_o {optimumCycle} s
         </text>
         {ped && (
-          <g>
-            <text x={x0} y={barY + barH + 44} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-              Pedestrian minimum on {ped.phase}: {ped.minGreen} s — green there is{" "}
-              {phases.find((p) => p.name === ped.phase)?.green ?? "—"} s,{" "}
-              {(phases.find((p) => p.name === ped.phase)?.green ?? 0) >= ped.minGreen ? "adequate." : "INADEQUATE."}
-            </text>
-          </g>
+          <SvgWrappedText
+            lines={PED}
+            x={x0}
+            y={barY + barH + 44}
+            size={10}
+            anchor="start"
+            lineHeight={14}
+            grow="down"
+          />
         )}
-        <text x={x0} y={barY + barH + 64} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Greens split the practical cycle in proportion to the flow ratios; Σg = C − L ={" "}
-          {fmtTick(cycle - lostTime)} s.
-        </text>
-        <text x={x0} y={barY + barH + 80} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+        <SvgWrappedText
+          lines={GREEN}
+          x={x0}
+          y={barY + barH + 64 + wrappedExtraHeight(PED, 14) + wrappedExtraHeight(GREEN, 14)}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="up"
+        />
+        <text x={x0} y={barY + barH + 80 + wrappedExtraHeight(PED, 14) + wrappedExtraHeight(GREEN, 14)} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           Practical cycle is the optimum rounded up to the next 5 s.
         </text>
         {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-          <text key={f} x={xOf(f * cycle)} y={barY + barH + 100} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+          <text key={f} x={xOf(f * cycle)} y={barY + barH + 100 + wrappedExtraHeight(PED, 14) + wrappedExtraHeight(GREEN, 14)} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
             {fmtTick(f * cycle)} s
           </text>
         ))}
@@ -112,9 +137,17 @@ export function SignalDelayBars({
   className?: string;
 }) {
   const W = 460;
-  const H = 240;
   const x0 = 110;
   const x1 = 400;
+  // The footer is start-anchored at x = 110 and runs 88 past the right
+  // edge. Wrap it inside the viewBox and grow the height for the extra
+  // line; its first baseline stays at the original y.
+  const FOOT = wrapSvgText(
+    "Delay is defined only while a phase's degree of saturation stays below 1.",
+    W - x0 - 8,
+    10,
+  );
+  const H = 240 + wrappedExtraHeight(FOOT, 14);
   const maxD = Math.max(...phases.map((p) => p.delay ?? 0), 1);
   const axis = niceAxis(maxD, 4);
   const xOf = (d: number) => x0 + (d / axis.max) * (x1 - x0);
@@ -158,9 +191,15 @@ export function SignalDelayBars({
             </g>
           );
         })}
-        <text x={x0} y={44 + phases.length * 40 + 34} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          Delay is defined only while a phase&apos;s degree of saturation stays below 1.
-        </text>
+        <SvgWrappedText
+          lines={FOOT}
+          x={x0}
+          y={44 + phases.length * 40 + 34 + wrappedExtraHeight(FOOT, 14)}
+          size={10}
+          anchor="start"
+          lineHeight={14}
+          grow="up"
+        />
       </svg>
     </figure>
   );

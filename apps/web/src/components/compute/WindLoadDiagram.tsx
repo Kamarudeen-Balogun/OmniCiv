@@ -7,6 +7,8 @@
  * height and applied uniformly over the whole face — the module's own
  * assumption, so no pressure varies with height here.
  */
+import { wrapSvgText, svgTextWidth, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function WindLoadDiagram({
@@ -47,6 +49,18 @@ export function WindLoadDiagram({
   const bot = 240;
   const mid = (top + bot) / 2;
   const rows = [0.25, 0.5, 0.75].map((f) => top + f * fh);
+  // Header (was one centred line, 488 units wide in a 460 viewBox) and the
+  // two pressure labels (99 units wide, only ~90 units of margin each
+  // side of the face): wrap the header, clamp both labels inside.
+  const HEAD = wrapSvgText(
+    `${code} · uniform pressure over the face (reference pressure at roof height)`,
+    W - 16,
+    11,
+  );
+  const pDText = `p_D = ${pWindward} ${pressureUnit}`;
+  const pEText = `p_E = ${pLeeward} ${pressureUnit}`;
+  const pDX = Math.max(x0 - 56, svgTextWidth(pDText, 11) + 4);
+  const pEX = Math.min(x0 + fw + 56, W - svgTextWidth(pEText, 11) - 4);
   const ariaLabel =
     `Wind on a ${B} × ${H} ${lengthUnit} face (${code}): windward pressure ` +
     `${pWindward} ${pressureUnit} pushing, leeward pressure ${pLeeward} ${pressureUnit} ` +
@@ -62,8 +76,8 @@ export function WindLoadDiagram({
             <polygon points={`${x0 - 6},${y - 5} ${x0 - 6},${y + 5} ${x0 + 2},${y}`} fill="var(--accent)" />
           </g>
         ))}
-        <text x={x0 - 56} y={top - 12} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          p_D = {pWindward} {pressureUnit}
+        <text x={pDX} y={top - 12} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
+          {pDText}
         </text>
         {/* leeward suction */}
         {rows.map((y) => (
@@ -72,8 +86,8 @@ export function WindLoadDiagram({
             <polygon points={`${x0 + fw + 44},${y - 5} ${x0 + fw + 44},${y + 5} ${x0 + fw + 52},${y}`} fill="var(--accent)" />
           </g>
         ))}
-        <text x={x0 + fw + 56} y={top - 12} textAnchor="start" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          p_E = {pLeeward} {pressureUnit}
+        <text x={pEX} y={top - 12} textAnchor="start" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
+          {pEText}
         </text>
 
         {/* face */}
@@ -99,9 +113,7 @@ export function WindLoadDiagram({
         <text x={x0 - 22} y={mid} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }} transform={`rotate(-90 ${x0 - 22} ${mid})`}>
           H = {H} {lengthUnit}
         </text>
-        <text x={230} y={30} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 11, fontFamily: MONO }}>
-          {code} · uniform pressure over the face (reference pressure at roof height)
-        </text>
+        <SvgWrappedText lines={HEAD} x={230} y={30} size={11} lineHeight={14} grow="down" />
       </svg>
     </figure>
   );

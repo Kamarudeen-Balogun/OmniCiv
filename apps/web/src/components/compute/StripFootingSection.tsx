@@ -16,6 +16,8 @@
  * load has no two-way action. One scale for the width; the depth is
  * drawn to the same scale.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export function StripFootingSection({
@@ -56,7 +58,15 @@ export function StripFootingSection({
   className?: string;
 }) {
   const W = 460;
-  const H = 360;
+  // Footer line 2 is 93 glyphs at 8.5px mono — 474 units, wider than the 460
+  // viewBox, so it was cut at both edges. Wrap it and grow the viewBox for
+  // the extra line; footer line 1 (352 units) fits as one line.
+  const FOOT2 = wrapSvgText(
+    "bending at the wall face · one-way shear at d from the face · no punching (no two-way action)",
+    W - 16,
+    8.5,
+  );
+  const H = 360 + wrappedExtraHeight(FOOT2, 12);
   if (B <= 0 || t <= 0 || d <= 0) {
     return <p className="text-sm text-muted">No strip-footing section in this result.</p>;
   }
@@ -185,13 +195,19 @@ export function StripFootingSection({
           {hasH ? `h = ${h}` : `d = ${d}`} {unit}
         </text>
 
-        <text x={W / 2} y={H - 24} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+        <text x={W / 2} y={H - 24 - (FOOT2.length - 1) * 12} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
           {codeLabel} · strip {B} × {hasH ? h : d} {unit} per 1 m run · A_s = {asReq} mm²/m · U = {utilisation}
           {mode === "check" ? " · given strip" : ""}
         </text>
-        <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          bending at the wall face · one-way shear at d from the face · no punching (no two-way action)
-        </text>
+        <SvgWrappedText
+          lines={FOOT2}
+          x={W / 2}
+          y={H - 8}
+          size={8.5}
+          fill="var(--text-faint)"
+          lineHeight={12}
+          grow="up"
+        />
       </svg>
     </figure>
   );

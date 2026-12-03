@@ -12,6 +12,7 @@
 
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
 import { frustumY } from "./cylinderY";
 import { type IsoFace, type V3 } from "./iso-projection";
 import { fmtTick } from "./plot-utils";
@@ -38,7 +39,16 @@ export function SlumpDiagram({
   className?: string;
 }) {
   const W = 460;
-  const H = 340;
+  // Footer (the class description) is 71 glyphs at 10px mono from x = 50 —
+  // 476 units, 16 past the right edge. Wrap it and grow the viewBox.
+  const FOOT = wrapSvgText(
+    classNo > 0
+      ? (classes.find((c) => c.label === classLabel)?.desc ?? "")
+      : "Below S1 — BS EN 206 assigns no class below 10 mm.",
+    W - 50 - 8,
+    10,
+  );
+  const H = 340 + wrappedExtraHeight(FOOT, 14);
   const coneTop = 60;
   const coneH = 150;
   const pxPerMm = coneH / 300;
@@ -96,7 +106,7 @@ export function SlumpDiagram({
           subsided to {fmtTick(300 - measured)} mm
         </text>
         {/* class scale */}
-        <text x={scaleX0} y={scaleY - 26} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
+        <text x={scaleX0} y={scaleY - 30} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
           BS EN 206 classes — reported {reported} mm → {classLabel}
         </text>
         {classes.map((c) => {
@@ -120,15 +130,16 @@ export function SlumpDiagram({
             Specified {specified} — {classLabel === specified ? "met." : "NOT met."}
           </text>
         )}
-        <line x1={sOf(reported)} y1={scaleY - 22} x2={sOf(reported)} y2={scaleY + 8} stroke="var(--text-muted)" strokeWidth={1.5} />
-        <text x={sOf(reported)} y={scaleY - 26} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 9, fontFamily: MONO }}>
+        {/* Reported-value marker: the line stops at the top of the class
+            bars and the value sits inside the (full-opacity, active) bar,
+            instead of at the header's baseline — it used to be drawn over
+            the header text ("BS EN 206 classes …" spans the marker's x)
+            and over the S1/S2/S3 labels 8px below the header. */}
+        <line x1={sOf(reported)} y1={scaleY - 22} x2={sOf(reported)} y2={scaleY - 12} stroke="var(--text-muted)" strokeWidth={1.5} />
+        <text x={sOf(reported)} y={scaleY - 1} textAnchor="middle" fill="var(--text-muted)" stroke="var(--bg)" strokeWidth={3} paintOrder="stroke" style={{ fontSize: 9, fontFamily: MONO }}>
           {reported}
         </text>
-        <text x={scaleX0} y={H - 6} fill="var(--text-muted)" style={{ fontSize: 10, fontFamily: MONO }}>
-          {classNo > 0
-            ? classes.find((c) => c.label === classLabel)?.desc ?? ""
-            : "Below S1 — BS EN 206 assigns no class below 10 mm."}
-        </text>
+        <SvgWrappedText lines={FOOT} x={scaleX0} y={H - 6} size={10} anchor="start" lineHeight={14} grow="up" />
       </svg>
     </figure>
   );

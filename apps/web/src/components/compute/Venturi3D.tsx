@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { IsoView } from "./IsoView";
+import { svgTextWidth } from "./SvgWrappedText";
 import { cylinderX, frustumX } from "./cylinderX";
 import type { IsoFace, V3 } from "./iso-projection";
 
@@ -95,16 +96,26 @@ export function Venturi3D({
         const up = toScreen([x0, r1 + 0.25, 0]);
         const th = toScreen([(x2 + x3) / 2, r2 + 0.25, 0]);
         const down = toScreen([x5, r1 + 0.25, 0]);
+        // Middle-anchored labels drift with the orbit; the upstream one sat
+        // 5.6 past the left edge. Clamp each anchor so the whole label
+        // stays inside the 640-wide viewBox.
+        const clampX = (x: number, text: string) => {
+          const half = svgTextWidth(text, 11) / 2;
+          return Math.max(half + 4, Math.min(x, 640 - half - 4));
+        };
+        const upLabel = `D₁ = ${D1} ${lengthUnit} · V₁ = ${V1} ${velocityUnit}`;
+        const thLabel = `D₂ = ${D2} ${lengthUnit} · V₂ = ${V2} ${velocityUnit}`;
+        const downLabel = `Δp = ${dp} ${pressureUnit}`;
         return (
           <g>
-            <text x={up.x} y={up.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
-              D₁ = {D1} {lengthUnit} · V₁ = {V1} {velocityUnit}
+            <text x={clampX(up.x, upLabel)} y={up.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
+              {upLabel}
             </text>
-            <text x={th.x} y={th.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
-              D₂ = {D2} {lengthUnit} · V₂ = {V2} {velocityUnit}
+            <text x={clampX(th.x, thLabel)} y={th.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
+              {thLabel}
             </text>
-            <text x={down.x} y={down.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
-              Δp = {dp} {pressureUnit}
+            <text x={clampX(down.x, downLabel)} y={down.y} textAnchor="middle" fill="var(--text-muted)" fontSize={11} fontFamily={MONO}>
+              {downLabel}
             </text>
           </g>
         );

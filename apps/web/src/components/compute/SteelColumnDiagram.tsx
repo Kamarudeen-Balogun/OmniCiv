@@ -48,7 +48,9 @@ export function SteelColumnDiagram({
   className?: string;
 }) {
   const W = 460;
-  const H = 360;
+  // H = 370 (was 360): the last footer line ("governing: …") sits at
+  // y = bot + 62 = 362, so its box bottom (364.8) ran past the viewBox.
+  const H = 370;
   if (heightMm <= 0) {
     return <p className="text-sm text-muted">No steel column in this result.</p>;
   }

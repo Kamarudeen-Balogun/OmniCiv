@@ -12,6 +12,8 @@
  * hogging maxima are marked at the x the engine reported. One scale
  * for the plan; the moment diagram shares the plan's length scale.
  */
+import { wrapSvgText, wrappedExtraHeight, SvgWrappedText } from "./SvgWrappedText";
+
 const MONO = "JetBrains Mono, monospace";
 
 export type CombinedColumnPlot = {
@@ -81,7 +83,6 @@ export function CombinedFootingPlan({
   className?: string;
 }) {
   const W = 460;
-  const H = 560;
   if (L <= 0 || B1 <= 0 || B2 <= 0 || columns.length < 2) {
     return <p className="text-sm text-muted">No combined-footing plan in this result.</p>;
   }
@@ -108,6 +109,21 @@ export function CombinedFootingPlan({
   const mScale = 70 / mMax;
   const my = (m: number) => zeroY - m * mScale;
   const mPts = moment.map((p) => `${px(p.x).toFixed(1)},${my(p.m).toFixed(1)}`).join(" ");
+  // Footer line 2 is 104 glyphs at 8.5px mono — 530 units, wider than the
+  // 460 viewBox, so it was cut at both edges. Wrap both footers (line 1 is
+  // 428 units — inside, but only just, and the values are dynamic) and grow
+  // the viewBox for the extra lines.
+  const FOOT1 = wrapSvgText(
+    `${codeLabel} · ${shape} ${B1} → ${B2} × ${L} ${unit} · d = ${d} ${unit}${h != null ? ` · h = ${h} ${unit}` : ""} · q ${qApplied} kPa${mode === "check" ? " · given footing" : ""}`,
+    W - 16,
+    8.5,
+  );
+  const FOOT2 = wrapSvgText(
+    `A_s,long ${asLongReq} mm² · A_s,trans ${asTransReq} mm²/m · punching at ${offsetText}${anyClipped ? " · perimeters clipped to the outline" : ""} · U ${utilisation}`,
+    W - 16,
+    8.5,
+  );
+  const H = 560 + wrappedExtraHeight(FOOT1, 12) + wrappedExtraHeight(FOOT2, 12);
 
   return (
     <figure className={className}>
@@ -210,7 +226,11 @@ export function CombinedFootingPlan({
         <text x={px(xPos)} y={my(mPos) - 8} textAnchor="middle" fill="var(--accent)" style={{ fontSize: 8.5, fontFamily: MONO }}>
           +{mPos}
         </text>
-        <text x={px(xNeg)} y={my(mNeg) + 14} textAnchor="middle" fill="var(--accent)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+        {/* Hogging max: label ABOVE its point like the sagging one — the
+            hogging point plots below the zero line, so a label below it ran
+            into the footer (audit overlap 45.9); above it sits inside the
+            filled hogging area, clear of the footer. */}
+        <text x={px(xNeg)} y={my(mNeg) - 8} textAnchor="middle" fill="var(--accent)" style={{ fontSize: 8.5, fontFamily: MONO }}>
           {mNeg}
         </text>
         <text x={px(0)} y={zeroY + 16} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: MONO }}>0</text>
@@ -218,15 +238,16 @@ export function CombinedFootingPlan({
           {L} {unit}
         </text>
 
-        <text x={W / 2} y={H - 24} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          {codeLabel} · {shape} {B1} → {B2} × {L} {unit} · d = {d} {unit}
-          {h != null ? ` · h = ${h} ${unit}` : ""} · q {qApplied} kPa
-          {mode === "check" ? " · given footing" : ""}
-        </text>
-        <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-          A_s,long {asLongReq} mm² · A_s,trans {asTransReq} mm²/m · punching at {offsetText}
-          {anyClipped ? " · perimeters clipped to the outline" : ""} · U {utilisation}
-        </text>
+        <SvgWrappedText
+          lines={FOOT1}
+          x={W / 2}
+          y={H - 8 - FOOT2.length * 12}
+          size={8.5}
+          fill="var(--text-faint)"
+          lineHeight={12}
+          grow="up"
+        />
+        <SvgWrappedText lines={FOOT2} x={W / 2} y={H - 8} size={8.5} fill="var(--text-faint)" lineHeight={12} grow="up" />
       </svg>
     </figure>
   );
