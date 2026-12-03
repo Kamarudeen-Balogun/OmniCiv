@@ -65,6 +65,11 @@ export function ReportsSelectList({
   // the project list's Explorer has both). Selection follows the filter:
   // "select all" takes only the rows currently shown.
   const [query, setQuery] = useState("");
+  // The search/filter card is collapsed by default: search only. The
+  // chevron opens the status chips; it stays in the search row so it is
+  // always reachable, and the search keeps working while collapsed —
+  // the same compact pattern as the Learn hub (2026-12-03).
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // "Archived" is a separate filter: the default "All" shows only live
   // reports — an archived report is found by choosing Archived, never by
   // accident in the main list.
@@ -108,10 +113,18 @@ export function ReportsSelectList({
 
   return (
     <div className="space-y-3">
-      {/* Search + status filter — same shape as the project lists' Explorer. */}
-      <div className="flex flex-col gap-3">
+      {/* Search + status filter — one sticky card, collapsed by default
+          to one row (search only). It sticks top-14, flush under the
+          56px app header, with a SOLID background, so rows scrolling
+          under it never show through. The status chips live in the
+          expandable part, opened by the chevron in the search row; the
+          search input and the result count stay outside it, so typing
+          and filtering work while collapsed. The selection toolbar
+          below stays exactly as it is — it is an action bar, not a
+          filter card. */}
+      <div className="sticky top-14 z-10 rounded-xl border border-border bg-surface p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[12rem] flex-1">
+          <div className="relative min-w-0 flex-1">
             <Icon
               name="search"
               size={16}
@@ -126,12 +139,23 @@ export function ReportsSelectList({
               aria-label="Search reports"
             />
           </div>
-          <span className="ml-auto text-xs text-faint">
+          <span className="shrink-0 text-xs text-faint">
             <span className="mono">{filtered.length}</span>{" "}
             {filtered.length === 1 ? "result" : "results"}
           </span>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            aria-controls="reports-filters"
+            aria-label={filtersOpen ? "Hide filters" : "Show filters"}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border text-muted transition-colors hover:text-text"
+          >
+            <Icon name="chevron-down" size={18} className={filtersOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+          </button>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        {filtersOpen ? (
+        <div id="reports-filters" className="mt-3 flex flex-wrap items-center gap-1.5">
           {(
             [
               ["all", "All"],
@@ -151,6 +175,7 @@ export function ReportsSelectList({
             </button>
           ))}
         </div>
+        ) : null}
       </div>
 
       {/* Selection toolbar */}
@@ -191,9 +216,17 @@ export function ReportsSelectList({
         <BatchReportExport reports={selectedBundles} branding={branding} unitPreferences={unitPreferences} />
       </div>
 
-      {/* Rows — long workspaces scroll inside the list (~6 rows visible)
-          instead of pushing the page ever longer. */}
-      <div className="max-h-[640px] space-y-3 overflow-y-auto pr-1">
+      {/* Rows — they flow in the page, NO nested scroll container.
+          Until 2026-12-03 long workspaces scrolled inside their own
+          640px-tall overflow-y-auto block ("instead of pushing the page
+          ever longer"), the same construction that hung the Learn level
+          cards on a phone: a scroll gesture landing on the list went
+          into the inner block instead of the page, so rows could sit
+          pinned mid-viewport and rows clipped at the block's bottom
+          edge rendered as a strip before releasing. The list is one
+          long page now — longer, but every row scrolls normally and
+          nothing can hang or be skipped. */}
+      <div className="space-y-3">
       {filtered.length === 0 ? (
         <div className="card flex flex-col items-center justify-center gap-2 p-12 text-center">
           <span className="grid h-11 w-11 place-items-center rounded-full bg-surface-2 text-faint">

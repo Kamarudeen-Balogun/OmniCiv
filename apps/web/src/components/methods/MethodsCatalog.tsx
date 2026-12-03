@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
@@ -50,6 +50,57 @@ export function MethodsCatalog({
   const [domain, setDomain] = useState<string | "all">("all");
   const [liveOnly, setLiveOnly] = useState(false);
   const [packOnly, setPackOnly] = useState(false);
+  // The controls card is collapsed by default: search only. The chevron
+  // opens the toggle + department rows; it stays in the search row so it
+  // is always reachable, and the search keeps working while collapsed —
+  // the same compact pattern as the Learn hub (2026-12-03).
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Compact department strip: ONE pinned label saying which department
+  // the user is in. It is NOT a sticky heading — the section headings
+  // themselves never stick. One strip lives inside the sticky controls
+  // card, under the search row, and its text follows the scroll: the
+  // active department is the last section whose heading has scrolled
+  // past the bottom of the controls card. It is null at the top of the
+  // page, so the full heading always shows normally in the flow first;
+  // it swaps exactly when the next heading passes the edge. The strip
+  // is measured EXCLUDING itself (searchCardRef wraps only the search
+  // row + filters), so its appearing never moves the edge it is judged
+  // against.
+  const [activeDomain, setActiveDomain] = useState<string | null>(null);
+  const searchCardRef = useRef<HTMLDivElement>(null);
+  const headingRefs = useRef(new Map<string, HTMLHeadingElement | null>());
+  const computeActiveDomain = useCallback(() => {
+    const card = searchCardRef.current;
+    if (!card) return;
+    const edge = card.getBoundingClientRect().bottom;
+    let current: string | null = null;
+    for (const d of domains) {
+      const h = headingRefs.current.get(d.key);
+      if (h && h.getBoundingClientRect().top < edge) current = d.key;
+    }
+    setActiveDomain((prev) => (prev === current ? prev : current));
+  }, [domains]);
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(computeActiveDomain);
+    };
+    computeActiveDomain();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [computeActiveDomain]);
+  // Recompute the strip when the list or the controls card's height
+  // changes without a scroll (filtering, opening/closing the filters).
+  // No-JS readers never get a strip — the page works fully without it.
+  useEffect(() => {
+    computeActiveDomain();
+  }, [computeActiveDomain, filtersOpen, query, domain, liveOnly, packOnly]);
 
   const category = practiceCategoryById(practiceCategory);
   // The pack, live methods first, for the compact preview list (max 6).
@@ -215,11 +266,15 @@ export function MethodsCatalog({
 
       {/* Controls — sticky BELOW the AppShell header (h-14, sticky top-0),
           solid, so it never slides under the header or lets a section
-          heading show through it while scrolling. */}
+          heading show through it while scrolling. Collapsed by default to
+          one row (search only): the toggles + department pills live in
+          the expandable part, opened by the chevron in the search row, so
+          the search keeps working while collapsed. */}
       <div id="catalog-controls" className="sticky top-14 z-10 mb-5 rounded-xl border border-border bg-surface p-3 shadow-sm">
-        {/* Search takes its own row on a phone (basis-full) so the toggle
-            pills are never pushed off the right edge; the row is one line
-            again at sm+. The search box is min-w-0 throughout so the input
+        <div ref={searchCardRef}>
+        {/* Search takes its own row on a phone (basis-full) so the chevron
+            is never pushed off the right edge; the row is one line again
+            at sm+. The search box is min-w-0 throughout so the input
             shrinks instead of forcing the row wider than the screen. */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex min-w-0 flex-[1_1_100%] items-center gap-2.5 rounded-lg border border-border bg-surface px-3 sm:flex-1">
@@ -236,6 +291,21 @@ export function MethodsCatalog({
               </button>
             ) : null}
           </div>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            aria-controls="catalog-filters"
+            aria-label={filtersOpen ? "Hide filters" : "Show filters"}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border text-muted transition-colors hover:text-text"
+          >
+            <Icon name="chevron-down" size={18} className={filtersOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+          </button>
+        </div>
+
+        {filtersOpen ? (
+        <div id="catalog-filters">
+        <div className="mt-3 flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={() => setLiveOnly((v) => !v)}
@@ -277,6 +347,23 @@ export function MethodsCatalog({
             </Pill>
           ))}
         </div>
+        </div>
+        ) : null}
+        </div>
+        {/* Compact department strip — the single pinned label saying
+            which department the user is in. It lives in this sticky
+            card (never a sticky heading of its own), below the search
+            card, so it can never overlap the search card or hang. It
+            appears only once a heading has scrolled past the controls
+            card's bottom edge, and swaps the moment the next heading
+            passes it. */}
+        {activeDomain !== null ? (
+          <div data-active-domain={activeDomain} className="mt-3 border-t border-border pt-2.5" aria-live="polite">
+            <span className="text-xs font-semibold">
+              {domains.find((d) => d.key === activeDomain)?.name ?? activeDomain}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* Results */}
@@ -291,6 +378,9 @@ export function MethodsCatalog({
               key={d.key}
               domain={d}
               items={items}
+              headingRef={(el) => {
+                headingRefs.current.set(d.key, el);
+              }}
               favourites={favourites}
               onToggleFavourite={onToggleFavourite}
               onOpenMethod={onOpenMethod}
@@ -305,12 +395,14 @@ export function MethodsCatalog({
 function DomainSection({
   domain: d,
   items,
+  headingRef,
   favourites,
   onToggleFavourite,
   onOpenMethod,
 }: {
   domain: Domain;
   items: Method[];
+  headingRef: (el: HTMLHeadingElement | null) => void;
   favourites: string[];
   onToggleFavourite: (id: string) => void;
   onOpenMethod: (id: string) => void;
@@ -324,7 +416,7 @@ function DomainSection({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold tracking-tight">{d.name}</h2>
+            <h2 ref={headingRef} className="text-base font-semibold tracking-tight">{d.name}</h2>
             <span className="mono text-xs text-faint">
               {items.length} method{items.length === 1 ? "" : "s"}
               {liveCount > 0 ? ` · ${liveCount} live` : ""}
@@ -333,11 +425,22 @@ function DomainSection({
           <p className="text-sm text-muted">{d.blurb}</p>
         </div>
       </div>
-      {/* One department's cards scroll inside their own block so the catalog
-          stays compact instead of one long page. overflow-x-hidden: the
-          vertical scroller would otherwise compute overflow-x to auto and
-          paint a horizontal scrollbar under any card wider than the column. */}
-      <div className="grid max-h-[560px] gap-3 overflow-y-auto overflow-x-hidden pr-1 md:grid-cols-2">
+      {/* One department's cards flow in the page — NO nested scroll
+          container here. Until 2026-12-03 each department's cards
+          scrolled inside their own 560px-tall overflow-y-auto block
+          ("so the catalog stays compact"), the same construction that
+          hung the Learn level cards on a phone: a scroll gesture
+          landing on a department's grid went into the inner block
+          instead of the page, so a card could sit pinned mid-viewport
+          for pages of scrolling and cards clipped at the block's
+          bottom edge rendered as a footer-only strip, then a blank
+          strip, before releasing. The catalog is one long page now —
+          longer, but every card scrolls normally with its section and
+          nothing can hang or be skipped. The headings and cards
+          themselves never stick; the only pinned label is the single
+          compact department strip inside the sticky controls card
+          above (driven by scroll, never a sticky heading). */}
+      <div className="grid gap-3 md:grid-cols-2">
         {items.map((m) => (
           <MethodCard
             key={m.id}

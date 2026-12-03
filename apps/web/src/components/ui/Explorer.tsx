@@ -47,8 +47,19 @@ export function Explorer<T>({
 }: ExplorerProps<T>) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
-  const [sort, setSort] = useState(defaultSort ?? sorts?.[0]?.value ?? "");
+  const initialSort = defaultSort ?? sorts?.[0]?.value ?? "";
+  const [sort, setSort] = useState(initialSort);
   const [page, setPage] = useState(0);
+  // The toolbar is collapsed by default: search only. The chevron opens
+  // the filter pills; it stays in the search row so it is always
+  // reachable, and the search keeps working while collapsed — the same
+  // compact pattern as the Learn hub (2026-12-03). The sort select stays
+  // in the search row beside the search (it is one compact control, not
+  // a row of pills). When a filter, sort or query is active, a Clear
+  // button in the search row resets everything, mirroring Learn.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const hasFilters = Boolean(filters && filters.length > 0);
+  const filtering = query.trim() !== "" || filter !== "all" || sort !== initialSort;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -81,8 +92,15 @@ export function Explorer<T>({
 
   return (
     <div>
-      {/* Toolbar */}
-      <div className="mb-4 flex flex-col gap-3">
+      {/* Toolbar — one sticky card, collapsed by default. It sticks
+          top-14, flush under the 56px app header, with a SOLID
+          background, so cards scrolling under it never show through.
+          It is short in both states — one row collapsed, filter pills
+          only when the user asked for them — so unlike the old
+          always-tall toolbar it never covers a big slice of the page.
+          The search input lives outside the expandable part, so typing
+          and filtering work while collapsed. */}
+      <div className="sticky top-14 z-10 mb-4 rounded-xl border border-border bg-surface p-3 shadow-sm">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Icon
@@ -123,11 +141,39 @@ export function Explorer<T>({
           ) : null}
 
           {toolbarEnd}
+
+          {filtering ? (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setFilter("all");
+                setSort(initialSort);
+                setPage(0);
+              }}
+              className="flex h-11 shrink-0 items-center rounded-lg border border-border px-3 text-sm font-medium text-muted transition-colors hover:text-text"
+            >
+              Clear
+            </button>
+          ) : null}
+
+          {hasFilters ? (
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((v) => !v)}
+              aria-expanded={filtersOpen}
+              aria-controls="explorer-filters"
+              aria-label={filtersOpen ? "Hide filters" : "Show filters"}
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border text-muted transition-colors hover:text-text"
+            >
+              <Icon name="chevron-down" size={18} className={filtersOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+            </button>
+          ) : null}
         </div>
 
-        {filters && filters.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {filters.map((f) => (
+        {hasFilters && filtersOpen ? (
+          <div id="explorer-filters" className="mt-3 flex flex-wrap items-center gap-1.5">
+            {filters!.map((f) => (
               <button
                 key={f.value}
                 type="button"
@@ -137,13 +183,18 @@ export function Explorer<T>({
                 {f.label}
               </button>
             ))}
-            <span className="ml-auto text-xs text-faint">
-              <span className="mono">{filtered.length}</span>{" "}
-              {filtered.length === 1 ? "result" : "results"}
-            </span>
           </div>
         ) : null}
       </div>
+
+      {/* Result count — below the sticky card (as on Learn), always
+          visible, never inside the collapsible part. */}
+      {hasFilters ? (
+        <p className="mb-4 text-xs text-faint">
+          <span className="mono">{filtered.length}</span>{" "}
+          {filtered.length === 1 ? "result" : "results"}
+        </p>
+      ) : null}
 
       {/* Results */}
       {visible.length === 0 && !appendTile ? (

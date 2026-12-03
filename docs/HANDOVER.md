@@ -14455,3 +14455,175 @@ The owner found the hang ("the level cards sometimes hang at the middle or the b
 - `apps/web/src/components/layout/TabBar.tsx` (solid background)
 - `docs/HANDOVER.md` (this section)
 - Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/learn-level-cards-smoke.mts` (new, 38 checks)
+
+## Group C — geotechnical diagrams (2026-12-03, worker 3 of 5)
+
+Owner trigger: same as Groups A/B — "not all calculations have the 2D and 3D images when they can actually have them". All 8 Group C methods were `plots: []`; all 8 judged buildable, none judged not visualizable (spt-correlation and cpt-interpretation share one module, so 7 modules for 8 methods).
+
+### Audit table
+
+| Method | Module | Had | Buildable? | Built? |
+|---|---|---|---|---|
+| permeability | geotech.permeability | none | yes | 2D + 3D (head modes); Hazen 2D only |
+| cbr | geotech.cbr | none | yes | 2D only (see note) |
+| settlement | geotech.settlement | none | yes | 2D + 3D profile; bars 2D only |
+| phase-relationships | geotech.phase_relationships | none | yes | 2D + 3D |
+| spt-correlation | geotech.spt_cpt_correlation | none | yes | 2D only (see note) |
+| cpt-interpretation | geotech.spt_cpt_correlation | none | yes | 2D only (see note) |
+| pile-capacity | geotech.pile_capacity | none | yes | 2D + 3D elevation; curve 2D only |
+| pile-group | geotech.pile_group | none | yes | 2D + 3D plan; bars 2D only |
+
+### Per-method notes
+
+- **permeability** (`permeability_test` plot): head modes — 2D permeameter section (specimen Ø from √(4A/π), head h / standpipe h1→h2 levels, outlet V/t label, k callout; heights to one scale, widths fixed) + 3D specimen cylinder with the water column / standpipe above it (mm model units). Hazen — the D10 position on a log 0.1–3.0 mm scale only: an estimate from a grain size, no apparatus to draw, so no 3D view. Golden constant-head: k 8.333e-04 m/s, Ø 35.7 mm; falling-head: k 2.310e-05 m/s, standpipe Ø 11.3 mm; Hazen: k 4.0e-04 m/s. The "no plot renderer exists in v0.1.0" limitation lines are removed. Refused Hazen (D10 out of range) keeps `plots: []`.
+- **cbr** (`cbr_curve` plot): 2D only — load–penetration chart, test line (solid) vs standard crushed-stone line (dashed), markers at 2.5/5.0 mm, governing + M_r callouts. No 3D: a test curve has no geometry — do not fake one. Golden: 7.44% at 2.5 mm / 6.94% at 5.0 mm, governing 7.44%, M_r 74.4 MPa; repeat variant governs at 5.0 mm (24.8%), M_r withheld (CBR > 10). The "no plot renderer exists" limitation line is removed.
+- **settlement** (`settlement_profile` plot): 2D profile — footing (B×L, Df; Df = 0 draws a 12 px slab at the surface) over the layers with E_s labels, q arrows, fixed-length S_i arrow at the base (mm vs m not to scale, disclosed), and the Schmertmann I_z triangle on the shared depth axis (peak I_zp 0.6667 at z_p 1.0 m, zero at z_inf 4.0 m). 3D layered blocks (plan B×L; strip L = 10B is honest) + footing block (Df = 0 → nominal 0.12 m slab, disclosed). Bars figure (2D only): S_i, S_c where supplied, S_total against the dashed S_allow line. Elastic layer depth 2B is a disclosed display choice — the elastic method names no influence depth. Golden elastic: S_i 10.21 mm, I 1.1222, U 0.408; Schmertmann: S_i 10.11 mm; total variant: S_c 45 → S 55.21 mm, U 2.208 (anomaly with results — the plot is kept). The "No settlement diagram renderer exists" comment is updated.
+- **phase-relationships** (`phase_diagram` plot): the classic 3-phase diagram — 2D volumes column (solids/water/air, V_s = 1) beside the masses column (M_s = 1), block heights relative within each column (volumes and masses are different quantities, disclosed); small blocks get leader-line labels outside instead of cramped text inside. 3D two stacked columns, plan 1×1 m nominal (disclosed). When the inputs are inconsistent (S_r > 100%) V_a goes negative: no air block is drawn and the figure says so. Golden: e 0.85, w 30%, G_s 2.70 → V_w 0.81, V_a 0.04, V_t 1.85, n 45.9%, S_r 95.3%, γ_d 14.32, γ 18.61 kN/m³.
+- **spt-correlation** (`spt_cpt` plot, mode spt): 2D only — correction-chain bar chart N → N60 → (N1)60 with each factor (C_E/C_R/C_S/C_B/C_n) labelled and the φ′/D_r the correlations give. No 3D: a chart, not geometry. Golden: N = N60 = (N1)60 = 20, all factors 1.0, φ′ 32.9°, D_r 57.7%. The "no plot renderer exists" limitation line is removed.
+- **cpt-interpretation** (`spt_cpt` plot, mode cpt): 2D only — cone sounding in section (nominal cone: no cone dimensions are inputs, disclosed) with q_t at the tip against σ_v/σ′_v and φ′ or s_u, plus the Robertson (1990) SBT chart when f_s was measured: log Q_t vs log F_r with the I_c circles (centre (3.47, −1.22), radii 1.31/2.05/2.60/2.95/3.60 — the circles ARE the chart's own definition; equal px-per-decade on both axes so they stay circles; the centre sits off-chart, so the visible arcs are the zone boundaries). Zone labels sit at hand-verified points (gravelly sand 500/0.3, sand 150/0.7, sand mixture 30/2, silt mixture 20/3, clay 8/5, organic clay 3/8). No 3D: the cone is nominal. Golden sand: q_t 8000 kPa, φ′ 39.5°, Q_t 78.5, F_r 1.02%, I_c 2.0, "Sand — clean sand to silty sand". Clay (no f_s): s_u 70 kPa, no SBT figure.
+- **pile-capacity** (`pile_capacity` plot): 2D elevation — pile D×L (width fixed, length to scale), Q arrow, f_s shaft arrows, q_b base arrow, Q_s/Q_b/Q_u/allowable callouts; cap block + column stub when the cap was checked (one pile of the grid is drawn, disclosed). 3D pile cylinder + cap block + column stub when present. Resistance chart (2D only): Q_s/Q_b/Q_u vs depth through the engine's own 13-point curve (re-evaluated at shorter embedded lengths). The worked examples are capacity-only (no applied load): their plots carry Q null / utilisation null — an earlier generator draft used the test goldens' Q = 500/250 kN and was caught by reading the example files (the load is not in the examples' inputs or results). Golden BS 8004 clay: Q_s 1187.5, Q_b 203.6, Q_u 1391.1, Q_a 556.4; EC7: R_c;cal 993.6, R_c;d 507.0; ACI sand: Q_u 885.4. Cap goldens exist only in tests, not as examples.
+- **pile-group** (`pile_group` plot): 2D plan — rows×cols pile circles at spacing s inside the dashed block B_x×B_y, dimensions s/D/B_x/B_y labelled. 3D pile cylinders at grid positions + the block as edge lines only (a solid block would hide the piles inside). Bars figure (2D only): Q_u,ind vs Q_u,block (shaft + base segments) vs the governing Q_u,group. Golden: 3×3 at 1.8 m, D 0.6, L 15 → block 4.2×4.2 m, Q_u,ind 12519.9, Q_u,block 23284.8, Q_u,group 12519.9, individual governs.
+
+### Shared frontend helper
+
+- `apps/web/src/components/compute/cylinderY.ts` (new): a vertical cylinder along model y as IsoFaces (12-sided ring, radial side normals, top/bottom caps), used by the 3D views drawing circular sections upright (permeability specimen, piles). One shared file instead of triplicating the Group A local-helper pattern.
+
+### Honesty conventions (all Group C)
+
+- Every diagram draws only from the engine's own inputs/outputs; no number computed in the frontend. No engine golden or result value changed. 1 stale `assert out["plots"] == []` assertion replaced with a kind assertion (settlement — the only one in the Group C set).
+- Display-only choices are disclosed in captions/footers: fixed widths / heights-to-scale (permeability, pile), nominal cone (CPT), nominal 1 m × 1 m plan (phase 3D), 2B elastic display depth (settlement), nominal 0.12 m slab at Df = 0 (settlement 3D), strip L = 10B (settlement 3D), block as edge lines (pile-group 3D), one pile of the grid (pile-capacity with cap), I_z triangle in the 2D figure only (settlement 3D), fixed-length settlement arrow (settlement 2D), leader labels for small phase blocks, Hazen as an estimate.
+- Worked-example files carry `plot:` for all 16 variants, generated programmatically from engine runs (payloads reconstructed from the test files, each verified to reproduce the example's displayed results before the plot was taken — see `/tmp/group-c-example-plots.py`, scratch, not in the manifest; `/tmp/group-c-insert-plots.py` inserted them after each variant's `provenance` block). The 4 "No plot renderer exists in v0.1.0" header lines (permeability, cbr, settlement, spt-cpt) are dropped; soil-phase, pile-capacity and pile-group headers never had one.
+
+### Verification (2026-12-03, worker 3)
+
+- Engine suite: **1106 passed, 1 warning** (was 1091; +15 new plot tests across the 7 Group C test files; the 1 warning is the pre-existing FastAPI/httpx Starlette deprecation).
+- Engine plot tests alone: **84 passed** (7 files).
+- Smoke (`diagram-toggle-3d-smoke.mts`, Group C section: 47 new checks + 9 exports checks): **216 passed, 0 failed** (was 160).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo): **0 errors**. Two intermediate failures were fixed during the run, all mine: `areaMm2`/`standpipeAreaMm2` passed to `PermeabilityDiagram` (no such props) and `timeS`/`volumeCm3` to `Permeability3D` (no such props); SPT N fields nullable in the plot type but `number` in the chart; the resistance curve's real field names are `zM`/`QsKN`/`QbKN`/`QultKN`, not `z`/`Qs`/`Qb`/`Qult`.
+- Node tests (`node --test infra/tests/*.test.cjs`): **37 passed, 0 failed**.
+- Fallback regen: `--check` was stale after adding plots (expected); regenerated — **88 examples, 88 verified reproducible**; `--check` green after. `verified-testing-examples.json` now carries all 7 Group C plot kinds (permeability_test ×3, cbr_curve ×2, settlement_profile ×3, phase_diagram, spt_cpt ×3, pile_capacity ×3, pile_group).
+- Full build (`./node_modules/.bin/next build`, run alone; `pnpm` binary not on PATH in this shell): **exit 0** (169 s).
+- Live verification: OWED to the parent (push + live check). Not pushed by this worker — manifest at `~/workspace/omniciv-diagnosis/diagrams-group-c-manifest.txt`.
+
+### Files (Group C only)
+
+- Engine: `services/compute/omniciv_compute/modules/geotechnical/{permeability,cbr,settlement,phase_relationships,spt_cpt_correlation,pile_capacity,pile_group}.py`
+- Engine tests: `services/compute/tests/{test_permeability,test_cbr,test_settlement,test_phase_relationships,test_spt_cpt_correlation,test_pile_capacity,test_pile_group}.py`
+- Frontend types/map: `apps/web/src/lib/compute/types.ts`, `apps/web/src/lib/compute/run.ts`
+- Frontend components: `apps/web/src/components/compute/{cylinderY,PermeabilityDiagram,Permeability3D,CbrCurve,SettlementProfile,SettlementBars,Settlement3D,PhaseDiagram,PhaseDiagram3D,SptCptCharts,PileCapacityDiagram,PileCapacity3D,PileResistanceChart,PileGroupPlan,PileGroup3D,PileGroupBars}.tsx`, `apps/web/src/components/compute/plot-figures.tsx`
+- Worked examples: `apps/web/src/lib/compute/{permeability,cbr,settlement,soil-phase,spt-cpt-correlation,pile-capacity,pile-group}-example.ts`
+- Fallbacks: `apps/web/src/lib/compute/verified-testing-examples.json` (regenerated)
+- Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/diagram-toggle-3d-smoke.mts` (Group C section added)
+- Manifest: `~/workspace/omniciv-diagnosis/diagrams-group-c-manifest.txt`
+
+## Group D — hydraulics / water / environment diagrams (2026-12-03, worker 4 of 5)
+
+Owner trigger: same as Groups A–C — "not all calculations have the 2D and 3D images when they can actually have them". All 11 Group D methods were `plots: []`; all 11 judged buildable, none judged not visualizable (the close calls — rational-runoff's single Qp, water-demand's scalar demands, disinfection-ct's single CT product — all carry enough of their own inputs/outputs to draw honestly: a profile, a ladder + stack, a line + a stack).
+
+### Audit table
+
+| Method | Module | Had | Buildable? | Built? |
+|---|---|---|---|---|
+| hydrostatic-pressure | hyd.hydrostatic_pressure | none | yes | 2D + 3D (pressure triangle / prism) |
+| venturi-meter | hyd.venturi_meter | none | yes | 2D + 3D (meter + standpipes / pipe run) |
+| rational-runoff | hyd.rational_runoff | none | yes | 2D only (see note) |
+| pump-sizing | hyd.pump_sizing | none | yes | 2D + 3D elevation; head bar 2D only |
+| unit-hydrograph | hyd.unit_hydrograph | none | yes | 2D only (see note) |
+| flood-frequency | hyd.flood_frequency | none | yes | 2D only (see note) |
+| infiltration | hyd.infiltration | none | yes | 2D only (see note) |
+| water-demand | hyd.water_demand | none | yes | 2D only (see note) |
+| sewer-design | hyd.sewer_design | none | yes | 2D + 3D (reuses channel_section) |
+| rapid-sand-filter | env.water_filtration | none | yes | 2D + 3D (bed plan / blocks) |
+| disinfection-ct | env.water_disinfection | none | yes | 2D only (see note) |
+
+### Per-method notes
+
+- **hydrostatic-pressure** (`hydrostatic_pressure` plot): 2D pressure triangle on the vertical gate — water on the left, the trapezoid (p_top 19.62 → p_bottom 39.24 kPa) to the gate's right, F arrow at the centroid, reported-depth tick, depth ruler, p_abs/head footer. 3D the same distribution as a prism extruded across the gate width, with the gate slab behind it; the pressure axis is scaled so the deepest pressure maps to 0.75 × the gate height (disclosed — read pressures off the 2D triangle). The plot carries the gate `area` (2 m²) so the frontend never multiplies gateHeight × gateWidth itself. Golden: p_top 19.62, p_bottom 39.24, p_c 29.43, h_c 3.0, F 58.86 kN, p 49.05 kPa, p_abs 150.35, head 5.0.
+- **venturi-meter** (`venturi_meter` plot): 2D elevation — pipe narrowing D1 0.3 → D2 0.15 m (diameters to one scale), V1/V2 arrows with lengths ∝ velocity, two standpipes with a Δh bracket (Δh 1.53 m). Cone lengths are nominal (the module carries none) and the standpipe absolute levels are nominal — only the Δh difference is the measurement (both disclosed). 3D the meter as one horizontal run (upstream, contraction cone, throat, diffuser, downstream) from the new shared `cylinderX`/`frustumX` helper; diameters to scale, segment lengths nominal; no standpipes — Δh reads off the 2D view. Golden: V1 1.4147, V2 5.6588, Δp 15.01 kPa, Δh 1.53 m.
+- **rational-runoff** (`rational_profile` plot): 2D only — straight profile (0, drop) → (L, 0): the module treats the slope as uniform, so the flow path IS a straight profile falling L·S (16 m over 800 m at S 0.02), with T_c/Q_p/C/i/A callouts. No 3D: a profile has no third dimension to show — do not fake one. Golden: drop 16.0 m, T_c 15.1 min, Q_p 25.0, q 10.0.
+- **pump-sizing** (`pump_system` plot): 2D elevation — source tank at datum 0, suction pipe up to the pump at the suction lift (suction_static −3 → pump 3 m above the source), delivery to the tank at H_static 20 m, NPSHa/NPSHr callouts; only the elevations are to scale (horizontal distances nominal, the pipe length L runs along the pipe, not horizontally). Head-stack figure (2D only): H_static 20 + h_f 8.965 + h_minor 2.0402 + H_residual 5 = H 36.005, with P_w/P callouts. 3D source tank + pump block + delivery pipe rising to the delivery tank at H_static; pipe radius enlarged for legibility (the true D 0.15 m would be ~2 px against a 20 m lift — disclosed). Flooded suction (suction_static ≥ 0) is handled, not just the golden lift: labels switch to "flooded suction … below the source" and the 3D suction pipe is drawn between 0 and the (negative) lift. The refusal case (cavitating duty) returns `results: []` and carries NO diagram; the "no pump diagram renderer exists in v0.1.0" limitation + docstring line are removed, the docstring now states a refused duty carries no plot and a runnable duty carries elevation + head stack. Golden FLAGSHIP: H 36.005, h_f 8.965, h_minor 2.0402, NPSHa 6.59 vs NPSHr 4.0 (margin 2.59), P_w 17.661, P 25.229 kW.
+- **unit-hydrograph** (`unit_hydrograph` plot): 2D only — triangular hydrograph (0,0) → (T_p, Q_p) → (T_b, 0) with the dashed Q_avg line (exactly half the peak) and the volume = area annotation. The module states the base and peak but not the time-to-peak, so the peak is drawn at mid-base (disclosed — the volume is the same wherever the peak sits). No 3D: a hydrograph is inherently a curve. Golden: T_p 3.0 h, V 125,000 m³, Q_p 11.57, Q_avg 5.79.
+- **flood-frequency** (`flood_frequency` plot): 2D only — Gumbel Q(T) curve on a log-T axis (ticks 2, 5, 10, 25, 50, 100, 200, 500) through the engine's own curve points, design point marked, dashed mean line. No 3D: a frequency curve has no geometry. Golden: Q(2) 43.0, Q(100) 82.6, Q(500) 97.7; β 9.36, u 39.6, 20 years of record — the 100-year value is an extrapolation (stated in the footer).
+- **infiltration** (`infiltration_balance` plot): 2D only — stacked water-balance bar P = R + L (60 = 24 + 36 mm) with the Φ = L/t = 12.0 mm/hr callout. No 3D: a balance bar has no geometry. Golden: P 60, R 24, L 36, Φ 12.0 mm/hr, t 3 h.
+- **water-demand** (`water_demand` plot): 2D only — demand ladder bars (ADD 1500 / ADD_gross 1500 / peak-day 2250 / peak-hour 3750 m³/day) + storage stack (balance 1125 + fire 100 = 1225 m³). No 3D: scalar demands and a stack, no geometry. The "no storage diagram renderer" limitation + docstring line are removed. Golden: ADD 1500, peak-day 2250, peak-hour 3750, balance 1125, fire 100, storage 1225. LOSSES variant: ADD_gross 1800, peak-day 2700, storage 1450.
+- **sewer-design** (`channel_section` plot — reuse, no new kind): the circular-pipe partial-flow section through the `channel_section` renderer manning already uses, emitted in all three success branches (check/diameter/slope) via a shared block using `_geometry("circular", 0, 0, D, y)` for top width and the manning Froude guard (`Th = T if T > 1e-9 else 1e-9`, `Dh = A/Th`, `Fr = V/sqrt(g·Dh)`). The check-full edge (y = D) gives top_width 0.0 and Fr 0.0 — the manning guard behaviour, and the smoke deliberately does NOT assert Fr for check-full. TOO_SLOW (anomaly with results) keeps its plot; TOO_BIG (no design) carries none. The "no sewer diagram renderer" limitation + docstring line are removed. Golden DESIGN_D: D 0.3, y 0.19, top_width 0.289, area 0.047, R 0.086, Fr 0.833, subcritical. CHECK_HALF: y 0.15, top_width 0.3. DESIGN_S: y 0.24, Fr 0.524.
+- **rapid-sand-filter** (`filter_beds` plot): 2D plan — n square beds of side √A_f in a row, Q/v_actual/backwash footer, v_one_out warning when it exceeds the design rate. 3D the same beds as square blocks (nominal 1 m height — the module carries no media depth). Beds are drawn square because the module sizes area only, not shape (disclosed in both views). Golden: n 4, A_f 21, side 4.58, A 83.33, A_prov 84, v_actual 4.96, v_one_out 6.61, backwash 4.2%. Single bed: v_one_out null (no bed to take out).
+- **disinfection-ct** (`disinfection_ct` plot): 2D only — CT(t) = D·t accumulation line (5 engine points) against the dashed CT_req line with the endpoint and t_required marked, plus the dose stack (demand 1.0 + residual 0.5 = dose 1.5 mg/L) with the daily-use footer. No 3D: a line and a bar have no geometry. The golden duty is the exact-met edge case (CT = CT_req = 45, margin 0, utilisation 1.0, t_req 30 min) — the chart says so instead of implying spare CT. Margin variant (residual 0.8): dose 1.8, CT 54, margin 9, t_req 25. `t_required_min` is `number | null` (null when the dose is zero) and the marker is hidden then.
+
+### Shared frontend helper
+
+- `apps/web/src/components/compute/cylinderX.ts` (new): a horizontal cylinder / conical frustum along model x as IsoFaces (12-sided rings, outward normal `(−slope, cos a, sin a)` normalised; local `norm3` since `iso-projection`'s `norm` is not exported), used by the Venturi 3D run and the pump 3D horizontal runs. Companion to Group C's `cylinderY.ts`.
+
+### Honesty conventions (all Group D)
+
+- Every diagram draws only from the engine's own inputs/outputs; no number computed in the frontend. No engine golden or result value changed. 3 stale `assert out["plots"] == []` assertions replaced with kind assertions (pump, water_demand, sewer). The hydrostatic plot gained an `area` field (the engine already computed it) so the footer never multiplies gateHeight × gateWidth in the frontend.
+- Display-only choices are disclosed in captions/footers: 0.75 × gate-height pressure scale (hydrostatic 3D), nominal cone lengths + nominal standpipe absolute levels with only Δh real (venturi), mid-base peak (hydrograph), nominal horizontal distances + enlarged pipe radius (pump), square beds + nominal 1 m block height (filter), 1 m reach (sewer 3D, inherited from the channel renderer).
+- Worked-example files carry `plot:` for all 11 methods, generated programmatically from engine runs (`/tmp/group-d-gen-plots.py` runs the registry with the golden inputs, asserts the headline result values match, and maps plots[0] to the PlotSpec with the exact mapPlot mapping; `/tmp/group-d-insert-plots.py` inserts them after each `provenance` block and asserts the headline value already appears in the file text — both scratch, not in the manifest). The 3 "No ... diagram renderer exists in v0.1.0" header lines (pump, water-demand, sewer) are updated, not just deleted: each now names the plot the example carries.
+
+### Verification (2026-12-03, worker 4)
+
+- Engine suite: **1124 passed, 1 warning** (was 1106 after Group C; +18 new plot tests across the 11 Group D test files — 111 passed in the 11 Group D files alone; the 1 warning is the pre-existing FastAPI/httpx Starlette deprecation).
+- Smoke (`diagram-toggle-3d-smoke.mts`, Group D section: 41 new checks + 11 exports checks): **268 passed, 0 failed** (was 216).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo): **0 errors**. Two intermediate failures were fixed during the run, both mine: `cylinderY` imported from `./cylinderX` (it lives in `./cylinderY`) and `rho`/`g` passed to `HydrostaticDiagram` (no such props).
+- Node tests (`node --test infra/tests/*.test.cjs`): **37 passed, 0 failed**.
+- Fallback regen: `--check` was stale after adding plots (expected); regenerated — **88 examples, 88 verified reproducible**; `--check` green after. `verified-testing-examples.json` now carries all 11 Group D plot kinds (hydrostatic_pressure, venturi_meter, rational_profile, pump_system, unit_hydrograph, flood_frequency, infiltration_balance, water_demand, channel_section ×3 sewer variants, filter_beds, disinfection_ct).
+- Full build (BUILD RESULT PENDING — run alone; `pnpm` binary not on PATH in this shell, so `./node_modules/.bin/next build` + postbuild SW generation).
+- Live verification: OWED to the parent (push + live check). Not pushed by this worker — manifest at `~/workspace/omniciv-diagnosis/diagrams-group-d-manifest.txt`.
+
+### Files (Group D only)
+
+- Engine: `services/compute/omniciv_compute/modules/hydraulics/{hydrostatic_pressure,venturi_meter,rational_runoff,pump_sizing,unit_hydrograph,flood_frequency,infiltration,water_demand,sewer_design}.py`, `services/compute/omniciv_compute/modules/environmental/{water_filtration,water_disinfection}.py`
+- Engine tests: `services/compute/tests/{test_hydrostatic_pressure,test_venturi_meter,test_rational_runoff,test_pump_sizing,test_unit_hydrograph,test_flood_frequency,test_infiltration,test_water_demand,test_sewer_design,test_water_filtration,test_water_disinfection}.py`
+- Frontend types/map: `apps/web/src/lib/compute/types.ts`, `apps/web/src/lib/compute/run.ts`
+- Frontend components: `apps/web/src/components/compute/{cylinderX,HydrostaticDiagram,Hydrostatic3D,VenturiDiagram,Venturi3D,RationalProfile,PumpDiagram,PumpHeadBars,Pump3D,HydrographChart,FloodFrequencyChart,InfiltrationBalance,WaterDemandCharts,FilterBedsPlan,FilterBeds3D,DisinfectionCharts}.tsx`, `apps/web/src/components/compute/plot-figures.tsx`
+- Worked examples: `apps/web/src/lib/compute/{fluid-hydrostatic,fluid-venturi,hydrology-rational,hydrology-hydrograph,hydrology-flood,hydrology-infiltration,pump-sizing,water-demand,sewer-design,water-filtration,water-disinfection}-example.ts`
+- Fallbacks: `apps/web/src/lib/compute/verified-testing-examples.json` (regenerated)
+- Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/diagram-toggle-3d-smoke.mts` (Group D section added)
+- Manifest: `~/workspace/omniciv-diagnosis/diagrams-group-d-manifest.txt`
+
+## Compact search/filter cards + compact section strips, everywhere (2026-12-03)
+
+The owner asked (2026-12-03 ~17:23 WAT) for the Learn hub's compact pattern on every other page with that kind of card — knowledge, methods, materials, "etc." — so things are easier to navigate. The Learn pattern (cca8a7f3, owner-verified on his own phone 2026-12-03 ~17:29 WAT): (1) the search/filter card collapsed by default to one row (search only), a 44px chevron opening the filter rows, the search input outside the expandable part so typing and filtering work while collapsed, the card sticky top-14 with a solid background in both states; (2) a compact strip inside the sticky card saying which section the user is in, swapping exactly at section boundaries, never a sticky heading; (3) NO nested scroll container anywhere — the Learn hang bug was per-section `max-h-[560px] overflow-y-auto` blocks hijacking the page's scrolling on a phone. No engine change, no data changed, no migration. The parent pushes (manifest `~/workspace/omniciv-diagnosis/compact-cards-everywhere-manifest.txt`, 5 files) and live-verifies on the device browser.
+
+### Audit table
+
+| Page | Component | (a) search/filter card | (b) sectioned card list | Applied |
+|---|---|---|---|---|
+| /methods | `components/methods/MethodsCatalog.tsx` | yes (sticky, solid) | yes — by department, 560px nested scroll | yes — collapse + strip + no nested scroll |
+| /knowledge | `components/knowledge/ReferenceLibrary.tsx` | yes (sticky top-2, translucent) + separate Type/Family rows | yes — by department, 560px nested scroll | yes — one merged sticky card + strip + no nested scroll |
+| /materials | `components/materials/MaterialsExplorer.tsx` via shared `Explorer` | yes (search + category pills + sort, paginated) | no (flat grid) | yes — via shared Explorer |
+| /projects | `components/projects/ProjectsExplorer.tsx` via shared `Explorer` | yes | no (flat grid) | yes — via shared Explorer |
+| Project datasets / analyses / reports | `components/projects/ResourceExplorers.tsx` via shared `Explorer` | yes | no (flat list) | yes — via shared Explorer |
+| /reports (workspace) | `components/reports/ReportsSelectList.tsx` | yes (search + status chips, not sticky) | no (flat list, 640px nested scroll) | yes — collapse + sticky + no nested scroll |
+| /learn | `components/learn/CourseCatalog.tsx` | — | — | skipped — already done (cca8a7f3) |
+| Classes, Certificates, Custom-calcs, Notifications, Insights, Docs, Guides index, Learn course page, Method picker, Chat | — | no search/filter card, no sectioned card list | — | skipped — no matching card |
+| Settings → Calculation reports (admin) | `components/settings/CalculationReportsAdminCard.tsx` | yes (status chips + search form, server-paged) | no | skipped — admin triage queue; the chips carry counts and are the primary action, collapsing would add a tap to every triage |
+| Dashboard lists | `components/dashboard/NeedsAttention.tsx`, `app/(app)/dashboard/page.tsx` | no | no (short capped 320px activity widgets inside cards, not page-level catalogs) | skipped — not a browse catalog |
+| Docs sidebar, ⌘K palette, notification bell, AddSectionsControl | `components/docs/DocsSidebar.tsx`, `components/command/CommandPalette.tsx`, `components/notifications/NotificationBell.tsx`, `components/reports/AddSectionsControl.tsx` | search exists in chrome only | — | skipped — navigation chrome / modal / dropdown, not page cards |
+| Wizard, Learn rewards modal, Learn bottom clearance | `NewAnalysisWizard.tsx`, `LearnRewardsModal.tsx` | — | — | skipped — owned by in-flight batches (round-4; wizard forbidden) |
+| Engine / diagram components | `services/compute/...`, `components/compute/...` | — | — | skipped — owned by the in-flight diagrams batch |
+
+### Per-page notes
+
+- **Methods** (`MethodsCatalog.tsx`): the controls card was already sticky top-14 solid — it gains a 44px chevron in the search row; Live only / Your pack toggles + department pills move into the expandable part (`#catalog-filters`); the search input + Clear stay in the search row. Each department's grid loses `max-h-[560px] overflow-y-auto overflow-x-hidden` (plain `grid gap-3 md:grid-cols-2`); the heading carries a ref and a compact strip inside the sticky card shows the department name, driven by the same scroll mechanism as Learn (`computeActiveDomain`, rAF-throttled passive scroll + resize, recomputed on filter/filtersOpen changes, measured excluding the strip). `id="catalog-controls"` stays on the card, so the "See all N in your pack" button still scrolls to it. The Favourites / Recently used shortcut sections and the practice-pack link list are untouched (they sit above the controls card).
+- **Knowledge** (`ReferenceLibrary.tsx`): the old card was sticky top-2 with a translucent `bg-surface/85 backdrop-blur` background (the latent defect Learn had: it slid under the header and let cards show through) and the Type + Family rows sat below it, outside the sticky area, so they scrolled away while the search stayed. All three filter rows now live in ONE sticky top-14 solid card, collapsed by default; the search input + Clear stay in the search row. Each department's grid loses its 560px nested scroller; the heading carries a ref and a compact strip inside the sticky card shows the department name. One fix during the run, mine: `computeActiveDomain`'s dependency array named `orderedDomains`, which is declared below that block — the array is evaluated during render and threw a TDZ `ReferenceError` at the first smoke run. The callback now iterates the heading map in registration order (render order = canonical department order) with an empty dependency array, and the strip's name lookup uses `domainMeta` (defined before the JSX, so no TDZ there either).
+- **Shared Explorer** (`ui/Explorer.tsx` — one change, five lists): the toolbar becomes a sticky top-14 solid card, collapsed by default. The search input + sort select stay in the search row (the sort is one compact control, not a row of pills); the filter pills move into the expandable part (`#explorer-filters`); the result count moves below the card as its own line, always visible (as on Learn). A Clear button appears in the search row whenever a query, filter or non-default sort is active and resets all three + page 0, mirroring Learn. The chevron renders only when filters exist. No filter, sort or pagination behaviour changed — `onControlChange` still returns to page 0, and the "all" predicate still runs (the Reports explorer's "all means live only" rule is untouched). Project sub-pages carry no other sticky element (`ProjectTabs` is not sticky), so top-14 never collides with a tab strip.
+- **Workspace reports** (`ReportsSelectList.tsx`): the search + status toolbar becomes a sticky top-14 solid card, collapsed by default; the search input + result count stay in the search row, the status chips move into the expandable part (`#reports-filters`). The selection toolbar ("Select reports to combine" + BatchReportExport) is untouched — it is an action bar, not a filter card. The rows lose their 640px nested scroller (`max-h-[640px] overflow-y-auto` → plain `space-y-3` flow).
+
+### Verification (2026-12-03, final tree, sequential, solo)
+
+- Compact-cards smoke (`compact-cards-everywhere-smoke.mts`, new): **40 passed, 0 failed** — per converted page: fixture items render, no nested scroll container in the rendered output, search input renders (works collapsed), chevron collapsed by default with `aria-expanded="false"` and a 44px (`h-11 w-11`) target, filter rows absent from the collapsed render, the card is the sticky element at top-14 with a solid background, the strip is absent at rest and wired in source (heading refs + active domain + inside the sticky card), and the department grids carry no nested-scroll class in source. Two smoke fixes during the run, both the smoke's fault, not the code: the knowledge "filters hidden" check tripped on the stat card's "OmniCiv guides" label (now checks for the `#library-filters` container instead), and the reports "selection toolbar untouched" check needed one bundle in the fixture for the toolbar to read "Select reports to combine" (with no bundles it honestly reads "No reports with verified sections to export yet").
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo, ~143 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`, from the repo root — the glob matches nothing from `apps/web`): **37 passed, 0 failed**.
+- Full build (`pnpm build`, alone, ~213 s): **exit 0**.
+- Engine suite not run: this batch touches no engine file.
+- Live verification: OWED to the parent after push + deploy (device browser, admin, phone width): per page — (1) /methods: controls collapsed by default, chevron opens Live only / Your pack / department pills, search works collapsed, card sticks in both states, department strip swaps exactly at boundaries both directions, scroll the full catalog top to bottom and back with no hang and no skipped cards; (2) /knowledge: same, plus Type + Family rows open with the chevron and the card never slides under the header; (3) /materials, /projects, one project datasets/analyses/reports list: toolbar collapsed by default, chevron opens the filters, search + sort work collapsed, toolbar sticks in both states, result count shows; (4) /reports: same, plus the selection toolbar still works (select + combined export) and the rows flow without an inner scroller.
+
+### Files
+- `apps/web/src/components/methods/MethodsCatalog.tsx` (collapsed controls + department strip + no nested scroll)
+- `apps/web/src/components/knowledge/ReferenceLibrary.tsx` (one merged sticky card + department strip + no nested scroll)
+- `apps/web/src/components/ui/Explorer.tsx` (collapsed sticky toolbar + count line below — covers materials, projects, project datasets/analyses/reports)
+- `apps/web/src/components/reports/ReportsSelectList.tsx` (collapsed sticky toolbar + no nested scroll)
+- `docs/HANDOVER.md` (this section)
+- Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/compact-cards-everywhere-smoke.mts` (new, 40 checks)
+- Manifest: `~/workspace/omniciv-diagnosis/compact-cards-everywhere-manifest.txt`

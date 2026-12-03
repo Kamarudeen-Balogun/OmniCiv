@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -47,6 +47,63 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
   const [domain, setDomain] = useState<string | "all">("all");
   const [kind, setKind] = useState<string | "all">("all");
   const [family, setFamily] = useState<string | "all">("all");
+  // The search/filter card is collapsed by default: search only. The
+  // chevron opens the department / type / family rows; it stays in the
+  // search row so it is always reachable, and the search keeps working
+  // while collapsed — the same compact pattern as the Learn hub
+  // (2026-12-03).
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Compact department strip: ONE pinned label saying which department
+  // the user is in. It is NOT a sticky heading — the section headings
+  // themselves never stick. One strip lives inside the sticky search
+  // card, under the search row, and its text follows the scroll: the
+  // active department is the last section whose heading has scrolled
+  // past the bottom of the search card. It is null at the top of the
+  // page, so the full heading always shows normally in the flow first;
+  // it swaps exactly when the next heading passes the edge. The strip
+  // is measured EXCLUDING itself (searchCardRef wraps only the search
+  // row + filters), so its appearing never moves the edge it is judged
+  // against.
+  const [activeDomain, setActiveDomain] = useState<string | null>(null);
+  const searchCardRef = useRef<HTMLDivElement>(null);
+  const headingRefs = useRef(new Map<string, HTMLHeadingElement | null>());
+  const computeActiveDomain = useCallback(() => {
+    const card = searchCardRef.current;
+    if (!card) return;
+    const edge = card.getBoundingClientRect().bottom;
+    // Iterate the heading map in registration order (render order =
+    // canonical department order). The callback body runs after the
+    // whole component has rendered, so it may read the map freely; the
+    // dependency array must NOT name `orderedDomains` — it is declared
+    // below this block and the array is evaluated during render, which
+    // throws a TDZ ReferenceError.
+    let current: string | null = null;
+    headingRefs.current.forEach((h, key) => {
+      if (h && h.getBoundingClientRect().top < edge) current = key;
+    });
+    setActiveDomain((prev) => (prev === current ? prev : current));
+  }, []);
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(computeActiveDomain);
+    };
+    computeActiveDomain();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [computeActiveDomain]);
+  // Recompute the strip when the list or the search card's height
+  // changes without a scroll (filtering, opening/closing the filters).
+  // No-JS readers never get a strip — the page works fully without it.
+  useEffect(() => {
+    computeActiveDomain();
+  }, [computeActiveDomain, filtersOpen, query, domain, kind, family]);
 
   // Guides match when no bibliographic-family facet is active (guides have no
   // family) and the type facet is either "all" or the guides facet itself.
@@ -159,23 +216,50 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
         </span>
       </div>
 
-      {/* Search + department pills (sticky) */}
-      <div className="sticky top-2 z-10 mb-4 rounded-xl border border-border bg-surface/85 p-3 backdrop-blur">
-        <div className="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3">
-          <Icon name="search" size={16} className="shrink-0 text-faint" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search guides, standards, codes, textbooks, publishers…"
-            className="h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-faint"
-          />
-          {query ? (
-            <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="text-faint hover:text-text">
-              <Icon name="x" size={15} />
-            </button>
-          ) : null}
+      {/* Search + filters — one sticky card, collapsed by default to
+          one row (search only). The old card was sticky top-2 with a
+          translucent background, so it slid under the 56px app header
+          and let cards show through it; the Type + Family rows sat
+          below it, outside the sticky area, so they scrolled away
+          while the search stayed. Now every filter lives in the one
+          card: the chevron opens the department / type / family rows,
+          the search input lives outside the expandable part so typing
+          and filtering work while collapsed, and the card sticks
+          top-14 — flush under the app header — with a SOLID
+          background. It is short in both states, so it never covers a
+          big slice of the page, and the compact department strip below
+          it is part of the same sticky card, never overlapping it. */}
+      <div className="sticky top-14 z-10 mb-4 rounded-xl border border-border bg-surface p-3 shadow-sm">
+        <div ref={searchCardRef}>
+        <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3">
+            <Icon name="search" size={16} className="shrink-0 text-faint" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search guides, standards, codes, textbooks, publishers…"
+              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:truncate placeholder:text-faint"
+            />
+            {query ? (
+              <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="text-faint hover:text-text">
+                <Icon name="x" size={15} />
+              </button>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            aria-controls="library-filters"
+            aria-label={filtersOpen ? "Hide filters" : "Show filters"}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border text-muted transition-colors hover:text-text"
+          >
+            <Icon name="chevron-down" size={18} className={filtersOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+          </button>
         </div>
 
+        {filtersOpen ? (
+        <div id="library-filters">
         <div className="mt-3 flex flex-wrap gap-1.5">
           <Pill active={domain === "all"} onClick={() => setDomain("all")}>
             All departments
@@ -187,33 +271,50 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
             </Pill>
           ))}
         </div>
-      </div>
 
-      {/* Type + family filters — OmniCiv guides is the first, highlighted type */}
-      <div className="mb-5 space-y-2.5">
-        <FilterRow label="Type">
-          <MiniPill active={kind === "all"} onClick={() => selectKind("all")}>
-            All
-          </MiniPill>
-          <MiniPill active={kind === GUIDE_KIND} onClick={() => selectKind(GUIDE_KIND)} tone="primary">
-            <Icon name="book" size={12} /> OmniCiv guides
-          </MiniPill>
-          {kinds.map((k) => (
-            <MiniPill key={k.key} active={kind === k.key} onClick={() => selectKind(k.key)}>
-              {k.label}
+        {/* Type + family filters — OmniCiv guides is the first, highlighted type */}
+        <div className="mt-3 space-y-2.5">
+          <FilterRow label="Type">
+            <MiniPill active={kind === "all"} onClick={() => selectKind("all")}>
+              All
             </MiniPill>
-          ))}
-        </FilterRow>
-        <FilterRow label="Family">
-          <MiniPill active={family === "all"} onClick={() => selectFamily("all")}>
-            All
-          </MiniPill>
-          {families.map((f) => (
-            <MiniPill key={f} active={family === f} onClick={() => selectFamily(f)}>
-              {f}
+            <MiniPill active={kind === GUIDE_KIND} onClick={() => selectKind(GUIDE_KIND)} tone="primary">
+              <Icon name="book" size={12} /> OmniCiv guides
             </MiniPill>
-          ))}
-        </FilterRow>
+            {kinds.map((k) => (
+              <MiniPill key={k.key} active={kind === k.key} onClick={() => selectKind(k.key)}>
+                {k.label}
+              </MiniPill>
+            ))}
+          </FilterRow>
+          <FilterRow label="Family">
+            <MiniPill active={family === "all"} onClick={() => selectFamily("all")}>
+              All
+            </MiniPill>
+            {families.map((f) => (
+              <MiniPill key={f} active={family === f} onClick={() => selectFamily(f)}>
+                {f}
+              </MiniPill>
+            ))}
+          </FilterRow>
+        </div>
+        </div>
+        ) : null}
+        </div>
+        {/* Compact department strip — the single pinned label saying
+            which department the user is in. It lives in this sticky
+            card (never a sticky heading of its own), below the search
+            card, so it can never overlap the search card or hang. It
+            appears only once a heading has scrolled past the search
+            card's bottom edge, and swaps the moment the next heading
+            passes it. */}
+        {activeDomain !== null ? (
+          <div data-active-domain={activeDomain} className="mt-3 border-t border-border pt-2.5" aria-live="polite">
+            <span className="text-xs font-semibold">
+              {domainMeta.get(activeDomain)?.name ?? activeDomain}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* Results */}
@@ -237,16 +338,32 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
                     <Icon name={d.icon} size={20} />
                   </span>
                   <div className="min-w-0">
-                    <h2 className="text-base font-semibold tracking-tight">{d.name}</h2>
+                    <h2 ref={(el) => { headingRefs.current.set(d.key, el); }} className="text-base font-semibold tracking-tight">{d.name}</h2>
                     <span className="mono text-xs text-faint">
                       {total} item{total === 1 ? "" : "s"}
                       {gs.length > 0 ? ` · ${gs.length} guide${gs.length === 1 ? "" : "s"}` : ""}
                     </span>
                   </div>
                 </div>
-                {/* One department's cards scroll inside their own block so the
-                    library stays compact instead of one long page. */}
-                <div className="grid max-h-[560px] gap-3 overflow-y-auto pr-1 md:grid-cols-2">
+                {/* One department's cards flow in the page — NO nested
+                    scroll container here. Until 2026-12-03 each
+                    department's cards scrolled inside their own
+                    560px-tall overflow-y-auto block ("so the library
+                    stays compact"), the same construction that hung the
+                    Learn level cards on a phone: a scroll gesture
+                    landing on a department's grid went into the inner
+                    block instead of the page, so a card could sit pinned
+                    mid-viewport for pages of scrolling and cards
+                    clipped at the block's bottom edge rendered as a
+                    footer-only strip, then a blank strip, before
+                    releasing. The library is one long page now — longer,
+                    but every card scrolls normally with its section and
+                    nothing can hang or be skipped. The headings and
+                    cards themselves never stick; the only pinned label
+                    is the single compact department strip inside the
+                    sticky search card above (driven by scroll, never a
+                    sticky heading). */}
+                <div className="grid gap-3 md:grid-cols-2">
                   {gs.map((g) => (
                     <GuideBrowseCard key={`guide-${g.slug}`} guide={g} />
                   ))}
