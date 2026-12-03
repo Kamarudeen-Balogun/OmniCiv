@@ -1,0 +1,118 @@
+"""Input schema for `hyd.sewer_design` — gravity sewer design for circular
+pipes by the Manning equation (the circular-geometry kernel is REUSED from
+``hyd.manning`` — ``_geometry`` and ``_solve_normal_depth`` —
+so a sewer flow computed here agrees with a Manning flow computed there
+for the same pipe, depth, roughness and slope).
+
+    fill angle:    θ = 2·arccos(1 − 2y/D)
+    flow area:     A = (D²/8)(θ − sin θ)
+    wetted perim:  P = D·θ/2
+    hyd. radius:   R = A / P
+    velocity:      V = (1/n)·R^(2/3)·S^(1/2)        (Manning)
+    discharge:     Q = V·A                          (continuity)
+
+Solve-for
+---------
+* ``check`` — CHECK a built pipe: given diameter, roughness and slope, the
+  discharge and velocity at a stated depth (default full-bore) and at full
+  bore, against the self-cleansing and maximum velocities.
+* ``diameter`` — DESIGN the diameter: given the design flow, roughness and
+  slope, the smallest standard diameter whose full-bore capacity carries
+  the design flow, with the actual flow depth at the design flow (solved by
+  the Manning normal-depth bisection) and the velocity at that depth.
+* ``slope`` — DESIGN the slope: given the design flow, diameter and
+  roughness, the bed slope that carries the design flow at a stated design
+  fill (default 0.80 D), from the closed-form Manning inversion
+  S = (Q·n / (A·R^(2/3)))².
+
+Velocity limits
+---------------
+The self-cleansing minimum (default 0.6 m/s) and the maximum (default
+3.0 m/s, above which scour of the pipe wall and joints becomes a risk)
+are user-settable design criteria, stated as assumptions — they are the
+conventional limits used with Manning-based sewer design (Sewers for
+Adoption / BS EN 752 family), not values this module derives. A velocity
+below the self-cleansing minimum means solids settle in the pipe, and a
+pipe that cannot carry the design flow without surcharging (y > D) is
+refused: both are returned as anomalies, never silently passed.
+
+Standard diameters (m) are the nominal sizes the design picks from:
+150, 225, 300, 375, 450, 525, 600, 750, 900, 1050, 1200 mm.
+
+SI units throughout (m, m/s, m³/s; slope dimensionless m/m).
+"""
+from __future__ import annotations
+
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field, model_validator
+
+
+class SewerDesignInput(BaseModel):
+    # ── Question ──────────────────────────────────────────────────────────────
+    solve_for: Literal["check", "diameter", "slope"] = Field(
+        default="check",
+        description="check = discharge/velocity of a given pipe at a stated depth · diameter = smallest standard diameter carrying the design flow · slope = bed slope carrying the design flow at the design fill",
+    )
+
+    # ── Flow ──────────────────────────────────────────────────────────────────
+    Q_design: Optional[float] = Field(
+        default=None,
+        description="Design flow Q (m³/s) — required when solving for diameter or slope",
+        gt=0, le=1_000_000,
+    )
+
+    # ── Pipe ──────────────────────────────────────────────────────────────────
+    D: Optional[float] = Field(
+        default=None,
+        description="Pipe internal diameter D (m) — required when checking or solving for slope; the unknown when solving for diameter",
+        gt=0, le=10,
+    )
+    n: float = Field(
+        default=0.013,
+        description="Manning roughness n (s·m^(-1/3)); default 0.013 = concrete (changeable). Typical: PVC 0.009, concrete 0.013, clay 0.015",
+        gt=0, le=0.2,
+    )
+    bed_slope: Optional[float] = Field(
+        default=None,
+        description="Bed slope S (m/m) — required when checking or solving for diameter; the unknown when solving for slope",
+        gt=0, le=1,
+    )
+
+    # ── Depth ─────────────────────────────────────────────────────────────────
+    depth_ratio: Optional[float] = Field(
+        default=None,
+        description="Flow depth as a fraction of the diameter y/D. Check mode: the depth the flow is evaluated at (default 1.0 = full bore). Slope mode: the design fill at the design flow (default 0.80). Unused in diameter mode (the depth is solved)",
+        gt=0, le=1,
+    )
+
+    # ── Velocity limits (design criteria, changeable) ─────────────────────────
+    v_min: float = Field(
+        default=0.6,
+        description="Self-cleansing minimum velocity (m/s); default 0.6 — the conventional limit below which solids settle (changeable)",
+        gt=0, le=10,
+    )
+    v_max: float = Field(
+        default=3.0,
+        description="Maximum velocity (m/s); default 3.0 — above this, scour of the pipe wall and joints becomes a risk (changeable)",
+        gt=0, le=20,
+    )
+
+    @model_validator(mode="after")
+    def _well_posed(self) -> "SewerDesignInput":
+        if self.solve_for == "check":
+            if self.D is None:
+                raise ValueError("checking a sewer requires the pipe diameter D")
+            if self.bed_slope is None:
+                raise ValueError("checking a sewer requires the bed slope bed_slope")
+        elif self.solve_for == "diameter":
+            if self.Q_design is None:
+                raise ValueError("solving for the diameter requires the design flow Q_design")
+            if self.bed_slope is None:
+                raise ValueError("solving for the diameter requires the bed slope bed_slope")
+        elif self.solve_for == "slope":
+            if self.Q_design is None:
+                raise ValueError("solving for the slope requires the design flow Q_design")
+            if self.D is None:
+                raise ValueError("solving for the slope requires the pipe diameter D")
+        return self

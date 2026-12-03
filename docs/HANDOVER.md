@@ -12819,6 +12819,119 @@ separate analyses with no comparison. Worth building next: a
 building and states in one line which governs and by how much?
 (Not built — needs the owner's yes first.)
 
+## Wiring applied — Group 3: structural safety (2026-12-03)
+
+Wiring spec `~/workspace/omniciv-diagnosis/expansion-g3-wiring-spec.md` applied in full (§1–§11 + §12 regen). Migration `20261203123000_register_structural_safety_modules.sql` exists on disk (3 rows, idempotent); parent applies it before the push.
+
+### Spec deviations (all forced by the landed tree or by a check the spec itself ordered)
+
+- **Seismic prefix `sb*` → `eq*` throughout the wiring layer.** The spec's seismic fields reused the `sb*` prefix, but the landed tree already owns `sb*` for the steel beam (`sbCode`, `sbL`, `sbR`, … in both `run.ts` ComputeBody and the wizard state) — applying the spec verbatim produced duplicate-identifier type errors on `sbCode`/`sbR`. Seismic wiring is now `eq*` (eqCode, eqRegular, eqSs, eqS1, eqSiteClass, eqR, eqIe, eqW, eqHn, eqT, eqTL, eqSystem, eqAg, eqGroundType, eqQ, eqMass, eqHeight, eqT1, eqNStoreys, eqStoreys) in `run.ts`, `testing-inputs.ts` and the wizard. `wl*` and `sc*` were free — no renames there. Engine, course and example files untouched (they carry no `sb*` names).
+- **`status: "available"` → `status: "live"`.** The spec's §6 flips use `"available"`, but `MethodStatus` in `methods.ts` is `"live" | "planned"` — `"available"` does not typecheck. Wind-load and seismic-base-shear flipped `planned` → `live`; the new `steel-column-bs5950` entry is `live`.
+- **§6c entry reshaped to the live `Method` type.** The spec's entry uses `title`/`description`/`clause`/`codes`/`level`/`discipline`, none of which exist on `Method`. The new entry uses the file's own shape (`id`/`domain`/`category`/`name`/`standards`/`summary`/`outputs`/`status`/`moduleKey`/`href`, category "Steel design", standards `["BS 5950-1"]`, outputs `["P_c", "p_c", "λ", "U"]`), keeping the spec's summary text verbatim. `steel-column` stays `planned`.
+- **METHOD_SPECS entries follow the wizard's real shape.** The spec's §8.3 fields (`description`, `clause`) do not exist; entries use `alias`/`moduleKey`/`version`/`domainKey`/`domainName`/`domainIcon`/`name`/`summary`/`outputs`/`standardHeader`/`standard`/`standardBlurb`/`example`, following strip-footing. The clause text lives in `standardBlurb`.
+- **`testing-inputs.ts`: plain ComputeBody entries, not the spec's keyed shape.** §7's `{label, inputs, expected}` object does not match the file — entries are plain `ComputeBody` objects with `module` = alias (the G1/G2 pattern). Three entries added after `beam-deflection`, with the §7 golden inputs mapped through the wizard's ComputeBody fields (seismic with the 4-storey `eqStoreys` list). The §7 `expected` values have no home in this file; they are verified instead by the engine goldens + the regen (below): the regenerated fallbacks return q_ref 0.834 / F_wind 244.5, C_s 0.0917 / V_base 458.3, P_c 1843.0 / U 0.760 exactly.
+- **No separate `?try=1` defaults branch or prefill re-arm branch exists.** The spec's §8 touchpoints 5–6 cite line numbers for branches the current tree does not have — the `useState` initializers ARE the try defaults (goldens), and the `?method=` effect only switches method/domain. No change needed; nothing added.
+- **Advanced ASCE factors + `c_0` + periods + storeys not surfaced in the wizard.** Per the spec's own "advanced collapsible only, if the wizard has one, else omit": no per-method advanced collapsible exists, so `wlKzt/wlKe/wlKd/wlG/wlCpW/wlCpL/wlGCpi/wlC0`, `eqT/eqTL/eqT1` and `eqStoreys` have no state and are never sent — the engine defaults (and derived periods) apply, and the distribution is not returned. `scE` likewise stays at the engine default (205000). A refill carrying those keys drops them (commented at each branch). The wizard's `standard` and `variantExample` chains gained wind/seismic branches so EC1/EC8 runs cite and fall back to the matching worked example.
+- **Exam calc tolerances 0.5 / 1 → 0.02.** The spec's §11 tolerances fail the exam smoke, which requires `tolerance === undefined || 0.02`. The spec's values were written as if absolute, but the track-exam grader treats tolerance as a RELATIVE fraction (`|a−e| ≤ tol·|e|`, track-exam.ts:305) — 0.5 would have meant a 50% pass band. 0.02 = 2% relative, and every hand-computed answer from the prompts' rounded givens lands within 0.5% of the expected (worst case calc-6: 1843.5 vs 1843.0). Expected values unchanged.
+- **Course quiz: 6 questions marked `core: true`.** The spec's course file shipped with no core question; the course-build smoke requires at least one (`quiz has no core question`). Marked the fundamentals: safety-wind-square, safety-wind-leeward, safety-wind-ec-qp, safety-seis-cs, safety-seis-lambda, safety-steel-governs (in line with other courses' 4–9 core).
+- **TRACKS placement agrees with the spec.** `structural-safety` sits after `steel-design` in both CURRICULUM_PATH and the Structures track (before `rc-beam-shear`), preserving the smoke's strictly-increasing invariant; prerequisites (beam-statics, column-buckling, steel-design) all precede it. No separate course-id union exists in learn.ts (`Course.id` is a plain string) — the spec's "course-id union" item is covered by the CURRICULUM_PATH + TRACKS edits.
+- **Step indices verified, not trusted.** Every §10/§10b step index was checked against the example files' `steps[]` before pasting (wind ASCE 2/5, wind EC1 4/5, seismic ASCE 4/3, seismic EC8 4/2, steel 6/5 — all carry the value/formula the checkpoint asks for).
+- **Course-build smoke count 32 → 33** (both assertions, comment updated) and the exam-questions-structures smoke's hardcoded `COURSES` list gained `"structural-safety"`.
+- **Theory guides already compliant.** All three §11 theory questions carry exactly 4 guide points (smoke rule 3–4); no trimming needed. All calc questions use `unit: "kN"` (no `unit: ""`).
+
+### Verification (G3, after wiring)
+
+- Engine goldens: `pytest tests/test_wind_load.py tests/test_seismic_base_shear.py tests/test_steel_column.py -q`: **26 passed** (7 + 10 + 9). Full engine suite: **1066 passed, 0 failed**.
+- Live engine (restarted for the `__init__.py` registrations, /health ok): the three modules resolve; regenerated fallbacks carry the goldens exactly (wind q_ref 0.834 / F_wind 244.5; seismic SDS 0.7333 / SD1 0.4267 / T 0.5285 / Cs 0.0917 / V_base 458.3; steel P_c 1843.0 / p_c 197.8 / λ 61.73 / U 0.760).
+- `pnpm --filter web typecheck` equivalent (`./apps/web/node_modules/.bin/tsc --noEmit --incremental false -p apps/web/tsconfig.json`, solo, run twice — after the wiring and after the core/tolerance fixes): **0 errors**.
+- Fallback regen: **73 → 76 examples**, `--check` passes ("Verified 76 reproducible fallback examples"); `node --test infra/tests/testing-sync.test.cjs`: **10 passed, 0 failed**.
+- Course-build smoke: **1770 checks, 0 failures** (Structures track now 12 courses). Exam-questions-structures smoke: **1074 passed, 0 failed** (theory 41, calc 98).
+- No `pnpm build` run (parent runs one at the end; builds are sequential across workers).
+
+### Remaining for G3 (parent, after deploy)
+
+- Apply migration `20261203123000_register_structural_safety_modules.sql` before the push.
+- Add the three methods to `infra/tests/picker-coverage.test.cjs` (coordinator-owned file — flagged, not edited).
+- Live checks: run each method once from the wizard with the `?try=1` defaults and confirm the golden values (wind 244.5 kN, seismic 458.3 kN, steel 1843.0 kN / U 0.760); EC1 wind (330.79 kN) and EC8 seismic (599.3 kN) via the code switch; save one analysis per method and confirm the saved example refreshes; open the `structural-safety` course and attempt one checkpoint per lesson.
+- Owner taps Publish reference content after the deploy (spec §13): catalog flips `wind-load` and `seismic-base-shear` to live, adds `steel-column-bs5950`, and publishes the `structural-safety` course + §11 exam banks.
+
+- Owner taps Publish reference content after the deploy (spec §13): catalog flips `wind-load` and `seismic-base-shear` to live, adds `steel-column-bs5950`, and publishes the `structural-safety` course + §11 exam banks.
+
+## Wiring applied — Group 4: water supply & drainage (2026-12-03)
+
+Wiring spec `~/workspace/omniciv-diagnosis/expansion-g4-wiring-spec.md` applied in full (§1–§8 + §9 regen). Migration `20261203124000_register_water_drainage_modules.sql` exists on disk (3 rows, idempotent); parent applies it before the push.
+
+### P_water HOLD — pump-sizing left planned (parent resolves after this handoff)
+
+- **`hyd.pump_sizing` was NOT flipped live.** `methods.ts` `pump-sizing` keeps `status: "planned"` (spec §3's `"live"` overridden on the parent's instruction). Its summary/category/standards rewrite IS applied (no operating point claimed, affinity laws removed, category Structures → Water supply), and `moduleKey`/`href` are present so the flip is a one-word change.
+- **The flat `P_water` entry in `result-meta.ts` is untouched** — still `{ symbol: "P_w", label: "Hydrostatic thrust (water)" }` for `geo.lateral_earth_pressure`. No module-aware lookup was implemented (parent's job). The §8 labels for every other new key ARE in (`H`, `P_shaft`, `NPSHa`, `NPSH_margin`, `ADD_m3d`, `ADD_Ls`, `ADD_gross_m3d`, `peak_day_m3d`, `peak_day_Ls`, `peak_hour_m3d`, `peak_hour_Ls`, `storage_m3`, `Q_full`, `V_full`, `y`, `y_over_D`), with a comment at the pump block stating the collision and the hold.
+- **Water demand and sewer design flipped live** per the spec. A pump run today would still show 17.661 kW as "Hydrostatic thrust (water)" — that is why pump-sizing stays planned until the parent's module-aware lookup lands and flips it.
+
+### Spec deviations (all forced by the landed tree or by a check the spec itself ordered)
+
+- **No prefix collisions.** `pu*` / `dm*` / `sw*` are free in both `run.ts` ComputeBody and the wizard state (word-boundary grep, 0 hits before applying) — no renames needed. Spec already used `inputsSummary`, not `reviewRows`.
+- **`num(..., null)` prefill calls fixed.** The spec's `setPuHwC(num(pick("hw_C", "puHwC"), null))` and `setSwDepthRatio(num(pick("depth_ratio", "swDepthRatio"), null))` do not typecheck (`num` takes a number fallback). Now `numOrNull(pick(...))` (frame-prefill pattern). `oneOf(...)` calls use the neighbouring `as const` form.
+- **Run body follows the local `return {...}` shape, not the spec's `body = {...}` sketch** — pump and sewer build a `const body: ComputeBody`, conditionally assign the optionals, and `return body`; water-demand returns a literal. Field names and the `?? 0` / `if (isPos(...))` discipline are the spec's.
+- **Step-3 blocks are full input forms with their own `!inputsValid` footers** (manning/pipe-flow pattern — no shared footer exists). Pump: law + friction-model selectors, all NumberFields incl. signed suction head (no `min`) and the η label carrying "assumed 0.70 — replace with the manufacturer's figure"; demand: all seven fields with the WHO guidance in the per-capita label; sewer: solve-for selector with per-mode fields. The pipe-flow block itself was NOT given a footer — out of scope.
+- **Course quiz: the two order-steps questions are 10 points, not 20.** The spec's course file shipped 8 MCQ at 10 + 2 order-steps at 20; the course-build smoke requires uniform quiz points per course (settlement is uniform 20, site-quantities uniform 1). Both order-steps (`order-ws-pump`, `order-ws-demand`) are now 10 — uniform 10 across the course.
+- **Exam calc-6 unit `""` → `null`.** The spec's `unit: ""` for the dimensionless utilisation; `null` is the established dimensionless convention (pavement bank).
+- **Exam smoke list updated.** `validate-exam-water-surveying.mts` gained `"water-supply-drainage"` in `COURSES` + `EXAMPLES` (the three example files) so the new bank is validated. It still reports its 8 pre-existing failures (fluid-mechanics, hydrology, water-treatment, pavement-design not in its `COURSES` list — stale since before G4, unchanged by this batch: baseline 92 checks / 8 failed, now 107 / 8).
+- **TRACKS placement agrees with the spec.** `water-supply-drainage` sits after `water-treatment` in both `CURRICULUM_PATH` (400 block) and the Water & Hydraulics track, preserving the smoke's strictly-increasing invariant; prerequisites (`pressure-pipe-flow`, `open-channel`) precede it.
+- **Step indices verified, not trusted.** Checked against the example files' `steps[]` before pasting §6c: demand 0/3/4 (ADD / peak-hour / storage), pump 6/8/9 (TDH / shaft power / NPSHa), sewer 0/7/8 (smallest diameter / normal depth / velocity). The header-comment paragraph in the course file saying the checkpoints live in the spec is deleted now the blocks are back.
+- **Course-build smoke count 33 → 34** (both assertions, comment updated) — `water-supply-drainage` is the 34th course.
+- **Formula-latex keys verified against the engine.** Every `pump_*` / `demand_*` / `sewer_*` key in the run.ts map matches a `formula_id` in the modules' registries (plus `manning_normal_depth`, which the reused Manning kernel's steps actually carry and run.ts lacked).
+
+### Verification (G4, after wiring)
+
+- Engine goldens: `pytest tests/test_pump_sizing.py tests/test_water_demand.py tests/test_sewer_design.py -q`: **35 passed** (13 + 10 + 12). Full engine suite: **1066 passed, 0 failed**.
+- Live engine (restarted for the `__init__.py` registrations, /health ok): regenerated fallbacks carry the goldens exactly — pump TDH 36.005 m, P_w 17.661 kW, P 25.229 kW, NPSHa 6.59 m, margin 2.59 m; demand ADD 1500.0 m³/day (17.361 L/s), peak-hour 3750.0 (43.403 L/s), storage 1225.0 m³; sewer D 0.30 m, y 0.19 m, y/D 0.635, V 1.056 m/s, Q_full 0.0684 m³/s, utilisation 0.731. The three `inputPayload`s equal the §4 baselines mapped through `buildInputs`.
+- `pnpm --filter web typecheck` equivalent (`./apps/web/node_modules/.bin/tsc --noEmit --incremental false -p apps/web/tsconfig.json`, solo, run twice — after the wiring and after the quiz-points fix): **0 errors**.
+- Fallback regen: **76 → 79 examples**, `--check` passes ("Verified 79 reproducible fallback examples"); `node --test infra/tests/testing-sync.test.cjs`: **10 passed, 0 failed**.
+- Course-build smoke: **1829 checks, 0 failures** (Water track now 7 courses). Exam-questions-water-surveying smoke: **107 checks, 8 failed — all 8 pre-existing** (see above); `water-supply-drainage` itself passes (theory 3, calc 6, all expected values found in the worked examples).
+- No `pnpm build` run (parent runs one at the end; builds are sequential across workers).
+
+### Remaining for G4 (parent, after deploy)
+
+- **Resolve the `P_water` collision first** (module-aware label lookup, `hyd.pump_sizing` + `P_water` → "Water power"), then flip `pump-sizing` to `live` in `methods.ts` and verify a pump run shows 17.661 kW as "Water power". Until then the catalog shows pump-sizing as planned (summary already corrected) while water-demand and sewer-design are live.
+- Apply migration `20261203124000_register_water_drainage_modules.sql` before the push.
+- Live checks: run each method once from the wizard with the `?try=1` defaults and confirm the golden values (pump 36.005 m / 25.229 kW / 6.59 m, demand 1500.0 m³/day / 1225.0 m³, sewer 0.30 m / 1.056 m/s); save one analysis per method and confirm the saved example refreshes; open the `water-supply-drainage` course and attempt one checkpoint per lesson.
+- Owner taps Publish reference content after the deploy (spec §10): catalog flips `water-demand` and `sewer-design` to live (pump-sizing follows after the P_water fix), and publishes the `water-supply-drainage` course + §7 exam banks.
+
+## Wiring applied — Group 5: ground investigation (2026-12-03)
+
+Wiring spec `~/workspace/omniciv-diagnosis/expansion-g5-wiring-spec.md` applied in full (§1–§8 + §9 regen). Migration `20261203125000_register_ground_investigation_modules.sql` exists on disk (3 rows, idempotent); parent applies it before the push.
+
+### Spec deviations (all forced by the landed tree or by a check the spec itself ordered)
+
+- **No prefix collisions.** `sp*` / `pm*` / `cbr*` are free in both `run.ts` ComputeBody and the wizard state (word-boundary grep, 0 hits before applying) — no renames needed. Spec already used `inputsSummary`, not `reviewRows`.
+- **Only ONE `spt-cpt-correlation` baseline in `testing-inputs.ts`** (spt mode, the golden). The spec's §4 lists a second baseline (cpt mode), but `getTestingExamples` throws when two baselines resolve to the same module key (duplicate-key coverage check) — the G1 precedent (one baseline per module). The CPT mode is still covered: `fallbackFor` in run.ts, the wizard's mode-aware `variantExample`, the course checkpoints (gi-cpt-sand / gi-cpt-clay) and a live runCompute probe (CPT sand φ′ 39.5 / Ic 2.00, CPT clay su 70.0 — exact). Fallback regen therefore adds 3 entries, not 4.
+- **§9.2 needs no separate generator run.** The spec's "generate the verified-testing-examples entries via generate_frame_testing_entry.py" step is satisfied by the regen itself: `generate-testing-fallbacks.cjs` reads `getTestingExamples()` (driven by `testing-inputs.ts` + `run.ts` MODULES) and writes the JSON — the three new `inputPayload`s equal the §4 baselines mapped through `buildInputs`, verified below. Nothing was hand-edited in the JSON.
+- **`num(..., null)` prefill calls fixed.** The spec's §6.7 field list implies `num(pick(...), null)` for the optional fields; the wizard's `num` takes a NUMBER fallback. Optional fields use `numOrNull(pick(...))` (spFs, spU2, cbrDryDensity, cbrMoisture — the frame-prefill pattern, as in G1–G4). Booleans follow the live patterns: spLiners `pick(...) !== false` (default true, eqRegular pattern), cbrRepeat `pick(...) === true` (default false, ssSeepageParallel pattern).
+- **Step-3 blocks are full input forms with their own `!inputsValid` footers** (strip/wind pattern — no shared footer exists). SPT/CPT: mode + standard toggles, SPT fields (N, σ′v, ER, rod, liners checkbox, borehole), CPT fields (qc, σv, σ′v, soil toggle, Nk clay-only, optional fs, optional u2 + area ratio shown only when u2 is given). Permeability: mode + standard toggles (standard hidden in Hazen mode — Hazen has no test standard), head-test fields per mode, Hazen D10/C. CBR: standard toggle, both loads, repeat checkbox, optional dry density + moisture. The "Typical values" collapsible is shared (reads `cfg.example`) — nothing per-method needed there.
+- **Two spec §7c pick-formula checkpoints dropped: `gi-cpt-su-formula` and `gi-perm-hazen-formula`.** `buildChoices` needs 3 distractors from the SAME example with a different formulaId; the CPT-clay example has only 2 steps (1 distractor) and the Hazen example has 2 steps sharing one formulaId (0 distractors), so both checkpoints fail `resolveCheckpoint` and the course-build smoke fails on them (verified: 2 failures before the drop, 0 after). The fill-value checkpoints on the same steps stay, so both formulas are still quizzed by value. 15 checkpoint blocks land (spec's 17 minus these 2); the SPT pick-formula (`gi-phi-formula`) resolves — the SPT example has 5 distinct formulaIds.
+- **Course quiz: the two order-steps questions are 10 points, not 20.** The spec's course file shipped 9 MCQ at 10 + 2 order-steps at 20; the course-build smoke requires uniform quiz points per course. Both order-steps (`order-gi-spt`, `order-gi-cbr`) are now 10 — uniform 10 across the course (same fix as G4). Core questions already present (6 marked `core: true`).
+- **TRACKS placement agrees with the spec.** `ground-investigation` sits after `mohr-coulomb` in both CURRICULUM_PATH (300 block) and the Geotechnical track (before `slope-stability`), preserving the smoke's strictly-increasing invariant; prerequisites (`soil-index-properties`, `mohr-coulomb`) precede it. COURSES array placement follows the spec (after `DEEP_FOUNDATIONS_COURSE`); COURSES order is authoring order, not path order.
+- **Exam-questions merge checked first.** `exam-questions.ts` spreads `...GEOTECH_CALC` — the `"ground-investigation"` key is new, so no overwrite (unlike G2's `site-quantities` collision). All 6 calc expected values verified present in the 8 course examples before pasting (20.0 / 32.9 / 70.0 / 2.0 / 0.0008333 / 7.44, all distinct; calc-4's Qt 78.50 / Fr 1.02% re-hand-computed from qc 8000 / fs 80). All 3 theory guides carry exactly 4 points; all calc tolerances 0.02; dimensionless calc-1/calc-4 use `unit: null`.
+- **Course-build smoke count 34 → 35** (both assertions, comment updated) and `validate-exam-geotechnical.mts` gained `"ground-investigation"` in `COURSES` + `EXAMPLES` (the 8 example files) so the new bank is validated. It still reports its 11 pre-existing failures (deep-foundations calc-18–26 expected values not in the cited examples + `foundation-settlement` not in its `COURSES` list — stale since before G5, unchanged by this batch: baseline 11, now 11; totals theory 25→28, calc 67→73).
+- **Counts in the Learn hub need no edit** (§5f checked): "Step N of 30" and the track totals render from `CURRICULUM_PATH.length` / `COURSES.length`. Two stale comments updated instead: the `CURRICULUM_PATH` header ("32 courses…" → 35 steps, G1–G5) and the geotechnical exam file header ("8 courses" → 9).
+- **Wizard `spMode` seeds from the catalog `&mode=` param.** `useState` initializer reads `params.get("mode")` (in scope at line 1824), and the prefill branch falls back to it when a saved payload carries no mode — so `/analyses/new?method=spt-cpt-correlation&mode=cpt` lands on the CPT form.
+
+### Verification (G5, after wiring)
+
+- Engine goldens: `pytest tests/test_spt_cpt_correlation.py tests/test_permeability.py tests/test_cbr.py -q`: **22 passed** (10 + 6 + 6). Full engine suite: **1066 passed, 0 failed**.
+- Live engine (restarted for the `__init__.py` registrations, /health ok): the three modules resolve; SPT N60/(N1)60 20.00, φ′ 32.9°, Dr 57.7%; CPT sand φ′ 39.5°, Ic 2.00; constant-head k 8.333e-04 m/s; CBR governing 7.44%, Mr 74.4 MPa — all exact.
+- `runCompute` probe (wizard ComputeBody → `buildInputs` → live engine, all modes the baselines don't cover): CPT sand, CPT clay (su 70.0), falling-head (k 2.3105e-05), Hazen (k 4.0e-04), CBR repeat (governing 24.8%), ASTM SPT — **6/6 exact**.
+- `pnpm --filter web typecheck` equivalent (`./apps/web/node_modules/.bin/tsc --noEmit --incremental false -p apps/web/tsconfig.json`, solo, run twice — after §2–§6 and after all edits): **0 errors**.
+- Fallback regen: **79 → 82 examples**, `--check` passes ("Verified 82 reproducible fallback examples"); `node --test infra/tests/testing-sync.test.cjs`: **10 passed, 0 failed**. The three new `inputPayload`s equal the §4 baselines mapped through `buildInputs`.
+- Course-build smoke: **1918 checks, 0 failures** (Geotechnical track now 9 courses). Exam-questions-geotechnical smoke: **11 failed — all 11 pre-existing** (see above); `ground-investigation` itself passes (theory 3, calc 6).
+- No `pnpm build` run (parent runs one at the end; builds are sequential across workers).
+
+### Remaining for G5 (parent, after deploy)
+
+- Apply migration `20261203125000_register_ground_investigation_modules.sql` before the push.
+- Live checks: run each method once from the wizard with the `?try=1` defaults and confirm the golden values (SPT 20.00 / 32.9° / 57.7%, CPT sand 39.5° / Ic 2.00, CPT clay su 70.0 kPa, constant-head 8.333e-04 m/s, falling-head 2.310e-05 m/s, Hazen 4.0e-04 m/s, CBR 7.44% / 74.4 MPa, CBR repeat 24.80%); open both catalog entries (`spt-correlation` with `&mode=spt`, `cpt-interpretation` with `&mode=cpt`) and confirm the right form opens; save one analysis per method and confirm the saved example refreshes; open the `ground-investigation` course and attempt one checkpoint per lesson.
+- Owner taps Publish reference content after the deploy (spec §10): catalog flips `spt-correlation`, `cpt-interpretation`, `permeability`, `cbr` to live, and publishes the `ground-investigation` course + §8 exam banks.
+
 ## Coverage expansion Group 4 — water supply & drainage (2026-12-03)
 
 Three new hydraulics modules, built but NOT yet wired into the wizard /
@@ -13421,6 +13534,92 @@ footing-family push; see `~/workspace/omniciv-diagnosis/expansion-g6-wiring-spec
   no shared file was edited; nothing was deleted; no credentials
   printed or committed.
 
+## Wiring applied — Group 6: highway operations (2026-12-03)
+
+Wiring spec `~/workspace/omniciv-diagnosis/expansion-g6-wiring-spec.md`
+applied in full (§1–§8). Migration
+`20261203130000_register_highway_operations_modules.sql` exists on disk
+(3 rows, idempotent); parent applies it before the push. The two known
+sibling type errors from the spec's §10 did not reproduce — the tree
+typechecks clean (see below).
+
+### Spec deviations (all forced by the landed tree or by a check the spec itself ordered)
+
+- **`hc*` prefix collision — highway capacity renamed to `cap*`.** The
+  spec's `hc*` fields collide with the horizontal-curve prefix already
+  in `run.ts` ComputeBody (`hcUnitSystem`, `hcDesignSpeed`, `hcRadius`,
+  …), the wizard state and `testing-inputs.ts`. The new module's prefix
+  is `cap*` throughout (`capFacility`, `capVolume`, `capPhf`,
+  `capNumLanes`, `capFp`, `capFHV`, `capPctTrucks`, `capPctRvs`,
+  `capTerrain`, `capFFS`, `capBFFS`, `capAdjLW/LC/N/ID`,
+  `capFFSMode`) — in `run.ts` (ComputeBody + MODULES), `testing-inputs.ts`
+  and the wizard. `sd*` and `sig*` were free; no rename needed there.
+  The rename is noted in a comment on the ComputeBody block and on the
+  wizard state.
+- **Exam calc-3 re-pointed at the golden PSD (630.48 m).** The spec's
+  552.64 m is a test-only 80 km/h value that appears in no worked
+  example, so it fails `validate-exam-water-surveying.mts` ("expected
+  not found in the cited worked example"). The question now uses the
+  golden example's own components (d1 100.08, d2 278.00, d3 30,
+  d4 222.40 → PSD 630.48 m) — engine numbers, same question shape.
+- **Calc questions carry `tolerance: 0.02`.** The spec's calc entries
+  omit it; the smoke requires exactly 0.02 (relative, per the
+  track-exam grader) and every other bank entry carries it. Added to
+  all six.
+- **§7 testing-seed edit not needed.** The spec says to list the three
+  baselines in `lib/db/testing-seed.ts`, but `getTestingExamples`
+  derives from `TESTING_INPUTS` directly — no list exists there. The
+  regen proves it: all three new keys landed from the §3 baselines
+  alone.
+- **Wizard touchpoint 5 ("Defaults") is the `useState` initial values.**
+  The spec's anchor (`if (method === "horizontal-curve")` ~line 4988)
+  is stale — there is no separate defaults block; defaults are the
+  state initial values (set to the §3 goldens) plus the prefill
+  branches. Touchpoints 9 (typical values) and 10 (picker grouping)
+  needed no code: typical values read `cfg.example.inputs`
+  generically, and the picker groups from `METHODS` in `methods.ts`
+  (§1 entries already carry domain/category + href).
+- **Step-3 blocks are full input forms, not the spec's sketches** (the
+  wizard has no generic step-3 fallback, same as G1): sight gets the
+  units toggle + road/driver fields + optional checks + a collapsible
+  passing group (all six or none, stated); capacity gets the facility
+  toggle, demand, heavy-vehicle (direct f_HV or shares/terrain) and an
+  FFS-or-BFFS switch (`capFFSMode`, exactly one path filled);
+  signal gets a repeatable phase editor (add/remove, minimum two),
+  lost time and an optional pedestrian group (phase select from the
+  phase names). Each block carries its own `!inputsValid` footer.
+  `NumberField` already renders `inputMode="decimal"` itself, so no
+  per-field `inputMode` was added. Validation branches end in
+  `return true` (G1 lesson); all new state vars are in the
+  `inputsValid` dependency array.
+- **Course file docstring updated** (it said checkpoints "are NOT in
+  this file yet"; the §5c paste-back is now in).
+- **Course-build smoke count 35 → 36** (both assertions + messages,
+  comment now names G6). Exam smoke
+  `validate-exam-water-surveying.mts` gained `"highway-operations"` in
+  its hardcoded `COURSES` list and an `EXAMPLES` entry (the three G6
+  example files) — the G2 pattern for a hardcoded smoke list.
+
+### Verification (G6, after wiring)
+
+- Engine goldens via the live API (restarted engine, §8
+  registrations in): sight SSD 196.50 m (d_pr 69.50, d_br 127.00),
+  DSD 266.00 m, PSD 630.48 m; capacity f_HV 0.9524, v_p 1,711.96,
+  v/c 0.713, density 24.46, LOS C; signal Y 0.5833, Co 40.80 s,
+  cycle 45 s, greens 21.14 / 15.86 s, ped minimum 11.67 s — all exact.
+- `pytest tests/test_sight_distance.py tests/test_highway_capacity.py tests/test_signal_timing.py -q`: **23 passed**. Full engine suite: **1,066 passed, 0 failed** (the two pre-wiring order-dependent failures — seismic upper-bound, wind EC hand-calc — cleared in this run).
+- `pnpm --filter web typecheck` equivalent (`./apps/web/node_modules/.bin/tsc --noEmit --incremental false -p apps/web/tsconfig.json`, solo, run twice): **0 errors**.
+- Fallback regen: **82 → 85 examples**, `--check` passes ("Verified 85 reproducible fallback examples"); the three new `inputPayload`s equal the §3 baselines mapped through `buildInputs`.
+- Course-build smoke: **1,975 checks, 0 failures** (Surveying & Highways track now 5 courses; path 36 steps).
+- Exam smoke `validate-exam-water-surveying.mts`: **122 checks passed, 8 failed — all 8 PRE-EXISTING** (unexpected theory/calc course: fluid-mechanics, hydrology, water-treatment, pavement-design — banks that exist but were never added to that smoke's hardcoded list; baseline before G6 was 10 failures including G6's 2, now 8). Highway-operations itself validates clean (theory 3, calc 6).
+- No `pnpm build` run (parent runs one at the end; builds are sequential across workers).
+
+### Remaining for G6 (parent, after deploy)
+
+- Apply migration `20261203130000_register_highway_operations_modules.sql` before the push.
+- Live checks: run each golden in the wizard (§3 baselines) and confirm the numbers; save one analysis per method and confirm the saved example refreshes; open the `highway-operations` course and attempt one checkpoint per lesson (step indices verified against the example files: sight 2/1/2, capacity 1/4/5, signal 3/5/3).
+- Owner taps Publish reference content after the deploy (spec §9): catalog flips `sight-distance`, `highway-capacity`, `signal-timing` to live (and drops `passing-sight-distance`), and publishes the `highway-operations` course + §6 exam banks.
+
 # Expansion Group 7 — Materials lab: aggregate grading, steel tensile, slump
 
 **Handover section for `docs/HANDOVER.md` — coordinator appends; do NOT
@@ -13575,3 +13774,158 @@ in the spec §6 for `exam-questions-structures.ts`.
   reported slump 80 mm).
 - After the push + migration, the owner taps Publish reference content
   (see wiring spec §9).
+
+## Wiring applied — Group 1: foundation settlement (2026-12-03)
+
+Wiring spec `~/workspace/omniciv-diagnosis/expansion-g1-wiring-spec.md` applied in full (§1–§8 + §10 regen). Migration `20261203121000_register_settlement_modules.sql` exists on disk; parent applies it before the push.
+
+### Spec deviations (all forced by the landed tree — the spec was written against pre-push anchors)
+
+- **Prefix `st*` → `se*` throughout the wiring layer.** The spec's settlement fields reused the `st*` prefix, but the landed footing push already owns `st*` for strip footing (`stB`, `stD`, `stQAllow`, … in both `run.ts` ComputeBody and the wizard state) — applying the spec verbatim produced duplicate-identifier type errors on `stB`. Settlement wiring is now `se*` (seMethod, seShape, seQ, seB, seL, seDf, seGamma, seEs, seNu, seLayers, seTYears, seScMm, seSAllowMm) in `run.ts`, `testing-inputs.ts` and the wizard. Engine, course and example files untouched (they carry no `st*` names).
+- **`reviewRows` → `inputsSummary`.** The spec's MODULES entry used `reviewRows`; the `ModuleSpec` type has no such field — the real field is `inputsSummary`. Entry uses `inputsSummary`.
+- **`num(..., null)` prefill calls fixed.** The wizard's `num(v, fallback)` requires a number fallback; the spec's `setStL(num(pick("L", "stL"), null))` / `setStScMm(...)` did not typecheck. Now the pick-then-check pattern the bearing prefill uses.
+- **Step-3 block is a full input form, not the spec's help blurb.** The wizard has no generic step-3 fallback — a method with only help text would have no way to change any input. Built the full settlement form following the bearing block: method/shape/position selectors, Δp/B/L/D_f fields, elastic E_s/ν, Schmertmann γ/time + repeatable layer rows (triaxial pattern) with whole-depth E_s when the list is empty, optional S_c, allowable; plus the `!inputsValid` footer (invalid guidance + valid run summary) the spec's touchpoint 9 assumed existed as a shared chain — it does not; each method carries its own footer.
+- **Validation `return true` added.** The spec's validation snippet omitted the trailing `return true` the function's shape requires; without it settlement could never validate.
+- **`inputsValid` deps updated.** Added seMethod, seShape, seQ, seL, seGamma, seEs, seLayers, seSAllowMm to the memo dependency array (seB was already present as strip footing's).
+- **Only the required baseline added to `testing-inputs.ts`.** The optional second (Schmertmann) baseline was skipped: one baseline per module by design (duplicates break the coverage check).
+- **Course-build smoke count 30 → 31.** The smoke hardcoded 30 courses; foundation-settlement is the 31st. Updated both assertions with a comment (grows by 1 per expansion group).
+
+### Verification (G1, after wiring)
+
+- `pytest tests/test_settlement.py tests/test_bearing_capacity.py -q`: **32 passed**.
+- `pnpm --filter web typecheck` (solo) and `npx tsc --noEmit --incremental false -p apps/web/tsconfig.json`: **0 errors**. (Note: the 37 errors the parent recorded pre-push in the seven-groups course files do not reproduce on the current tree — water-supply-drainage-course.ts and structural-safety-course.ts ship with zero checkpoint blocks, so there is nothing to mismatch; only settlement-course.ts carried blocks, and its 6 are fixed by the §7c paste-back.)
+- Fallback regen: **69 examples** (68 → 69), `--check` passes.
+- Course-build smoke: **1636 checks, 0 failures** (Geotechnical track now 8 courses).
+- `settlement` chat alias moved from `geotech.consolidation` to `geotech.settlement` (run.ts §2d) — wiring-phase decision (b) done as part of this spec.
+
+### Remaining for G1 (parent, after deploy)
+
+- Apply migration `20261203121000_register_settlement_modules.sql` before the push.
+- Live check: saved settlement analysis in the testing account + Publish + catalog shows settlement live + Learn course available; wizard elastic golden (S_i = 10.21 mm, U = 0.408) and Schmertmann golden (S_i = 10.11 mm); total-anomaly case shows status anomaly with all numbers visible; chat "how much will this footing settle?" routes to `geotech.settlement`.
+
+## Wiring applied — Group 2: everyday site quantities (2026-12-03)
+
+Wiring spec `~/workspace/omniciv-diagnosis/expansion-g2-wiring-spec.md` applied in full (§1–§9). Migration `20261203122000_register_site_quantities_modules.sql` exists on disk (4 rows, idempotent); parent applies it before the push. No prefix collisions: `bb*`/`cm*`/`ew*`/`df*` were all free in `run.ts` ComputeBody and the wizard — no renames needed (unlike G1's `st*` collision). Spec already used `inputsSummary`, not `reviewRows`.
+
+### Spec deviations (all forced by the landed tree or by a check the spec itself ordered)
+
+- **`num(..., null)` / `num(..., undefined)` prefill calls fixed.** The wizard's `num(v, fallback)` takes a NUMBER fallback; the spec's `setDfP(num(pick("P_kN", "dfP"), null))`, `setDfA(...)`, `hookAllowanceMm: num(r.hook_allowance_mm, undefined)` and `areaMidCut: num(r.area_mid_cut_m2, null)` do not typecheck. Now `numOrNull(pick(...))` (the frame-prefill pattern) and `numOrNull(...) ?? undefined` for the optional hook. Same fix class as G1.
+- **BBS prefill falls back to the golden bar list on an empty picked array** (the spec's own "must", with the triaxial caveat noted — triaxial has no such fallback, but a BBS with no marks can never run).
+- **Exam banks: all 9 calc questions in the structures bank; §7b skipped.** The spec ordered a check first: the merge in `exam-questions.ts` is a plain spread (`...STRUCTURES_CALC, ...GEOTECH_CALC`), so a geotechnical `"site-quantities"` key would OVERWRITE the structures calc bank, not combine with it. All 9 calc questions (incl. the 3 earthwork ones) are in `exam-questions-structures.ts`; the course file's docstring was updated to say so.
+- **TRACKS placement: `site-quantities` sits between `truss-analysis` and `indeterminate-structures`, not after `strength-of-materials` as the spec said.** The spec's placement breaks the course-build smoke's invariant (track courseIds must be strictly increasing in CURRICULUM_PATH order — site-quantities is first in the 300 block, after truss-analysis in the path). Prerequisites (beam-statics, concrete-strength-quality) still precede it.
+- **Theory guides trimmed to the smoke's 3–4 point rule.** The spec's theory-1 (5 guide points) and theory-2 (6) failed `exam-questions-structures-smoke.mts` ("3-4 guide points"). Dropped the shape-codes bullet from theory-1 and the aggregate-volume + engineer-supplied bullets from theory-2 (both stay taught in the lesson); the kept points map exactly onto each prompt.
+- **calc-5 unit `""` → `null`.** The smoke requires "unit string or null"; `""` fails. `null` is the established dimensionless convention (geotechnical bank).
+- **Row types defined locally in the wizard (triaxial pattern), not imported from `run.ts`.** `run.ts` still exports `BbsBarRow`/`EarthworkSegmentRow` per §2a; the wizard's local copies are structurally identical, so the run body passes `bbBars`/`ewSegments` straight through as the spec sketches. Row numbers are non-null with the settlement-layer `v ?? 0` coercion; only the optional mid-section areas stay nullable (a mid of 0 would wrongly enable prismoidal with A_m = 0 — blank must stay null).
+- **Course-build smoke count 31 → 32** (both assertions, comment updated) and the exam-questions-structures smoke's hardcoded `COURSES` list gained `"site-quantities"` (same pattern — without it the "no unexpected courses" checks fail on the new course).
+- **Casts dropped in `site-quantities-course.ts`.** The 8 `as unknown as CheckpointExampleRef` casts are gone now the union carries the four refs (spec §6a called this optional cleanup; done).
+
+### Verification (G2, after wiring)
+
+- Engine goldens via the live API (restarted engine, registrations in): BBS net 62.499 kg / with wastage 65.624 kg / 71.2 m / 26 bars; mix f_cr 35.87 MPa, cement 370.0, fine 718.2, coarse 1097.6, total 2370.8 kg/m³; earthwork end-area net 650.00 m³, prismoidal net 666.67 m³; deflection δ_max 8.438 mm, L/δ 711.1, U 0.352 — all exact.
+- `pytest tests/test_bar_bending_schedule.py tests/test_concrete_mix_design.py tests/test_earthwork_volumes.py tests/test_beam_deflection.py -q`: **19 passed**. Full engine suite: **1066 passed, 0 failed**.
+- `pnpm --filter web typecheck` equivalent (`./apps/web/node_modules/.bin/tsc --noEmit --incremental false -p apps/web/tsconfig.json`, solo): **0 errors** (re-run after the final edit).
+- Fallback regen: **69 → 73 examples**, `--check` passes ("Verified 73 reproducible fallback examples"); the four new `inputPayload`s equal the §4 baselines mapped through `buildInputs`.
+- Course-build smoke: **1697 checks, 0 failures** (Structures track now 11 courses). Exam-questions-structures smoke: **1006 passed, 0 failed** (theory 38, calc 92).
+- No `pnpm build` run (parent runs one at the end; builds are sequential across workers).
+
+### Remaining for G2 (parent, after deploy)
+
+- Apply migration `20261203122000_register_site_quantities_modules.sql` before the push.
+- Live checks: run each of the four methods in the wizard on its golden inputs and confirm the numbers; save one analysis per method and confirm the saved example refreshes; open the `site-quantities` course and attempt one checkpoint per lesson (step indices verified against the example files: bbs 0/3, mix 0/1, earthwork 0/1, deflection 1/2).
+- Owner taps Publish reference content after the deploy (spec §10): catalog flips `beam-deflection`, `concrete-mix-design`, `earthwork-volumes` to live, adds `bar-bending-schedule`, and publishes the `site-quantities` course + §7 exam banks.
+
+## Wiring applied — Group 7: materials lab (2026-12-03)
+
+Wiring spec `~/workspace/omniciv-diagnosis/expansion-g7-wiring-spec.md` applied in full (§1–§8 + §7 regen). Migration `20261203131000_register_materials_lab_modules.sql` exists on disk (3 rows, idempotent ON CONFLICT); parent applies it before the push.
+
+### Spec deviations (all forced by the landed tree or by a check the spec itself ordered)
+
+- **Prefix collisions — steel tensile `st*` → `ts*`, slump `sl*` → `sm*` (G6 `hc*` precedent).** The spec's `st*` fields collide with strip footing, which already owns `st*` in `run.ts` ComputeBody (`stCode`, `stNEd`, `stB`, `stD`, `stH`, `stAsProv`, …), the wizard state and `testing-inputs.ts`; the spec's `sl*` fields collide the same way with the RC slab (`slCode`, `slL`, `slD`, `slH`, `slAsProv`, `slNEd`, `slBc`, …). The new fields are `ts*` (tsShape, tsDiameter, tsWidth, tsThickness, tsGaugeLength, tsYieldLoad, tsMaxLoad, tsFinalLength, tsElastic, tsMinYield, tsMinUltimate, tsMinElongation) and `sm*` (smSlump, smType, smSpecifiedClass) consistently across `run.ts` (ComputeBody + MODULES), `testing-inputs.ts` and the wizard (state, prefill, validation, run body, step-3 forms, review rows). The rename is noted in comments on the ComputeBody block and the wizard state. Engine input names, example files, course file and exam banks are untouched (they carry no `st*`/`sl*` names). `ag*` was free; no rename needed there.
+- **Prefill nullables use `numOrNull(pick(...))`, never `num(..., null)`.** The spec's `agFmMin`/`agFmMax`/minima prefills with a null fallback do not typecheck (`num` takes a NUMBER fallback) — same fix class as G1/G2. `smSpecifiedClass` uses the pick-then-check pattern.
+- **Slump class checkpoint is fill-value, not pick-formula.** The spec's `slump-class-formula` (pick-formula, step 1, `formulaId: "slump_class"`) cannot resolve: `buildChoices` needs three distinct distractor formulas from other steps of the same example, but the slump example has only 3 steps total (reported / class / specified-class check), so at most 2 distractors exist. Course-build smoke failed on it ("checkpoint slump-class-formula does not resolve"). It is now `slump-class`, fill-value on step 1 — "What consistence class number (1–5) does the worked measurement fall in?" (expected 2, S2). The other two pick-formula checkpoints resolve (aggregate has 6 steps, steel has 6).
+- **Aggregate validation skips fully-blank envelope rows.** A blank added envelope row (all null) would otherwise fail validation while `run.ts` `buildInputs` drops it — validation now matches the engine-side filter.
+- **Step-3 blocks are full input forms, not the spec's sketches** (the wizard has no generic step-3 fallback, same as G1/G6): aggregate gets the type button-row, repeatable sieve table (add/remove, minimum two), pan mass, repeatable envelope table with the "quote it from the spec" note, and FM min/max (coarse only); steel gets the shape button-row, diameter or width+thickness, gauge/loads/final-length fields, repeatable elastic-readings table (ImportTrials wired) and the optional minima; slump gets the slump field, type button-row, specified-class select and the class table. Each block carries its own `!inputsValid` footer. `NumberField` already renders `inputMode="decimal"` itself, so no per-field `inputMode` was added. Validation branches return booleans directly; all new state vars are in the `inputsValid` dependency array.
+- **Exam-bank merge check done first (G2 §7b pattern).** `"materials-lab"` exists only in `exam-questions-structures.ts` (theory + calc under the same new key, in the one file) — no other bank carries the key, so nothing is overwritten by the plain-spread merge in `exam-questions.ts`. Theory guides are 4 points each (smoke allows 3–4); calc carries `tolerance: 0.02` throughout; calc-1 uses `unit: null` (dimensionless); all six calc expected values are distinct and come from the course's worked examples.
+- **Course-build smoke count 36 → 37** (both assertions, comment now names G7) and the exam-questions-structures smoke's hardcoded `COURSES` list gained `"materials-lab"` (G2 pattern). The `CURRICULUM_PATH` comment in `learn.ts` was also corrected (it still said 35 courses / G1–G5 after G6 landed). TRACKS placement follows the spec: `materials-lab` immediately after `concrete-strength-quality` in the Structures & Concrete track — the smoke's strictly-increasing invariant holds because it sits at the same position in `CURRICULUM_PATH`.
+- **§7 testing-seed edit not needed.** `getTestingExamples` derives from `TESTING_INPUTS` directly — no list exists there. The regen proves it: all three new keys landed from the §3 baselines alone.
+- **Wizard touchpoints 9–10 needed no extra code beyond the meta entries.** Typical values read `cfg.example.inputs` generically (line ~8493) and the picker groups from `METHODS` in `methods.ts`. `importTrials` branches were added for the two row-list methods (`aggregate-grading` → `agSieves`, `steel-tensile` → `tsElastic`).
+- **Course file docstring updated** (it said checkpoints "are NOT in this file yet"; the §5c paste-back is now in).
+
+### Verification (G7, after wiring)
+
+- Engine goldens via the live API (restarted engine, §8 registrations in): aggregate FM 2.51, envelope margin 1.0, total mass 1,000 g; steel area 113.10 mm², f_y 486.31 MPa, f_u 601.25 MPa, elongation 15.00%, E 199,925 MPa, f_u/f_y 1.236; slump reported 80 mm, class S2 — all exact.
+- `pytest tests/test_aggregate_grading.py tests/test_steel_tensile.py tests/test_slump.py -q`: **18 passed**. Full engine suite: **1,066 passed, 0 failed** (no order-dependent flakiness in this run).
+- `pnpm --filter web typecheck` equivalent (`./apps/web/node_modules/.bin/tsc --noEmit --incremental false -p apps/web/tsconfig.json`, solo, run twice — once before and once after the checkpoint fix): **0 errors**.
+- Fallback regen: **85 → 88 examples**, `--check` passes ("Verified 88 reproducible fallback examples"); the three new `inputPayload`s equal the §3 baselines mapped through `buildInputs` (with the `ts*`/`sm*` renames).
+- Course-build smoke: **2,031 checks, 0 failures** (Structures & Concrete track now 13 courses; path 37 steps). Exam-questions-structures smoke: **1,142 passed, 0 failed** (theory 44, calc 104).
+- No `pnpm build` run (parent runs one at the end; builds are sequential across workers).
+
+### Remaining for G7 (parent, after deploy)
+
+- Apply migration `20261203131000_register_materials_lab_modules.sql` before the push.
+- Live checks: run each golden in the wizard (§3 baselines) and confirm the numbers; run the refusal cases (envelope breach at 0.300 mm band 25–30% → anomaly, FM still 2.51; P_max 50 kN < P_y 55 kN → anomaly, no results; shear slump → anomaly, no results; 3 mm slump → reported 0 mm, no class); save one analysis per method and confirm the saved example refreshes; open the `materials-lab` course and attempt one checkpoint per lesson (step indices verified against the example files: aggregate 2/1/4, steel 1/4/5, slump 0/1).
+- Owner taps Publish reference content after the deploy (spec §9): catalog flips `slump-workability`, `aggregate-grading`, `steel-tensile` to live, and publishes the `materials-lab` course + §6 exam banks.
+
+## Expansion wiring — CLOSEOUT (wiring coordinator, 2026-12-03 ~14:15 WAT)
+
+All seven wiring specs applied, one group at a time (G1 settlement done by the coordinator directly, G2–G7 by sequential child workers), then the queued wizard patches, the three wiring-phase decisions, and the loose ends the children flagged. Tree verified green end to end; ready for the parent to apply the 7 migrations and push.
+
+### Per-group result — all PASS
+
+| Group | Modules | Goldens | Fallbacks | Course smoke |
+|---|---|---|---|---|
+| G1 settlement | geotech.settlement | settlement goldens exact | 68 → 69 | 1636, 0 failures (Geotechnical 8 courses) |
+| G2 site quantities | bar bending schedule, concrete mix design, earthwork volumes, beam deflection | BBS 62.499 kg net / 65.624 kg w/ wastage; mix f_cr 35.87 MPa; earthwork 650.00 / 666.67 m³; deflection δ 8.438 mm | 69 → 73 | 1697, 0 failures (Structures 11) |
+| G3 structural safety | wind load, seismic base shear, steel column | wind F 244.5 kN; seismic V 458.3 kN; column P_c 1843.0 kN, U 0.760 | 73 → 76 | 1770, 0 failures (Structures 12) |
+| G4 water supply & drainage | pump sizing, water demand, sewer design | pump TDH 36.005 m, P_w 17.661 kW; demand peak-hour 3750.0 m³/day; sewer D 0.30 m, V 1.056 m/s, U 0.731 | 76 → 79 | 1829, 0 failures (Water 7) |
+| G5 ground investigation | SPT/CPT correlation, permeability, CBR | SPT (N1)60 20.00, φ′ 32.9°; perm k 8.333e-04 / 2.3105e-05 / 4.0e-04 m/s; CBR 7.44% / repeat 24.80% | 79 → 82 | 1918, 0 failures (Geotechnical 9) |
+| G6 highway operations | sight distance, highway capacity, signal timing | SSD 196.50 m; capacity v/c 0.713 LOS C; signal Co 40.80 s | 82 → 85 | 1975, 0 failures (Surveying & Highways 5) |
+| G7 materials lab | aggregate grading, steel tensile, slump | FM 2.51; f_y 486.31 MPa, f_u 601.25 MPa, elong 15.00%; slump 80 mm class S2 | 85 → 88 | 2031, 0 failures (Structures 13; path 37 steps) |
+
+Spec deviations worth knowing (all in the per-group HANDOVER sections): prefix collisions renamed in the wiring layer only — settlement `st*`→`se*`, seismic `sb*`→`eq*`, highway capacity `hc*`→`cap*`, steel tensile `st*`→`ts*`, slump `sl*`→`sm*`; `inputsSummary` not `reviewRows`; `numOrNull(pick(...))` never `num(..., null)`; full step-3 forms (no generic fallback); `inputsValid` deps updated; one baseline per module (extra modes via probe/checkpoints); exam calc tolerance exactly 0.02 (relative); theory guides 3–4 points; calc `unit: null` for dimensionless; G6 deleted the `passing-sight-distance` catalog entry per spec (folded into sight distance; run.ts alias kept). The wind/seismic order-dependent test flake cleared during G6 (not chased).
+
+### Wizard patches — APPLIED (HANDOVER mobile-UI diagnosis, re-grepped anchors)
+
+- Steps card `card p-5 fade-in` → `card p-5 pb-28 fade-in` (NewAnalysisWizard.tsx:8269).
+- Sticky Back/Continue bar `bg-surface/90 … backdrop-blur` → solid `bg-surface` (:26035).
+- Review assumptions: `<Chip variant="assumption">` → `<span class="chip chip-assumption whitespace-normal break-words text-left">`, container `items-center` → `items-start` (:25825).
+- WorkedCalculation.tsx formula container gains right-edge fade `[mask-image:linear-gradient(to_right,#000_88%,transparent_100%)]` (:126).
+- CopyButton.tsx gains `shrink-0 whitespace-nowrap` (:35).
+- `run()` 400 ms loading debounce: `loadingTimerRef` (useRef, near `prefillApplied`), timer arms `setLoading(true); setRan(false);`, `finally` clears it first. Mobile-UI smoke still 53/53.
+
+### Wiring-phase decisions — all three DONE
+
+- (a) **P_water module-aware labels — DONE, verified both ways.** `result-meta.ts` gains `RESULT_META_BY_MODULE` (`hyd.pump_sizing: { P_water: { symbol: "P_w", label: "Water power" } }`); `run.ts` `mapEngine` takes `moduleKey` (call site passes `spec.engineKey`) and looks the override up before the flat `RESULT_META`. Before the fix the regen showed the bug exactly: 17.661 kW labelled "Hydrostatic thrust (water)". After: regen shows `P_water → "Water power", 17.661 kW`, and a probe of the same lookup gives lateral-earth-pressure `P_water → "Hydrostatic thrust (water)"` (flat table untouched, no regression). **Pump-sizing flipped live in methods.ts** (`status: "planned"` → `"live"`).
+- (b) Settlement alias moved from `geotech.consolidation` to `geotech.settlement` (G1).
+- (c) Wind-load catalog wording: methods.ts "building envelope" → "building face (walls)".
+
+### Loose ends the children flagged — FIXED
+
+- **picker-coverage.test.cjs** (G3 flag): the two structural tests already passed (every live method has a wizard config and vice versa); only the hardcoded expectations were stale. Updated: transportation browse list gains highway-capacity/sight-distance/signal-timing; per-domain counts now geotechnical [16, 19], structural [28, 28], hydraulics [12, 10], transportation [8, 8], materials [6, 6], surveying [4, 4], environmental [4, 6], mathematics [3, 3]. The hydraulics/environmental split is deliberate (G4 spec §3): water-demand + sewer-design are catalog domain "environmental" but picked under the hydraulics department — documented in the test comment, domain NOT flipped. Test now 6/6.
+- **Exam water-surveying smoke** (G4/G6 flag: 8 pre-existing failures from a stale COURSES list): added fluid-mechanics, hydrology, water-treatment, pavement-design to COURSES + EXAMPLES (incl. DO_SAG_EXAMPLE for the 3.444 DO_min value). Two real bank issues found while doing it: water-treatment theory-3 had a 5-point guide — trimmed to 4 by merging the two backwash points (no content lost); the two legacy courses ship 8 calc questions vs the script's exact-6 rule — the script now accepts 6–8 with sequential ids (deleting valid questions would shrink the track-exam pool). Now **186/186 PASSED**.
+- **Exam geotech smoke** (G5 flag: 11 pre-existing failures): added the strip/raft/combined-footing examples to the deep-foundations pool (calc-18–26 are footing-family values, not pile values) and foundation-settlement to COURSES + EXAMPLES (settlement ×3 examples); added a PROSE_ONLY_VALUES table (same pattern as the water smoke) for the three values the numeric scan cannot see — calc-22 q_max 37 (lesson text only), calc-24 x̄ 1714.3 (substituted text / string-carried), calc-26 475.7 (magnitude of signed −475.7). Now **ALL CHECKS PASSED** (theory 28, calc 73).
+
+### Final verification (this tree, after all wiring + patches + decisions)
+
+- Engine suite: **1066 passed, 1 warning**.
+- Typecheck (solo): **0 errors**.
+- Node tests (infra/tests/*.test.cjs): **37/37** (citations 3, levelling 4, method-lists 4, picker-coverage 6, testing-sync 10, traverse 4, wizard-refusals 6).
+- Fallback regen: **88 examples, `--check` passes**.
+- Course-build smoke: **2031 checks, 0 failures**.
+- Exam smokes: structures **1142/1142**, water-surveying **186/186**, geotech **ALL CHECKS PASSED**.
+- Mobile-UI smoke: **53/53**.
+- Full `pnpm build` (sequential, alone): **exit 0**, SW 153 files precached, 0 warnings.
+
+### Push — parent applies migrations, then pushes
+
+- **7 migrations (all confirmed on disk, 20 rows)** — apply before the push, in order: `20261203121000_register_settlement_modules.sql` (1 row), `20261203122000_register_site_quantities_modules.sql` (4), `20261203123000_register_structural_safety_modules.sql` (3), `20261203124000_register_water_drainage_modules.sql` (3), `20261203125000_register_ground_investigation_modules.sql` (3), `20261203130000_register_highway_operations_modules.sql` (3), `20261203131000_register_materials_lab_modules.sql` (3).
+- **Manifests (both needed — the expansion build was never pushed):** `~/workspace/omniciv-diagnosis/expansion-seven-groups-manifest.txt` (95 files: 20 engine modules, 20 example files, 7 course files, 7 migrations, HANDOVER.md, specs) + `~/workspace/omniciv-diagnosis/expansion-wiring-manifest.txt` (20 files: 6 `__init__.py`, run.ts, methods.ts, testing-inputs.ts, NewAnalysisWizard.tsx, learn.ts, checkpoints.ts, result-meta.ts, verified-testing-examples.json, WorkedCalculation.tsx, CopyButton.tsx, picker-coverage.test.cjs, exam-questions-structures/water-surveying/geotechnical.ts). Diagnosis smoke scripts are NOT in either manifest (they live outside the repo, not pushed).
+- Note: exam-questions-*.ts are in the WIRING manifest, not the 95 — the exam banks for the 7 new courses were authored by the wiring specs (§7), not the build.
+- After deploy: owner taps Publish reference content (new methods, 7 courses, exam banks). The auto-publish workflow will also run if the push touches a watched path (methods.ts is not watched; testing-inputs.ts / seed paths are — expect a run).
+
+### Live checks owed after deploy (parent)
+
+- Wizard `?try=1` golden per new method (20 runs); save one analysis per method and confirm the saved example refreshes; one checkpoint per lesson in each of the 7 new courses.
+- Pump-sizing run shows 17.661 kW as "Water power" (not "Hydrostatic thrust (water)"); lateral-earth-pressure runs unchanged.
+- Wizard patches on the phone: last input field scrolls clear of the sticky bar; Review assumptions wrap in full; long formula fades at the right edge; "Copy steps" stays on one line; fast runs show no "Computing…" flash.
+- Picker browse: Transportation lists 8 incl. the three highway methods; search "pavement"/"ESAL"/"rapid"/"disinfection" still finds the pinned methods.

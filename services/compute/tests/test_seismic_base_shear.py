@@ -1,0 +1,178 @@
+"""Golden tests for struct.seismic_base_shear (ASCE 7-10 / BS EN 1998-1:2004).
+
+Two scenarios, one per code path, each worked by hand:
+
+* ASCE 7-10 — S_s = 1.0g, S_1 = 0.4g, site class D, R = 8, I_e = 1.0,
+  W = 5,000 kN, h_n = 12 m, special steel moment frame, regular:
+    F_a = 1.1 (Table 11.4-1, class D at S_s = 1.0)
+    F_v = 1.6 (Table 11.4-2, class D at S_1 = 0.4)
+    S_DS = (2/3)·1.1·1.0 = 0.7333 g;  S_D1 = (2/3)·1.6·0.4 = 0.4267 g
+    T_a = 0.0724·12^0.8 = 0.0724·7.300 = 0.5285 s (Table 12.8-2)
+    C_s = S_DS/(R/I_e) = 0.7333/8 = 0.09167
+    upper: S_D1/(T·(R/I_e)) = 0.4267/(0.5285·8) = 0.1009 — does not govern
+    lower: max(0.044·0.7333·1.0, 0.01) = 0.0323 — does not govern
+    (S_1 = 0.4 < 0.6, so the 0.5·S_1/(R/I_e) floor does not apply)
+    V = 0.09167·5,000 = 458.3 kN
+    distribution, k = 1 + (0.5285 − 0.5)/2.0 = 1.0143, storeys 1,250 kN
+    at 3 / 6 / 9 / 12 m: Σ w·h^k = 38,654 → F = 45.2 / 91.2 / 137.6 / 184.3 kN
+* EN 1998-1 — a_g = 0.2g, ground type C (Type 1), q = 4.0, m = 500 t,
+  H = 12 m, concrete moment frame, 4 storeys, regular:
+    Type 1, C: S = 1.15, T_B = 0.20 s, T_C = 0.60 s, T_D = 2.0 s
+    T_1 = 0.075·12^(3/4) = 0.075·6.447 = 0.4836 s
+    lateral force method applies: T_1 = 0.4836 ≤ min(4·0.60, 2.0) = 2.0 s
+    T_B ≤ T_1 ≤ T_C → S_d = a_g·S·2.5/q = 0.2·1.15·2.5/4 = 0.14375 g
+    (lower bound β·a_g = 0.04 g does not govern)
+    λ = 0.85 (T_1 = 0.4836 ≤ 2·T_C = 1.2 s and 4 storeys > 2)
+    F_b = 0.14375·9.81·500·0.85 = 599.3 kN
+    distribution (Eq. 4.11), 125 t at 3 / 6 / 9 / 12 m:
+    Σ z·m = 3,750 t·m → F = 59.9 / 119.9 / 179.8 / 239.7 kN
+
+Both distributions sum back to the base shear. The refusal cases are
+the method's own scope limits, not input typos: site class F, site
+class E at S_s ≥ 1.0, ground types S1/S2, a period beyond the lateral
+force method's range, and an irregular building.
+"""
+from __future__ import annotations
+
+import math
+
+from omniciv_compute.core import registry
+from omniciv_compute.modules.structural import seismic_base_shear  # noqa: F401  self-registers struct.seismic_base_shear
+
+
+def _result(inputs, citation):
+    module = registry.get("struct.seismic_base_shear")
+    assert module is not None, "struct.seismic_base_shear should be registered"
+    return module.run(inputs, standard_citation=citation)
+
+
+def _vals(out):
+    return {r["key"]: r["value"] for r in out["results"]}
+
+
+STOREYS_ASCE = [
+    {"height": 3.0, "load": 1250.0},
+    {"height": 6.0, "load": 1250.0},
+    {"height": 9.0, "load": 1250.0},
+    {"height": 12.0, "load": 1250.0},
+]
+ASCE = {
+    "code": "ASCE7", "Ss": 1.0, "S1": 0.4, "site_class": "D", "R": 8.0, "Ie": 1.0,
+    "W": 5000.0, "hn": 12.0, "system": "steel_moment", "storeys": STOREYS_ASCE,
+}
+EC8 = {
+    "code": "EC8", "ag": 0.2, "ground_type": "C", "q": 4.0, "mass": 500.0,
+    "height": 12.0, "system": "concrete_moment", "n_storeys": 4,
+    "storeys": [{"height": 3.0, "load": 125.0}, {"height": 6.0, "load": 125.0},
+                {"height": 9.0, "load": 125.0}, {"height": 12.0, "load": 125.0}],
+}
+
+
+def test_asce_matches_hand_calc():
+    out = _result(ASCE, "ASCE 7-10, §12.8")
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["SDS"], 0.7333, abs_tol=0.0005)
+    assert math.isclose(vals["SD1"], 0.4267, abs_tol=0.0005)
+    assert math.isclose(vals["T"], 0.5285, abs_tol=0.001)
+    assert math.isclose(vals["Cs"], 0.09167, abs_tol=0.0005)
+    assert math.isclose(vals["V_base"], 458.3, abs_tol=0.5)
+    assert [r["key"] for r in out["results"]] == ["SDS", "SD1", "T", "Cs", "V_base"]
+    cs_step = next(s for s in out["steps"] if s["label"].startswith("Seismic response coefficient"))
+    assert math.isclose(cs_step["value"], 0.09167, abs_tol=0.0005)
+    dist_step = next(s for s in out["steps"] if s["label"].startswith("Vertical distribution"))
+    assert math.isclose(dist_step["value"], 458.3, abs_tol=0.5)
+    assert "45.2" in dist_step["substituted"] and "184.3" in dist_step["substituted"]
+    assert all("ASCE 7-10" in s["citation"] for s in out["steps"])
+    assert all("EN 1998" not in a for a in out["assumptions"])
+    assert out["plots"] == []
+    # Suitability signals: C_s and V are results; R and W are visible givens.
+    r_param = next(p for p in out["parameters"] if p["symbol"] == "R")
+    assert r_param["value"] == "8" and r_param["role"] == "given"
+
+
+def test_asce_upper_bound_governs_for_long_period():
+    # Same site, but a flexible frame (T supplied = 2.0 s): the upper bound
+    # S_D1/(T·(R/I_e)) = 0.4267/(2.0·8) = 0.02667 caps C_s below 0.09167 —
+    # but the lower bound max(0.044·S_DS·I_e, 0.01) = 0.0323 is higher than
+    # the cap, so the floor governs: C_s = 0.0323, V = 161.5 kN.
+    out = _result({**ASCE, "T": 2.0, "storeys": None}, "ASCE 7-10, §12.8")
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["Cs"], 0.0323, abs_tol=0.0005)
+    assert math.isclose(vals["V_base"], 161.5, abs_tol=0.5)
+
+
+def test_ec8_matches_hand_calc():
+    out = _result(EC8, "BS EN 1998-1:2004, §4.3.3.2")
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["T"], 0.4836, abs_tol=0.001)
+    assert math.isclose(vals["Sd"], 0.14375, abs_tol=0.0005)
+    assert math.isclose(vals["lambda"], 0.85, abs_tol=0.001)
+    assert math.isclose(vals["F_b"], 599.3, abs_tol=0.5)
+    assert [r["key"] for r in out["results"]] == ["T", "Sd", "lambda", "F_b"]
+    sd_step = next(s for s in out["steps"] if s["label"].startswith("Design spectral acceleration"))
+    assert math.isclose(sd_step["value"], 0.14375, abs_tol=0.0005)
+    dist_step = next(s for s in out["steps"] if s["label"].startswith("Vertical distribution"))
+    assert math.isclose(dist_step["value"], 599.3, abs_tol=0.5)
+    assert "59.9" in dist_step["substituted"] and "239.7" in dist_step["substituted"]
+    assert all("BS EN 1998-1" in s["citation"] for s in out["steps"])
+    assert all("ASCE" not in a for a in out["assumptions"])
+    assert out["plots"] == []
+
+
+def test_ec8_lambda_is_one_for_two_storeys():
+    # Same building, 2 storeys: λ = 1.0, so F_b = 0.14375·9.81·500 = 705.1 kN.
+    out = _result({**EC8, "n_storeys": 2, "storeys": None}, "BS EN 1998-1:2004, §4.3.3.2")
+    assert out["status"] == "ok"
+    assert math.isclose(_vals(out)["F_b"], 705.1, abs_tol=0.5)
+
+
+def test_site_class_F_is_anomaly():
+    out = _result({**ASCE, "site_class": "F"}, "ASCE 7-10, §12.8")
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert any("site-specific" in lim for lim in out["limitations"])
+
+
+def test_irregular_building_is_anomaly():
+    out = _result({**ASCE, "regular_in_elevation": False}, "ASCE 7-10, §12.8")
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    out_ec8 = _result({**EC8, "regular_in_elevation": False}, "BS EN 1998-1:2004, §4.3.3.2")
+    assert out_ec8["status"] == "anomaly"
+
+
+def test_ec8_long_period_is_anomaly():
+    # A 40 m concrete frame estimates T_1 = 0.075·40^0.75 = 1.19 s; a
+    # supplied T_1 = 2.5 s exceeds min(4·T_C, 2.0) = 2.0 s for ground C.
+    out = _result({**EC8, "T1": 2.5}, "BS EN 1998-1:2004, §4.3.3.2")
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert any("modal response spectrum" in lim for lim in out["limitations"])
+
+
+def test_ec8_special_ground_is_anomaly():
+    out = _result({**EC8, "ground_type": "S1"}, "BS EN 1998-1:2004, §4.3.3.2")
+    assert out["status"] == "anomaly"
+
+
+def test_storey_mismatch_is_anomaly():
+    out = _result({**ASCE, "storeys": [{"height": 3.0, "load": 1000.0}]}, "ASCE 7-10, §12.8")
+    assert out["status"] == "anomaly"
+    assert any("do not sum" in lim or "sum to" in lim for lim in out["limitations"])
+
+
+def test_worked_calculation_present():
+    out = _result(ASCE, "ASCE 7-10, §12.8")
+    assert len(out["steps"]) >= 5, "must expose a step-by-step Worked Calculation"
+    assert all("expression" in s for s in out["steps"])
+    assert out["provenance"]["input_hash"].startswith("sha256:")
+    assert out["provenance"]["module_key"] == "struct.seismic_base_shear"
+    assert out["provenance"]["module_version"] == "0.1.0"
+
+
+def test_reproducible():
+    assert _result(ASCE, "ASCE 7-10, §12.8")["results"] == _result(ASCE, "ASCE 7-10, §12.8")["results"]
+    assert _result(EC8, "BS EN 1998-1:2004, §4.3.3.2")["results"] == _result(EC8, "BS EN 1998-1:2004, §4.3.3.2")["results"]

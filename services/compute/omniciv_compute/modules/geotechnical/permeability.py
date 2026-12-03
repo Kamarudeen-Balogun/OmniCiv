@@ -1,0 +1,240 @@
+"""geotech.permeability — hydraulic conductivity (k) of a soil from a
+laboratory permeability test, or the Hazen estimate from the grading
+curve.
+
+Scope (v0.1.0)
+--------------
+Three modes, one module — the inputs are exactly what a laboratory
+sheet states:
+
+* ``constant_head`` — constant-head test (BS 1377-5 / ASTM D2434):
+  the volume V of water collected in time t through a specimen of
+  length L and cross-sectional area A under a constant head
+  difference h::
+
+      k = V·L / (A·h·t)
+
+* ``falling_head`` — falling-head test (BS 1377-5 / ASTM D5084):
+  the head in a standpipe of area a falls from h1 to h2 in time t
+  through a specimen of length L and area A::
+
+      k = (a·L / (A·t)) · ln(h1/h2)
+
+* ``hazen`` — Hazen's estimate ``k ≈ C·D10²`` (k in cm/s, D10 in
+  cm), with C defaulting to 100. This is an ESTIMATE, labelled as
+  such in the steps: it applies only to clean, fairly uniform sands,
+  with D10 in the range 0.1–3.0 mm. Outside that range the estimate
+  is refused (anomaly), not extrapolated.
+
+The headline result is k in m/s (with the cm/s value alongside).
+A typical-material band is reported as indicative guidance, not a
+classification — the bands are the usual textbook ranges (clean
+gravels and coarse sands at the permeable end, clays at the
+practically impermeable end).
+
+No plot renderer exists in v0.1.0, so this module emits no plot
+(``plots: []``).
+
+Deterministic, self-checking and fully transparent — the returned
+``steps[]`` are a Worked Calculation sufficient to reproduce every
+number by hand (docs/GUARDRAILS.md §4). The LLM must never
+reproduce this math itself.
+"""
+from __future__ import annotations
+
+import math
+
+from ...core import provenance, registry
+from ...core.validation import Checks
+from ...schemas.geotechnical.permeability import PermeabilityInput
+
+VERSION = "0.1.0"
+_MS = "m/s"
+_CMS = "cm/s"
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
+
+
+def _material_band(k_ms: float) -> str:
+    """Indicative typical-material band for a hydraulic conductivity —
+    textbook guidance, not a classification."""
+    if k_ms >= 1e-3:
+        return "gravel / very permeable (typical of clean gravels)"
+    if k_ms >= 1e-5:
+        return "clean sand (typical of clean sands)"
+    if k_ms >= 1e-7:
+        return "silty sand to silt (typical of silty sands and silts)"
+    return "clay / practically impermeable (typical of clays)"
+
+
+def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
+    checks = Checks()
+    steps: list[dict] = []
+    limitations: list[str] = []
+
+    if model.standard == "ASTM":
+        cite = standard_citation or ("ASTM D2434" if model.mode == "constant_head" else "ASTM D5084")
+        std_name = "ASTM D2434" if model.mode == "constant_head" else "ASTM D5084"
+    else:
+        cite = standard_citation or "BS 1377-5"
+        std_name = "BS 1377-5"
+
+    results: list[dict] = []
+    parameters: list[dict] = []
+    if model.mode == "hazen":
+        # No test is run in hazen mode — the estimate comes from the
+        # grading curve alone, so the head-test assumptions (test
+        # procedure, saturated specimen) do not apply here.
+        assumptions = [
+            "Hazen estimate from the grading curve — an estimate, not a laboratory test (Hazen 1892)",
+            "applies only to clean, fairly uniform sands with D10 = 0.1–3.0 mm",
+        ]
+    else:
+        assumptions = [
+            f"test procedure to {std_name} — the standard governs how the test is run",
+            "laminar flow through a saturated specimen (Darcy's law) — the test is only valid while flow stays laminar",
+            "the specimen is fully saturated and the flow is steady (constant-head) or quasi-steady (falling-head) over the timed interval",
+        ]
+
+    if model.mode == "constant_head":
+        formula_id = "perm_const_head"
+        v_mm3 = model.volume_cm3 * 1000.0  # cm³ → mm³
+        k_mm_s = v_mm3 * model.length_mm / (model.area_mm2 * model.head_mm * model.time_s)
+        k_ms = k_mm_s / 1000.0
+        k_cm_s = k_ms * 100.0
+        steps.append(_step(
+            "Hydraulic conductivity — constant head (Darcy's law)",
+            r"k = \dfrac{V\,L}{A\,h\,t}",
+            f"k = ({model.volume_cm3:g} cm³ = {v_mm3:.0f} mm³)·{model.length_mm:g} / "
+            f"({model.area_mm2:g}·{model.head_mm:g}·{model.time_s:g}) = {k_mm_s:.4f} mm/s = {k_ms:.3e} m/s",
+            k_ms, _MS, "perm_const_head", cite,
+        ))
+        parameters.extend([
+            {"symbol": "V", "name": "Volume of water collected", "value": f"{model.volume_cm3:g}", "unit": "cm³", "role": "given"},
+            {"symbol": "L", "name": "Specimen length", "value": f"{model.length_mm:g}", "unit": "mm", "role": "given"},
+            {"symbol": "A", "name": "Specimen cross-sectional area", "value": f"{model.area_mm2:g}", "unit": "mm²", "role": "given"},
+            {"symbol": "h", "name": "Constant head difference", "value": f"{model.head_mm:g}", "unit": "mm", "role": "given"},
+            {"symbol": "t", "name": "Elapsed time", "value": f"{model.time_s:g}", "unit": "s", "role": "given"},
+        ])
+    elif model.mode == "falling_head":
+        formula_id = "perm_falling_head"
+        k_mm_s = (model.standpipe_area_mm2 * model.length_mm / (model.area_mm2 * model.time_s)) * math.log(model.h1_mm / model.h2_mm)
+        k_ms = k_mm_s / 1000.0
+        k_cm_s = k_ms * 100.0
+        steps.append(_step(
+            "Hydraulic conductivity — falling head",
+            r"k = \dfrac{a\,L}{A\,t} \cdot \ln\!\left(\dfrac{h_1}{h_2}\right)",
+            f"k = ({model.standpipe_area_mm2:g}·{model.length_mm:g}/({model.area_mm2:g}·{model.time_s:g}))·ln({model.h1_mm:g}/{model.h2_mm:g}) "
+            f"= {k_mm_s:.6f} mm/s = {k_ms:.3e} m/s",
+            k_ms, _MS, "perm_falling_head", cite,
+        ))
+        parameters.extend([
+            {"symbol": "a", "name": "Standpipe cross-sectional area", "value": f"{model.standpipe_area_mm2:g}", "unit": "mm²", "role": "given"},
+            {"symbol": "L", "name": "Specimen length", "value": f"{model.length_mm:g}", "unit": "mm", "role": "given"},
+            {"symbol": "A", "name": "Specimen cross-sectional area", "value": f"{model.area_mm2:g}", "unit": "mm²", "role": "given"},
+            {"symbol": "t", "name": "Elapsed time", "value": f"{model.time_s:g}", "unit": "s", "role": "given"},
+            {"symbol": "h_1", "name": "Standpipe head at start", "value": f"{model.h1_mm:g}", "unit": "mm", "role": "given"},
+            {"symbol": "h_2", "name": "Standpipe head at end", "value": f"{model.h2_mm:g}", "unit": "mm", "role": "given"},
+        ])
+    else:  # hazen
+        formula_id = "perm_hazen"
+        d10_cm = model.d10_mm / 10.0
+        hazen_ok = 0.1 <= model.d10_mm <= 3.0
+        checks.assert_true(
+            "hazen_range", hazen_ok,
+            f"the Hazen estimate is stated for clean sands with D10 = 0.1–3.0 mm (got {model.d10_mm:g} mm)",
+        )
+        if hazen_ok:
+            k_cm_s = model.hazen_c * d10_cm ** 2
+            k_ms = k_cm_s / 100.0
+            steps.append(_step(
+                "Hydraulic conductivity — Hazen estimate (ESTIMATE, not a test)",
+                r"k \approx C \cdot D_{10}^{2}",
+                f"k ≈ {model.hazen_c:g}·({d10_cm:g} cm)² = {k_cm_s:.4f} cm/s = {k_ms:.3e} m/s  "
+                "(ESTIMATE — clean, fairly uniform sands only, D10 = 0.1–3.0 mm)",
+                k_ms, _MS, "perm_hazen", "Hazen (1892)",
+                note="ESTIMATE from the grading curve, not a measured permeability — confirm with a head test where the value matters.",
+            ))
+            parameters.append({"symbol": "D_{10}", "name": "Effective grain size", "value": f"{model.d10_mm:g}", "unit": "mm", "role": "given"})
+            parameters.append({"symbol": "C", "name": "Hazen coefficient", "value": f"{model.hazen_c:g}", "unit": "", "role": "given"})
+        else:
+            limitations.append(
+                f"Hazen estimate NOT computed — D10 = {model.d10_mm:g} mm is outside the stated range of 0.1–3.0 mm "
+                "for clean sands; the estimate was not extrapolated"
+            )
+            return {
+                "status": "anomaly",
+                "results": [],
+                "parameters": parameters,
+                "assumptions": assumptions,
+                "limitations": limitations + ["no plot renderer exists in v0.1.0, so this run carries no plot"],
+                "steps": steps,
+                "plots": [],
+                "checks": checks.items,
+                "provenance": provenance.build(
+                    inputs=model.model_dump(),
+                    module_key="geotech.permeability",
+                    module_version=VERSION,
+                    formula_id=formula_id,
+                    standard_citation=standard_citation,
+                ),
+            }
+
+    checks.assert_true("k_positive", k_ms > 0, f"hydraulic conductivity must be positive (got {k_ms:.3e} m/s)")
+    band = _material_band(k_ms)
+    steps.append(_step(
+        "Typical-material band (indicative guidance)",
+        r"k\ \text{band}",
+        f"k = {k_ms:.3e} m/s ({k_cm_s:.3e} cm/s) — {band}",
+        k_ms, _MS, formula_id, cite,
+        note="Indicative textbook band, not a classification — the value itself is the result.",
+    ))
+    results.append({"key": "k", "symbol": "k", "value": k_ms, "unit": _MS, "classification": "result"})
+    results.append({"key": "k_cm_s", "symbol": "k", "value": k_cm_s, "unit": _CMS, "classification": "result"})
+    parameters.append({"symbol": "k", "name": f"Hydraulic conductivity — {band}", "value": f"{k_ms:.3e}", "unit": _MS, "role": "derived"})
+    limitations.append("no plot renderer exists in v0.1.0, so this run carries no plot")
+
+    status = "ok" if checks.all_passed else "anomaly"
+    return {
+        "status": status,
+        "results": results,
+        "parameters": parameters,
+        "assumptions": assumptions,
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="geotech.permeability",
+            module_version=VERSION,
+            formula_id=formula_id,
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+registry.register(
+    registry.Module(
+        key="geotech.permeability",
+        version=VERSION,
+        domain="geotechnical",
+        schema=PermeabilityInput,
+        fn=run,
+        output_keys=["k", "k_cm_s"],
+        formula_ids=["perm_const_head", "perm_falling_head", "perm_hazen"],
+    )
+)

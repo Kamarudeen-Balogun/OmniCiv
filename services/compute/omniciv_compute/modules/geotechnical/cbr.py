@@ -1,0 +1,223 @@
+"""geotech.cbr — California Bearing Ratio from a load–penetration test
+(BS 1377-4 / ASTM D1883).
+
+Scope (v0.1.0)
+--------------
+The laboratory CBR test drives a 50 mm plunger into a compacted
+specimen and records the load at 2.5 mm and at 5.0 mm penetration.
+The CBR at each penetration is the test load as a percentage of the
+standard load for a standard crushed rock::
+
+    CBR at 2.5 mm = load / 13.44 kN × 100
+    CBR at 5.0 mm = load / 20.16 kN × 100
+
+The governing value is the 2.5 mm CBR — UNLESS the 5.0 mm value is
+higher, in which case the test must be repeated; if the repeat
+confirms the higher 5.0 mm value, the 5.0 mm CBR governs. The module
+takes ``repeat_confirmed`` (whether that repeat was done and
+confirmed); a higher 5.0 mm value without a confirmed repeat is
+flagged as a failed check and the run reports ``anomaly``, with the
+2.5 mm value still returned and the repeat stated as the required
+next step — the higher value is never silently adopted.
+
+The design summary reports the governing CBR, an indicative subgrade
+description (typical guidance, not a standard clause), and — for
+CBR ≤ 10 only — the resilient modulus ``Mr = 10 × CBR`` (MPa), the
+Heukelom & Klomp correlation already used by the pavement module
+(``transportation.pavement_flexible``), labelled EMPIRICAL with its
+stated range. Above CBR 10 the correlation is withheld, not
+extrapolated.
+
+No plot renderer exists in v0.1.0, so this module emits no plot
+(``plots: []``).
+
+Deterministic, self-checking and fully transparent — the returned
+``steps[]`` are a Worked Calculation sufficient to reproduce every
+number by hand (docs/GUARDRAILS.md §4). The LLM must never
+reproduce this math itself.
+"""
+from __future__ import annotations
+
+from ...core import provenance, registry
+from ...core.validation import Checks
+from ...schemas.geotechnical.cbr import CbrInput
+
+VERSION = "0.1.0"
+_PCT = "%"
+_KN = "kN"
+_MPA = "MPa"
+_STD_2_5 = 13.44  # standard load at 2.5 mm penetration, kN
+_STD_5_0 = 20.16  # standard load at 5.0 mm penetration, kN
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
+
+
+def _subgrade_description(cbr: float) -> str:
+    """Indicative subgrade description for a governing CBR — typical
+    guidance, not a standard clause."""
+    if cbr < 3.0:
+        return "very poor subgrade"
+    if cbr < 5.0:
+        return "poor subgrade"
+    if cbr < 8.0:
+        return "fair subgrade"
+    if cbr <= 20.0:
+        return "good subgrade"
+    return "excellent subgrade"
+
+
+def run(model: CbrInput, standard_citation: str | None = None) -> dict:
+    checks = Checks()
+    steps: list[dict] = []
+    limitations: list[str] = []
+
+    cite = standard_citation or ("ASTM D1883" if model.standard == "ASTM" else "BS 1377-4")
+    std_name = "ASTM D1883" if model.standard == "ASTM" else "BS 1377-4"
+
+    cbr_2_5 = model.load_2_5 / _STD_2_5 * 100.0
+    cbr_5_0 = model.load_5_0 / _STD_5_0 * 100.0
+
+    steps.append(_step(
+        "CBR at 2.5 mm penetration",
+        r"CBR_{2.5} = \dfrac{P_{2.5}}{13.44\,\mathrm{kN}} \times 100",
+        f"CBR_2.5 = {model.load_2_5:g}/{_STD_2_5:g}·100 = {cbr_2_5:.2f}%",
+        round(cbr_2_5, 2), _PCT, "cbr_2_5", cite,
+    ))
+    steps.append(_step(
+        "CBR at 5.0 mm penetration",
+        r"CBR_{5.0} = \dfrac{P_{5.0}}{20.16\,\mathrm{kN}} \times 100",
+        f"CBR_5.0 = {model.load_5_0:g}/{_STD_5_0:g}·100 = {cbr_5_0:.2f}%",
+        round(cbr_5_0, 2), _PCT, "cbr_5_0", cite,
+    ))
+
+    # ── Governing value: the 2.5 mm rule ─────────────────────────────────
+    if cbr_5_0 > cbr_2_5:
+        checks.assert_true(
+            "repeat_rule", model.repeat_confirmed,
+            f"CBR at 5.0 mm ({cbr_5_0:.2f}%) exceeds CBR at 2.5 mm ({cbr_2_5:.2f}%) — the test must be repeated and the higher value confirmed before it may govern",
+        )
+        if model.repeat_confirmed:
+            governing = cbr_5_0
+            gov_note = "the 5.0 mm value governs — it is higher than the 2.5 mm value and the repeat confirmed it"
+            steps.append(_step(
+                "Governing CBR (repeat rule)",
+                r"CBR = CBR_{5.0}\ \text{if}\ CBR_{5.0} > CBR_{2.5}\ \text{and the repeat confirms it}",
+                f"CBR_5.0 ({cbr_5_0:.2f}%) > CBR_2.5 ({cbr_2_5:.2f}%) and the repeat confirmed it → governing CBR = {governing:.2f}%",
+                round(governing, 2), _PCT, "cbr_governing", cite,
+            ))
+        else:
+            governing = cbr_2_5
+            limitations.append(
+                f"CBR at 5.0 mm ({cbr_5_0:.2f}%) exceeds CBR at 2.5 mm ({cbr_2_5:.2f}%) but no confirmed repeat was "
+                "supplied — the 2.5 mm value governs and the test must be repeated before the higher value may be used"
+            )
+            steps.append(_step(
+                "Governing CBR (repeat rule)",
+                r"CBR = CBR_{2.5}\ \text{unless the higher}\ CBR_{5.0}\ \text{is confirmed by a repeat}",
+                f"CBR_5.0 ({cbr_5_0:.2f}%) > CBR_2.5 ({cbr_2_5:.2f}%) with no confirmed repeat → governing CBR = {governing:.2f}% (2.5 mm value)",
+                round(governing, 2), _PCT, "cbr_governing", cite,
+            ))
+    else:
+        governing = cbr_2_5
+        checks.assert_true(
+            "repeat_rule", True,
+            f"CBR at 2.5 mm ({cbr_2_5:.2f}%) governs — the 5.0 mm value ({cbr_5_0:.2f}%) is not higher, so no repeat is required",
+        )
+        steps.append(_step(
+            "Governing CBR (repeat rule)",
+            r"CBR = CBR_{2.5}\ \text{unless the higher}\ CBR_{5.0}\ \text{is confirmed by a repeat}",
+            f"CBR_5.0 ({cbr_5_0:.2f}%) is not higher than CBR_2.5 ({cbr_2_5:.2f}%) → governing CBR = {governing:.2f}%",
+            round(governing, 2), _PCT, "cbr_governing", cite,
+        ))
+
+    description = _subgrade_description(governing)
+
+    # ── Resilient modulus — EMPIRICAL, CBR ≤ 10 only ─────────────────────
+    mr = None
+    if governing <= 10.0:
+        mr = 10.0 * governing
+        steps.append(_step(
+            "Resilient modulus — EMPIRICAL (Heukelom & Klomp)",
+            r"M_r = 10 \times CBR",
+            f"M_r = 10·{governing:.2f} = {mr:.1f} MPa  (EMPIRICAL — stated for CBR ≤ 10)",
+            round(mr, 1), _MPA, "cbr_mr", cite,
+            note="EMPIRICAL correlation — a rough but standard estimate of the subgrade stiffness; the weakest input in a pavement design.",
+        ))
+    else:
+        limitations.append(
+            f"resilient modulus NOT computed — governing CBR = {governing:.2f}% exceeds the Heukelom & Klomp "
+            "range of CBR ≤ 10; the correlation was not extrapolated"
+        )
+
+    results: list[dict] = [
+        {"key": "CBR_2_5", "symbol": "CBR_{2.5}", "value": round(cbr_2_5, 2), "unit": _PCT, "classification": "result"},
+        {"key": "CBR_5_0", "symbol": "CBR_{5.0}", "value": round(cbr_5_0, 2), "unit": _PCT, "classification": "result"},
+        {"key": "CBR", "symbol": "CBR", "value": round(governing, 2), "unit": _PCT, "classification": "result"},
+    ]
+    if mr is not None:
+        results.append({"key": "Mr", "symbol": "M_r", "value": round(mr, 1), "unit": _MPA, "classification": "result"})
+
+    parameters: list[dict] = [
+        {"symbol": "P_{2.5}", "name": "Plunger load at 2.5 mm penetration", "value": f"{model.load_2_5:g}", "unit": _KN, "role": "given"},
+        {"symbol": "P_{5.0}", "name": "Plunger load at 5.0 mm penetration", "value": f"{model.load_5_0:g}", "unit": _KN, "role": "given"},
+        {"symbol": "CBR", "name": f"Governing CBR — {description}", "value": f"{governing:.2f}", "unit": _PCT, "role": "derived"},
+    ]
+    if model.dry_density is not None:
+        parameters.append({"symbol": r"\rho_d", "name": "Dry density of the compacted specimen", "value": f"{model.dry_density:g}", "unit": "Mg/m³", "role": "given"})
+    if model.moisture_content is not None:
+        parameters.append({"symbol": "w", "name": "Moisture content of the compacted specimen", "value": f"{model.moisture_content:g}", "unit": _PCT, "role": "given"})
+    if mr is not None:
+        parameters.append({"symbol": "M_r", "name": "Resilient modulus (Heukelom & Klomp, EMPIRICAL)", "value": f"{mr:.1f}", "unit": _MPA, "role": "derived"})
+
+    assumptions = [
+        f"test procedure to {std_name} — 50 mm plunger, loads read at 2.5 mm and 5.0 mm penetration",
+        "standard loads are those for a standard crushed rock: 13.44 kN at 2.5 mm and 20.16 kN at 5.0 mm",
+        "the specimen was compacted and soaked as the standard requires; the CBR is the soaked value where soaking was applied",
+        "the subgrade description is indicative guidance for the governing CBR, not a standard clause",
+    ]
+    limitations.append("no plot renderer exists in v0.1.0, so this run carries no plot")
+
+    status = "ok" if checks.all_passed else "anomaly"
+    return {
+        "status": status,
+        "results": results,
+        "parameters": parameters,
+        "assumptions": assumptions,
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="geotech.cbr",
+            module_version=VERSION,
+            formula_id="cbr_governing",
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+registry.register(
+    registry.Module(
+        key="geotech.cbr",
+        version=VERSION,
+        domain="geotechnical",
+        schema=CbrInput,
+        fn=run,
+        output_keys=["CBR_2_5", "CBR_5_0", "CBR", "Mr"],
+        formula_ids=["cbr_2_5", "cbr_5_0", "cbr_governing", "cbr_mr"],
+    )
+)

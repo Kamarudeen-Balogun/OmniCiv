@@ -1,0 +1,113 @@
+"""Golden test for geotech.cbr (California Bearing Ratio).
+
+Verifies the module: (a) is registered, (b) computes CBR at 2.5 mm
+and 5.0 mm against the standard loads 13.44 kN and 20.16 kN,
+(c) applies the repeat rule — the 2.5 mm value governs unless a
+higher 5.0 mm value is confirmed by a repeat, (d) reports the
+resilient modulus Mr = 10 × CBR only for CBR ≤ 10, (e) REFUSES the
+higher 5.0 mm value without a confirmed repeat (anomaly, 2.5 mm
+value still returned), (f) returns a Worked Calculation trace,
+(g) is reproducible, (h) rejects invalid inputs.
+
+Hand calculations
+------------------
+Main golden (P2.5 = 1.0 kN, P5.0 = 1.4 kN):
+
+    CBR_2.5 = 1.0/13.44·100 = 7.44 %
+    CBR_5.0 = 1.4/20.16·100 = 6.94 %
+    5.0 mm value is not higher → governing CBR = 7.44 % (fair subgrade)
+    Mr = 10·7.44 = 74.4 MPa (CBR ≤ 10, so the correlation applies)
+
+Repeat-confirmed golden (P2.5 = 3.0 kN, P5.0 = 5.0 kN):
+
+    CBR_2.5 = 3.0/13.44·100 = 22.32 %
+    CBR_5.0 = 5.0/20.16·100 = 24.80 %
+    5.0 mm value is higher AND the repeat confirmed it
+    → governing CBR = 24.80 % (excellent subgrade); Mr withheld (CBR > 10)
+"""
+from __future__ import annotations
+
+import math
+
+
+from omniciv_compute.core import registry
+
+# noqa: F401 — importing the module self-registers it (the domain
+# __init__ import lines land with the wiring step; the test must pass
+# before and after that step).
+import omniciv_compute.modules.geotechnical.cbr  # noqa: F401
+
+MAIN = {
+    "load_2_5": 1.0,
+    "load_5_0": 1.4,
+}
+
+REPEAT_CONFIRMED = {
+    "load_2_5": 3.0,
+    "load_5_0": 5.0,
+    "repeat_confirmed": True,
+}
+
+
+def _run(inputs):
+    module = registry.get("geotech.cbr")
+    assert module is not None, "geotech.cbr should be registered"
+    return module.run(inputs, standard_citation="BS 1377-4")
+
+
+def _vals(out):
+    return {r["key"]: r["value"] for r in out["results"]}
+
+
+def test_main_golden_matches_hand_calc():
+    out = _run(MAIN)
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["CBR_2_5"], 7.44, abs_tol=0.01)
+    assert math.isclose(vals["CBR_5_0"], 6.94, abs_tol=0.01)
+    assert math.isclose(vals["CBR"], 7.44, abs_tol=0.01)
+    assert math.isclose(vals["Mr"], 74.4, abs_tol=0.1)
+    assert out["provenance"]["module_key"] == "geotech.cbr"
+    assert out["provenance"]["module_version"] == "0.1.0"
+    assert len(out["steps"]) >= 3
+
+
+def test_repeat_confirmed_5mm_governs():
+    out = _run(REPEAT_CONFIRMED)
+    assert out["status"] == "ok"
+    vals = _vals(out)
+    assert math.isclose(vals["CBR_2_5"], 22.32, abs_tol=0.01)
+    assert math.isclose(vals["CBR_5_0"], 24.80, abs_tol=0.01)
+    assert math.isclose(vals["CBR"], 24.80, abs_tol=0.01)
+    assert "Mr" not in vals  # CBR > 10: the Heukelom & Klomp range is refused
+    assert any("resilient modulus NOT computed" in lim for lim in out["limitations"])
+
+
+def test_higher_5mm_without_repeat_is_anomaly():
+    # Same loads, no confirmed repeat: the 2.5 mm value governs and the
+    # run is an anomaly — the higher value is never silently adopted.
+    out = _run({"load_2_5": 3.0, "load_5_0": 5.0, "repeat_confirmed": False})
+    assert out["status"] == "anomaly"
+    assert math.isclose(_vals(out)["CBR"], 22.32, abs_tol=0.01)
+    assert any(c["name"] == "repeat_rule" and not c["passed"] for c in out["checks"])
+    assert any("repeated" in lim for lim in out["limitations"])
+
+
+def test_5mm_lower_governs_2_5_without_repeat():
+    out = _run({"load_2_5": 3.0, "load_5_0": 4.0})
+    assert out["status"] == "ok"
+    assert math.isclose(_vals(out)["CBR"], 22.32, abs_tol=0.01)
+
+
+def test_reproducible():
+    first = _run(MAIN)
+    second = _run(MAIN)
+    assert first["provenance"]["input_hash"] == second["provenance"]["input_hash"]
+    assert first["results"] == second["results"]
+
+
+def test_validation_rejects_bad_inputs():
+    module = registry.get("geotech.cbr")
+    # Module.run returns a validation_error envelope (it does not raise).
+    assert module.run({"load_2_5": 1.0})["status"] == "validation_error"  # load at 5.0 mm missing
+    assert module.run({"load_2_5": -1.0, "load_5_0": 1.4})["status"] == "validation_error"  # negative load

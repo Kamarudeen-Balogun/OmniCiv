@@ -1,0 +1,287 @@
+"""struct.beam_deflection — closed-form elastic deflection of a prismatic
+beam for one standard load case (Euler–Bernoulli, small deflections,
+constant EI).
+
+Method (textbook closed forms, E and I in consistent N–mm units:
+w in kN/m = N/mm, P in kN = 1000 N, L in m = 1000 mm, EI in N·mm²):
+
+    SS UDL:            δ_max = 5wL⁴/384EI            at x = L/2
+    SS central point:  δ_max = PL³/48EI             at x = L/2
+    SS point at a:     δ_at_load = Pa²b²/3EIL (b = L−a);
+                       δ_max = Ps(L²−s²)^{3/2}/9√3EIL (s = min(a,b)),
+                       at x = √((L²−s²)/3) from the nearer end's side
+    Cantilever UDL:    δ_free = wL⁴/8EI             at the free end
+    Cantilever point at free end: δ_free = PL³/3EI
+    Cantilever point at a: δ_at_load = Pa³/3EI;
+                       δ_free = Pa²(3L−a)/6EI
+    Fixed–fixed UDL:   δ_max = wL⁴/384EI            at x = L/2
+    Fixed–fixed central point: δ_max = PL³/192EI    at x = L/2
+
+The headline result is the maximum downward deflection, the
+span/deflection ratio L/δ and a check against a user-supplied limit
+ratio (default 250 — a commonly used serviceability value, NOT a code
+clause; supply the project's own limit).
+
+Codes
+-----
+* **Euler–Bernoulli beam theory** — first principles, no code clause.
+  The deflection limit is a user-supplied serviceability choice, not a
+  code value, and is labelled as such.
+* Relation to the existing modules: ``struct.beam_simply_supported``
+  already computes δ_max by double integration of M/EI for arbitrary
+  supports and load lists, and ``math.beam_ode`` integrates the SS-UDL
+  case. This module is the chat-simple closed-form companion — one case,
+  one load, E and I as plain numbers, the textbook formula as the worked
+  step — so the answer can be checked by hand in one line. The SS-UDL
+  golden below reproduces the beam_ode golden (8.44 mm) exactly.
+* Left out and flagged: partial or triangular distributed loads,
+  multiple loads in one run, continuous/propped beams, non-prismatic
+  sections, shear deflection, creep/long-term deflection and dynamic
+  effects.
+
+Deterministic, self-checking and fully transparent — the returned
+``steps[]`` are a Worked Calculation sufficient to reproduce every number
+by hand (docs/GUARDRAILS.md §4). The LLM must never reproduce this math
+itself.
+"""
+from __future__ import annotations
+
+import math
+
+from ...core import provenance, registry
+from ...core.validation import Checks
+from ...schemas.structural.beam_deflection import BeamDeflectionInput
+
+VERSION = "0.1.0"
+_MM = "mm"
+_M = "m"
+_KN = "kN"
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
+
+
+def _num(v: float) -> str:
+    text = f"{float(v):f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    if text in ("", "-"):
+        return "0"
+    return text.replace("-", "−", 1) if text.startswith("-") else text
+
+
+_CASE_NAMES = {
+    "ss_udl": "Simply supported — full-span UDL",
+    "ss_point_mid": "Simply supported — central point load",
+    "ss_point": "Simply supported — point load at a from the left support",
+    "cant_udl": "Cantilever — full-span UDL",
+    "cant_point_end": "Cantilever — point load at the free end",
+    "cant_point": "Cantilever — point load at a from the fixed end",
+    "fixed_udl": "Fixed–fixed — full-span UDL",
+    "fixed_point_mid": "Fixed–fixed — central point load",
+}
+
+
+def run(model: BeamDeflectionInput, standard_citation: str | None = None) -> dict:
+    checks = Checks()
+    steps: list[dict] = []
+    limitations: list[str] = []
+    cite = standard_citation
+
+    L_mm = model.span_m * 1000.0
+    EI = model.E_MPa * model.I_mm4  # N·mm² (MPa = N/mm²)
+    case = model.case
+
+    steps.append(_step(
+        "Flexural rigidity EI",
+        r"EI = E \cdot I",
+        f"EI = {_num(model.E_MPa)} × {_num(model.I_mm4)} = {_num(EI)} N·mm²",
+        round(EI, 3), "N·mm²", "beam_defl_ei", cite,
+        note="E in MPa (N/mm²) times I in mm⁴ gives EI in N·mm² — consistent with loads in N and lengths in mm.",
+    ))
+
+    delta_mm = None
+    delta_at_load_mm = None
+    x_max_m = None
+    formula = ""
+    substituted = ""
+
+    if case == "ss_udl":
+        w = model.w_kn_m  # kN/m = N/mm
+        delta_mm = 5.0 * w * L_mm**4 / (384.0 * EI)
+        x_max_m = model.span_m / 2.0
+        formula = r"\delta_{max} = \frac{5wL^4}{384EI}"
+        substituted = f"δ_max = 5 × {_num(w)} × {_num(model.span_m * 1000)}⁴ ÷ (384 × {_num(EI)}) = {_num(round(delta_mm, 3))} mm"
+    elif case == "ss_point_mid":
+        P = model.P_kN * 1000.0
+        delta_mm = P * L_mm**3 / (48.0 * EI)
+        x_max_m = model.span_m / 2.0
+        formula = r"\delta_{max} = \frac{PL^3}{48EI}"
+        substituted = f"δ_max = {_num(P)} × {_num(L_mm)}³ ÷ (48 × {_num(EI)}) = {_num(round(delta_mm, 3))} mm"
+    elif case == "ss_point":
+        P = model.P_kN * 1000.0
+        a_mm = model.a_m * 1000.0
+        b_mm = L_mm - a_mm
+        s_mm = min(a_mm, b_mm)
+        delta_at_load_mm = P * a_mm**2 * b_mm**2 / (3.0 * EI * L_mm)
+        delta_mm = P * s_mm * (L_mm**2 - s_mm**2) ** 1.5 / (9.0 * math.sqrt(3.0) * EI * L_mm)
+        x_max_m = math.sqrt((L_mm**2 - s_mm**2) / 3.0) / 1000.0
+        if model.a_m < model.span_m / 2.0:
+            x_max_m = model.span_m - x_max_m
+        formula = r"\delta_{max} = \frac{Ps(L^2-s^2)^{3/2}}{9\sqrt{3}\,EIL},\quad s = \min(a, b)"
+        substituted = (f"a = {_num(model.a_m * 1000)} mm, b = {_num(b_mm)} mm, s = {_num(s_mm)} mm; "
+                       f"δ at the load = {_num(round(delta_at_load_mm, 3))} mm; "
+                       f"δ_max = {_num(round(delta_mm, 3))} mm at x = {_num(round(x_max_m, 3))} m")
+    elif case == "cant_udl":
+        w = model.w_kn_m
+        delta_mm = w * L_mm**4 / (8.0 * EI)
+        x_max_m = model.span_m
+        formula = r"\delta_{free} = \frac{wL^4}{8EI}"
+        substituted = f"δ_free = {_num(w)} × {_num(L_mm)}⁴ ÷ (8 × {_num(EI)}) = {_num(round(delta_mm, 3))} mm"
+    elif case == "cant_point_end":
+        P = model.P_kN * 1000.0
+        delta_mm = P * L_mm**3 / (3.0 * EI)
+        x_max_m = model.span_m
+        formula = r"\delta_{free} = \frac{PL^3}{3EI}"
+        substituted = f"δ_free = {_num(P)} × {_num(L_mm)}³ ÷ (3 × {_num(EI)}) = {_num(round(delta_mm, 3))} mm"
+    elif case == "cant_point":
+        P = model.P_kN * 1000.0
+        a_mm = model.a_m * 1000.0
+        delta_at_load_mm = P * a_mm**3 / (3.0 * EI)
+        delta_mm = P * a_mm**2 * (3.0 * L_mm - a_mm) / (6.0 * EI)
+        x_max_m = model.span_m
+        formula = r"\delta_{free} = \frac{Pa^2(3L-a)}{6EI}"
+        substituted = (f"δ at the load = {_num(P)} × {_num(a_mm)}³ ÷ (3 × {_num(EI)}) = {_num(round(delta_at_load_mm, 3))} mm; "
+                       f"δ_free = {_num(round(delta_mm, 3))} mm at the free end")
+    elif case == "fixed_udl":
+        w = model.w_kn_m
+        delta_mm = w * L_mm**4 / (384.0 * EI)
+        x_max_m = model.span_m / 2.0
+        formula = r"\delta_{max} = \frac{wL^4}{384EI}"
+        substituted = f"δ_max = {_num(w)} × {_num(L_mm)}⁴ ÷ (384 × {_num(EI)}) = {_num(round(delta_mm, 3))} mm"
+    else:  # fixed_point_mid
+        P = model.P_kN * 1000.0
+        delta_mm = P * L_mm**3 / (192.0 * EI)
+        x_max_m = model.span_m / 2.0
+        formula = r"\delta_{max} = \frac{PL^3}{192EI}"
+        substituted = f"δ_max = {_num(P)} × {_num(L_mm)}³ ÷ (192 × {_num(EI)}) = {_num(round(delta_mm, 3))} mm"
+
+    steps.append(_step(
+        f"Maximum deflection — {_CASE_NAMES[case]}",
+        formula,
+        substituted,
+        round(delta_mm, 3), _MM, "beam_defl_value", cite,
+        note=f"Maximum downward deflection {_num(round(delta_mm, 3))} mm at x = {_num(round(x_max_m, 3))} m from the left support (fixed end for a cantilever)."
+        + (f" Deflection at the load itself is {_num(round(delta_at_load_mm, 3))} mm." if delta_at_load_mm is not None else ""),
+    ))
+
+    # ── Span/deflection ratio and the user-supplied limit ────────────────────
+    ratio = L_mm / delta_mm if delta_mm > 0 else float("inf")
+    allow_mm = L_mm / model.limit_ratio
+    utilisation = delta_mm / allow_mm
+    steps.append(_step(
+        "Span/deflection ratio and limit check",
+        r"\frac{L}{\delta},\quad \delta_{allow} = \frac{L}{\mathrm{limit}}",
+        f"L/δ = {_num(L_mm)} ÷ {_num(round(delta_mm, 3))} = {_num(round(ratio, 1))} (span/{_num(round(ratio, 1))}); "
+        f"δ_allow = {_num(L_mm)} ÷ {_num(model.limit_ratio)} = {_num(round(allow_mm, 2))} mm → utilisation {_num(round(utilisation, 3))}",
+        round(ratio, 1), "", "beam_defl_limit", cite,
+        note="The limit ratio is a user-supplied serviceability choice (default 250), NOT a code clause — supply the project's own limit.",
+    ))
+
+    checks.assert_true(
+        "deflection_positive",
+        delta_mm > 0,
+        f"deflection {_num(round(delta_mm, 3))} mm is positive and downward",
+    )
+    checks.assert_true(
+        "deflection_within_limit",
+        utilisation <= 1.0,
+        f"δ = {_num(round(delta_mm, 3))} mm against δ_allow = {_num(round(allow_mm, 2))} mm (span/{model.limit_ratio:g}) — utilisation {_num(round(utilisation, 3))}",
+    )
+
+    limitations.append(
+        "one load case per run — partial or triangular distributed loads, multiple loads and continuous/propped beams stay with the general beam module (struct.beam_simply_supported)"
+    )
+    limitations.append(
+        "Euler–Bernoulli only: shear deflection, creep/long-term deflection and dynamic effects are not included; EI is constant along the span"
+    )
+    limitations.append(
+        "the deflection limit is a user-supplied serviceability choice (default span/250), not a code clause"
+    )
+
+    results: list[dict] = [
+        {"key": "delta_max_mm", "symbol": r"\delta_{max}", "value": round(delta_mm, 3), "unit": _MM, "classification": "result"},
+        {"key": "delta_at_load_mm", "symbol": r"\delta_{load}", "value": round(delta_at_load_mm, 3) if delta_at_load_mm is not None else round(delta_mm, 3), "unit": _MM, "classification": "result"},
+        {"key": "x_max_m", "symbol": "x_{max}", "value": round(x_max_m, 3), "unit": _M, "classification": "result"},
+        {"key": "span_deflection_ratio", "symbol": "L/\\delta", "value": round(ratio, 1), "unit": "", "classification": "result"},
+        {"key": "delta_allow_mm", "symbol": r"\delta_{allow}", "value": round(allow_mm, 2), "unit": _MM, "classification": "result"},
+        {"key": "utilisation", "symbol": "U", "value": round(utilisation, 3), "unit": "", "classification": "result"},
+    ]
+
+    parameters: list[dict] = [
+        {"symbol": "case", "name": "Load case", "value": _CASE_NAMES[case], "unit": "", "role": "given"},
+        {"symbol": "L", "name": "Span", "value": f"{model.span_m:g}", "unit": _M, "role": "given"},
+        {"symbol": "E", "name": "Young's modulus", "value": f"{model.E_MPa:g}", "unit": "MPa", "role": "given"},
+        {"symbol": "I", "name": "Second moment of area", "value": f"{model.I_mm4:g}", "unit": "mm⁴", "role": "given"},
+        {"symbol": "EI", "name": "Flexural rigidity", "value": f"{EI:g}", "unit": "N·mm²", "role": "derived"},
+    ]
+    if model.w_kn_m is not None:
+        parameters.append({"symbol": "w", "name": "Uniformly distributed load", "value": f"{model.w_kn_m:g}", "unit": "kN/m", "role": "given"})
+    if model.P_kN is not None:
+        parameters.append({"symbol": "P", "name": "Point load", "value": f"{model.P_kN:g}", "unit": _KN, "role": "given"})
+    if model.a_m is not None:
+        parameters.append({"symbol": "a", "name": "Load position from the left support / fixed end", "value": f"{model.a_m:g}", "unit": _M, "role": "given"})
+    parameters.append({"symbol": r"\delta_{max}", "name": "Maximum downward deflection", "value": f"{round(delta_mm, 3):g}", "unit": _MM, "role": "derived"})
+    parameters.append({"symbol": "L/\\delta", "name": "Span/deflection ratio", "value": f"{round(ratio, 1):g}", "unit": "", "role": "derived"})
+    parameters.append({"symbol": "U", "name": "Deflection utilisation against the supplied limit", "value": f"{round(utilisation, 3):g}", "unit": "", "role": "derived"})
+
+    assumptions = [
+        "small deflections; prismatic, linear-elastic beam; EI constant along the span",
+        "Euler–Bernoulli beam theory — shear deflection is not included",
+        "downward loads positive; the deflection is reported as a downward magnitude",
+        "the deflection limit is a user-supplied serviceability choice (default span/250), not a code clause",
+    ]
+
+    status = "ok" if checks.all_passed else "anomaly"
+    return {
+        "status": status,
+        "results": results,
+        "parameters": parameters,
+        "assumptions": assumptions,
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="struct.beam_deflection",
+            module_version=VERSION,
+            formula_id="beam_defl_value",
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+registry.register(
+    registry.Module(
+        key="struct.beam_deflection",
+        version=VERSION,
+        domain="structural",
+        schema=BeamDeflectionInput,
+        fn=run,
+        output_keys=["delta_max_mm", "delta_at_load_mm", "x_max_m", "span_deflection_ratio", "delta_allow_mm", "utilisation"],
+        formula_ids=["beam_defl_ei", "beam_defl_value", "beam_defl_limit"],
+    )
+)
