@@ -7,6 +7,15 @@ import {
   PAD_EXAMPLE,
   PAD_EC2_EXAMPLE,
   PAD_ACI_EXAMPLE,
+  STRIP_EXAMPLE,
+  STRIP_EC2_EXAMPLE,
+  STRIP_ACI_EXAMPLE,
+  RAFT_EXAMPLE,
+  RAFT_EC2_EXAMPLE,
+  RAFT_ACI_EXAMPLE,
+  COMBINED_EXAMPLE,
+  COMBINED_EC2_EXAMPLE,
+  COMBINED_ACI_EXAMPLE,
 } from "@/lib/compute/deep-foundations-examples";
 
 /** Deep foundations: piles & rafts (400 level, Geotechnical track).
@@ -22,6 +31,10 @@ import {
  *  shallow-footing contrast, and the pad-footing lesson designs the
  *  reinforced-concrete pad itself from the engine's own PAD_FOOTING_EXAMPLE
  *  (module struct.pad_footing, BS 8110 default, with EC2 and ACI variants
+ *  of the same footing). The strip-footing, raft-foundation and
+ *  combined-footing lessons are engine-driven the same way (modules
+ *  struct.strip_footing, struct.raft_foundation and
+ *  struct.combined_footing, BS 8110 default, with EC2 and ACI variants
  *  of the same footing).
  *  Track-exam values in exam-questions-geotechnical.ts come from this
  *  course's worked examples and from the pile module's other code-path
@@ -36,10 +49,13 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
   prerequisites: ["bearing-capacity", "mohr-coulomb"],
   icon: "shield",
   summary:
-    "Pad-footing RC design, pile capacity, group action and raft design — what carries a building when shallow footings cannot.",
+    "Pad, strip, combined and raft footing RC design, pile capacity, group action — what carries a building when shallow footings cannot.",
   outcomes: [
     "Decide when a shallow footing cannot work and a deep foundation is needed",
     "Design a pad footing to BS 8110: size the plan, find the steel, and check one-way shear, punching and face shear",
+    "Design a strip footing per metre run: width from the wall line load, steel at the wall face, one-way shear",
+    "Design a combined footing for two columns: resultant at mid-length, longitudinal and transverse steel, shear at each column",
+    "Check a raft foundation: linear pressure distribution, edge-strip steel, punching at the governing column",
     "Calculate a single pile's capacity from shaft friction and end bearing",
     "Check a pile group for individual and block failure, and take the smaller",
     "Compare bored and driven piles, and say when a raft is the answer",
@@ -196,6 +212,190 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
           exampleRef: "deep-pad",
           stepIndex: 8,
           prompt: "What is the punching shear stress on the 1.5d perimeter, in MPa?",
+        },
+      ],
+    },
+    {
+      id: "strip-footing",
+      title: "Strip footings — the wall's continuous footing",
+      minutes: 10,
+      summary:
+        "A strip footing is a pad footing stretched into a line: one continuous slab under a load-bearing wall, designed per metre run. Width from the line load, steel at the wall face, one-way shear — and no punching, because there is no two-way action.",
+      objectives: [
+        "Size a strip width from the wall line load and the allowable bearing pressure",
+        "Find the bending moment at the wall face and the steel it needs",
+        "Check one-way shear at d from the wall face, and say why punching is not checked",
+      ],
+      blocks: [
+        {
+          kind: "prose",
+          text: "A **strip footing** carries a wall, not a column — so instead of a square pad you get a long ribbon, and the design is done **per 1 m run** of wall. The steps are the pad footing's steps, flattened: first the **width**, B = N_Ed / q_allow, where N_Ed is now a line load in kN/m; then the **bending**, because the soil pushes up on the strip that sticks out past the wall face, with moment M = q·l_c²/2 per metre run, where l_c = (B − t)/2 is the overhang from the wall face; then the **steel**, sized for that moment but floored by the code minimum; then **one-way shear** at a section d from the wall face. There is no punching check — a continuous strip under a uniform line load has no two-way action to punch through.",
+        },
+        {
+          kind: "math",
+          latex: "B_{req} = \\\\frac{N_{Ed}}{q_{allow}}, \\\\qquad M = \\\\frac{q\\\\,l_c^{2}}{2}, \\\\qquad l_c = \\\\frac{B - t}{2}",
+          caption: "Strip width, and the bending moment at the wall face, per metre run.",
+        },
+        {
+          kind: "prose",
+          text: "The worked strip carries a wall line load N_Ed = 180 kN/m on a 300 mm wall, onto soil allowing q_allow = 150 kPa, with d = 350 mm and h = 450 mm. The width needs B_req = 180 / 150 = 1.200 m — already on a 50 mm round, so B = 1,200 mm, and the applied pressure is q = 150.00 kPa, a utilisation of 1.000: bearing governs, the strip is exactly as wide as the soil allows. The overhang is l_c = (1,200 − 300) / 2 = 450 mm, so the face moment is M = 150.00 × 0.450² / 2 = 15.188 kN·m/m. The moment itself needs only 104.3 mm²/m of steel — but the BS 8110 minimum (Table 3.25, 0.13% of the gross section) is 585.0 mm²/m, and the minimum governs, as it did for the pad. One-way shear is taken at d from the face: the section there carries V = 15.0 kN against a resistance V_Rd = 133.9 kN.",
+        },
+        {
+          kind: "callout",
+          tone: "warn",
+          title: "When the strip stops being a strip",
+          text: "The width is the load divided by the pressure, so a heavier wall needs a wider strip — a 500 kN/m wall on this soil would need 3.333 m of footing, wider than the wall is tall. Long before that, the strip stops making sense: the footings of neighbouring walls meet, or the strip covers most of the footprint. That is the moment to price a raft instead — the raft lesson shows the same soil carrying the whole building at 20 kPa.",
+        },
+        {
+          kind: "worked",
+          example: STRIP_EXAMPLE,
+          note: "Engine example — module struct.strip_footing, BS 8110-1:1997 §3.11.",
+        },
+        {
+          kind: "prose",
+          text: "The same strip to the other two codes keeps the same width and the same moment — the soil and the wall do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 105.1 mm²/m and the §9.2.1.1 minimum is 527.2 mm²/m, which governs; one-way shear resistance is 156.1 kN. To **ACI 318**, the Whitney block needs 115.1 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 810.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 244.4 kN. As with the pad, the plan and the moment are code-independent, while the minima are where the codes differ.",
+        },
+        {
+          kind: "worked",
+          example: STRIP_EC2_EXAMPLE,
+          note: "Engine example — module struct.strip_footing, EC2 (BS EN 1992-1-1 + BS EN 1997-1). Same strip as the BS 8110 example.",
+        },
+        {
+          kind: "worked",
+          example: STRIP_ACI_EXAMPLE,
+          note: "Engine example — module struct.strip_footing, ACI 318-19 Ch. 13. Same strip as the BS 8110 example.",
+        },
+        {
+          kind: "checkpoint",
+          key: "strip-width",
+          type: "fill-value",
+          exampleRef: "deep-strip",
+          stepIndex: 2,
+          prompt: "What strip width B is required for the worked strip footing, in mm?",
+        },
+        {
+          kind: "checkpoint",
+          key: "strip-moment",
+          type: "fill-value",
+          exampleRef: "deep-strip",
+          stepIndex: 4,
+          prompt: "What is the bending moment at the wall face, in kN·m/m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "strip-moment-formula",
+          type: "pick-formula",
+          exampleRef: "deep-strip",
+          stepIndex: 4,
+          prompt: "Which formula gives the bending moment at the wall face?",
+        },
+        {
+          kind: "checkpoint",
+          key: "strip-minsteel",
+          type: "fill-value",
+          exampleRef: "deep-strip",
+          stepIndex: 6,
+          prompt: "What is the minimum bottom steel for the worked strip footing, in mm²/m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "strip-shear",
+          type: "fill-value",
+          exampleRef: "deep-strip",
+          stepIndex: 7,
+          prompt: "What is the one-way shear resistance of the worked strip footing, in kN?",
+        },
+      ],
+    },
+    {
+      id: "combined-footing",
+      title: "Combined footings — two columns, one slab",
+      minutes: 12,
+      summary:
+        "When two columns stand too close for separate pads — or one sits on a boundary — they share one footing. The plan puts the resultant at mid-length, the steel runs the length, and the moment hogs between the columns.",
+      objectives: [
+        "Place the resultant of two column loads at mid-length and size the plan",
+        "Read the longitudinal shear-force and bending-moment diagrams, and say where the top steel goes",
+        "Size the transverse steel under each column and check shear at each column",
+      ],
+      blocks: [
+        {
+          kind: "prose",
+          text: "A **combined footing** is one slab for two columns. It is needed when the columns are so close that their pads would overlap, or when one column sits on a property boundary and its pad cannot spread to one side — the second column's load balances the first. The design starts with the **resultant**: R = N_1 + N_2, sitting at x̄ = N_2·s / R from column 1, where s is the column spacing. The **plan** is then placed so the resultant sits at mid-length — the footing is centred on the load, so the bearing pressure stays uniform — with 150 mm of slab past each column face. The width follows from the allowable pressure, B = R / (q_allow·L). Then the **longitudinal bending**: the uniform pressure pushes up along the whole length while the two column loads push down, so the shear-force and bending-moment diagrams run the full length — sagging at the column faces, hogging between the columns, where the top steel goes. The **transverse steel** is sized per metre under each column, as if each column had its own strip. Finally **one-way shear** and **punching shear** are checked at each column.",
+        },
+        {
+          kind: "math",
+          latex: "R = N_1 + N_2, \\\\qquad \\\\bar{x} = \\\\frac{N_2\\\\,s}{R}, \\\\qquad B = \\\\frac{R}{q_{allow}\\\\,L}",
+          caption: "Resultant, its position from column 1, and the footing width.",
+        },
+        {
+          kind: "prose",
+          text: "The worked footing carries N_1 = 900 kN and N_2 = 1,200 kN, 3,000 mm apart, on 400 × 400 mm columns, onto soil allowing q_allow = 150 kPa, with d = 550 mm and h = 650 mm. The resultant is R = 2,100 kN at x̄ = 1,200 × 3,000 / 2,100 = 1,714.3 mm from column 1, so the length is L = 4,150 mm with the resultant at mid-length, and the width is B = 3,400 mm — the applied pressure is q = 148.83 kPa, a utilisation of 0.992: bearing governs, as it did for the pad and the strip. The longitudinal diagrams sag at the column faces (M_max,pos = +157.6 kN·m) and hog between the columns (M_max,neg = −475.7 kN·m at 1,779 mm from the left end) — so the top steel runs between the columns, not at the faces. The hogging moment needs 2,078.2 mm² of longitudinal steel, but the BS 8110 minimum (Table 3.25) is 2,873.0 mm², and the minimum governs. Transversely, the wider-loaded column governs: the moment under column 2 needs 731.5 mm²/m, the minimum is 845.0 mm²/m, and the minimum governs again. One-way shear is V = 522.3 kN against V_Rd = 621.2 kN, and punching at the governing column is 0.1521 MPa against 0.3322 MPa.",
+        },
+        {
+          kind: "callout",
+          tone: "warn",
+          title: "Top steel between the columns — the trap",
+          text: "In a pad or a strip the moment is all one way and the steel all goes at the bottom. In a combined footing the moment changes sign along the length: sagging at the faces, hogging between the columns. The hogging moment is the bigger one here (−475.7 against +157.6), and it needs top steel between the columns. A footing detailed with bottom steel only would crack open on top between the columns — the diagram, not the habit, decides where the steel goes.",
+        },
+        {
+          kind: "worked",
+          example: COMBINED_EXAMPLE,
+          note: "Engine example — module struct.combined_footing, BS 8110-1:1997 §3.11.",
+        },
+        {
+          kind: "prose",
+          text: "The same footing to the other two codes keeps the same plan and the same moments — the soil and the loads do not change — but the steel and the shear numbers move. To **EC2**, the longitudinal steel is 2,816.5 mm² and the transverse steel 828.4 mm²/m (both minima governing); one-way shear resistance is 727.6 kN, and punching is 0.0971 MPa against 0.3891 MPa. To **ACI 318**, the longitudinal steel is 3,978.0 mm² and the transverse steel 1,170.0 mm²/m (both minima governing); one-way shear resistance is 1,305.9 kN, and punching is 0.5099 MPa against 1.3556 MPa. A **trapezoidal** footing is the same design with a wide end under the heavier column and a narrow end under the lighter one — the centroid of the trapezoid must sit under the resultant, and the engine refuses a trapezoid whose centroid does not match the resultant.",
+        },
+        {
+          kind: "worked",
+          example: COMBINED_EC2_EXAMPLE,
+          note: "Engine example — module struct.combined_footing, EC2 (BS EN 1992-1-1 + BS EN 1997-1). Same footing as the BS 8110 example.",
+        },
+        {
+          kind: "worked",
+          example: COMBINED_ACI_EXAMPLE,
+          note: "Engine example — module struct.combined_footing, ACI 318-19 Ch. 13. Same footing as the BS 8110 example.",
+        },
+        {
+          kind: "checkpoint",
+          key: "comb-resultant",
+          type: "fill-value",
+          exampleRef: "deep-combined",
+          stepIndex: 2,
+          prompt: "How far from column 1 does the resultant of the two column loads sit, in mm?",
+        },
+        {
+          kind: "checkpoint",
+          key: "comb-pressure",
+          type: "fill-value",
+          exampleRef: "deep-combined",
+          stepIndex: 4,
+          prompt: "What is the applied bearing pressure of the worked combined footing, in kPa?",
+        },
+        {
+          kind: "checkpoint",
+          key: "comb-hogging",
+          type: "fill-value",
+          exampleRef: "deep-combined",
+          stepIndex: 5,
+          prompt: "What is the maximum hogging moment between the columns, in kN·m? (Give the magnitude.)",
+        },
+        {
+          kind: "checkpoint",
+          key: "comb-longsteel",
+          type: "fill-value",
+          exampleRef: "deep-combined",
+          stepIndex: 7,
+          prompt: "What longitudinal steel is required for the worked combined footing, in mm²?",
+        },
+        {
+          kind: "checkpoint",
+          key: "comb-transsteel",
+          type: "fill-value",
+          exampleRef: "deep-combined",
+          stepIndex: 10,
+          prompt: "What transverse steel per metre is required under the governing column, in mm²/m?",
         },
       ],
     },
@@ -359,6 +559,76 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
           title: "Raft or piles — the deciding question",
           text: "Ask what the strong layer is and how deep it sits. If a competent layer is within reach, piles to it are usually cheaper. If the ground is uniformly weak to depth, a raft spreading the load — or a piled raft sharing it — is the answer.",
         },
+        {
+          kind: "prose",
+          text: "The worked raft is a 20,000 × 15,000 mm slab carrying N_total = 6,000 kN in total, with the governing column bringing 1,200 kN on a 400 × 400 mm column, 1,500 mm from each edge, d = 600 mm and h = 700 mm, onto soil allowing q_allow = 150 kPa. The load is concentric, so the pressure is uniform: q_avg = q_max = q_min = 6,000 / 300 = 20.00 kPa — a seventh of what the soil allows, a utilisation of 0.133 on bearing. The edge strip cantilevers 1,500 mm past the column face, so its moment is M = q_max·e²/2 = 20.00 × 1.500² / 2 = 22.500 kN·m/m. The moment itself needs only 90.1 mm²/m of steel — but the BS 8110 minimum (Table 3.25, 0.13% of the gross section) is 910.0 mm²/m, and the minimum governs, as it did for the pad and the strip. The provided steel is 1,500 mm²/m, so steel governs the utilisation at 0.607. One-way shear at the edge strip is V = 18.0 kN/m against V_Rd = 229.4 kN/m, and punching at the governing column is 0.2089 MPa against 0.3823 MPa.",
+        },
+        {
+          kind: "math",
+          latex: "q_{avg} = \\\\frac{N_{total}}{B\\\\,L}, \\\\qquad q_{max} = q_{avg} + \\\\frac{6|M_x|}{B\\\\,L^{2}} + \\\\frac{6|M_y|}{L\\\\,B^{2}}, \\\\qquad M = \\\\frac{q_{max}\\\\,e^{2}}{2}",
+          caption: "Average pressure, the linear pressure distribution under moments, and the edge-strip moment.",
+        },
+        {
+          kind: "prose",
+          text: "Moments tilt the pressure: with M_x = 6,000 kN·m and M_y = 9,000 kN·m on the same raft, the pressure runs from q_max = 37.00 kPa at one corner to q_min = 3.00 kPa at the opposite corner — still inside the allowable, and still no uplift, because the minimum stays above zero. If the moments grew until q_min went below zero, the raft would lift at a corner — and the engine refuses to redistribute the pressure, because a rigid raft cannot lift and re-seat itself: the answer is a bigger raft, or piles. Designed from scratch instead of checked, the same 6,000 kN on the same soil sizes a 6,350 × 6,350 mm raft at q = 148.80 kPa and a utilisation of 0.992 — bearing governs, and the raft is as small as the soil allows.",
+        },
+        {
+          kind: "callout",
+          tone: "warn",
+          title: "Uplift is a refusal, not a redistribution",
+          text: "Some tools quietly re-draw the pressure diagram when a corner goes into tension. This one does not: q_min below zero is an anomaly with no results, because a raft that lifts at a corner is not in contact there, and the linear diagram no longer describes it. Either the moments come down, the raft grows, or the design becomes a piled raft.",
+        },
+        {
+          kind: "worked",
+          example: RAFT_EXAMPLE,
+          note: "Engine example — module struct.raft_foundation, BS 8110-1:1997 §3.11.",
+        },
+        {
+          kind: "prose",
+          text: "The same raft to the other two codes keeps the same plan and the same pressures — the soil and the load do not change — but the steel and the shear numbers move. To **EC2**, the moment needs 90.8 mm²/m and the §9.2.1.1 minimum is 903.7 mm²/m, which governs; one-way shear resistance is 227.9 kN/m, and punching is 0.2188 MPa against 0.3798 MPa. To **ACI 318**, the Whitney block needs 99.3 mm²/m, but the §13.3.3.2 minimum (0.0018·b·h) is 1,260.0 mm²/m — the highest minimum of the three — and it governs; one-way shear resistance is 419.0 kN/m, and punching is 0.4917 MPa against 1.3556 MPa. The interior spans between the columns are not checked here: a raft's interior bending needs the column grid and a flexible analysis, which this module does not do.",
+        },
+        {
+          kind: "worked",
+          example: RAFT_EC2_EXAMPLE,
+          note: "Engine example — module struct.raft_foundation, EC2 (BS EN 1992-1-1 + BS EN 1997-1). Same raft as the BS 8110 example.",
+        },
+        {
+          kind: "worked",
+          example: RAFT_ACI_EXAMPLE,
+          note: "Engine example — module struct.raft_foundation, ACI 318-19 Ch. 13. Same raft as the BS 8110 example.",
+        },
+        {
+          kind: "checkpoint",
+          key: "raft-pressure",
+          type: "fill-value",
+          exampleRef: "deep-raft",
+          stepIndex: 3,
+          prompt: "What is the maximum bearing pressure of the worked raft, in kPa?",
+        },
+        {
+          kind: "checkpoint",
+          key: "raft-moment",
+          type: "fill-value",
+          exampleRef: "deep-raft",
+          stepIndex: 4,
+          prompt: "What is the bending moment of the edge strip at the column face, in kN·m/m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "raft-minsteel",
+          type: "fill-value",
+          exampleRef: "deep-raft",
+          stepIndex: 6,
+          prompt: "What is the minimum bottom steel for the worked raft, in mm²/m?",
+        },
+        {
+          kind: "checkpoint",
+          key: "raft-punch",
+          type: "fill-value",
+          exampleRef: "deep-raft",
+          stepIndex: 8,
+          prompt: "What is the punching shear stress at the governing column, in MPa?",
+        },
       ],
     },
   ],
@@ -482,6 +752,140 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       answer: 0,
       points: 20,
       explanation: "Bearing is at 0.985; one-way shear is 0.546, punching 0.387 and face shear 0.311. The footing is as small as the soil allows.",
+    },
+    {
+      id: "deep-strip-width",
+      topic: "strip-footing",
+      prompt: "A wall brings 180 kN/m to soil allowing 150 kPa. The strip width required is:",
+      choices: ["0.600 m", "1.200 m", "1.800 m", "2.400 m"],
+      answer: 1,
+      points: 20,
+      explanation: "B = N_Ed / q_allow = 180 / 150 = 1.200 m — and the applied pressure is exactly 150.00 kPa, so bearing governs at U = 1.000.",
+    },
+    {
+      id: "deep-strip-moment",
+      topic: "strip-footing",
+      prompt: "The bending moment in a strip footing is taken at:",
+      choices: [
+        "The edge of the strip",
+        "The wall face — the soil beyond it bends the slab",
+        "One effective depth d from the wall face",
+        "The centre of the wall",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "M = q·l_c²/2 with l_c measured from the wall face: 15.188 kN·m/m for the worked strip.",
+    },
+    {
+      id: "deep-strip-nopunch",
+      topic: "strip-footing",
+      prompt: "A strip footing has no punching check because:",
+      choices: [
+        "The strip is too thin to punch",
+        "A continuous strip under a uniform line load has no two-way action",
+        "Punching only applies to circular footings",
+        "The wall load is too small to punch",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "Punching is a two-way failure around a column. A wall's line load bends the strip one way only.",
+    },
+    {
+      id: "deep-strip-codes",
+      topic: "strip-footing",
+      prompt: "The same strip needs 585.0 mm²/m to BS 8110, 527.2 mm²/m to EC2 and 810.0 mm²/m to ACI 318. The steel differs while the moment (15.188 kN·m/m) is identical because:",
+      choices: [
+        "Each code uses a different wall load",
+        "The moment steel is similar in all three — the code minima differ, and the minimum governs in each",
+        "Each code uses a different strip width",
+        "The concrete strength changes between codes",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "Moment steel is 104.3 / 105.1 / 115.1 mm²/m across the three codes; the minima (585.0 / 527.2 / 810.0) are what you actually provide.",
+    },
+    {
+      id: "deep-comb-resultant",
+      topic: "combined-footing",
+      prompt: "Two columns bring 900 kN and 1,200 kN, 3,000 mm apart. The resultant of the two loads sits:",
+      choices: [
+        "1,500 mm from column 1",
+        "1,714.3 mm from column 1",
+        "1,714.3 mm from column 2",
+        "At column 2",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "x̄ = N_2·s / R = 1,200 × 3,000 / 2,100 = 1,714.3 mm from column 1 — nearer the heavier column.",
+    },
+    {
+      id: "deep-comb-hogging",
+      topic: "combined-footing",
+      prompt: "In the worked combined footing the biggest longitudinal moment is:",
+      choices: [
+        "Sagging at the column faces (+157.6 kN·m)",
+        "Hogging between the columns (−475.7 kN·m)",
+        "Sagging at mid-length",
+        "Hogging at the footing ends",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "The hogging moment between the columns (−475.7 kN·m) is three times the sagging moment at the faces (+157.6) — the top steel goes between the columns.",
+    },
+    {
+      id: "deep-comb-trapezoid",
+      topic: "combined-footing",
+      prompt: "A trapezoidal combined footing works only when:",
+      choices: [
+        "The wide end is under the lighter column",
+        "The centroid of the trapezoid sits under the resultant of the two loads",
+        "Both end widths are equal",
+        "The footing is square",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "The trapezoid's centroid must sit under the resultant, or the pressure is not uniform — the engine refuses a trapezoid whose centroid does not match.",
+    },
+    {
+      id: "deep-comb-trans",
+      topic: "combined-footing",
+      prompt: "The transverse steel in a combined footing is sized:",
+      choices: [
+        "Once for the whole footing length",
+        "Per metre under each column, and the governing column decides",
+        "From the longitudinal moment",
+        "From the punching check",
+      ],
+      answer: 1,
+      points: 20,
+      explanation: "Each column bends its own strip of footing: under column 2 the moment needs 731.5 mm²/m, the minimum is 845.0 mm²/m, and the minimum governs.",
+    },
+    {
+      id: "deep-raft-pressure",
+      topic: "rafts",
+      prompt: "The worked raft carries 6,000 kN over 20,000 × 15,000 mm. The average bearing pressure is:",
+      choices: ["10.00 kPa", "20.00 kPa", "40.00 kPa", "150.00 kPa"],
+      answer: 1,
+      points: 20,
+      explanation: "q_avg = 6,000 / 300 = 20.00 kPa — a seventh of the 150 kPa the soil allows.",
+    },
+    {
+      id: "deep-raft-moment",
+      topic: "rafts",
+      prompt: "The edge-strip moment of the worked raft is taken at the column face with cantilever e = 1,500 mm. The moment is:",
+      choices: ["11.250 kN·m/m", "22.500 kN·m/m", "45.000 kN·m/m", "90.000 kN·m/m"],
+      answer: 1,
+      points: 20,
+      explanation: "M = q_max·e²/2 = 20.00 × 1.500² / 2 = 22.500 kN·m/m.",
+    },
+    {
+      id: "deep-raft-eccentric",
+      topic: "rafts",
+      prompt: "With M_x = 6,000 kN·m and M_y = 9,000 kN·m the worked raft's pressure runs from:",
+      choices: ["20.00 to 20.00 kPa", "3.00 to 37.00 kPa", "0 to 40.00 kPa", "−21.67 to 61.67 kPa"],
+      answer: 1,
+      points: 20,
+      explanation: "q_max = 37.00 kPa, q_min = 3.00 kPa — still inside the allowable, and still no uplift, because the minimum stays above zero.",
     },
     {
       id: "deep-pile-mechanisms",
@@ -667,6 +1071,39 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       points: 20,
       explanation:
         "Plan size and bearing pressure first, then the face moment, then the flexure steel and its minimum, then the three shear checks, and the governing utilisation last.",
+    },
+    {
+      id: "order-deep-strip",
+      kind: "order-steps",
+      topic: "strip-footing",
+      prompt:
+        "Designing a strip footing follows a fixed sequence. Put these steps in the order they are done — first step at the top.",
+      steps: STRIP_EXAMPLE.steps.map((s) => ({ label: s.label })),
+      points: 20,
+      explanation:
+        "Width and bearing pressure first, then the face moment, then the flexure steel and its minimum, then the one-way shear check, and the governing utilisation last. No punching step: a continuous strip has no two-way action.",
+    },
+    {
+      id: "order-deep-raft",
+      kind: "order-steps",
+      topic: "rafts",
+      prompt:
+        "Checking a raft foundation follows a fixed sequence. Put these steps in the order they are done — first step at the top.",
+      steps: RAFT_EXAMPLE.steps.map((s) => ({ label: s.label })),
+      points: 20,
+      explanation:
+        "Plan area and the pressure distribution first, then the edge-strip moment, then the flexure steel and its minimum, then one-way shear, punching and face shear, and the governing utilisation last.",
+    },
+    {
+      id: "order-deep-combined",
+      kind: "order-steps",
+      topic: "combined-footing",
+      prompt:
+        "Designing a combined footing follows a fixed sequence. Put these steps in the order they are done — first step at the top.",
+      steps: COMBINED_EXAMPLE.steps.map((s) => ({ label: s.label })),
+      points: 20,
+      explanation:
+        "Resultant and plan size first, then the bearing pressure and the longitudinal moment, then the longitudinal steel and its minimum, then the transverse moment and steel and its minimum, then one-way shear, punching and face shear, and the governing utilisation last.",
     },
     {
       id: "graph-bearing-curve",

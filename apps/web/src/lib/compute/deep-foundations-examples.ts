@@ -28,3 +28,24 @@ export {
   PAD_FOOTING_EC2_EXAMPLE as PAD_EC2_EXAMPLE,
   PAD_FOOTING_ACI_EXAMPLE as PAD_ACI_EXAMPLE,
 } from "./pad-footing-example";
+
+// Strip footing — engine-driven (struct.strip_footing, BS 8110 default; EC2/ACI variants).
+export {
+  STRIP_FOOTING_EXAMPLE as STRIP_EXAMPLE,
+  STRIP_FOOTING_EC2_EXAMPLE as STRIP_EC2_EXAMPLE,
+  STRIP_FOOTING_ACI_EXAMPLE as STRIP_ACI_EXAMPLE,
+} from "./strip-footing-example";
+
+// Raft foundation — engine-driven (struct.raft_foundation, BS 8110 default; EC2/ACI variants).
+export {
+  RAFT_FOUNDATION_EXAMPLE as RAFT_EXAMPLE,
+  RAFT_FOUNDATION_EC2_EXAMPLE as RAFT_EC2_EXAMPLE,
+  RAFT_FOUNDATION_ACI_EXAMPLE as RAFT_ACI_EXAMPLE,
+} from "./raft-foundation-example";
+
+// Combined footing — engine-driven (struct.combined_footing, BS 8110 default; EC2/ACI variants).
+export {
+  COMBINED_FOOTING_EXAMPLE as COMBINED_EXAMPLE,
+  COMBINED_FOOTING_EC2_EXAMPLE as COMBINED_EC2_EXAMPLE,
+  COMBINED_FOOTING_ACI_EXAMPLE as COMBINED_ACI_EXAMPLE,
+} from "./combined-footing-example";

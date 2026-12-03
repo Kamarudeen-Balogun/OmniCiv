@@ -1,0 +1,1185 @@
+"""struct.combined_footing — design or check of a rectangular or
+trapezoidal reinforced-concrete combined footing carrying TWO columns,
+for **any of three design codes**.
+
+Scope (v0.1.0): two columns (column 1 left, column 2 right), uniform
+bearing pressure with the resultant at the centroid of the base, no
+shear reinforcement. Design mode sizes the plan from R/q_allow and the
+longitudinal + transverse steel; check mode verifies a given footing
+and provided steel.
+
+Geometry and sign convention
+----------------------------
+x is measured in metres from the left end of the footing. Column 1
+centre is at ``a1``, column 2 at ``a1 + s``; the resultant
+``R = N1 + N2`` acts at ``x̄ = N2·s/R`` from column 1, so at
+``x_R = a1 + x̄`` from the left end. The footing is laid out so the
+resultant coincides with the centroid of the base — that coincidence is
+what makes the pressure uniform (rectangular: centroid at L/2;
+trapezoidal: centroid at ``L·(2·B2 + B1)/(3·(B1 + B2))`` from the B1
+end). Design mode, rectangular: ``L`` is the smallest multiple of
+50 mm with the resultant at mid-length and at least 150 mm of footing
+past each outer column face, ``B`` the smallest multiple of 50 mm with
+``B·L ≥ R/q_allow`` (and at least 100 mm past the wider column).
+Design mode, trapezoidal: ``L`` is fixed by the same 150 mm minimum
+projections, and ``B1``/``B2`` are solved from the area and the
+centroid-coincidence conditions, then rounded up to the next 50 mm.
+
+Longitudinal bending (sagging positive, exactly as in
+``struct.pad_footing``: the overhangs lift against the column loads, so
+the moment at each column face is sagging, and the moment between the
+columns is hogging — the top steel goes between the columns). With
+``w(x) = q·B(x)`` the upward line load (kN/m) and the two column loads
+as downward point loads, the shear and moment are
+
+    V(x) = ∫₀ˣ w(t) dt − N1·⟨x − a1⟩⁰ − N2·⟨x − a2⟩⁰
+    M(x) = ∫₀ˣ V(t) dt = ∫₀ˣ (x − t)·w(t) dt
+             − N1·⟨x − a1⟩ − N2·⟨x − a2⟩
+
+For a rectangular footing ``w`` is constant, so ``V`` is piecewise
+linear and ``M`` piecewise quadratic. For a trapezoidal footing the
+width varies linearly, ``B(x) = B1 + (B2 − B1)·x/L``, so with ``q``
+uniform the exact closed-form polynomials are
+
+    ∫₀ˣ w(t) dt = q·[B1·x + (B2 − B1)·x²/(2·L)]
+    ∫₀ˣ (x − t)·w(t) dt = q·[B1·x²/2 + (B2 − B1)·x³/(6·L)]
+
+(all lengths in metres, widths in metres, ``q`` in kN/m²). Equilibrium
+closes exactly: ``V(L) = q·A − R = 0`` and ``M(L) = 0`` whenever the
+resultant sits on the centroid, which the geometry guarantees. The
+extrema are found from the candidate points — the ends, the column
+centres, and the stationary points where ``V(x) = 0`` inside each
+interval (one linear root per interval for rectangular, one quadratic
+root per interval for trapezoidal). ``M_max_pos`` is therefore the
+largest sagging moment, at a column face, and ``M_max_neg`` the largest
+hogging moment, between the columns.
+
+Longitudinal steel is sized for the governing moment on the full-width
+section (width ``B`` rectangular, the local width ``B(x)`` at the
+moment's location trapezoidal) with the same per-code flexure kernels
+as ``struct.pad_footing``; transverse steel is sized per metre under
+each column from ``M_t = q·l_c²/2`` with ``l_c = (B − b_c)/2``. One-way
+(longitudinal) shear is checked at ``d`` from each column face, on the
+full local width. Punching is checked at EACH column with the same
+per-code perimeters as the pad footing — except that a perimeter that
+runs past the end of the footing is clipped to the footing outline
+(the control perimeter then runs along the footing edge), so the
+perimeter and the enclosed area used are the clipped rectangle's, with
+EC2's rounded corners kept only where the corner still lies inside the
+footing. The governing of the two columns is reported.
+
+Code
+----
+* **BS 8110-1:1997 §3.11 (bases)** — bending (§3.11.2.2, §3.4.4.4,
+  K′ = 0.156); beam shear (§3.11.3.3/§3.11.3.4, v_c from Table 3.8);
+  punching on the 1.5d perimeter (§3.7.7); shear at the column face
+  ≤ min(0.8√f_cu, 5); minimum steel Table 3.25. fck is read as the cube
+  strength f_cu.
+* **EC2** (BS EN 1992-1-1) — bending §6.1, one-way shear §6.2.2
+  (v_Rd,c with C_Rd,c = 0.18/γ_c), punching §6.4 (control perimeter at
+  2d, β = 1.15 for an interior column, face limit v_Rd,max = 0.5·ν·f_cd);
+  the design bearing resistance is supplied under BS EN 1997-1 §6.
+* **ACI 318 Ch. 13** — flexure (§13.2.7.1), one-way shear at d from
+  the face (§13.2.7.2, Table 22.5.5.1(a)), punching on the d/2
+  perimeter (§22.6.4.1, Table 22.6.5.2), minimum steel §13.3.3.2 /
+  Table 24.4.3.2, φ = 0.90 flexure / 0.75 shear; λ_s = 1.0 for footings
+  (§13.2.6.2), λ = 1.0 (normalweight). fck is read as f'_c.
+
+The allowable / design bearing pressure is a geotechnical value (BS
+8004 / BS EN 1997-1 §6 basis) supplied by the user — this module does
+not compute bearing capacity (see geotech.bearing_capacity). One design
+load per column is used for both the plan sizing and the RC design;
+strictly, BS 8110 sizes the plan on service loads and designs the RC
+on ultimate loads — if the two differ materially, run the sizing on
+the service load and the RC checks on the factored load and take the
+larger plan / deeper section. The footing's own self-weight is not
+included in N1/N2.
+
+Deterministic, self-checking and fully transparent — the returned
+``steps[]`` are a Worked Calculation sufficient to reproduce every
+number by hand (docs/GUARDRAILS.md §4). A footing that cannot carry
+the demand, or a geometry that is impossible, is reported honestly
+rather than fabricated. The LLM must never reproduce this math itself.
+"""
+from __future__ import annotations
+
+import math
+
+from ...core import provenance, registry
+from ...core.validation import Checks
+from ...schemas.structural.combined_footing import CombinedFootingInput
+
+VERSION = "0.1.0"
+_MM = "mm"
+_MM2 = "mm²"
+_MM2M = "mm²/m"
+_MPA = "MPa"
+_KPA = "kPa"
+_KN = "kN"
+_KNM = "kN·m"
+_KNM_M = "kN·m/m"
+_ES = 200000.0  # modulus of elasticity of reinforcement, MPa
+
+
+def _step(label, expression, substituted, value, unit, formula_id, citation, note=None):
+    s = {
+        "label": label,
+        "expression": expression,
+        "substituted": substituted,
+        "value": value,
+        "unit": unit,
+        "formula_id": formula_id,
+        "citation": citation,
+    }
+    if note is not None:
+        s["note"] = note
+    return s
+
+
+def _ceil_to(value: float, step: float) -> float:
+    return math.ceil(value / step - 1e-9) * step
+
+
+def _bs8110_vc(as_per_m: float, d: float, fcu: float) -> tuple[float, float, float, float]:
+    """BS 8110-1 Table 3.8 design concrete shear stress v_c (N/mm²) for a 1 m
+    strip (b_v = 1000 mm). Copied from struct.pad_footing (same kernel, same
+    limits: 100·A_s/(b_v·d) capped at 3; (400/d)^(1/4) floored at 0.67; for
+    f_cu > 25 the table value is multiplied by (f_cu/25)^(1/3), f_cu ≤ 40).
+    Returns (v_c, 100·A_s/(b_v·d), (400/d)^(1/4) as used, (f_cu/25)^(1/3))."""
+    rho100 = min(100.0 * as_per_m / (1000.0 * d), 3.0)
+    depth = max((400.0 / d) ** 0.25, 0.67)
+    fcu_eff = min(fcu, 40.0)
+    enh = (fcu_eff / 25.0) ** (1.0 / 3.0) if fcu_eff > 25.0 else 1.0
+    vc = 0.79 * rho100 ** (1.0 / 3.0) * depth / 1.25 * enh
+    return vc, rho100, depth, enh
+
+
+def _fctm(fck: float) -> float:
+    """EC2 mean tensile strength f_ctm (MPa). Copied from struct.pad_footing."""
+    return 0.30 * fck ** (2.0 / 3.0) if fck <= 50.0 else 2.12 * math.log(1.0 + (fck + 8.0) / 10.0)
+
+
+def _aci_beta1(fc: float) -> float:
+    """ACI 318 §22.2.2.4.3 stress-block depth factor β₁ (SI).
+    Copied from struct.pad_footing."""
+    if fc <= 28.0:
+        return 0.85
+    return max(0.65, 0.85 - 0.05 * (fc - 28.0) / 7.0)
+
+
+def _fail(model, steps, checks, limitations, standard_citation):
+    """Honest failure: no fabricated number. The reason is shown in the steps
+    and stated as a limitation, with the checks accumulated so far preserved."""
+    return {
+        "status": "anomaly",
+        "results": [],
+        "parameters": [],
+        "assumptions": [
+            (
+                "EC2 rectangular concrete stress block; plane sections remain plane"
+                if model.code == "EC2"
+                else "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x); plane sections remain plane"
+                if model.code == "BS8110"
+                else "ACI 318 Whitney stress block; plane sections remain plane"
+            ),
+            "uniform bearing pressure over the whole base (rigid footing); the resultant of the two column loads sits at the centroid of the base",
+            "no shear reinforcement in the footing",
+        ],
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="struct.combined_footing",
+            module_version=VERSION,
+            formula_id="comb_resultant",
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+def run(model: CombinedFootingInput, standard_citation: str | None = None) -> dict:
+    checks = Checks()
+    steps: list[dict] = []
+    limitations: list[str] = []
+
+    code = model.code
+    solve_for = model.solve_for
+    shape = model.shape
+    cite = standard_citation
+
+    N1, N2 = model.N1, model.N2
+    s_mm = model.s
+    q_allow = model.q_allow  # kPa (= kN/m²)
+    bc1, hc1, bc2, hc2 = model.bc1, model.hc1, model.bc2, model.hc2
+    d = model.d
+    h = model.h
+    fck, fyk = model.fck, model.fyk
+
+    R = N1 + N2  # kN
+    xbar_mm = N2 * s_mm / R  # resultant distance from column 1 centre, mm
+
+    # ── Design basis: stress-block parameters and design strengths per code ────
+    if code == "EC2":
+        acc, gc, gs = model.alpha_cc, model.gamma_c, model.gamma_s
+        fcd = acc * fck / gc
+        fyd = fyk / gs
+        lam, eta = (0.8, 1.0) if fck <= 50.0 else (
+            0.8 - (fck - 50.0) / 400.0, 1.0 - (fck - 50.0) / 200.0)
+        eps_cu = 0.0035 if fck <= 50.0 else (2.6 + 35.0 * ((90.0 - fck) / 100.0) ** 4) / 1000.0
+        sigma = eta * fcd
+        beta = lam
+        xd_lim = 0.45 if fck <= 50.0 else 0.35
+        steps.append(_step(
+            "Design compressive strength of concrete",
+            r"f_{cd} = \dfrac{\alpha_{cc}\,f_{ck}}{\gamma_c}",
+            f"f_cd = {acc:g}·{fck:g}/{gc:g} = {fcd:.3f} {_MPA}",
+            round(fcd, 3), _MPA, "rc_fcd", cite,
+        ))
+        steps.append(_step(
+            "Design yield strength of reinforcement",
+            r"f_{yd} = \dfrac{f_{yk}}{\gamma_s}",
+            f"f_yd = {fyk:g}/{gs:g} = {fyd:.3f} {_MPA}",
+            round(fyd, 3), _MPA, "rc_fyd", cite,
+        ))
+    elif code == "BS8110":
+        fcd = 0.67 * fck / 1.5
+        fyd = fyk / 1.05
+        sigma = fcd
+        beta = 0.9
+        eps_cu = 0.0035
+        xd_lim = 0.5  # §3.4.4.4: x ≤ d/2 (K′ = 0.156)
+        steps.append(_step(
+            "Design concrete stress (BS 8110-1 §2.4.4.1, Fig 2.1)",
+            r"\sigma = \dfrac{0.67\,f_{cu}}{\gamma_m},\quad \gamma_m = 1.50",
+            f"σ = 0.67·{fck:g}/1.50 = {fcd:.3f} {_MPA}",
+            round(fcd, 3), _MPA, "bs8110_fcd", cite,
+        ))
+        steps.append(_step(
+            "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
+            r"f_{yd} = \dfrac{f_y}{\gamma_m},\quad \gamma_m = 1.05",
+            f"f_yd = {fyk:g}/1.05 = {fyd:.3f} {_MPA}  (0.95 f_y)",
+            round(fyd, 3), _MPA, "bs8110_fyd", cite,
+        ))
+    else:  # ACI 318
+        beta1 = _aci_beta1(fck)
+        sigma = 0.85 * fck
+        beta = beta1
+        fyd = fyk  # ACI uses f_y directly; φ carries the safety margin
+        eps_cu = 0.003
+        fcd = sigma
+        steps.append(_step(
+            "Whitney stress-block factor (ACI 318 §22.2.2.4)",
+            r"\beta_1,\quad \sigma = 0.85\,f'_c",
+            f"f'_c = {fck:g} MPa → β₁ = {beta1:.4f};  0.85 f'_c = {sigma:.3f} {_MPA}",
+            round(beta1, 4), None, "aci_beta1", cite,
+        ))
+
+    # ── Resultant and column positions ─────────────────────────────────────────
+    # a1/a2 in mm from the left end; x_R the resultant position, mm.
+    if solve_for == "design" and shape == "rectangular":
+        # L = smallest multiple of 50 mm with the resultant at mid-length and
+        # ≥ 150 mm past each outer column face; a1 then follows from L/2 − x̄.
+        L_req = max(
+            2.0 * (xbar_mm + hc1 / 2.0 + 150.0),
+            2.0 * ((s_mm - xbar_mm) + hc2 / 2.0 + 150.0),
+        )
+        L = _ceil_to(L_req, 50.0)
+        a1 = L / 2.0 - xbar_mm
+        a2 = a1 + s_mm
+        B = _ceil_to(max(R / (q_allow * (L / 1000.0)) * 1000.0, max(bc1, bc2) + 100.0), 50.0)
+        B1 = B2 = B
+        steps.append(_step(
+            "Resultant of the two column loads",
+            r"R = N_1 + N_2,\quad \bar{x} = \dfrac{N_2\,s}{R}",
+            f"R = {N1:g} + {N2:g} = {R:g} kN;  x̄ = {N2:g}·{s_mm:g}/{R:g} = {xbar_mm:.1f} mm from column 1",
+            round(R, 1), _KN, "comb_resultant", cite,
+        ))
+        steps.append(_step(
+            "Plan size — resultant at mid-length, 150 mm past each column face",
+            r"L = 2\,\max\!\left(\bar{x} + \tfrac{h_{c1}}{2} + 150,\ (s - \bar{x}) + \tfrac{h_{c2}}{2} + 150\right),\quad B = \dfrac{R}{q_{allow}\,L}",
+            f"L ≥ 2·max({xbar_mm:.1f} + {hc1 / 2:.0f} + 150, {s_mm - xbar_mm:.1f} + {hc2 / 2:.0f} + 150) = {L_req:.1f} mm → L = {L:.0f} mm;  "
+            f"a₁ = L/2 − x̄ = {a1:.1f} mm, a₂ = {a2:.1f} mm;  B ≥ {R:g}/({q_allow:g}·{L / 1000:.3f}) = {R / (q_allow * (L / 1000.0)) * 1000.0:.0f} mm → B = {B:.0f} mm (rounded up to the next 50 mm)",
+            round(B, 1), _MM, "comb_plan_size", cite,
+        ))
+    elif solve_for == "design":  # trapezoidal design
+        L = s_mm + (hc1 + hc2) / 2.0 + 300.0
+        a1 = hc1 / 2.0 + 150.0
+        a2 = a1 + s_mm
+        xR = a1 + xbar_mm
+        a_req_m2 = R / q_allow
+        # B1 + B2 from the area; 2·B2 + B1 from centroid coincidence.
+        sum_b_m = 2.0 * a_req_m2 / (L / 1000.0)
+        comb_m = 3.0 * sum_b_m * (xR / L)
+        B2_raw = (comb_m - sum_b_m) * 1000.0
+        B1_raw = sum_b_m * 1000.0 - B2_raw
+        B1 = _ceil_to(B1_raw, 50.0)
+        B2 = _ceil_to(B2_raw, 50.0)
+        B = (B1 + B2) / 2.0
+        if B1_raw <= 0 or B2_raw <= 0:
+            msg = (
+                f"the trapezoidal widths cannot be solved: B1 = {B1_raw:.0f} mm, B2 = {B2_raw:.0f} mm — "
+                "the area and centroid conditions cannot both be met with these loads and spacing"
+            )
+            limitations.append(msg)
+            checks.assert_true("plan_solvable", False, msg)
+            return _fail(model, steps, checks, limitations, cite)
+        steps.append(_step(
+            "Resultant of the two column loads",
+            r"R = N_1 + N_2,\quad \bar{x} = \dfrac{N_2\,s}{R}",
+            f"R = {N1:g} + {N2:g} = {R:g} kN;  x̄ = {N2:g}·{s_mm:g}/{R:g} = {xbar_mm:.1f} mm from column 1;  "
+            f"resultant at x_R = a₁ + x̄ = {a1:.1f} + {xbar_mm:.1f} = {xR:.1f} mm from the left end",
+            round(R, 1), _KN, "comb_resultant", cite,
+        ))
+        steps.append(_step(
+            "Plan size — trapezoidal widths from area and centroid coincidence",
+            r"L = s + \tfrac{h_{c1} + h_{c2}}{2} + 300,\quad A = \tfrac{L\,(B_1 + B_2)}{2} = \dfrac{R}{q_{allow}},\quad x_c = L\,\dfrac{2 B_2 + B_1}{3\,(B_1 + B_2)} = x_R",
+            f"L = {s_mm:g} + {(hc1 + hc2) / 2:.0f} + 300 = {L:.0f} mm;  a₁ = {a1:.1f} mm, a₂ = {a2:.1f} mm;  "
+            f"B₁ + B₂ = 2·{a_req_m2:.3f}/{L / 1000:.3f} = {sum_b_m * 1000:.0f} mm and 2B₂ + B₁ = {comb_m * 1000:.0f} mm → "
+            f"B₁ = {B1_raw:.0f} mm, B₂ = {B2_raw:.0f} mm → B₁ = {B1:.0f} mm, B₂ = {B2:.0f} mm (rounded up to the next 50 mm)",
+            round(B2, 1), _MM, "comb_plan_size", cite,
+        ))
+    elif shape == "rectangular":  # check, rectangular
+        L = model.L
+        B = model.B
+        B1 = B2 = B
+        a1 = L / 2.0 - xbar_mm
+        a2 = a1 + s_mm
+        steps.append(_step(
+            "Resultant of the two column loads",
+            r"R = N_1 + N_2,\quad \bar{x} = \dfrac{N_2\,s}{R}",
+            f"R = {N1:g} + {N2:g} = {R:g} kN;  x̄ = {N2:g}·{s_mm:g}/{R:g} = {xbar_mm:.1f} mm from column 1;  "
+            f"columns laid out with the resultant at mid-length, a₁ = L/2 − x̄ = {a1:.1f} mm, a₂ = {a2:.1f} mm",
+            round(R, 1), _KN, "comb_resultant", cite,
+        ))
+        steps.append(_step(
+            "Provided plan size",
+            r"A = B\,L",
+            f"A = {B:g}·{L:g}/10⁶ = {B * L / 1e6:.4f} m² (B = {B:.0f} mm, L = {L:.0f} mm as supplied)",
+            round(B * L / 1e6, 4), "m²", "comb_plan_size", cite,
+        ))
+    else:  # check, trapezoidal
+        L = model.L
+        B1, B2 = model.B1, model.B2
+        B = (B1 + B2) / 2.0
+        a1 = hc1 / 2.0 + 150.0
+        a2 = a1 + s_mm
+        xR = a1 + xbar_mm
+        xc = L * (2.0 * B2 + B1) / (3.0 * (B1 + B2))
+        steps.append(_step(
+            "Resultant of the two column loads",
+            r"R = N_1 + N_2,\quad \bar{x} = \dfrac{N_2\,s}{R}",
+            f"R = {N1:g} + {N2:g} = {R:g} kN;  x̄ = {N2:g}·{s_mm:g}/{R:g} = {xbar_mm:.1f} mm from column 1;  "
+            f"resultant at x_R = a₁ + x̄ = {a1:.1f} + {xbar_mm:.1f} = {xR:.1f} mm;  centroid of the trapezoid x_c = {xc:.1f} mm",
+            round(R, 1), _KN, "comb_resultant", cite,
+        ))
+        steps.append(_step(
+            "Provided plan size",
+            r"A = \dfrac{L\,(B_1 + B_2)}{2}",
+            f"A = {L:g}·({B1:g} + {B2:g})/2/10⁶ = {L * (B1 + B2) / 2 / 1e6:.4f} m² (B₁ = {B1:.0f} mm, B₂ = {B2:.0f} mm, L = {L:.0f} mm as supplied)",
+            round(L * (B1 + B2) / 2 / 1e6, 4), "m²", "comb_plan_size", cite,
+        ))
+
+    # ── Geometry sanity: columns must fit, resultant inside the footing ───────
+    xR_mm = a1 + xbar_mm
+    geom_ok = True
+    if a1 - hc1 / 2.0 < 0 or a1 + s_mm + hc2 / 2.0 > L or xR_mm < 0 or xR_mm > L:
+        msg = (
+            f"the columns do not fit the footing (column 1 face at {a1 - hc1 / 2.0:.0f} mm, "
+            f"column 2 face at {a1 + s_mm + hc2 / 2.0:.0f} mm, footing length {L:.0f} mm) — "
+            f"the resultant at {xR_mm:.0f} mm falls outside the base, so no uniform-pressure "
+            "solution exists; lengthen the footing"
+        )
+        limitations.append(msg)
+        checks.assert_true("resultant_within_footing", False, msg)
+        geom_ok = False
+    else:
+        checks.assert_true(
+            "resultant_within_footing", True,
+            f"resultant at {xR_mm:.0f} mm lies inside the {L:.0f} mm footing; both column faces inside the base",
+        )
+    if shape == "trapezoidal":
+        xc_mm = L * (2.0 * B2 + B1) / (3.0 * (B1 + B2))
+        if abs(xc_mm - xR_mm) > 50.0:
+            msg = (
+                f"the resultant at {xR_mm:.0f} mm does not coincide with the centroid of the "
+                f"trapezoid at {xc_mm:.0f} mm (difference {abs(xc_mm - xR_mm):.0f} mm > 50 mm) — "
+                "the bearing pressure would not be uniform, which is outside this module; "
+                "re-size the end widths so the centroid meets the resultant"
+            )
+            limitations.append(msg)
+            checks.assert_true("resultant_at_centroid", False, msg)
+            geom_ok = False
+        else:
+            checks.assert_true(
+                "resultant_at_centroid", True,
+                f"resultant at {xR_mm:.0f} mm coincides with the centroid at {xc_mm:.0f} mm "
+                f"(difference {abs(xc_mm - xR_mm):.1f} mm ≤ 50 mm) — uniform pressure holds",
+            )
+    if not geom_ok:
+        return _fail(model, steps, checks, limitations, cite)
+
+    # Local width (mm) at position x (mm from the left end); the footing must
+    # be wider than the column everywhere a column stands.
+    def width_at(x_mm: float) -> float:
+        if shape == "rectangular":
+            return B
+        return B1 + (B2 - B1) * x_mm / L
+
+    for tag, cx, bc in (("column 1", a1, bc1), ("column 2", a2, bc2)):
+        if width_at(cx) <= bc:
+            msg = (
+                f"the footing is no wider than {tag} at its centre "
+                f"(local width {width_at(cx):.0f} mm, column width {bc:g} mm) — "
+                "there is no transverse cantilever to bend"
+            )
+            limitations.append(msg)
+            checks.assert_true("footing_wider_than_column", False, msg)
+            return _fail(model, steps, checks, limitations, cite)
+
+    # End projections below the 150 mm design minimum are allowed in check
+    # mode (the columns still fit) but are flagged, never silently passed.
+    if solve_for == "check":
+        p_left = a1 - hc1 / 2.0
+        p_right = L - (a2 + hc2 / 2.0)
+        if p_left < 150.0 or p_right < 150.0:
+            limitations.append(
+                f"end projection below the 150 mm design minimum (left {p_left:.0f} mm, "
+                f"right {p_right:.0f} mm) — the footing was not laid out to the design rule, "
+                "although the columns fit and the pressure is uniform"
+            )
+
+    # ── Bearing pressure ───────────────────────────────────────────────────────
+    a_prov_m2 = (B * L if shape == "rectangular" else L * (B1 + B2) / 2.0) / 1e6
+    q_app = R / a_prov_m2  # kPa
+    steps.append(_step(
+        "Applied bearing pressure",
+        r"q = \dfrac{R}{A}",
+        f"q = {R:g}/{a_prov_m2:.4f} = {q_app:.2f} {_KPA}  (allowable {q_allow:g} kPa → utilisation {q_app / q_allow:.3f})",
+        round(q_app, 2), _KPA, "comb_bearing_pressure", cite,
+    ))
+    checks.assert_true("bearing_adequate", q_app <= q_allow,
+                       f"applied pressure q = {q_app:.2f} kPa must not exceed q_allow = {q_allow:g} kPa")
+
+    # ── Longitudinal shear and moment along the length ────────────────────────
+    # x in metres; q in kN/m²; widths in metres. V and M are exact: piecewise
+    # linear / quadratic for rectangular, polynomial (see module docstring)
+    # for trapezoidal.
+    L_m = L / 1000.0
+    a1_m, a2_m = a1 / 1000.0, a2 / 1000.0
+    B1_m, B2_m = B1 / 1000.0, B2 / 1000.0
+
+    def width_m(x_m: float) -> float:
+        return B1_m + (B2_m - B1_m) * x_m / L_m if shape == "trapezoidal" else B1_m
+
+    def shear(x_m: float) -> float:
+        if shape == "rectangular":
+            v = q_app * B1_m * x_m
+        else:
+            v = q_app * (B1_m * x_m + (B2_m - B1_m) * x_m * x_m / (2.0 * L_m))
+        if x_m >= a1_m:
+            v -= N1
+        if x_m >= a2_m:
+            v -= N2
+        return v
+
+    def moment(x_m: float) -> float:
+        if shape == "rectangular":
+            m = q_app * B1_m * x_m * x_m / 2.0
+        else:
+            m = q_app * (B1_m * x_m * x_m / 2.0 + (B2_m - B1_m) * x_m ** 3 / (6.0 * L_m))
+        if x_m > a1_m:
+            m -= N1 * (x_m - a1_m)
+        if x_m > a2_m:
+            m -= N2 * (x_m - a2_m)
+        return m
+
+    def stationary_points() -> list[float]:
+        """x (m) inside (0, L) where V(x) = 0, one root per interval."""
+        pts: list[float] = []
+        intervals = [(0.0, a1_m, 0.0), (a1_m, a2_m, N1), (a2_m, L_m, R)]
+        for lo, hi, c in intervals:
+            if shape == "rectangular":
+                w = q_app * B1_m
+                if w > 0:
+                    root = c / w
+                    if lo < root < hi:
+                        pts.append(root)
+            else:
+                aq = q_app * (B2_m - B1_m) / (2.0 * L_m)
+                bq = q_app * B1_m
+                if abs(aq) < 1e-12:
+                    if abs(bq) > 1e-12:
+                        root = c / bq
+                        if lo < root < hi:
+                            pts.append(root)
+                else:
+                    disc = bq * bq + 4.0 * aq * c
+                    if disc >= 0.0:
+                        for root in ((-bq + math.sqrt(disc)) / (2.0 * aq),
+                                     (-bq - math.sqrt(disc)) / (2.0 * aq)):
+                            if lo < root < hi:
+                                pts.append(root)
+        return pts
+
+    cand = [0.0, a1_m, a2_m, L_m] + stationary_points()
+    m_vals = [(x, moment(x)) for x in cand]
+    x_pos, m_pos = max(m_vals, key=lambda t: t[1])
+    x_neg, m_neg = min(m_vals, key=lambda t: t[1])
+    steps.append(_step(
+        "Longitudinal bending moment (uniform pressure, two point loads)",
+        (r"M(x) = \dfrac{w\,x^{2}}{2} - N_1\langle x - a_1\rangle - N_2\langle x - a_2\rangle,\quad w = q\,B"
+         if shape == "rectangular" else
+         r"M(x) = q\left[\dfrac{B_1 x^{2}}{2} + \dfrac{(B_2 - B_1)\,x^{3}}{6L}\right] - N_1\langle x - a_1\rangle - N_2\langle x - a_2\rangle"),
+        f"w = {q_app:.2f}·{B1_m:.3f} = {q_app * B1_m:.1f} kN/m at the left end"
+        + (f" rising to {q_app * B2_m:.1f} kN/m at the right end" if shape == "trapezoidal" else "")
+        + f";  M at column 1 = {moment(a1_m):.1f} kN·m, at column 2 = {moment(a2_m):.1f} kN·m;  "
+        f"M_max,pos = {m_pos:.1f} kN·m at x = {x_pos * 1000:.0f} mm"
+        + (f" (column {'1' if abs(x_pos - a1_m) < 1e-9 else '2'} face)" if x_pos in (a1_m, a2_m) else "")
+        + f";  M_max,neg = {m_neg:.1f} kN·m at x = {x_neg * 1000:.0f} mm (between the columns)",
+        round(m_pos, 1), _KNM, "comb_long_moment", cite,
+    ))
+
+    # ── Flexure kernel (pad_footing's, generalised to any section width) ──────
+    def flexure(m_knm: float, bw_mm: float):
+        """Required steel for moment ``m_knm`` (kN·m, ≥ 0) on a section
+        ``bw_mm`` wide. Returns (dict, None) or (None, message) when the
+        section is over-balanced / too shallow — a combined footing is not
+        doubly reinforced. Mirrors struct.pad_footing's strip_steel."""
+        M = abs(m_knm) * 1.0e6  # N·mm
+        if M <= 0.0:
+            return {"As": 0.0, "x": 0.0, "z": 0.95 * d, "k": 0.0, "eps_t": None}, None
+        if code == "ACI":
+            phi = 0.90
+            Rn = M / (phi * bw_mm * d * d)
+            if 2.0 * Rn / (0.85 * fck) >= 1.0:
+                return None, f"R_n = {Rn:.3f} MPa reaches the Whitney-block limit 0.85f'_c/2 — the section is too shallow for the moment even before steel is sized"
+            rho = (0.85 * fck / fyk) * (1.0 - math.sqrt(1.0 - 2.0 * Rn / (0.85 * fck)))
+            As = rho * bw_mm * d
+            a = As * fyk / (0.85 * fck * bw_mm)
+            c = a / beta1
+            eps_t = eps_cu * (d - c) / c
+            z = d - a / 2.0
+            return {"As": As, "x": c, "z": z, "k": Rn, "eps_t": eps_t}, None
+        K = M / (bw_mm * d * d * fck)
+        K_bal = sigma / fck * beta * xd_lim * (1.0 - beta * xd_lim / 2.0)
+        if K > K_bal:
+            return None, (
+                f"K = {K:.4f} exceeds the balanced limit K′ = {K_bal:.4f} "
+                f"({'0.156, BS 8110-1 §3.4.4.4' if code == 'BS8110' else 'EC2 ductility limit'}) — "
+                "a combined footing is not doubly reinforced; deepen the footing (increase d) or enlarge the plan"
+            )
+        disc = d * d - 2.0 * M / (sigma * bw_mm)
+        if disc < 0.0:
+            return None, f"the stress-block equation has no solution for M = {m_knm:.1f} kN·m on a {bw_mm:.0f} mm section — deepen the footing (increase d)"
+        a0 = d - math.sqrt(disc)
+        z = min(d - a0 / 2.0, 0.95 * d)
+        As = M / (fyd * z)
+        a = As * fyd / (sigma * bw_mm)
+        x = a / beta
+        return {"As": As, "x": x, "z": z, "k": K, "eps_t": None}, None
+
+    # Longitudinal steel for each extreme, on the local width at its location.
+    bw_pos = width_at(x_pos * 1000.0)
+    bw_neg = width_at(x_neg * 1000.0)
+    flex_pos, err_pos = flexure(m_pos, bw_pos)
+    flex_neg, err_neg = flexure(m_neg, bw_neg)
+    if flex_pos is None or flex_neg is None:
+        msg = err_pos or err_neg
+        limitations.append(msg + " — section too small for the demand")
+        checks.assert_true("section_adequate", False, msg)
+        return _fail(model, steps, checks, limitations, cite)
+    gov_neg = abs(m_neg) >= m_pos
+    flex_gov = flex_neg if gov_neg else flex_pos
+    m_gov = m_neg if gov_neg else m_pos
+
+    # One ductility / tension-control check on the governing (largest x/d)
+    # moment.
+    if code == "ACI":
+        eps_gov = min(flex_pos["eps_t"], flex_neg["eps_t"])
+        if eps_gov < 0.005:
+            limitations.append(
+                f"the section is not tension-controlled (ε_t = {eps_gov:.4f} < 0.005) — "
+                "deepen the footing (increase d) so φ = 0.90 applies"
+            )
+            checks.assert_true("tension_controlled", False, f"ε_t = {eps_gov:.4f} must reach 0.005")
+            return _fail(model, steps, checks, limitations, cite)
+        checks.assert_true("tension_controlled", True, f"ε_t = {eps_gov:.4f} ≥ 0.005 (tension-controlled, φ = 0.90)")
+    else:
+        xd_gov = max(flex_pos["x"] / d, flex_neg["x"] / d)
+        checks.assert_true("section_ductile", xd_gov <= xd_lim,
+                           f"x/d = {xd_gov:.4f} must not exceed {xd_lim:g}")
+
+    if code == "ACI":
+        steps.append(_step(
+            "Required longitudinal steel (flexure, Whitney block)",
+            r"R_n = \dfrac{M}{\phi\,b\,d^{2}},\quad \rho = \dfrac{0.85 f'_c}{f_y}\left(1-\sqrt{1-\dfrac{2 R_n}{0.85 f'_c}}\right),\quad A_s = \rho\,b\,d",
+            f"sagging M = {m_pos:.1f} kN·m on b = {bw_pos:.0f} mm: R_n = {flex_pos['k']:.4f} MPa → A_s = {flex_pos['As']:.0f} mm² (z = {flex_pos['z']:.1f} mm);  "
+            f"hogging M = {m_neg:.1f} kN·m on b = {bw_neg:.0f} mm: R_n = {flex_neg['k']:.4f} MPa → A_s = {flex_neg['As']:.0f} mm² (z = {flex_neg['z']:.1f} mm);  "
+            f"governing: {'hogging' if gov_neg else 'sagging'} ({flex_gov['As']:.0f} mm²)",
+            round(flex_gov["As"], 1), _MM2, "comb_long_steel", cite,
+        ))
+    elif code == "BS8110":
+        steps.append(_step(
+            "Required longitudinal steel (flexure, BS 8110-1 §3.4.4.4)",
+            r"K = \dfrac{M}{b\,d^{2}\,f_{cu}},\quad z = d\left[0.5 + \sqrt{0.25 - \dfrac{K}{0.9}}\right] \le 0.95d,\quad A_s = \dfrac{M}{f_{yd}\,z}",
+            f"sagging M = {m_pos:.1f} kN·m on b = {bw_pos:.0f} mm: K = {flex_pos['k']:.4f} (K′ = 0.1558) → A_s = {flex_pos['As']:.0f} mm² (z = {flex_pos['z']:.1f} mm, x/d = {flex_pos['x'] / d:.4f});  "
+            f"hogging M = {m_neg:.1f} kN·m on b = {bw_neg:.0f} mm: K = {flex_neg['k']:.4f} → A_s = {flex_neg['As']:.0f} mm² (z = {flex_neg['z']:.1f} mm, x/d = {flex_neg['x'] / d:.4f});  "
+            f"governing: {'hogging' if gov_neg else 'sagging'} ({flex_gov['As']:.0f} mm²)",
+            round(flex_gov["As"], 1), _MM2, "comb_long_steel", cite,
+        ))
+    else:
+        steps.append(_step(
+            "Required longitudinal steel (flexure, EC2 §6.1)",
+            r"K = \dfrac{M}{b\,d^{2}\,f_{ck}},\quad z = \min\!\left(d - \tfrac{a}{2},\, 0.95d\right),\quad A_s = \dfrac{M}{f_{yd}\,z}",
+            f"sagging M = {m_pos:.1f} kN·m on b = {bw_pos:.0f} mm: K = {flex_pos['k']:.4f} (K′ = 0.1673) → A_s = {flex_pos['As']:.0f} mm² (z = {flex_pos['z']:.1f} mm, x/d = {flex_pos['x'] / d:.4f});  "
+            f"hogging M = {m_neg:.1f} kN·m on b = {bw_neg:.0f} mm: K = {flex_neg['k']:.4f} → A_s = {flex_neg['As']:.0f} mm² (z = {flex_neg['z']:.1f} mm, x/d = {flex_neg['x'] / d:.4f});  "
+            f"governing: {'hogging' if gov_neg else 'sagging'} ({flex_gov['As']:.0f} mm²)",
+            round(flex_gov["As"], 1), _MM2, "comb_long_steel", cite,
+        ))
+
+    # ── Minimum longitudinal steel (total, on the governing section width) ───
+    bw_gov = bw_neg if gov_neg else bw_pos
+    as_min_long = None
+    if code == "EC2":
+        fctm = _fctm(fck)
+        as_min_long = max(0.26 * fctm / fyk, 0.0013) * bw_gov * d
+        steps.append(_step(
+            "Minimum longitudinal steel (EC2 §9.2.1.1)",
+            r"A_{s,min} = \max\!\left(0.26\dfrac{f_{ctm}}{f_{yk}},\, 0.0013\right) b\,d",
+            f"f_ctm = {fctm:.3f} MPa → A_s,min = {as_min_long:.0f} mm² on the {bw_gov:.0f} mm governing section",
+            round(as_min_long, 1), _MM2, "rc_min_steel", cite,
+        ))
+    elif code == "BS8110":
+        if h is None:
+            limitations.append(
+                "BS 8110 minimum longitudinal steel (Table 3.25) not evaluated — it is on the gross area "
+                "A_c = b·h and the overall depth h was not supplied; supply h to enable it"
+            )
+            steps.append(_step(
+                "Minimum longitudinal steel (BS 8110-1 Table 3.25)",
+                r"A_{s,min} = p\,A_c,\quad A_c = b\,h",
+                "A_s,min not evaluated — overall depth h not supplied",
+                0.0, _MM2, "bs8110_min_steel", cite,
+            ))
+        else:
+            pct = 0.0024 if fyk == 250 else 0.0013 if fyk == 460 else None
+            if pct is None:
+                limitations.append(
+                    "BS 8110 minimum longitudinal steel not evaluated — Table 3.25 gives minima only for "
+                    f"f_y = 250 and 460 N/mm² (supplied f_y = {fyk:g})"
+                )
+                steps.append(_step(
+                    "Minimum longitudinal steel (BS 8110-1 Table 3.25)",
+                    r"A_{s,min} = p\,A_c,\quad A_c = b\,h",
+                    f"A_s,min not evaluated (f_y = {fyk:g} not tabulated in Table 3.25)",
+                    0.0, _MM2, "bs8110_min_steel", cite,
+                ))
+            else:
+                as_min_long = pct * bw_gov * h
+                steps.append(_step(
+                    "Minimum longitudinal steel (BS 8110-1 Table 3.25)",
+                    r"A_{s,min} = p\,A_c,\quad A_c = b\,h",
+                    f"p = {pct * 100:.2f}% (f_y = {fyk:g}) → A_s,min = {pct * 100:.2f}%·{bw_gov:.0f}·{h:g} = {as_min_long:.0f} mm²",
+                    round(as_min_long, 1), _MM2, "bs8110_min_steel", cite,
+                ))
+    else:  # ACI — §13.3.3.2 / Table 24.4.3.2
+        if h is None:
+            limitations.append(
+                "ACI minimum longitudinal steel (§13.3.3.2 / Table 24.4.3.2) not evaluated — it is on "
+                "the gross area A = b·h and the overall depth h was not supplied; supply h to enable it"
+            )
+            steps.append(_step(
+                "Minimum longitudinal steel (ACI 318 §13.3.3.2)",
+                r"A_{s,min} = \rho_{min}\,b\,h",
+                "A_s,min not evaluated — overall depth h not supplied",
+                0.0, _MM2, "aci_min_footing_steel", cite,
+            ))
+        else:
+            rate = 0.0018 if fyk >= 420 else 0.0020
+            as_min_long = rate * bw_gov * h
+            steps.append(_step(
+                "Minimum longitudinal steel (ACI 318 §13.3.3.2, Table 24.4.3.2)",
+                r"A_{s,min} = \rho_{min}\,b\,h",
+                f"ρ_min = {rate:.4f} (Grade {'60' if fyk >= 420 else '40/50'} — 0.0018 for f_y ≥ 420 MPa, 0.0020 below) → "
+                f"A_s,min = {rate:.4f}·{bw_gov:.0f}·{h:g} = {as_min_long:.0f} mm²",
+                round(as_min_long, 1), _MM2, "aci_min_footing_steel", cite,
+            ))
+
+    as_long_req = flex_gov["As"]
+    if as_min_long is not None:
+        as_long_req = max(as_long_req, as_min_long)
+        checks.assert_true("minimum_reinforcement", True, f"A_s,long,req = {as_long_req:.0f} mm² meets A_s,min = {as_min_long:.0f} mm²")
+    as_long_used = model.As_prov_long if solve_for == "check" else as_long_req
+    util_long = None
+    if solve_for == "check":
+        util_long = as_long_req / as_long_used
+        checks.assert_true(
+            "steel_adequate",
+            as_long_used >= as_long_req,
+            f"provided longitudinal steel {as_long_used:.0f} mm² must reach required {as_long_req:.0f} mm²",
+        )
+
+    # ── Transverse bending under each column, per metre ───────────────────────
+    trans: list[dict] = []
+    for tag, cx, bc in (("column 1", a1, bc1), ("column 2", a2, bc2)):
+        b_loc = width_at(cx)
+        lc_m = (b_loc - bc) / 2000.0
+        m_t = q_app * lc_m ** 2 / 2.0 if lc_m > 0 else 0.0
+        flex_t, err_t = flexure(m_t, 1000.0)
+        if flex_t is None:
+            limitations.append(err_t + " — transverse section too small for the demand")
+            checks.assert_true("section_adequate", False, err_t)
+            return _fail(model, steps, checks, limitations, cite)
+        trans.append({"tag": tag, "lc_m": lc_m, "M_t": m_t, "flex": flex_t, "b_loc": b_loc})
+    gov_t = max(trans, key=lambda t: t["flex"]["As"])
+    steps.append(_step(
+        "Transverse bending moment under each column",
+        r"M_t = \dfrac{q\,l_c^{2}}{2},\quad l_c = \dfrac{B - b_c}{2}",
+        ";  ".join(
+            f"{t['tag']}: B = {t['b_loc']:.0f} mm, l_c = ({t['b_loc']:.0f}−{bc1 if t['tag'] == 'column 1' else bc2:g})/2 = {t['lc_m'] * 1000:.0f} mm → M_t = {q_app:.2f}·{t['lc_m']:.3f}²/2 = {t['M_t']:.3f} {_KNM_M}"
+            for t in trans
+        ),
+        round(gov_t["M_t"], 3), _KNM_M, "comb_trans_moment", cite,
+    ))
+
+    # Transverse steel per metre: flexure + the same per-code minimum as the
+    # pad footing (per metre of strip, on the overall depth h where the code
+    # puts its minimum on the gross area).
+    as_min_trans = None
+    if code == "EC2":
+        fctm = _fctm(fck)
+        as_min_trans = max(0.26 * fctm / fyk, 0.0013) * 1000.0 * d
+        min_label = "Minimum transverse steel (EC2 §9.2.1.1)"
+        min_sub = f"f_ctm = {fctm:.3f} MPa → A_s,min = {as_min_trans:.1f} {_MM2M}"
+        min_fid = "rc_min_steel"
+    elif code == "BS8110":
+        if h is not None and fyk in (250, 460):
+            pct = 0.0024 if fyk == 250 else 0.0013
+            as_min_trans = pct * 1000.0 * h
+            min_label = "Minimum transverse steel (BS 8110-1 Table 3.25)"
+            min_sub = f"p = {pct * 100:.2f}% (f_y = {fyk:g}) → A_s,min = {pct * 100:.2f}%·1000·{h:g} = {as_min_trans:.1f} {_MM2M}"
+        else:
+            min_label = "Minimum transverse steel (BS 8110-1 Table 3.25)"
+            min_sub = "A_s,min not evaluated — " + ("overall depth h not supplied" if h is None else f"f_y = {fyk:g} not tabulated in Table 3.25")
+            if h is None:
+                limitations.append("BS 8110 minimum transverse steel (Table 3.25) not evaluated — overall depth h was not supplied; supply h to enable it")
+            else:
+                limitations.append(f"BS 8110 minimum transverse steel not evaluated — Table 3.25 gives minima only for f_y = 250 and 460 N/mm² (supplied f_y = {fyk:g})")
+        min_fid = "bs8110_min_steel"
+    else:
+        if h is not None:
+            rate = 0.0018 if fyk >= 420 else 0.0020
+            as_min_trans = rate * 1000.0 * h
+            min_label = "Minimum transverse steel (ACI 318 §13.3.3.2, Table 24.4.3.2)"
+            min_sub = f"ρ_min = {rate:.4f} → A_s,min = {rate:.4f}·1000·{h:g} = {as_min_trans:.1f} {_MM2M}"
+        else:
+            min_label = "Minimum transverse steel (ACI 318 §13.3.3.2, Table 24.4.3.2)"
+            min_sub = "A_s,min not evaluated — overall depth h not supplied"
+            limitations.append("ACI minimum transverse steel (§13.3.3.2 / Table 24.4.3.2) not evaluated — overall depth h was not supplied; supply h to enable it")
+        min_fid = "aci_min_footing_steel"
+
+    if code == "ACI":
+        steps.append(_step(
+            "Required transverse steel (flexure, Whitney block)",
+            r"R_n = \dfrac{M}{\phi\,b\,d^{2}},\quad \rho = \dfrac{0.85 f'_c}{f_y}\left(1-\sqrt{1-\dfrac{2 R_n}{0.85 f'_c}}\right),\quad A_s = \rho\,b\,d",
+            ";  ".join(f"{t['tag']}: R_n = {t['flex']['k']:.4f} MPa → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm)" for t in trans),
+            round(gov_t["flex"]["As"], 1), _MM2M, "comb_trans_steel", cite,
+        ))
+    elif code == "BS8110":
+        steps.append(_step(
+            "Required transverse steel (flexure, BS 8110-1 §3.4.4.4)",
+            r"K = \dfrac{M}{b\,d^{2}\,f_{cu}},\quad z = d\left[0.5 + \sqrt{0.25 - \dfrac{K}{0.9}}\right] \le 0.95d,\quad A_s = \dfrac{M}{f_{yd}\,z}",
+            ";  ".join(f"{t['tag']}: K = {t['flex']['k']:.4f} (K′ = 0.1558) → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm, x/d = {t['flex']['x'] / d:.4f})" for t in trans),
+            round(gov_t["flex"]["As"], 1), _MM2M, "comb_trans_steel", cite,
+        ))
+    else:
+        steps.append(_step(
+            "Required transverse steel (flexure, EC2 §6.1)",
+            r"K = \dfrac{M}{b\,d^{2}\,f_{ck}},\quad z = \min\!\left(d - \tfrac{a}{2},\, 0.95d\right),\quad A_s = \dfrac{M}{f_{yd}\,z}",
+            ";  ".join(f"{t['tag']}: K = {t['flex']['k']:.4f} (K′ = 0.1673) → A_s = {t['flex']['As']:.1f} {_MM2M} (z = {t['flex']['z']:.1f} mm, x/d = {t['flex']['x'] / d:.4f})" for t in trans),
+            round(gov_t["flex"]["As"], 1), _MM2M, "comb_trans_steel", cite,
+        ))
+    as_trans_req = gov_t["flex"]["As"]
+    if as_min_trans is not None:
+        as_trans_req = max(as_trans_req, as_min_trans)
+    steps.append(_step(
+        min_label,
+        (r"A_{s,min} = \max\!\left(0.26\dfrac{f_{ctm}}{f_{yk}},\, 0.0013\right) b\,d" if code == "EC2"
+         else r"A_{s,min} = p\,A_c,\quad A_c = b\,h" if code == "BS8110"
+         else r"A_{s,min} = \rho_{min}\,b\,h"),
+        min_sub + (f"  → governing transverse steel A_s,trans,req = {as_trans_req:.1f} {_MM2M}" if as_min_trans is not None else ""),
+        round(as_min_trans, 1) if as_min_trans is not None else 0.0, _MM2M, min_fid, cite,
+    ))
+    as_trans_used = model.As_prov_trans if solve_for == "check" else as_trans_req
+    util_trans = None
+    if solve_for == "check":
+        util_trans = as_trans_req / as_trans_used
+        checks.assert_true(
+            "transverse_steel_adequate",
+            as_trans_used >= as_trans_req,
+            f"provided transverse steel {as_trans_used:.1f} mm²/m must reach required {as_trans_req:.1f} mm²/m",
+        )
+
+    # ── One-way (longitudinal) shear at d from each column face ───────────────
+    as_long_per_m = as_long_used  # total mm², spread below per section width
+    ow_sections: list[dict] = []
+    for xs_mm in (a1 - d, a1 + d, a2 - d, a2 + d):
+        if xs_mm <= 0 or xs_mm >= L:
+            continue
+        xs_m = xs_mm / 1000.0
+        v_kN = shear(xs_m)
+        bw_mm = width_at(xs_mm)
+        as_pm = as_long_per_m / (bw_mm / 1000.0)  # mm² per metre of strip
+        if code == "EC2":
+            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            rho_l = min(as_pm / (1000.0 * d), 0.02)
+            c_rdc = 0.18 / gc
+            v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
+            v_rdc = max(c_rdc * k * (100.0 * rho_l * fck) ** (1.0 / 3.0), v_min)
+            v_rd = v_rdc * bw_mm * d / 1e3
+            detail = f"k = {k:.3f}, ρ_l = {rho_l:.4f}, v_Rd,c = {v_rdc:.4f} MPa (v_min = {v_min:.4f} MPa)"
+        elif code == "BS8110":
+            vc, rho100, depth_f, enh = _bs8110_vc(as_pm, d, fck)
+            v_rd = vc * bw_mm * d / 1e3
+            detail = f"100A_s/(b_v d) = {rho100:.3f} (≤ 3); (400/d)^(1/4) = {depth_f:.3f}"
+            if enh > 1.0:
+                detail += f"; (f_cu/25)^(1/3) = {enh:.3f}"
+            detail += f"; v_c = {vc:.4f} MPa"
+        else:  # ACI — Table 22.5.5.1(a), λ_s = 1.0 for footings (§13.2.6.2)
+            vc = 0.17 * 1.0 * 1.0 * math.sqrt(fck)
+            v_rd = 0.75 * vc * bw_mm * d / 1e3
+            detail = f"v_c = 0.17λ_sλ√f'_c = 0.17·1.0·1.0·√{fck:g} = {vc:.4f} MPa; φV_c with φ = 0.75"
+        ow_sections.append({"x_mm": xs_mm, "V": v_kN, "V_Rd": v_rd, "bw": bw_mm, "detail": detail})
+    if not ow_sections:
+        ow_gov = {"V": 0.0, "V_Rd": None, "x_mm": None, "detail": "no critical section falls inside the footing"}
+        steps.append(_step(
+            "One-way (beam) shear — critical section at d from the face",
+            r"V = q\,B\,(l_c - d)",
+            "every section at d from a column face falls outside the footing — no one-way shear; V_Ed = 0 kN",
+            0.0, _KN, "comb_oneway_shear", cite,
+        ))
+    else:
+        ow_gov = max(ow_sections, key=lambda o: abs(o["V"]) / o["V_Rd"])
+        v_label = "V_{Rd}" if code in ("EC2", "BS8110") else r"\phi V_c"
+        steps.append(_step(
+            "One-way (beam) shear — critical section at d from the face",
+            (r"V_{Rd} = v_{Rd,c}\,B\,d" if code in ("EC2", "BS8110") else r"\phi V_c = \phi\cdot 0.17\lambda_s\lambda\sqrt{f'_c}\,B\,d"),
+            ";  ".join(
+                f"x = {o['x_mm']:.0f} mm: V = {o['V']:.1f} kN, {v_label} = {o['V_Rd']:.1f} kN ({o['detail']})"
+                for o in ow_sections
+            ),
+            round(ow_gov["V_Rd"], 1), _KN, "comb_oneway_shear" if code != "BS8110" else "bs8110_vc", cite,
+        ))
+        checks.assert_true("oneway_shear_adequate",
+                           all(abs(o["V"]) <= o["V_Rd"] for o in ow_sections),
+                           f"one-way shear V = {max(abs(o['V']) for o in ow_sections):.1f} kN must not exceed V_Rd = {min(o['V_Rd'] for o in ow_sections):.1f} kN")
+
+    # ── Punching (two-way) shear at EACH column ───────────────────────────────
+    # The control perimeter is the code's rectangle around the column, clipped
+    # to the footing outline where it runs past an end (the perimeter then
+    # runs along the footing edge). EC2 keeps its rounded corners only where
+    # the corner still lies inside the footing.
+    def punching(col_tag: str, n_col: float, bc: float, hc: float, cx_mm: float):
+        if code == "EC2":
+            off = 2.0 * d
+        elif code == "BS8110":
+            off = 1.5 * d
+        else:
+            off = 0.5 * d
+        hx, hy = bc / 2.0 + off, hc / 2.0 + off
+        b_loc = width_at(cx_mm)
+        x0, x1 = max(0.0, cx_mm - hx), min(L, cx_mm + hx)
+        y0, y1 = max(-b_loc / 2.0, -hy), min(b_loc / 2.0, hy)
+        wp, lp = x1 - x0, y1 - y0
+        clipped = (x0 > cx_mm - hx) or (x1 < cx_mm + hx) or (y0 > -hy) or (y1 < hy)
+        a_in = wp * lp / 1e6
+        v_net = max(n_col - q_app * a_in, 0.0)
+        rho_long = min((as_long_used / (b_loc / 1000.0)) / (1000.0 * d), 0.02)
+        rho_trans = min(as_trans_used / (1000.0 * d), 0.02)
+        rho_p = math.sqrt(rho_long * rho_trans)
+        if code == "EC2":
+            r = off
+            n_round = sum(
+                1 for (px, py) in ((cx_mm - hx, -hy), (cx_mm + hx, -hy),
+                                   (cx_mm - hx, hy), (cx_mm + hx, hy))
+                if 0.0 < px < L and -b_loc / 2.0 < py < b_loc / 2.0
+            )
+            u = 2.0 * (wp + lp) - n_round * (2.0 * r - math.pi * r / 2.0)
+            beta_p = 1.15
+            v_ed = beta_p * v_net * 1e3 / (u * d) if v_net > 0 else 0.0
+            k = min(1.0 + math.sqrt(200.0 / d), 2.0)
+            v_min = 0.035 * k ** 1.5 * math.sqrt(fck)
+            v_rd = max(0.18 / gc * k * (100.0 * rho_p * fck) ** (1.0 / 3.0), v_min)
+            u0 = 2.0 * (bc + hc)
+            nu = 0.6 * (1.0 - fck / 250.0)
+            v_rd_max = 0.5 * nu * fcd
+            v_ed0 = beta_p * n_col * 1e3 / (u0 * d)
+            detail = (f"u₁ = {u:.0f} mm ({'clipped to the footing edge' if clipped else 'control perimeter at 2d'}); "
+                      f"V_Ed,net = {n_col:g} − {q_app:.2f}·{a_in:.2f} = {v_net:.1f} kN; "
+                      f"v_Ed = 1.15·{v_net:.1f}·10³/({u:.0f}·{d:g}) = {v_ed:.4f} MPa;  ρ_l = {rho_p:.4f}, v_Rd,c = {v_rd:.4f} MPa")
+            face = {"v_ed0": v_ed0, "v_rd_max": v_rd_max, "u0": u0}
+            return {"tag": col_tag, "u": u, "a_in": a_in, "v_net": v_net, "v_ed": v_ed,
+                    "v_rd": v_rd, "off": off, "clipped": clipped, "detail": detail, "face": face}
+        if code == "BS8110":
+            u = 2.0 * (wp + lp)
+            v_ed = v_net * 1e3 / (u * d) if v_net > 0 else 0.0
+            vc, rho100, depth_f, enh = _bs8110_vc(rho_p * 1000.0 * d, d, fck)
+            u0 = 2.0 * (bc + hc)
+            v0 = n_col * 1e3 / (u0 * d)
+            v0_lim = min(0.8 * math.sqrt(min(fck, 40.0)), 5.0)
+            detail = (f"u₁ = {u:.0f} mm ({'clipped to the footing edge' if clipped else 'first perimeter at 1.5d'}); "
+                      f"V_net = {n_col:g} − {q_app:.2f}·{a_in:.2f} = {v_net:.1f} kN; "
+                      f"v = {v_net:.1f}·10³/({u:.0f}·{d:g}) = {v_ed:.4f} MPa;  v_c = {vc:.4f} MPa (100A_s/(b_v d) = {rho100:.3f})")
+            face = {"v_ed0": v0, "v_rd_max": v0_lim, "u0": u0}
+            return {"tag": col_tag, "u": u, "a_in": a_in, "v_net": v_net, "v_ed": v_ed,
+                    "v_rd": vc, "off": off, "clipped": clipped, "detail": detail, "face": face}
+        # ACI — §22.6.4.1 (d/2), Table 22.6.5.2
+        bo = 2.0 * (wp + lp)
+        v_u = v_net * 1e3 / (bo * d) if v_net > 0 else 0.0
+        beta_c = max(bc, hc) / min(bc, hc)
+        alpha_s = 40.0  # interior column
+        vc1 = 0.33 * math.sqrt(fck)
+        vc2 = 0.17 * (1.0 + 2.0 / beta_c) * math.sqrt(fck)
+        vc3 = 0.083 * (2.0 + alpha_s * d / bo) * math.sqrt(fck)
+        vc = min(vc1, vc2, vc3)  # λ_s = 1.0 (§13.2.6.2), λ = 1.0
+        phi_vc = 0.75 * vc
+        detail = (f"b_o = {bo:.0f} mm ({'clipped to the footing edge' if clipped else 'critical perimeter at d/2'}); "
+                  f"V_u,net = {n_col:g} − {q_app:.2f}·{a_in:.2f} = {v_net:.1f} kN; "
+                  f"v_u = {v_u:.4f} MPa;  v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa")
+        return {"tag": col_tag, "u": bo, "a_in": a_in, "v_net": v_net, "v_ed": v_u,
+                "v_rd": phi_vc, "off": off, "clipped": clipped, "detail": detail, "face": None}
+
+    punch1 = punching("column 1", N1, bc1, hc1, a1)
+    punch2 = punching("column 2", N2, bc2, hc2, a2)
+    # The two control perimeters must not overlap: where they do, each
+    # column is still checked on its own perimeter, which is approximate.
+    if not (a1 + bc1 / 2.0 + punch1["off"] < a2 - bc2 / 2.0 - punch2["off"]):
+        limitations.append(
+            "the two columns' punching perimeters overlap — each column is checked on its own "
+            "perimeter, so the punching check where the perimeters meet is approximate"
+        )
+    punch_gov = punch1 if (punch1["v_ed"] / punch1["v_rd"]) >= (punch2["v_ed"] / punch2["v_rd"]) else punch2
+    v_ed, v_rd = punch_gov["v_ed"], punch_gov["v_rd"]
+    if code == "EC2":
+        steps.append(_step(
+            "Punching shear (EC2 §6.4, control perimeter at 2d)",
+            r"v_{Ed} = \dfrac{\beta\,V_{Ed}}{u_1\,d},\quad v_{Rd,c} = C_{Rd,c}\,k\,(100\rho_l f_{ck})^{1/3} \ge v_{min}",
+            f"{punch1['tag']}: {punch1['detail']};  {punch2['tag']}: {punch2['detail']};  governing: {punch_gov['tag']} ({v_ed:.4f} / {v_rd:.4f} MPa)",
+            round(v_ed, 4), _MPA, "comb_ec2_punching", cite,
+        ))
+    elif code == "BS8110":
+        steps.append(_step(
+            "Punching shear (BS 8110-1 §3.7.7, first perimeter at 1.5d)",
+            r"v = \dfrac{V}{u_1\,d} \le v_c\ \text{(Table 3.8)}",
+            f"{punch1['tag']}: {punch1['detail']};  {punch2['tag']}: {punch2['detail']};  governing: {punch_gov['tag']} ({v_ed:.4f} / {v_rd:.4f} MPa)",
+            round(v_ed, 4), _MPA, "comb_bs8110_punching", cite,
+        ))
+    else:
+        steps.append(_step(
+            "Punching shear (ACI 318 §22.6, critical perimeter at d/2)",
+            r"v_u = \dfrac{V_u}{b_o\,d},\quad v_c = \min\!\left(0.33,\ 0.17(1+\tfrac{2}{\beta}),\ 0.083(2+\tfrac{\alpha_s d}{b_o})\right)\lambda_s\lambda\sqrt{f'_c}",
+            f"{punch1['tag']}: {punch1['detail']};  {punch2['tag']}: {punch2['detail']};  governing: {punch_gov['tag']} ({v_ed:.4f} / {v_rd:.4f} MPa)",
+            round(v_ed, 4), _MPA, "comb_aci_punching", cite,
+        ))
+    checks.assert_true("punching_adequate", punch1["v_ed"] <= punch1["v_rd"] and punch2["v_ed"] <= punch2["v_rd"],
+                       f"punching stress v_Ed = {max(punch1['v_ed'], punch2['v_ed']):.4f} MPa must not exceed v_Rd = {min(punch1['v_rd'], punch2['v_rd']):.4f} MPa")
+
+    # ── Shear at the column faces ──────────────────────────────────────────────
+    face_gov = None
+    if code == "EC2":
+        face_gov = max((punch1, punch2), key=lambda p: p["face"]["v_ed0"] / p["face"]["v_rd_max"])
+        f = face_gov["face"]
+        steps.append(_step(
+            "Shear at the column face (EC2 §6.4.5(3))",
+            r"v_{Ed,0} = \dfrac{\beta\,V_{Ed}}{u_0\,d} \le v_{Rd,max} = 0.5\,\nu\,f_{cd}",
+            f"{punch1['tag']}: u₀ = {punch1['face']['u0']:.0f} mm, v_Ed,0 = {punch1['face']['v_ed0']:.3f} MPa;  "
+            f"{punch2['tag']}: u₀ = {punch2['face']['u0']:.0f} mm, v_Ed,0 = {punch2['face']['v_ed0']:.3f} MPa;  "
+            f"v_Rd,max = {f['v_rd_max']:.3f} MPa;  governing: {face_gov['tag']}",
+            round(f["v_ed0"], 3), _MPA, "comb_ec2_face", cite,
+        ))
+        checks.assert_true("face_shear_adequate",
+                           all(p["face"]["v_ed0"] <= p["face"]["v_rd_max"] for p in (punch1, punch2)),
+                           f"face shear v_Ed,0 = {max(p['face']['v_ed0'] for p in (punch1, punch2)):.3f} MPa must not exceed v_Rd,max = {f['v_rd_max']:.3f} MPa")
+    elif code == "BS8110":
+        face_gov = max((punch1, punch2), key=lambda p: p["face"]["v_ed0"] / p["face"]["v_rd_max"])
+        f = face_gov["face"]
+        steps.append(_step(
+            "Shear at the column face (BS 8110-1 §3.7.7.2)",
+            r"v_0 = \dfrac{N}{u_0\,d} \le \min(0.8\sqrt{f_{cu}},\, 5)",
+            f"{punch1['tag']}: u₀ = {punch1['face']['u0']:.0f} mm, v₀ = {punch1['face']['v_ed0']:.3f} MPa;  "
+            f"{punch2['tag']}: u₀ = {punch2['face']['u0']:.0f} mm, v₀ = {punch2['face']['v_ed0']:.3f} MPa;  "
+            f"limit min(0.8√{min(fck, 40.0):g}, 5) = {f['v_rd_max']:.3f} MPa;  governing: {face_gov['tag']}",
+            round(f["v_ed0"], 3), _MPA, "comb_bs8110_face", cite,
+        ))
+        checks.assert_true("face_shear_adequate",
+                           all(p["face"]["v_ed0"] <= p["face"]["v_rd_max"] for p in (punch1, punch2)),
+                           f"face shear v_0 = {max(p['face']['v_ed0'] for p in (punch1, punch2)):.3f} MPa must not exceed {f['v_rd_max']:.3f} MPa")
+
+    if code == "ACI" and shape == "rectangular" and B != L:
+        beta_rect = max(B, L) / min(B, L)
+        gamma_s = 2.0 / (beta_rect + 1.0)
+        limitations.append(
+            f"rectangular footing (ACI 318 §13.3.3.3): in the short direction a portion γ_s = 2/(β+1) = {gamma_s:.3f} "
+            "of the steel belongs in a central band of width equal to the short side — the module sizes uniform "
+            "steel per metre; distribute the provided bars per §13.3.3.3"
+        )
+
+    # ── Governing utilisation ──────────────────────────────────────────────────
+    # In design mode the steel is sized to the demand, so flexure has no
+    # independent utilisation to report (as in struct.pad_footing); in check
+    # mode the provided steel is checked against the required steel.
+    utils = {
+        "bearing": q_app / q_allow,
+        "one-way shear": (abs(ow_gov["V"]) / ow_gov["V_Rd"]) if ow_gov["V_Rd"] else 0.0,
+        "punching": (v_ed / v_rd) if v_rd else 0.0,
+    }
+    if face_gov is not None:
+        utils["face shear"] = face_gov["face"]["v_ed0"] / face_gov["face"]["v_rd_max"]
+    if util_long is not None:
+        utils["longitudinal steel"] = util_long
+    if util_trans is not None:
+        utils["transverse steel"] = util_trans
+    utilisation = max(utils.values())
+    gov_name = max(utils, key=utils.get)
+    steps.append(_step(
+        "Governing utilisation",
+        r"U = \max\!\left(\dfrac{q}{q_{allow}},\ \dfrac{V}{V_{Rd}},\ \dfrac{v_{Ed}}{v_{Rd}},\ \dfrac{A_{s,req}}{A_{s,prov}}\right)",
+        ";  ".join(f"{k} {v:.3f}" for k, v in utils.items()) + f"  → governing: {gov_name} ({utilisation:.3f})",
+        round(utilisation, 3), None, "comb_bearing_pressure", cite,
+    ))
+
+    # ── Results, in output_keys order ─────────────────────────────────────────
+    results: list[dict] = [
+        {"key": "B_prov", "symbol": "B", "value": round(B, 1), "unit": _MM, "classification": "result"},
+        {"key": "L_prov", "symbol": "L", "value": round(L, 1), "unit": _MM, "classification": "result"},
+        {"key": "B1_prov", "symbol": "B_1", "value": round(B1, 1), "unit": _MM, "classification": "result"},
+        {"key": "B2_prov", "symbol": "B_2", "value": round(B2, 1), "unit": _MM, "classification": "result"},
+        {"key": "q_applied", "symbol": "q", "value": round(q_app, 2), "unit": _KPA, "classification": "result"},
+        {"key": "M_max_pos", "symbol": "M_{max,pos}", "value": round(m_pos, 1), "unit": _KNM, "classification": "result"},
+        {"key": "M_max_neg", "symbol": "M_{max,neg}", "value": round(m_neg, 1), "unit": _KNM, "classification": "result"},
+        {"key": "A_s_long_req", "symbol": "A_{s,long}", "value": round(as_long_req, 1), "unit": _MM2, "classification": "result"},
+        {"key": "A_s_trans_req", "symbol": "A_{s,trans}", "value": round(as_trans_req, 1), "unit": _MM2M, "classification": "result"},
+        {"key": "V_Ed", "symbol": "V_{Ed}", "value": round(abs(ow_gov["V"]), 1), "unit": _KN, "classification": "result"},
+        {"key": "V_Rd", "symbol": "V_{Rd}" if code in ("EC2", "BS8110") else r"\phi V_c", "value": round(ow_gov["V_Rd"], 1) if ow_gov["V_Rd"] is not None else 0.0, "unit": _KN, "classification": "result"},
+        {"key": "v_Ed_punch", "symbol": "v_{Ed}", "value": round(v_ed, 4), "unit": _MPA, "classification": "result"},
+        {"key": "v_Rd_punch", "symbol": "v_{Rd}", "value": round(v_rd, 4), "unit": _MPA, "classification": "result"},
+        {"key": "utilisation", "symbol": "U", "value": round(utilisation, 3), "unit": "", "classification": "result"},
+    ]
+
+    # ── Parameters (nomenclature) ─────────────────────────────────────────────
+    parameters: list[dict] = []
+    parameters.append({"symbol": "code", "name": "Design code", "value": ("BS EN 1992-1-1 + BS EN 1997-1" if code == "EC2" else "BS 8110-1" if code == "BS8110" else "ACI 318"), "unit": "", "role": "given"})
+    parameters.append({"symbol": "N_1", "name": "Design load, column 1 (left)", "value": f"{N1:g}", "unit": _KN, "role": "given"})
+    parameters.append({"symbol": "N_2", "name": "Design load, column 2 (right)", "value": f"{N2:g}", "unit": _KN, "role": "given"})
+    parameters.append({"symbol": "R", "name": "Resultant column load", "value": f"{R:g}", "unit": _KN, "role": "derived"})
+    parameters.append({"symbol": "s", "name": "Column centre-to-centre spacing", "value": f"{s_mm:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "q_{allow}", "name": "Design / allowable bearing pressure", "value": f"{q_allow:g}", "unit": _KPA, "role": "given"})
+    parameters.append({"symbol": "\\bar{x}", "name": "Resultant distance from column 1", "value": f"{xbar_mm:.1f}", "unit": _MM, "role": "derived"})
+    parameters.append({"symbol": "a_1", "name": "Column 1 centre from the left end", "value": f"{a1:.1f}", "unit": _MM, "role": "derived"})
+    parameters.append({"symbol": "B", "name": "Footing width", "value": f"{B:.0f}", "unit": _MM, "role": "derived" if solve_for == "design" else "given"})
+    parameters.append({"symbol": "L", "name": "Footing length", "value": f"{L:.0f}", "unit": _MM, "role": "derived" if solve_for == "design" else "given"})
+    if shape == "trapezoidal":
+        parameters.append({"symbol": "B_1", "name": "Footing width at the left end", "value": f"{B1:.0f}", "unit": _MM, "role": "derived" if solve_for == "design" else "given"})
+        parameters.append({"symbol": "B_2", "name": "Footing width at the right end", "value": f"{B2:.0f}", "unit": _MM, "role": "derived" if solve_for == "design" else "given"})
+    parameters.append({"symbol": "b_{c1} \\times h_{c1}", "name": "Column 1 size", "value": f"{bc1:g} × {hc1:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "b_{c2} \\times h_{c2}", "name": "Column 2 size", "value": f"{bc2:g} × {hc2:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "d", "name": "Effective depth", "value": f"{d:g}", "unit": _MM, "role": "given"})
+    if h is not None:
+        parameters.append({"symbol": "h", "name": "Overall depth", "value": f"{h:g}", "unit": _MM, "role": "given"})
+    parameters.append({"symbol": "A_{s,long}", "name": "Required total longitudinal steel (governing moment)", "value": f"{as_long_req:.1f}", "unit": _MM2, "role": "derived"})
+    parameters.append({"symbol": "A_{s,trans}", "name": "Required transverse steel per metre (governing column)", "value": f"{as_trans_req:.1f}", "unit": _MM2M, "role": "derived"})
+    if solve_for == "check":
+        parameters.append({"symbol": "A_{s,long,prov}", "name": "Provided total longitudinal steel", "value": f"{as_long_used:.0f}", "unit": _MM2, "role": "given"})
+        parameters.append({"symbol": "A_{s,trans,prov}", "name": "Provided transverse steel per metre", "value": f"{as_trans_used:.1f}", "unit": _MM2M, "role": "given"})
+    parameters.append({"symbol": ("f_{ck}" if code == "EC2" else "f_{cu}" if code == "BS8110" else "f'_c"), "name": "Concrete strength", "value": f"{fck:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": ("f_{yk}" if code == "EC2" else "f_y"), "name": "Steel yield strength", "value": f"{fyk:g}", "unit": _MPA, "role": "given"})
+    parameters.append({"symbol": "q", "name": "Applied bearing pressure", "value": f"{q_app:.2f}", "unit": _KPA, "role": "derived"})
+    parameters.append({"symbol": "M_{max,pos}", "name": "Maximum sagging moment (at a column face)", "value": f"{m_pos:.1f}", "unit": _KNM, "role": "derived"})
+    parameters.append({"symbol": "M_{max,neg}", "name": "Maximum hogging moment (between the columns)", "value": f"{m_neg:.1f}", "unit": _KNM, "role": "derived"})
+    parameters.append({"symbol": "U", "name": f"Governing utilisation ({gov_name})", "value": f"{utilisation:.3f}", "unit": "", "role": "derived"})
+
+    assumptions = [
+        "uniform bearing pressure over the whole base (rigid footing); the resultant of the two column loads sits at the centroid of the base",
+        "footing self-weight not included in N1/N2 — add it if it is material",
+        (
+            "one design load per column is used for both the plan sizing and the RC design; strictly, BS 8110 sizes "
+            "the plan on service loads (1.0G_k + 1.0Q_k) and designs the RC on ultimate loads (1.4G_k + 1.6Q_k)"
+            if code == "BS8110"
+            else "one design load per column is used for both the plan sizing and the RC design; "
+            "split service and factored loads where the code requires it"
+        ),
+        ("EC2 rectangular concrete stress block; plane sections remain plane" if code == "EC2"
+         else "BS 8110-1 simplified stress block (0.67f_cu/γ_m over 0.9x); plane sections remain plane" if code == "BS8110"
+         else "ACI 318 Whitney stress block; plane sections remain plane"),
+        "no shear reinforcement in the footing — shear is carried by the concrete alone",
+        "punching perimeters are clipped to the footing outline where they run past an end; each column is checked on its own perimeter",
+    ]
+    if solve_for == "design":
+        if shape == "rectangular":
+            assumptions.append("design mode: length L set so the resultant sits at mid-length with at least 150 mm past each outer column face; width B from R/(q_allow·L), both rounded up to the next 50 mm")
+        else:
+            assumptions.append("design mode: length L set by 150 mm past each outer column face; end widths B1/B2 solved from the area and centroid-coincidence conditions, rounded up to the next 50 mm (residual centroid error ≤ 50 mm)")
+    else:
+        assumptions.append("check mode: columns taken as laid out with the resultant on the centroid of the base (rectangular: a1 = L/2 − x̄; trapezoidal: a1 = hc1/2 + 150)")
+    limitations.extend([
+        "no moment or eccentricity beyond the two column loads, no inclined loads, uplift or sliding — those are outside this module",
+        "settlement is not checked — the allowable pressure is taken as given from the geotechnical assessment",
+        "no combined-footing diagram renderer exists in v0.1.0 — plots[] is empty",
+    ])
+
+    status = "ok" if checks.all_passed else "anomaly"
+    return {
+        "status": status,
+        "results": results,
+        "parameters": parameters,
+        "assumptions": assumptions,
+        "limitations": limitations,
+        "steps": steps,
+        "plots": [],
+        "checks": checks.items,
+        "provenance": provenance.build(
+            inputs=model.model_dump(),
+            module_key="struct.combined_footing",
+            module_version=VERSION,
+            formula_id="comb_long_moment" if solve_for == "design" else "comb_bearing_pressure",
+            standard_citation=standard_citation,
+        ),
+    }
+
+
+registry.register(
+    registry.Module(
+        key="struct.combined_footing",
+        version=VERSION,
+        domain="structural",
+        schema=CombinedFootingInput,
+        fn=run,
+        output_keys=["B_prov", "L_prov", "B1_prov", "B2_prov", "q_applied", "M_max_pos", "M_max_neg", "A_s_long_req", "A_s_trans_req", "V_Ed", "V_Rd", "v_Ed_punch", "v_Rd_punch", "utilisation"],
+        formula_ids=[
+            "rc_fcd",
+            "rc_fyd",
+            "bs8110_fcd",
+            "bs8110_fyd",
+            "aci_beta1",
+            "comb_plan_size",
+            "comb_resultant",
+            "comb_bearing_pressure",
+            "comb_long_moment",
+            "comb_long_steel",
+            "comb_trans_moment",
+            "comb_trans_steel",
+            "comb_oneway_shear",
+            "comb_bs8110_punching",
+            "comb_ec2_punching",
+            "comb_aci_punching",
+            "comb_ec2_face",
+            "comb_bs8110_face",
+            "rc_min_steel",
+            "bs8110_min_steel",
+            "aci_min_footing_steel",
+            "bs8110_vc",
+        ],
+    )
+)

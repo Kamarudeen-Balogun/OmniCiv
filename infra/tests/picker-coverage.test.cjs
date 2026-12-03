@@ -176,7 +176,7 @@ test("per-domain picker counts match the live catalog (Geotech's two mode rows e
   for (const c of live) catalogCounts.set(c.domain, (catalogCounts.get(c.domain) ?? 0) + 1);
   const expected = {
     geotechnical: [12, 14],
-    structural: [20, 20],
+    structural: [23, 23],
     hydraulics: [9, 9],
     transportation: [5, 5],
     materials: [2, 2],

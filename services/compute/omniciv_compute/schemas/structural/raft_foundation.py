@@ -1,0 +1,160 @@
+"""Input schema for `struct.raft_foundation` — design or check of a rigid
+rectangular reinforced-concrete raft / mat foundation under a total vertical
+load with biaxial moments, under **any of three design codes**, with a
+linear bearing-pressure distribution and no redistribution.
+
+Scope (v0.1.0)
+--------------
+* Rigid rectangular raft: the bearing pressure varies linearly over the
+  plan, q(x, y) = N/A ± M_x·y/I_x ± M_y·x/I_y, with I_x = B·L³/12 and
+  I_y = L·B³/12. The pressure is never redistributed over a reduced contact
+  area — if q_min < 0 (the raft would lift off at one edge) the run is an
+  anomaly, not a re-solved contact problem.
+* Design mode sizes the rectangular plan from N_total/q_allow and the
+  aspect ratio r = L/B (rounded up to the next 50 mm); moments default to
+  0 in design mode and are not used to size the plan — they are checked
+  against q_allow on the sized plan, and a plan that then exceeds
+  q_allow is reported as an anomaly, not silently enlarged.
+* Check mode verifies a given raft and provided steel (mm²/m).
+* Only the edge cantilever strip (at the governing column) and that
+  column's punching are checked. Interior spans between columns are NOT
+  checked — that needs the column grid and a flexible analysis, which this
+  module does not carry.
+
+Code
+----
+* ``BS8110`` — BS 8110-1:1997 §3.11 (bases): bending at the column face
+  (§3.11.2.2, §3.4.4.4), beam shear (§3.11.3.3/§3.11.3.4, Table 3.8),
+  punching on the 1.5d perimeter (§3.7.7), minimum steel from Table 3.25.
+  ``fck`` is read as the cube strength ``f_cu`` and ``fyk`` as ``f_y``.
+  The allowable pressure itself is a geotechnical value (BS 8004 basis)
+  supplied by the user — this module does not compute bearing capacity
+  (see ``geotech.bearing_capacity``).
+* ``EC2`` — BS EN 1992-1-1 for the RC design (bending §6.1, one-way
+  shear §6.2.2, punching §6.4 with β = 1.15 for an interior column and
+  the control perimeter at 2d) with the design bearing resistance supplied
+  under BS EN 1997-1 §6 (spread foundations). ``fck`` is the concrete
+  cylinder strength, ``fyk`` the steel characteristic yield.
+* ``ACI`` — ACI 318 Chapter 13 (footings): flexure at the column face
+  (§13.2.7.1), one-way shear at d from the face (§13.2.7.2,
+  Table 22.5.5.1(a)), two-way (punching) shear on the d/2 perimeter
+  (§22.6.4.1, Table 22.6.5.2), minimum reinforcement §13.3.3.2 /
+  Table 24.4.3.2, φ = 0.90 flexure / 0.75 shear. ``fck`` is read as
+  ``f'_c`` and ``fyk`` as ``f_y``; the size factor λ_s is 1.0 for footings
+  (§13.2.6.2).
+
+Solve for
+---------
+* ``design`` — DESIGN: total load + bearing pressure + aspect ratio →
+  plan size (rectangular, rounded up to the next 50 mm) + required bottom
+  steel per metre at the governing edge strip. The plan size and the steel
+  are the unknowns; do not also supply them.
+* ``check`` — CHECK: given raft + provided steel → bearing (q_max against
+  q_allow, q_min against zero), edge-strip flexure, one-way shear,
+  punching and face-shear utilisations. The provided steel is per metre
+  of strip (mm²/m), the same in both directions.
+
+Loads
+-----
+One total vertical load ``N_total`` is used for both the plan sizing and
+the bearing distribution, against one design/allowable bearing pressure
+``q_allow``. Strictly, BS 8110 sizes the plan on service loads
+(1.0G_k + 1.0Q_k) against the allowable pressure and designs the RC on
+ultimate loads (1.4G_k + 1.6Q_k) — if the two differ materially, run the
+sizing on the service load and the RC checks on the factored load and take
+the larger plan / deeper section. The raft's own self-weight is not
+included in ``N_total``; add it if it is material. Settlement is not
+checked — the allowable pressure is taken as given from the geotechnical
+assessment.
+
+The edge strip is the cantilever of raft beyond the governing column face:
+``edge_B`` is the distance from the column face to the raft edge measured
+along the B direction, ``edge_L`` the same along the L direction. The
+governing column's own load ``N_col`` drives the punching and face-shear
+checks (never the total load).
+
+Lengths are in millimetres, the total load in kN, moments in kN·m,
+pressures in kPa, strengths in MPa (N/mm²), edge-strip moments in
+kN·m/m of strip width and edge-strip shear in kN/m of strip width. A raft
+that cannot carry the demand is reported honestly rather than fabricated.
+"""
+from __future__ import annotations
+
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field, model_validator
+
+
+class RaftFoundationInput(BaseModel):
+    # ── Code & mode ───────────────────────────────────────────────────────────
+    code: Literal["EC2", "ACI", "BS8110"] = Field(
+        default="BS8110",
+        description="Design code: BS8110 (BS 8110-1 §3.11 bases), EC2 (BS EN 1992-1-1 §§6.1/6.2.2/6.4 + BS EN 1997-1 §6 bearing) or ACI (ACI 318 Ch. 13 footings)",
+    )
+    solve_for: Literal["design", "check"] = Field(
+        default="design",
+        description="design = size the rectangular plan from N_total/q_allow and the aspect ratio + required steel at the governing edge strip; check = utilisations of a given raft + provided steel",
+    )
+
+    # ── Demand ────────────────────────────────────────────────────────────────
+    N_total: float = Field(description="Total vertical load on the raft N_total (kN) — the sum of all column loads; self-weight not included", gt=0, le=1000000)
+    M_x: float = Field(default=0.0, description="Total moment about the plan x-axis M_x (kN·m) — bends the raft along L; default 0 (concentric in design mode). Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
+    M_y: float = Field(default=0.0, description="Total moment about the plan y-axis M_y (kN·m) — bends the raft along B; default 0 (concentric in design mode). Only the magnitude matters: the maxima add, so the sign is ignored", gt=-1000000, le=1000000)
+    q_allow: float = Field(description="Design / allowable bearing pressure q_allow (kPa) — geotechnical value, BS 8004 / BS EN 1997-1 §6 basis, supplied by the user", gt=0, le=100000)
+
+    # ── Raft plan ─────────────────────────────────────────────────────────────
+    aspect_ratio: float = Field(default=1.0, description="Aspect ratio r = L/B of the sized plan — design mode only", gt=0, le=10)
+    B: Optional[float] = Field(default=None, description="Raft width B (mm) — check mode only", gt=0, le=100000)
+    L: Optional[float] = Field(default=None, description="Raft length L (mm) — check mode only", gt=0, le=100000)
+
+    # ── Governing column (punching) ───────────────────────────────────────────
+    N_col: float = Field(description="Governing column load N_col (kN) — the largest single column load; drives the punching and face-shear checks", gt=0, le=100000)
+    bc: float = Field(description="Governing column width b_c (mm)", gt=0, le=100000)
+    hc: Optional[float] = Field(default=None, description="Governing column depth h_c (mm); defaults to b_c (square column)", gt=0, le=100000)
+
+    # ── Edge strip (governing column to raft edge) ────────────────────────────
+    edge_B: float = Field(description="Distance from the governing column face to the raft edge along B, edge_B (mm) — the B-direction cantilever of the edge strip", gt=0, le=100000)
+    edge_L: float = Field(description="Distance from the governing column face to the raft edge along L, edge_L (mm) — the L-direction cantilever of the edge strip", gt=0, le=100000)
+
+    # ── Depths ────────────────────────────────────────────────────────────────
+    d: float = Field(description="Effective depth d to the bottom-steel centroid (mm)", gt=0, le=100000)
+    h: Optional[float] = Field(default=None, description="Overall depth h (mm) — BS 8110 Table 3.25 and ACI Table 24.4.3.2 minima are on the gross area and run only when h is supplied", gt=0, le=100000)
+
+    # ── Provided steel (check mode only: per metre of strip, both directions) ─
+    As_prov: Optional[float] = Field(default=None, description="Provided bottom steel As_prov (mm²/m) — check mode only, the same per metre in both directions", gt=0, le=100000)
+
+    # ── Material strengths ────────────────────────────────────────────────────
+    fck: float = Field(description="Concrete strength: f_ck (EC2 cylinder), f'_c (ACI) or f_cu (BS 8110 cube) (MPa)", gt=0, le=90)
+    fyk: float = Field(description="Steel yield: f_yk (EC2), f_y (ACI) or f_y (BS 8110) (MPa)", gt=0, le=1000)
+
+    # ── EC2 partial / combination factors — defaults are the recommended values ─
+    gamma_c: float = Field(default=1.5, description="Partial factor for concrete γ_c (EC2)", gt=0, le=3)
+    gamma_s: float = Field(default=1.15, description="Partial factor for reinforcing steel γ_s (EC2)", gt=0, le=3)
+    alpha_cc: float = Field(default=0.85, description="Long-term/loading coefficient α_cc (EC2)", gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _well_posed(self) -> "RaftFoundationInput":
+        # Defaults that depend on other fields.
+        if self.hc is None:
+            self.hc = self.bc
+        if self.h is not None and self.h <= self.d:
+            raise ValueError("overall depth h must exceed the effective depth d")
+        if self.N_col > self.N_total:
+            raise ValueError("the governing column load N_col cannot exceed the total load N_total")
+
+        if self.solve_for == "design":
+            if self.B is not None or self.L is not None:
+                raise ValueError("design (solve_for='design') sizes the plan — do not also supply B or L")
+            if self.As_prov is not None:
+                raise ValueError("design (solve_for='design') computes the steel — do not also supply As_prov")
+        else:  # check
+            if self.B is None:
+                raise ValueError("check (solve_for='check') requires the raft width B")
+            if self.L is None:
+                raise ValueError("check (solve_for='check') requires the raft length L")
+            if self.As_prov is None:
+                raise ValueError("check (solve_for='check') requires the provided bottom steel As_prov")
+            if self.B <= self.bc or self.L <= self.hc:
+                raise ValueError("the raft must project beyond the governing column (B > b_c and L > h_c)")
+
+        return self

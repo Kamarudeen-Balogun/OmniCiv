@@ -847,5 +847,95 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       points: 1,
       source: "deep-foundations:deep-pad",
     },
+    {
+      id: "deep-foundations-calc-18",
+      prompt:
+        "A wall brings a line load N_Ed = 180 kN/m to soil with allowable bearing pressure q_allow = 150 kPa. What strip width B is required, in mm?",
+      expected: 1200,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-strip",
+    },
+    {
+      id: "deep-foundations-calc-19",
+      prompt:
+        "A strip footing 1,200 mm wide under a 300 mm wall carries bearing pressure q = 150.00 kPa. The overhang from the wall face is l_c = (1,200 − 300)/2 = 450 mm. Calculate the bending moment at the wall face M = q·l_c²/2 in kN·m/m.",
+      expected: 15.188,
+      unit: "kN·m/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-strip",
+    },
+    {
+      id: "deep-foundations-calc-20",
+      prompt:
+        "A strip footing's face moment needs 104.3 mm²/m of bottom steel, but the BS 8110 minimum steel (Table 3.25, 0.13% of the gross section) is 585.0 mm²/m. What bottom steel A_s,req is required, in mm²/m?",
+      expected: 585.0,
+      unit: "mm²/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-strip",
+    },
+    {
+      id: "deep-foundations-calc-21",
+      prompt:
+        "A raft foundation 20,000 × 15,000 mm carries a total vertical load N_total = 6,000 kN. Calculate the average bearing pressure q_avg = N_total/A in kPa.",
+      expected: 20.0,
+      unit: "kPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-raft",
+    },
+    {
+      id: "deep-foundations-calc-22",
+      prompt:
+        "A 20,000 × 15,000 mm raft carries N_total = 6,000 kN with moments M_x = 6,000 kN·m and M_y = 9,000 kN·m. The average pressure is 20.00 kPa and the two moment terms add 8.00 kPa and 9.00 kPa. Calculate the maximum bearing pressure q_max in kPa.",
+      expected: 37.0,
+      unit: "kPa",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-raft",
+    },
+    {
+      id: "deep-foundations-calc-23",
+      prompt:
+        "The worked raft's edge strip cantilevers e = 1,500 mm past the governing column face under q_max = 20.00 kPa. Calculate the edge-strip moment M = q_max·e²/2 in kN·m/m.",
+      expected: 22.5,
+      unit: "kN·m/m",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-raft",
+    },
+    {
+      id: "deep-foundations-calc-24",
+      prompt:
+        "Two columns bring N_1 = 900 kN and N_2 = 1,200 kN, 3,000 mm apart. The resultant is R = 2,100 kN. How far from column 1 does the resultant sit, in mm? (x̄ = N_2·s/R.)",
+      expected: 1714.3,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-combined",
+    },
+    {
+      id: "deep-foundations-calc-25",
+      prompt:
+        "Two columns bring N_1 = 900 kN and N_2 = 1,200 kN to soil allowing q_allow = 150 kPa. The combined footing length is L = 4,150 mm. The required width is B_req = R/(q_allow·L) = 3,373 mm. Rounded up to the next 50 mm, what width B is provided, in mm?",
+      expected: 3400,
+      unit: "mm",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-combined",
+    },
+    {
+      id: "deep-foundations-calc-26",
+      prompt:
+        "The worked combined footing's longitudinal bending moment hogs between the columns at −475.7 kN·m and sags at the column faces at +157.6 kN·m. What is the magnitude of the maximum hogging moment, in kN·m?",
+      expected: 475.7,
+      unit: "kN·m",
+      tolerance: 0.02,
+      points: 1,
+      source: "deep-foundations:deep-combined",
+    },
   ],
 };

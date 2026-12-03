@@ -48,6 +48,9 @@ import {
   PILE_EXAMPLE,
   PILE_GROUP_EXAMPLE,
   PAD_EXAMPLE,
+  STRIP_EXAMPLE,
+  RAFT_EXAMPLE,
+  COMBINED_EXAMPLE,
 } from "@/lib/compute/deep-foundations-examples";
 import {
   PAVEMENT_FLEXIBLE_EXAMPLE,
@@ -166,6 +169,9 @@ function exampleByRef(ref: CheckpointExampleRef): WorkedExample | undefined {
   if (ref === "deep-pile") return PILE_EXAMPLE;
   if (ref === "deep-group") return PILE_GROUP_EXAMPLE;
   if (ref === "deep-pad") return PAD_EXAMPLE;
+  if (ref === "deep-strip") return STRIP_EXAMPLE;
+  if (ref === "deep-raft") return RAFT_EXAMPLE;
+  if (ref === "deep-combined") return COMBINED_EXAMPLE;
   if (ref === "rc-slab") return RC_SLAB_EXAMPLE;
   if (ref === "rc-slab-two-way") return RC_SLAB_TWO_WAY_EXAMPLE;
   if (ref === "rc-slab-ddm") return RC_SLAB_DDM_EXAMPLE;

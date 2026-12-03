@@ -33,6 +33,21 @@ import {
   PAD_FOOTING_EC2_EXAMPLE,
   PAD_FOOTING_EXAMPLE,
 } from "@/lib/compute/pad-footing-example";
+import {
+  STRIP_FOOTING_ACI_EXAMPLE,
+  STRIP_FOOTING_EC2_EXAMPLE,
+  STRIP_FOOTING_EXAMPLE,
+} from "@/lib/compute/strip-footing-example";
+import {
+  RAFT_FOUNDATION_ACI_EXAMPLE,
+  RAFT_FOUNDATION_EC2_EXAMPLE,
+  RAFT_FOUNDATION_EXAMPLE,
+} from "@/lib/compute/raft-foundation-example";
+import {
+  COMBINED_FOOTING_ACI_EXAMPLE,
+  COMBINED_FOOTING_EC2_EXAMPLE,
+  COMBINED_FOOTING_EXAMPLE,
+} from "@/lib/compute/combined-footing-example";
 import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
 import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
 import {
@@ -204,6 +219,9 @@ type MethodKey =
   | "consolidation"
   | "rc-beam-flexure"
   | "pad-footing"
+  | "strip-footing"
+  | "raft-foundation"
+  | "combined-footing"
   | "rc-slab"
   | "rc-slab-ddm"
   | "rc-slab-two-way"
@@ -541,6 +559,57 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS 8110-1:1997 §3.11 — bases: the plan from the column load against the allowable bearing pressure, bending at the column face, one-way shear, punching on the 1.5d perimeter and shear at the column face; BS EN 1997-1 §6 with BS EN 1992-1-1 §6.4 for the Eurocode alternative; ACI 318 Chapter 13 for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: PAD_FOOTING_EXAMPLE,
+  },
+  "strip-footing": {
+    alias: "strip-footing",
+    moduleKey: "struct.strip_footing",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Strip footing design (BS 8110 / EC2 / ACI)",
+    summary:
+      "Sizes a continuous wall footing per 1 m run from the wall line load against the design/allowable bearing pressure, designs the bottom steel for the bending moment at the wall face, then checks one-way (beam) shear at d from the face and the code minimum steel — or checks a given footing and provided steel. No punching: a continuous strip under a uniform line load has no two-way action.",
+    outputs: "B, q, M, A_s, V_Ed, V_Rd, U",
+    standardHeader: "Governing standard",
+    standard: STRIP_FOOTING_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 8110-1:1997 §3.11 — bases: the width from the wall line load against the allowable bearing pressure, bending at the wall face, one-way shear at d from the face; BS EN 1997-1 §6 with BS EN 1992-1-1 §6.4 for the Eurocode alternative; ACI 318 Chapter 13 for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: STRIP_FOOTING_EXAMPLE,
+  },
+  "raft-foundation": {
+    alias: "raft-foundation",
+    moduleKey: "struct.raft_foundation",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Raft foundation design & check (BS 8110 / EC2 / ACI)",
+    summary:
+      "Sizes or checks a rigid rectangular raft (mat) foundation: linear bearing-pressure distribution from the total load and moments, with uplift refused when the minimum pressure goes below zero; edge-strip flexure and one-way shear at the governing column face, and punching shear at the governing column — or checks a given raft and provided steel. Rigid-raft idealisation only: interior spans between columns, settlement and flexible-raft analysis are not covered.",
+    outputs: "B, L, q_avg, q_max, q_min, M, A_s, V_Ed, V_Rd, v_Ed, v_Rd, U",
+    standardHeader: "Governing standard",
+    standard: RAFT_FOUNDATION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 8110-1:1997 §3.11 — bases: the linear bearing-pressure distribution from the total load and moments, edge-strip bending at the column face, one-way shear, punching on the 1.5d perimeter and shear at the column face; BS EN 1997-1 §6 with BS EN 1992-1-1 §6.4 for the Eurocode alternative; ACI 318 Chapter 13 for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: RAFT_FOUNDATION_EXAMPLE,
+  },
+  "combined-footing": {
+    alias: "combined-footing",
+    moduleKey: "struct.combined_footing",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Combined footing design (BS 8110 / EC2 / ACI)",
+    summary:
+      "Sizes a rectangular or trapezoidal footing carrying two columns: the plan puts the resultant of the two column loads at mid-length with uniform bearing pressure, the longitudinal steel is sized for the sagging moment at the column faces and the hogging moment between the columns (top steel between the columns), the transverse steel per metre under each column, then one-way shear and punching shear at each column — or checks a given footing and provided steel.",
+    outputs: "B, L, q, M_max_pos, M_max_neg, A_s,long, A_s,trans, V_Ed, V_Rd, v_Ed, v_Rd, U",
+    standardHeader: "Governing standard",
+    standard: COMBINED_FOOTING_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 8110-1:1997 §3.11 — bases: the plan from the resultant at mid-length against the allowable bearing pressure, longitudinal bending from the shear-force/bending-moment diagrams, transverse bending per column, one-way shear and punching at each column; BS EN 1997-1 §6 with BS EN 1992-1-1 §6.4 for the Eurocode alternative; ACI 318 Chapter 13 for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: COMBINED_FOOTING_EXAMPLE,
   },
   "rc-slab": {
     alias: "rc-slab",
@@ -1677,6 +1746,88 @@ export function NewAnalysisWizard({
   const [pdFck, setPdFck] = useState<number | null>(30);
   const [pdFyk, setPdFyk] = useState<number | null>(defaultRcCode === "BS8110" ? 460 : defaultRcCode === "ACI" ? 420 : 500);
 
+  // Strip footing (struct.strip_footing) inputs — a continuous wall footing
+  // per 1 m run. Defaults reproduce the BS 8110 golden example (N_Ed =
+  // 180 kN/m, q_allow = 150 kPa, wall 300 mm, d = 350 mm, h = 450 mm →
+  // B = 1200 mm, A_s = 585 mm²/m, U = 1.000) on every code:
+  // f_cu/f_ck/f′_c = 30 MPa in all three goldens; the steel follows the
+  // code's standard assumed value (460 BS 8110, 420 ACI, 500 EC2) via
+  // standardStrengths. Check-mode defaults (B = 1200 mm, A_s,prov =
+  // 585 mm²/m) are the design result, so the check passes at U = 1.000.
+  const [stCode, setStCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
+  const [stSolveFor, setStSolveFor] = useState<"design" | "check">("design");
+  const [stNEd, setStNEd] = useState<number | null>(180);
+  const [stQAllow, setStQAllow] = useState<number | null>(150);
+  const [stT, setStT] = useState<number | null>(300);
+  const [stD, setStD] = useState<number | null>(350);
+  const [stH, setStH] = useState<number | null>(450);
+  const [stB, setStB] = useState<number | null>(1200);
+  const [stAsProv, setStAsProv] = useState<number | null>(585);
+  const [stFck, setStFck] = useState<number | null>(30);
+  const [stFyk, setStFyk] = useState<number | null>(standardStrengths(defaultRcCode).fyk);
+
+  // Raft foundation (struct.raft_foundation) inputs — a rigid rectangular
+  // raft. Defaults reproduce the BS 8110 check golden example (N_total =
+  // 6000 kN, B × L = 20000 × 15000 mm, q_allow = 150 kPa, governing column
+  // 1200 kN on 400 × 400 mm, edges 1500 mm, d = 600 mm, h = 700 mm,
+  // A_s,prov = 1500 mm²/m → q = 20.00 kPa, A_s = 910 mm²/m, U = 0.607) on
+  // every code: f_cu/f_ck/f′_c = 30 MPa in all three goldens; the steel
+  // follows the code's standard assumed value (460 BS 8110, 420 ACI,
+  // 500 EC2) via standardStrengths. The default mode is check, matching
+  // the golden; design mode with the same loads and aspect ratio 1.0
+  // sizes a 6350 × 6350 mm raft at U = 0.992.
+  const [rfCode, setRfCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
+  const [rfSolveFor, setRfSolveFor] = useState<"design" | "check">("check");
+  const [rfNTotal, setRfNTotal] = useState<number | null>(6000);
+  const [rfMx, setRfMx] = useState<number | null>(0);
+  const [rfMy, setRfMy] = useState<number | null>(0);
+  const [rfQAllow, setRfQAllow] = useState<number | null>(150);
+  const [rfAspectRatio, setRfAspectRatio] = useState<number | null>(1);
+  const [rfB, setRfB] = useState<number | null>(20000);
+  const [rfL, setRfL] = useState<number | null>(15000);
+  const [rfNCol, setRfNCol] = useState<number | null>(1200);
+  const [rfBc, setRfBc] = useState<number | null>(400);
+  const [rfHc, setRfHc] = useState<number | null>(0);
+  const [rfEdgeB, setRfEdgeB] = useState<number | null>(1500);
+  const [rfEdgeL, setRfEdgeL] = useState<number | null>(1500);
+  const [rfD, setRfD] = useState<number | null>(600);
+  const [rfH, setRfH] = useState<number | null>(700);
+  const [rfAsProv, setRfAsProv] = useState<number | null>(1500);
+  const [rfFck, setRfFck] = useState<number | null>(30);
+  const [rfFyk, setRfFyk] = useState<number | null>(standardStrengths(defaultRcCode).fyk);
+
+  // Combined footing (struct.combined_footing) inputs — one rectangular or
+  // trapezoidal footing for two columns. Defaults reproduce the BS 8110
+  // golden example (N_1 = 900 kN, N_2 = 1200 kN, s = 3000 mm, q_allow =
+  // 150 kPa, columns 400 × 400 mm, d = 550 mm, h = 650 mm → B = 3400 mm,
+  // L = 4150 mm, A_s,long = 2873 mm², A_s,trans = 845 mm²/m, U = 0.992)
+  // on every code: f_cu/f_ck/f′_c = 30 MPa in all three goldens; the steel
+  // follows the code's standard assumed value (460 BS 8110, 420 ACI,
+  // 500 EC2) via standardStrengths. Check-mode defaults (B = 3400 mm,
+  // L = 4150 mm, A_s,prov,long = 2873 mm², A_s,prov,trans = 845 mm²/m)
+  // are the design result, so the check passes at U = 0.992.
+  const [cbCode, setCbCode] = useState<"EC2" | "ACI" | "BS8110">(defaultRcCode);
+  const [cbSolveFor, setCbSolveFor] = useState<"design" | "check">("design");
+  const [cbShape, setCbShape] = useState<"rectangular" | "trapezoidal">("rectangular");
+  const [cbN1, setCbN1] = useState<number | null>(900);
+  const [cbN2, setCbN2] = useState<number | null>(1200);
+  const [cbS, setCbS] = useState<number | null>(3000);
+  const [cbQAllow, setCbQAllow] = useState<number | null>(150);
+  const [cbBc1, setCbBc1] = useState<number | null>(400);
+  const [cbHc1, setCbHc1] = useState<number | null>(0);
+  const [cbBc2, setCbBc2] = useState<number | null>(0);
+  const [cbHc2, setCbHc2] = useState<number | null>(0);
+  const [cbD, setCbD] = useState<number | null>(550);
+  const [cbH, setCbH] = useState<number | null>(650);
+  const [cbB, setCbB] = useState<number | null>(3400);
+  const [cbL, setCbL] = useState<number | null>(4150);
+  const [cbB1, setCbB1] = useState<number | null>(0);
+  const [cbB2, setCbB2] = useState<number | null>(0);
+  const [cbAsProvLong, setCbAsProvLong] = useState<number | null>(2873);
+  const [cbAsProvTrans, setCbAsProvTrans] = useState<number | null>(845);
+  const [cbFck, setCbFck] = useState<number | null>(30);
+  const [cbFyk, setCbFyk] = useState<number | null>(standardStrengths(defaultRcCode).fyk);
+
   // RC slab (struct.rc_slab) inputs — a one-way solid slab as a 1 m wide
   // strip. Defaults reproduce the BS 8110 golden example (simply supported,
   // L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm → M_Ed = 24.0 kN·m/m,
@@ -2568,6 +2719,24 @@ export function NewAnalysisWizard({
         : pdCode === "EC2"
           ? PAD_FOOTING_EC2_EXAMPLE
           : PAD_FOOTING_EXAMPLE
+      : method === "strip-footing"
+      ? stCode === "ACI"
+        ? STRIP_FOOTING_ACI_EXAMPLE
+        : stCode === "EC2"
+          ? STRIP_FOOTING_EC2_EXAMPLE
+          : STRIP_FOOTING_EXAMPLE
+      : method === "raft-foundation"
+      ? rfCode === "ACI"
+        ? RAFT_FOUNDATION_ACI_EXAMPLE
+        : rfCode === "EC2"
+          ? RAFT_FOUNDATION_EC2_EXAMPLE
+          : RAFT_FOUNDATION_EXAMPLE
+      : method === "combined-footing"
+      ? cbCode === "ACI"
+        ? COMBINED_FOOTING_ACI_EXAMPLE
+        : cbCode === "EC2"
+          ? COMBINED_FOOTING_EC2_EXAMPLE
+          : COMBINED_FOOTING_EXAMPLE
       : method === "pile-capacity"
       ? pcCode === "ACI"
         ? PILE_CAPACITY_ACI_EXAMPLE
@@ -2734,6 +2903,24 @@ export function NewAnalysisWizard({
         : pdCode === "BS8110"
           ? "BS 8110-1:1997, §3.11"
           : cfg.standard
+      : method === "strip-footing"
+      ? stCode === "ACI"
+        ? "ACI 318-19, Ch. 13"
+        : stCode === "EC2"
+          ? "BS EN 1992-1-1:2004, §6.4"
+          : "BS 8110-1:1997, §3.11"
+      : method === "raft-foundation"
+      ? rfCode === "ACI"
+        ? "ACI 318-19, Ch. 13"
+        : rfCode === "EC2"
+          ? "BS EN 1992-1-1:2004, §6.4"
+          : "BS 8110-1:1997, §3.11"
+      : method === "combined-footing"
+      ? cbCode === "ACI"
+        ? "ACI 318-19, Ch. 13"
+        : cbCode === "EC2"
+          ? "BS EN 1992-1-1:2004, §6.4"
+          : "BS 8110-1:1997, §3.11"
       : method === "pile-capacity"
       ? pcCode === "ACI"
         ? "ACI 318-19, Ch. 13"
@@ -3372,6 +3559,63 @@ export function NewAnalysisWizard({
       setPdAsProvL(num(pick("As_prov_L", "pdAsProvL"), 0));
       setPdFck(num(pick("fck", "pdFck"), 30));
       setPdFyk(num(pick("fyk", "pdFyk"), pdCodePrefill === "BS8110" ? 460 : pdCodePrefill === "ACI" ? 420 : 500));
+    } else if (targetMethod === "strip-footing") {
+      const stCodePrefill = oneOf(pick("code", "stCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
+      setStCode(stCodePrefill);
+      setStSolveFor(oneOf(pick("solve_for", "stSolveFor"), ["design", "check"] as const, "design"));
+      setStNEd(num(pick("N_Ed", "stNEd"), 180));
+      setStQAllow(num(pick("q_allow", "stQAllow"), 150));
+      setStT(num(pick("t", "stT"), 300));
+      setStD(num(pick("d", "stD"), 350));
+      setStH(num(pick("h", "stH"), 450));
+      setStB(num(pick("B", "stB"), 1200));
+      setStAsProv(num(pick("As_prov", "stAsProv"), 585));
+      setStFck(num(pick("fck", "stFck"), 30));
+      setStFyk(num(pick("fyk", "stFyk"), standardStrengths(stCodePrefill).fyk));
+    } else if (targetMethod === "raft-foundation") {
+      const rfCodePrefill = oneOf(pick("code", "rfCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
+      setRfCode(rfCodePrefill);
+      setRfSolveFor(oneOf(pick("solve_for", "rfSolveFor"), ["design", "check"] as const, "check"));
+      setRfNTotal(num(pick("N_total", "rfNTotal"), 6000));
+      setRfMx(num(pick("M_x", "rfMx"), 0));
+      setRfMy(num(pick("M_y", "rfMy"), 0));
+      setRfQAllow(num(pick("q_allow", "rfQAllow"), 150));
+      setRfAspectRatio(num(pick("aspect_ratio", "rfAspectRatio"), 1));
+      setRfB(num(pick("B", "rfB"), 20000));
+      setRfL(num(pick("L", "rfL"), 15000));
+      setRfNCol(num(pick("N_col", "rfNCol"), 1200));
+      setRfBc(num(pick("bc", "rfBc"), 400));
+      setRfHc(num(pick("hc", "rfHc"), 0));
+      setRfEdgeB(num(pick("edge_B", "rfEdgeB"), 1500));
+      setRfEdgeL(num(pick("edge_L", "rfEdgeL"), 1500));
+      setRfD(num(pick("d", "rfD"), 600));
+      setRfH(num(pick("h", "rfH"), 700));
+      setRfAsProv(num(pick("As_prov", "rfAsProv"), 1500));
+      setRfFck(num(pick("fck", "rfFck"), 30));
+      setRfFyk(num(pick("fyk", "rfFyk"), standardStrengths(rfCodePrefill).fyk));
+    } else if (targetMethod === "combined-footing") {
+      const cbCodePrefill = oneOf(pick("code", "cbCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
+      setCbCode(cbCodePrefill);
+      setCbSolveFor(oneOf(pick("solve_for", "cbSolveFor"), ["design", "check"] as const, "design"));
+      setCbShape(oneOf(pick("shape", "cbShape"), ["rectangular", "trapezoidal"] as const, "rectangular"));
+      setCbN1(num(pick("N1", "cbN1"), 900));
+      setCbN2(num(pick("N2", "cbN2"), 1200));
+      setCbS(num(pick("s", "cbS"), 3000));
+      setCbQAllow(num(pick("q_allow", "cbQAllow"), 150));
+      setCbBc1(num(pick("bc1", "cbBc1"), 400));
+      setCbHc1(num(pick("hc1", "cbHc1"), 0));
+      setCbBc2(num(pick("bc2", "cbBc2"), 0));
+      setCbHc2(num(pick("hc2", "cbHc2"), 0));
+      setCbD(num(pick("d", "cbD"), 550));
+      setCbH(num(pick("h", "cbH"), 650));
+      setCbB(num(pick("B", "cbB"), 3400));
+      setCbL(num(pick("L", "cbL"), 4150));
+      setCbB1(num(pick("B1", "cbB1"), 0));
+      setCbB2(num(pick("B2", "cbB2"), 0));
+      setCbAsProvLong(num(pick("As_prov_long", "cbAsProvLong"), 2873));
+      setCbAsProvTrans(num(pick("As_prov_trans", "cbAsProvTrans"), 845));
+      setCbFck(num(pick("fck", "cbFck"), 30));
+      setCbFyk(num(pick("fyk", "cbFyk"), standardStrengths(cbCodePrefill).fyk));
     } else if (targetMethod === "rc-slab") {
       const slCodePrefill = oneOf(pick("code", "slCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
       setSlCode(slCodePrefill);
@@ -4338,6 +4582,33 @@ export function NewAnalysisWizard({
       const checkOk = pdSolveFor === "check" ? isPos(pdB) && isPos(pdAsProv) : true;
       return baseOk && checkOk;
     }
+    if (method === "strip-footing") {
+      // Line load, pressure, wall thickness and depth plus both material
+      // strengths are always required; check mode additionally needs the
+      // given width and the provided steel.
+      const baseOk = isPos(stNEd) && isPos(stQAllow) && isPos(stT) && isPos(stD) && isPos(stFck) && isPos(stFyk);
+      const checkOk = stSolveFor === "check" ? isPos(stB) && isPos(stAsProv) : true;
+      return baseOk && checkOk;
+    }
+    if (method === "raft-foundation") {
+      // Total load, pressure, governing column, both edge distances and
+      // depth plus both material strengths are always required; check mode
+      // additionally needs the given plan and the provided steel.
+      const baseOk =
+        isPos(rfNTotal) && isPos(rfQAllow) && isPos(rfNCol) && isPos(rfBc) && isPos(rfEdgeB) && isPos(rfEdgeL) && isPos(rfD) && isPos(rfFck) && isPos(rfFyk);
+      const checkOk = rfSolveFor === "check" ? isPos(rfB) && isPos(rfL) && isPos(rfAsProv) : true;
+      return baseOk && checkOk;
+    }
+    if (method === "combined-footing") {
+      // Both column loads, spacing, pressure, column 1 and depth plus both
+      // material strengths are always required; check mode additionally
+      // needs the given plan (B for rectangular, B1/B2 for trapezoidal)
+      // and both provided steels.
+      const baseOk = isPos(cbN1) && isPos(cbN2) && isPos(cbS) && isPos(cbQAllow) && isPos(cbBc1) && isPos(cbD) && isPos(cbFck) && isPos(cbFyk);
+      const planOk = cbShape === "trapezoidal" ? isPos(cbB1) && isPos(cbB2) : isPos(cbB);
+      const checkOk = cbSolveFor === "check" ? isPos(cbL) && planOk && isPos(cbAsProvLong) && isPos(cbAsProvTrans) : true;
+      return baseOk && checkOk;
+    }
     if (method === "rc-slab") {
       // Span, load and depth plus both material strengths are always
       // required; check mode additionally needs the provided steel. The
@@ -5009,7 +5280,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, stCode, stSolveFor, stNEd, stQAllow, stT, stD, stB, stAsProv, stFck, stFyk, rfCode, rfSolveFor, rfNTotal, rfMx, rfMy, rfQAllow, rfAspectRatio, rfB, rfL, rfNCol, rfBc, rfEdgeB, rfEdgeL, rfD, rfAsProv, rfFck, rfFyk, cbCode, cbSolveFor, cbShape, cbN1, cbN2, cbS, cbQAllow, cbBc1, cbD, cbB, cbL, cbB1, cbB2, cbAsProvLong, cbAsProvTrans, cbFck, cbFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -5110,6 +5381,101 @@ export function NewAnalysisWizard({
         if (isPos(pdL)) body.pdL = pdL;
         body.pdAsProv = pdAsProv ?? 0;
         if (isPos(pdAsProvL)) body.pdAsProvL = pdAsProvL;
+      }
+      return body;
+    }
+    if (method === "strip-footing") {
+      const body: ComputeBody = {
+        module: "strip-footing",
+        stCode: stCode,
+        stSolveFor: stSolveFor,
+        stNEd: stNEd ?? 0,
+        stQAllow: stQAllow ?? 0,
+        stT: stT ?? 0,
+        stD: stD ?? 0,
+        fck: stFck ?? 0,
+        fyk: stFyk ?? 0,
+        standard,
+      };
+      // Optional overall depth (enables the gross-area minima); 0 means "not given".
+      if (isPos(stH)) body.stH = stH;
+      // Check mode needs the given width and the provided steel; design
+      // mode must NOT be given them — the engine sizes them.
+      if (stSolveFor === "check") {
+        body.stB = stB ?? 0;
+        body.stAsProv = stAsProv ?? 0;
+      }
+      return body;
+    }
+    if (method === "raft-foundation") {
+      const body: ComputeBody = {
+        module: "raft-foundation",
+        rfCode: rfCode,
+        rfSolveFor: rfSolveFor,
+        rfNTotal: rfNTotal ?? 0,
+        rfQAllow: rfQAllow ?? 0,
+        rfNCol: rfNCol ?? 0,
+        rfBc: rfBc ?? 0,
+        rfEdgeB: rfEdgeB ?? 0,
+        rfEdgeL: rfEdgeL ?? 0,
+        rfD: rfD ?? 0,
+        fck: rfFck ?? 0,
+        fyk: rfFyk ?? 0,
+        standard,
+      };
+      // Optional column depth (square column when omitted) and overall depth
+      // (enables the gross-area minima); 0 means "not given". Moments are
+      // only sent when nonzero (concentric is the engine default).
+      if (isPos(rfHc)) body.rfHc = rfHc;
+      if (isPos(rfH)) body.rfH = rfH;
+      if (rfMx != null && rfMx !== 0) body.rfMx = rfMx;
+      if (rfMy != null && rfMy !== 0) body.rfMy = rfMy;
+      // Design mode sizes the plan from the aspect ratio; check mode needs
+      // the given plan and the provided steel.
+      if (rfSolveFor === "design") {
+        if (isPos(rfAspectRatio)) body.rfAspectRatio = rfAspectRatio;
+      } else {
+        body.rfB = rfB ?? 0;
+        body.rfL = rfL ?? 0;
+        body.rfAsProv = rfAsProv ?? 0;
+      }
+      return body;
+    }
+    if (method === "combined-footing") {
+      const body: ComputeBody = {
+        module: "combined-footing",
+        cbCode: cbCode,
+        cbSolveFor: cbSolveFor,
+        cbShape: cbShape,
+        cbN1: cbN1 ?? 0,
+        cbN2: cbN2 ?? 0,
+        cbS: cbS ?? 0,
+        cbQAllow: cbQAllow ?? 0,
+        cbBc1: cbBc1 ?? 0,
+        cbD: cbD ?? 0,
+        fck: cbFck ?? 0,
+        fyk: cbFyk ?? 0,
+        standard,
+      };
+      // Optional column depths/widths (square columns when omitted) and
+      // overall depth (enables the gross-area minima); 0 means "not given".
+      if (isPos(cbHc1)) body.cbHc1 = cbHc1;
+      if (isPos(cbBc2)) body.cbBc2 = cbBc2;
+      if (isPos(cbHc2)) body.cbHc2 = cbHc2;
+      if (isPos(cbH)) body.cbH = cbH;
+      // Check mode needs the given plan and both provided steels; design
+      // mode must NOT be given them — the engine sizes them. A trapezoidal
+      // check takes B1/B2, a rectangular check takes B.
+      if (cbSolveFor === "check") {
+        body.cbL = cbL ?? 0;
+        body.cbAsProvLong = cbAsProvLong ?? 0;
+        body.cbAsProvTrans = cbAsProvTrans ?? 0;
+        if (cbShape === "trapezoidal") {
+          body.cbB1 = cbB1 ?? 0;
+          body.cbB2 = cbB2 ?? 0;
+        } else {
+          body.cbB = cbB ?? 0;
+        }
       }
       return body;
     }
@@ -8378,6 +8744,883 @@ export function NewAnalysisWizard({
                   : "The bearing pressure, the moment at the column face, the one-way shear, the punching shear, the face shear and the steel utilisation"}{" "}
                 are computed inside the sandboxed engine — not here in the browser. Concentric axial load
                 only; no moment, no eccentricity, no shear reinforcement.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "strip-footing" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">BS 8110-1</strong> sizes the width on the
+                allowable bearing pressure and designs the strip to §3.11 (simplified block 0.67f_cu/γ_m over
+                0.9x, one-way shear at d). <strong className="font-semibold text-text">EC2</strong> designs
+                the RC to BS EN 1992-1-1 §§6.1/6.2.2/6.4 with the bearing resistance under
+                BS EN 1997-1 §6. <strong className="font-semibold text-text">ACI 318</strong> designs
+                to Chapter 13 (Whitney block, one-way shear at d, φ = 0.75).
+                Under ACI, f_ck is read as f′_c and f_yk as f_y; under BS 8110, f_ck is read as the cube
+                strength f_cu and f_yk as f_y.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC2", "EC2 (BS EN 1992-1-1)"],
+                    ["ACI", "ACI 318"],
+                    ["BS8110", "BS 8110-1"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setStCode(c)}
+                    className={`h-7 rounded px-2.5 ${stCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Design</strong>: give the wall line load and the
+                bearing pressure, read back the sized strip width and the required bottom steel.{" "}
+                <strong className="font-semibold text-text">Check</strong>: give a footing and its provided
+                steel, read back the utilisations (bearing, one-way shear, steel).
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["design", "Design (size width + steel)"],
+                    ["check", "Check a given footing"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setStSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${stSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Load and bearing pressure */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Load and bearing pressure</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Wall line load N_Ed (kN/m)</span>
+                  <NumberField
+                    step="10"
+                    value={stNEd}
+                    min={0}
+                    onChange={setStNEd}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow (kPa)</span>
+                  <NumberField
+                    step="10"
+                    value={stQAllow}
+                    min={0}
+                    onChange={setStQAllow}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                One design load is used for both the width sizing and the RC design. Strictly, BS 8110 sizes
+                the plan on service loads (1.0G_k + 1.0Q_k) and designs the RC on ultimate loads
+                (1.4G_k + 1.6Q_k); the footing self-weight is not included — add it to N_Ed if it is material.
+              </p>
+            </div>
+
+            {/* Wall and footing geometry */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Wall and footing geometry</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Wall thickness t (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={stT}
+                    min={0}
+                    onChange={setStT}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={stD}
+                    min={0}
+                    onChange={setStD}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={stH}
+                    min={0}
+                    onChange={setStH}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Enables the gross-area minimum steel; leave blank to skip it.</span>
+                </label>
+                {stSolveFor === "check" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Strip width B (mm)</span>
+                    <NumberField
+                      step="10"
+                      value={stB}
+                      min={0}
+                      onChange={setStB}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Provided steel (check mode) */}
+            {stSolveFor === "check" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Provided bottom steel</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">A_s,prov (mm²/m)</span>
+                    <NumberField
+                      step="10"
+                      value={stAsProv}
+                      min={0}
+                      onChange={setStAsProv}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Material strengths */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{stCode === "ACI" ? "Concrete f′_c (MPa)" : stCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
+                  <NumberField
+                    step="1"
+                    value={stFck}
+                    min={0}
+                    onChange={setStFck}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{stCode === "ACI" || stCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
+                  <NumberField
+                    step="10"
+                    value={stFyk}
+                    min={0}
+                    onChange={setStFyk}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                Steel follows the code&apos;s standard assumed value — BS 8110 f_y 460, EC2 f_yk 500, ACI f_y
+                420 MPa. Concrete is 30 MPa in the worked example. Change either if your mix differs.
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive wall line load, bearing pressure, wall thickness and depth, and both material
+                strengths{stSolveFor === "check" ? ", plus the footing width and the provided steel." : "."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {stSolveFor === "design"
+                  ? "The width from N/q_allow, the moment at the wall face, the required bottom steel (flexure vs minimum) and the one-way shear"
+                  : "The bearing pressure, the moment at the wall face, the one-way shear and the steel utilisation"}{" "}
+                are computed inside the sandboxed engine — not here in the browser. No punching: a continuous
+                strip under a uniform line load has no two-way action.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "raft-foundation" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">BS 8110-1</strong> checks the raft to §3.11
+                (linear bearing-pressure distribution, edge-strip bending at the column face, one-way shear at
+                d, punching on the 1.5d perimeter). <strong className="font-semibold text-text">EC2</strong>{" "}
+                designs the RC to BS EN 1992-1-1 §§6.1/6.2.2/6.4 (punching on the 2d perimeter, β = 1.15) with
+                the bearing resistance under BS EN 1997-1 §6. <strong className="font-semibold text-text">ACI
+                318</strong> designs to Chapter 13 (Whitney block, one-way shear at d, punching on the d/2
+                perimeter, φ = 0.75).
+                Under ACI, f_ck is read as f′_c and f_yk as f_y; under BS 8110, f_ck is read as the cube
+                strength f_cu and f_yk as f_y.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC2", "EC2 (BS EN 1992-1-1)"],
+                    ["ACI", "ACI 318"],
+                    ["BS8110", "BS 8110-1"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setRfCode(c)}
+                    className={`h-7 rounded px-2.5 ${rfCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Design</strong>: give the total load and the
+                bearing pressure, read back the sized raft plan and the required bottom steel.{" "}
+                <strong className="font-semibold text-text">Check</strong>: give a raft and its provided
+                steel, read back the utilisations (bearing, one-way shear, punching, steel). The moments are
+                checked in both modes but do not enlarge the plan in design mode — re-run as a check if it fails.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["design", "Design (size plan + steel)"],
+                    ["check", "Check a given raft"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setRfSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${rfSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Load and bearing pressure */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Load, moments and bearing pressure</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Total vertical load N_total (kN)</span>
+                  <NumberField
+                    step="10"
+                    value={rfNTotal}
+                    min={0}
+                    onChange={setRfNTotal}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow (kPa)</span>
+                  <NumberField
+                    step="10"
+                    value={rfQAllow}
+                    min={0}
+                    onChange={setRfQAllow}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Moment about x-axis M_x (kN·m, optional)</span>
+                  <NumberField
+                    step="10"
+                    value={rfMx}
+                    min={0}
+                    onChange={setRfMx}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Concentric when left blank; only the magnitude matters.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Moment about y-axis M_y (kN·m, optional)</span>
+                  <NumberField
+                    step="10"
+                    value={rfMy}
+                    min={0}
+                    onChange={setRfMy}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Concentric when left blank; only the magnitude matters.</span>
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                One design load is used for both the plan sizing and the RC design. Strictly, BS 8110 sizes
+                the plan on service loads (1.0G_k + 1.0Q_k) and designs the RC on ultimate loads
+                (1.4G_k + 1.6Q_k); the raft self-weight is not included — add it to N_total if it is material.
+              </p>
+            </div>
+
+            {/* Plan */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Raft plan</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {rfSolveFor === "design" ? (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Aspect ratio r = L/B</span>
+                    <NumberField
+                      step="0.1"
+                      value={rfAspectRatio}
+                      min={0}
+                      onChange={setRfAspectRatio}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">1.0 sizes a square raft.</span>
+                  </label>
+                ) : (
+                  <>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Raft width B (mm)</span>
+                      <NumberField
+                        step="10"
+                        value={rfB}
+                        min={0}
+                        onChange={setRfB}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Raft length L (mm)</span>
+                      <NumberField
+                        step="10"
+                        value={rfL}
+                        min={0}
+                        onChange={setRfL}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Governing column and edges */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Governing column and edge distances</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Governing column load N_col (kN)</span>
+                  <NumberField
+                    step="10"
+                    value={rfNCol}
+                    min={0}
+                    onChange={setRfNCol}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">The largest single column load; drives punching and face shear.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column width b_c (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={rfBc}
+                    min={0}
+                    onChange={setRfBc}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column depth h_c (mm, optional)</span>
+                  <NumberField
+                    step="10"
+                    value={rfHc}
+                    min={0}
+                    onChange={setRfHc}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Square column when left blank.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Edge distance e_B (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={rfEdgeB}
+                    min={0}
+                    onChange={setRfEdgeB}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Column face to raft edge, B-direction.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Edge distance e_L (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={rfEdgeL}
+                    min={0}
+                    onChange={setRfEdgeL}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Column face to raft edge, L-direction.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={rfD}
+                    min={0}
+                    onChange={setRfD}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={rfH}
+                    min={0}
+                    onChange={setRfH}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Enables the gross-area minimum steel; leave blank to skip it.</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Provided steel (check mode) */}
+            {rfSolveFor === "check" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Provided bottom steel</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">A_s,prov (mm²/m, both directions)</span>
+                    <NumberField
+                      step="10"
+                      value={rfAsProv}
+                      min={0}
+                      onChange={setRfAsProv}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Material strengths */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{rfCode === "ACI" ? "Concrete f′_c (MPa)" : rfCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
+                  <NumberField
+                    step="1"
+                    value={rfFck}
+                    min={0}
+                    onChange={setRfFck}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{rfCode === "ACI" || rfCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
+                  <NumberField
+                    step="10"
+                    value={rfFyk}
+                    min={0}
+                    onChange={setRfFyk}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                Steel follows the code&apos;s standard assumed value — BS 8110 f_y 460, EC2 f_yk 500, ACI f_y
+                420 MPa. Concrete is 30 MPa in the worked example. Change either if your mix differs.
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive total load, bearing pressure, governing column load and width, both edge
+                distances and depth, and both material strengths
+                {rfSolveFor === "check" ? ", plus the raft plan and the provided steel." : "."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {rfSolveFor === "design"
+                  ? "The plan size from N/q_allow, the pressure distribution, the edge-strip moment, the required bottom steel (flexure vs minimum), the one-way shear and the punching shear"
+                  : "The bearing pressures, the edge-strip moment, the one-way shear, the punching shear and the steel utilisation"}{" "}
+                are computed inside the sandboxed engine — not here in the browser. Rigid raft only; no
+                redistribution when the minimum pressure goes below zero.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "combined-footing" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">BS 8110-1</strong> sizes the plan so the
+                resultant sits at mid-length and designs the footing to §3.11 (longitudinal bending from the
+                shear-force and bending-moment diagrams, transverse bending per column, one-way shear at d,
+                punching on the 1.5d perimeter). <strong className="font-semibold text-text">EC2</strong>{" "}
+                designs the RC to BS EN 1992-1-1 §§6.1/6.2.2/6.4 (punching on the 2d perimeter, β = 1.15) with
+                the bearing resistance under BS EN 1997-1 §6. <strong className="font-semibold text-text">ACI
+                318</strong> designs to Chapter 13 (Whitney block, one-way shear at d, punching on the d/2
+                perimeter, φ = 0.75).
+                Under ACI, f_ck is read as f′_c and f_yk as f_y; under BS 8110, f_ck is read as the cube
+                strength f_cu and f_yk as f_y.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC2", "EC2 (BS EN 1992-1-1)"],
+                    ["ACI", "ACI 318"],
+                    ["BS8110", "BS 8110-1"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCbCode(c)}
+                    className={`h-7 rounded px-2.5 ${cbCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Solve for + shape */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Design</strong>: give the two column loads and
+                the bearing pressure, read back the sized footing plan and the required longitudinal and
+                transverse steel. <strong className="font-semibold text-text">Check</strong>: give a footing
+                and its provided steel, read back the utilisations (bearing, one-way shear, punching, steel).
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["design", "Design (size plan + steel)"],
+                    ["check", "Check a given footing"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setCbSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${cbSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="mb-1 text-xs font-medium text-faint">Footing shape</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Rectangular</strong>: one width for the whole
+                footing. <strong className="font-semibold text-text">Trapezoidal</strong>: a wide end under
+                the heavier column, a narrow end under the lighter one — the centroid of the trapezoid must
+                sit under the resultant of the two loads.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["rectangular", "Rectangular"],
+                    ["trapezoidal", "Trapezoidal"],
+                  ] as const
+                ).map(([shape, label]) => (
+                  <button
+                    key={shape}
+                    type="button"
+                    onClick={() => setCbShape(shape)}
+                    className={`h-7 rounded px-2.5 ${cbShape === shape ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Loads and bearing pressure */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Column loads, spacing and bearing pressure</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column 1 load N_1 (kN, left)</span>
+                  <NumberField
+                    step="10"
+                    value={cbN1}
+                    min={0}
+                    onChange={setCbN1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column 2 load N_2 (kN, right)</span>
+                  <NumberField
+                    step="10"
+                    value={cbN2}
+                    min={0}
+                    onChange={setCbN2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column spacing s (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={cbS}
+                    min={0}
+                    onChange={setCbS}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Centre to centre.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Allowable bearing pressure q_allow (kPa)</span>
+                  <NumberField
+                    step="10"
+                    value={cbQAllow}
+                    min={0}
+                    onChange={setCbQAllow}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                One design load per column is used for both the plan sizing and the RC design. Strictly,
+                BS 8110 sizes the plan on service loads (1.0G_k + 1.0Q_k) and designs the RC on ultimate
+                loads (1.4G_k + 1.6Q_k); the footing self-weight is not included — add it to the column loads
+                if it is material.
+              </p>
+            </div>
+
+            {/* Columns and depths */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Columns and depths</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column 1 width b_c1 (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={cbBc1}
+                    min={0}
+                    onChange={setCbBc1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column 1 depth h_c1 (mm, optional)</span>
+                  <NumberField
+                    step="10"
+                    value={cbHc1}
+                    min={0}
+                    onChange={setCbHc1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Square column when left blank.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column 2 width b_c2 (mm, optional)</span>
+                  <NumberField
+                    step="10"
+                    value={cbBc2}
+                    min={0}
+                    onChange={setCbBc2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Same as column 1 when left blank.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column 2 depth h_c2 (mm, optional)</span>
+                  <NumberField
+                    step="10"
+                    value={cbHc2}
+                    min={0}
+                    onChange={setCbHc2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Same as column 2 width when left blank.</span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={cbD}
+                    min={0}
+                    onChange={setCbD}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Overall depth h (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={cbH}
+                    min={0}
+                    onChange={setCbH}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">Enables the gross-area minimum steel; leave blank to skip it.</span>
+                </label>
+              </div>
+            </div>
+
+            {/* Plan (check mode) */}
+            {cbSolveFor === "check" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Footing plan</p>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  {cbShape === "trapezoidal" ? (
+                    <>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">End width B_1 (mm, under column 1)</span>
+                        <NumberField
+                          step="10"
+                          value={cbB1}
+                          min={0}
+                          onChange={setCbB1}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">End width B_2 (mm, under column 2)</span>
+                        <NumberField
+                          step="10"
+                          value={cbB2}
+                          min={0}
+                          onChange={setCbB2}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                      </label>
+                    </>
+                  ) : (
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Footing width B (mm)</span>
+                      <NumberField
+                        step="10"
+                        value={cbB}
+                        min={0}
+                        onChange={setCbB}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                    </label>
+                  )}
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Footing length L (mm)</span>
+                    <NumberField
+                      step="10"
+                      value={cbL}
+                      min={0}
+                      onChange={setCbL}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Provided steel (check mode) */}
+            {cbSolveFor === "check" && (
+              <div>
+                <p className="mb-2 text-xs font-medium text-faint">Provided steel</p>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">A_s,prov, longitudinal total (mm²)</span>
+                    <NumberField
+                      step="10"
+                      value={cbAsProvLong}
+                      min={0}
+                      onChange={setCbAsProvLong}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">A_s,prov, transverse (mm²/m)</span>
+                    <NumberField
+                      step="10"
+                      value={cbAsProvTrans}
+                      min={0}
+                      onChange={setCbAsProvTrans}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                </div>
+              </div>
+            )}
+
+            {/* Material strengths */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Material strengths (characteristic)</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{cbCode === "ACI" ? "Concrete f′_c (MPa)" : cbCode === "BS8110" ? "Concrete f_cu (MPa)" : "Concrete f_ck (MPa)"}</span>
+                  <NumberField
+                    step="1"
+                    value={cbFck}
+                    min={0}
+                    onChange={setCbFck}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{cbCode === "ACI" || cbCode === "BS8110" ? "Steel f_y (MPa)" : "Steel f_yk (MPa)"}</span>
+                  <NumberField
+                    step="10"
+                    value={cbFyk}
+                    min={0}
+                    onChange={setCbFyk}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                Steel follows the code&apos;s standard assumed value — BS 8110 f_y 460, EC2 f_yk 500, ACI f_y
+                420 MPa. Concrete is 30 MPa in the worked example. Change either if your mix differs.
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give positive loads for both columns, spacing, bearing pressure, column 1 width and depth, and
+                both material strengths
+                {cbSolveFor === "check"
+                  ? ", plus the footing length, the plan width(s) and both provided steels."
+                  : "."}
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                {cbSolveFor === "design"
+                  ? "The plan from the resultant at mid-length, the longitudinal shear-force and bending-moment diagrams, the longitudinal and transverse steel (flexure vs minimum), the one-way shear and the punching shear at each column"
+                  : "The bearing pressure, the longitudinal moments, the one-way shear, the punching shear at each column and the steel utilisations"}{" "}
+                are computed inside the sandboxed engine — not here in the browser.
               </p>
             )}
           </div>
@@ -17130,6 +18373,113 @@ export function NewAnalysisWizard({
                                     : pdCode === "BS8110"
                                       ? `f_cu = ${pdFck} MPa · f_y = ${pdFyk} MPa`
                                       : `f_ck = ${pdFck} MPa · f_yk = ${pdFyk} MPa`,
+                                ],
+                              ]
+                            : method === "strip-footing"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", stCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
+                                [
+                                  "Code · solve for",
+                                  `${rcCodeLabel(stCode)} · ${stSolveFor === "check" ? "check a given footing" : "design (size width + steel)"}`,
+                                ],
+                                [
+                                  "Load · pressure",
+                                  `N_Ed = ${stNEd} kN/m · q_allow = ${stQAllow} kPa`,
+                                ],
+                                [
+                                  "Wall · depth",
+                                  `t = ${stT} mm · d = ${stD} mm${isPos(stH) ? ` · h = ${stH} mm` : ""}`,
+                                ],
+                                ...(stSolveFor === "check"
+                                  ? [
+                                      [
+                                        "Footing · steel",
+                                        `B = ${stB} mm · A_s,prov = ${stAsProv} mm²/m`,
+                                      ] as [string, string],
+                                    ]
+                                  : []),
+                                [
+                                  "Materials",
+                                  stCode === "ACI"
+                                    ? `f′_c = ${stFck} MPa · f_y = ${stFyk} MPa`
+                                    : stCode === "BS8110"
+                                      ? `f_cu = ${stFck} MPa · f_y = ${stFyk} MPa`
+                                      : `f_ck = ${stFck} MPa · f_yk = ${stFyk} MPa`,
+                                ],
+                              ]
+                            : method === "raft-foundation"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", rfCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
+                                [
+                                  "Code · solve for",
+                                  `${rcCodeLabel(rfCode)} · ${rfSolveFor === "check" ? "check a given raft" : "design (size plan + steel)"}`,
+                                ],
+                                [
+                                  "Load · pressure",
+                                  `N_total = ${rfNTotal} kN · q_allow = ${rfQAllow} kPa${rfMx != null && rfMx !== 0 ? ` · M_x = ${rfMx} kN·m` : ""}${rfMy != null && rfMy !== 0 ? ` · M_y = ${rfMy} kN·m` : ""}`,
+                                ],
+                                [
+                                  "Column · edges · depth",
+                                  `N_col = ${rfNCol} kN · b_c = ${rfBc} mm${isPos(rfHc) ? ` · h_c = ${rfHc} mm` : " (square)"} · e_B / e_L = ${rfEdgeB} / ${rfEdgeL} mm · d = ${rfD} mm${isPos(rfH) ? ` · h = ${rfH} mm` : ""}`,
+                                ],
+                                ...(rfSolveFor === "design"
+                                  ? [
+                                      [
+                                        "Aspect ratio",
+                                        `r = L/B = ${rfAspectRatio ?? 1.0}`,
+                                      ] as [string, string],
+                                    ]
+                                  : [
+                                      [
+                                        "Raft · steel",
+                                        `${rfB} × ${rfL} mm · A_s,prov = ${rfAsProv} mm²/m`,
+                                      ] as [string, string],
+                                    ]),
+                                [
+                                  "Materials",
+                                  rfCode === "ACI"
+                                    ? `f′_c = ${rfFck} MPa · f_y = ${rfFyk} MPa`
+                                    : rfCode === "BS8110"
+                                      ? `f_cu = ${rfFck} MPa · f_y = ${rfFyk} MPa`
+                                      : `f_ck = ${rfFck} MPa · f_yk = ${rfFyk} MPa`,
+                                ],
+                              ]
+                            : method === "combined-footing"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", cbCode === "ACI" ? "ACI 318 (Building Code Requirements for Structural Concrete)" : standard],
+                                [
+                                  "Code · solve for",
+                                  `${rcCodeLabel(cbCode)} · ${cbShape} · ${cbSolveFor === "check" ? "check a given footing" : "design (size plan + steel)"}`,
+                                ],
+                                [
+                                  "Loads · spacing · pressure",
+                                  `N_1 = ${cbN1} kN · N_2 = ${cbN2} kN · s = ${cbS} mm · q_allow = ${cbQAllow} kPa`,
+                                ],
+                                [
+                                  "Columns · depth",
+                                  `b_c1 = ${cbBc1} mm${isPos(cbHc1) ? ` · h_c1 = ${cbHc1} mm` : " (square)"} · b_c2 = ${isPos(cbBc2) ? cbBc2 : cbBc1} mm${isPos(cbHc2) ? ` · h_c2 = ${cbHc2} mm` : ""} · d = ${cbD} mm${isPos(cbH) ? ` · h = ${cbH} mm` : ""}`,
+                                ],
+                                ...(cbSolveFor === "check"
+                                  ? [
+                                      [
+                                        "Footing · steel",
+                                        `${cbShape === "trapezoidal" ? `B_1 / B_2 = ${cbB1} / ${cbB2} mm` : `B = ${cbB} mm`} · L = ${cbL} mm · A_s,prov,long = ${cbAsProvLong} mm² · A_s,prov,trans = ${cbAsProvTrans} mm²/m`,
+                                      ] as [string, string],
+                                    ]
+                                  : []),
+                                [
+                                  "Materials",
+                                  cbCode === "ACI"
+                                    ? `f′_c = ${cbFck} MPa · f_y = ${cbFyk} MPa`
+                                    : cbCode === "BS8110"
+                                      ? `f_cu = ${cbFck} MPa · f_y = ${cbFyk} MPa`
+                                      : `f_ck = ${cbFck} MPa · f_yk = ${cbFyk} MPa`,
                                 ],
                               ]
                             : method === "rc-slab"

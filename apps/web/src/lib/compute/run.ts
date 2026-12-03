@@ -12,6 +12,21 @@ import {
   PAD_FOOTING_EXAMPLE,
 } from "@/lib/compute/pad-footing-example";
 import {
+  STRIP_FOOTING_ACI_EXAMPLE,
+  STRIP_FOOTING_EC2_EXAMPLE,
+  STRIP_FOOTING_EXAMPLE,
+} from "@/lib/compute/strip-footing-example";
+import {
+  RAFT_FOUNDATION_ACI_EXAMPLE,
+  RAFT_FOUNDATION_EC2_EXAMPLE,
+  RAFT_FOUNDATION_EXAMPLE,
+} from "@/lib/compute/raft-foundation-example";
+import {
+  COMBINED_FOOTING_ACI_EXAMPLE,
+  COMBINED_FOOTING_EC2_EXAMPLE,
+  COMBINED_FOOTING_EXAMPLE,
+} from "@/lib/compute/combined-footing-example";
+import {
   RC_SLAB_ACI_EXAMPLE,
   RC_SLAB_EC2_EXAMPLE,
   RC_SLAB_EXAMPLE,
@@ -104,6 +119,7 @@ import VERIFIED_TESTING_EXAMPLES from "@/lib/compute/verified-testing-examples.j
 import { RESULT_META } from "@/lib/compute/result-meta";
 import { engineBaseUrl } from "@/lib/compute/engine-url";
 import type {
+  AssumptionImpact,
   CalcStep,
   ComputeCheck,
   Parameter,
@@ -1546,6 +1562,60 @@ export type ComputeBody = {
   pdH?: number; // overall depth h (mm) — enables the gross-area minima
   pdAsProv?: number; // provided bottom steel, B-direction total (mm²) — check mode
   pdAsProvL?: number; // provided bottom steel, L-direction total (mm²) — check mode; defaults to pdAsProv
+  // strip footing (struct.strip_footing) — continuous wall footing per 1 m run,
+  // any code (BS 8110 / EC2 / ACI), solving for the width + steel (design) or
+  // the utilisations (check). No punching: a continuous strip has no two-way action.
+  stCode?: string; // "EC2" | "ACI" | "BS8110"
+  stSolveFor?: string; // "design" (size width + steel) | "check" (verify given footing)
+  stNEd?: number; // wall line load N_Ed (kN/m)
+  stQAllow?: number; // design / allowable bearing pressure q_allow (kPa)
+  stT?: number; // wall thickness t (mm)
+  stB?: number; // strip width B (mm) — check mode
+  stD?: number; // effective depth d (mm; falls back to shared d)
+  stH?: number; // overall depth h (mm) — enables the gross-area minima
+  stAsProv?: number; // provided bottom steel (mm²/m) — check mode
+  // raft foundation (struct.raft_foundation) — rigid rectangular raft, linear
+  // bearing-pressure distribution, any code (BS 8110 / EC2 / ACI); design sizes
+  // the plan from N_total/q_allow + aspect ratio, check verifies a given raft.
+  rfCode?: string; // "EC2" | "ACI" | "BS8110"
+  rfSolveFor?: string; // "design" (size plan + steel) | "check" (verify given raft)
+  rfNTotal?: number; // total vertical load N_total (kN)
+  rfMx?: number; // total moment about the x-axis M_x (kN·m) — check mode
+  rfMy?: number; // total moment about the y-axis M_y (kN·m) — check mode
+  rfQAllow?: number; // design / allowable bearing pressure q_allow (kPa)
+  rfAspectRatio?: number; // aspect ratio r = L/B — design mode
+  rfB?: number; // raft width B (mm) — check mode
+  rfL?: number; // raft length L (mm) — check mode
+  rfNCol?: number; // governing column load N_col (kN)
+  rfBc?: number; // governing column width b_c (mm)
+  rfHc?: number; // governing column depth h_c (mm) — defaults to b_c
+  rfEdgeB?: number; // edge distance, B-direction (mm)
+  rfEdgeL?: number; // edge distance, L-direction (mm)
+  rfD?: number; // effective depth d (mm; falls back to shared d)
+  rfH?: number; // overall depth h (mm) — enables the gross-area minima
+  rfAsProv?: number; // provided bottom steel (mm²/m) — check mode
+  // combined footing (struct.combined_footing) — one rectangular/trapezoidal
+  // footing for two columns, any code (BS 8110 / EC2 / ACI); design sizes the
+  // plan so the resultant sits at mid-length, check verifies a given footing.
+  cbCode?: string; // "EC2" | "ACI" | "BS8110"
+  cbSolveFor?: string; // "design" (size plan + steel) | "check" (verify given footing)
+  cbShape?: string; // "rectangular" | "trapezoidal"
+  cbN1?: number; // column 1 load N_1 (kN, left)
+  cbN2?: number; // column 2 load N_2 (kN, right)
+  cbS?: number; // column centre-to-centre spacing s (mm)
+  cbQAllow?: number; // design / allowable bearing pressure q_allow (kPa)
+  cbB?: number; // footing width B (mm) — check mode, rectangular
+  cbL?: number; // footing length L (mm) — check mode
+  cbB1?: number; // end width under column 1 (mm) — check mode, trapezoidal
+  cbB2?: number; // end width under column 2 (mm) — check mode, trapezoidal
+  cbBc1?: number; // column 1 width b_c1 (mm)
+  cbHc1?: number; // column 1 depth h_c1 (mm) — defaults to b_c1
+  cbBc2?: number; // column 2 width b_c2 (mm) — defaults to b_c1
+  cbHc2?: number; // column 2 depth h_c2 (mm) — defaults to b_c2
+  cbD?: number; // effective depth d (mm; falls back to shared d)
+  cbH?: number; // overall depth h (mm) — enables the gross-area minima
+  cbAsProvLong?: number; // provided longitudinal steel total (mm²) — check mode
+  cbAsProvTrans?: number; // provided transverse steel per metre (mm²/m) — check mode
   // rc slab (struct.rc_slab) — one-way solid slab as a 1 m wide strip, any
   // code (BS 8110 / EC2 / ACI), solving for the depth + steel (design) or
   // the utilisations (check); optional internal punching check.
@@ -2672,6 +2742,275 @@ const MODULES: Record<string, ModuleSpec> = {
       if (b.pdH != null && Number(b.pdH) > 0) rows.push({ label: "Overall depth h", value: `${b.pdH} mm` });
       rows.push({ label: b.pdCode === "ACI" ? "Concrete strength f′_c" : b.pdCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
       rows.push({ label: b.pdCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
+      return rows;
+    },
+  },
+  "struct.strip_footing": {
+    engineKey: "struct.strip_footing",
+    domain: "structural",
+    fallback: STRIP_FOOTING_EXAMPLE,
+    defaultStandard: STRIP_FOOTING_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? STRIP_FOOTING_ACI_EXAMPLE
+        : inputs?.code === "EC2"
+          ? STRIP_FOOTING_EC2_EXAMPLE
+          : STRIP_FOOTING_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? "ACI 318-19, Ch. 13"
+        : inputs?.code === "EC2"
+          ? "BS EN 1992-1-1:2004, §6.4"
+          : "BS 8110-1:1997, §3.11",
+    buildInputs: (b) => {
+      const nEd = Number(b.stNEd);
+      const qAllow = Number(b.stQAllow);
+      const t = Number(b.stT);
+      const depth = Number(b.stD ?? b.d);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // Load + allowable pressure + wall thickness + depth + materials are always required.
+      if (!(nEd > 0 && qAllow > 0 && t > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const code = b.stCode === "ACI" ? "ACI" : b.stCode === "EC2" ? "EC2" : "BS8110";
+      const solveFor = b.stSolveFor === "check" ? "check" : "design";
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_Ed: nEd, q_allow: qAllow, t, d: depth, fck, fyk };
+
+      // Overall depth enables the BS 8110 Table 3.25 / ACI §13.3.3.2
+      // gross-area minima.
+      if (b.stH != null && Number(b.stH) > 0) inputs.h = Number(b.stH);
+
+      // Check mode needs the given width + provided steel; design mode sizes
+      // the width and must NOT be given them.
+      if (solveFor === "check") {
+        const width = Number(b.stB);
+        const asProv = Number(b.stAsProv);
+        if (!(width > 0 && asProv > 0)) return null;
+        inputs.B = width;
+        inputs.As_prov = asProv;
+      }
+
+      // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
+      if (code === "EC2") {
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.alphaCc);
+        if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
+        if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.stCode === "ACI" ? "ACI 318" : b.stCode === "EC2" ? "EC2" : "BS 8110";
+      const solveFor = b.stSolveFor === "check" ? "check" : "design";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size width + steel)" },
+        { label: "Wall line load N_Ed", value: `${b.stNEd ?? "?"} kN/m` },
+        { label: "Bearing pressure q_allow", value: `${b.stQAllow ?? "?"} kPa` },
+        { label: "Wall thickness t", value: `${b.stT ?? "?"} mm` },
+        { label: "Effective depth d", value: `${b.stD ?? b.d ?? "?"} mm` },
+      ];
+      if (solveFor === "check") {
+        rows.push({ label: "Strip width B", value: `${b.stB ?? "?"} mm` });
+        rows.push({ label: "Provided steel A_s,prov", value: `${b.stAsProv ?? "?"} mm²/m` });
+      }
+      if (b.stH != null && Number(b.stH) > 0) rows.push({ label: "Overall depth h", value: `${b.stH} mm` });
+      rows.push({ label: b.stCode === "ACI" ? "Concrete strength f′_c" : b.stCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.stCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
+      return rows;
+    },
+  },
+  "struct.raft_foundation": {
+    engineKey: "struct.raft_foundation",
+    domain: "structural",
+    fallback: RAFT_FOUNDATION_EXAMPLE,
+    defaultStandard: RAFT_FOUNDATION_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? RAFT_FOUNDATION_ACI_EXAMPLE
+        : inputs?.code === "EC2"
+          ? RAFT_FOUNDATION_EC2_EXAMPLE
+          : RAFT_FOUNDATION_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? "ACI 318-19, Ch. 13"
+        : inputs?.code === "EC2"
+          ? "BS EN 1992-1-1:2004, §6.4"
+          : "BS 8110-1:1997, §3.11",
+    buildInputs: (b) => {
+      const nTotal = Number(b.rfNTotal);
+      const qAllow = Number(b.rfQAllow);
+      const nCol = Number(b.rfNCol);
+      const bc = Number(b.rfBc);
+      const edgeB = Number(b.rfEdgeB);
+      const edgeL = Number(b.rfEdgeL);
+      const depth = Number(b.rfD ?? b.d);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // Total load + allowable pressure + governing column + edges + depth +
+      // materials are always required (the edge strip is checked in both modes).
+      if (!(nTotal > 0 && qAllow > 0 && nCol > 0 && bc > 0 && edgeB > 0 && edgeL > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const code = b.rfCode === "ACI" ? "ACI" : b.rfCode === "EC2" ? "EC2" : "BS8110";
+      const solveFor = b.rfSolveFor === "check" ? "check" : "design";
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, N_total: nTotal, q_allow: qAllow, N_col: nCol, bc, edge_B: edgeB, edge_L: edgeL, d: depth, fck, fyk };
+
+      // Design mode sizes the plan from the aspect ratio; check mode verifies
+      // the given plan + provided steel. Moments are checked but do not enlarge
+      // the plan in design mode.
+      if (solveFor === "design") {
+        if (b.rfAspectRatio != null && Number(b.rfAspectRatio) > 0) inputs.aspect_ratio = Number(b.rfAspectRatio);
+      } else {
+        const width = Number(b.rfB);
+        const length = Number(b.rfL);
+        const asProv = Number(b.rfAsProv);
+        if (!(width > 0 && length > 0 && asProv > 0)) return null;
+        inputs.B = width;
+        inputs.L = length;
+        inputs.As_prov = asProv;
+      }
+      const mx = Number(b.rfMx);
+      if (Number.isFinite(mx) && mx !== 0) inputs.M_x = mx;
+      const my = Number(b.rfMy);
+      if (Number.isFinite(my) && my !== 0) inputs.M_y = my;
+      if (b.rfHc != null && Number(b.rfHc) > 0) inputs.hc = Number(b.rfHc);
+
+      // Overall depth enables the BS 8110 Table 3.25 / ACI §13.3.3.2
+      // gross-area minima.
+      if (b.rfH != null && Number(b.rfH) > 0) inputs.h = Number(b.rfH);
+
+      // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
+      if (code === "EC2") {
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.alphaCc);
+        if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
+        if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.rfCode === "ACI" ? "ACI 318" : b.rfCode === "EC2" ? "EC2" : "BS 8110";
+      const solveFor = b.rfSolveFor === "check" ? "check" : "design";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Mode", value: solveFor === "check" ? "check a given raft" : "design (size plan + steel)" },
+        { label: "Total load N_total", value: `${b.rfNTotal ?? "?"} kN` },
+        { label: "Bearing pressure q_allow", value: `${b.rfQAllow ?? "?"} kPa` },
+        { label: "Governing column N_col", value: `${b.rfNCol ?? "?"} kN` },
+        { label: "Column b_c × h_c", value: `${b.rfBc ?? "?"} × ${b.rfHc ?? b.rfBc ?? "?"} mm` },
+        { label: "Edge distances e_B / e_L", value: `${b.rfEdgeB ?? "?"} / ${b.rfEdgeL ?? "?"} mm` },
+        { label: "Effective depth d", value: `${b.rfD ?? b.d ?? "?"} mm` },
+      ];
+      if (solveFor === "design") {
+        rows.push({ label: "Aspect ratio r = L/B", value: `${b.rfAspectRatio ?? 1.0}` });
+      } else {
+        rows.push({ label: "Raft B × L", value: `${b.rfB ?? "?"} × ${b.rfL ?? "?"} mm` });
+        rows.push({ label: "Provided steel A_s,prov", value: `${b.rfAsProv ?? "?"} mm²/m` });
+      }
+      if (b.rfH != null && Number(b.rfH) > 0) rows.push({ label: "Overall depth h", value: `${b.rfH} mm` });
+      rows.push({ label: b.rfCode === "ACI" ? "Concrete strength f′_c" : b.rfCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.rfCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
+      return rows;
+    },
+  },
+  "struct.combined_footing": {
+    engineKey: "struct.combined_footing",
+    domain: "structural",
+    fallback: COMBINED_FOOTING_EXAMPLE,
+    defaultStandard: COMBINED_FOOTING_EXAMPLE.provenance.standard,
+    fallbackFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? COMBINED_FOOTING_ACI_EXAMPLE
+        : inputs?.code === "EC2"
+          ? COMBINED_FOOTING_EC2_EXAMPLE
+          : COMBINED_FOOTING_EXAMPLE,
+    standardFor: (inputs) =>
+      inputs?.code === "ACI"
+        ? "ACI 318-19, Ch. 13"
+        : inputs?.code === "EC2"
+          ? "BS EN 1992-1-1:2004, §6.4"
+          : "BS 8110-1:1997, §3.11",
+    buildInputs: (b) => {
+      const n1 = Number(b.cbN1);
+      const n2 = Number(b.cbN2);
+      const s = Number(b.cbS);
+      const qAllow = Number(b.cbQAllow);
+      const bc1 = Number(b.cbBc1);
+      const depth = Number(b.cbD ?? b.d);
+      const fck = Number(b.fck);
+      const fyk = Number(b.fyk);
+      // Both column loads + spacing + allowable pressure + column 1 + depth +
+      // materials are always required.
+      if (!(n1 > 0 && n2 > 0 && s > 0 && qAllow > 0 && bc1 > 0 && depth > 0 && fck > 0 && fyk > 0)) return null;
+      const code = b.cbCode === "ACI" ? "ACI" : b.cbCode === "EC2" ? "EC2" : "BS8110";
+      const solveFor = b.cbSolveFor === "check" ? "check" : "design";
+      const shape = b.cbShape === "trapezoidal" ? "trapezoidal" : "rectangular";
+      const inputs: Record<string, unknown> = { code, solve_for: solveFor, shape, N1: n1, N2: n2, s, q_allow: qAllow, bc1, d: depth, fck, fyk };
+
+      // Check mode needs the given plan + provided steel; design mode sizes
+      // the plan and must NOT be given them. A trapezoidal check takes B1/B2,
+      // a rectangular check takes B.
+      if (solveFor === "check") {
+        const length = Number(b.cbL);
+        const asLong = Number(b.cbAsProvLong);
+        const asTrans = Number(b.cbAsProvTrans);
+        if (!(length > 0 && asLong > 0 && asTrans > 0)) return null;
+        inputs.L = length;
+        inputs.As_prov_long = asLong;
+        inputs.As_prov_trans = asTrans;
+        if (shape === "trapezoidal") {
+          const b1 = Number(b.cbB1);
+          const b2 = Number(b.cbB2);
+          if (!(b1 > 0 && b2 > 0)) return null;
+          inputs.B1 = b1;
+          inputs.B2 = b2;
+        } else {
+          const width = Number(b.cbB);
+          if (!(width > 0)) return null;
+          inputs.B = width;
+        }
+      }
+      if (b.cbHc1 != null && Number(b.cbHc1) > 0) inputs.hc1 = Number(b.cbHc1);
+      if (b.cbBc2 != null && Number(b.cbBc2) > 0) inputs.bc2 = Number(b.cbBc2);
+      if (b.cbHc2 != null && Number(b.cbHc2) > 0) inputs.hc2 = Number(b.cbHc2);
+
+      // Overall depth enables the BS 8110 Table 3.25 / ACI §13.3.3.2
+      // gross-area minima.
+      if (b.cbH != null && Number(b.cbH) > 0) inputs.h = Number(b.cbH);
+
+      // Only override EC2 defaults (α_cc = 0.85, γ_c = 1.5, γ_s = 1.15) when given.
+      if (code === "EC2") {
+        if (b.alphaCc != null && Number(b.alphaCc) > 0) inputs.alpha_cc = normalizeAlphaCc(b.alphaCc);
+        if (b.gammaC != null && Number(b.gammaC) > 0) inputs.gamma_c = Number(b.gammaC);
+        if (b.gammaS != null && Number(b.gammaS) > 0) inputs.gamma_s = Number(b.gammaS);
+      }
+      return inputs;
+    },
+    inputsSummary: (b) => {
+      const code = b.cbCode === "ACI" ? "ACI 318" : b.cbCode === "EC2" ? "EC2" : "BS 8110";
+      const solveFor = b.cbSolveFor === "check" ? "check" : "design";
+      const shape = b.cbShape === "trapezoidal" ? "trapezoidal" : "rectangular";
+      const rows: { label: string; value: string }[] = [
+        { label: "Design code", value: code },
+        { label: "Mode", value: solveFor === "check" ? "check a given footing" : "design (size plan + steel)" },
+        { label: "Shape", value: shape },
+        { label: "Column 1 load N_1", value: `${b.cbN1 ?? "?"} kN` },
+        { label: "Column 2 load N_2", value: `${b.cbN2 ?? "?"} kN` },
+        { label: "Column spacing s", value: `${b.cbS ?? "?"} mm` },
+        { label: "Bearing pressure q_allow", value: `${b.cbQAllow ?? "?"} kPa` },
+        { label: "Column 1 b_c1 × h_c1", value: `${b.cbBc1 ?? "?"} × ${b.cbHc1 ?? b.cbBc1 ?? "?"} mm` },
+        { label: "Column 2 b_c2 × h_c2", value: `${b.cbBc2 ?? b.cbBc1 ?? "?"} × ${b.cbHc2 ?? b.cbBc2 ?? b.cbBc1 ?? "?"} mm` },
+        { label: "Effective depth d", value: `${b.cbD ?? b.d ?? "?"} mm` },
+      ];
+      if (solveFor === "check") {
+        if (shape === "trapezoidal") {
+          rows.push({ label: "End widths B_1 / B_2", value: `${b.cbB1 ?? "?"} / ${b.cbB2 ?? "?"} mm` });
+        } else {
+          rows.push({ label: "Footing width B", value: `${b.cbB ?? "?"} mm` });
+        }
+        rows.push({ label: "Footing length L", value: `${b.cbL ?? "?"} mm` });
+        rows.push({ label: "Provided long. steel A_s,prov", value: `${b.cbAsProvLong ?? "?"} mm²` });
+        rows.push({ label: "Provided trans. steel A_s,prov", value: `${b.cbAsProvTrans ?? "?"} mm²/m` });
+      }
+      if (b.cbH != null && Number(b.cbH) > 0) rows.push({ label: "Overall depth h", value: `${b.cbH} mm` });
+      rows.push({ label: b.cbCode === "ACI" ? "Concrete strength f′_c" : b.cbCode === "EC2" ? "Concrete strength f_ck" : "Concrete strength f_cu", value: `${b.fck ?? "?"} MPa` });
+      rows.push({ label: b.cbCode === "EC2" ? "Steel strength f_yk" : "Steel strength f_y", value: `${b.fyk ?? "?"} MPa` });
       return rows;
     },
   },
@@ -6062,6 +6401,12 @@ const ALIASES: Record<string, string> = {
   flexure: "struct.rc_beam_flexure",
   "pad-footing": "struct.pad_footing",
   pad_footing: "struct.pad_footing",
+  "strip-footing": "struct.strip_footing",
+  strip_footing: "struct.strip_footing",
+  "raft-foundation": "struct.raft_foundation",
+  raft_foundation: "struct.raft_foundation",
+  "combined-footing": "struct.combined_footing",
+  combined_footing: "struct.combined_footing",
   "rc-slab": "struct.rc_slab",
   rc_slab: "struct.rc_slab",
   "rc-slab-two-way": "struct.rc_slab_two_way",
@@ -6482,6 +6827,52 @@ export function standardForModule(
   return spec.standardFor?.(inputs) ?? null;
 }
 
+function isAssumptionImpact(v: unknown): v is AssumptionImpact {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r.assumption === "string" &&
+    typeof r.check === "string" &&
+    (r.verdict === "holds" || r.verdict === "breaks" || r.verdict === "not_quantifiable") &&
+    typeof r.detail === "string" &&
+    Array.isArray(r.headroom) &&
+    typeof r.impact_line === "string"
+  );
+}
+
+/**
+ * Assumption-impact comparison for a successful solve, best-effort and
+ * never blocking: POST /assumption-impact/:module with the same inputs
+ * the solve just used. The compute service re-runs the module with each
+ * assumption's governing input pushed to its boundary and returns one
+ * line per assumption (holds / breaks, headroom, headline at the
+ * boundary). Any failure — unreachable, unknown module, no declarations —
+ * returns null and the example simply carries no impact lines, exactly
+ * as before this feature existed.
+ */
+async function fetchAssumptionImpacts(
+  computeUrl: string,
+  engineKey: string,
+  inputs: Record<string, unknown>,
+  standard: string,
+): Promise<AssumptionImpact[] | null> {
+  try {
+    const res = await fetch(`${computeUrl}/assumption-impact/${engineKey}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ inputs, standard_citation: standard }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { status?: unknown; impacts?: unknown };
+    if (data.status !== "ok" || !Array.isArray(data.impacts)) return null;
+    const impacts = data.impacts.filter(isAssumptionImpact);
+    return impacts.length > 0 ? impacts : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Run the engine against already-canonical engine inputs — the snake_case
  * record a `buildInputs` produces, or a stored `input_payload` re-run (as the
@@ -6598,18 +6989,15 @@ export async function runComputeInputs(params: {
               detail: data.errors?.map((e) => e.msg).filter(Boolean).join("; ").slice(0, 600),
             };
           } else {
-            return {
-              source: "engine",
-              unavailable: null,
-              example: mapEngine(
-                data,
-                spec.engineKey === "struct.truss"
-                  ? "Planar truss — reactions and member forces"
-                  : spec.engineKey === "struct.frame_2d"
-                    ? "Planar frame — reactions, member forces & deflection"
-                    : spec.engineKey === "custom.formula"
-                      ? `Custom calculation — ${(params.raw as ComputeBody | undefined)?.customDefinition?.title ?? spec.fallback.title}`
-                      : fallback.title,
+            const example = mapEngine(
+              data,
+              spec.engineKey === "struct.truss"
+                ? "Planar truss — reactions and member forces"
+                : spec.engineKey === "struct.frame_2d"
+                  ? "Planar frame — reactions, member forces & deflection"
+                  : spec.engineKey === "custom.formula"
+                    ? `Custom calculation — ${(params.raw as ComputeBody | undefined)?.customDefinition?.title ?? spec.fallback.title}`
+                    : fallback.title,
                 spec.engineKey === "struct.truss"
                   ? "Support reactions and axial member forces for the entered truss. Positive forces indicate tension; negative forces indicate compression. Review the worked steps and checks below."
                   : spec.engineKey === "struct.frame_2d"
@@ -6618,7 +7006,21 @@ export async function runComputeInputs(params: {
                       ? "Your own formula, evaluated by the engine with the units checked at every step. The expressions and units are yours — the engine checks arithmetic and dimensions only."
                       : fallback.summary,
                 inputsSummary,
-              ),
+              );
+            // Assumption impacts, best-effort after the solve: the same
+            // inputs re-run against the assumption-impact endpoint. A
+            // failure here never blocks or changes the solved result.
+            const impacts = await fetchAssumptionImpacts(
+              computeUrl,
+              spec.engineKey,
+              engineInputs,
+              standard,
+            );
+            if (impacts) example.assumptionImpacts = impacts;
+            return {
+              source: "engine",
+              unavailable: null,
+              example,
               moduleKey: spec.engineKey,
               domain: spec.domain,
               inputPayload,

@@ -12,6 +12,9 @@ from . import rc_section  # noqa: F401  self-registers struct.rc_section
 from . import column_buckling  # noqa: F401  self-registers struct.column_buckling
 from . import load_combinations  # noqa: F401  self-registers struct.load_combinations
 from . import pad_footing  # noqa: F401  self-registers struct.pad_footing
+from . import strip_footing  # noqa: F401  self-registers struct.strip_footing
+from . import raft_foundation  # noqa: F401  self-registers struct.raft_foundation
+from . import combined_footing  # noqa: F401  self-registers struct.combined_footing
 from . import rc_slab  # noqa: F401  self-registers struct.rc_slab
 from . import rc_slab_two_way  # noqa: F401  self-registers struct.rc_slab_two_way
 from . import rc_slab_ddm  # noqa: F401  self-registers struct.rc_slab_ddm
