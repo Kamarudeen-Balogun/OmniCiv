@@ -166,13 +166,20 @@ class FollowUpRequest(BaseModel):
     `input_payload` is the canonical engine inputs, so a what-if can be
     re-run. `varyable` lists the top-level numeric inputs the question
     may change, one at a time, as the web tier computed them
-    ({key, label, value}).
+    ({key, label, value}). `methods` lists the other calculations the
+    question may switch to ({key, name, blurb} each — no parameters), so
+    a follow-up asking for a different calculation can be routed instead
+    of declined; when empty, that option does not exist and such a
+    question is declined as before. `current_method_key` is the stored
+    result's own method key, so a switch back to it is declined in code.
     """
 
     question: str
     compute_result: EngineResult
     input_payload: dict = Field(default_factory=dict)
     varyable: list[dict] = Field(default_factory=list)
+    methods: list[dict] = Field(default_factory=list)
+    current_method_key: str | None = None
 
 
 def _narrate(result: dict, goal: str, explain: bool = False) -> tuple[str, dict, bool, list[float]]:
@@ -489,10 +496,15 @@ def follow_up(req: FollowUpRequest) -> dict:
     explain — narrate from the stored trace only. whatif — validate the
     proposed change in code, re-run the ENGINE on the modified inputs,
     and narrate the baseline-vs-variant comparison (guarded against both
-    runs). declined — the question needs something the engine cannot
-    answer; the reason is the answer, and nothing is guessed. The
-    response carries the variant result (when a what-if ran) so the
-    caller can show the comparison and offer to save it as a variation.
+    runs). new_calculation — the question asks for a DIFFERENT
+    calculation than the stored result: the classifier's key is validated
+    in code, and the response is routing only (no engine call, no numbers
+    invented) — the caller opens the picked calculation with the stored
+    inputs carried over. declined — the question needs something the
+    engine cannot answer; the reason is the answer, and nothing is
+    guessed. The response carries the variant result (when a what-if ran)
+    so the caller can show the comparison and offer to save it as a
+    variation.
     """
     empty = {
         "kind": None,
@@ -501,6 +513,7 @@ def follow_up(req: FollowUpRequest) -> dict:
         "guarded": False,
         "citations": [],
         "change": None,
+        "methodKey": None,
         "variant": None,
         "unavailable": None,
     }
@@ -524,7 +537,10 @@ def follow_up(req: FollowUpRequest) -> dict:
         if r.get("classification") == "result" and isinstance(r.get("value"), (int, float))
     ]
     try:
-        classified, classified_by = followup.classify(question, headline, varyable)
+        classified, classified_by = followup.classify(
+            question, headline, varyable,
+            methods=req.methods, current_method_key=req.current_method_key,
+        )
     except followup.FollowUpFailed:
         # Plain message only — the exception carries provider internals.
         return {**empty, "unavailable": "The question couldn't be read. Try asking it again in plain words."}
@@ -535,6 +551,29 @@ def follow_up(req: FollowUpRequest) -> dict:
             "kind": "declined",
             "answer": classified["reason"]
             or "That question can't be answered from this result.",
+            "answered_by": classified_by,
+        }
+    if kind == "new_calculation":
+        # Routing only — no engine call, no numbers invented. The caller
+        # opens the picked calculation with the stored inputs carried
+        # over; the user confirms in the bulk form before it solves.
+        # The key was already validated in code by classify(); look the
+        # display name up from the caller's own list, never the model.
+        method_key = classified.get("methodKey")
+        method = next(
+            (m for m in req.methods if isinstance(m, dict) and m.get("key") == method_key),
+            None,
+        )
+        name = (method or {}).get("name") or method_key
+        return {
+            **empty,
+            "kind": "new_calculation",
+            "methodKey": method_key,
+            "reason": classified["reason"] or "",
+            "answer": (
+                f"That asks for the {name} calculation — I'll open it with "
+                "this result's values carried over."
+            ),
             "answered_by": classified_by,
         }
     if kind == "simplify":

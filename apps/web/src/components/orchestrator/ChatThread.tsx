@@ -38,6 +38,19 @@ import type { PickResponse, PickChoice } from "@/lib/orchestrator/pick";
 import { suitabilitySuggestion, type SuitabilitySuggestion } from "@/lib/orchestrator/suitability";
 import type { FollowUpAnswer } from "@/lib/orchestrator/followup";
 import { postFollowUpQuestion, type FollowUpReason } from "@/lib/orchestrator/followup-client";
+import {
+  carryForNewCalculation,
+  carryReasonForNewCalculation,
+  type CarryFollowupTurn,
+} from "@/lib/orchestrator/carry";
+import {
+  compactTurnsForStorage,
+  rebuildMemoryFromTurns,
+  recordMemoryDecision,
+  updateMemoryFromFollowup,
+  updateMemoryFromResult,
+  type ThreadMemory,
+} from "@/lib/orchestrator/thread-memory";
 import { answerFromOnScreenResult } from "@/lib/orchestrator/on-screen-answer";
 import type { StandardsAnswer } from "@/lib/orchestrator/ask-standards";
 import { postStandardsQuestion } from "@/lib/orchestrator/ask-standards-client";
@@ -271,6 +284,10 @@ type StoredThread = {
   updatedAt: number;
   turns: Turn[];
   picker: PickerSession | null;
+  /** Structured rolling summary of the thread (see thread-memory.ts) —
+   *  the facts compaction keeps when it shrinks the stored turns. Null
+   *  on legacy threads until they are rebuilt on load. */
+  memory: ThreadMemory | null;
 };
 
 type StoredChats = { activeId: string | null; threads: StoredThread[] };
@@ -354,7 +371,9 @@ function loadStoredChats(): StoredChats {
     if (raw) {
       const parsed = JSON.parse(raw) as StoredChats;
       if (Array.isArray(parsed.threads)) {
-        return sanitizeStoredChats({ activeId: parsed.activeId ?? null, threads: parsed.threads });
+        return withThreadMemory(
+          sanitizeStoredChats({ activeId: parsed.activeId ?? null, threads: parsed.threads }),
+        );
       }
     }
     // Migrate the old single-thread key: the one thread becomes the first
@@ -377,16 +396,32 @@ function loadStoredChats(): StoredChats {
           updatedAt: Date.now(),
           turns,
           picker,
+          memory: null,
         };
         const chats: StoredChats = { activeId: thread.id, threads: [thread] };
         persistChats(chats);
-        return sanitizeStoredChats(chats);
+        return withThreadMemory(sanitizeStoredChats(chats));
       }
     }
   } catch {
     // Corrupt storage: start clean rather than breaking the chat.
   }
   return { activeId: null, threads: [] };
+}
+
+/** Give every stored thread a memory, deriving one from its turns when
+ *  the field is missing (legacy threads predate it). Persists the
+ *  derived copy when anything was added, so the rebuild happens once. */
+function withThreadMemory(chats: StoredChats): StoredChats {
+  let changed = false;
+  const threads = chats.threads.map((thread) => {
+    if (thread.memory) return thread;
+    changed = true;
+    return { ...thread, memory: rebuildMemoryFromTurns(thread.turns) };
+  });
+  const out = { ...chats, threads };
+  if (changed) persistChats(out);
+  return out;
 }
 
 function persistChats(chats: StoredChats) {
@@ -397,7 +432,14 @@ function persistChats(chats: StoredChats) {
         activeId: chats.activeId,
         threads: chats.threads.slice(0, MAX_THREADS).map((t) => ({
           ...t,
-          turns: storedTurns(t.turns, stripAllPhotos),
+          // Compaction runs on the stored copy only: past the threshold
+          // the stored turns shrink (older results slimmed, old
+          // follow-ups dropped) while the memory keeps their facts.
+          // The live thread is untouched.
+          turns: compactTurnsForStorage(
+            storedTurns(t.turns, stripAllPhotos),
+            t.memory ?? null,
+          ),
         })),
       }),
     );
@@ -473,6 +515,10 @@ export function ChatThread({
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [threads, setThreads] = useState<StoredThread[]>([]);
+  /** Structured rolling summary of the active thread (see
+   *  thread-memory.ts) — the source the carry-over reads, and what
+   *  survives compaction when the stored turns shrink. */
+  const [memory, setMemory] = useState<ThreadMemory | null>(null);
   const [showRecent, setShowRecent] = useState(false);
   const [confirm, setConfirm] = useState<
     { kind: "new-chat" } | { kind: "delete-thread"; id: string; title: string } | null
@@ -518,6 +564,7 @@ export function ChatThread({
     setActiveId(id);
     setTurns(active?.turns ?? []);
     setPicker(active?.picker ?? null);
+    setMemory(active?.memory ?? rebuildMemoryFromTurns(active?.turns ?? []));
     setShowRecent((active?.turns.length ?? 0) === 0 && stored.threads.length > 0);
     setLoaded(true);
   }, []);
@@ -533,9 +580,10 @@ export function ChatThread({
       updatedAt: Date.now(),
       turns,
       picker,
+      memory,
     };
     setThreads((prev) => [entry, ...prev.filter((t) => t.id !== activeId)].slice(0, MAX_THREADS));
-  }, [turns, picker, loaded, activeId]);
+  }, [turns, picker, memory, loaded, activeId]);
 
   // Write the list to storage whenever it changes.
   useEffect(() => {
@@ -575,6 +623,7 @@ export function ChatThread({
     setActiveId(uid());
     setTurns([]);
     setPicker(null);
+    setMemory(null);
     setShowRecent(false);
     inputRef.current?.focus();
   };
@@ -585,6 +634,7 @@ export function ChatThread({
     setActiveId(id);
     setTurns(target.turns);
     setPicker(target.picker);
+    setMemory(target.memory ?? rebuildMemoryFromTurns(target.turns));
     setShowRecent(false);
     inputRef.current?.focus();
   };
@@ -836,6 +886,12 @@ export function ChatThread({
           }
         : p,
     );
+    setMemory((m) =>
+      recordMemoryDecision(m ?? rebuildMemoryFromTurns(turns), {
+        kind: "choice",
+        text: `Picked ${spec.name} from the ${turn.choice.family} choice.`,
+      }),
+    );
     appendTurn({
       id: uid(),
       kind: "assistant-confirm",
@@ -855,8 +911,15 @@ export function ChatThread({
   /** The suitability switch: after a solve, another footing fits the
    *  numbers better — open its form with the carried values, nothing to
    *  retype. Values the switch carries are confirmed, not assumed; only
-   *  code-standard values the carry lacks are assumed. */
-  const switchToMethod = (turnId: string, target: string, carry: Record<string, number | string>) => {
+   *  code-standard values the carry lacks are assumed. A follow-up that
+   *  starts a new calculation reuses this with a reason override naming
+   *  the carried values. */
+  const switchToMethod = (
+    turnId: string,
+    target: string,
+    carry: Record<string, number | string>,
+    reasonOverride?: string,
+  ) => {
     const base = turns.find((t) => t.id === turnId && t.kind === "assistant-result");
     if (!base || base.kind !== "assistant-result" || busy) return;
     const spec = photoMethod(target);
@@ -889,6 +952,12 @@ export function ChatThread({
       assumed,
     };
     setPicker(session);
+    setMemory((m) =>
+      recordMemoryDecision(m ?? rebuildMemoryFromTurns(turns), {
+        kind: "switch",
+        text: `Switched from ${photoMethod(base.specKey)?.name ?? "the previous calculation"} to ${spec.name}.`,
+      }),
+    );
     appendTurn({
       id: uid(),
       kind: "assistant-confirm",
@@ -897,7 +966,9 @@ export function ChatThread({
       values,
       extraction: null,
       extractedBy: null,
-      reason: `Switched from ${photoMethod(base.specKey)?.name ?? "the previous footing"} — the values you already entered are carried over; fill in what is still missing.`,
+      reason:
+        reasonOverride ??
+        `Switched from ${photoMethod(base.specKey)?.name ?? "the previous footing"} — the values you already entered are carried over; fill in what is still missing.`,
       extraAssumptions: [],
       code,
       assumedNote: assumedNote || undefined,
@@ -1032,6 +1103,20 @@ export function ChatThread({
         // BS 8110) — only used for a suitability switch afterwards.
         const resultCode =
           turn.code ?? spec.code ?? (spec.key === "rc-beam-flexure" ? "EC2" : "BS8110");
+        // Fold the solved result into the thread memory — the structured
+        // rolling summary the carry-over reads, and what survives
+        // compaction when the stored turns shrink.
+        setMemory((m) =>
+          updateMemoryFromResult(m ?? rebuildMemoryFromTurns(turns), {
+            body,
+            example,
+            specKey: spec.key,
+            values: { ...turn.values },
+            code: resultCode,
+            region: turn.region ?? null,
+            assumed: { ...(picker?.assumed ?? {}) },
+          }),
+        );
         appendTurn({
           id: uid(),
           kind: "assistant-result",
@@ -1094,6 +1179,7 @@ export function ChatThread({
             projectSlug: base.saved.projectSlug,
             analysisSlug: base.saved.analysisSlug,
             question,
+            current_method_key: base.specKey,
           });
         } catch (e) {
           const msg = e instanceof Error ? e.message : "";
@@ -1102,6 +1188,7 @@ export function ChatThread({
             compute_result: base.example,
             body: base.body,
             question,
+            current_method_key: base.specKey,
           });
         }
       } else {
@@ -1109,8 +1196,51 @@ export function ChatThread({
           compute_result: base.example,
           body: base.body,
           question,
+          current_method_key: base.specKey,
         });
       }
+      // A follow-up that asks for a DIFFERENT calculation opens that
+      // calculation's bulk form with the thread's values carried over —
+      // it is not an answer turn. The carry reads the thread memory
+      // first (latest inputs, including unsaved what-if variations)
+      // and falls back to the turns after the base result.
+      if (answer.kind === "new_calculation") {
+        const target = photoMethod(answer.methodKey);
+        if (target) {
+          const followupTurns: CarryFollowupTurn[] = turns
+            .slice(turns.findIndex((t) => t.id === base.id) + 1)
+            .filter((t): t is Extract<Turn, { kind: "assistant-followup" }> => t.kind === "assistant-followup");
+          const carry = carryForNewCalculation(
+            { body: base.body, example: base.example, specKey: base.specKey },
+            target.key,
+            followupTurns,
+            memory,
+          );
+          const reason =
+            carryReasonForNewCalculation(
+              { body: base.body, example: base.example, specKey: base.specKey },
+              target.key,
+              followupTurns,
+              carry,
+              memory,
+            ) ?? answer.answer;
+          switchToMethod(base.id, target.key, carry, reason);
+          return;
+        }
+        // Defensive backstop — the orchestrator validates the key, so
+        // this should not happen; ask which check instead of guessing.
+        appendTurn({
+          id: uid(),
+          kind: "assistant-declined",
+          text:
+            answer.answer ||
+            "That asks for a different calculation — say which check you want and I'll open it.",
+        });
+        return;
+      }
+      setMemory((m) =>
+        updateMemoryFromFollowup(m ?? rebuildMemoryFromTurns(turns), { answer }),
+      );
       appendTurn({ id: uid(), kind: "assistant-followup", baseTurnId: base.id, question, answer });
     } catch (e) {
       // Last resort: answer from the result already on screen, using
@@ -1119,21 +1249,28 @@ export function ChatThread({
       // calculation; otherwise the error below stands, honestly.
       const onScreen = answerFromOnScreenResult(question, base.example);
       if (onScreen) {
+        const fallbackAnswer: FollowUpAnswer = {
+          kind: "explain",
+          answer: onScreen,
+          provider: "on-screen result",
+          model: null,
+          guarded: true,
+          citations: [],
+          change: null,
+          variant: null,
+          methodKey: null,
+        };
+        setMemory((m) =>
+          updateMemoryFromFollowup(m ?? rebuildMemoryFromTurns(turns), {
+            answer: fallbackAnswer,
+          }),
+        );
         appendTurn({
           id: uid(),
           kind: "assistant-followup",
           baseTurnId: base.id,
           question,
-          answer: {
-            kind: "explain",
-            answer: onScreen,
-            provider: "on-screen result",
-            model: null,
-            guarded: true,
-            citations: [],
-            change: null,
-            variant: null,
-          },
+          answer: fallbackAnswer,
         });
         return;
       }
@@ -1695,7 +1832,7 @@ export function ChatThread({
       : pendingQuestion
         ? "Answering the question above — a number with its unit is enough (\"8 m\", \"10 kN/m\", \"none\")."
         : lastResult
-          ? "Asking about the last result — tap New chat above for a different problem."
+          ? "Asking about the last result — ask why, change an input, or ask for a different check on it."
           : "Describe a problem, or snap a photo of one.";
 
   return (
@@ -2457,8 +2594,8 @@ function ThreadTurn({
           </div>
         )}
         <p className="text-xs text-faint">
-          Ask about this result below — why a number is what it is, or what would change if one
-          input were different.
+          Ask about this result below — why a number is what it is, what would change if one
+          input were different, or ask for a different check on it.
         </p>
       </div>
     );

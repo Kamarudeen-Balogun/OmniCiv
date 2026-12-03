@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { rateLimitGuard } from "@/lib/rate-limit";
+import { fetchMyPracticeCategory } from "@/lib/db/profile";
 import { askFollowUp } from "@/lib/orchestrator/followup";
+import {
+  codeForPracticeCategory,
+  photoMethodsForFollowUp,
+} from "@/lib/solve-from-photo/methods";
 
 /**
  * Follow-up proxy. Loads the saved analysis's stored engine result and
@@ -23,6 +28,7 @@ export async function POST(req: Request) {
     projectSlug?: unknown;
     analysisSlug?: unknown;
     question?: unknown;
+    current_method_key?: unknown;
   };
   const projectSlug = typeof body.projectSlug === "string" ? body.projectSlug : "";
   const analysisSlug = typeof body.analysisSlug === "string" ? body.analysisSlug : "";
@@ -33,8 +39,22 @@ export async function POST(req: Request) {
   if (!question) {
     return NextResponse.json({ error: "Ask a question about this result first." }, { status: 400 });
   }
+  // The method key of the result being asked about, as the browser knows
+  // it from the result turn — the stored analysis itself is not
+  // re-derived here. Validated server-side against the methods list in
+  // askFollowUp (absent, or not on the list, and the orchestrator falls
+  // back to its old behaviour).
+  const currentMethodKey =
+    typeof body.current_method_key === "string" ? body.current_method_key : null;
   try {
-    const answer = await askFollowUp(projectSlug, analysisSlug, question);
+    // Slim methods list, built server-side from the signed-in user's
+    // practice category — same pattern as the method-picker route.
+    const practiceCategory = await fetchMyPracticeCategory();
+    const methods = photoMethodsForFollowUp(codeForPracticeCategory(practiceCategory));
+    const answer = await askFollowUp(projectSlug, analysisSlug, question, {
+      methods,
+      currentMethodKey,
+    });
     return NextResponse.json(answer);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Could not answer this question.";

@@ -2,7 +2,7 @@
 
 The user asks a plain-words question about a result they already have
 ("why is the moment so high?", "what if the span were 8 m?"). The
-orchestrator answers in exactly one of four ways:
+orchestrator answers in exactly one of five ways:
 
   * explain — a why/how/what-does-this-mean question about the STORED
     result: narrate from the stored trace only (same guard as the
@@ -17,6 +17,15 @@ orchestrator answers in exactly one of four ways:
     summary, or the plain-words version: a deterministic short summary
     built from the stored result only (plain-words meaning + headline
     numbers, no worked steps, no new computation, no LLM draft).
+  * new_calculation — the question asks for a DIFFERENT calculation than
+    the stored result (e.g. "check the same beam in shear" after a beam
+    analysis): the classifier returns the key of the calculation asked
+    for, from the list the caller supplied. The key is validated in code
+    (in the list, and different from the stored result's own method);
+    anything unusable is declined, never guessed. The endpoint returns
+    the routing only — no engine call, no numbers invented — and the
+    caller opens the picked calculation with the stored inputs carried
+    over.
   * declined — the question needs a different method, a value the engine
     cannot vary, a cost, an opinion, or data the result does not have:
     say so plainly with the reason, and never guess.
@@ -41,15 +50,25 @@ CLASSIFY_PROMPT = (
     "what does this mean, about the stored result), \"whatif\" (proposes "
     "changing ONE input to a new value), \"simplify\" (asks for the answer "
     "in simpler terms, a short summary, or the plain-words version of "
-    "what was already computed — no new numbers, no new calculation), or "
+    "what was already computed — no new numbers, no new calculation), "
+    "\"new_calculation\" (asks for a DIFFERENT calculation than the stored "
+    "result — only when the user message lists other calculations to "
+    "switch to; return the key of the calculation asked for), or "
     "\"declined\" (anything else).\n"
     "2. A \"whatif\" names exactly ONE input from the varyable list and a "
     "single new number for it. If the question changes two inputs, asks "
-    "about a different method, asks for a cost, or needs data the result "
-    "does not have, it is \"declined\".\n"
+    "for a cost, or needs data the result does not have, it is "
+    "\"declined\". Asking about a different calculation is "
+    "\"new_calculation\" when the user message lists other calculations, "
+    "and \"declined\" when it does not.\n"
     "3. Never invent a value. If the new value is not stated as a number, "
     "the question is \"declined\" — do not guess it.\n"
-    "4. Answer with JSON only — no prose outside the JSON object."
+    "4. Answer with JSON only — no prose outside the JSON object.\n"
+    "5. A \"new_calculation\" returns the key of the calculation asked "
+    "for, from the list in the user message — never guess which one. If "
+    "the question asks for a different calculation but does not say "
+    "which one clearly enough to pick one key, it is \"declined\". The "
+    "key must differ from the stored result's own method."
 )
 
 
@@ -95,27 +114,64 @@ def _parse_json(text: str) -> dict:
 
 
 def classify(
-    question: str, headline: list[str], varyable: list[dict]
+    question: str,
+    headline: list[str],
+    varyable: list[dict],
+    methods: list[dict] | None = None,
+    current_method_key: str | None = None,
 ) -> tuple[dict, dict]:
     """Classify a follow-up question. Returns (response, picked_by).
 
     A simplify request is recognised in code (no model call): the answer
     is a deterministic short summary of the stored result, so the kind
     must not depend on a model's wording. The classifier prompt also
-    knows "simplify" for phrasings the regex misses."""
+    knows "simplify" for phrasings the regex misses.
+
+    `methods` is a slim list the caller supplies of other calculations
+    the question may switch to — {key, name, blurb} each, no parameters.
+    With a list, a question asking for a different calculation is kind
+    "new_calculation" with the matching key; without one, that option
+    does not exist and such a question is declined exactly as before.
+    `current_method_key` is the stored result's own method key: a
+    "new_calculation" naming it is declined in code, never trusted from
+    the model alone.
+    """
     if is_simplify_request(question):
         return (
             {
                 "kind": "simplify",
                 "change": None,
+                "methodKey": None,
                 "reason": "A shorter, simpler version of the answer already given.",
             },
             {"provider": "code", "model": None},
         )
+    methods = [m for m in (methods or []) if isinstance(m, dict) and isinstance(m.get("key"), str)]
+    method_keys = {m["key"] for m in methods}
     vary_lines = "\n".join(
         f"- {v.get('key')}: {v.get('label')} (currently {v.get('value')})"
         for v in varyable
     ) or "- (no input can be varied on this analysis)"
+    method_lines = ""
+    kind_options = "explain | whatif | simplify | declined"
+    method_key_line = ""
+    if methods:
+        kind_options = "explain | whatif | simplify | new_calculation | declined"
+        method_key_line = (
+            '  "methodKey": "<one key from the other-calculations list, '
+            'or null — only for new_calculation>",\n'
+        )
+        method_lines = (
+            "\n\nOther calculations the user can switch to (pick at most "
+            "one key from this list — never invent a key):\n"
+            + "\n".join(
+                f"- {m['key']}: {m.get('name') or m['key']}"
+                + (f" — {m['blurb']}" if isinstance(m.get("blurb"), str) and m["blurb"] else "")
+                for m in methods
+            )
+        )
+        if current_method_key:
+            method_lines += f"\nThe stored result's own method is: {current_method_key}"
     user_text = (
         "A user asks a follow-up question about a result already computed "
         "by a deterministic engine.\n\n"
@@ -125,11 +181,13 @@ def classify(
         + "\n\n"
         "Inputs that can be changed, one at a time (a what-if proposes a "
         "new number for exactly one of these):\n"
-        f"{vary_lines}\n\n"
+        f"{vary_lines}"
+        f"{method_lines}\n\n"
         "Return exactly this JSON shape:\n"
         "{\n"
-        '  "kind": "<explain | whatif | simplify | declined>",\n'
+        f'  "kind": "<{kind_options}>",\n'
         '  "change": {"key": "<one key from the varyable list>", "value": <a single number>} or null,\n'
+        + method_key_line +
         '  "reason": "<one sentence: why this kind fits, or why the question cannot be answered>"\n'
         "}\n"
     )
@@ -143,12 +201,36 @@ def classify(
         raise FollowUpFailed(str(exc)) from exc
     parsed = _parse_json(text)
     kind = parsed.get("kind")
-    if kind not in ("explain", "whatif", "simplify", "declined"):
+    if kind not in ("explain", "whatif", "simplify", "declined", "new_calculation"):
         kind = "declined"
     reason = parsed.get("reason") if isinstance(parsed.get("reason"), str) else ""
     if kind == "simplify":
         return (
-            {"kind": kind, "change": None, "reason": reason},
+            {"kind": kind, "change": None, "methodKey": None, "reason": reason},
+            {"provider": provider, "model": model},
+        )
+    if kind == "new_calculation":
+        # Code validation after the LLM reply — never trust the model
+        # alone. The key must be a string from the supplied list, and
+        # different from the stored result's own method. Anything else
+        # is a decline that asks which check, never a guess.
+        method_key = parsed.get("methodKey")
+        if (
+            isinstance(method_key, str)
+            and method_key in method_keys
+            and method_key != current_method_key
+        ):
+            return (
+                {"kind": kind, "change": None, "methodKey": method_key, "reason": reason},
+                {"provider": provider, "model": model},
+            )
+        return (
+            {
+                "kind": "declined",
+                "change": None,
+                "methodKey": None,
+                "reason": "That asks for a different calculation — say which check you want and I'll open it.",
+            },
             {"provider": provider, "model": model},
         )
     change = parsed.get("change")
@@ -157,7 +239,7 @@ def classify(
         value = change.get("value")
         if isinstance(key, str) and isinstance(value, (int, float)) and not isinstance(value, bool):
             return (
-                {"kind": kind, "change": {"key": key, "value": value}, "reason": reason},
+                {"kind": kind, "change": {"key": key, "value": value}, "methodKey": None, "reason": reason},
                 {"provider": provider, "model": model},
             )
     if kind == "whatif":
@@ -167,13 +249,14 @@ def classify(
             {
                 "kind": "declined",
                 "change": None,
+                "methodKey": None,
                 "reason": reason
                 or "That change was not stated as a single new value for one input.",
             },
             {"provider": provider, "model": model},
         )
     return (
-        {"kind": kind, "change": None, "reason": reason},
+        {"kind": kind, "change": None, "methodKey": None, "reason": reason},
         {"provider": provider, "model": model},
     )
 

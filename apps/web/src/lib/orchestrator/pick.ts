@@ -26,7 +26,7 @@ import {
  * The completed inputs go to the normal engine run (the caller builds the
  * ComputeBody and solves it); the orchestrator never computes.
  *
- * The vocabulary is the same 15 flat-input methods as "Solve from a
+ * The vocabulary is the same 16 flat-input methods as "Solve from a
  * photo", so the picker can hand completed inputs straight to the existing
  * mappers. A problem that needs a method outside those is declined
  * honestly, and the user is pointed at the wizard.

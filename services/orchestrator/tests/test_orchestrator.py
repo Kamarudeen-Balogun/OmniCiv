@@ -1095,6 +1095,25 @@ VARYABLE = [
     {"key": "udl", "label": "UDL", "value": 10},
 ]
 
+# Q4 live case (2026-12-03): 6 m beam at 20 kN/m → V_max 60 kN, and the
+# follow-up "Now check the same beam in shear" was answered with a plain
+# explanation of the old result instead of running the shear check.
+Q4_VARYABLE = [
+    {"key": "span", "label": "Span", "value": 6},
+    {"key": "udl", "label": "UDL", "value": 20},
+]
+
+# Slim methods list the caller supplies for a new-calculation follow-up:
+# {key, name, blurb} only — no parameters, keep the prompt lean.
+METHODS = [
+    {"key": "beam", "name": "Simply-supported beam",
+     "blurb": "Reactions, moment, shear and deflection of a beam.", "family": "structural"},
+    {"key": "rc-beam-shear", "name": "RC beam in shear",
+     "blurb": "Shear links of a reinforced section."},
+]
+
+Q4_HEADLINE = ["Maximum shear: 60 kN"]
+
 VARIANT_RESULT = {
     "title": "Beam analysis: reactions, SFD, BMD & deflection",
     "summary": "Simply-supported beam, UDL 10 kN/m over 8 m.",
@@ -1185,6 +1204,105 @@ def test_followup_classify_whatif_without_change_declines(monkeypatch):
     ))
     out, _by = followup.classify(
         "What if the span were longer?", ["Maximum moment: 45 kN·m"], VARYABLE
+    )
+    assert out["kind"] == "declined"
+
+
+def test_followup_classify_new_calculation(monkeypatch):
+    # Q4 live failure (2026-12-03): "Now check the same beam in shear"
+    # after a beam analysis must route to the shear calculation, not
+    # explain the old result.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "new_calculation", "methodKey": "rc-beam-shear", "change": null, '
+        '"reason": "Asks for a shear check on the same beam."}',
+    ))
+    out, _by = followup.classify(
+        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS, current_method_key="beam",
+    )
+    assert out["kind"] == "new_calculation"
+    assert out["methodKey"] == "rc-beam-shear"
+
+
+def test_followup_classify_whatif_with_methods(monkeypatch):
+    # Supplying the methods list must not disturb same-method variations:
+    # Q3 "What if the span was 8 m instead?" is still a what-if.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "whatif", "change": {"key": "span", "value": 8}, "reason": "Proposes a longer span."}',
+    ))
+    out, _by = followup.classify(
+        "What if the span was 8 m instead?", ["Maximum moment: 45 kN·m"], VARYABLE,
+        methods=METHODS, current_method_key="beam",
+    )
+    assert out["kind"] == "whatif"
+    assert out["change"] == {"key": "span", "value": 8}
+
+
+def test_followup_classify_explain_with_methods(monkeypatch):
+    # A why-question stays an explain even with the methods list present.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "explain", "change": null, "reason": "Asks why the shear is 60 kN."}',
+    ))
+    out, _by = followup.classify(
+        "Why is the maximum shear 60 kN?", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS, current_method_key="beam",
+    )
+    assert out["kind"] == "explain"
+
+
+def test_followup_classify_new_calculation_without_key_declines(monkeypatch):
+    # Ambiguous: a different calculation, but no usable key — decline and
+    # ask which check, never guess.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "new_calculation", "methodKey": null, "change": null, '
+        '"reason": "Asks for another check on this beam."}',
+    ))
+    out, _by = followup.classify(
+        "now check something else on this beam", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS, current_method_key="beam",
+    )
+    assert out["kind"] == "declined"
+    assert "which check" in out["reason"]
+
+
+def test_followup_classify_new_calculation_same_method_declines(monkeypatch):
+    # The model named the stored result's own method — not a new
+    # calculation; decline in code.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "new_calculation", "methodKey": "beam", "change": null, '
+        '"reason": "Asks for the beam again."}',
+    ))
+    out, _by = followup.classify(
+        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS, current_method_key="beam",
+    )
+    assert out["kind"] == "declined"
+
+
+def test_followup_classify_new_calculation_unknown_key_declines(monkeypatch):
+    # The model named a key that is not in the supplied list — decline
+    # in code, never trust the model alone.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "new_calculation", "methodKey": "rc-column", "change": null, '
+        '"reason": "Asks for a column check."}',
+    ))
+    out, _by = followup.classify(
+        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS, current_method_key="beam",
+    )
+    assert out["kind"] == "declined"
+
+
+def test_followup_classify_no_methods_new_calculation_declines(monkeypatch):
+    # Backward compat: with no methods list the new-calculation option
+    # does not exist — even if the model claims one, code declines it,
+    # and the old three-arg call shape still works.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "new_calculation", "methodKey": "rc-beam-shear", "change": null, '
+        '"reason": "Asks for a shear check."}',
+    ))
+    out, _by = followup.classify(
+        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE
     )
     assert out["kind"] == "declined"
 
@@ -1365,6 +1483,49 @@ def test_followup_declined_endpoint(monkeypatch):
     assert body["kind"] == "declined"
     assert "cost" in body["answer"]
     assert body["variant"] is None
+
+
+def test_followup_new_calculation_endpoint(monkeypatch):
+    # Q4 live failure, endpoint level: routing only — one plain sentence,
+    # the validated key, and no engine call at all.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "new_calculation", "methodKey": "rc-beam-shear", "change": null, '
+        '"reason": "Asks for a shear check on the same beam."}',
+    ))
+
+    def _boom(*a, **k):
+        raise AssertionError("engine must not be called for a new calculation")
+
+    monkeypatch.setattr(main.compute_client, "compute", _boom)
+    res = client.post("/follow-up", json={
+        **FOLLOWUP_BODY,
+        "question": "Now check the same beam in shear",
+        "methods": METHODS,
+        "current_method_key": "beam",
+    })
+    body = res.json()
+    assert body["kind"] == "new_calculation"
+    assert body["methodKey"] == "rc-beam-shear"
+    assert isinstance(body["answer"], str) and body["answer"]
+    assert body["answer"].count(".") == 1
+    assert "RC beam in shear" in body["answer"]
+    assert body["variant"] is None
+    assert body["change"] is None
+
+
+def test_followup_new_calculation_without_methods_declines(monkeypatch):
+    # Same question, no methods list on the request: the new-calculation
+    # option does not exist, so it declines instead of routing.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "new_calculation", "methodKey": "rc-beam-shear", "change": null, '
+        '"reason": "Asks for a shear check."}',
+    ))
+    res = client.post("/follow-up", json={
+        **FOLLOWUP_BODY, "question": "Now check the same beam in shear",
+    })
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert body["methodKey"] is None
 
 
 def test_followup_engine_down_is_unavailable(monkeypatch):

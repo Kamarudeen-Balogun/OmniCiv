@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { rateLimitGuard } from "@/lib/rate-limit";
 import { getSessionUser } from "@/lib/supabase/server";
+import { fetchMyPracticeCategory } from "@/lib/db/profile";
 import { askFollowUpDirect } from "@/lib/orchestrator/followup";
 import { buildEngineInputs, type ComputeBody } from "@/lib/compute/run";
 import type { WorkedExample } from "@/lib/compute/types";
+import {
+  codeForPracticeCategory,
+  photoMethodsForFollowUp,
+} from "@/lib/solve-from-photo/methods";
 
 /**
  * Direct follow-up proxy for the orchestrator chat: a follow-up question
@@ -42,11 +47,18 @@ export async function POST(req: Request) {
     compute_result?: unknown;
     body?: unknown;
     question?: unknown;
+    current_method_key?: unknown;
   };
   const question = typeof body.question === "string" ? body.question.trim() : "";
   if (!question) {
     return NextResponse.json({ error: "Ask a question about this result first." }, { status: 400 });
   }
+  // The method key of the result on screen, as the browser knows it —
+  // validated server-side against the methods list in askFollowUpDirect
+  // (absent, or not on the list, and the orchestrator falls back to its
+  // old behaviour: no new_calculation ever returned).
+  const currentMethodKey =
+    typeof body.current_method_key === "string" ? body.current_method_key : null;
   const example = isRecord(body.compute_result) ? body.compute_result : null;
   const provenance = example && isRecord(example.provenance) ? example.provenance : null;
   if (
@@ -73,7 +85,16 @@ export async function POST(req: Request) {
     );
   }
   try {
-    const answer = await askFollowUpDirect(example as unknown as WorkedExample, inputPayload, question);
+    // The slim methods list is built server-side from the user's own
+    // practice category (same pattern as the method-picker route) — the
+    // browser never supplies it, so the classifier can only pick a key
+    // the web tier itself vouches for.
+    const practiceCategory = await fetchMyPracticeCategory();
+    const methods = photoMethodsForFollowUp(codeForPracticeCategory(practiceCategory));
+    const answer = await askFollowUpDirect(example as unknown as WorkedExample, inputPayload, question, {
+      methods,
+      currentMethodKey,
+    });
     return NextResponse.json(answer);
   } catch (e) {
     const msg = e instanceof Error ? e.message : "Could not answer this question.";

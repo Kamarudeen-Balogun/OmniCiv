@@ -48,7 +48,7 @@ export type FollowUpChange = {
 };
 
 export type FollowUpAnswer = {
-  kind: "explain" | "whatif" | "simplify" | "declined";
+  kind: "explain" | "whatif" | "simplify" | "declined" | "new_calculation";
   answer: string;
   provider: string;
   model: string | null;
@@ -56,6 +56,30 @@ export type FollowUpAnswer = {
   citations: string[];
   change: FollowUpChange | null;
   variant: WorkedExample | null;
+  /** Key of the different calculation the question asks for — only on
+   *  "new_calculation", null on every other kind. The caller opens that
+   *  method's bulk form with the stored values carried over. */
+  methodKey: string | null;
+  /** The classifier's one-sentence reason, when the orchestrator gave one. */
+  reason?: string;
+};
+
+/** Slim method list for the orchestrator's /follow-up: key, name, blurb
+ *  and family only, no parameters — the classifier picks a key from
+ *  this list, never one it invents. */
+export type FollowUpMethod = {
+  key: string;
+  name: string;
+  blurb: string;
+  family?: string;
+};
+
+export type FollowUpOptions = {
+  /** Slim list of calculations the question may switch to. */
+  methods?: FollowUpMethod[];
+  /** Chat key of the stored result's own method (e.g. "beam") — a switch
+   *  back to it is declined by the orchestrator in code. */
+  currentMethodKey?: string | null;
 };
 
 function orchestratorBaseUrl(): string | undefined {
@@ -194,7 +218,17 @@ async function postFollowUp(
   inputPayload: Record<string, unknown>,
   varyable: VaryableInput[],
   example: WorkedExample | null,
+  options: FollowUpOptions = {},
 ): Promise<FollowUpAnswer> {
+  const methods = options.methods ?? [];
+  // The current method key is only meaningful when it names a method on
+  // the list — otherwise the orchestrator falls back to its old behaviour
+  // (no new_calculation ever returned), exactly as if it were absent.
+  const currentMethodKey =
+    typeof options.currentMethodKey === "string" &&
+    methods.some((m) => m.key === options.currentMethodKey)
+      ? options.currentMethodKey
+      : null;
   const res = await fetch(`${base}/follow-up`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -203,6 +237,8 @@ async function postFollowUp(
       compute_result: computeResult,
       input_payload: inputPayload,
       varyable,
+      methods,
+      current_method_key: currentMethodKey,
     }),
     signal: AbortSignal.timeout(90_000),
   }).catch(() => {
@@ -218,6 +254,8 @@ async function postFollowUp(
     citations?: unknown;
     change?: unknown;
     variant?: unknown;
+    methodKey?: unknown;
+    reason?: unknown;
     unavailable?: unknown;
   };
   if (!res.ok || typeof body.answer !== "string") {
@@ -228,9 +266,16 @@ async function postFollowUp(
     );
   }
   const kind =
-    body.kind === "whatif" || body.kind === "declined" || body.kind === "simplify"
+    body.kind === "whatif" ||
+    body.kind === "declined" ||
+    body.kind === "simplify" ||
+    body.kind === "new_calculation"
       ? body.kind
       : "explain";
+  const methodKey =
+    kind === "new_calculation" && typeof body.methodKey === "string" && body.methodKey
+      ? body.methodKey
+      : null;
   const changeRaw = isRecord(body.change) ? body.change : null;
   const change: FollowUpChange | null =
     changeRaw &&
@@ -269,6 +314,10 @@ async function postFollowUp(
         : [],
       change,
       variant,
+      methodKey,
+      ...(typeof body.reason === "string" && body.reason
+        ? { reason: body.reason }
+        : {}),
     },
     question,
     example,
@@ -279,6 +328,7 @@ export async function askFollowUp(
   projectSlug: string,
   analysisSlug: string,
   question: string,
+  options: FollowUpOptions = {},
 ): Promise<FollowUpAnswer> {
   const base = orchestratorBaseUrl();
   if (!base) {
@@ -302,6 +352,7 @@ export async function askFollowUp(
     payload,
     varyable,
     detail.example,
+    options,
   );
 }
 
@@ -321,6 +372,7 @@ export async function askFollowUpDirect(
   example: WorkedExample,
   inputPayload: Record<string, unknown>,
   question: string,
+  options: FollowUpOptions = {},
 ): Promise<FollowUpAnswer> {
   const base = orchestratorBaseUrl();
   if (!base) {
@@ -329,5 +381,5 @@ export async function askFollowUpDirect(
     );
   }
   const varyable: VaryableInput[] = extractVaryableInputs(inputPayload as Json);
-  return postFollowUp(base, question, toEngineResult(example), inputPayload, varyable, example);
+  return postFollowUp(base, question, toEngineResult(example), inputPayload, varyable, example, options);
 }

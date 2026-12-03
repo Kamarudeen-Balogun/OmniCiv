@@ -10,6 +10,7 @@ import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
 import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
 import { STEEL_BEAM_EXAMPLE } from "@/lib/compute/steel-beam-example";
 import { RC_BEAM_FLEXURE_EXAMPLE } from "@/lib/compute/rc-beam-flexure-example";
+import { RC_BEAM_SHEAR_EXAMPLE } from "@/lib/compute/rc-beam-shear-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
@@ -145,6 +146,7 @@ export type PhotoMethodSpec = {
 export const PHOTO_STANDARDS: Record<string, string> = {
   beam: BEAM_EXAMPLE.provenance.standard,
   "rc-beam-flexure": RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
+  "rc-beam-shear": RC_BEAM_SHEAR_EXAMPLE.provenance.standard,
   "pad-footing": PAD_FOOTING_EXAMPLE.provenance.standard,
   "strip-footing": STRIP_FOOTING_EXAMPLE.provenance.standard,
   "raft-foundation": RAFT_FOUNDATION_EXAMPLE.provenance.standard,
@@ -250,7 +252,7 @@ export const PHOTO_FAMILIES: FamilyDescriptor[] = [
   },
   {
     id: "beam",
-    question: "Do you want to analyse the beam, or design its reinforcement?",
+    question: "Analyse the beam, design its reinforcement, or check it in shear?",
     factors: [
       { name: "span", label: "Span", unit: "m", param: "span" },
       { name: "loads", label: "Loads", unit: "" },
@@ -265,6 +267,11 @@ export const PHOTO_FAMILIES: FamilyDescriptor[] = [
         methodKey: "rc-beam-flexure",
         fits: "Design — moment capacity of the reinforced section.",
         keywords: ["moment capacity", "reinforcement", "flexure", "sagging", "design the beam", "size the reinforcement"],
+      },
+      {
+        methodKey: "rc-beam-shear",
+        fits: "Check shear — the links/stirrups this section needs for the design shear.",
+        keywords: ["shear", "shear links", "stirrups", "links", "shear capacity", "check in shear", "check the beam in shear"],
       },
     ],
   },
@@ -360,6 +367,50 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
         fck,
         fyk,
         As,
+        standard,
+      };
+    },
+  },
+  {
+    key: "rc-beam-shear",
+    moduleKey: "struct.rc_beam_shear",
+    name: "RC beam in shear",
+    blurb: "Shear links of a reinforced section for a design shear.",
+    family: "beam",
+    params: [
+      { name: "b", label: "Section width b", unit: "mm", required: true, kind: "number" },
+      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
+      { name: "V_Ed", label: "Design shear V_Ed", unit: "kN", required: true, kind: "number" },
+      { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      {
+        name: "Asl",
+        label: "Longitudinal steel Asl",
+        unit: "mm²",
+        required: true,
+        kind: "number",
+        hint: "Needed for the BS 8110 concrete shear stress; for EC2 it sets the concrete-alone resistance.",
+      },
+    ],
+    buildBody: (v, standard, code) => {
+      const b = num(v.b);
+      const d = num(v.d);
+      const vEd = num(v.V_Ed);
+      const fck = num(v.fck);
+      const fyk = num(v.fyk);
+      const asl = num(v.Asl);
+      if (!(b > 0 && d > 0 && vEd > 0 && fck > 0 && fyk > 0 && asl > 0)) return null;
+      return {
+        module: "rc-beam-shear",
+        rsCode: code ?? "EC2",
+        rsShape: "rectangular",
+        rsSolveFor: "links",
+        b,
+        rsD: d,
+        rsVEd: vEd,
+        fck,
+        fyk,
+        rsAsl: asl,
         standard,
       };
     },
@@ -983,6 +1034,25 @@ export function photoMethodsForPick(code: DesignCode = "EC2"): {
         : {}),
     })),
     ...(m.needsOneOf ? { needsOneOf: m.needsOneOf } : {}),
+  }));
+}
+
+/** The method list as the orchestrator's /follow-up endpoint expects it:
+ *  slim — key, name, blurb and family only, no parameters — so a
+ *  follow-up asking for a different calculation can be routed to one of
+ *  them. Built from the pick payload (same vocabulary, same code) and
+ *  slimmed down, so the two lists can never drift apart. */
+export function photoMethodsForFollowUp(code: DesignCode = "EC2"): {
+  key: string;
+  name: string;
+  blurb: string;
+  family?: string;
+}[] {
+  return photoMethodsForPick(code).map((m) => ({
+    key: m.key,
+    name: m.name,
+    blurb: m.blurb,
+    ...(m.family ? { family: m.family } : {}),
   }));
 }
 

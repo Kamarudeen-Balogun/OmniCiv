@@ -44,8 +44,9 @@ export async function postFollowUpQuestion(
     citations?: unknown;
     change?: unknown;
     variant?: unknown;
-    error?: unknown;
+    methodKey?: unknown;
     reason?: unknown;
+    error?: unknown;
   };
   if (!res.ok || typeof data.answer !== "string") {
     const reason: FollowUpReason =
@@ -62,7 +63,10 @@ export async function postFollowUpQuestion(
   }
   return {
     kind:
-      data.kind === "whatif" || data.kind === "declined" || data.kind === "simplify"
+      data.kind === "whatif" ||
+      data.kind === "declined" ||
+      data.kind === "simplify" ||
+      data.kind === "new_calculation"
         ? data.kind
         : "explain",
     answer: data.answer,
@@ -78,5 +82,12 @@ export async function postFollowUpQuestion(
     variant: isRecord(data.variant)
       ? (data.variant as FollowUpAnswer["variant"])
       : null,
+    methodKey:
+      data.kind === "new_calculation" && typeof data.methodKey === "string" && data.methodKey
+        ? data.methodKey
+        : null,
+    ...(typeof data.reason === "string" && data.reason
+      ? { reason: data.reason }
+      : {}),
   };
 }

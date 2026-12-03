@@ -15558,3 +15558,208 @@ finger on keyboard dismiss; left as is.
 - Smoke (outside repo, not in manifest):
   `~/workspace/omniciv-diagnosis/chat-send-double-click-fix-smoke.mts`
 - Manifest: `~/workspace/omniciv-diagnosis/chat-send-double-click-fix-manifest.txt` (2 files)
+
+## Follow-ups that are a new calculation run it + chat thread memory & compaction (2026-12-04)
+
+### The Q4 failure (live-tested 2026-12-03 23:20–23:28 WAT, device browser, admin, 360px)
+
+Thread "I need a simply supported beam for a 6 m span carrying 20 kN/m": Q2 solved
+struct.beam_simply_supported (L 6 m, w 20 kN/m, E 25 GPa, b 0.25 m, h 0.5 m → R 60,
+M_max 90, δ 5.184). Q3 "What if the span was 8 m instead?" correctly ran a same-method
+variation (δ 5.184 → 16.384). Q4 "Now check the same beam in shear" FAILED: it answered
+with a plain-language explanation of the old 6 m result (V_max 60 kN) — no bulk form,
+no V_Ed vs V_Rd check, no links/stirrups, and it forgot the 8 m span from Q3. The chat
+stayed in "ask about this result" mode and treated a new calculation as a question
+about the old one. Owner decision (2026-12-04 ~00:02 WAT): make follow-ups run a real
+new calculation instead (chosen over a "start a new chat" notice). Owner addition
+(2026-12-04 ~00:11 WAT): build chat compaction at the same time — fewer tokens over
+time, still good at remembering — because the carried inputs come from what the chat
+remembers.
+
+### Routing decision (one paragraph)
+
+The follow-up classifier is the only place that knows both what the last result was
+and what the question asks, so it decides: a follow-up naming a DIFFERENT calculation
+than the stored result returns a new kind `new_calculation` with the target method key;
+same-method what-ifs stay what-ifs, why-questions stay explanations, ambiguous
+different-calculation requests are declined with a reason asking which check (never
+guessed). The decision is validated in code — the key must be in the supplied
+vocabulary and differ from the current method — never on the model's word alone. The
+web then opens the target method's bulk form through the existing switch-to-method
+path, with the thread's latest inputs carried over (including unsaved what-if values)
+and shown as carried so the user can correct them, then the normal bulk form
+(prefilled, missing inputs asked, assumed values labelled per code) and the user
+confirms before solving. No engine call happens for the routing itself.
+
+### Orchestrator (`services/orchestrator/src/`)
+
+- `followup.py` — `classify()` gained `classify(question, headline, varyable,
+  methods=None, current_method_key=None)` and the kind `new_calculation`. `methods`
+  is a slim list the caller supplies ({key, name, blurb, family?} — no parameters).
+  Prompt rules: different calculation → `new_calculation` + methodKey; ambiguous →
+  declined asking which check. Code validation downgrades any unusable key (same as
+  current, not in the list, missing, non-string) to declined with the fixed reason
+  "That asks for a different calculation — say which check you want and I'll open
+  it." All classify returns now carry `methodKey` (None except a validated
+  new_calculation). Simplify regex still wins first. With no methods supplied the
+  user message is byte-identical to the old construction — existing callers see
+  exactly the old behaviour.
+- `main.py` — `FollowUpRequest` gains `methods: list[dict] = []` and
+  `current_method_key: str | None = None`; `/follow-up` passes them to classify,
+  adds `methodKey: None` to the `empty` dict, and handles `new_calculation` as
+  routing only (no engine call, no numbers). The answer is one plain sentence built
+  from the method's `name` in the caller's own list: "That asks for the {name}
+  calculation — I'll open it with this result's values carried over." Explain /
+  whatif / simplify / declined branches untouched.
+- Tests: 9 new in `tests/test_orchestrator.py` (Q4 shear → new_calculation /
+  rc-beam-shear; Q3 span what-if with methods → still whatif span=8; why-question →
+  explain; ambiguous / same-method / unknown-key → declined in code; two endpoint
+  tests with/without methods, zero engine calls on the new_calculation path).
+
+### Web — Q4 (`apps/web/src/`)
+
+- `lib/solve-from-photo/methods.ts` — new `rc-beam-shear` spec (key `rc-beam-shear`,
+  module `struct.rc_beam_shear`, family `beam`): params b (mm, required), d (mm,
+  required), V_Ed (kN, required), fck/fyk (codeDefault, required), Asl (mm²,
+  required; hint names BS 8110 Table 3.8 / EC2 V_Rd,c). `buildBody` →
+  `{module: "rc-beam-shear", rsCode, rsShape: "rectangular", rsSolveFor: "links",
+  b, rsD, rsVEd, fck, fyk, rsAsl, standard}` — design mode, matching the existing
+  golden example. Added to PHOTO_STANDARDS; beam family now has 3 options and the
+  question is "Analyse the beam, design its reinforcement, or check it in shear?"
+  New `photoMethodsForFollowUp(code)` — the slim {key, name, blurb, family?} list,
+  built by slimming `photoMethodsForPick`, so the two lists can't drift. Chat
+  vocabulary is now 16 methods (was 15); "15 methods" comments updated.
+- `lib/orchestrator/followup.ts` / `followup-client.ts` — `FollowUpAnswer.kind`
+  gains `"new_calculation"` + `methodKey: string | null` (+ `reason` passthrough);
+  `postFollowUp` sends `methods` + `current_method_key`, validating the current key
+  against the list server-side (absent/not-on-list → null, orchestrator falls back
+  to old behaviour). `askFollowUp` / `askFollowUpDirect` take optional options.
+- `app/api/chat/follow-up/route.ts` + `app/api/analyses/follow-up/route.ts` — accept
+  `current_method_key` from the body, build the slim list server-side from the
+  signed-in user's practice category, pass both through. The saved-analysis route
+  takes the key from the browser's posted value.
+- `lib/orchestrator/carry.ts` (new) — `carryForNewCalculation(base, target,
+  followupTurns, memory?)`, `carryFromMemory`, `carryReasonForNewCalculation`.
+  Beam → shear only; unknown pairs return {}. Carry rules: b = beam section width
+  (m) × 1000 → mm (only when present and finite); V_Ed = the latest result's engine
+  V_max (kN) — latest means the last what-if variant after the base result, else
+  the base example — so an unsaved 8 m what-if carries 80, not the saved 6 m 60;
+  d and Asl are never carried (d is not h; the thread never had Asl); fck/fyk are
+  never carried (the form assumes them from the code). Nothing is computed the
+  engine didn't produce: V_Ed is the engine's own V_max, b is a unit conversion of
+  a stated input. The reason sentence is built from the actual carry.
+- `components/orchestrator/ChatThread.tsx` — `askAboutResult` passes
+  `current_method_key: base.specKey` on all three follow-up calls; on
+  `new_calculation` with a known method it opens that method's bulk form via the
+  existing `switchToMethod` (reused, now with an optional reason override) with the
+  carry and a reason naming the carried values, and does NOT append an answer turn;
+  unknown/missing key appends a declined turn asking which check (backstop).
+  Both composer hints updated ("ask why, change an input, or ask for a different
+  check on it"). `routeText`, F2 derivation, simplify, timestamps, choice turns and
+  the bulk form untouched.
+
+### Chat compaction — thread memory (`apps/web/src/lib/orchestrator/thread-memory.ts`, new)
+
+- VERIFIED FACT (read every fetch body in ChatThread.tsx and the follow-up/pick
+  clients): no chat call sends the thread transcript. /follow-up gets question +
+  stored result + input payload + varyable (+ now methods/current key); /pick-method
+  gets problem + known + asked; narrate gets one result. Per-call LLM tokens are
+  already FLAT — they do not grow with thread length. The real growth is
+  localStorage (~5 MB cap; threads already a few hundred KB, each result carrying a
+  full WorkedExample of steps/plots/checks). So compaction is client-side and
+  deterministic. An LLM summary would spend free-tier calls and risk altering exact
+  numbers for zero gain — the orchestrator never sees the thread, so there is no
+  transcript for it to summarise.
+- PATTERN (brief web look, no framework adopted): LangChain's
+  ConversationSummaryBufferMemory / SummarizationMiddleware shape — recent turns
+  verbatim, older turns folded into a rolling summary past a threshold, "summary +
+  recent window" as the working context — and Mem0's structured-fact extraction with
+  ADD/UPDATE conflict handling (latest wins, baseline kept) instead of an LLM judge.
+  No dependency or service: pure functions over data already on screen, exact
+  numbers preserved by construction, works offline in localStorage. Zep's
+  hierarchical/graph approach was rejected as overkill — no retrieval or
+  cross-session store is needed when the consumer is the carry-over in the same
+  thread.
+- DESIGN: `ThreadMemory` — current method + module key, latest canonical form
+  values, headline result numbers (result-classification rows only), assumed values
+  with code + region, result assumptions, decisions (choice picks, switches),
+  what-if variations (changed input, old → new, resulting headline + base headline),
+  and baseline inputs/headline (the solved result the variations vary).
+  `updateMemoryFromResult` (fresh solve replaces inputs/headline, resets the
+  variation chain), `updateMemoryFromFollowup` (what-if only),
+  `recordMemoryDecision`, `rebuildMemoryFromTurns` (legacy threads), `slimExample`
+  (keeps title/summary/inputs/parameters/results/assumptions/provenance; drops
+  steps/plot/checks), `compactTurnsForStorage`.
+- THRESHOLD: 12 turns. A normal solve is ~4–6 turns and a Q2/Q3/Q4 run ~8–10, so
+  ordinary sessions never compact; past 12 the stored WorkedExamples are what
+  pushes threads toward a few hundred KB and the 5 MB cap. Only the STORED copy
+  compacts — the live thread is untouched. Past 12: latest 2 result turns stay
+  verbatim; older results are slimmed (VerifiablePanel tolerates empty steps/null
+  plot); follow-ups attached to anything but the latest result are dropped (facts
+  already in memory). With no memory, nothing compacts (compaction without the
+  memory would lose facts).
+- WHERE IT LIVES: `memory: ThreadMemory | null` on the thread record in
+  localStorage, maintained deterministically by the web tier as turns arrive — NOT
+  returned by the orchestrator, which never sees the thread. Legacy threads get a
+  memory derived from their turns on load (`withThreadMemory`); decisions aren't
+  recoverable from stored turns, so a rebuilt memory has an empty decision list —
+  every fact needed for carry/follow-up is still recovered.
+- CARRY READS FROM MEMORY: `carryForNewCalculation` is memory-first (latest inputs
+  incl. unsaved variations), turns fill gaps, null memory falls back to turns
+  entirely. Q4 from memory alone: beam memory (span 6→8, w 20, b 0.25, V_max 80)
+  yields `{b: 250, V_Ed: 80}`. Q3 what-if / why-question behaviour is unchanged —
+  follow-ups still run against the live latest result (verbatim), and the memory is
+  what keeps the facts true after a compacted reload.
+
+### Verification (actually run, combined tree)
+
+- Orchestrator pytest full suite (`~/workspace/venvs/orch-venv/bin/python -m pytest
+  tests/ -q`; note: `~/.venv-omni-pytest` lacks litellm and fails at collection):
+  **163 passed, 0 failed** (baseline 154 + 9 new).
+- Node smokes: pick-contract **66/66** (15→16 updated + shear spec/pick-payload/
+  family checks + `buildEngineInputs` assertion: shear body → `{solve_for:
+  "links", V_Ed: 400, b: 300, d: 450, Asl: 1470, code: "BS8110"}`; run from
+  apps/web with the stub-react-register loader for the `server-only` import),
+  carry **17/17** (new), thread-memory **38/38** (new: Q2 extraction, Q3 variation,
+  carry-from-memory Q4, legacy rebuild, 14-turn compaction shrink + facts preserved,
+  below-threshold and no-memory no-ops).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo):
+  **0 errors**.
+- Full `pnpm build` (alone, ps-checked): **exit 0**.
+- No engine change, no migration, no workflow run expected (web + orchestrator
+  service files only — no watched paths under services/compute or .github).
+
+### Live verification owed (parent, device browser, admin, phone width, after push + deploy)
+
+- Repeat Q4 in the same chat as Q2/Q3 (thread "I need a simply supported beam for a
+  6 m span carrying 20 kN/m", then "What if the span was 8 m instead?", then "Now
+  check the same beam in shear"): the shear bulk form must open with b 250 mm and
+  V_Ed 80 kN carried (labelled as carried), d and Asl empty to fill, f_cu 25 / f_y
+  460 assumed per BS 8110 labelled; solving must give the links result (A_sw/s),
+  not an explanation of the old beam.
+- Q3 still a same-method variation; a why-question ("why is V_max 60 kN?") still an
+  explanation, no new calculation.
+- Compaction: on a long thread (12+ turns) the chat still remembers the latest
+  variation after reload — ask a follow-up referencing it and confirm the numbers
+  are the varied ones, not the saved baseline.
+
+### Files
+
+- `services/orchestrator/src/followup.py` (new_calculation kind + validation)
+- `services/orchestrator/src/main.py` (FollowUpRequest fields + new_calculation branch)
+- `services/orchestrator/tests/test_orchestrator.py` (9 new tests)
+- `apps/web/src/lib/solve-from-photo/methods.ts` (rc-beam-shear spec, beam family 3rd option, photoMethodsForFollowUp)
+- `apps/web/src/lib/orchestrator/pick.ts` (15 → 16 comment)
+- `apps/web/src/lib/orchestrator/followup.ts` (new_calculation kind + methods/current key)
+- `apps/web/src/lib/orchestrator/followup-client.ts` (new_calculation normalisation)
+- `apps/web/src/app/api/chat/follow-up/route.ts` (slim list + current key)
+- `apps/web/src/app/api/analyses/follow-up/route.ts` (slim list + current key)
+- `apps/web/src/lib/orchestrator/carry.ts` (new: beam → shear carry)
+- `apps/web/src/lib/orchestrator/thread-memory.ts` (new: ThreadMemory + compaction)
+- `apps/web/src/components/orchestrator/ChatThread.tsx` (new_calculation routing, memory upkeep, hints)
+- `docs/HANDOVER.md` (this section)
+- Smokes (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/pick-contract-smoke.mts` (updated),
+  `~/workspace/omniciv-diagnosis/carry-smoke.mts` (new),
+  `~/workspace/omniciv-diagnosis/thread-memory-smoke.mts` (new)
+- Manifest: `~/workspace/omniciv-diagnosis/chat-followup-new-calculation-manifest.txt` (13 files)
