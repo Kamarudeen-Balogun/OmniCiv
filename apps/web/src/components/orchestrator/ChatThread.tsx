@@ -2088,7 +2088,38 @@ function ThreadTurn({
                 {turn.answer.change.oldValue} →{" "}
                 <span className="font-medium">{turn.answer.change.newValue}</span>
               </p>
-              <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+              {/* Phones: one stacked card per result — the 4-column table
+                  needs sideways scrolling at phone width (same shape as
+                  WhatIfCompare, which already stacks). The table is sm+. */}
+              <div className="space-y-2 sm:hidden">
+                {diffResults(baseline.results, turn.answer.variant.results).map((r) => (
+                  <div key={r.key} className="rounded-lg border border-border bg-surface p-3">
+                    <p className="text-sm font-medium">
+                      {r.label}{" "}
+                      <span className="text-xs font-normal text-faint">{r.unit ? `(${r.unit})` : ""}</span>
+                    </p>
+                    <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+                      <div>
+                        <dt className="text-xs text-faint">This result</dt>
+                        <dd className="tabular-nums">{fmtNum(r.baseline)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-faint">With the change</dt>
+                        <dd className="font-medium tabular-nums">{fmtNum(r.variant)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-xs text-faint">Change</dt>
+                        <dd className="tabular-nums">
+                          {r.delta === null
+                            ? "—"
+                            : `${r.delta > 0 ? "+" : ""}${fmtNum(r.delta)}${r.deltaPct === null ? "" : ` (${r.deltaPct > 0 ? "+" : ""}${fmtNum(r.deltaPct)}%)`}`}
+                        </dd>
+                      </div>
+                    </dl>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto rounded-lg border border-border bg-surface sm:block">
                 <table className="w-full min-w-[420px] text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-xs text-muted">

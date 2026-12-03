@@ -162,14 +162,14 @@ export function RcSection({
         <text x={(secX0 + secX1) / 2} y={topY - 15} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: "JetBrains Mono, monospace" }}>
           {flanged ? "b" : "b"}
           {flanged ? <tspan dy={2} style={{ fontSize: 6.5 }}>f</tspan> : null}
-          {flanged ? <tspan dy={-2}> = {bf}</tspan> : ` = ${b} ${lengthUnit}`}
+          {flanged ? <tspan dy={-2}> = {bf} {lengthUnit}</tspan> : ` = ${b} ${lengthUnit}`}
         </text>
         {/* d dimension (left, to steel) */}
         <line x1={secX0 - 20} y1={topY} x2={secX0 - 20} y2={ySteel} stroke="var(--text-faint)" strokeWidth={1} />
         <line x1={secX0 - 23} y1={topY} x2={secX0 - 17} y2={topY} stroke="var(--text-faint)" strokeWidth={1} />
         <line x1={secX0 - 23} y1={ySteel} x2={secX0 - 17} y2={ySteel} stroke="var(--text-faint)" strokeWidth={1} />
         <text x={secX0 - 24} y={(topY + ySteel) / 2} textAnchor="middle" fill="var(--text-muted)" transform={`rotate(-90 ${secX0 - 24} ${(topY + ySteel) / 2})`} style={{ fontSize: 8.5, fontFamily: "JetBrains Mono, monospace" }}>
-          d = {d}
+          d = {d} {lengthUnit}
         </text>
 
         {/* ── Right: stress block + internal force couple ─────────────────── */}
@@ -204,12 +204,14 @@ export function RcSection({
         <polygon points={`${baseX - 6},${ySteel} ${baseX + 2},${ySteel - 3.5} ${baseX + 2},${ySteel + 3.5}`} fill="var(--accent)" />
         <SvgLabel x={baseX + stressW + 9} y={ySteel + 3} anchor="start" base="F" sub="s" tail={` = ${Fs.toFixed(0)} ${forceUnit}`} fill="var(--accent)" size={8.5} mono />
 
-        {/* lever arm z between the two force lines of action */}
+        {/* lever arm z between the two force lines of action — anchored to the
+            LEFT of the dimension line: one decimal (the engine's value, 387.3
+            not 387) plus its unit, and the text stays inside the viewBox. */}
         <line x1={zX} y1={yFc} x2={zX} y2={ySteel} stroke="var(--text-faint)" strokeWidth={1} />
         <polygon points={`${zX},${yFc} ${zX - 3},${yFc + 7} ${zX + 3},${yFc + 7}`} fill="var(--text-faint)" />
         <polygon points={`${zX},${ySteel} ${zX - 3},${ySteel - 7} ${zX + 3},${ySteel - 7}`} fill="var(--text-faint)" />
-        <text x={zX + 5} y={(yFc + ySteel) / 2} fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: "JetBrains Mono, monospace" }}>
-          z = {z.toFixed(0)}
+        <text x={zX - 5} y={(yFc + ySteel) / 2} textAnchor="end" fill="var(--text-muted)" style={{ fontSize: 8.5, fontFamily: "JetBrains Mono, monospace" }}>
+          z = {z.toFixed(1)} {lengthUnit}
         </text>
 
         {/* code / φ badge */}

@@ -337,7 +337,9 @@ export function SedimentationChart({
           particle diameter d ({lengthUnit}, log scale)
         </text>
 
-        {/* y-axis title */}
+        {/* y-axis title — short: the full "settling velocity v_s (mm/s, log)"
+            ran 41px past the top of the viewBox when rotated. Symbol, unit
+            and scale all survive; the figure title names the quantity. */}
         <text
           x={12}
           y={padT + plotH / 2}
@@ -346,7 +348,7 @@ export function SedimentationChart({
           fill="var(--text-muted)"
           style={{ fontSize: 9.5, fontFamily: MONO }}
         >
-          settling velocity v_s ({velocityUnit}, log)
+          v_s ({velocityUnit}, log)
         </text>
       </svg>
     </figure>

@@ -145,7 +145,7 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
                         className="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-text"
                       >
                         <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} aria-hidden />
-                        <span className="max-w-[12rem] truncate" title={c.label}>
+                        <span className="min-w-0 break-words sm:max-w-[12rem] sm:truncate" title={c.label}>
                           {c.label}
                         </span>
                         <Icon name="arrow-right" size={12} className="text-faint" />
@@ -167,10 +167,10 @@ export default async function ProjectInsightsPage({ params }: { params: { id: st
                 {sideBySide.length > 0 ? (
                   <div className="grid gap-4 border-b border-border px-4 py-4 sm:grid-cols-2 sm:px-5">
                     {sideBySide.map((c) => (
-                      <div key={c.label} className="space-y-3">
+                      <div key={c.label} className="min-w-0 space-y-3">
                         <div className="flex items-center gap-1.5 text-xs font-medium text-muted">
                           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} aria-hidden />
-                          <span className="truncate" title={c.label}>
+                          <span className="min-w-0 break-words sm:truncate" title={c.label}>
                             {c.label}
                           </span>
                         </div>

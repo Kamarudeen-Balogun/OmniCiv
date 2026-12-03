@@ -213,20 +213,23 @@ export function LevelProfileChart({
         <path d={line} fill="none" stroke="var(--primary)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
 
         {/* station markers + labels */}
-        {pts.map((p, i) => (
-          <g key={`m${i}`}>
-            {marker(p)}
-            <text
-              x={px(p.x)}
-              y={py(p.rl) - 9}
-              textAnchor="middle"
-              fill="var(--text-muted)"
-              style={{ fontSize: 7.5, fontFamily: MONO }}
-            >
-              {p.label}
-            </text>
-          </g>
-        ))}
+        {pts.map((p, i) => {
+          // A long station label centred on a station near the plot's edge
+          // runs past the viewBox ("TBM-Foundation" ran 14px over the
+          // right edge) — anchor it to the inside instead, so the text
+          // ends (or starts) at its station rather than overhanging it.
+          const lx = px(p.x);
+          const halfW = (p.label.length * 0.6 * 7.5) / 2;
+          const anchor = lx + halfW > W - 4 ? "end" : lx - halfW < 4 ? "start" : "middle";
+          return (
+            <g key={`m${i}`}>
+              {marker(p)}
+              <text x={lx} y={py(p.rl) - 9} textAnchor={anchor} fill="var(--text-muted)" style={{ fontSize: 7.5, fontFamily: MONO }}>
+                {p.label}
+              </text>
+            </g>
+          );
+        })}
 
         {/* x-axis title */}
         <text x={padL + plotW / 2} y={H - 6} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 9.5, fontFamily: MONO }}>

@@ -107,9 +107,12 @@ export function ShearEnvelope({
         {/* fitted failure envelope */}
         <line x1={x(0)} y1={y(fitY0)} x2={x(sig.max)} y2={y(fitY1)} stroke="var(--primary)" strokeWidth={2} strokeLinecap="round" />
 
-        {/* cohesion intercept marker on the τ-axis */}
+        {/* cohesion intercept marker on the τ-axis — the label sits in the
+            wedge between the envelope line and the σ-axis, just above the
+            axis: at the line's start the label used to sit ON the line and
+            the line struck through the text. */}
         <circle cx={x(0)} cy={y(intercept)} r={3.5} fill="var(--primary)" stroke="var(--surface)" strokeWidth={1.5} />
-        <text x={x(0) + 6} y={y(intercept) - 5} fill="var(--primary)" style={{ fontSize: 9, fontFamily: MONO }}>
+        <text x={x(0) + 6} y={y(0) - 4} fill="var(--primary)" style={{ fontSize: 9, fontFamily: MONO }}>
           c = {intercept.toFixed(1)}
         </text>
 

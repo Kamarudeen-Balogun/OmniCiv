@@ -205,7 +205,11 @@ export function PipeFlowMoodyChart({
         {Number.isFinite(bandX0) && Number.isFinite(bandX1) ? (
           <>
             <rect x={bandX0} y={padT} width={Math.max(0, bandX1 - bandX0)} height={plotH} fill="var(--warning)" fillOpacity={0.08} />
-            <text x={(bandX0 + bandX1) / 2} y={padT + 10} textAnchor="middle" fill="var(--warning)" style={{ fontSize: 7.5, fontFamily: MONO }}>
+            {/* The band label sits at the BOTTOM of the band: at the top it
+                collided with the "laminar 64/Re" label, which starts at the
+                laminar line's left end. The bottom of the band is empty (both
+                curves have left it by then). */}
+            <text x={(bandX0 + bandX1) / 2} y={bottomY - 6} textAnchor="middle" fill="var(--warning)" style={{ fontSize: 7.5, fontFamily: MONO }}>
               transitional
             </text>
           </>
@@ -268,7 +272,10 @@ export function PipeFlowMoodyChart({
           Reynolds number Re = V·D/ν (log scale)
         </text>
 
-        {/* y-axis title */}
+        {/* y-axis title — short: the full "friction factor f (log scale)"
+            ran 18px past the top of the viewBox when rotated (the title is
+            longer than the plot is tall). The ticks are powers of ten, so
+            "(log)" keeps the scale note. */}
         <text
           x={12}
           y={padT + plotH / 2}
@@ -277,7 +284,7 @@ export function PipeFlowMoodyChart({
           fill="var(--text-muted)"
           style={{ fontSize: 9.5, fontFamily: MONO }}
         >
-          friction factor f (log scale)
+          friction factor (log)
         </text>
       </svg>
     </figure>

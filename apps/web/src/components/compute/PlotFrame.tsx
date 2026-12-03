@@ -53,7 +53,12 @@ export function PlotFrame({
     host ? Array.from(host.querySelectorAll("svg")) : [];
 
   const box = (
-    <div className="rounded-md border border-border bg-surface p-2">
+    // min-w-0 lets the figure shrink inside grid/flex parents (a viewBox SVG's
+    // intrinsic width would otherwise hold its grid track open and the card's
+    // overflow-hidden would clip the figure's right side on a phone).
+    // overflow-x-auto is the backstop: a figure that genuinely cannot shrink
+    // (a fixed-width canvas) scrolls inside its box instead of clipping.
+    <div className="min-w-0 overflow-x-auto rounded-md border border-border bg-surface p-2">
       {wide ? (
         // Wide figures (the beam trio) are viewBox-based, so on a phone we let
         // them scale down to the full screen width (min-w-0) — the whole figure
@@ -65,15 +70,15 @@ export function PlotFrame({
           <div className="min-w-0 sm:min-w-[520px]">{children}</div>
         </div>
       ) : (
-        children
+        <div className="min-w-0">{children}</div>
       )}
     </div>
   );
 
   return (
-    <div>
+    <div className="min-w-0">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-faint">{title}</p>
+        <p className="min-w-0 text-xs font-medium text-faint">{title}</p>
         <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
@@ -104,7 +109,7 @@ export function PlotFrame({
       <div ref={inlineRef}>{box}</div>
 
       {caption ? (
-        <p className="mt-1.5 text-[0.7rem] leading-relaxed text-faint">{caption}</p>
+        <p className="mt-1.5 break-words text-[0.7rem] leading-relaxed text-faint">{caption}</p>
       ) : null}
 
       {open ? (

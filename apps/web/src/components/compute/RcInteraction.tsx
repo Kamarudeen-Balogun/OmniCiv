@@ -194,6 +194,10 @@ export function RcInteraction({
         <text x={leftX + plotW / 2} y={H - 6} textAnchor="middle" fill="var(--text-muted)" style={{ fontSize: 9.5, fontFamily: MONO }}>
           {`moment M (${momentUnit})`}
         </text>
+        {/* y-axis title — short: "axial N (kN, + compression)" ran 10px past
+            the top of the viewBox when rotated. The sign convention (+
+            compression) stays; "axial" is dropped — the figure is the
+            column interaction diagram, so the axis is the axial load. */}
         <text
           x={13}
           y={padT + plotH / 2}
@@ -202,7 +206,7 @@ export function RcInteraction({
           fill="var(--text-muted)"
           style={{ fontSize: 9.5, fontFamily: MONO }}
         >
-          {`axial N (${axialUnit}, + compression)`}
+          {`N (${axialUnit}, + compression)`}
         </text>
       </svg>
     </figure>

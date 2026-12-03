@@ -192,7 +192,10 @@ export function ConcreteStrengthBar({
           transform={`rotate(-90 13 ${(y(0) + y(yA.max)) / 2})`}
           base="f"
           sub="c"
-          tail={` — compressive strength (${unit})`}
+          // Short tail: the full "compressive strength" ran the rotated
+          // title to the very top of the viewBox (and past it for a longer
+          // unit) — the figure's title already says compressive strength.
+          tail={` — strength (${unit})`}
           fill="var(--text-muted)"
           size={9.5}
         />

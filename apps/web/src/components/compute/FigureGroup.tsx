@@ -42,7 +42,7 @@ export function FigureGroup({ figures }: { figures: PlotFigure[] }) {
 
   const active = view === "3d" ? threeD : twoD[Math.min(variant, twoD.length - 1)];
   return (
-    <div>
+    <div className="min-w-0">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <DiagramViewToggle view={view} onChange={setView} />
         {view === "2d" && twoD.length > 1 ? (

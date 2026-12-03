@@ -192,12 +192,15 @@ export function FootingPlan({
           L = {L} {unit}
         </text>
 
-        {/* footer: identity + what each line is */}
-        <text x={x0} y={H - 24} fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+        {/* footer: identity + what each line is — centred under the plan:
+            left-aligned from the plan's edge the second line ran ~38px
+            past the viewBox (and the first line does too in "given
+            footing" mode), so both lines centre on the figure instead. */}
+        <text x={W / 2} y={H - 24} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
           {codeLabel} · pad {B} × {L} {unit} · column {bc} × {hc} {unit} · d = {d} {unit}
           {mode === "check" ? " · given footing" : ""}
         </text>
-        <text x={x0} y={H - 8} fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+        <text x={W / 2} y={H - 8} textAnchor="middle" fill="var(--text-faint)" style={{ fontSize: 8.5, fontFamily: MONO }}>
           bending at the column face · one-way shear at d from the face · punching at {offsetText}
         </text>
       </svg>

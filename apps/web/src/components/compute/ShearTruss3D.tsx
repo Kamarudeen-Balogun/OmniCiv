@@ -40,6 +40,11 @@ export function ShearTruss3D({
   lengthUnit = "mm",
   forceUnit = "kN",
   className,
+  // Frame size, forwarded to IsoView (defaults are IsoView's own). The
+  // truss is ~6:1 long-to-tall, so the 640×420 default leaves it a small
+  // strip in a tall white card — plot-figures passes 640×280 instead.
+  width = 640,
+  height = 420,
 }: {
   code?: string;
   shape?: string;
@@ -54,6 +59,8 @@ export function ShearTruss3D({
   lengthUnit?: string;
   forceUnit?: string;
   className?: string;
+  width?: number;
+  height?: number;
 }) {
   const theta = thetaDeg != null ? thetaDeg : 45;
   const cot = 1 / Math.tan((theta * Math.PI) / 180);
@@ -103,6 +110,8 @@ export function ShearTruss3D({
   return (
     <IsoView
       faces={faces}
+      width={width}
+      height={height}
       // BS 8110 has no strut angle (the engine ships thetaDeg null), so the
       // aria-label drops the strut-angle clause — and the "strut-and-tie
       // truss" name with it, mirroring the 2D ShearTruss aria-label

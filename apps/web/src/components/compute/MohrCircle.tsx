@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { niceAxis } from "./plot-utils";
 import { SvgLabel } from "./SvgLabel";
 
@@ -49,6 +50,13 @@ export function MohrCircle({
   className?: string;
 }) {
   if (!circles.length) return null;
+
+  // The clip id must be unique per instance: a CU test renders TWO
+  // MohrCircle figures side by side (effective + total), and a shared
+  // fixed id made the second figure clip against the first figure's rect.
+  // (useId's colons are stripped — a fragment with ":" is fragile inside
+  // url(#…) references.)
+  const clipId = `mohr-${useId().replace(/:/g, "")}`;
 
   const derived = circles.map((c) => ({
     ...c,
@@ -109,7 +117,7 @@ export function MohrCircle({
         )}°, ${cText} = ${fmt(cohesion)} ${unit}`}
       >
         <defs>
-          <clipPath id="mohr-plot">
+          <clipPath id={clipId}>
             <rect x={ox} y={padT} width={plotW} height={plotH} />
           </clipPath>
         </defs>
@@ -123,7 +131,7 @@ export function MohrCircle({
         ))}
 
         {/* clipped drawing: circles + envelope */}
-        <g clipPath="url(#mohr-plot)">
+        <g clipPath={`url(#${clipId})`}>
           {derived.map((c, i) => (
             <circle
               key={`c${i}`}
@@ -185,7 +193,7 @@ export function MohrCircle({
           anchor="start"
           base={cohesionSymbol.base}
           sub={cohesionSymbol.sub}
-          tail={` = ${fmt(cohesion)}`}
+          tail={` = ${fmt(cohesion)} ${unit}`}
           fill="var(--text-muted)"
           size={9.5}
           italic

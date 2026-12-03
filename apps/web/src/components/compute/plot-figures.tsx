@@ -508,6 +508,11 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               mode={plot.mode}
               lengthUnit={plot.lengthUnit}
               forceUnit={plot.forceUnit}
+              // The truss is ~6:1 long-to-tall; a 640×420 frame leaves it a
+              // small strip in a tall white card. A 640×280 frame fits the
+              // truss and keeps its labels legible.
+              width={640}
+              height={280}
             />
           ),
         },

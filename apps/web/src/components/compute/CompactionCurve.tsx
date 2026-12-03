@@ -116,14 +116,28 @@ export function CompactionCurve({
         <circle key={i} cx={x(p.water)} cy={y(p.dryDensity)} r={4} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
       ))}
 
-      {/* peak (OMC, MDD) */}
+      {/* peak (OMC, MDD) — labels sit right of the peak, unless the peak is
+          near the right edge, in which case they flip to the left so the
+          text never runs past the viewBox. */}
       <circle cx={x(peak.omc)} cy={y(peak.mdd)} r={5} fill="var(--primary)" stroke="var(--surface)" strokeWidth={2} />
-      <text x={x(peak.omc) + 8} y={y(peak.mdd) - 6} fill="var(--primary)" style={{ fontSize: 9.5, fontFamily: MONO, fontWeight: 600 }}>
-        MDD {peak.mdd}
-      </text>
-      <text x={x(peak.omc) + 8} y={y(peak.mdd) + 6} fill="var(--accent)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-        OMC {peak.omc}%
-      </text>
+      {(() => {
+        const mddText = `MDD ${peak.mdd}`;
+        const omcText = `OMC ${peak.omc}%`;
+        const widest = Math.max(mddText.length, omcText.length) * 5.7;
+        const flip = x(peak.omc) + 8 + widest > W - 4;
+        const tx = flip ? x(peak.omc) - 8 : x(peak.omc) + 8;
+        const anchor = flip ? "end" : "start";
+        return (
+          <>
+            <text x={tx} y={y(peak.mdd) - 6} textAnchor={anchor} fill="var(--primary)" style={{ fontSize: 9.5, fontFamily: MONO, fontWeight: 600 }}>
+              {mddText}
+            </text>
+            <text x={tx} y={y(peak.mdd) + 6} textAnchor={anchor} fill="var(--accent)" style={{ fontSize: 8.5, fontFamily: MONO }}>
+              {omcText}
+            </text>
+          </>
+        );
+      })()}
 
       {/* ticks */}
       {xTicks.map((t) => (

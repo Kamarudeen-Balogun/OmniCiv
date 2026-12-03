@@ -98,6 +98,18 @@ export function HydraulicJumpPlot({
   // base so it doesn't collide with the nose or the marked states.
   const dEy = py(maxY * 0.08);
 
+  // State labels sit right of their point — unless the point is near the
+  // right edge, in which case the label flips to the left of it so the
+  // text never runs past the viewBox (the upstream label did: its point
+  // sits at ~77% of the width and the label ran 10px over the edge).
+  const stateLabel = (depth: number, froude: number, sub: string) =>
+    `${sub} ${fmtTick(depth)} · Fr ${fmtTick(froude)}`;
+  const labelW = (s: string) => s.length * 0.6 * 8.5;
+  const upLabel = stateLabel(upstream.depth, upstream.froude, "y₁");
+  const downLabel = stateLabel(downstream.depth, downstream.froude, "y₂");
+  const upFlip = px(upstream.energy) + 7 + labelW(upLabel) > padL + plotW;
+  const downFlip = px(downstream.energy) + 7 + labelW(downLabel) > padL + plotW;
+
   return (
     <figure className={className}>
       <svg
@@ -221,8 +233,14 @@ export function HydraulicJumpPlot({
           <line x1={padL} y1={py(upstream.depth)} x2={px(upstream.energy)} y2={py(upstream.depth)} stroke="var(--warning)" strokeWidth={1} strokeDasharray="3 3" />
           <line x1={px(upstream.energy)} y1={py(upstream.depth)} x2={px(upstream.energy)} y2={bottomY} stroke="var(--warning)" strokeWidth={1} strokeDasharray="3 3" />
           <circle cx={px(upstream.energy)} cy={py(upstream.depth)} r={4} fill="var(--warning)" stroke="var(--surface)" strokeWidth={1.5} />
-          <text x={px(upstream.energy) + 7} y={py(upstream.depth) + 3} fill="var(--warning)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-            y₁ {fmtTick(upstream.depth)} · Fr {fmtTick(upstream.froude)}
+          <text
+            x={upFlip ? px(upstream.energy) - 7 : px(upstream.energy) + 7}
+            y={py(upstream.depth) + 3}
+            textAnchor={upFlip ? "end" : "start"}
+            fill="var(--warning)"
+            style={{ fontSize: 8.5, fontFamily: MONO }}
+          >
+            {upLabel}
           </text>
         </g>
 
@@ -231,8 +249,14 @@ export function HydraulicJumpPlot({
           <line x1={padL} y1={py(downstream.depth)} x2={px(downstream.energy)} y2={py(downstream.depth)} stroke="var(--primary)" strokeWidth={1} strokeDasharray="3 3" />
           <line x1={px(downstream.energy)} y1={py(downstream.depth)} x2={px(downstream.energy)} y2={bottomY} stroke="var(--primary)" strokeWidth={1} strokeDasharray="3 3" />
           <circle cx={px(downstream.energy)} cy={py(downstream.depth)} r={4} fill="var(--primary)" stroke="var(--surface)" strokeWidth={1.5} />
-          <text x={px(downstream.energy) + 7} y={py(downstream.depth) + 3} fill="var(--primary)" style={{ fontSize: 8.5, fontFamily: MONO }}>
-            y₂ {fmtTick(downstream.depth)} · Fr {fmtTick(downstream.froude)}
+          <text
+            x={downFlip ? px(downstream.energy) - 7 : px(downstream.energy) + 7}
+            y={py(downstream.depth) + 3}
+            textAnchor={downFlip ? "end" : "start"}
+            fill="var(--primary)"
+            style={{ fontSize: 8.5, fontFamily: MONO }}
+          >
+            {downLabel}
           </text>
         </g>
 

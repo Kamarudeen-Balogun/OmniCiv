@@ -77,13 +77,75 @@ export function ResultComparison({
   const baseline = analyses[0];
 
   return (
-    <div className="overflow-x-auto">
+    <>
+      {/* Phones: stacked key–value rows — every value (with its unit attached)
+          is visible at first glance, no sideways swipe, no mid-number
+          clipping. The wide matrix below is for sm+ only. */}
+      <div className="sm:hidden">
+        {order.map((key) => {
+          const m = meta.get(key)!;
+          const base = valueOf(baseline.example, key);
+          // The row's unit is the baseline's displayed unit (same rule as the
+          // matrix below); a column whose source unit differs shows its own
+          // tail beside its value, so no value is ever printed under the
+          // wrong unit.
+          const rowUnit = base?.unit ?? m.unit;
+          return (
+            <div key={key} className="border-b border-border/60 py-2.5 last:border-0">
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span className="text-sm text-text">
+                  <Tex>{m.symbol}</Tex>
+                </span>
+                <span className="min-w-0 flex-1 break-words text-xs text-muted">{m.label}</span>
+                {rowUnit ? <span className="text-xs text-faint">({rowUnit === "deg" ? "°" : rowUnit})</span> : null}
+              </div>
+              <div className="mt-1.5 space-y-1">
+                {analyses.map((a, ci) => {
+                  const d = valueOf(a.example, key);
+                  const showDelta = compare && ci > 0 && base != null;
+                  return (
+                    <div key={a.slug} className="flex items-baseline justify-between gap-3">
+                      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: a.color }}
+                          aria-hidden
+                        />
+                        <span className="min-w-0 break-words">{a.label}</span>
+                      </span>
+                      {d == null ? (
+                        <span className="shrink-0 text-sm text-faint">—</span>
+                      ) : (
+                        <span className="shrink-0 text-right">
+                          <span className="mono whitespace-nowrap text-sm font-medium text-text">
+                            {fmt(d.value)}
+                            <span className="text-faint">{unitTail(d.unit)}</span>
+                          </span>
+                          {showDelta ? (
+                            <span className="mono ml-1.5 text-[0.7rem] text-faint" title="Change from the first column">
+                              {fmtDelta(base!.value, d.value)}
+                            </span>
+                          ) : null}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* sm+: the comparison matrix — compact cells, value + unit never split
+          across a line, so a unit is never stranded from its number. */}
+      <div className="hidden overflow-x-auto sm:block">
       <table className="w-full min-w-[420px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-border">
-            <th className="py-2 pr-3 text-left align-bottom text-xs font-medium text-faint">Metric</th>
+            <th className="py-2 pr-2 text-left align-bottom text-xs font-medium text-faint">Metric</th>
             {analyses.map((a) => (
-              <th key={a.slug} className="px-3 py-2 text-right align-bottom">
+              <th key={a.slug} className="px-2 py-2 text-right align-bottom">
                 <div className="flex items-center justify-end gap-1.5">
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -118,7 +180,7 @@ export function ResultComparison({
             const rowUnit = base?.unit ?? m.unit;
             return (
               <tr key={key} className="border-b border-border/60 last:border-0">
-                <td className="py-2.5 pr-3 align-top">
+                <td className="py-2 pr-2 align-top">
                   {/* Symbol → <Math> (KaTeX), as in VerifiablePanel's headline
                       tiles: the engine emits LaTeX symbols (\theta, \phi V_n)
                       and plain text printed the raw backslash commands. */}
@@ -132,7 +194,7 @@ export function ResultComparison({
                   const d = valueOf(a.example, key);
                   if (d == null) {
                     return (
-                      <td key={a.slug} className="px-3 py-2.5 text-right align-top text-faint">
+                      <td key={a.slug} className="px-2 py-2 text-right align-top text-faint">
                         —
                       </td>
                     );
@@ -140,8 +202,8 @@ export function ResultComparison({
                   const v = d.value;
                   const showDelta = compare && ci > 0 && base != null;
                   return (
-                    <td key={a.slug} className="px-3 py-2.5 text-right align-top">
-                      <span className="mono text-sm font-medium text-text">
+                    <td key={a.slug} className="px-2 py-2 text-right align-top">
+                      <span className="mono whitespace-nowrap text-sm font-medium text-text">
                         {fmt(v)}
                         <span className="text-faint">{unitTail(d.unit)}</span>
                       </span>
@@ -158,6 +220,7 @@ export function ResultComparison({
           })}
         </tbody>
       </table>
-    </div>
+      </div>
+    </>
   );
 }

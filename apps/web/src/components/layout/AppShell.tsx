@@ -93,8 +93,11 @@ export function AppShell({
           <SideNav user={user} lastKnownEngineVersion={lastKnownEngineVersion} />
         </aside>
 
-        {/* Main content */}
-        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 lg:p-8 lg:pb-8 print:p-0 print:pb-0">{children}</main>
+        {/* Main content — the mobile bottom padding clears the fixed TabBar
+            (56px bar + the centre "+" button raised 20px above it + the
+            device safe-area), so the last line of a page never sits under
+            the button. */}
+        <main className="min-w-0 flex-1 p-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8 lg:pb-8 print:p-0 print:pb-0">{children}</main>
 
         {/* Right inspector — xl+ */}
         {inspector ? (
@@ -109,7 +112,7 @@ export function AppShell({
           tap away. The mobile bottom padding clears the fixed TabBar;
           desktop needs none. On short pages flex-1 above pins the footer
           to the bottom. */}
-      <div className="pb-24 lg:pb-0 print:hidden">
+      <div className="pb-[calc(7rem+env(safe-area-inset-bottom))] lg:pb-0 print:hidden">
         <footer className="border-t border-border">
           <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-6">
             <p className="text-xs text-faint">© {year} OmniCiv</p>

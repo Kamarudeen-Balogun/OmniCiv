@@ -27,10 +27,15 @@ const MONO = "JetBrains Mono, monospace";
 
 export function CompactionCurveOverlay({ series, unit }: { series: Series[]; unit: string }) {
   const W = 380;
-  const H = 268;
+  // The legend gets its own band above the plot: one row per series (13px).
+  // It used to sit in the plot's top-left corner, where the zero-air-voids
+  // lines and the fitted curves run — with four similar peaks the four
+  // "MDD … @ …%" rows piled onto the curves at the top.
+  const legendH = series.length * 13 + 10;
+  const H = 268 + legendH;
   const padL = 46;
   const padR = 14;
-  const padT = 16;
+  const padT = 16 + legendH;
   const padB = 34;
 
   const allPoints = series.flatMap((s) => s.points);
@@ -124,10 +129,10 @@ export function CompactionCurveOverlay({ series, unit }: { series: Series[]; uni
         );
       })}
 
-      {/* legend (top-left, the usually-empty corner) — colour → peak values,
-          self-contained so the exported PNG reads on its own. */}
+      {/* legend (its own band above the plot — colour → peak values,
+          self-contained so the exported PNG reads on its own). */}
       {series.map((s, si) => {
-        const ly = padT + 6 + si * 13;
+        const ly = 14 + si * 13;
         return (
           <g key={`lg${si}`}>
             <circle cx={padL + 8} cy={ly} r={3.5} fill={s.color} />
