@@ -10834,3 +10834,602 @@ owed after the push (parent, owner as admin + mide): open
 confirm the match verdict; file a second report as mide and work the
 list — status chips with counts, search by analysis/module/reporter,
 pagination, Next-open-report flow — on a phone.
+
+## Wizard wiring — strength-of-materials group (2026-12-03 ~08:26 WAT, worker, batch 4 of 9)
+
+Fourth group of the wizard-wiring mega-batch (22+ deferred methods). Wired
+the four strength-of-materials methods into the wizard, one at a time,
+typechecking after each (axial, bending, shear, torsion), following the
+pad-footing template (pavement batch 1, water batch 2 and hydrology batch 3
+as examples); full wiring guide:
+`~/workspace/omniciv-diagnosis/wizard-wiring-guide.md`.
+
+### What was wired (NewAnalysisWizard.tsx only — no engine, no DB change)
+
+- **axial-stress** (struct.axial_stress v0.1.0, Gere & Goodno — Mechanics of
+  Materials): state axLoad 120, axArea 600, axModulus 200, axLength 2,
+  axYield 275; inputsValid load ≠ 0, area/modulus/length/yield > 0; σ = P/A,
+  ε = σ/E, δ = PL/AE, stress checked against f_y (S275). Tension positive;
+  compression (negative load) shortens the bar and carries a buckling
+  limitation (see Column buckling).
+- **bending-stress** (struct.bending_stress v0.1.0, Gere & Goodno —
+  Mechanics of Materials): state bnMoment 20, bnWidth 100, bnDepth 200;
+  inputsValid moment ≠ 0, width/depth > 0; flexure formula σ = My/I,
+  I = bd³/12, Z = bd²/6, M/Z cross-checked by My/I. Rectangular sections
+  only; sagging positive, hogging negative (sign carries through σ_max);
+  no yield check (no f_y input).
+- **shear-stress** (struct.shear_stress v0.1.0, Gere & Goodno — Mechanics
+  of Materials): state ssShear 30, ssWidth 100, ssDepth 200; inputsValid
+  shear ≠ 0, width/depth > 0; τ = VQ/Ib — average V/A, maximum 1.5× the
+  average at the neutral axis, zero at the outer fibres, cross-checked by
+  VQ/Ib. The 1.5 factor is a property of the rectangle only; no shear
+  check against a material allowable (no τ_allow input).
+- **torsion** (struct.torsion v0.1.0, Gere & Goodno — Mechanics of
+  Materials): state toTorque 1, toDiameter 50, toShearModulus 79, toLength
+  1.5; inputsValid torque ≠ 0, diameter/modulus/length > 0; solid circular
+  shaft — J = πd⁴/32, τ = Tr/J, φ = TL/GJ. Hollow shafts are not
+  implemented; the elastic range is a stated condition, not a computed
+  check (no τ_y supplied).
+
+Each method got all 10 touchpoints: example import, MethodKey union,
+METHOD_CONFIGS entry (Structural/cube, version from the example
+provenance), state, prefill branch, inputsValid branch + deps (per-branch
+audit, 0 missing — all 15 state vars in the deps array), run-body branch,
+Inputs-step UI (NumberField only, never Number(e.target.value)), review
+rows. run.ts buildInputs + testing baselines were already wired; the
+wizard was the only missing surface. The method picker derives from
+METHOD_CONFIGS, so all four surface automatically; "Typical values" is
+shared/automatic from the worked example. Sign rule honoured throughout:
+the load/moment/shear/torque fields carry NO min={0} and inputsValid uses
+isNonZero on them (negative values are legitimate — compression, hogging,
+reversed shear/torque); area/modulus/length/yield/width/depth stay
+strictly positive. No clause/edition/page invented anywhere: all four
+cite "Gere & Goodno — Mechanics of Materials" with no clause, edition or
+page number, as in the engine batch.
+
+### Verification actually run
+
+- `pnpm -r typecheck` 0 errors (run after each method, and once more at
+  the end); `pnpm -r build` exit 0 (SW 149 files, 0 warnings),
+  sequential.
+- Engine suite **850 passed** (no engine change in this batch).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes (**65 examples**, local engine on
+  127.0.0.1:8000, started for the check, stopped afterwards — killed by
+  PID from a pidfile, port verified closed).
+- New smoke `~/workspace/omniciv-diagnosis/strength-wizard-smoke.mts`
+  **115/115**: golden bodies through buildEngineInputs equal the golden
+  engine payloads (axial P 120 / A 600 / E 200 / L 2 / f_y 275; bending
+  M 20 / b 100 / d 200; shear V 30 / b 100 / d 200; torsion T 1 / d 50 /
+  G 79 / L 1.5), refusal bodies return null (zero load/moment/shear/
+  torque, zero area/modulus/length/yield/width/depth/diameter, negative
+  yield/modulus/width), the overload body builds (P 200 kN — the refusal
+  is the engine's below-yield check, not the payload), the compression
+  body builds (P −120 kN), hogging/reversed-shear/reversed-torque bodies
+  build, plus static assertions for every wiring touchpoint, golden
+  default, the no-min={0} sign rule on the four sign fields and
+  isNonZero in inputsValid. Runs via esbuild bundle (npx tsx hangs in
+  this environment — see the pavement batch section for the command).
+- Live-engine spot check (local engine, before it was stopped): axial
+  overload P 200 kN → σ 333.33 MPa, below_yield passed=false, status
+  `anomaly` ("σ = 333.33 MPa reaches or passes the yield strength f_y =
+  275 MPa — Hooke's law no longer applies"); compression P −120 kN →
+  σ −200.0 MPa, ε −0.001, δ −2.0 mm, below_yield passed=true.
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/strength-wizard-push-manifest.txt` (2
+files, NUL-separated, exactly one trailing NUL). No migration. This push
+does NOT trigger auto-publish (NewAnalysisWizard.tsx is not under
+services/compute/** or apps/web/src/lib/compute/**) and needs no Publish
+— the methods were already published by the strength engine batch.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run each of the four methods from the wizard on the golden defaults
+(axial σ 200 MPa, ε 0.001, δ 2.0 mm; bending I 66,666,666.67 mm⁴,
+Z 666,667 mm³, σ_max 30 MPa; shear τ_avg 1.5 MPa, τ_max 2.25 MPa;
+torsion J 613,592 mm⁴, τ_max 40.7 MPa, φ 1.77°), plus the overload run
+(P 200 kN — must fail the below-yield check honestly at σ 333 MPa) and
+a compression run (P −120 kN — must carry the buckling limitation).
+
+## Wizard wiring — engineering-maths group (2026-12-03 ~08:36 WAT, worker, batch 5 of 9)
+
+Fifth group of the wizard-wiring mega-batch (22+ deferred methods). Wired
+the three engineering-maths methods into the wizard, one at a time,
+typechecking after each (beam-calculus, linear-system-2x2, beam-ode),
+following the pad-footing template (pavement batch 1, water batch 2,
+hydrology batch 3 and strength batch 4 as examples); full wiring guide:
+`~/workspace/omniciv-diagnosis/wizard-wiring-guide.md`. This closes the
+engineering-maths deferred spec (HANDOVER engineering-maths section):
+run.ts buildInputs + testing baselines were already wired, so the wizard
+was the only missing surface.
+
+### What was wired (NewAnalysisWizard.tsx only — no engine, no DB change)
+
+- **beam-calculus** (math.beam_calculus v0.1.0, Stewart — Calculus):
+  state bcSpan 6, bcUdl 10, bcIntervals 6; inputsValid span > 0, UDL ≠ 0,
+  intervals an even integer ≥ 2; L 6 m, w 10 kN/m, n 6 intervals of h 1 m
+  → R_A = R_B = 30 kN, M_max 45 kN·m, ∫V dx = 0 kN·m, ∫M dx = 180 kN·m²
+  (exact), trapezoidal 175 kN·m², Simpson 180 kN·m². Full-span UDL only.
+- **linear-system-2x2** (math.linear_system_2x2 v0.1.0, Kreyszig —
+  Advanced Engineering Mathematics, Part B Ch. 7): state mxA1 2, mxB1 3,
+  mxC1 13, mxA2 5, mxB2 −1, mxC2 7; inputsValid isFiniteNum on all six
+  coefficients — any may legitimately be zero or negative; 2x + 3y = 13,
+  5x − y = 7 → det A = −17, x = 2 (Cramer's rule), y = 3 (substitution
+  from equation (2)), both equations verified by substitution. The
+  singular system (det = 0) is refused by the engine, not by the form.
+  2×2 only. Review rows render the equations sign-aware ("5x − y = 7",
+  never "5x + -1y = 7", as in run.ts inputsSummary).
+- **beam-ode** (math.beam_ode v0.1.0, Kreyszig — Advanced Engineering
+  Mathematics, Part A ODEs): state boSpan 6, boUdl 10, boEI 20000;
+  inputsValid span > 0, UDL ≠ 0, EI > 0; L 6 m, w 10 kN/m, EI 20,000
+  kN·m² (assumed) → C₁ = −90 kN·m², C₂ = 0, δ_mid 8.44 mm downward,
+  slope_A −0.0045 rad; 5wL⁴/384EI = 8.44 mm agrees. Simply-supported
+  full-span UDL only; EI is an assumed input, not measured.
+
+Each method got all 10 touchpoints: example import, MethodKey union,
+METHOD_CONFIGS entry (Mathematics/book, version from the example
+provenance), state, prefill branch, inputsValid branch + deps (per-branch
+audit, 0 missing — all 12 state vars in the deps array), run-body branch,
+Inputs-step UI (NumberField only, never Number(e.target.value)), review
+rows. The method picker derives from METHOD_CONFIGS, so all three surface
+automatically; "Typical values" is shared/automatic from the worked
+example. Sign rules honoured throughout: neither UDL field carries
+min={0} (a negative UDL is a legitimate upward load) and no matrix
+coefficient field carries min={0} (any may be zero or negative);
+span/EI stay strictly positive and intervals must be an even integer ≥ 2
+(Simpson's rule). No clause/edition/page invented anywhere: calculus
+cites "Stewart — Calculus" and the other two cite "Kreyszig — Advanced
+Engineering Mathematics" (Part A ODEs / Part B Ch. 7, as verified in the
+engine batch), with no clause, edition or page number.
+
+### Verification actually run
+
+- `pnpm -r typecheck` 0 errors (run after each method, and once more at
+  the end — one real catch fixed during the linear-system step: a
+  possibly-null coefficient in the review-row sign ternary, fixed with
+  `?? 0`); `pnpm -r build` exit 0 (SW 149 files, 0 warnings),
+  sequential.
+- Engine suite **850 passed** (no engine change in this batch).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes (**65 examples**, local engine on
+  127.0.0.1:8000, started for the check, stopped afterwards — killed by
+  PID from a pidfile, port verified closed).
+- New smoke `~/workspace/omniciv-diagnosis/maths-wizard-smoke.mts`
+  **89/89**: golden bodies through buildEngineInputs equal the golden
+  engine payloads (calculus span_m 6 / udl_kn_m 10 / intervals 6; matrix
+  a1 2 / b1 3 / c1 13 / a2 5 / b2 −1 / c2 7; ode span_m 6 / udl_kn_m 10 /
+  ei_knm2 20000), refusal bodies return null (zero/negative span, zero
+  UDL, odd intervals 5, intervals 1 and 0, zero/negative EI), negative
+  UDL bodies build on both beam methods, zero-coefficient matrix bodies
+  build, the singular system (x + y = 5 / 2x + 2y = 10) builds with det
+  0 — the refusal is the engine's, not the payload's — plus static
+  assertions for every wiring touchpoint, golden default, the no-min={0}
+  sign rule on both UDL fields and all six coefficient fields, and
+  isFiniteNum in inputsValid. Runs via esbuild bundle (npx tsx hangs in
+  this environment — see the pavement batch section for the command).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/maths-wizard-push-manifest.txt` (2
+files, NUL-separated, exactly one trailing NUL). No migration. This push
+does NOT trigger auto-publish (NewAnalysisWizard.tsx is not under
+services/compute/** or apps/web/src/lib/compute/**) and needs no Publish
+— the methods were already published by the maths engine batch.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run each of the three methods from the wizard on the golden defaults
+(calculus R_A = R_B = 30 kN, M_max 45 kN·m, ∫M dx = 180 kN·m² exact,
+Simpson 180; matrix det −17, x = 2, y = 3; ode C₁ = −90 kN·m²,
+δ_mid 8.44 mm, slope_A −0.0045 rad), plus a singular-system run
+(must refuse honestly at det = 0) and an odd-intervals run (must refuse
+— Simpson needs even n).
+
+## Steel wizard wiring — tension-member + bolted-connection (2026-12-03 ~09:05–09:30 WAT, wizard batch 6 of 9)
+
+Wizard-only batch: `NewAnalysisWizard.tsx` is the only repo surface touched.
+run.ts buildInputs + testing baselines were already wired by the steel-design
+engine batch, so no migration, no engine change, no fallback change.
+
+**Wired, one method at a time (tension verified by typecheck before the
+connection work started):**
+
+- tension-member (`struct.steel_tension` v0.1.0): all 10 touchpoints —
+  example imports (all three code variants), MethodKey union, METHOD_CONFIGS
+  entry (name/summary/outputs from methods.ts, standard from
+  STEEL_TENSION_EXAMPLE.provenance.standard, standardBlurb from the
+  HANDOVER steel batch section: EC3 §6.2.3, BS 5950-1 §4.6.1/cl 3.4.3,
+  AISC 360 Ch. D — no clause invented), state (tnCode "EC3", tnB 200, tnT
+  12, tnFy 275, tnFu 430, tnHoles 2, tnD0 22 — the EC3 goldens), per-code
+  variantExample, code-aware `standard` (EC3 "BS EN 1993-1-1:2005, §6.2.3" /
+  BS5950 "BS 5950-1:2000, §4.6" / AISC "AISC 360, Ch. D", matching run.ts
+  standardFor), prefill branch (engine keys code/b/t/fy/fu/n_holes/d0),
+  inputsValid branch (b>0, t>0, fy>0, fu>0, holes>0 ⇒ d0>0), run body
+  (d0 sent only for a holed bar), inputs-step UI (code selector + bar +
+  holes, NumberField only), review rows. γ_M0/γ_M2 are deliberately NOT
+  form fields — left unset for the engine defaults 1.0/1.25 — and neither
+  is the AISC shear-lag factor U (plate default 1.0); both are stated in
+  the state comment and the run-body comment.
+- bolted-connection (`struct.steel_bolted_connection` v0.1.0): all 10
+  touchpoints, same pattern — state (cnCode "EC3", cnBolts 4, cnPlanes 1,
+  cnD 20, cnD0 22, cnAs 245, cnGrade "8.8", cnFub 800, cnBoltType "A325",
+  cnThreadsInPlane true, cnFu 430, cnPlateFy 275, cnT 12, cnB 200, cnE1 70,
+  cnE2 40, cnP1 90, cnMemberKn 579.6 — the EC3 goldens), per-code
+  variantExample, code-aware `standard` (EC3 "BS EN 1993-1-8:2005, §3.6" /
+  BS5950 "BS 5950-1:2000, §6.3" / AISC "AISC 360, Ch. J"), prefill branch
+  (engine keys code/n_bolts/n_shear_planes/d/d0/A_s/bolt_grade/f_ub/
+  bolt_type/threads_in_plane/fu/plate_fy/t/b/e1/e2/p1/member_resistance_kn),
+  inputsValid branch (n ≥ 1, d>0, d0>d, t>0, b>0, e1>d0/2, 2·e2<b, p1>d0,
+  fu>0; non-AISC ⇒ f_ub>0 and threads ⇒ A_s>0; BS5950 ⇒ plate_fy>0;
+  AISC ⇒ bolt type A325/A490; member resistance optional > 0 — clear it
+  to skip the member check), run body (f_ub/A_s/grade only non-AISC,
+  bolt_type only AISC, plate_fy only BS5950, member only when positive),
+  inputs-step UI (code selector; bolts — count, 1/2 shear-plane selector,
+  grade button row 4.6–10.9 + f_ub + A_s on non-AISC, bolt-type selector
+  on AISC, threads-in-plane checkbox; plate — b/t/f_u, plate_fy on BS5950
+  only; geometry e_1/e_2/p_1 + member resistance), review rows. γ_M2 and
+  the BS 5950 p_s are deliberately NOT form fields — engine defaults
+  (1.25; grade 8.8) apply. Every state var read by either inputsValid
+  branch is in the useMemo deps (per-branch audit, 0 missing — 7 tension
+  + 18 connection vars).
+
+**Verification actually run (sequential, never parallel):**
+- `pnpm -r typecheck` exit 0 (twice — once after tension alone, once after
+  both methods).
+- `pnpm -r build` exit 0 (SW 149 files precached, 0 warnings).
+- Engine suite **850 passed** (unchanged count — wizard-only batch, no
+  engine code touched).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes against the local engine on
+  127.0.0.1:8000 — **65 reproducible fallback examples verified**
+  (engine started for the check, stopped afterwards by PID).
+- New smoke `~/workspace/omniciv-diagnosis/steel-wizard-smoke.mts`
+  **107/107**: golden bodies through buildEngineInputs equal the golden
+  engine payloads, one per code — tension EC3/BS5950/AISC (code, b 200,
+  t 12, fy 275, fu 430, n_holes 2, d0 22); connection EC3 (f_ub 800, A_s
+  245, grade 8.8, member 579.6 kN), BS5950 (adds plate_fy 275), AISC
+  (bolt_type A325, no f_ub/A_s) — refusal bodies return null (tension:
+  holes>0 with d0 0, b/t/fy/fu 0; connection: d0 ≤ d, e1 ≤ d0/2, 2·e2 ≥ b,
+  p1 ≤ d0, threads with A_s 0 on non-AISC, BS5950 without plate_fy,
+  plate_fy 0, n 0, fu 0, f_ub 0 on non-AISC), positive edge cases build
+  (hole-less bar without d0, threads-excluded without A_s, member omitted,
+  double shear → n_shear_planes 2), plus static assertions for every
+  wiring touchpoint, every state declaration verbatim, all 25 deps, the
+  no-Number(e.target.value) rule, and the spec validation snippets. Runs
+  via esbuild bundle (npx tsx hangs in this environment — see the
+  pavement batch section for the command).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/steel-wizard-push-manifest.txt` (2
+files, NUL-separated, exactly one trailing NUL). No migration. This push
+does NOT trigger auto-publish (NewAnalysisWizard.tsx is not under
+services/compute/** or apps/web/src/lib/compute/**) and needs no Publish
+— the methods were already published by the steel-design engine batch.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run each of the two methods from the wizard on the golden defaults, one
+run per code — tension EC3 (N_t,Rd 579.6 kN, holes govern), BS5950
+(617.8 kN), AISC (594.0 kN, yielding governs); connection EC3 (F_Rd
+376.3 kN), BS5950 (367.5 kN), AISC (350.6 kN) — plus a double-shear run
+(member must govern) and a short-end-distance run (bearing must govern),
+and the refusal cases: holes > 0 with d0 0, d0 ≤ d, e1 ≤ d0/2, 2·e2 ≥ b,
+p1 ≤ d0, threads with A_s 0 on non-AISC, BS5950 without plate_fy.
+
+## Fluid-mechanics wizard wiring — hydrostatic-pressure + venturi-meter (2026-12-03 ~08:46–08:53 WAT, wizard batch 7 of 9)
+
+Wizard-only batch: `NewAnalysisWizard.tsx` is the only repo surface touched.
+run.ts buildInputs + testing baselines were already wired by the
+fluid-mechanics engine batch, so no migration, no engine change, no
+fallback change.
+
+**Wired, one method at a time (hydrostatic verified by typecheck before the
+venturi work started):**
+
+- hydrostatic-pressure (`hyd.hydrostatic_pressure` v0.1.0): all 10
+  touchpoints — example import (FLUID_HYDROSTATIC_EXAMPLE), MethodKey
+  union, METHOD_CONFIGS entry (name/summary/outputs from methods.ts,
+  standard from FLUID_HYDROSTATIC_EXAMPLE.provenance.standard,
+  standardBlurb from the HANDOVER fluid-mechanics batch section: p = ρgh,
+  F = p_c·A, p_abs = p_gauge + p_atm, h = p/ρg — no clause, edition or
+  page number invented), state (hpRho 1000, hpG 9.81, hpDepth 5,
+  hpTopDepth 2, hpGateHeight 2, hpGateWidth 1, hpPatm 101.3 — the
+  goldens), prefill branch (engine keys rho/g/depth/top_depth/
+  gate_height/gate_width/p_atm), inputsValid branch (rho>0, g>0,
+  depth>0, top≥0, height>0, width>0, p_atm>0 — the gate top may sit at
+  the surface, 0, but never above it), run body (all seven fields,
+  `?? 0`), inputs-step UI (fluid & depth + gate groups, NumberField
+  only), review rows. No `code` field on this module — p = ρgh and
+  F = p_c·A are first principles, not code-specific paths.
+- venturi-meter (`hyd.venturi_meter` v0.1.0): all 10 touchpoints, same
+  pattern — state (vnD1 0.3, vnD2 0.15, vnDischarge 0.1, vnRho 1000,
+  vnG 9.81 — the goldens), prefill branch (engine keys D1/D2/Q/rho/g),
+  inputsValid branch (D1>0, D2>0, D2<D1, Q>0, rho>0, g>0 — the throat
+  must be STRICTLY narrower than the pipe, so a throat as wide as the
+  pipe is refused honestly), run body (all five fields, `?? 0`),
+  inputs-step UI (meter + fluid groups, NumberField only), review rows.
+  Every state var read by either inputsValid branch is in the useMemo
+  deps (per-branch audit, 0 missing — 7 hydrostatic + 5 venturi vars).
+
+**Verification actually run (sequential, never parallel):**
+- `pnpm -r typecheck` exit 0 (twice — once after hydrostatic alone, once
+  after both methods).
+- `pnpm -r build` exit 0 (SW 149 files precached, 0 warnings).
+- Engine suite **850 passed** (unchanged count — wizard-only batch, no
+  engine code touched).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes against the local engine on
+  127.0.0.1:8000 — **65 reproducible fallback examples verified**
+  (engine started for the check, stopped afterwards by PID — the first
+  kill hit the exited nohup parent, PID 4713; the live uvicorn worker
+  PID 4715 was then killed by PID and the port confirmed down).
+- New smoke `~/workspace/omniciv-diagnosis/fluid-wizard-smoke.mts`
+  **89/89**: golden bodies through buildEngineInputs equal the golden
+  engine payloads (hydrostatic rho 1000, g 9.81, depth 5, top_depth 2,
+  gate_height 2, gate_width 1, p_atm 101.3; venturi D1 0.3, D2 0.15,
+  Q 0.1, rho 1000, g 9.81), positive edge cases build (gate top at the
+  surface, 0; cleared rho/g/p_atm fall back to the engine defaults),
+  deeper-gate payload (depth 10, top 3, 4 m × 2 m — the engine's
+  test_deeper_gate inputs behind the 98.1 kPa / 392.4 kN live check),
+  refusal bodies return null (hydrostatic: rho/g/depth/height/width/
+  p_atm zero and negative, top depth −0.1; venturi: D2 = D1, D2 > D1,
+  D1/D2/Q/rho/g zero and negative), plus static assertions for every
+  wiring touchpoint, every state declaration verbatim, all 12 deps, the
+  no-Number(e.target.value) rule, and the spec validation snippets
+  (strict D2 < D1, top depth ≥ 0). Runs via esbuild bundle (npx tsx
+  hangs in this environment — see the pavement batch section for the
+  command).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/fluid-wizard-push-manifest.txt` (2
+files, NUL-separated, exactly one trailing NUL — verified with `od -c`).
+No migration. This push does NOT trigger auto-publish
+(NewAnalysisWizard.tsx is not under services/compute/** or
+apps/web/src/lib/compute/**) and needs no Publish — the methods were
+already published by the fluid-mechanics engine batch.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run each of the two methods from the wizard on the golden defaults —
+hydrostatic (p_gauge 49.05 kPa, p_centroid 29.43 kPa, F 58.86 kN, p_abs
+150.35 kPa, head 5.0 m) and venturi (V₁ 1.4147 m/s, V₂ 5.6588 m/s,
+Δp 15.01 kPa, Δh 1.53 m) — plus the throat-as-wide-as-the-pipe refusal
+(D2 = D1 must refuse honestly) and a deeper-gate run (depth 10 m, gate
+top 3 m, 4 m tall × 2 m wide — must return 98.1 kPa / 392.4 kN).
+
+## Geotech wizard wiring — phase-relationships + pile-group (2026-12-03, wizard batch 8 of 9)
+
+Wizard-only batch: `NewAnalysisWizard.tsx` is the only repo surface touched.
+run.ts buildInputs + testing baselines were already wired by the final
+hand-verified engine batch, so no migration, no engine change, no
+fallback change.
+
+**Wired, one method at a time (phase-relationships verified by typecheck
+before the pile-group work started):**
+
+- phase-relationships (`geotech.phase_relationships` v0.1.0): all 10
+  touchpoints — example import (SOIL_PHASE_ENGINE_EXAMPLE), MethodKey
+  union, METHOD_CONFIGS entry (name/summary/outputs from methods.ts,
+  standard from SOIL_PHASE_ENGINE_EXAMPLE.provenance.standard,
+  standardBlurb from the HANDOVER final hand-verified batch section:
+  n = e/(1+e), S_r = w·G_s/e, γ_d = G_s·γ_w/(1+e), γ = γ_d·(1+w) —
+  no clause, edition or page number invented), state (phE 0.85, phW 30,
+  phGs 2.7, phGammaW 9.81 — the goldens), prefill branch (engine keys
+  void_ratio/water_content_pct/specific_gravity/gamma_w), inputsValid
+  branch (e>0, w≥0, Gs>0, γ_w>0 — water content may be zero, a dry
+  soil, but never negative), run body (all four fields, `?? 0`),
+  inputs-step UI (soil group, NumberField only), review rows. No `code`
+  field on this module — the phase relationships are first principles,
+  not a code-specific path. Oversaturation (S_r > 100%) is an engine
+  anomaly, not a wizard refusal: the wizard only refuses impossible
+  inputs, and the engine reports the inconsistent pair honestly.
+- pile-group (`geotech.pile_group` v0.1.0): all 10 touchpoints, same
+  pattern — state (pgRows 3, pgCols 3, pgSpacing 1.8, pgDiameter 0.6,
+  pgLength 15, pgSingleQu 1391.1, pgFs 42, pgQb 720 — the goldens),
+  prefill branch (engine keys rows/cols/spacing/diameter/length/
+  single_capacity/shaft_friction/base_pressure), inputsValid branch
+  (rows/cols integers ≥ 1, spacing>0, diameter>0, length>0, single
+  Q_u>0, f_s≥0, q_b≥0 — the unit resistances may be zero but never
+  negative), run body (all eight fields, `?? 0`), inputs-step UI
+  (group + single pile & soil groups, NumberField only), review rows.
+  Every state var read by either inputsValid branch is in the useMemo
+  deps (per-branch audit, 0 missing — 4 phase + 8 group vars). The
+  pile-grid note: rows/cols are plain number fields, not a grid
+  selector — there is no selector here that could start on a value
+  (cf. pcCapNPiles, which must start null so an untouched cap form
+  never counts as a cap check). The single-pile capacity and the unit
+  resistances are GIVEN from the single-pile calculation, never
+  re-derived from c_u; no factor of safety is applied — Q_u,group is
+  the ultimate group capacity.
+
+**Verification actually run (sequential, never parallel):**
+- `pnpm -r typecheck` exit 0 (twice — once after phase-relationships
+  alone, once after both methods).
+- `pnpm -r build` exit 0 (SW 149 files precached, 0 warnings).
+- Engine suite **850 passed, 1 warning** (unchanged count — wizard-only
+  batch, no engine code touched; the warning is the pre-existing
+  starlette TestClient deprecation warning).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes against the local engine on
+  127.0.0.1:8000 — **65 reproducible fallback examples verified**
+  (engine started for the check, stopped afterwards by PID from the
+  pidfile).
+- New smoke `~/workspace/omniciv-diagnosis/geotech-wizard-smoke.mts`
+  **92/92**: golden bodies through buildEngineInputs equal the golden
+  engine payloads (phase void_ratio 0.85, water_content_pct 30,
+  specific_gravity 2.7, gamma_w 9.81; group rows 3, cols 3, spacing
+  1.8, diameter 0.6, length 15, single_capacity 1391.1, shaft_friction
+  42, base_pressure 720), positive edge cases build (dry soil w = 0;
+  cleared gamma_w falls back to the engine default 9.81; rectangular
+  2 × 3 and 1 × 1 groups; zero f_s/q_b), the oversaturated payload
+  (e 0.50 → S_r 162%) is returned, not refused — the anomaly lives in
+  the engine, and the block-governs payload (Q_u 2,000 kN, f_s 10 kPa,
+  q_b 100 kPa — the engine's test_block_governs inputs behind the
+  4,284 kN live check), refusal bodies return null (phase: e/w/G_s/
+  γ_w zero and negative; group: rows/cols 0, negative and non-integer,
+  spacing/diameter/length/single-Q_u zero and negative, f_s/q_b
+  negative), plus static assertions for every wiring touchpoint, every
+  state declaration verbatim, all 12 deps, the
+  no-Number(e.target.value) rule, and the spec validation snippets
+  (w ≥ 0, integer rows/cols, f_s/q_b ≥ 0). Runs via esbuild bundle
+  (npx tsx hangs in this environment — see the pavement batch section
+  for the command).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/geotech-wizard-push-manifest.txt` (2
+files, NUL-separated, exactly one trailing NUL — verified with `od -c`).
+No migration. This push does NOT trigger auto-publish
+(NewAnalysisWizard.tsx is not under services/compute/** or
+apps/web/src/lib/compute/**) and needs no Publish — the methods were
+already published by the final hand-verified engine batch. The
+diagnosis-dir smoke is NOT pushed.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run each of the two methods from the wizard on the golden defaults —
+phase-relationships (n 45.9%, S_r 95.3%, γ_d 14.32 kN/m³, γ 18.61
+kN/m³) and pile-group (Q_u,ind 12,519.9 kN, Q_u,block 23,284.8 kN,
+Q_u,group 12,519.9 kN — the individuals govern) — plus an oversaturated
+phase run (e 0.50, w 30%, G_s 2.70 — must refuse honestly as an anomaly,
+S_r 162%) and a block-governs group run (Q_u 2,000 kN, f_s 10 kPa,
+q_b 100 kPa — must return the block capacity, 4,284 kN).
+
+## RC slab DDM wizard wiring — rc-slab-ddm (2026-12-03, wizard batch 9 of 9 — FINAL)
+
+Last of the 23 deferred wizard-wiring methods (guide:
+`~/workspace/omniciv-diagnosis/wizard-wiring-guide.md`). Wired
+`rc-slab-ddm` → `struct.rc_slab_ddm` into
+`apps/web/src/components/analyses/NewAnalysisWizard.tsx`, all 10
+touchpoints, pad-footing template. No deferred spec existed for this
+method — the spec below was derived from
+`apps/web/src/lib/compute/rc-slab-ddm-example.ts`, the engine module
+`services/compute/omniciv_compute/modules/structural/rc_slab_ddm.py`,
+its schema
+`services/compute/omniciv_compute/schemas/structural/rc_slab_ddm.py`,
+`run.ts` buildInputs, `testing-inputs.ts`, `methods.ts`, and the
+HANDOVER DDM section (~L10510).
+
+### Derived spec (no deferred spec existed — written here first)
+
+- **Method:** RC slab — two-way design (ACI Direct Design Method),
+  `struct.rc_slab_ddm` v0.1.0, standard `ACI 318-19, §8.10`
+  (example provenance). **ACI 318 only, single-code — no code
+  selector, no variantExample ternary.** EC2 has no coefficient method
+  for two-way slabs; the BS 8110 single-panel tables are the sibling
+  `struct.rc_slab_two_way`.
+- **System:** one direction of a two-way flat-plate floor, no beams,
+  exterior edge without edge beam; run once per direction, swapping
+  l1/l2 (with its own, usually smaller, d). M_o = q_u·l_2·l_n²/8
+  (§8.10.3.2); longitudinal §8.10.4 (interior 0.65/0.35; end span
+  without edge beam Table 8.10.4.2: 0.26/0.52/0.70); lateral
+  §8.10.5/§8.10.6 at αf = 0 (column strip 1.00 exterior negative /
+  0.60 positive / 0.75 interior negative, middle strip the remainder);
+  exact Whitney block steel (φ = 0.90, verified ε_t ≥ 0.005);
+  As,min = 0.0018·A_g (§8.6.1.1, on h); beam shear Table 22.5.5.1(c);
+  punching shear Table 22.6.5.2 (interior column); minimum thickness
+  Table 8.3.1.1 (exterior l_n/30, interior l_n/33 at f_y 420 —
+  tabulated only for f_y 280/420/520 MPa; another grade still runs,
+  h_min just is not evaluated).
+- **State vars (prefix `ddm`, golden defaults = testing baseline):**
+  ddmL1 6000, ddmL2 4000, ddmC1 500, ddmC2 500 (mm); ddmQu 12.56,
+  ddmD 7.8, ddmL 2.0 (kN/m²); ddmSpans1 3, ddmSpans2 3; ddmH 200,
+  ddmDepth 170 (mm); ddmFck 25, ddmFyk 420 (MPa). Body field names are
+  what run.ts buildInputs reads: ddmL1…ddmDepth plus top-level `fck`
+  (← ddmFck) and `fyk` (← ddmFyk).
+- **Goldens (SkyCiv example):** M_o 189.97 kN·m; end-span 49.39 /
+  98.78 / 132.98; interior span 123.48 / 66.49; governing steel
+  1629.2 mm² (column strip, interior negative, ε_t 0.024); U 0.917
+  (minimum thickness governs).
+- **inputsValid (wizard refusals — impossible inputs, not engine
+  anomalies):** l1, l2, c1, c2, qu, h, d, f′_c, f_y all positive; D
+  positive and L ≥ 0 with L ≤ 2D (§8.10.2.6 — D = 0 refuses with or
+  without live load, since the engine refuses both D = L = 0 and
+  D = 0 with L > 0); spans whole integers ≥ 3 each (§8.10.2.1);
+  c1 < l1 and c2 < l2; longer/shorter panel ratio ≤ 2.0 (§8.10.2.3);
+  h > d. Loads/moments take no min={0} beyond positivity — there is
+  nothing legitimately negative here (all quantities are positive by
+  construction), so every numeric field carries min={0}.
+- **Prefill:** pick() maps the canonical engine keys to the state
+  vars — l1/l2/c1/c2/qu/D/L/spans_1/spans_2/h/d/fc/fy → ddmL1…ddmDepth
+  plus fc → fck, fy → fyk (the raw-body keys are the ddm* names and
+  fck/fyk).
+- **Name / summary / outputs:** from methods.ts
+  (`rc-slab-ddm`): name "RC slab — two-way design (ACI Direct Design
+  Method)"; outputs M0, M_ext_neg, M_pos_end, M_int_neg, M_neg_int,
+  M_pos_int, A_s_req, V_Ed, V_Rd, Vp_Ed, Vp_Rd, h_min, U. standardBlurb
+  names only the clauses verified in the HANDOVER DDM section — no
+  invented clause, edition or page.
+- **standard:** falls back to cfg.standard (`ACI 318-19, §8.10`) —
+  no branch in the `standard` ternary (single-code method).
+
+### What was wired (all 10 touchpoints)
+
+1. Import `RC_SLAB_DDM_EXAMPLE` at the top. 2. MethodKey union
+   `| "rc-slab-ddm"` after `"rc-slab"`. 3. METHOD_CONFIGS entry after
+   `"rc-slab"` (structural / cube; version 0.1.0; standard from
+   example provenance). 4. State declarations after the rc-slab block
+   (13 vars, golden defaults, comment with goldens + DDM limits).
+   5. No variantExample ternary (single-code). 6. Prefill branch
+   after rc-slab (pick + num + golden defaults). 7. inputsValid branch
+   after rc-slab + **all 13 state vars added to the useMemo deps
+   array** (per-branch audit, 0 missing). 8. Run-body branch after
+   rc-slab: `module: "rc-slab-ddm"`, all fields `?? 0`, `fck`/`fyk`
+   from ddmFck/ddmFyk, `standard`. 9. Inputs-step UI after the rc-slab
+   block (ACI-only explainer, geometry / loads / section-and-materials
+   groups, NumberField only, no `Number(e.target.value)` anywhere).
+   10. Review rows in the method ternary chain after rc-slab.
+
+**Verification actually run (sequential, never parallel):**
+- `pnpm -r typecheck` exit 0.
+- `pnpm -r build` exit 0 (SW 149 files precached, 0 warnings).
+- Engine suite **850 passed, 1 warning** (unchanged count —
+  wizard-only batch, no engine code touched; the warning is the
+  pre-existing starlette TestClient deprecation warning).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes against the local engine on
+  127.0.0.1:8000 — **65 reproducible fallback examples verified**
+  (engine started for the check, stopped by PID — the pidfile held
+  the wrapper PID 7307, the uvicorn process itself was 7308; killed
+  7308 directly and confirmed the port down with `ss` afterwards).
+- New smoke `~/workspace/omniciv-diagnosis/rc-slab-ddm-wizard-smoke.mts`
+  **103/103**: golden body through buildEngineInputs equals the golden
+  engine payload (l1 6000, l2 4000, c1 500, c2 500, qu 12.56, D 7.8,
+  L 2.0, h 200, d 170, fc 25, fy 420, spans_1 3, spans_2 3), transverse
+  payload (l1/l2 swapped — the engine's second golden, M_o 115.40),
+  no-live-load payload (L = 0 kept), cleared-spans payload (spans
+  omitted → engine default 3), refusal bodies return null (l1/l2/c1/
+  c2/qu/h/d/fck/fyk zero, l1/qu negative, D/L negative), goldens pinned
+  through the worked example the wizard shows (M_o 189.97, end-span
+  49.39 / 98.78 / 132.98, interior 123.48 / 66.49, governing steel
+  1629.2, U 0.917, version 0.1.0, standard ACI 318-19 §8.10), plus
+  static assertions for every wiring touchpoint, every state
+  declaration verbatim, all 13 deps, all 13 golden defaults, the
+  no-Number(e.target.value) rule, the spec validation snippets
+  (integer spans ≥ 3, c < l, ratio ≤ 2, h > d, D > 0, L ≤ 2D, L ≥ 0)
+  and all 13 prefill pick() mappings. Runs via esbuild bundle
+  (npx tsx hangs in this environment — see the smoke header for the
+  command).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/rc-slab-ddm-wizard-push-manifest.txt`
+(2 files, NUL-separated, exactly one trailing NUL — verified with
+`od -c`). No migration, no engine change. This push does NOT trigger
+auto-publish (NewAnalysisWizard.tsx is not under
+services/compute/** or apps/web/src/lib/compute/**) and needs no
+Publish — the method was already published by the DDM engine batch.
+The diagnosis-dir smoke is NOT pushed.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run rc-slab-ddm from the wizard on the golden defaults — must return
+M_o 189.97 kN·m, end-span moments 49.39 / 98.78 / 132.98, governing
+steel 1629.2 mm² (U 0.917) — plus one refusal case: set the live load
+L to 20 kN/m² with D 7.8 (L/D = 2.56 > 2, §8.10.2.6) — the wizard
+must refuse (Continue disabled, refusal message shown) and never
+reach the engine.

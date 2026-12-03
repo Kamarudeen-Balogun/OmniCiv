@@ -33,6 +33,7 @@ import {
   PAD_FOOTING_EC2_EXAMPLE,
   PAD_FOOTING_EXAMPLE,
 } from "@/lib/compute/pad-footing-example";
+import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
 import {
   RC_SLAB_ACI_EXAMPLE,
   RC_SLAB_EC2_EXAMPLE,
@@ -43,12 +44,40 @@ import {
   STEEL_BEAM_EC3_EXAMPLE,
   STEEL_BEAM_EXAMPLE,
 } from "@/lib/compute/steel-beam-example";
+import {
+  STEEL_TENSION_AISC_EXAMPLE,
+  STEEL_TENSION_BS5950_EXAMPLE,
+  STEEL_TENSION_EXAMPLE,
+} from "@/lib/compute/steel-tension-example";
+import {
+  STEEL_CONNECTION_AISC_EXAMPLE,
+  STEEL_CONNECTION_BS5950_EXAMPLE,
+  STEEL_CONNECTION_EXAMPLE,
+} from "@/lib/compute/steel-connection-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
 import { CONCRETE_STRENGTH_EXAMPLE } from "@/lib/compute/concrete-strength-example";
 import { TRAVERSE_BOWDITCH_EXAMPLE } from "@/lib/compute/traverse-bowditch-example";
 import { CIRCULAR_CURVE_EXAMPLE } from "@/lib/compute/circular-curve-example";
 import { VERTICAL_CURVE_EXAMPLE } from "@/lib/compute/vertical-curve-example";
 import { HORIZONTAL_CURVE_EXAMPLE } from "@/lib/compute/horizontal-curve-example";
+import { PAVEMENT_TRAFFIC_EXAMPLE } from "@/lib/compute/pavement-traffic-example";
+import { PAVEMENT_FLEXIBLE_EXAMPLE } from "@/lib/compute/pavement-flexible-example";
+import { PAVEMENT_RIGID_EXAMPLE } from "@/lib/compute/pavement-rigid-example";
+import { WATER_FILTRATION_EXAMPLE } from "@/lib/compute/water-filtration-example";
+import { WATER_DISINFECTION_EXAMPLE } from "@/lib/compute/water-disinfection-example";
+import { HYDRO_RATIONAL_EXAMPLE } from "@/lib/compute/hydrology-rational-example";
+import { HYDRO_HYDROGRAPH_EXAMPLE } from "@/lib/compute/hydrology-hydrograph-example";
+import { HYDRO_FLOOD_EXAMPLE } from "@/lib/compute/hydrology-flood-example";
+import { HYDRO_INFILTRATION_EXAMPLE } from "@/lib/compute/hydrology-infiltration-example";
+import { FLUID_HYDROSTATIC_EXAMPLE } from "@/lib/compute/fluid-hydrostatic-example";
+import { FLUID_VENTURI_EXAMPLE } from "@/lib/compute/fluid-venturi-example";
+import { SOM_AXIAL_ENGINE_EXAMPLE } from "@/lib/compute/strength-axial-example";
+import { SOM_BENDING_ENGINE_EXAMPLE } from "@/lib/compute/strength-bending-example";
+import { SOM_SHEAR_ENGINE_EXAMPLE } from "@/lib/compute/strength-shear-example";
+import { SOM_TORSION_ENGINE_EXAMPLE } from "@/lib/compute/strength-torsion-example";
+import { MATHS_BEAM_CALCULUS_ENGINE_EXAMPLE } from "@/lib/compute/maths-beam-calculus-example";
+import { MATHS_MATRIX_ENGINE_EXAMPLE } from "@/lib/compute/maths-linear-system-example";
+import { MATHS_BEAM_ODE_ENGINE_EXAMPLE } from "@/lib/compute/maths-beam-ode-example";
 import { DO_SAG_EXAMPLE } from "@/lib/compute/do-sag-example";
 import { HYDRAULIC_JUMP_EXAMPLE } from "@/lib/compute/hydraulic-jump-example";
 import { FLEXURAL_STRENGTH_EXAMPLE } from "@/lib/compute/flexural-strength-example";
@@ -72,6 +101,8 @@ import {
 import { LATERAL_EARTH_PRESSURE_EXAMPLE } from "@/lib/compute/lateral-earth-pressure-example";
 import { SLOPE_STABILITY_EXAMPLE } from "@/lib/compute/slope-stability-example";
 import { CONSOLIDATION_EXAMPLE } from "@/lib/compute/consolidation-example";
+import { SOIL_PHASE_ENGINE_EXAMPLE } from "@/lib/compute/soil-phase-example";
+import { PILE_GROUP_ENGINE_EXAMPLE } from "@/lib/compute/pile-group-example";
 import { PIPE_FLOW_EXAMPLE } from "@/lib/compute/pipe-flow-example";
 import { SEDIMENTATION_EXAMPLE } from "@/lib/compute/sedimentation-example";
 import { TRUSS_EXAMPLE } from "@/lib/compute/truss-example";
@@ -165,19 +196,42 @@ type MethodKey =
   | "direct-shear"
   | "bearing-capacity"
   | "pile-capacity"
+  | "phase-relationships"
+  | "pile-group"
   | "lateral-earth-pressure"
   | "slope-stability"
   | "consolidation"
   | "rc-beam-flexure"
   | "pad-footing"
   | "rc-slab"
+  | "rc-slab-ddm"
   | "steel-beam"
+  | "tension-member"
+  | "bolted-connection"
   | "manning"
   | "concrete-strength"
   | "traverse-bowditch"
   | "circular-curve"
   | "vertical-curve"
   | "horizontal-curve"
+  | "pavement-traffic"
+  | "pavement-flexible"
+  | "pavement-rigid"
+  | "rapid-sand-filter"
+  | "disinfection-ct"
+  | "rational-runoff"
+  | "unit-hydrograph"
+  | "flood-frequency"
+  | "infiltration"
+  | "hydrostatic-pressure"
+  | "venturi-meter"
+  | "axial-stress"
+  | "bending-stress"
+  | "shear-stress"
+  | "torsion"
+  | "beam-calculus"
+  | "linear-system-2x2"
+  | "beam-ode"
   | "do-sag"
   | "hydraulic-jump"
   | "pipe-flow"
@@ -345,6 +399,40 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "BS 8004 for the geotechnical capacity under the Nigerian category (BS 8110-1 §3.11 for the pile-cap check); BS EN 1997-1 §7 with EC2 §6.4 for the European category; ACI 318 Ch. 13 for the US category, with the α/β static methods as in Das, Geotechnical Engineering. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: PILE_CAPACITY_EXAMPLE,
   },
+  "phase-relationships": {
+    alias: "phase-relationships",
+    moduleKey: "geotech.phase_relationships",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Phase relationships",
+    summary:
+      "Void ratio, porosity, degree of saturation and unit weights from the mass–volume phase diagram.",
+    outputs: "n, S_r, γ_d, γ",
+    standardHeader: "Governing standard",
+    standard: SOIL_PHASE_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Das — Geotechnical Engineering: porosity n = e/(1+e), degree of saturation S_r = w·G_s/e, dry unit weight γ_d = G_s·γ_w/(1+e) and bulk unit weight γ = γ_d·(1+w), from the mass–volume phase diagram. First principles — no code-specific path, so no clause, edition or page number is cited. A degree of saturation above 100% is reported as an anomaly with the inputs flagged inconsistent, never silently corrected; at full saturation γ = γ_sat, so no separate saturated unit weight is reported. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SOIL_PHASE_ENGINE_EXAMPLE,
+  },
+  "pile-group": {
+    alias: "pile-group",
+    moduleKey: "geotech.pile_group",
+    version: "0.1.0",
+    domainKey: "geotechnical",
+    domainName: "Geotechnical",
+    domainIcon: "layers",
+    name: "Pile group — individuals vs block",
+    summary:
+      "A pile group checked for individual-pile failure against block failure: n × the single-pile capacity against the block's shaft (outer perimeter × length × f_s) plus its base (block area × q_b), taking the smaller. The single-pile capacity and the unit resistances are given from the single-pile calculation. Group efficiency, settlement and lateral loading are out of scope.",
+    outputs: "Q_{u,ind}, Q_{u,block}, Q_{u,group}",
+    standardHeader: "Governing standard",
+    standard: PILE_GROUP_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Das — Geotechnical Engineering: a pile group fails the weaker way — the individuals (n × the single-pile capacity Q_u) or the block (outer perimeter × length × f_s for the shaft, block area × q_b for the base), taking the smaller. The single-pile capacity and the unit resistances are GIVEN from the single-pile calculation, never re-derived here. No factor of safety is applied — Q_u,group is the ultimate group capacity, divide by the project FS for the allowable. The block model assumes the piles and the soil between them move together as one block; group efficiency beyond the min() comparison, group settlement and lateral loading are not computed. First principles — no code-specific path, so no clause, edition or page number is cited. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: PILE_GROUP_ENGINE_EXAMPLE,
+  },
   "lateral-earth-pressure": {
     alias: "lateral-earth-pressure",
     moduleKey: "geotech.lateral_earth_pressure",
@@ -430,6 +518,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
       "BS 8110-1:1997 §3.5 — solid slabs supported by beams or walls: moments and shears by elastic analysis, flexure on the simplified block, the Table 3.25 minimum steel and the §3.5.7 deflection check (Table 3.9 modified by Table 3.10); BS EN 1992-1-1 §§6.1/6.2.2/7.4.2/9.3.1.1 for the Eurocode alternative; ACI 318 Chapter 7 with Table 22.5.5.1 Eq (c) shear and Table 7.3.1.1 minimum thickness for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_SLAB_EXAMPLE,
   },
+  "rc-slab-ddm": {
+    alias: "rc-slab-ddm",
+    moduleKey: "struct.rc_slab_ddm",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "RC slab — two-way design (ACI Direct Design Method)",
+    summary:
+      "Designs one direction of a two-way flat-plate floor to ACI 318-19 §8.10 by the Direct Design Method — the total factored static moment M_o = q_u·l_2·l_n²/8 is distributed along the span (§8.10.4: interior 0.65/0.35, end span without edge beam 0.26/0.52/0.70) and then across the strip (§8.10.5/§8.10.6: the column strip takes 1.00 of the exterior negative, 0.60 of the positive and 0.75 of the interior negative moments, the middle strip the remainder); the exact Whitney block sizes the steel per strip location, §8.6.1.1 sets the minimum, Table 22.5.5.1(c) checks beam shear, Table 22.6.5.2 checks punching shear at the interior column, and Table 8.3.1.1 sets the minimum thickness. Flat plate without beams, exterior edge without edge beam, at least three continuous spans each direction, panel ratio ≤ 2.0, L/D ≤ 2 — run once per direction, swapping l1/l2.",
+    outputs: "M0, M_ext_neg, M_pos_end, M_int_neg, M_neg_int, M_pos_int, A_s_req, V_Ed, V_Rd, Vp_Ed, Vp_Rd, h_min, U",
+    standardHeader: "Governing standard",
+    standard: RC_SLAB_DDM_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "ACI 318-19 §8.10 — Direct Design Method for a two-way flat-plate floor without beams, exterior edge without edge beam: the total factored static moment M_o = q_u·l_2·l_n²/8 (§8.10.3.2), distributed along the span (§8.10.4 — interior 0.65/0.35, end span without edge beam Table 8.10.4.2: exterior negative 0.26, positive 0.52, interior negative 0.70) and then across the strip (§8.10.5/§8.10.6 at αf = 0 — the column strip takes 1.00 of the exterior negative, 0.60 of the positive and 0.75 of the interior negative moments, the middle strip the remainder); the exact Whitney block sizes the steel per strip location (φ = 0.90, verified tension-controlled), §8.6.1.1 sets the minimum steel (0.0018·A_g), Table 22.5.5.1(c) checks beam shear, Table 22.6.5.2 checks punching shear at the interior column, and Table 8.3.1.1 sets the minimum thickness (exterior l_n/30, interior l_n/33 at f_y 420). ACI 318 only — EN 1992-1-1 has no coefficient method for two-way slabs, and the BS 8110 single-panel coefficient tables are the sibling RC slab — two-way method. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: RC_SLAB_DDM_EXAMPLE,
+  },
   "steel-beam": {
     alias: "steel-beam",
     moduleKey: "struct.steel_beam",
@@ -446,6 +551,40 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "BS 5950-1:2000 §4.2/§4.3.6 — moment capacity M_c = p_y·S (capped at 1.2·p_y·Z for a simply supported beam), shear P_v = 0.6·p_y·A_v, and lateral-torsional buckling by the Annex B.2.1 Perry–Robertson p_b over the Table 18 m_LT; BS EN 1993-1-1 §§6.2.5/6.2.6/6.3.2.3 with the UK National Annex for the Eurocode alternative; AISC 360 Ch. F/G for the US alternative. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: STEEL_BEAM_EXAMPLE,
+  },
+  "tension-member": {
+    alias: "tension-member",
+    moduleKey: "struct.steel_tension",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Steel tension member — gross vs net section (EC3 / BS 5950-1 / AISC 360)",
+    summary:
+      "Design tension resistance of a flat bar with bolt holes — the gross section yielding against the net section rupturing at the holes, with the smaller governing — by BS 5950-1, EC3 or AISC 360. The holes, the grade and the code decide which section fails first.",
+    outputs: "A_gross, A_net, A_eff, N_pl,Rd, N_u,Rd, N_t,Rd",
+    standardHeader: "Governing standard",
+    standard: STEEL_TENSION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1993-1-1:2005 §6.2.3 — tension resistance is the smaller of the plastic resistance of the gross section (N_pl,Rd = A·f_y/γ_M0) and the ultimate resistance of the net section (N_u,Rd = 0.9·A_net·f_u/γ_M2), with γ_M0 = 1.0 and γ_M2 = 1.25; BS 5950-1:2000 §4.6.1 / cl 3.4.3 for the British alternative (P_t = p_y·A_e, K_e = 1.2 for S275 / 1.1 for S355, capped at the gross capacity); AISC 360 Chapter D for the US alternative (yielding 0.90·F_y·A_g against rupture 0.75·F_u·A_e, U = 1.0 for a plate bolted through its full width, Table D3.1 case 7). The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: STEEL_TENSION_EXAMPLE,
+  },
+  "bolted-connection": {
+    alias: "bolted-connection",
+    moduleKey: "struct.steel_bolted_connection",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Bolted connection design (EC3 / BS 5950-1 / AISC 360)",
+    summary:
+      "Shear and bearing resistance of a bolt group — per-bolt shear against per-bolt bearing, the group resistance from the smaller, and the check against the connected member's own tension resistance — by BS 5950-1, EC3 or AISC 360.",
+    outputs: "F_v,Rd, F_b,Rd, F_Rd",
+    standardHeader: "Governing standard",
+    standard: STEEL_CONNECTION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS EN 1993-1-8:2005 §3.6 / Table 3.4 — shear F_v,Rd = α_v·f_ub·A_s/γ_M2 (α_v = 0.6 for grades 4.6/5.6/8.8 and 0.5 for 4.8/5.8/6.8/10.9 with the threads in the plane, 0.6 for every grade through the unthreaded shank) and bearing F_b,Rd = k_1·α_b·f_u·d·t/γ_M2 (k_1 from e_2 and p_2, α_b from e_1 and p_1); BS 5950-1:2000 §6.3 for the British alternative (P_s = p_s·A_s, Table 30 — p_s = 375 N/mm² for grade 8.8 threads-in-plane; P_bs = k_bs·d·t·p_bs ≤ 0.5·k_bs·e·t·p_bs, k_bs = 1.0, p_bs = 460 N/mm² for S275 / 550 for S355, Table 32); AISC 360 Chapter J for the US alternative (φR_n = 0.75·F_nv·A_b, Table J3.2 — A325-N 372, A325-X 469, A490-N 469, A490-X 579 MPa; bearing/tearout min(1.2·L_c·t·F_u, 2.4·d·t·F_u), φ = 0.75). The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: STEEL_CONNECTION_EXAMPLE,
   },
   "rc-beam-shear": {
     alias: "rc-beam-shear",
@@ -650,6 +789,312 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "AASHTO — A Policy on Geometric Design of Highways and Streets (the Green Book), Ch. 3: the point-mass super-elevation equation e + f = V²/(gR) and the side-friction factors for horizontal-curve design. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: HORIZONTAL_CURVE_EXAMPLE,
+  },
+  "pavement-traffic": {
+    alias: "pavement-traffic",
+    moduleKey: "transport.pavement_traffic",
+    version: "0.1.0",
+    domainKey: "transportation",
+    domainName: "Transportation",
+    domainIcon: "grid",
+    name: "Pavement design traffic — ESALs (AASHTO 1993)",
+    summary:
+      "Design traffic for a pavement by the AASHTO 1993 ESAL method: AADT, % heavy vehicles, directional and lane distribution and the truck factor give the daily ESALs in the design lane, and the growth factor compounds the growth rate over the design life into the design ESALs W18 — the number the pavement is designed for.",
+    outputs: "ESAL_day, G, W18, W18 (millions)",
+    standardHeader: "Governing standard",
+    standard: PAVEMENT_TRAFFIC_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "AASHTO 1993 Guide for Design of Pavement Structures — the traffic method: daily ESALs in the design lane from AADT, % heavy vehicles, directional and lane distribution and the truck factor, compounded over the design life by the growth factor into the design ESALs W18. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: PAVEMENT_TRAFFIC_EXAMPLE,
+  },
+  "pavement-flexible": {
+    alias: "pavement-flexible",
+    moduleKey: "transport.pavement_flexible",
+    version: "0.1.0",
+    domainKey: "transportation",
+    domainName: "Transportation",
+    domainIcon: "grid",
+    name: "Flexible pavement — AASHTO structural number",
+    summary:
+      "Flexible pavement design by the AASHTO 1993 equation: the subgrade modulus from CBR, the REQUIRED structural number solved from the design equation (never taken as a given), and the provided SN from the layer coefficients, thicknesses and drainage coefficients — with the pass/fail margin.",
+    outputs: "M_r, SN_req, SN, margin, U",
+    standardHeader: "Governing standard",
+    standard: PAVEMENT_FLEXIBLE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "AASHTO 1993 Guide for Design of Pavement Structures — the flexible-pavement design equation: the subgrade resilient modulus from CBR, the required structural number solved from the design equation, and the provided SN from the layer coefficients, thicknesses and drainage coefficients. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: PAVEMENT_FLEXIBLE_EXAMPLE,
+  },
+  "pavement-rigid": {
+    alias: "pavement-rigid",
+    moduleKey: "transport.pavement_rigid",
+    version: "0.1.0",
+    domainKey: "transportation",
+    domainName: "Transportation",
+    domainIcon: "grid",
+    name: "Rigid pavement — Westergaard stresses",
+    summary:
+      "Westergaard load stresses in a concrete slab: the radius of relative stiffness is computed from the slab and subgrade stiffness (never taken as a given), then the interior, edge and corner stresses and their ratios against the flexural strength — with the fatigue implication when a ratio passes 0.45.",
+    outputs: "l, b, σ_i, σ_e, σ_c, SR, U",
+    standardHeader: "Governing standard",
+    standard: PAVEMENT_RIGID_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "AASHTO 1993 Guide for Design of Pavement Structures — Westergaard load stresses in a concrete slab: the radius of relative stiffness from the slab and subgrade stiffness, then the interior, edge and corner stresses and their ratios against the flexural strength. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: PAVEMENT_RIGID_EXAMPLE,
+  },
+  "rapid-sand-filter": {
+    alias: "rapid-sand-filter",
+    moduleKey: "env.water_filtration",
+    version: "0.1.0",
+    domainKey: "environmental",
+    domainName: "Environmental",
+    domainIcon: "sparkle",
+    name: "Rapid sand filter sizing",
+    summary:
+      "Filter area, number of beds and backwash water from the design flow and filtration rate: the total area is flow divided by rate, the bed area is rounded up to whole square metres so the actual rate stays under the design rate, and the backwash share of production is reported — with the rate on the remaining beds when one is out for backwash. Design mode sizes the beds; check mode verifies beds already sized.",
+    outputs: "Area, Area per bed, Actual rate, Backwash",
+    standardHeader: "Governing standard",
+    standard: WATER_FILTRATION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Ten States Standards — Recommended Standards for Water Works: the filtration rate is a given design input (about 5 m/h for rapid sand), not looked up from a table, and the bed area is rounded up to whole square metres so the actual rate stays at or under the design rate. No clause, edition or table number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: WATER_FILTRATION_EXAMPLE,
+  },
+  "disinfection-ct": {
+    alias: "disinfection-ct",
+    moduleKey: "env.water_disinfection",
+    version: "0.1.0",
+    domainKey: "environmental",
+    domainName: "Environmental",
+    domainIcon: "sparkle",
+    name: "Disinfection CT / chlorine dose",
+    summary:
+      "Chlorine dose from demand plus the required residual, the CT achieved from dose × contact time against a GIVEN required CT, and the daily chlorine use — with the margin reported honestly (the worked plant meets its requirement exactly, with zero margin). The CT tables are not reproduced: the required CT is supplied from the applicable table for the target organism, temperature and pH.",
+    outputs: "Dose, CT, Margin, Daily chlorine use",
+    standardHeader: "Governing standard",
+    standard: WATER_DISINFECTION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "USEPA Surface Water Treatment Rules (CT tables) and the WHO Guidelines for Drinking-water Quality: the required CT is a given regulatory value taken from the applicable CT table for the target organism, temperature and pH — the tables themselves are not reproduced here — and CT is computed with the applied dose as the concentration, as in the worked example. No clause, edition or table number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: WATER_DISINFECTION_EXAMPLE,
+  },
+  "rational-runoff": {
+    alias: "rational-runoff",
+    moduleKey: "hyd.rational_runoff",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Hydraulics",
+    domainIcon: "activity",
+    name: "Peak runoff (Rational method)",
+    summary:
+      "Peak stormwater flow from catchment area, runoff coefficient and design rainfall intensity (given from the IDF curves at duration Tc), with the time of concentration by Kirpich's formula.",
+    outputs: "Q_peak",
+    standardHeader: "Governing reference",
+    standard: HYDRO_RATIONAL_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Chow — Applied Hydrology: the rational method Qp = C·i·A/3.6 with the time of concentration by Kirpich's formula Tc = 0.01947·L^0.77·S^(−0.385). The design intensity is a given input, read from the local IDF curves for a duration equal to Tc — it is not calculated here. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: HYDRO_RATIONAL_EXAMPLE,
+  },
+  "unit-hydrograph": {
+    alias: "unit-hydrograph",
+    moduleKey: "hyd.unit_hydrograph",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Hydraulics",
+    domainIcon: "activity",
+    name: "Unit hydrograph & runoff",
+    summary:
+      "Direct-runoff hydrograph from a design storm: rainfall excess over the catchment, runoff volume, and the peak of a triangular hydrograph (Qp = 2V/Tb).",
+    outputs: "Runoff hydrograph, Q_peak",
+    standardHeader: "Governing reference",
+    standard: HYDRO_HYDROGRAPH_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Chow — Applied Hydrology: the triangular unit hydrograph — rainfall excess Pe = P − L over the catchment gives the runoff volume, and the peak of the triangular hydrograph is Qp = 2V/Tb. SCS / Snyder synthetic-UH convolution is not implemented. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: HYDRO_HYDROGRAPH_EXAMPLE,
+  },
+  "flood-frequency": {
+    alias: "flood-frequency",
+    moduleKey: "hyd.flood_frequency",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Hydraulics",
+    domainIcon: "activity",
+    name: "Flood frequency analysis",
+    summary:
+      "Peak discharge for a chosen return period by fitting a Gumbel distribution to an annual-maxima series by the method of moments.",
+    outputs: "Q_T, Return period",
+    standardHeader: "Governing reference",
+    standard: HYDRO_FLOOD_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Chow — Applied Hydrology: the Gumbel distribution fitted by the method of moments — scale β = s·√6/π, location u = mean − 0.5772·β, reduced variate y_T = −ln(−ln(1 − 1/T)), and the T-year flood Q_T = u + β·y_T. Log-Pearson III is not implemented. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: HYDRO_FLOOD_EXAMPLE,
+  },
+  "infiltration": {
+    alias: "infiltration",
+    moduleKey: "hyd.infiltration",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Hydraulics",
+    domainIcon: "activity",
+    name: "Infiltration — Φ-index of a storm",
+    summary:
+      "Storm losses and the Φ-index: the water balance (rainfall minus runoff) spread evenly over the storm as a steady loss rate.",
+    outputs: "L, Φ",
+    standardHeader: "Governing reference",
+    standard: HYDRO_INFILTRATION_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Chow — Applied Hydrology: the Φ-index of a storm — total losses L = P − R from the water balance, spread evenly over the storm as a steady loss rate Φ = L/t. Time-varying infiltration (Horton decay / Green–Ampt) is not implemented. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: HYDRO_INFILTRATION_EXAMPLE,
+  },
+  "hydrostatic-pressure": {
+    alias: "hydrostatic-pressure",
+    moduleKey: "hyd.hydrostatic_pressure",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Hydraulics",
+    domainIcon: "activity",
+    name: "Hydrostatic pressure & gate force",
+    summary:
+      "Gauge pressure at a depth (p = ρgh), the total force on a vertical submerged gate from the centroid pressure (F = p_c·A), absolute pressure, and the pressure head — still water, gauge pressure driving the force.",
+    outputs: "p, p_c, F, p_abs, h",
+    standardHeader: "Governing reference",
+    standard: FLUID_HYDROSTATIC_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "White — Fluid Mechanics: gauge pressure p = ρgh growing linearly with depth, the total force on a vertical gate from the pressure at the centroid F = p_c·A, absolute pressure p_abs = p_gauge + p_atm, and the pressure head h = p/ρg. Still water; atmospheric pressure acts on the dry side of the gate, so gauge pressure drives the force. Inclined-surface force (centre of pressure / moment about a hinge) is not implemented. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: FLUID_HYDROSTATIC_EXAMPLE,
+  },
+  "venturi-meter": {
+    alias: "venturi-meter",
+    moduleKey: "hyd.venturi_meter",
+    version: "0.1.0",
+    domainKey: "hydraulics",
+    domainName: "Hydraulics",
+    domainIcon: "activity",
+    name: "Venturi meter (continuity + Bernoulli)",
+    summary:
+      "A Venturi meter: continuity through the contraction (A₁V₁ = A₂V₂) and Bernoulli for the pressure drop (Δp = ½ρ(V₂² − V₁²)), with the head difference — horizontal meter, ideal flow with no head loss.",
+    outputs: "V_1, V_2, Δp, Δh",
+    standardHeader: "Governing reference",
+    standard: FLUID_VENTURI_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "White — Fluid Mechanics: continuity through the contraction A₁V₁ = A₂V₂ and Bernoulli for the pressure drop Δp = ½ρ(V₂² − V₁²), with the head difference Δh = Δp/ρg. Horizontal meter, ideal flow with no head loss — a real meter loses a little head and reads slightly less. Discharge from a measured Δp (the meter used backwards) and a discharge coefficient are not implemented. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: FLUID_VENTURI_EXAMPLE,
+  },
+  "axial-stress": {
+    alias: "axial-stress",
+    moduleKey: "struct.axial_stress",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Axial stress, strain & extension (Hooke's law)",
+    summary:
+      "Axial stress from P/A, strain from Hooke's law and extension from PL/AE for a prismatic bar, with the stress checked against the yield strength so the elastic calculation is valid. Tension positive; compression shortens the bar — buckling is not checked here (see Column buckling).",
+    outputs: "σ, ε, δ",
+    standardHeader: "Governing standard",
+    standard: SOM_AXIAL_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Gere & Goodno — Mechanics of Materials: axial stress σ = P/A, strain ε = σ/E (Hooke's law) and extension δ = PL/AE for a prismatic bar, with the stress checked against the yield strength f_y so the elastic calculation is valid. Tension is positive; compression (a negative load) shortens the bar and carries a buckling limitation (see Column buckling). No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SOM_AXIAL_ENGINE_EXAMPLE,
+  },
+  "bending-stress": {
+    alias: "bending-stress",
+    moduleKey: "struct.bending_stress",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Bending stress — the flexure formula",
+    summary:
+      "Maximum bending stress in a rectangular section by the flexure formula σ = My/I: second moment of area I = bd³/12, section modulus Z = bd²/6, maximum fibre stress M/Z cross-checked by My/I. Rectangular sections only — any other shape needs its own I and Z.",
+    outputs: "I, Z, σ_max",
+    standardHeader: "Governing standard",
+    standard: SOM_BENDING_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Gere & Goodno — Mechanics of Materials: the flexure formula σ = My/I for a rectangular section — second moment of area I = bd³/12, section modulus Z = bd²/6, maximum fibre stress M/Z cross-checked by My/I. Sagging is positive, hogging negative, and the sign carries through σ_max. Rectangular sections only. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SOM_BENDING_ENGINE_EXAMPLE,
+  },
+  "shear-stress": {
+    alias: "shear-stress",
+    moduleKey: "struct.shear_stress",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Shear stress in a rectangular beam",
+    summary:
+      "Shear stress in a rectangular beam by τ = VQ/Ib: the average V/A, the maximum 1.5× the average at the neutral axis, zero at the outer fibres, cross-checked by VQ/Ib at the neutral axis. The 1.5 factor is a property of the rectangle — for an I-beam the web carries nearly all the shear and this factor does not apply.",
+    outputs: "τ_avg, τ_max",
+    standardHeader: "Governing standard",
+    standard: SOM_SHEAR_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Gere & Goodno — Mechanics of Materials: shear stress in a rectangular beam by τ = VQ/Ib — the average V/A, the maximum 1.5× the average at the neutral axis, zero at the outer fibres, cross-checked by VQ/Ib at the neutral axis (Q 500,000 mm³, I 66,666,666.67 mm⁴ on the golden section). The 1.5 factor is a property of the rectangle's parabolic shear distribution, not a general rule. Rectangular sections only; no shear check against a material allowable (no τ_allow input). No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SOM_SHEAR_ENGINE_EXAMPLE,
+  },
+  torsion: {
+    alias: "torsion",
+    moduleKey: "struct.torsion",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "Torsion — shear stress & angle of twist",
+    summary:
+      "Torsion of a solid circular shaft: polar second moment J = πd⁴/32, maximum shear stress τ = Tr/J at the outer surface, and the angle of twist φ = TL/GJ. Solid circular shafts only; the elastic range is stated, not numerically verified — no shear yield strength is supplied.",
+    outputs: "J, τ_max, φ",
+    standardHeader: "Governing standard",
+    standard: SOM_TORSION_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Gere & Goodno — Mechanics of Materials: torsion of a solid circular shaft — polar second moment J = πd⁴/32, maximum shear stress τ = Tr/J at the outer surface, and the angle of twist φ = TL/GJ. Solid circular shafts only (hollow shafts are not implemented); no numeric shear-yield verification — the elastic range is a stated condition, not a computed check, because no shear yield strength is supplied. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: SOM_TORSION_ENGINE_EXAMPLE,
+  },
+  "beam-calculus": {
+    alias: "beam-calculus",
+    moduleKey: "math.beam_calculus",
+    version: "0.1.0",
+    domainKey: "mathematics",
+    domainName: "Mathematics",
+    domainIcon: "book",
+    name: "Beam calculus — load, shear, moment, area",
+    summary:
+      "A simply-supported beam under a full-span UDL, worked by differentiation and integration: shear from moment, the maximum moment where the shear is zero, the net shear area (the beam closes), and the area under the moment diagram — exact, and estimated by the trapezoidal and Simpson rules.",
+    outputs: "R_A, M_max, ∫V dx, ∫M dx",
+    standardHeader: "Governing standard",
+    standard: MATHS_BEAM_CALCULUS_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Stewart — Calculus: differentiation and integration as a civil engineer uses them on a beam — shear from moment by differentiation, the maximum moment where the shear is zero, and the areas under the shear and moment diagrams by exact integration, estimated by the trapezoidal and Simpson rules. Simpson's rule needs an even number of intervals, so an odd n is refused honestly. Full-span UDL only. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: MATHS_BEAM_CALCULUS_ENGINE_EXAMPLE,
+  },
+  "linear-system-2x2": {
+    alias: "linear-system-2x2",
+    moduleKey: "math.linear_system_2x2",
+    version: "0.1.0",
+    domainKey: "mathematics",
+    domainName: "Mathematics",
+    domainIcon: "book",
+    name: "Solving two equations — elimination & matrices",
+    summary:
+      "A 2×2 system of simultaneous equations: the determinant (non-zero means exactly one solution), x by Cramer's rule, y by substitution, and the answer checked by putting it back into both original equations. A zero determinant is refused — the equations are not independent.",
+    outputs: "det A, x, y",
+    standardHeader: "Governing standard",
+    standard: MATHS_MATRIX_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Kreyszig — Advanced Engineering Mathematics (Part B, Ch. 7, linear systems incl. Cramer's rule): a 2×2 system of simultaneous equations — the determinant, x by Cramer's rule, y by substitution, and the answer checked by putting it back into both original equations. Any coefficient may legitimately be zero or negative (a missing term, a reversed sign), so the form checks only that each one is a finite number; a zero determinant — equations that are not independent — is refused honestly by the engine. 2×2 only. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: MATHS_MATRIX_ENGINE_EXAMPLE,
+  },
+  "beam-ode": {
+    alias: "beam-ode",
+    moduleKey: "math.beam_ode",
+    version: "0.1.0",
+    domainKey: "mathematics",
+    domainName: "Mathematics",
+    domainIcon: "book",
+    name: "The beam equation — integrating to the deflection",
+    summary:
+      "EI·y″ = M(x), integrated twice with the constants fixed by the supports: the first integration constant, the midspan deflection, and the slope at the left support — cross-checked against 5wL⁴/384EI. Simply-supported beam under a full-span UDL only; EI is an assumed input.",
+    outputs: "C_1, δ_mid, y′(0)",
+    standardHeader: "Governing standard",
+    standard: MATHS_BEAM_ODE_ENGINE_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "Kreyszig — Advanced Engineering Mathematics (Part A, ODEs): the beam equation EI·y″ = M(x), integrated twice with the constants fixed by the supports — the first integration constant, the midspan deflection, and the slope at the left support, cross-checked against 5wL⁴/384EI. Simply-supported beam under a full-span UDL only; EI is an assumed input, not measured. No clause, edition or page number is cited. The reference is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: MATHS_BEAM_ODE_ENGINE_EXAMPLE,
   },
   "do-sag": {
     alias: "do-sag",
@@ -1191,6 +1636,31 @@ export function NewAnalysisWizard({
   const [slFck, setSlFck] = useState<number | null>(30);
   const [slFyk, setSlFyk] = useState<number | null>(defaultRcCode === "BS8110" ? 460 : defaultRcCode === "ACI" ? 420 : 500);
 
+  // RC slab DDM (struct.rc_slab_ddm) inputs — one direction of a two-way
+  // flat-plate floor by the ACI 318 Direct Design Method (§8.10). Defaults
+  // reproduce the SkyCiv golden floor (6.0 × 4.0 m, 500 mm square columns,
+  // q_u = 12.56 kN/m², 3 × 3 spans, h = 200 mm, d = 170 mm, f′_c = 25 MPa,
+  // f_y = 420 MPa → M_o = 189.97 kN·m, end-span 49.39 / 98.78 / 132.98,
+  // governing steel 1629.2 mm², U = 0.917 on the minimum thickness).
+  // ACI 318 only — no code selector: EC2 has no coefficient method for
+  // two-way slabs and the BS 8110 tables are the sibling method. Spans are
+  // whole counts (integers ≥ 3, §8.10.2.1). D must be positive and L ≥ 0
+  // (L/D ≤ 2, §8.10.2.6) — the engine refuses D = 0 with or without live
+  // load, while L may be zero.
+  const [ddmL1, setDdmL1] = useState<number | null>(6000);
+  const [ddmL2, setDdmL2] = useState<number | null>(4000);
+  const [ddmC1, setDdmC1] = useState<number | null>(500);
+  const [ddmC2, setDdmC2] = useState<number | null>(500);
+  const [ddmQu, setDdmQu] = useState<number | null>(12.56);
+  const [ddmD, setDdmD] = useState<number | null>(7.8);
+  const [ddmL, setDdmL] = useState<number | null>(2.0);
+  const [ddmSpans1, setDdmSpans1] = useState<number | null>(3);
+  const [ddmSpans2, setDdmSpans2] = useState<number | null>(3);
+  const [ddmH, setDdmH] = useState<number | null>(200);
+  const [ddmDepth, setDdmDepth] = useState<number | null>(170);
+  const [ddmFck, setDdmFck] = useState<number | null>(25);
+  const [ddmFyk, setDdmFyk] = useState<number | null>(420);
+
   // Steel beam (struct.steel_beam) inputs — a hot-rolled I-section under a
   // uniform vertical load. Defaults reproduce the BS 5950 golden example
   // (UB 457×191×67 in S275, simply supported, L = L_b = 6000 mm,
@@ -1225,6 +1695,50 @@ export function NewAnalysisWizard({
   const [sbDeflLimit, setSbDeflLimit] = useState<number | null>(360);
   const [sbRestrained, setSbRestrained] = useState<boolean>(false);
   const [sbLEFactor, setSbLEFactor] = useState<number | null>(1.0);
+
+  // Steel tension member (struct.steel_tension) inputs — a flat bar in
+  // tension, gross vs net section. Defaults reproduce the EC3 golden
+  // example (200 × 12 mm S275 bar, f_y 275 / f_u 430 MPa, 2 × 22 mm
+  // holes → A 2400 mm², A_net 1872 mm², N_pl,Rd 660.0 kN, N_u,Rd
+  // 579.6 kN — the holes govern, N_t,Rd 579.6 kN). The EC3 partial
+  // factors γ_M0 / γ_M2 are left unset — the engine defaults 1.0 / 1.25
+  // apply; the AISC shear-lag factor U is likewise unset (the plate
+  // default 1.0 applies), so neither is a form field.
+  const [tnCode, setTnCode] = useState<"EC3" | "BS5950" | "AISC">("EC3");
+  const [tnB, setTnB] = useState<number | null>(200);
+  const [tnT, setTnT] = useState<number | null>(12);
+  const [tnFy, setTnFy] = useState<number | null>(275);
+  const [tnFu, setTnFu] = useState<number | null>(430);
+  const [tnHoles, setTnHoles] = useState<number | null>(2);
+  const [tnD0, setTnD0] = useState<number | null>(22);
+
+  // Steel bolted connection (struct.steel_bolted_connection) inputs — one
+  // bolt group, shear vs bearing, checked against the member. Defaults
+  // reproduce the EC3 golden example (four M20 grade 8.8 bolts, f_ub 800
+  // MPa, A_s 245 mm², single shear, threads in the plane, on the 200 × 12
+  // mm S275 bar, f_u 430 MPa, e_1 70, e_2 40, p_1 90 mm → F_v,Rd 94.1,
+  // F_b,Rd 206.4, F_Rd 376.3 kN — shear governs; the connection governs
+  // the joint against the bar's 579.6 kN). The EC3 partial factor γ_M2
+  // is left unset — the engine default 1.25 applies — and so is the BS
+  // 5950 shear strength p_s (the grade 8.8 default applies).
+  const [cnCode, setCnCode] = useState<"EC3" | "BS5950" | "AISC">("EC3");
+  const [cnBolts, setCnBolts] = useState<number | null>(4);
+  const [cnPlanes, setCnPlanes] = useState<1 | 2>(1);
+  const [cnD, setCnD] = useState<number | null>(20);
+  const [cnD0, setCnD0] = useState<number | null>(22);
+  const [cnAs, setCnAs] = useState<number | null>(245);
+  const [cnGrade, setCnGrade] = useState<string>("8.8");
+  const [cnFub, setCnFub] = useState<number | null>(800);
+  const [cnBoltType, setCnBoltType] = useState<"A325" | "A490">("A325");
+  const [cnThreadsInPlane, setCnThreadsInPlane] = useState<boolean>(true);
+  const [cnFu, setCnFu] = useState<number | null>(430);
+  const [cnPlateFy, setCnPlateFy] = useState<number | null>(275);
+  const [cnT, setCnT] = useState<number | null>(12);
+  const [cnB, setCnB] = useState<number | null>(200);
+  const [cnE1, setCnE1] = useState<number | null>(70);
+  const [cnE2, setCnE2] = useState<number | null>(40);
+  const [cnP1, setCnP1] = useState<number | null>(90);
+  const [cnMemberKn, setCnMemberKn] = useState<number | null>(579.6);
 
   // RC beam shear (struct.rc_beam_shear) inputs — a single section (scalars).
   // Defaults reproduce the worked example on EC2: b_w = 300, d = 450 (500 mm total
@@ -1419,6 +1933,35 @@ export function NewAnalysisWizard({
   const [pcCapFck, setPcCapFck] = useState<number | null>(30); // cap concrete strength (MPa)
   const [pcCapFyk, setPcCapFyk] = useState<number | null>(460); // cap steel yield (MPa)
 
+  // Phase relationships (geotech.phase_relationships) — Das, Geotechnical
+  // Engineering. Defaults reproduce the golden soil: e 0.85, w 30%,
+  // G_s 2.70, γ_w 9.81 kN/m³ → n 45.9%, S_r 95.3%, γ_d 14.32 kN/m³,
+  // γ 18.61 kN/m³. Water content may be zero (a dry soil) but never
+  // negative; a degree of saturation above 100% is an engine anomaly,
+  // not a wizard refusal — the wizard only refuses impossible inputs.
+  const [phE, setPhE] = useState<number | null>(0.85);
+  const [phW, setPhW] = useState<number | null>(30);
+  const [phGs, setPhGs] = useState<number | null>(2.7);
+  const [phGammaW, setPhGammaW] = useState<number | null>(9.81);
+
+  // Pile group (geotech.pile_group) — Das, Geotechnical Engineering.
+  // Defaults reproduce the golden 3 × 3 group: s 1.8 m, D 0.6 m, L 15 m,
+  // single-pile Q_u 1,391.1 kN, f_s 42 kPa, q_b 720 kPa → Q_u,ind 12,519.9 kN,
+  // Q_u,block 23,284.8 kN — the individuals govern. Rows and cols are
+  // whole piles (integers ≥ 1); the unit resistances may be zero but
+  // never negative. Rows/cols are plain number fields, not a grid
+  // selector — there is no selector here that could start on a value
+  // (cf. pcCapNPiles, which must start null so an untouched cap form
+  // never counts as a cap check).
+  const [pgRows, setPgRows] = useState<number | null>(3);
+  const [pgCols, setPgCols] = useState<number | null>(3);
+  const [pgSpacing, setPgSpacing] = useState<number | null>(1.8);
+  const [pgDiameter, setPgDiameter] = useState<number | null>(0.6);
+  const [pgLength, setPgLength] = useState<number | null>(15);
+  const [pgSingleQu, setPgSingleQu] = useState<number | null>(1391.1);
+  const [pgFs, setPgFs] = useState<number | null>(42);
+  const [pgQb, setPgQb] = useState<number | null>(720);
+
   // Lateral earth pressure (geotech.lateral_earth_pressure) — a retaining wall.
   // Defaults reproduce the flagship gravity-wall golden case (K_a = 0.333,
   // P = 75 kN/m at ȳ = 1.667 m, FS_ot = 3.0, FS_sl = 2.31).
@@ -1536,6 +2079,219 @@ export function NewAnalysisWizard({
   const [hcLaneWidth, setHcLaneWidth] = useState<number | null>(0); // rotated width w (0 skips runoff)
   const [hcNumLanesRotated, setHcNumLanesRotated] = useState<number | null>(1); // lanes rotated n
   const [hcRelativeGradient, setHcRelativeGradient] = useState<number | null>(0); // Δ (0 skips runoff)
+
+  // Pavement design traffic (transport.pavement_traffic) — AASHTO 1993 ESAL
+  // method. Defaults reproduce the golden road: AADT 5,000, 8% heavy, DD 0.5,
+  // LDF 0.8, TF 1.5, r 3%, n 20 years → 240 ESALs/day, G 26.87,
+  // W18 2,353,845 ESALs.
+  const [ptAADT, setPtAADT] = useState<number | null>(5000);
+  const [ptPctHeavy, setPtPctHeavy] = useState<number | null>(8);
+  const [ptDD, setPtDD] = useState<number | null>(0.5);
+  const [ptLDF, setPtLDF] = useState<number | null>(0.8);
+  const [ptTF, setPtTF] = useState<number | null>(1.5);
+  const [ptGrowth, setPtGrowth] = useState<number | null>(3);
+  const [ptLife, setPtLife] = useState<number | null>(20);
+
+  // Flexible pavement (transport.pavement_flexible) — AASHTO 1993 design
+  // equation. Defaults reproduce the golden pavement: W18 2,353,845, CBR 7.5%,
+  // R 90%, S0 0.45, p0 4.2, pt 2.5; 100 mm asphalt (a1 0.44), 175 mm base
+  // (a2 0.14, m2 1.0), 200 mm subbase (a3 0.11, m3 1.0) → M_r 75.0 MPa,
+  // SN_req 3.47, SN_prov 3.56, margin 0.09, U 0.974. A cleared D2/D3 means
+  // no such layer.
+  const [pvW18, setPvW18] = useState<number | null>(2353845);
+  const [pvCBR, setPvCBR] = useState<number | null>(7.5);
+  const [pvReliability, setPvReliability] = useState<number | null>(90);
+  const [pvS0, setPvS0] = useState<number | null>(0.45);
+  const [pvP0, setPvP0] = useState<number | null>(4.2);
+  const [pvPt, setPvPt] = useState<number | null>(2.5);
+  const [pvA1, setPvA1] = useState<number | null>(0.44);
+  const [pvD1, setPvD1] = useState<number | null>(100);
+  const [pvA2, setPvA2] = useState<number | null>(0.14);
+  const [pvD2, setPvD2] = useState<number | null>(175);
+  const [pvM2, setPvM2] = useState<number | null>(1.0);
+  const [pvA3, setPvA3] = useState<number | null>(0.11);
+  const [pvD3, setPvD3] = useState<number | null>(200);
+  const [pvM3, setPvM3] = useState<number | null>(1.0);
+
+  // Rigid pavement (transport.pavement_rigid) — Westergaard load stresses.
+  // Defaults reproduce the golden slab: E 30,000 MPa, h 200 mm, k 0.05 MPa/mm,
+  // μ 0.15, P 50 kN, a 150 mm, f_r 4.5 MPa → l 799.81 mm, b 140.68 mm,
+  // σ_i 1.615, σ_e 2.415 (edge governs), σ_c 2.059, U 0.537.
+  const [prE, setPrE] = useState<number | null>(30000);
+  const [prH, setPrH] = useState<number | null>(200);
+  const [prK, setPrK] = useState<number | null>(0.05);
+  const [prMu, setPrMu] = useState<number | null>(0.15);
+  const [prP, setPrP] = useState<number | null>(50);
+  const [prA, setPrA] = useState<number | null>(150);
+  const [prFr, setPrFr] = useState<number | null>(4.5);
+
+  // Rapid sand filtration (env.water_filtration) — Ten States Standards
+  // practice. Defaults reproduce the golden plant: Q 10,000 m³/day, v 5 m/h,
+  // n 4 beds, backwash 30 m/h for 10 min, 1 backwash/bed/day → Q_h 416.67 m³/h,
+  // A 83.33 m², A_f 21 m² (20.83 rounded up), A_prov 84 m², v_actual 4.96 m/h,
+  // V_bw 420 m³/day (4.2%), v_one_out 6.61 m/h (above the design rate — a
+  // limitation, not a failure). Bed area is null in design mode (it is the
+  // answer); check mode verifies given beds.
+  const [wfSolveFor, setWfSolveFor] = useState<"design" | "check">("design");
+  const [wfFlow, setWfFlow] = useState<number | null>(10000);
+  const [wfRate, setWfRate] = useState<number | null>(5);
+  const [wfNBeds, setWfNBeds] = useState<number | null>(4);
+  const [wfBedArea, setWfBedArea] = useState<number | null>(null);
+  const [wfBackwashRate, setWfBackwashRate] = useState<number | null>(30);
+  const [wfBackwashMin, setWfBackwashMin] = useState<number | null>(10);
+  const [wfBackwashesPerDay, setWfBackwashesPerDay] = useState<number | null>(1);
+
+  // Disinfection CT / chlorination (env.water_disinfection) — USEPA SWTR CT
+  // tables as the source of the GIVEN required CT. Defaults reproduce the
+  // golden plant: Q 10,000 m³/day, demand 1.0 mg/L, residual 0.5 mg/L,
+  // t 30 min, CT_req 45 mg·min/L → D 1.5 mg/L, CT 45 mg·min/L, margin 0
+  // (met exactly, zero margin — a limitation, not a failure), utilisation
+  // 1.0, M 15 kg/day.
+  const [wdFlow, setWdFlow] = useState<number | null>(10000);
+  const [wdDemand, setWdDemand] = useState<number | null>(1.0);
+  const [wdResidual, setWdResidual] = useState<number | null>(0.5);
+  const [wdContactMin, setWdContactMin] = useState<number | null>(30);
+  const [wdCtReq, setWdCtReq] = useState<number | null>(45);
+
+  // Rational method peak runoff (hyd.rational_runoff) — Chow, Applied
+  // Hydrology. Defaults reproduce the golden catchment: A 2.5 km², C 0.45,
+  // L 800 m, S 0.02, i 80 mm/hr (given from the IDF curves at duration
+  // Tc) → Tc 15.1 min, Qp 25.0 m³/s, q 10.0 m³/s/km².
+  const [hrArea, setHrArea] = useState<number | null>(2.5);
+  const [hrCoeff, setHrCoeff] = useState<number | null>(0.45);
+  const [hrFlowPath, setHrFlowPath] = useState<number | null>(800);
+  const [hrSlope, setHrSlope] = useState<number | null>(0.02);
+  const [hrIntensity, setHrIntensity] = useState<number | null>(80);
+
+  // Triangular unit hydrograph (hyd.unit_hydrograph) — Chow, Applied
+  // Hydrology. Defaults reproduce the golden storm on the same catchment:
+  // P 80 mm, losses 30 mm, A 2.5 km², T_b 6 hr → P_e 50 mm,
+  // V 125,000 m³, Qp 11.57 m³/s, Qavg 5.79 m³/s (exactly half the peak).
+  const [hhRainfall, setHhRainfall] = useState<number | null>(80);
+  const [hhLosses, setHhLosses] = useState<number | null>(30);
+  const [hhArea, setHhArea] = useState<number | null>(2.5);
+  const [hhBaseTime, setHhBaseTime] = useState<number | null>(6);
+
+  // Gumbel flood frequency (hyd.flood_frequency) — Chow, Applied
+  // Hydrology. Defaults reproduce the golden record: 20 years of annual
+  // maxima, mean 45 m³/s, s 12 m³/s, T 100 years → β 9.36 m³/s,
+  // u 39.60 m³/s, y_100 4.60, Q100 82.6 m³/s. A 20-year record is short
+  // for a 100-year estimate — an extrapolation, with large uncertainty.
+  const [hfMean, setHfMean] = useState<number | null>(45);
+  const [hfStd, setHfStd] = useState<number | null>(12);
+  const [hfReturnPeriod, setHfReturnPeriod] = useState<number | null>(100);
+  const [hfNYears, setHfNYears] = useState<number | null>(20);
+
+  // Φ-index losses (hyd.infiltration) — Chow, Applied Hydrology.
+  // Defaults reproduce the golden storm: P 60 mm over 3 hr, runoff
+  // 24 mm → losses L 36 mm, Φ 12.0 mm/hr. Zero runoff is a real edge
+  // (the catchment keeps the whole storm).
+  const [hiRainfall, setHiRainfall] = useState<number | null>(60);
+  const [hiRunoff, setHiRunoff] = useState<number | null>(24);
+  const [hiDuration, setHiDuration] = useState<number | null>(3);
+
+  // Hydrostatic pressure & gate force (hyd.hydrostatic_pressure) — White,
+  // Fluid Mechanics. Defaults reproduce the golden gate: water ρ 1000 kg/m³,
+  // g 9.81 m/s², gate 2 m tall × 1 m wide, top edge 2 m below the surface,
+  // gauge pressure reported at 5 m, p_atm 101.3 kPa → p_gauge 49.05 kPa,
+  // p_centroid 29.43 kPa (centroid at 3 m), F 58.86 kN, p_abs 150.35 kPa,
+  // head 5.0 m. The gate top may sit at the surface (0) but never above it.
+  const [hpRho, setHpRho] = useState<number | null>(1000);
+  const [hpG, setHpG] = useState<number | null>(9.81);
+  const [hpDepth, setHpDepth] = useState<number | null>(5);
+  const [hpTopDepth, setHpTopDepth] = useState<number | null>(2);
+  const [hpGateHeight, setHpGateHeight] = useState<number | null>(2);
+  const [hpGateWidth, setHpGateWidth] = useState<number | null>(1);
+  const [hpPatm, setHpPatm] = useState<number | null>(101.3);
+
+  // Venturi meter (hyd.venturi_meter) — White, Fluid Mechanics. Defaults
+  // reproduce the golden meter: 0.3 m pipe narrowing to a 0.15 m throat,
+  // Q 0.1 m³/s, water ρ 1000 kg/m³, g 9.81 m/s² → V₁ 1.4147 m/s,
+  // V₂ 5.6588 m/s, Δp 15.01 kPa, Δh 1.53 m. The throat must be strictly
+  // narrower than the pipe (D₂ < D₁) — a throat as wide as the pipe is
+  // no contraction and no Venturi.
+  const [vnD1, setVnD1] = useState<number | null>(0.3);
+  const [vnD2, setVnD2] = useState<number | null>(0.15);
+  const [vnDischarge, setVnDischarge] = useState<number | null>(0.1);
+  const [vnRho, setVnRho] = useState<number | null>(1000);
+  const [vnG, setVnG] = useState<number | null>(9.81);
+
+  // Axial stress, strain and extension (struct.axial_stress) — Gere &
+  // Goodno, Mechanics of Materials. Defaults reproduce the golden bar:
+  // P 120 kN tension, A 600 mm², E 200 GPa, L 2 m, f_y 275 MPa (S275)
+  // → σ 200 MPa, ε 0.001, δ 2.0 mm. Compression is a negative load —
+  // the stress is checked against f_y either way, with a buckling
+  // limitation (see Column buckling).
+  const [axLoad, setAxLoad] = useState<number | null>(120);
+  const [axArea, setAxArea] = useState<number | null>(600);
+  const [axModulus, setAxModulus] = useState<number | null>(200);
+  const [axLength, setAxLength] = useState<number | null>(2);
+  const [axYield, setAxYield] = useState<number | null>(275);
+
+  // Bending stress in a rectangular section (struct.bending_stress) —
+  // Gere & Goodno, Mechanics of Materials. Defaults reproduce the
+  // golden section: M 20 kN·m sagging, rectangle b 100 mm, d 200 mm
+  // → I 66,666,666.67 mm⁴, Z 666,667 mm³, σ_max 30 MPa. Hogging is a
+  // negative moment; the sign carries through σ_max. No yield check —
+  // the hand example has no f_y input.
+  const [bnMoment, setBnMoment] = useState<number | null>(20);
+  const [bnWidth, setBnWidth] = useState<number | null>(100);
+  const [bnDepth, setBnDepth] = useState<number | null>(200);
+
+  // Shear stress in a rectangular beam (struct.shear_stress) — Gere &
+  // Goodno, Mechanics of Materials. Defaults reproduce the golden beam:
+  // V 30 kN, rectangle b 100 mm, d 200 mm → τ_avg 1.5 MPa, τ_max
+  // 2.25 MPa at the neutral axis, 0 MPa at the outer fibres. The 1.5
+  // factor belongs to the rectangle only. Negative shear is legitimate
+  // (reversed shear) — the sign carries through.
+  const [ssShear, setSsShear] = useState<number | null>(30);
+  const [ssWidth, setSsWidth] = useState<number | null>(100);
+  const [ssDepth, setSsDepth] = useState<number | null>(200);
+
+  // Torsion of a solid circular shaft (struct.torsion) — Gere & Goodno,
+  // Mechanics of Materials. Defaults reproduce the golden shaft: T 1 kN·m,
+  // solid shaft d 50 mm, G 79 GPa, L 1.5 m → J 613,592 mm⁴, τ_max 40.7 MPa,
+  // τ_mid 20.4 MPa, φ 1.77° (0.0309 rad). Reversed torque is a negative
+  // value. Hollow shafts are not implemented; the elastic range is a
+  // stated condition, not a computed check.
+  const [toTorque, setToTorque] = useState<number | null>(1);
+  const [toDiameter, setToDiameter] = useState<number | null>(50);
+  const [toShearModulus, setToShearModulus] = useState<number | null>(79);
+  const [toLength, setToLength] = useState<number | null>(1.5);
+
+  // Beam calculus (math.beam_calculus) — Stewart, Calculus. Defaults
+  // reproduce the golden beam: L 6 m, w 10 kN/m, n 6 intervals of h 1 m →
+  // R_A = R_B = 30 kN, M_max 45 kN·m, ∫V dx = 0 kN·m, ∫M dx = 180 kN·m²
+  // (exact), trapezoidal 175 kN·m², Simpson 180 kN·m². A negative UDL is
+  // a legitimate upward load; intervals must be an even integer ≥ 2
+  // (Simpson's rule). Full-span UDL only.
+  const [bcSpan, setBcSpan] = useState<number | null>(6);
+  const [bcUdl, setBcUdl] = useState<number | null>(10);
+  const [bcIntervals, setBcIntervals] = useState<number | null>(6);
+
+  // Two simultaneous equations (math.linear_system_2x2) — Kreyszig,
+  // Advanced Engineering Mathematics (Part B, Ch. 7). Defaults reproduce
+  // the golden system: 2x + 3y = 13, 5x − y = 7 → det A = −17, x = 2
+  // (Cramer's rule), y = 3 (substitution from equation (2)), both
+  // equations verified by substitution. Any coefficient may legitimately
+  // be zero or negative; a singular system (det = 0) is refused by the
+  // engine, not by the form. 2×2 only.
+  const [mxA1, setMxA1] = useState<number | null>(2);
+  const [mxB1, setMxB1] = useState<number | null>(3);
+  const [mxC1, setMxC1] = useState<number | null>(13);
+  const [mxA2, setMxA2] = useState<number | null>(5);
+  const [mxB2, setMxB2] = useState<number | null>(-1);
+  const [mxC2, setMxC2] = useState<number | null>(7);
+
+  // Beam ODE (math.beam_ode) — Kreyszig, Advanced Engineering Mathematics
+  // (Part A, ODEs). Defaults reproduce the golden beam: L 6 m, w 10 kN/m,
+  // EI 20,000 kN·m² (assumed) → C₁ = −90 kN·m², C₂ = 0, δ_mid 8.44 mm
+  // downward (168.75/EI), slope_A −0.0045 rad; 5wL⁴/384EI = 8.44 mm agrees.
+  // A negative UDL is a legitimate upward load. Simply-supported full-span
+  // UDL only; EI is an assumed input, not measured.
+  const [boSpan, setBoSpan] = useState<number | null>(6);
+  const [boUdl, setBoUdl] = useState<number | null>(10);
+  const [boEI, setBoEI] = useState<number | null>(20000);
 
   // DO-sag (env.do_sag) inputs — scalar. Defaults reproduce the golden example:
   // L₀=20, D₀=2, k_d=0.30, k_r=0.60, DO_sat=9, u=0.4 m/s → t_c=1.96 d,
@@ -1690,6 +2446,18 @@ export function NewAnalysisWizard({
         : sbCode === "EC3"
           ? STEEL_BEAM_EC3_EXAMPLE
           : STEEL_BEAM_EXAMPLE
+      : method === "tension-member"
+      ? tnCode === "AISC"
+        ? STEEL_TENSION_AISC_EXAMPLE
+        : tnCode === "BS5950"
+          ? STEEL_TENSION_BS5950_EXAMPLE
+          : STEEL_TENSION_EXAMPLE
+      : method === "bolted-connection"
+      ? cnCode === "AISC"
+        ? STEEL_CONNECTION_AISC_EXAMPLE
+        : cnCode === "BS5950"
+          ? STEEL_CONNECTION_BS5950_EXAMPLE
+          : STEEL_CONNECTION_EXAMPLE
       : method === "rc-slab"
       ? slCode === "ACI"
         ? RC_SLAB_ACI_EXAMPLE
@@ -1844,6 +2612,18 @@ export function NewAnalysisWizard({
         : sbCode === "EC3"
           ? "BS EN 1993-1-1:2005, §§6.2/6.3.2"
           : "BS 5950-1:2000, §4.2/§4.3.6"
+      : method === "tension-member"
+      ? tnCode === "AISC"
+        ? "AISC 360, Ch. D"
+        : tnCode === "BS5950"
+          ? "BS 5950-1:2000, §4.6"
+          : "BS EN 1993-1-1:2005, §6.2.3"
+      : method === "bolted-connection"
+      ? cnCode === "AISC"
+        ? "AISC 360, Ch. J"
+        : cnCode === "BS5950"
+          ? "BS 5950-1:2000, §6.3"
+          : "BS EN 1993-1-8:2005, §3.6"
       : method === "rc-slab"
       ? slCode === "ACI"
         ? "ACI 318-19, Ch. 7"
@@ -2512,6 +3292,20 @@ export function NewAnalysisWizard({
       setSlHc(num(pick("hc", "slHc"), 0));
       setSlFck(num(pick("fck", "slFck"), 30));
       setSlFyk(num(pick("fyk", "slFyk"), slCodePrefill === "BS8110" ? 460 : slCodePrefill === "ACI" ? 420 : 500));
+    } else if (targetMethod === "rc-slab-ddm") {
+      setDdmL1(num(pick("l1", "ddmL1"), 6000));
+      setDdmL2(num(pick("l2", "ddmL2"), 4000));
+      setDdmC1(num(pick("c1", "ddmC1"), 500));
+      setDdmC2(num(pick("c2", "ddmC2"), 500));
+      setDdmQu(num(pick("qu", "ddmQu"), 12.56));
+      setDdmD(num(pick("D", "ddmD"), 7.8));
+      setDdmL(num(pick("L", "ddmL"), 2.0));
+      setDdmSpans1(num(pick("spans_1", "ddmSpans1"), 3));
+      setDdmSpans2(num(pick("spans_2", "ddmSpans2"), 3));
+      setDdmH(num(pick("h", "ddmH"), 200));
+      setDdmDepth(num(pick("d", "ddmDepth"), 170));
+      setDdmFck(num(pick("fc", "fck"), 25));
+      setDdmFyk(num(pick("fy", "fyk"), 420));
     } else if (targetMethod === "steel-beam") {
       const sbCodePrefill = oneOf(pick("code", "sbCode"), ["BS5950", "EC3", "AISC"] as const, "BS5950");
       setSbCode(sbCodePrefill);
@@ -2544,6 +3338,34 @@ export function NewAnalysisWizard({
       const restrainedPrefill = pick("restrained", "sbRestrained");
       setSbRestrained(restrainedPrefill === true || restrainedPrefill === "true");
       setSbLEFactor(num(pick("LE_factor", "sbLEFactor"), 1.0));
+    } else if (targetMethod === "tension-member") {
+      setTnCode(oneOf(pick("code", "tnCode"), ["EC3", "BS5950", "AISC"] as const, "EC3"));
+      setTnB(num(pick("b", "tnB"), 200));
+      setTnT(num(pick("t", "tnT"), 12));
+      setTnFy(num(pick("fy", "tnFy"), 275));
+      setTnFu(num(pick("fu", "tnFu"), 430));
+      setTnHoles(num(pick("n_holes", "tnHoles"), 2));
+      setTnD0(num(pick("d0", "tnD0"), 22));
+    } else if (targetMethod === "bolted-connection") {
+      setCnCode(oneOf(pick("code", "cnCode"), ["EC3", "BS5950", "AISC"] as const, "EC3"));
+      setCnBolts(num(pick("n_bolts", "cnBolts"), 4));
+      setCnPlanes(num(pick("n_shear_planes", "cnPlanes"), 1) === 2 ? 2 : 1);
+      setCnD(num(pick("d", "cnD"), 20));
+      setCnD0(num(pick("d0", "cnD0"), 22));
+      setCnAs(num(pick("A_s", "cnAs"), 245));
+      setCnGrade(str(pick("bolt_grade", "cnGrade"), "8.8"));
+      setCnFub(num(pick("f_ub", "cnFub"), 800));
+      setCnBoltType(oneOf(pick("bolt_type", "cnBoltType"), ["A325", "A490"] as const, "A325"));
+      const cnThreadsPrefill = pick("threads_in_plane", "cnThreadsInPlane");
+      setCnThreadsInPlane(cnThreadsPrefill === true || cnThreadsPrefill === "true");
+      setCnFu(num(pick("fu", "cnFu"), 430));
+      setCnPlateFy(num(pick("plate_fy", "cnPlateFy"), 275));
+      setCnT(num(pick("t", "cnT"), 12));
+      setCnB(num(pick("b", "cnB"), 200));
+      setCnE1(num(pick("e1", "cnE1"), 70));
+      setCnE2(num(pick("e2", "cnE2"), 40));
+      setCnP1(num(pick("p1", "cnP1"), 90));
+      setCnMemberKn(num(pick("member_resistance_kn", "cnMemberKn"), 579.6));
     } else if (targetMethod === "rc-beam-shear") {
       const rsCodePrefill = oneOf(pick("code", "rsCode"), ["EC2", "ACI", "BS8110"] as const, defaultRcCode);
       setRsCode(rsCodePrefill);
@@ -2712,6 +3534,20 @@ export function NewAnalysisWizard({
       setPcCapFyk(
         num(pick("fyk", "pcCapFyk"), pcCodePrefill === "BS8004" ? 460 : pcCodePrefill === "ACI" ? 420 : 500),
       );
+    } else if (targetMethod === "phase-relationships") {
+      setPhE(num(pick("void_ratio", "phE"), 0.85));
+      setPhW(num(pick("water_content_pct", "phW"), 30));
+      setPhGs(num(pick("specific_gravity", "phGs"), 2.7));
+      setPhGammaW(num(pick("gamma_w", "phGammaW"), 9.81));
+    } else if (targetMethod === "pile-group") {
+      setPgRows(num(pick("rows", "pgRows"), 3));
+      setPgCols(num(pick("cols", "pgCols"), 3));
+      setPgSpacing(num(pick("spacing", "pgSpacing"), 1.8));
+      setPgDiameter(num(pick("diameter", "pgDiameter"), 0.6));
+      setPgLength(num(pick("length", "pgLength"), 15));
+      setPgSingleQu(num(pick("single_capacity", "pgSingleQu"), 1391.1));
+      setPgFs(num(pick("shaft_friction", "pgFs"), 42));
+      setPgQb(num(pick("base_pressure", "pgQb"), 720));
     } else if (targetMethod === "lateral-earth-pressure") {
       setLepMethod(oneOf(pick("method", "lepMethod"), ["rankine", "coulomb"] as const, "rankine"));
       setLepCondition(
@@ -2903,6 +3739,139 @@ export function NewAnalysisWizard({
       const hcGrad = pick("relative_gradient", "hcRelativeGradient");
       setHcRelativeGradient(hcGrad != null ? num(hcGrad, 0) : 0);
       setHcNumLanesRotated(num(pick("num_lanes_rotated", "hcNumLanesRotated"), 1));
+    } else if (targetMethod === "pavement-traffic") {
+      setPtAADT(num(pick("AADT", "ptAADT"), 5000));
+      setPtPctHeavy(num(pick("pct_heavy", "ptPctHeavy"), 8));
+      const ptDd = pick("directional_distribution", "ptDD");
+      setPtDD(ptDd != null ? num(ptDd, 0.5) : 0.5);
+      const ptLdf = pick("lane_distribution", "ptLDF");
+      setPtLDF(ptLdf != null ? num(ptLdf, 0.8) : 0.8);
+      setPtTF(num(pick("truck_factor", "ptTF"), 1.5));
+      setPtGrowth(num(pick("growth_rate", "ptGrowth"), 3));
+      setPtLife(num(pick("design_life", "ptLife"), 20));
+    } else if (targetMethod === "pavement-flexible") {
+      setPvW18(num(pick("W18", "pvW18"), 2353845));
+      setPvCBR(num(pick("CBR", "pvCBR"), 7.5));
+      const pvRel = pick("reliability", "pvReliability");
+      setPvReliability(pvRel != null ? num(pvRel, 90) : 90);
+      const pvS = pick("S0", "pvS0");
+      setPvS0(pvS != null ? num(pvS, 0.45) : 0.45);
+      const pvP = pick("p0", "pvP0");
+      setPvP0(pvP != null ? num(pvP, 4.2) : 4.2);
+      const pvT = pick("pt", "pvPt");
+      setPvPt(pvT != null ? num(pvT, 2.5) : 2.5);
+      setPvA1(num(pick("a1", "pvA1"), 0.44));
+      setPvD1(num(pick("D1_mm", "pvD1"), 100));
+      const pvA2v = pick("a2", "pvA2");
+      setPvA2(pvA2v != null ? num(pvA2v, 0.14) : 0.14);
+      const pvD2v = pick("D2_mm", "pvD2");
+      setPvD2(pvD2v != null ? num(pvD2v, 175) : 175);
+      const pvM2v = pick("m2", "pvM2");
+      setPvM2(pvM2v != null ? num(pvM2v, 1.0) : 1.0);
+      const pvA3v = pick("a3", "pvA3");
+      setPvA3(pvA3v != null ? num(pvA3v, 0.11) : 0.11);
+      const pvD3v = pick("D3_mm", "pvD3");
+      setPvD3(pvD3v != null ? num(pvD3v, 200) : 200);
+      const pvM3v = pick("m3", "pvM3");
+      setPvM3(pvM3v != null ? num(pvM3v, 1.0) : 1.0);
+    } else if (targetMethod === "pavement-rigid") {
+      const prEv = pick("E", "prE");
+      setPrE(prEv != null ? num(prEv, 30000) : 30000);
+      setPrH(num(pick("h", "prH"), 200));
+      setPrK(num(pick("k", "prK"), 0.05));
+      const prMuv = pick("mu", "prMu");
+      setPrMu(prMuv != null ? num(prMuv, 0.15) : 0.15);
+      setPrP(num(pick("P", "prP"), 50));
+      const prAv = pick("a", "prA");
+      setPrA(prAv != null ? num(prAv, 150) : 150);
+      setPrFr(num(pick("f_r", "prFr"), 4.5));
+    } else if (targetMethod === "rapid-sand-filter") {
+      setWfSolveFor(oneOf(pick("solve_for", "wfSolveFor"), ["design", "check"] as const, "design"));
+      setWfFlow(num(pick("flow_m3_day", "wfFlow"), 10000));
+      setWfRate(num(pick("filtration_rate", "wfRate"), 5));
+      setWfNBeds(num(pick("n_beds", "wfNBeds"), 4));
+      const wfBed = pick("bed_area", "wfBedArea");
+      setWfBedArea(wfBed != null ? num(wfBed, 0) : null);
+      const wfBwRate = pick("backwash_rate", "wfBackwashRate");
+      setWfBackwashRate(wfBwRate != null ? num(wfBwRate, 30) : 30);
+      const wfBwMin = pick("backwash_duration_min", "wfBackwashMin");
+      setWfBackwashMin(wfBwMin != null ? num(wfBwMin, 10) : 10);
+      const wfBwDay = pick("backwashes_per_day", "wfBackwashesPerDay");
+      setWfBackwashesPerDay(wfBwDay != null ? num(wfBwDay, 1) : 1);
+    } else if (targetMethod === "disinfection-ct") {
+      setWdFlow(num(pick("flow_m3_day", "wdFlow"), 10000));
+      setWdDemand(num(pick("chlorine_demand", "wdDemand"), 1.0));
+      setWdResidual(num(pick("residual_required", "wdResidual"), 0.5));
+      setWdContactMin(num(pick("contact_time_min", "wdContactMin"), 30));
+      setWdCtReq(num(pick("ct_required", "wdCtReq"), 45));
+    } else if (targetMethod === "rational-runoff") {
+      setHrArea(num(pick("area_km2", "hrArea"), 2.5));
+      setHrCoeff(num(pick("runoff_coefficient", "hrCoeff"), 0.45));
+      setHrFlowPath(num(pick("flow_path_m", "hrFlowPath"), 800));
+      setHrSlope(num(pick("slope", "hrSlope"), 0.02));
+      setHrIntensity(num(pick("intensity_mm_hr", "hrIntensity"), 80));
+    } else if (targetMethod === "unit-hydrograph") {
+      setHhRainfall(num(pick("rainfall_mm", "hhRainfall"), 80));
+      setHhLosses(num(pick("losses_mm", "hhLosses"), 30));
+      setHhArea(num(pick("area_km2", "hhArea"), 2.5));
+      setHhBaseTime(num(pick("base_time_hr", "hhBaseTime"), 6));
+    } else if (targetMethod === "flood-frequency") {
+      setHfMean(num(pick("mean", "hfMean"), 45));
+      setHfStd(num(pick("std_dev", "hfStd"), 12));
+      setHfReturnPeriod(num(pick("return_period", "hfReturnPeriod"), 100));
+      setHfNYears(num(pick("n_years", "hfNYears"), 20));
+    } else if (targetMethod === "infiltration") {
+      setHiRainfall(num(pick("rainfall_mm", "hiRainfall"), 60));
+      setHiRunoff(num(pick("runoff_mm", "hiRunoff"), 24));
+      setHiDuration(num(pick("duration_hr", "hiDuration"), 3));
+    } else if (targetMethod === "hydrostatic-pressure") {
+      setHpRho(num(pick("rho", "hpRho"), 1000));
+      setHpG(num(pick("g", "hpG"), 9.81));
+      setHpDepth(num(pick("depth", "hpDepth"), 5));
+      setHpTopDepth(num(pick("top_depth", "hpTopDepth"), 2));
+      setHpGateHeight(num(pick("gate_height", "hpGateHeight"), 2));
+      setHpGateWidth(num(pick("gate_width", "hpGateWidth"), 1));
+      setHpPatm(num(pick("p_atm", "hpPatm"), 101.3));
+    } else if (targetMethod === "venturi-meter") {
+      setVnD1(num(pick("D1", "vnD1"), 0.3));
+      setVnD2(num(pick("D2", "vnD2"), 0.15));
+      setVnDischarge(num(pick("Q", "vnDischarge"), 0.1));
+      setVnRho(num(pick("rho", "vnRho"), 1000));
+      setVnG(num(pick("g", "vnG"), 9.81));
+    } else if (targetMethod === "axial-stress") {
+      setAxLoad(num(pick("load_kn", "axLoad"), 120));
+      setAxArea(num(pick("area_mm2", "axArea"), 600));
+      setAxModulus(num(pick("modulus_gpa", "axModulus"), 200));
+      setAxLength(num(pick("length_m", "axLength"), 2));
+      setAxYield(num(pick("yield_mpa", "axYield"), 275));
+    } else if (targetMethod === "bending-stress") {
+      setBnMoment(num(pick("moment_knm", "bnMoment"), 20));
+      setBnWidth(num(pick("width_mm", "bnWidth"), 100));
+      setBnDepth(num(pick("depth_mm", "bnDepth"), 200));
+    } else if (targetMethod === "shear-stress") {
+      setSsShear(num(pick("shear_kn", "ssShear"), 30));
+      setSsWidth(num(pick("width_mm", "ssWidth"), 100));
+      setSsDepth(num(pick("depth_mm", "ssDepth"), 200));
+    } else if (targetMethod === "torsion") {
+      setToTorque(num(pick("torque_knm", "toTorque"), 1));
+      setToDiameter(num(pick("diameter_mm", "toDiameter"), 50));
+      setToShearModulus(num(pick("shear_modulus_gpa", "toShearModulus"), 79));
+      setToLength(num(pick("length_m", "toLength"), 1.5));
+    } else if (targetMethod === "beam-calculus") {
+      setBcSpan(num(pick("span_m", "bcSpan"), 6));
+      setBcUdl(num(pick("udl_kn_m", "bcUdl"), 10));
+      setBcIntervals(num(pick("intervals", "bcIntervals"), 6));
+    } else if (targetMethod === "linear-system-2x2") {
+      setMxA1(num(pick("a1", "mxA1"), 2));
+      setMxB1(num(pick("b1", "mxB1"), 3));
+      setMxC1(num(pick("c1", "mxC1"), 13));
+      setMxA2(num(pick("a2", "mxA2"), 5));
+      setMxB2(num(pick("b2", "mxB2"), -1));
+      setMxC2(num(pick("c2", "mxC2"), 7));
+    } else if (targetMethod === "beam-ode") {
+      setBoSpan(num(pick("span_m", "boSpan"), 6));
+      setBoUdl(num(pick("udl_kn_m", "boUdl"), 10));
+      setBoEI(num(pick("ei_knm2", "boEI"), 20000));
     } else if (targetMethod === "do-sag") {
       setDsL0(num(pick("l0", "l0"), 20));
       setDsD0(num(pick("d0", "d0"), 2));
@@ -3247,6 +4216,49 @@ export function NewAnalysisWizard({
       const punchOk = (isPos(slNEd)) === (isPos(slBc));
       return baseOk && checkOk && punchOk;
     }
+    if (method === "rc-slab-ddm") {
+      // Geometry, load, section and materials must be positive; D must be
+      // positive and L ≥ 0 (L/D ≤ 2, §8.10.2.6 — D = 0 refuses, with or
+      // without live load).
+      // The DDM limits are wizard refusals, not engine anomalies: at least
+      // 3 whole continuous spans each direction (§8.10.2.1), the column
+      // smaller than the span, the panel ratio ≤ 2.0 (§8.10.2.3), and the
+      // overall thickness deeper than the effective depth.
+      const baseOk =
+        isPos(ddmL1) &&
+        isPos(ddmL2) &&
+        isPos(ddmC1) &&
+        isPos(ddmC2) &&
+        isPos(ddmQu) &&
+        isPos(ddmH) &&
+        isPos(ddmDepth) &&
+        isPos(ddmFck) &&
+        isPos(ddmFyk) &&
+        ddmD != null &&
+        ddmD >= 0 &&
+        ddmL != null &&
+        ddmL >= 0;
+      if (!baseOk) return false;
+      const spansOk =
+        ddmSpans1 != null &&
+        Number.isInteger(ddmSpans1) &&
+        ddmSpans1 >= 3 &&
+        ddmSpans2 != null &&
+        Number.isInteger(ddmSpans2) &&
+        ddmSpans2 >= 3;
+      if (!spansOk) return false;
+      const geomOk =
+        (ddmC1 ?? 0) < (ddmL1 ?? 0) &&
+        (ddmC2 ?? 0) < (ddmL2 ?? 0) &&
+        Math.max(ddmL1 ?? 0, ddmL2 ?? 0) / Math.min(ddmL1 ?? 0, ddmL2 ?? 0) <= 2.0 &&
+        (ddmH ?? 0) > (ddmDepth ?? 0);
+      if (!geomOk) return false;
+      // L/D ≤ 2 needs a positive D behind any live load, and a factored
+      // load with no dead or live load behind it has no source — so D must
+      // be positive (D = 0 refuses whether L is zero or not) and L ≤ 2D.
+      const loadOk = (ddmD ?? 0) > 0 && (ddmL ?? 0) <= 2.0 * (ddmD ?? 0);
+      return loadOk;
+    }
     if (method === "steel-beam") {
       // Span, load and steel strength are always required; check mode
       // additionally needs the full explicit section (the engine also
@@ -3258,6 +4270,40 @@ export function NewAnalysisWizard({
           ? isPos(sbD) && isPos(sbBf) && isPos(sbTf) && isPos(sbTw) && isPos(sbA) && isPos(sbIx) && isPos(sbIy) && isPos(sbZx) && isPos(sbSx) && isPos(sbRy)
           : true;
       return baseOk && checkOk;
+    }
+    if (method === "tension-member") {
+      // Bar size + both strengths are always required; a holed bar needs
+      // a hole diameter (a hole-less bar needs none).
+      const baseOk = isPos(tnB) && isPos(tnT) && isPos(tnFy) && isPos(tnFu);
+      const holesOk = tnHoles == null || tnHoles <= 0 || isPos(tnD0);
+      return baseOk && holesOk;
+    }
+    if (method === "bolted-connection") {
+      // Bolt count, sizes, plate and geometry are always required, and the
+      // geometry must leave a gauge and clear the holes. Outside AISC the
+      // bolt strength is required (and the stress area with the threads in
+      // the plane); BS 5950 additionally needs the plate grade; AISC reads
+      // the bolt strength from the bolt type. The member resistance is
+      // optional — clear it to skip the member check.
+      const baseOk =
+        numGte(cnBolts, 1) &&
+        isPos(cnD) &&
+        isPos(cnD0) &&
+        (cnD0 ?? 0) > (cnD ?? 0) &&
+        isPos(cnT) &&
+        isPos(cnB) &&
+        (cnE1 ?? 0) > (cnD0 ?? 0) / 2 &&
+        2 * (cnE2 ?? 0) < (cnB ?? 0) &&
+        (cnP1 ?? 0) > (cnD0 ?? 0) &&
+        isPos(cnFu);
+      if (!baseOk) return false;
+      if (cnCode !== "AISC") {
+        if (!isPos(cnFub)) return false;
+        if (cnThreadsInPlane && !isPos(cnAs)) return false;
+      }
+      if (cnCode === "BS5950" && !isPos(cnPlateFy)) return false;
+      if (cnCode === "AISC" && !(cnBoltType === "A325" || cnBoltType === "A490")) return false;
+      return cnMemberKn == null || isPos(cnMemberKn);
     }
     if (method === "rc-beam-shear") {
       const matOk =
@@ -3404,6 +4450,41 @@ export function NewAnalysisWizard({
       }
       return true;
     }
+    if (method === "phase-relationships") {
+      // Void ratio, specific gravity and the unit weight of water must be
+      // positive; water content may be zero (a dry soil) but never
+      // negative. Oversaturation (S_r > 100%) is an engine anomaly, not
+      // a wizard refusal — the inputs are possible numbers, just
+      // inconsistent together.
+      return (
+        isPos(phE) &&
+        phW != null &&
+        phW >= 0 &&
+        isPos(phGs) &&
+        isPos(phGammaW)
+      );
+    }
+    if (method === "pile-group") {
+      // The grid must hold whole piles; geometry and the single-pile
+      // capacity must be positive; the unit resistances may be zero
+      // (a frictionless shaft, a tip in nothing) but never negative.
+      return (
+        pgRows != null &&
+        Number.isInteger(pgRows) &&
+        pgRows >= 1 &&
+        pgCols != null &&
+        Number.isInteger(pgCols) &&
+        pgCols >= 1 &&
+        isPos(pgSpacing) &&
+        isPos(pgDiameter) &&
+        isPos(pgLength) &&
+        isPos(pgSingleQu) &&
+        pgFs != null &&
+        pgFs >= 0 &&
+        pgQb != null &&
+        pgQb >= 0
+      );
+    }
     if (method === "lateral-earth-pressure") {
       if (!(isPos(lepH)) || !(isPos(lepGamma))) return false;
       // Need a meaningful strength unless at-rest is driven by an explicit K₀.
@@ -3478,6 +4559,220 @@ export function NewAnalysisWizard({
       if (needE && !isFiniteNum(hcSuperelevation)) return false;
       return true;
     }
+    if (method === "pavement-traffic") {
+      // AADT and the truck factor drive the damage; the growth rate may be
+      // zero (no growth) but never negative; % heavy is 0–100 (0 is a real
+      // zero-traffic road the engine flags as an anomaly); DD/LDF default
+      // in the engine when cleared, so null is valid and a given value must
+      // sit in (0, 1].
+      const distOk =
+        (ptDD == null || (ptDD > 0 && ptDD <= 1)) && (ptLDF == null || (ptLDF > 0 && ptLDF <= 1));
+      return (
+        isPos(ptAADT) &&
+        ptPctHeavy != null &&
+        ptPctHeavy >= 0 &&
+        ptPctHeavy <= 100 &&
+        isPos(ptTF) &&
+        ptGrowth != null &&
+        ptGrowth >= 0 &&
+        isPos(ptLife) &&
+        distOk
+      );
+    }
+    if (method === "pavement-flexible") {
+      // Traffic, subgrade and the surface layer are always required; the
+      // terminal serviceability must sit below the initial one when both
+      // are given; a cleared D2/D3 means no such layer.
+      const serviceOk = pvP0 == null || pvPt == null || pvPt < pvP0;
+      return isPos(pvW18) && isPos(pvCBR) && isPos(pvA1) && isPos(pvD1) && serviceOk;
+    }
+    if (method === "pavement-rigid") {
+      // Slab, subgrade, load and strength are always required; μ sits in
+      // [0, 0.5) when given (0.5 is the incompressible limit); E and the
+      // contact radius default in the engine when cleared.
+      const muOk = prMu == null || (prMu >= 0 && prMu < 0.5);
+      return isPos(prH) && isPos(prK) && isPos(prP) && isPos(prFr) && muOk;
+    }
+    if (method === "rapid-sand-filter") {
+      // Flow, rate and bed count are always required (n an integer ≥ 1);
+      // check mode needs a bed area to verify; backwash rate/duration must
+      // be positive when given (cleared = engine default), backwashes/day
+      // zero or more when given (0 = no backwash water that day).
+      const bedOk = wfSolveFor !== "check" || isPos(wfBedArea);
+      const bwRateOk = wfBackwashRate == null || wfBackwashRate > 0;
+      const bwMinOk = wfBackwashMin == null || wfBackwashMin > 0;
+      const bwDayOk = wfBackwashesPerDay == null || wfBackwashesPerDay >= 0;
+      return (
+        isPos(wfFlow) &&
+        isPos(wfRate) &&
+        wfNBeds != null &&
+        Number.isInteger(wfNBeds) &&
+        wfNBeds >= 1 &&
+        bedOk &&
+        bwRateOk &&
+        bwMinOk &&
+        bwDayOk
+      );
+    }
+    if (method === "disinfection-ct") {
+      // Flow, contact time and the required CT must be positive; demand and
+      // residual may be zero (a zero dose is refused by the engine), never
+      // negative. CT_req is a given regulatory value, never looked up.
+      return (
+        isPos(wdFlow) &&
+        wdDemand != null &&
+        wdDemand >= 0 &&
+        wdResidual != null &&
+        wdResidual >= 0 &&
+        isPos(wdContactMin) &&
+        isPos(wdCtReq)
+      );
+    }
+    if (method === "rational-runoff") {
+      // Area, flow path, slope and intensity must be positive; the runoff
+      // coefficient is a fraction in (0, 1] — the engine refuses C > 1.
+      return (
+        isPos(hrArea) &&
+        isPos(hrFlowPath) &&
+        isPos(hrSlope) &&
+        isPos(hrIntensity) &&
+        hrCoeff != null &&
+        hrCoeff > 0 &&
+        hrCoeff <= 1
+      );
+    }
+    if (method === "unit-hydrograph") {
+      // Rainfall, area and base time must be positive; losses may be zero
+      // but must stay below the rainfall — the engine refuses a
+      // non-positive excess (losses ≥ rainfall).
+      return (
+        isPos(hhRainfall) &&
+        isPos(hhArea) &&
+        isPos(hhBaseTime) &&
+        hhLosses != null &&
+        hhLosses >= 0 &&
+        numLt(hhLosses, hhRainfall)
+      );
+    }
+    if (method === "flood-frequency") {
+      // Mean and spread must be positive, the return period greater than
+      // 1 (T = 1 makes the reduced variate undefined), the record at
+      // least 2 whole years.
+      return (
+        isPos(hfMean) &&
+        isPos(hfStd) &&
+        hfReturnPeriod != null &&
+        hfReturnPeriod > 1 &&
+        hfNYears != null &&
+        Number.isInteger(hfNYears) &&
+        hfNYears >= 2
+      );
+    }
+    if (method === "infiltration") {
+      // Rainfall and duration must be positive; runoff may be zero (a
+      // catchment can keep the whole storm) but must not exceed the
+      // rainfall — the engine refuses a broken water balance.
+      return (
+        isPos(hiRainfall) &&
+        isPos(hiDuration) &&
+        hiRunoff != null &&
+        hiRunoff >= 0 &&
+        numLte(hiRunoff, hiRainfall)
+      );
+    }
+    if (method === "hydrostatic-pressure") {
+      // Density, gravity, depth, gate size and the atmosphere must all be
+      // positive; the gate top may sit at the surface (0) but never above
+      // it — the engine refuses a negative top depth.
+      return (
+        isPos(hpRho) &&
+        isPos(hpG) &&
+        isPos(hpDepth) &&
+        hpTopDepth != null &&
+        hpTopDepth >= 0 &&
+        isPos(hpGateHeight) &&
+        isPos(hpGateWidth) &&
+        isPos(hpPatm)
+      );
+    }
+    if (method === "venturi-meter") {
+      // Both diameters and the discharge must be positive, and the throat
+      // must be strictly narrower than the pipe — a throat as wide as the
+      // pipe (or wider) is no contraction and the engine refuses it.
+      return (
+        isPos(vnD1) &&
+        isPos(vnD2) &&
+        numLt(vnD2, vnD1) &&
+        isPos(vnDischarge) &&
+        isPos(vnRho) &&
+        isPos(vnG)
+      );
+    }
+    if (method === "axial-stress") {
+      // Load must be non-zero (tension positive, compression negative);
+      // area, modulus, length and yield must all be positive.
+      return (
+        isNonZero(axLoad) &&
+        isPos(axArea) &&
+        isPos(axModulus) &&
+        isPos(axLength) &&
+        isPos(axYield)
+      );
+    }
+    if (method === "bending-stress") {
+      // Moment must be non-zero (sagging positive, hogging negative);
+      // width and depth must be positive (rectangular section only).
+      return isNonZero(bnMoment) && isPos(bnWidth) && isPos(bnDepth);
+    }
+    if (method === "shear-stress") {
+      // Shear must be non-zero (reversed shear is a negative value);
+      // width and depth must be positive (rectangular section only —
+      // the 1.5 factor belongs to rectangles).
+      return isNonZero(ssShear) && isPos(ssWidth) && isPos(ssDepth);
+    }
+    if (method === "torsion") {
+      // Torque must be non-zero (reversed torque is a negative value);
+      // diameter, shear modulus and length must all be positive
+      // (solid circular shaft only).
+      return (
+        isNonZero(toTorque) &&
+        isPos(toDiameter) &&
+        isPos(toShearModulus) &&
+        isPos(toLength)
+      );
+    }
+    if (method === "beam-calculus") {
+      // Span must be positive; the UDL must be non-zero (a negative UDL
+      // is a legitimate upward load); intervals must be an even integer
+      // ≥ 2 — Simpson's rule needs even n, so an odd n is refused.
+      return (
+        isPos(bcSpan) &&
+        isNonZero(bcUdl) &&
+        bcIntervals != null &&
+        Number.isInteger(bcIntervals) &&
+        bcIntervals % 2 === 0 &&
+        bcIntervals >= 2
+      );
+    }
+    if (method === "linear-system-2x2") {
+      // All six coefficients must be finite numbers — any of them may
+      // legitimately be zero or negative (a missing term, a reversed
+      // sign), so the check is finiteness, not truthiness. The singular
+      // (det = 0) refusal is the engine's.
+      return (
+        isFiniteNum(mxA1) &&
+        isFiniteNum(mxB1) &&
+        isFiniteNum(mxC1) &&
+        isFiniteNum(mxA2) &&
+        isFiniteNum(mxB2) &&
+        isFiniteNum(mxC2)
+      );
+    }
+    if (method === "beam-ode") {
+      // Span and EI must be positive; the UDL must be non-zero (a
+      // negative UDL is a legitimate upward load).
+      return isPos(boSpan) && isNonZero(boUdl) && isPos(boEI);
+    }
     if (method === "do-sag")
       return isPos(dsL0) && isPos(dsKd) && isPos(dsKr) && isPos(dsDoSat);
     if (method === "hydraulic-jump") return isPos(hjY1) && isPos(hjQ);
@@ -3546,7 +4841,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -3681,6 +4976,24 @@ export function NewAnalysisWizard({
       }
       return body;
     }
+    if (method === "rc-slab-ddm")
+      return {
+        module: "rc-slab-ddm",
+        ddmL1: ddmL1 ?? 0,
+        ddmL2: ddmL2 ?? 0,
+        ddmC1: ddmC1 ?? 0,
+        ddmC2: ddmC2 ?? 0,
+        ddmQu: ddmQu ?? 0,
+        ddmD: ddmD ?? 0,
+        ddmL: ddmL ?? 0,
+        ddmSpans1: ddmSpans1 ?? 0,
+        ddmSpans2: ddmSpans2 ?? 0,
+        ddmH: ddmH ?? 0,
+        ddmDepth: ddmDepth ?? 0,
+        fck: ddmFck ?? 0,
+        fyk: ddmFyk ?? 0,
+        standard,
+      };
     if (method === "steel-beam") {
       const body: ComputeBody = {
         module: "steel-beam",
@@ -3723,6 +5036,57 @@ export function NewAnalysisWizard({
       if (isPos(sbDeflLimit)) body.sbDeflLimit = sbDeflLimit;
       if (sbRestrained) body.sbRestrained = true;
       if (isPos(sbLEFactor)) body.sbLEFactor = sbLEFactor;
+      return body;
+    }
+    if (method === "tension-member") {
+      const body: ComputeBody = {
+        module: "tension-member",
+        tnCode: tnCode,
+        tnB: tnB ?? 0,
+        tnT: tnT ?? 0,
+        tnFy: tnFy ?? 0,
+        tnFu: tnFu ?? 0,
+        tnHoles: tnHoles ?? 0,
+        standard,
+      };
+      // A hole diameter is only sent for a holed bar; the EC3 partial
+      // factors and the AISC shear-lag factor are left unset — the engine
+      // defaults (γ_M0 1.0, γ_M2 1.25, U 1.0) apply.
+      if ((tnHoles ?? 0) > 0 && isPos(tnD0)) body.tnD0 = tnD0;
+      return body;
+    }
+    if (method === "bolted-connection") {
+      const body: ComputeBody = {
+        module: "bolted-connection",
+        cnCode: cnCode,
+        cnBolts: cnBolts ?? 0,
+        cnPlanes: cnPlanes,
+        cnD: cnD ?? 0,
+        cnD0: cnD0 ?? 0,
+        cnThreadsInPlane: cnThreadsInPlane,
+        cnFu: cnFu ?? 0,
+        cnT: cnT ?? 0,
+        cnB: cnB ?? 0,
+        cnE1: cnE1 ?? 0,
+        cnE2: cnE2 ?? 0,
+        cnP1: cnP1 ?? 0,
+        standard,
+      };
+      // EC3 / BS 5950 shear needs the bolt strength and, with the threads
+      // in the plane, the stress area; AISC reads both from the bolt type.
+      if (cnCode !== "AISC") {
+        body.cnFub = cnFub ?? 0;
+        if (cnThreadsInPlane && isPos(cnAs)) body.cnAs = cnAs;
+        if (cnGrade) body.cnGrade = cnGrade;
+      } else {
+        body.cnBoltType = cnBoltType;
+      }
+      // BS 5950 bearing needs the plate grade. The EC3 partial factor
+      // γ_M2 and the BS 5950 shear strength p_s are left unset — the
+      // engine defaults (1.25; grade 8.8) apply.
+      if (cnCode === "BS5950" && isPos(cnPlateFy)) body.cnPlateFy = cnPlateFy;
+      // The member check is added only when a member resistance is given.
+      if (isPos(cnMemberKn)) body.cnMemberKn = cnMemberKn;
       return body;
     }
     if (method === "rc-beam-shear") {
@@ -3956,6 +5320,28 @@ export function NewAnalysisWizard({
       }
       return body;
     }
+    if (method === "phase-relationships")
+      return {
+        module: "phase-relationships",
+        phE: phE ?? 0,
+        phW: phW ?? 0,
+        phGs: phGs ?? 0,
+        phGammaW: phGammaW ?? 0,
+        standard,
+      };
+    if (method === "pile-group")
+      return {
+        module: "pile-group",
+        pgRows: pgRows ?? 0,
+        pgCols: pgCols ?? 0,
+        pgSpacing: pgSpacing ?? 0,
+        pgDiameter: pgDiameter ?? 0,
+        pgLength: pgLength ?? 0,
+        pgSingleQu: pgSingleQu ?? 0,
+        pgFs: pgFs ?? 0,
+        pgQb: pgQb ?? 0,
+        standard,
+      };
     if (method === "lateral-earth-pressure") {
       const body: ComputeBody = {
         module: "lateral-earth-pressure",
@@ -4167,6 +5553,213 @@ export function NewAnalysisWizard({
         hcLaneWidth: isPos(hcLaneWidth) ? hcLaneWidth : null,
         hcNumLanesRotated: isPos(hcNumLanesRotated) ? hcNumLanesRotated : null,
         hcRelativeGradient: isPos(hcRelativeGradient) ? hcRelativeGradient : null,
+        standard,
+      };
+    if (method === "pavement-traffic")
+      return {
+        module: "pavement-traffic",
+        ptAADT: ptAADT ?? 0,
+        ptPctHeavy: ptPctHeavy ?? 0,
+        // DD/LDF default in the engine (0.5 / 0.8) when omitted.
+        ptDD: isPos(ptDD) ? ptDD : null,
+        ptLDF: isPos(ptLDF) ? ptLDF : null,
+        ptTF: ptTF ?? 0,
+        ptGrowth: ptGrowth ?? 0,
+        ptLife: ptLife ?? 0,
+        standard,
+      };
+    if (method === "pavement-flexible")
+      return {
+        module: "pavement-flexible",
+        pvW18: pvW18 ?? 0,
+        pvCBR: pvCBR ?? 0,
+        pvReliability: isPos(pvReliability) ? pvReliability : null,
+        pvS0: isPos(pvS0) ? pvS0 : null,
+        pvP0: isPos(pvP0) ? pvP0 : null,
+        pvPt: isPos(pvPt) ? pvPt : null,
+        pvA1: pvA1 ?? 0,
+        pvD1: pvD1 ?? 0,
+        // A cleared D2/D3 means no such layer — send the layer only when
+        // its thickness is given, with its coefficient and drainage.
+        ...(isPos(pvD2)
+          ? {
+              pvD2,
+              pvA2: isPos(pvA2) ? pvA2 : null,
+              pvM2: isPos(pvM2) ? pvM2 : null,
+            }
+          : {}),
+        ...(isPos(pvD3)
+          ? {
+              pvD3,
+              pvA3: isPos(pvA3) ? pvA3 : null,
+              pvM3: isPos(pvM3) ? pvM3 : null,
+            }
+          : {}),
+        standard,
+      };
+    if (method === "pavement-rigid")
+      return {
+        module: "pavement-rigid",
+        // E, μ and the contact radius default in the engine (30,000 MPa,
+        // 0.15, 150 mm) when omitted.
+        prE: isPos(prE) ? prE : null,
+        prH: prH ?? 0,
+        prK: prK ?? 0,
+        prMu: prMu != null ? prMu : null,
+        prP: prP ?? 0,
+        prA: isPos(prA) ? prA : null,
+        prFr: prFr ?? 0,
+        standard,
+      };
+    if (method === "rapid-sand-filter")
+      return {
+        module: "rapid-sand-filter",
+        wfSolveFor,
+        wfFlow: wfFlow ?? 0,
+        wfRate: wfRate ?? 0,
+        wfNBeds: wfNBeds ?? 0,
+        // Bed area is the answer in design mode — never sent there (the
+        // engine refuses it); in check mode it is the given being verified.
+        wfBedArea: wfSolveFor === "check" ? wfBedArea ?? null : null,
+        // Backwash rate/duration default in the engine (30 m/h, 10 min)
+        // when cleared; backwashes/day defaults to 1.
+        wfBackwashRate: isPos(wfBackwashRate) ? wfBackwashRate : null,
+        wfBackwashMin: isPos(wfBackwashMin) ? wfBackwashMin : null,
+        wfBackwashesPerDay:
+          wfBackwashesPerDay != null && wfBackwashesPerDay >= 0 ? wfBackwashesPerDay : null,
+        standard,
+      };
+    if (method === "disinfection-ct")
+      return {
+        module: "disinfection-ct",
+        wdFlow: wdFlow ?? 0,
+        wdDemand: wdDemand ?? 0,
+        wdResidual: wdResidual ?? 0,
+        wdContactMin: wdContactMin ?? 0,
+        wdCtReq: wdCtReq ?? 0,
+        standard,
+      };
+    if (method === "rational-runoff")
+      return {
+        module: "rational-runoff",
+        hrArea: hrArea ?? 0,
+        hrCoeff: hrCoeff ?? 0,
+        hrFlowPath: hrFlowPath ?? 0,
+        hrSlope: hrSlope ?? 0,
+        hrIntensity: hrIntensity ?? 0,
+        standard,
+      };
+    if (method === "unit-hydrograph")
+      return {
+        module: "unit-hydrograph",
+        hhRainfall: hhRainfall ?? 0,
+        hhLosses: hhLosses ?? 0,
+        hhArea: hhArea ?? 0,
+        hhBaseTime: hhBaseTime ?? 0,
+        standard,
+      };
+    if (method === "flood-frequency")
+      return {
+        module: "flood-frequency",
+        hfMean: hfMean ?? 0,
+        hfStd: hfStd ?? 0,
+        hfReturnPeriod: hfReturnPeriod ?? 0,
+        hfNYears: hfNYears ?? 0,
+        standard,
+      };
+    if (method === "infiltration")
+      return {
+        module: "infiltration",
+        hiRainfall: hiRainfall ?? 0,
+        hiRunoff: hiRunoff ?? 0,
+        hiDuration: hiDuration ?? 0,
+        standard,
+      };
+    if (method === "hydrostatic-pressure")
+      return {
+        module: "hydrostatic-pressure",
+        hpRho: hpRho ?? 0,
+        hpG: hpG ?? 0,
+        hpDepth: hpDepth ?? 0,
+        hpTopDepth: hpTopDepth ?? 0,
+        hpGateHeight: hpGateHeight ?? 0,
+        hpGateWidth: hpGateWidth ?? 0,
+        hpPatm: hpPatm ?? 0,
+        standard,
+      };
+    if (method === "venturi-meter")
+      return {
+        module: "venturi-meter",
+        vnD1: vnD1 ?? 0,
+        vnD2: vnD2 ?? 0,
+        vnDischarge: vnDischarge ?? 0,
+        vnRho: vnRho ?? 0,
+        vnG: vnG ?? 0,
+        standard,
+      };
+    if (method === "axial-stress")
+      return {
+        module: "axial-stress",
+        axLoad: axLoad ?? 0,
+        axArea: axArea ?? 0,
+        axModulus: axModulus ?? 0,
+        axLength: axLength ?? 0,
+        axYield: axYield ?? 0,
+        standard,
+      };
+    if (method === "bending-stress")
+      return {
+        module: "bending-stress",
+        bnMoment: bnMoment ?? 0,
+        bnWidth: bnWidth ?? 0,
+        bnDepth: bnDepth ?? 0,
+        standard,
+      };
+    if (method === "shear-stress")
+      return {
+        module: "shear-stress",
+        ssShear: ssShear ?? 0,
+        ssWidth: ssWidth ?? 0,
+        ssDepth: ssDepth ?? 0,
+        standard,
+      };
+    if (method === "torsion")
+      return {
+        module: "torsion",
+        toTorque: toTorque ?? 0,
+        toDiameter: toDiameter ?? 0,
+        toShearModulus: toShearModulus ?? 0,
+        toLength: toLength ?? 0,
+        standard,
+      };
+    if (method === "beam-calculus")
+      return {
+        module: "beam-calculus",
+        bcSpan: bcSpan ?? 0,
+        bcUdl: bcUdl ?? 0,
+        // Cleared intervals fall back to 0, which buildInputs refuses
+        // (intervals must be an even integer ≥ 2) — never silently
+        // defaulted to 6 behind the form's back.
+        bcIntervals: bcIntervals ?? 0,
+        standard,
+      };
+    if (method === "linear-system-2x2")
+      return {
+        module: "linear-system-2x2",
+        mxA1: mxA1 ?? 0,
+        mxB1: mxB1 ?? 0,
+        mxC1: mxC1 ?? 0,
+        mxA2: mxA2 ?? 0,
+        mxB2: mxB2 ?? 0,
+        mxC2: mxC2 ?? 0,
+        standard,
+      };
+    if (method === "beam-ode")
+      return {
+        module: "beam-ode",
+        boSpan: boSpan ?? 0,
+        boUdl: boUdl ?? 0,
+        boEI: boEI ?? 0,
         standard,
       };
     if (method === "do-sag")
@@ -6880,6 +8473,207 @@ export function NewAnalysisWizard({
           </div>
         )}
 
+        {step === 3 && method === "rc-slab-ddm" && (
+          <div className="space-y-5">
+            {/* Design code — ACI 318 only, no selector */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">ACI 318-19 §8.10</strong> only — the Direct
+                Design Method for a two-way flat-plate floor without beams, exterior edge without edge beam.
+                EC2 has no coefficient method for two-way slabs (EN 1992-1-1 Annex I needs a proven analysis),
+                and the BS 8110 single-panel coefficient tables are the sibling RC slab — two-way method.
+                One direction per run: design the long direction, then run again with l_1 and l_2 swapped
+                for the other direction (with its own, usually smaller, effective depth).
+              </p>
+            </div>
+
+            {/* Floor geometry */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Floor geometry</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Spans are centre-to-centre of supports; the clear span l_n is the span less the column
+                dimension (floored at 0.65·l_1). The column strip is min(l_1, l_2)/2 wide, the middle strip
+                the rest of l_2. Both directions need at least 3 continuous spans, and the longer/shorter
+                panel ratio must not exceed 2.0.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Span in the direction of the moments l_1 (mm)</span>
+                  <NumberField
+                    step="100"
+                    value={ddmL1}
+                    min={0}
+                    onChange={setDdmL1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Transverse span l_2 — design-strip width (mm)</span>
+                  <NumberField
+                    step="100"
+                    value={ddmL2}
+                    min={0}
+                    onChange={setDdmL2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column dimension c_1 (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={ddmC1}
+                    min={0}
+                    onChange={setDdmC1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Column dimension c_2 (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={ddmC2}
+                    min={0}
+                    onChange={setDdmC2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Continuous spans in the l_1 direction</span>
+                  <NumberField
+                    step="1"
+                    value={ddmSpans1}
+                    min={1}
+                    onChange={setDdmSpans1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Continuous spans in the l_2 direction</span>
+                  <NumberField
+                    step="1"
+                    value={ddmSpans2}
+                    min={1}
+                    onChange={setDdmSpans2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Loads */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Loads</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                q_u is the TOTAL factored uniformly distributed load — the engine does not recompute it from
+                D and L. D and L are the unfactored dead and live loads, used only for the L/D ≤ 2 limit
+                (§8.10.2.6): D must be positive, and L must not exceed twice D.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Total factored load q_u (kN/m²)</span>
+                  <NumberField
+                    step="0.1"
+                    value={ddmQu}
+                    min={0}
+                    onChange={setDdmQu}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Unfactored dead load D (kN/m²)</span>
+                  <NumberField
+                    step="0.1"
+                    value={ddmD}
+                    min={0}
+                    onChange={setDdmD}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Unfactored live load L (kN/m²)</span>
+                  <NumberField
+                    step="0.1"
+                    value={ddmL}
+                    min={0}
+                    onChange={setDdmL}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Section and materials */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Section and materials</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Overall slab thickness h (mm)</span>
+                  <NumberField
+                    step="5"
+                    value={ddmH}
+                    min={0}
+                    onChange={setDdmH}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
+                  <NumberField
+                    step="5"
+                    value={ddmDepth}
+                    min={0}
+                    onChange={setDdmDepth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Concrete cylinder strength f′_c (MPa)</span>
+                  <NumberField
+                    step="1"
+                    value={ddmFck}
+                    min={0}
+                    onChange={setDdmFck}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Steel yield strength f_y (MPa)</span>
+                  <NumberField
+                    step="5"
+                    value={ddmFyk}
+                    min={0}
+                    onChange={setDdmFyk}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                The minimum thickness (Table 8.3.1.1) is tabulated for f_y = 280, 420 and 520 MPa — another
+                grade still runs, but h_min is not evaluated for it.
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give positive spans, column dimensions, factored load, thickness, depth and both material
+                strengths, a positive dead load with live load no more than twice it, at least 3 continuous
+                spans each direction, columns smaller than their spans, a panel ratio of 2.0 or less, and a
+                thickness deeper than the effective depth.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The total static moment M_o and its distribution along the span and across the strips, the
+                required steel per strip location, the beam and punching shear checks and the minimum
+                thickness are computed inside the sandboxed engine — not here in the browser. Flat plate
+                without beams or drop panels; no moment transfer to columns, no Equivalent Frame Method.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "steel-beam" && (
           <div className="space-y-5">
             {/* Design code */}
@@ -7317,6 +9111,466 @@ export function NewAnalysisWizard({
                   : "The section class, the moment and shear capacities, the lateral-torsional buckling resistance and the deflection"}{" "}
                 are computed inside the sandboxed engine — not here in the browser. Hot-rolled I-section only;
                 no connections, axial load, torsion, web openings or fire design.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "tension-member" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">EC3</strong> designs to BS EN 1993-1-1 §6.2.3 —
+                the smaller of the gross-section plastic resistance (N_pl,Rd = A·f_y/γ_M0) and the net-section
+                ultimate resistance (N_u,Rd = 0.9·A_net·f_u/γ_M2), with γ_M0 = 1.0 and γ_M2 = 1.25.{" "}
+                <strong className="font-semibold text-text">BS 5950-1</strong> designs to §4.6.1 / cl 3.4.3
+                (P_t = p_y·A_e, K_e = 1.2 for S275 / 1.1 for S355, capped at the gross capacity).{" "}
+                <strong className="font-semibold text-text">AISC 360</strong> designs to Chapter D (LRFD) —
+                yielding 0.90·F_y·A_g against rupture 0.75·F_u·A_e, with U = 1.0 for a plate bolted through its
+                full width.
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC3", "EC3 (BS EN 1993-1-1)"],
+                    ["BS5950", "BS 5950-1"],
+                    ["AISC", "AISC 360"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setTnCode(c)}
+                    className={`h-7 rounded px-2.5 ${tnCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Bar */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Bar</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Bar width b (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={tnB}
+                    min={0}
+                    onChange={setTnB}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Bar thickness t (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={tnT}
+                    min={0}
+                    onChange={setTnT}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{tnCode === "AISC" ? "Yield strength F_y (MPa)" : tnCode === "BS5950" ? "Yield strength p_y (MPa)" : "Yield strength f_y (MPa)"}</span>
+                  <NumberField
+                    step="5"
+                    value={tnFy}
+                    min={0}
+                    onChange={setTnFy}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    S275 = 275 MPa (BS 5950 / EC3); A992 = 345 MPa (AISC).
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{tnCode === "AISC" ? "Ultimate strength F_u (MPa)" : "Ultimate strength f_u (MPa)"}</span>
+                  <NumberField
+                    step="5"
+                    value={tnFu}
+                    min={0}
+                    onChange={setTnFu}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    S275 = 430 MPa; the engine refuses f_u below f_y.
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {/* Holes */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Bolt holes</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Holes across the section</span>
+                  <NumberField
+                    step="1"
+                    value={tnHoles}
+                    min={0}
+                    onChange={setTnHoles}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Holes in one line across the section at the critical cross-section; 0 = no holes.
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Hole diameter d_0 (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={tnD0}
+                    min={0}
+                    onChange={setTnD0}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Required when the bar has holes; ignored for a hole-less bar.
+                  </span>
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                Staggered holes (the s²/4g addition to the net width) and block shear tearing are not covered —
+                the net area is the straight deduction n·d_0·t.
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give a positive bar width and thickness, positive yield and ultimate strengths, and a hole
+                diameter when the bar has holes.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The gross-section yielding and net-section rupture resistances — and which one governs — are
+                computed inside the sandboxed engine, not here in the browser. Flat bar with one line of holes
+                only; no block shear, staggered holes or combined tension and bending.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "bolted-connection" && (
+          <div className="space-y-5">
+            {/* Design code */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">EC3</strong> designs to BS EN 1993-1-8 §3.6 /
+                Table 3.4 — shear F_v,Rd = α_v·f_ub·A_s/γ_M2 (α_v = 0.6 for grades 4.6/5.6/8.8, 0.5 for
+                4.8/5.8/6.8/10.9 with the threads in the plane, 0.6 for every grade through the shank) and bearing
+                F_b,Rd = k_1·α_b·f_u·d·t/γ_M2, with γ_M2 = 1.25.{" "}
+                <strong className="font-semibold text-text">BS 5950-1</strong> designs to §6.3 (P_s = p_s·A_s,
+                Table 30 — p_s = 375 N/mm² for grade 8.8 threads-in-plane; P_bs from Table 32, p_bs = 460 N/mm²
+                for S275 / 550 for S355).{" "}
+                <strong className="font-semibold text-text">AISC 360</strong> designs to Chapter J (LRFD) —
+                φR_n = 0.75·F_nv·A_b (Table J3.2) against bearing/tearout min(1.2·L_c·t·F_u, 2.4·d·t·F_u).
+              </p>
+              <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["EC3", "EC3 (BS EN 1993-1-8)"],
+                    ["BS5950", "BS 5950-1"],
+                    ["AISC", "AISC 360"],
+                  ] as const
+                ).map(([c, label]) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCnCode(c)}
+                    className={`h-7 rounded px-2.5 ${cnCode === c ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Bolts */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Bolts</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Number of bolts n</span>
+                  <NumberField
+                    step="1"
+                    value={cnBolts}
+                    min={0}
+                    onChange={setCnBolts}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <div>
+                  <p className="mb-1 text-xs font-medium text-faint">Shear planes per bolt</p>
+                  <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                    {(
+                      [
+                        [1, "1 — single shear"],
+                        [2, "2 — double shear"],
+                      ] as const
+                    ).map(([p, label]) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setCnPlanes(p)}
+                        className={`h-7 rounded px-2.5 ${cnPlanes === p ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Bolt diameter d (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={cnD}
+                    min={0}
+                    onChange={setCnD}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Hole diameter d_0 (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={cnD0}
+                    min={0}
+                    onChange={setCnD0}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Must be larger than the bolt diameter.
+                  </span>
+                </label>
+                {cnCode !== "AISC" ? (
+                  <>
+                    <div>
+                      <p className="mb-1 text-xs font-medium text-faint">Bolt grade</p>
+                      <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                        {(["4.6", "4.8", "5.6", "5.8", "6.8", "8.8", "10.9"] as const).map((g) => (
+                          <button
+                            key={g}
+                            type="button"
+                            onClick={() => setCnGrade(g)}
+                            className={`h-7 rounded px-2.5 ${cnGrade === g ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                          >
+                            {g}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                        α_v = 0.6 for 4.6/5.6/8.8, 0.5 for 4.8/5.8/6.8/10.9 (threads in the plane).
+                      </span>
+                    </div>
+                    <label className="block">
+                      <span className="text-xs font-medium text-faint">Bolt ultimate strength f_ub (MPa)</span>
+                      <NumberField
+                        step="10"
+                        value={cnFub}
+                        min={0}
+                        onChange={setCnFub}
+                        className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                      />
+                      <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                        Grade 8.8 = 800 MPa; 10.9 = 1000 MPa.
+                      </span>
+                    </label>
+                    {cnThreadsInPlane && (
+                      <label className="block">
+                        <span className="text-xs font-medium text-faint">Tensile stress area A_s (mm²)</span>
+                        <NumberField
+                          step="1"
+                          value={cnAs}
+                          min={0}
+                          onChange={setCnAs}
+                          className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                        />
+                        <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                          M20 = 245 mm². Only needed with the threads in the shear plane.
+                        </span>
+                      </label>
+                    )}
+                  </>
+                ) : (
+                  <div>
+                    <p className="mb-1 text-xs font-medium text-faint">Bolt type</p>
+                    <div className="inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                      {(["A325", "A490"] as const).map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setCnBoltType(t)}
+                          className={`h-7 rounded px-2.5 ${cnBoltType === t ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                      Sets F_nv from Table J3.2 (A325-N 372, A325-X 469, A490-N 469, A490-X 579 MPa).
+                    </span>
+                  </div>
+                )}
+              </div>
+              <label className="mt-4 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={cnThreadsInPlane}
+                  onChange={(e) => setCnThreadsInPlane(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                />
+                <span>
+                  <span className="text-sm font-medium">Threads in the shear plane</span>
+                  <span className="mt-0.5 block text-xs text-muted">
+                    With the threads in the plane the shear acts on the stress area A_s (EC3 / BS 5950) or the
+                    N-value of F_nv (AISC); with the threads excluded the shank carries the shear (α_v = 0.6 for
+                    every grade under EC3, the X-value under AISC) and no A_s is needed.
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            {/* Plate */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Plate</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Plate width b (mm)</span>
+                  <NumberField
+                    step="10"
+                    value={cnB}
+                    min={0}
+                    onChange={setCnB}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Plate thickness t (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={cnT}
+                    min={0}
+                    onChange={setCnT}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">{cnCode === "AISC" ? "Plate ultimate strength F_u (MPa)" : "Plate ultimate strength f_u (MPa)"}</span>
+                  <NumberField
+                    step="5"
+                    value={cnFu}
+                    min={0}
+                    onChange={setCnFu}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    S275 = 430 MPa.
+                  </span>
+                </label>
+                {cnCode === "BS5950" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Plate yield strength p_y (MPa)</span>
+                    <NumberField
+                      step="5"
+                      value={cnPlateFy}
+                      min={0}
+                      onChange={setCnPlateFy}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                    <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                      Sets the BS 5950 bearing grade (p_bs = 460 N/mm² for S275 / 550 for S355).
+                    </span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Geometry */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Geometry</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">End distance e_1 (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={cnE1}
+                    min={0}
+                    onChange={setCnE1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Must exceed d_0/2 — the bolt must clear the plate end.
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Edge distance e_2 (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={cnE2}
+                    min={0}
+                    onChange={setCnE2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    2·e_2 must be less than the plate width — the gauge p_2 = b − 2·e_2 must stay positive.
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Pitch along the load p_1 (mm)</span>
+                  <NumberField
+                    step="1"
+                    value={cnP1}
+                    min={0}
+                    onChange={setCnP1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    Must exceed the hole diameter d_0.
+                  </span>
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Member tension resistance (kN, optional)</span>
+                  <NumberField
+                    step="1"
+                    value={cnMemberKn}
+                    min={0}
+                    onChange={setCnMemberKn}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                  <span className="mt-1 block text-[0.65rem] leading-snug text-faint">
+                    The connected member&apos;s own design tension resistance, to check whether the connection
+                    or the member governs the joint. Clear to skip the member check.
+                  </span>
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                One bolt group in single or double shear only. Block shear tearing, slip-critical/preloaded
+                bolts, combined shear and tension on a bolt, bolt tension capacity and prying are not covered.
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give at least one bolt, a hole larger than the bolt, a positive plate and plate strength, and
+                geometry that clears the holes (e_1 &gt; d_0/2, 2·e_2 &lt; b, p_1 &gt; d_0) — plus f_ub
+                {cnThreadsInPlane ? " and A_s " : " "}outside AISC, and a plate grade on BS 5950.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The per-bolt shear and bearing resistances, the group resistance and the member check are
+                computed inside the sandboxed engine, not here in the browser. One bolt group only; no block
+                shear, slip-critical bolts, combined shear and tension, or bolt tension.
               </p>
             )}
           </div>
@@ -9491,6 +11745,203 @@ export function NewAnalysisWizard({
                   : `The least pile length that carries the load, with the shaft and end-bearing resistances and the capacity at that length`}
                 {isPos(pcCapB) ? ", plus the pile-cap bending, shear and punching checks" : ""} — all computed inside
                 the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "phase-relationships" && (
+          <div className="space-y-5">
+            {/* Soil */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Soil</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                One soil, four numbers from the mass–volume phase diagram. The void ratio sets how open the
+                structure is, the water content and specific gravity set how much of the voids hold water, and
+                the unit weight of water (9.81 kN/m³ for fresh water) scales both unit weights. A degree of
+                saturation above 100% means the voids cannot hold that much water — the engine reports it as
+                an anomaly, with the inputs flagged inconsistent, rather than silently correcting it.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Void ratio e</span>
+                  <NumberField
+                    step="0.05"
+                    min={0}
+                    value={phE}
+                    onChange={setPhE}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Water content w (%)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={phW}
+                    onChange={setPhW}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Specific gravity of solids G_s</span>
+                  <NumberField
+                    step="0.05"
+                    min={0}
+                    value={phGs}
+                    onChange={setPhGs}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Unit weight of water γ_w (kN/m³)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={phGammaW}
+                    onChange={setPhGammaW}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive void ratio, specific gravity and unit weight of water, and a water content of
+                0% or more (0% is a dry soil).
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The porosity, degree of saturation and both unit weights are computed inside the sandboxed
+                engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "pile-group" && (
+          <div className="space-y-5">
+            {/* Group */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Group</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The piles in a rectangular grid, centre to centre. The block the group can drag down with it
+                is one spacing wider than the outer piles each way — block width (cols − 1) × spacing +
+                diameter, block length (rows − 1) × spacing + diameter. Spacing 3D is the usual minimum:
+                closer piles overlap their stress bulbs and lose efficiency.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Rows (piles along one side)</span>
+                  <NumberField
+                    step="1"
+                    min={1}
+                    value={pgRows}
+                    onChange={setPgRows}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Columns (piles along the other side)</span>
+                  <NumberField
+                    step="1"
+                    min={1}
+                    value={pgCols}
+                    onChange={setPgCols}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Pile spacing s (m)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={pgSpacing}
+                    onChange={setPgSpacing}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Single pile & soil */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Single pile &amp; soil</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The single-pile capacity and the unit resistances are GIVEN from the single-pile calculation —
+                this check compares the group modes, it does not re-derive them from c_u. The group capacity
+                is the smaller of the individual sum (n × Q_u) and the block (perimeter × length × f_s, plus
+                block area × q_b). No factor of safety is applied: Q_u,group is the ultimate group capacity,
+                divide by the project FS for the allowable.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Pile diameter D (m)</span>
+                  <NumberField
+                    step="0.05"
+                    min={0}
+                    value={pgDiameter}
+                    onChange={setPgDiameter}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Pile length L (m)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={pgLength}
+                    onChange={setPgLength}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Single-pile capacity Q_u (kN, given)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={pgSingleQu}
+                    onChange={setPgSingleQu}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Unit shaft friction f_s (kPa, given)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={pgFs}
+                    onChange={setPgFs}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">End-bearing pressure q_b (kPa, given)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={pgQb}
+                    onChange={setPgQb}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter whole rows and columns of 1 or more, a positive spacing, diameter, length and
+                single-pile capacity, and unit resistances of 0 or more.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The individual sum, the block shaft and base resistances and the governing group capacity are
+                computed inside the sandboxed engine, not here in the browser.
               </p>
             )}
           </div>
@@ -11835,6 +14286,404 @@ export function NewAnalysisWizard({
           </div>
         )}
 
+        {step === 3 && method === "pavement-traffic" && (
+          <div className="space-y-5">
+            {/* Traffic */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Traffic</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Only the heavy vehicles damage the pavement, only half go each way, and only 80% use the design
+                lane. The truck factor converts mixed heavy traffic into standard 80 kN axle passes.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">AADT (vehicles/day)</span>
+                  <NumberField
+                    step="100"
+                    min={0}
+                    value={ptAADT}
+                    onChange={setPtAADT}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Heavy vehicles (% of AADT)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={ptPctHeavy}
+                    onChange={setPtPctHeavy}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Directional distribution DD</span>
+                  <NumberField
+                    step="0.05"
+                    min={0}
+                    value={ptDD}
+                    onChange={setPtDD}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Lane distribution factor LDF</span>
+                  <NumberField
+                    step="0.05"
+                    min={0}
+                    value={ptLDF}
+                    onChange={setPtLDF}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Truck factor TF (ESALs per heavy vehicle)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={ptTF}
+                    onChange={setPtTF}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Growth & life */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Growth &amp; life</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The growth factor compounds the growth rate over the design life — 20 years at 3% growth is not 20
+                years of today&apos;s traffic, it is 26.87 years&apos; worth.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Growth rate r (%/year)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={ptGrowth}
+                    onChange={setPtGrowth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Design life n (years)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={ptLife}
+                    onChange={setPtLife}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive AADT and truck factor, a design life over 0, a growth rate of 0 or more, % heavy
+                between 0 and 100, and DD / LDF between 0 and 1.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The daily ESALs, growth factor and design ESALs are computed inside the sandboxed engine, not here
+                in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "pavement-flexible" && (
+          <div className="space-y-5">
+            {/* Traffic & subgrade */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Design traffic &amp; subgrade</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The required structural number is solved from the AASHTO design equation — never taken as a given.
+                The design ESALs come from the traffic method; the subgrade modulus comes from the CBR.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Design ESALs W₁₈</span>
+                  <NumberField
+                    step="1000"
+                    min={0}
+                    value={pvW18}
+                    onChange={setPvW18}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Subgrade CBR (%)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={pvCBR}
+                    onChange={setPvCBR}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Reliability R (%)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={pvReliability}
+                    onChange={setPvReliability}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Overall standard deviation S₀</span>
+                  <NumberField
+                    step="0.05"
+                    min={0}
+                    value={pvS0}
+                    onChange={setPvS0}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Initial serviceability p₀</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={pvP0}
+                    onChange={setPvP0}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Terminal serviceability p_t</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={pvPt}
+                    onChange={setPvPt}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Layers */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Layers</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Leave a base or subbase thickness blank and that layer is omitted entirely. The surface layer is
+                always required.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Surface coefficient a₁</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={pvA1}
+                    onChange={setPvA1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Surface thickness D₁ (mm)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={pvD1}
+                    onChange={setPvD1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <span className="hidden sm:block" />
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Base coefficient a₂</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={pvA2}
+                    onChange={setPvA2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Base thickness D₂ (mm)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={pvD2}
+                    onChange={setPvD2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Base drainage m₂</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={pvM2}
+                    onChange={setPvM2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Subbase coefficient a₃</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={pvA3}
+                    onChange={setPvA3}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Subbase thickness D₃ (mm)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={pvD3}
+                    onChange={setPvD3}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Subbase drainage m₃</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={pvM3}
+                    onChange={setPvM3}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive design traffic, CBR, surface coefficient and thickness — and keep the terminal
+                serviceability below the initial one.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The subgrade modulus, required and provided structural numbers, margin and utilisation are computed
+                inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "pavement-rigid" && (
+          <div className="space-y-5">
+            {/* Slab & subgrade */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Slab &amp; subgrade</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The radius of relative stiffness is computed from the slab and subgrade stiffness — never taken as a
+                given. The edge stress usually governs; a stress ratio above 0.45 means a finite fatigue life, not a
+                failure.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Concrete modulus E (MPa)</span>
+                  <NumberField
+                    step="1000"
+                    min={0}
+                    value={prE}
+                    onChange={setPrE}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Slab thickness h (mm)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={prH}
+                    onChange={setPrH}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Subgrade reaction k (MPa/mm)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={prK}
+                    onChange={setPrK}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Poisson&apos;s ratio μ</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={prMu}
+                    onChange={setPrMu}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Load */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Load</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Wheel load P (kN)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={prP}
+                    onChange={setPrP}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Contact radius a (mm)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={prA}
+                    onChange={setPrA}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Flexural strength f_r (MPa)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={prFr}
+                    onChange={setPrFr}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive slab thickness, subgrade reaction, wheel load and flexural strength — and keep
+                Poisson&apos;s ratio below 0.5.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The radius of relative stiffness, the interior, edge and corner stresses and their ratios against
+                the flexural strength are computed inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
         {step === 3 && method === "circular-curve" && (
           <div className="space-y-5">
             <div>
@@ -11912,6 +14761,1242 @@ export function NewAnalysisWizard({
                 The tangent, arc length, long chord, external distance, mid-ordinate, the PC/PT chainages and the
                 full deflection-angle setting-out schedule are computed inside the sandboxed engine — not here in
                 the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "rapid-sand-filter" && (
+          <div className="space-y-5">
+            {/* Solve for */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Solve for</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">Design</strong>: give the design flow and the
+                filtration rate, read back the sized beds — the bed area is rounded up to whole square metres so
+                the actual rate stays under the design rate.{" "}
+                <strong className="font-semibold text-text">Check</strong>: give beds already sized, read back
+                whether the actual rate stays under the design rate.
+              </p>
+              <div className="mb-3 inline-flex flex-wrap rounded-md border border-border p-0.5 text-xs">
+                {(
+                  [
+                    ["design", "Design (size the beds)"],
+                    ["check", "Check given beds"],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setWfSolveFor(mode)}
+                    className={`h-7 rounded px-2.5 ${wfSolveFor === mode ? "bg-primary text-primary-fg" : "text-muted hover:bg-surface-2"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Flow and rate */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Flow &amp; filtration rate</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The total filter area is the hourly flow divided by the filtration rate. Slower filtration means
+                a bigger plant — the rate is a given design input, about 5 m/h for rapid sand.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Design flow Q (m³/day)</span>
+                  <NumberField
+                    step="100"
+                    min={0}
+                    value={wfFlow}
+                    onChange={setWfFlow}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Filtration rate v (m/h)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={wfRate}
+                    onChange={setWfRate}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Number of filter beds n</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={wfNBeds}
+                    onChange={setWfNBeds}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                {wfSolveFor === "check" && (
+                  <label className="block">
+                    <span className="text-xs font-medium text-faint">Area per bed A_f (m²)</span>
+                    <NumberField
+                      step="1"
+                      min={0}
+                      value={wfBedArea}
+                      onChange={setWfBedArea}
+                      className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Backwash */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Backwash</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Backwash is not free water: it goes back through the filters, so its share of production is
+                reported. Clearing the rate or duration takes the engine default (30 m/h for 10 minutes).
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Backwash rate v_bw (m/h)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={wfBackwashRate}
+                    onChange={setWfBackwashRate}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Backwash duration t_bw (min)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={wfBackwashMin}
+                    onChange={setWfBackwashMin}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Backwashes per bed per day</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={wfBackwashesPerDay}
+                    onChange={setWfBackwashesPerDay}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive flow and filtration rate, a whole number of beds (1 or more)
+                {wfSolveFor === "check" ? ", a positive area per bed" : ""}, a positive backwash rate and
+                duration when given, and backwashes per day of 0 or more.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The filter area, actual rate, one-out rate and backwash water are computed inside the sandboxed
+                engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "disinfection-ct" && (
+          <div className="space-y-5">
+            {/* Dose */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Flow, demand &amp; residual</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The dose is what the water consumes plus what must be left at the tap. Dose to the demand alone
+                and the residual is zero.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Design flow Q (m³/day)</span>
+                  <NumberField
+                    step="100"
+                    min={0}
+                    value={wdFlow}
+                    onChange={setWdFlow}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Chlorine demand (mg/L)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={wdDemand}
+                    onChange={setWdDemand}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Required residual (mg/L at the tap)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={wdResidual}
+                    onChange={setWdResidual}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Contact time & required CT */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Contact time &amp; required CT</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Disinfection is concentration times time. The required CT is a given regulatory value from the
+                applicable CT table for the target organism, temperature and pH — the tables are not reproduced
+                here. CT is computed with the applied dose as the concentration.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Contact time t (min)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={wdContactMin}
+                    onChange={setWdContactMin}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Required CT (mg·min/L, given)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={wdCtReq}
+                    onChange={setWdCtReq}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive flow, contact time and required CT, and a chlorine demand and residual of 0 or
+                more.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The dose, CT, margin and daily chlorine use are computed inside the sandboxed engine, not here in
+                the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "rational-runoff" && (
+          <div className="space-y-5">
+            {/* Catchment */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Catchment</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The small catchment the storm falls on. The rational method only applies to small catchments
+                (under ~5 km²) with uniform rainfall over the whole catchment — a large catchment carries that
+                limitation on the result.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Catchment area A (km²)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={hrArea}
+                    onChange={setHrArea}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Runoff coefficient C (0–1)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={hrCoeff}
+                    onChange={setHrCoeff}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Flow path & intensity */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Flow path &amp; design intensity</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The longest flow path and the catchment slope set the time of concentration by Kirpich&apos;s
+                formula — the storm must last that long for the whole catchment to contribute. The design
+                intensity is a given input, read from the local IDF curves for a duration equal to Tc — it is
+                not calculated here.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Longest flow path L (m)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={hrFlowPath}
+                    onChange={setHrFlowPath}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Catchment slope S (m/m)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={hrSlope}
+                    onChange={setHrSlope}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Design intensity i (mm/hr, IDF)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={hrIntensity}
+                    onChange={setHrIntensity}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive area, flow path, slope and intensity, and a runoff coefficient between 0
+                (exclusive) and 1.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The time of concentration, peak discharge and specific discharge are computed inside the
+                sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "unit-hydrograph" && (
+          <div className="space-y-5">
+            {/* Storm */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Storm &amp; losses</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The design storm over the catchment and what the catchment keeps. Only the excess becomes
+                runoff — the losses (infiltration, interception and storage, taken here as a single lump)
+                never reach the channel, so losses must stay below the rainfall.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Storm rainfall P (mm)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={hhRainfall}
+                    onChange={setHhRainfall}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Losses L (mm)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={hhLosses}
+                    onChange={setHhLosses}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Catchment & base time */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Catchment &amp; hydrograph shape</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The catchment area turns the excess depth into a runoff volume, and the base time sets the
+                triangular hydrograph: a triangle&apos;s area is half base times height, so the peak is twice
+                the volume over the base time — and the average flow is exactly half the peak.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Catchment area A (km²)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={hhArea}
+                    onChange={setHhArea}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Hydrograph base time T_b (hr)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={hhBaseTime}
+                    onChange={setHhBaseTime}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive rainfall, area and base time, and losses of 0 or more but less than the
+                rainfall.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The rainfall excess, runoff volume, peak discharge and average flow are computed inside the
+                sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "flood-frequency" && (
+          <div className="space-y-5">
+            {/* Record */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Annual-maxima record</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The record of annual maximum flows, summarised by its mean and standard deviation and how many
+                years it covers. A short record is a real limitation: 20 years of record is short for a
+                100-year estimate — the result is an extrapolation, and its uncertainty is large.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Mean annual maximum (m³/s)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={hfMean}
+                    onChange={setHfMean}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Standard deviation (m³/s)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={hfStd}
+                    onChange={setHfStd}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Record length n (years)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={hfNYears}
+                    onChange={setHfNYears}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Return period */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Return period</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The design event: a 100-year flood has a 1-in-100 chance of being equalled or exceeded in any
+                single year — not once in 100 years. A 100-year flood can happen twice in a decade.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Return period T (years)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={hfReturnPeriod}
+                    onChange={setHfReturnPeriod}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive mean and standard deviation, a return period greater than 1, and a record of
+                at least 2 whole years.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The Gumbel scale and location, the reduced variate and the T-year flood are computed inside the
+                sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "infiltration" && (
+          <div className="space-y-5">
+            {/* Storm */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Storm &amp; runoff</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A storm over a catchment and what the outlet measured as runoff. Rainfall minus runoff is the
+                water the catchment kept — infiltration, interception and storage lumped together — so runoff
+                can be zero (the catchment keeps the whole storm) but can never exceed the rainfall.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Storm rainfall P (mm)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={hiRainfall}
+                    onChange={setHiRainfall}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Runoff depth R (mm)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={hiRunoff}
+                    onChange={setHiRunoff}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Storm duration t (hr)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={hiDuration}
+                    onChange={setHiDuration}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive rainfall and duration, and a runoff of 0 or more but no more than the
+                rainfall.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The total losses and the Φ-index are computed inside the sandboxed engine, not here in the
+                browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "hydrostatic-pressure" && (
+          <div className="space-y-5">
+            {/* Fluid & depth */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Fluid &amp; depth</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                Still water against a vertical gate. Pressure grows linearly with depth (p = ρgh) — 9.81
+                kPa per metre of water — so the gauge pressure at the reported depth, the absolute pressure
+                and the pressure head all follow from the same depth.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Fluid density ρ (kg/m³)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={hpRho}
+                    onChange={setHpRho}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Gravity g (m/s²)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={hpG}
+                    onChange={setHpG}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Depth h at which the gauge pressure is reported (m)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={hpDepth}
+                    onChange={setHpDepth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Atmospheric pressure p_atm (kPa)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={hpPatm}
+                    onChange={setHpPatm}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Gate */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Gate</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The total force is the pressure at the gate&apos;s centroid times its area — the pressure
+                distribution is a triangle, and its average is the pressure at the middle. The gate top
+                may sit at the surface (0 m) but never above it; air presses on the gate&apos;s dry side
+                too, so only the gauge pressure drives the force.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Gate top depth (m, 0 = at the surface)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={hpTopDepth}
+                    onChange={setHpTopDepth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Gate height (m)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={hpGateHeight}
+                    onChange={setHpGateHeight}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Gate width (m)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={hpGateWidth}
+                    onChange={setHpGateWidth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive density, gravity, depth, gate height, gate width and atmospheric pressure,
+                and a gate top depth of 0 or more.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The gauge and absolute pressures, the gate force and the pressure head are computed inside
+                the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "venturi-meter" && (
+          <div className="space-y-5">
+            {/* Meter */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Meter</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A pipe narrowing to a throat, carrying a steady discharge. Continuity squeezes the same
+                flow through a smaller area, so the throat is faster — and Bernoulli turns the speed-up
+                into a pressure drop you can read on two standpipes. The throat must be strictly narrower
+                than the pipe: a throat as wide as the pipe is no contraction and no Venturi.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Upstream diameter D₁ (m)</span>
+                  <NumberField
+                    step="0.05"
+                    min={0}
+                    value={vnD1}
+                    onChange={setVnD1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Throat diameter D₂ (m, must be &lt; D₁)</span>
+                  <NumberField
+                    step="0.05"
+                    min={0}
+                    value={vnD2}
+                    onChange={setVnD2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Discharge Q (m³/s)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={vnDischarge}
+                    onChange={setVnDischarge}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Fluid */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Fluid</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The density sets the pressure drop (Δp = ½ρ(V₂² − V₁²)) and, with gravity, the head
+                difference. Horizontal meter, ideal flow with no head loss — a real meter loses a little
+                head and reads slightly less.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Fluid density ρ (kg/m³)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={vnRho}
+                    onChange={setVnRho}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Gravity g (m/s²)</span>
+                  <NumberField
+                    step="0.01"
+                    min={0}
+                    value={vnG}
+                    onChange={setVnG}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter positive diameters, discharge, density and gravity — and a throat diameter strictly
+                smaller than the upstream diameter.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The upstream and throat velocities, the pressure drop and the head difference are computed
+                inside the sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "axial-stress" && (
+          <div className="space-y-5">
+            {/* Bar & load */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Bar &amp; load</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A prismatic bar under a single axial load. Tension is positive; a negative load is
+                compression — the bar shortens instead of extending, and the stress is checked against the
+                yield strength either way. Buckling is not checked here (see Column buckling).
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Axial load P (kN, + tension / − compression)</span>
+                  <NumberField
+                    step="10"
+                    value={axLoad}
+                    onChange={setAxLoad}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Cross-sectional area A (mm²)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={axArea}
+                    onChange={setAxArea}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Bar length L (m)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={axLength}
+                    onChange={setAxLength}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Material */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Material</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The modulus sets the strain and the extension by Hooke&apos;s law; the yield strength is a
+                given input (275 MPa is S275 structural steel) that the stress is checked against, so the
+                elastic calculation is only valid below yield.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Modulus of elasticity E (GPa)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={axModulus}
+                    onChange={setAxModulus}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Yield strength f_y (MPa)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={axYield}
+                    onChange={setAxYield}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a non-zero load (negative for compression), and a positive area, modulus, length and
+                yield strength.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The axial stress, strain and extension are computed inside the sandboxed engine, not here in
+                the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "bending-stress" && (
+          <div className="space-y-5">
+            {/* Moment & section */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Moment &amp; section</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A rectangular section under a single bending moment, by the flexure formula σ = My/I.
+                Sagging is positive; a negative moment is hogging, and the sign carries through the maximum
+                stress. Rectangular sections only — any other shape needs its own I and Z.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Bending moment M (kN·m, + sagging / − hogging)</span>
+                  <NumberField
+                    step="5"
+                    value={bnMoment}
+                    onChange={setBnMoment}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Section width b (mm)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={bnWidth}
+                    onChange={setBnWidth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Section depth d (mm)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={bnDepth}
+                    onChange={setBnDepth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a non-zero moment (negative for hogging), and a positive width and depth.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The second moment of area, section modulus and maximum bending stress are computed inside the
+                sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "shear-stress" && (
+          <div className="space-y-5">
+            {/* Shear & section */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Shear &amp; section</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A rectangular beam under a single shear force, by τ = VQ/Ib. The maximum is 1.5× the average
+                at the neutral axis and zero at the outer fibres — a property of the rectangle&apos;s parabolic
+                shear distribution, cross-checked by VQ/Ib. For an I-beam the web carries nearly all the shear
+                and this factor does not apply. Negative shear is legitimate (reversed shear).
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Shear force V (kN, negative if reversed)</span>
+                  <NumberField
+                    step="5"
+                    value={ssShear}
+                    onChange={setSsShear}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Section width b (mm)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={ssWidth}
+                    onChange={setSsWidth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Section depth d (mm)</span>
+                  <NumberField
+                    step="10"
+                    min={0}
+                    value={ssDepth}
+                    onChange={setSsDepth}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a non-zero shear force (negative if reversed), and a positive width and depth.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The average and maximum shear stresses are computed inside the sandboxed engine, not here in
+                the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "torsion" && (
+          <div className="space-y-5">
+            {/* Shaft & torque */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Shaft &amp; torque</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A solid circular shaft under a single torque. The polar second moment is J = πd⁴/32, the
+                maximum shear stress τ = Tr/J at the outer surface, and the angle of twist φ = TL/GJ.
+                Reversed torque is a negative value. Hollow shafts are not implemented, and the elastic range
+                is a stated condition, not a computed check.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Torque T (kN·m, negative if reversed)</span>
+                  <NumberField
+                    step="0.1"
+                    value={toTorque}
+                    onChange={setToTorque}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Shaft diameter d (mm, solid circular)</span>
+                  <NumberField
+                    step="5"
+                    min={0}
+                    value={toDiameter}
+                    onChange={setToDiameter}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Shear modulus G (GPa)</span>
+                  <NumberField
+                    step="1"
+                    min={0}
+                    value={toShearModulus}
+                    onChange={setToShearModulus}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Shaft length L (m)</span>
+                  <NumberField
+                    step="0.1"
+                    min={0}
+                    value={toLength}
+                    onChange={setToLength}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a non-zero torque (negative if reversed), and a positive diameter, shear modulus and
+                length.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The polar second moment, maximum shear stress and angle of twist are computed inside the
+                sandboxed engine, not here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "beam-calculus" && (
+          <div className="space-y-5">
+            {/* Beam & load */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Beam &amp; load</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A simply-supported beam under a full-span UDL, worked by differentiation and integration: shear
+                from moment, the maximum moment where the shear is zero, and the areas under both diagrams —
+                exact, and estimated by the trapezoidal and Simpson rules. A negative UDL is an upward load.
+                Simpson&apos;s rule needs an even number of intervals, so an odd n is refused.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Span L (m)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={bcSpan}
+                    onChange={setBcSpan}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Uniform load w (kN/m, negative if upward)</span>
+                  <NumberField
+                    step="1"
+                    value={bcUdl}
+                    onChange={setBcUdl}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Equal intervals n (even, ≥ 2)</span>
+                  <NumberField
+                    step="2"
+                    min={0}
+                    value={bcIntervals}
+                    onChange={setBcIntervals}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive span, a non-zero UDL (negative if upward), and an even number of intervals
+                of at least 2.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The reactions, maximum moment and diagram areas are computed inside the sandboxed engine, not
+                here in the browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "linear-system-2x2" && (
+          <div className="space-y-5">
+            {/* Simultaneous equations */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Two simultaneous equations</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                A 2×2 system a₁x + b₁y = c₁ and a₂x + b₂y = c₂: the determinant (non-zero means exactly one
+                solution), x by Cramer&apos;s rule, y by substitution, and the answer checked by putting it back
+                into both original equations. Any coefficient may be zero or negative — a missing term, a
+                reversed sign. A zero determinant is refused: the equations are not independent. 2×2 only.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">a₁ — x coefficient, equation (1)</span>
+                  <NumberField
+                    step="1"
+                    value={mxA1}
+                    onChange={setMxA1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">b₁ — y coefficient, equation (1)</span>
+                  <NumberField
+                    step="1"
+                    value={mxB1}
+                    onChange={setMxB1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">c₁ — right-hand side, equation (1)</span>
+                  <NumberField
+                    step="1"
+                    value={mxC1}
+                    onChange={setMxC1}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">a₂ — x coefficient, equation (2)</span>
+                  <NumberField
+                    step="1"
+                    value={mxA2}
+                    onChange={setMxA2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">b₂ — y coefficient, equation (2)</span>
+                  <NumberField
+                    step="1"
+                    value={mxB2}
+                    onChange={setMxB2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">c₂ — right-hand side, equation (2)</span>
+                  <NumberField
+                    step="1"
+                    value={mxC2}
+                    onChange={setMxC2}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter all six coefficients — each may be zero or negative, but every one must be a number.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The determinant and the solution are computed inside the sandboxed engine, not here in the
+                browser.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "beam-ode" && (
+          <div className="space-y-5">
+            {/* Beam & rigidity */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Beam &amp; rigidity</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                The beam equation EI·y″ = M(x), integrated twice with the constants fixed by the supports: the
+                first integration constant, the midspan deflection, and the slope at the left support —
+                cross-checked against 5wL⁴/384EI. A negative UDL is an upward load. Simply-supported beam under
+                a full-span UDL only; EI is an assumed input, not measured.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Span L (m)</span>
+                  <NumberField
+                    step="0.5"
+                    min={0}
+                    value={boSpan}
+                    onChange={setBoSpan}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Uniform load w (kN/m, negative if upward)</span>
+                  <NumberField
+                    step="1"
+                    value={boUdl}
+                    onChange={setBoUdl}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Flexural rigidity EI (kN·m², assumed)</span>
+                  <NumberField
+                    step="1000"
+                    min={0}
+                    value={boEI}
+                    onChange={setBoEI}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Enter a positive span, a non-zero UDL (negative if upward), and a positive EI.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The integration constants, midspan deflection and support slope are computed inside the
+                sandboxed engine, not here in the browser.
               </p>
             )}
           </div>
@@ -12721,6 +16806,32 @@ export function NewAnalysisWizard({
                                       : `f_ck = ${slFck} MPa · f_yk = ${slFyk} MPa`,
                                 ],
                               ]
+                            : method === "rc-slab-ddm"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                [
+                                  "Floor",
+                                  `l_1 = ${ddmL1} mm · l_2 = ${ddmL2} mm · columns ${ddmC1} × ${ddmC2} mm · ${ddmSpans1} × ${ddmSpans2} spans`,
+                                ],
+                                [
+                                  "Loads",
+                                  `q_u = ${ddmQu} kN/m² · D = ${ddmD} kN/m² · L = ${ddmL} kN/m²`,
+                                ],
+                                [
+                                  "Section",
+                                  `h = ${ddmH} mm · d = ${ddmDepth} mm`,
+                                ],
+                                [
+                                  "Materials",
+                                  `f′_c = ${ddmFck} MPa · f_y = ${ddmFyk} MPa`,
+                                ],
+                                [
+                                  "Result",
+                                  "total static moment and its distribution along the span and across the strips, required steel per strip location, beam and punching shear, minimum thickness",
+                                ],
+                              ]
                             : method === "steel-beam"
                             ? [
                                 ["Domain", cfg.domainName],
@@ -12754,6 +16865,58 @@ export function NewAnalysisWizard({
                                   "Limits",
                                   `deflection L/${sbDeflLimit ?? 0}${sbRestrained ? " · compression flange restrained (LTB skipped)" : ""}`,
                                 ],
+                              ]
+                            : method === "tension-member"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                [
+                                  "Code",
+                                  tnCode === "AISC" ? "AISC 360" : tnCode === "BS5950" ? "BS 5950-1" : "EC3 (BS EN 1993-1-1)",
+                                ],
+                                ["Bar", `${tnB} × ${tnT} mm`],
+                                [
+                                  "Materials",
+                                  tnCode === "AISC"
+                                    ? `F_y = ${tnFy} MPa · F_u = ${tnFu} MPa`
+                                    : tnCode === "BS5950"
+                                      ? `p_y = ${tnFy} MPa · f_u = ${tnFu} MPa`
+                                      : `f_y = ${tnFy} MPa · f_u = ${tnFu} MPa`,
+                                ],
+                                [
+                                  "Holes",
+                                  (tnHoles ?? 0) > 0 ? `${tnHoles} × ⌀${tnD0} mm` : "none",
+                                ],
+                              ]
+                            : method === "bolted-connection"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                [
+                                  "Code",
+                                  cnCode === "AISC" ? "AISC 360" : cnCode === "BS5950" ? "BS 5950-1" : "EC3 (BS EN 1993-1-8)",
+                                ],
+                                [
+                                  "Bolts",
+                                  cnCode === "AISC"
+                                    ? `${cnBolts} × M${cnD} ${cnBoltType}`
+                                    : `${cnBolts} × M${cnD} grade ${cnGrade}`,
+                                ],
+                                [
+                                  "Shear planes",
+                                  cnPlanes === 2 ? "2 (double shear)" : "1 (single shear)",
+                                ],
+                                ["Hole", `d_0 = ${cnD0} mm · threads ${cnThreadsInPlane ? "in" : "out of"} the shear plane`],
+                                [
+                                  "Plate",
+                                  `${cnB} × ${cnT} mm, ${cnCode === "AISC" ? "F_u" : "f_u"} ${cnFu} MPa`,
+                                ],
+                                ["Geometry", `e_1 ${cnE1} mm, e_2 ${cnE2} mm, p_1 ${cnP1} mm`],
+                                ...(isPos(cnMemberKn)
+                                  ? [["Member tension resistance", `${cnMemberKn} kN`] as [string, string]]
+                                  : []),
                               ]
                             : method === "rc-beam-shear"
                             ? [
@@ -13163,6 +17326,38 @@ export function NewAnalysisWizard({
                                               : "shaft & end-bearing resistances, ultimate & allowable capacities, utilisation, mobilised FS",
                                         ],
                                       ]
+                                    : method === "phase-relationships"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Soil",
+                                          `e = ${phE} · w = ${phW}% · G_s = ${phGs} · γ_w = ${phGammaW} kN/m³`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "porosity, degree of saturation, dry and bulk unit weights",
+                                        ],
+                                      ]
+                                    : method === "pile-group"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Group",
+                                          `${pgRows} × ${pgCols} = ${(pgRows ?? 0) * (pgCols ?? 0)} piles · spacing s = ${pgSpacing} m · ⌀ ${pgDiameter} m · L ${pgLength} m`,
+                                        ],
+                                        [
+                                          "Single pile · soil",
+                                          `Q_u = ${pgSingleQu} kN (given) · f_s = ${pgFs} kPa (given) · q_b = ${pgQb} kPa (given)`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "sum of individual capacities, block shaft and base resistances, governing group capacity (ultimate — divide by the project FS for the allowable)",
+                                        ],
+                                      ]
                                     : method === "lateral-earth-pressure"
                                     ? [
                                         ["Domain", cfg.domainName],
@@ -13360,6 +17555,337 @@ export function NewAnalysisWizard({
                                           }${
                                             isPos(hcLaneWidth) && isPos(hcRelativeGradient) ? "; super-elevation runoff length L_r" : ""
                                           }`,
+                                        ],
+                                      ]
+                                    : method === "pavement-traffic"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Traffic",
+                                          `AADT = ${ptAADT} veh/day · ${ptPctHeavy}% heavy`,
+                                        ],
+                                        [
+                                          "Distribution",
+                                          `DD = ${ptDD ?? 0.5} · LDF = ${ptLDF ?? 0.8} · TF = ${ptTF} ESALs/HV`,
+                                        ],
+                                        [
+                                          "Growth · life",
+                                          `r = ${ptGrowth}%/year · n = ${ptLife} years`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "daily ESALs in the design lane, growth factor and design ESALs W18",
+                                        ],
+                                      ]
+                                    : method === "pavement-flexible"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Design traffic · subgrade",
+                                          `W18 = ${pvW18} ESALs · CBR = ${pvCBR}%`,
+                                        ],
+                                        [
+                                          "Reliability · serviceability",
+                                          `R = ${pvReliability ?? 90}% · S0 = ${pvS0 ?? 0.45} · p0/pt = ${pvP0 ?? 4.2}/${pvPt ?? 2.5}`,
+                                        ],
+                                        [
+                                          "Layers",
+                                          `surface ${pvD1} mm (a1 = ${pvA1})${
+                                            isPos(pvD2)
+                                              ? ` · base ${pvD2} mm (a2 = ${pvA2 ?? 0.14}, m2 = ${pvM2 ?? 1.0})`
+                                              : ""
+                                          }${
+                                            isPos(pvD3)
+                                              ? ` · subbase ${pvD3} mm (a3 = ${pvA3 ?? 0.11}, m3 = ${pvM3 ?? 1.0})`
+                                              : ""
+                                          }`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "subgrade modulus, required and provided structural numbers, margin and utilisation",
+                                        ],
+                                      ]
+                                    : method === "pavement-rigid"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Slab · subgrade",
+                                          `E = ${prE ?? 30000} MPa · h = ${prH} mm · k = ${prK} MPa/mm · μ = ${prMu ?? 0.15}`,
+                                        ],
+                                        [
+                                          "Load",
+                                          `P = ${prP} kN · a = ${prA ?? 150} mm · f_r = ${prFr} MPa`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "radius of relative stiffness, interior/edge/corner stresses and their ratios against f_r",
+                                        ],
+                                      ]
+                                    : method === "rapid-sand-filter"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Mode",
+                                          wfSolveFor === "check"
+                                            ? "Check given beds"
+                                            : "Design — size the beds",
+                                        ],
+                                        [
+                                          "Flow · rate · beds",
+                                          `Q = ${wfFlow} m³/day · v = ${wfRate} m/h · n = ${wfNBeds} beds`,
+                                        ],
+                                        ...(wfSolveFor === "check"
+                                          ? [["Area per bed A_f", `${wfBedArea} m²`]]
+                                          : []),
+                                        [
+                                          "Backwash",
+                                          `${wfBackwashRate ?? 30} m/h for ${wfBackwashMin ?? 10} min · ${wfBackwashesPerDay ?? 1} per bed per day`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "total filter area, area per bed, actual rate, rate with one bed out and backwash water",
+                                        ],
+                                      ]
+                                    : method === "disinfection-ct"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Flow · dose",
+                                          `Q = ${wdFlow} m³/day · demand = ${wdDemand} mg/L · residual = ${wdResidual} mg/L`,
+                                        ],
+                                        [
+                                          "Contact · required CT",
+                                          `t = ${wdContactMin} min · CT_req = ${wdCtReq} mg·min/L (given)`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "chlorine dose, CT achieved, margin over the requirement and daily chlorine use",
+                                        ],
+                                      ]
+                                    : method === "rational-runoff"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Catchment",
+                                          `A = ${hrArea} km² · C = ${hrCoeff}`,
+                                        ],
+                                        [
+                                          "Flow path · slope",
+                                          `L = ${hrFlowPath} m · S = ${hrSlope}`,
+                                        ],
+                                        [
+                                          "Design intensity",
+                                          `i = ${hrIntensity} mm/hr (IDF, duration = Tc)`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "time of concentration, peak discharge and specific discharge",
+                                        ],
+                                      ]
+                                    : method === "unit-hydrograph"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Storm · losses",
+                                          `P = ${hhRainfall} mm · L = ${hhLosses} mm`,
+                                        ],
+                                        [
+                                          "Catchment · base time",
+                                          `A = ${hhArea} km² · T_b = ${hhBaseTime} hr`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "rainfall excess, runoff volume, peak discharge and average flow",
+                                        ],
+                                      ]
+                                    : method === "flood-frequency"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Record",
+                                          `mean = ${hfMean} m³/s · s = ${hfStd} m³/s · n = ${hfNYears} years`,
+                                        ],
+                                        [
+                                          "Return period",
+                                          `T = ${hfReturnPeriod} years`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "Gumbel scale and location, reduced variate and the T-year flood",
+                                        ],
+                                      ]
+                                    : method === "infiltration"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Storm · runoff",
+                                          `P = ${hiRainfall} mm over ${hiDuration} hr · R = ${hiRunoff} mm`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "total losses and the Φ-index",
+                                        ],
+                                      ]
+                                    : method === "hydrostatic-pressure"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Fluid · depth",
+                                          `ρ = ${hpRho} kg/m³ · g = ${hpG} m/s² · h = ${hpDepth} m · p_atm = ${hpPatm} kPa`,
+                                        ],
+                                        [
+                                          "Gate",
+                                          `${hpGateHeight} m tall × ${hpGateWidth} m wide, top ${hpTopDepth} m below the surface`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "gauge pressure at the depth, centroid pressure, total gate force, absolute pressure and pressure head",
+                                        ],
+                                      ]
+                                    : method === "venturi-meter"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Meter",
+                                          `D₁ = ${vnD1} m → D₂ = ${vnD2} m · Q = ${vnDischarge} m³/s`,
+                                        ],
+                                        [
+                                          "Fluid",
+                                          `ρ = ${vnRho} kg/m³ · g = ${vnG} m/s²`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "upstream and throat velocities, pressure drop and head difference",
+                                        ],
+                                      ]
+                                    : method === "axial-stress"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Bar",
+                                          `P = ${axLoad} kN (${Number(axLoad) < 0 ? "compression" : "tension"}) · A = ${axArea} mm² · L = ${axLength} m`,
+                                        ],
+                                        [
+                                          "Material",
+                                          `E = ${axModulus} GPa · f_y = ${axYield} MPa (S275 steel)`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "axial stress, strain and extension, checked against the yield strength",
+                                        ],
+                                      ]
+                                    : method === "bending-stress"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Moment · section",
+                                          `M = ${bnMoment} kN·m (${Number(bnMoment) < 0 ? "hogging" : "sagging"}) · rectangle, b = ${bnWidth} mm, d = ${bnDepth} mm`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "second moment of area, section modulus and maximum bending stress",
+                                        ],
+                                      ]
+                                    : method === "shear-stress"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Shear · section",
+                                          `V = ${ssShear} kN · rectangle, b = ${ssWidth} mm, d = ${ssDepth} mm`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "average and maximum shear stress (1.5× average at the neutral axis)",
+                                        ],
+                                      ]
+                                    : method === "torsion"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Shaft",
+                                          `T = ${toTorque} kN·m · solid circular, d = ${toDiameter} mm · L = ${toLength} m`,
+                                        ],
+                                        ["Material", `G = ${toShearModulus} GPa (steel)`],
+                                        [
+                                          "Result",
+                                          "polar second moment, maximum shear stress and angle of twist",
+                                        ],
+                                      ]
+                                    : method === "beam-calculus"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Beam",
+                                          `L = ${bcSpan} m · full-span UDL, w = ${bcUdl} kN/m · n = ${bcIntervals} intervals`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "reactions, maximum moment and the areas under the shear and moment diagrams (exact, trapezoidal and Simpson)",
+                                        ],
+                                      ]
+                                    : method === "linear-system-2x2"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Equation (1)",
+                                          `${mxA1 === 1 ? "x" : mxA1 === -1 ? "−x" : `${mxA1}x`}${mxB1 === 0 ? "" : mxB1 === 1 ? " + y" : mxB1 === -1 ? " − y" : mxB1 != null && mxB1 > 0 ? ` + ${mxB1}y` : ` − ${-(mxB1 ?? 0)}y`} = ${mxC1}`,
+                                        ],
+                                        [
+                                          "Equation (2)",
+                                          `${mxA2 === 1 ? "x" : mxA2 === -1 ? "−x" : `${mxA2}x`}${mxB2 === 0 ? "" : mxB2 === 1 ? " + y" : mxB2 === -1 ? " − y" : mxB2 != null && mxB2 > 0 ? ` + ${mxB2}y` : ` − ${-(mxB2 ?? 0)}y`} = ${mxC2}`,
+                                        ],
+                                        [
+                                          "Result",
+                                          "determinant, x by Cramer's rule and y by substitution, checked by substitution in both equations",
+                                        ],
+                                      ]
+                                    : method === "beam-ode"
+                                    ? [
+                                        ["Domain", cfg.domainName],
+                                        ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                        ["Standard", standard],
+                                        [
+                                          "Beam",
+                                          `L = ${boSpan} m · full-span UDL, w = ${boUdl} kN/m · EI = ${boEI} kN·m² (assumed)`,
+                                        ],
+                                        ["Supports", "Pin (A) + roller (B) — deflection zero at both ends"],
+                                        [
+                                          "Result",
+                                          "first integration constant, midspan deflection and slope at the left support",
                                         ],
                                       ]
                                     : method === "pipe-flow"
