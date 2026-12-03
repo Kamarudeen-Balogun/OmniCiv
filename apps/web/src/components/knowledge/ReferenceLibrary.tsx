@@ -29,6 +29,27 @@ export type GuideCardData = {
 const GUIDE_KIND = "__omniciv_guide";
 
 /**
+ * The strip decision, pure so it can be tested without a browser: given the
+ * section headings in CANONICAL order (top to bottom) and the edge (the
+ * bottom of the search card), the active department is the LAST heading
+ * whose top has passed the edge — strictly above it. A heading exactly ON
+ * the edge has not passed it yet, so `top < edge`, never `<=`.
+ *
+ * Headings with no live element (a section filtered out of the list) carry
+ * top Infinity and can never count — they are skipped, never guessed.
+ */
+export function activeDomainAtEdge(
+  headings: { key: string; top: number }[],
+  edge: number,
+): string | null {
+  let current: string | null = null;
+  for (const h of headings) {
+    if (h.top < edge) current = h.key;
+  }
+  return current;
+}
+
+/**
  * One unified, browsable library — OmniCiv's own guides folded in alongside the
  * real standards, codes, design manuals and textbooks that ground the platform.
  * Guides are *prioritised*: a dedicated type filter, and within every department
@@ -53,6 +74,45 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
   // while collapsed — the same compact pattern as the Learn hub
   // (2026-12-03).
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // Department metadata union: archive departments (authoritative name + icon)
+  // plus any department that only has guides so far, so a guide is never dropped.
+  const domainMeta = useMemo(() => {
+    const m = new Map<string, { key: string; name: string; icon: IconName }>();
+    for (const d of domains) m.set(d.key, { key: d.key, name: d.name, icon: d.icon as IconName });
+    for (const g of guides) {
+      if (!m.has(g.domain)) m.set(g.domain, { key: g.domain, name: g.domainName, icon: g.domainIcon });
+    }
+    return m;
+  }, [domains, guides]);
+
+  // Canonical order = the archive's department order first (already canonical),
+  // then any guide-only department appended in first-seen order. Hoisted
+  // above the strip measurement: `computeActiveDomain` iterates this list,
+  // and a `useCallback` dependency array is evaluated during render, so the
+  // list must already exist (the old code iterated the heading map instead
+  // and paid for it with a TDZ workaround — see the strip comment).
+  const orderedDomains = useMemo(() => {
+    const out: { key: string; name: string; icon: IconName }[] = [];
+    const pushed = new Set<string>();
+    for (const d of domains) {
+      const m = domainMeta.get(d.key);
+      if (m && !pushed.has(m.key)) {
+        out.push(m);
+        pushed.add(m.key);
+      }
+    }
+    for (const g of guides) {
+      if (!pushed.has(g.domain)) {
+        const m = domainMeta.get(g.domain);
+        if (m) {
+          out.push(m);
+          pushed.add(m.key);
+        }
+      }
+    }
+    return out;
+  }, [domains, guides, domainMeta]);
+
   // Compact department strip: ONE pinned label saying which department
   // the user is in. It is NOT a sticky heading — the section headings
   // themselves never stick. One strip lives inside the sticky search
@@ -64,6 +124,23 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
   // is measured EXCLUDING itself (searchCardRef wraps only the search
   // row + filters), so its appearing never moves the edge it is judged
   // against.
+  //
+  // Two guarantees the 2026-12-03 live check forced (the strip lagged
+  // ~half a page at boundaries while the same strip on /methods was
+  // exact):
+  //   (1) The measurement iterates the CANONICAL section order
+  //   (`orderedDomains`, hoisted above this callback so there is no
+  //   TDZ), never the heading map's registration order — exactly the
+  //   shape MethodsCatalog and CourseCatalog use. A map's insertion
+  //   order is a runtime accident (ref attach order); the canonical
+  //   list is the document order, always.
+  //   (2) The scroll handler computes SYNCHRONOUSLY — no
+  //   animation-frame deferral. The deferred version left the strip
+  //   one frame behind the scroll position, so any read taken after a
+  //   scroll step but before the next frame saw the previous section.
+  //   The compute reads ~10 rects and only ever sets state when the
+  //   domain actually changes (the guard below bails out otherwise),
+  //   so there is no layout thrash and no re-render storm on scroll.
   const [activeDomain, setActiveDomain] = useState<string | null>(null);
   const searchCardRef = useRef<HTMLDivElement>(null);
   const headingRefs = useRef(new Map<string, HTMLHeadingElement | null>());
@@ -71,31 +148,22 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
     const card = searchCardRef.current;
     if (!card) return;
     const edge = card.getBoundingClientRect().bottom;
-    // Iterate the heading map in registration order (render order =
-    // canonical department order). The callback body runs after the
-    // whole component has rendered, so it may read the map freely; the
-    // dependency array must NOT name `orderedDomains` — it is declared
-    // below this block and the array is evaluated during render, which
-    // throws a TDZ ReferenceError.
-    let current: string | null = null;
-    headingRefs.current.forEach((h, key) => {
-      if (h && h.getBoundingClientRect().top < edge) current = key;
+    const headings = orderedDomains.map((d) => {
+      const h = headingRefs.current.get(d.key);
+      return { key: d.key, top: h ? h.getBoundingClientRect().top : Number.POSITIVE_INFINITY };
     });
-    setActiveDomain((prev) => (prev === current ? prev : current));
-  }, []);
+    setActiveDomain((prev) => {
+      const next = activeDomainAtEdge(headings, edge);
+      return prev === next ? prev : next;
+    });
+  }, [orderedDomains]);
   useEffect(() => {
-    let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(computeActiveDomain);
-    };
     computeActiveDomain();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("scroll", computeActiveDomain, { passive: true });
+    window.addEventListener("resize", computeActiveDomain);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("scroll", computeActiveDomain);
+      window.removeEventListener("resize", computeActiveDomain);
     };
   }, [computeActiveDomain]);
   // Recompute the strip when the list or the search card's height
@@ -130,41 +198,6 @@ export function ReferenceLibrary({ library, guides }: { library: Library; guides
       return hay.includes(q);
     });
   }, [entries, query, domain, kind, family]);
-
-  // Department metadata union: archive departments (authoritative name + icon)
-  // plus any department that only has guides so far, so a guide is never dropped.
-  const domainMeta = useMemo(() => {
-    const m = new Map<string, { key: string; name: string; icon: IconName }>();
-    for (const d of domains) m.set(d.key, { key: d.key, name: d.name, icon: d.icon as IconName });
-    for (const g of guides) {
-      if (!m.has(g.domain)) m.set(g.domain, { key: g.domain, name: g.domainName, icon: g.domainIcon });
-    }
-    return m;
-  }, [domains, guides]);
-
-  // Canonical order = the archive's department order first (already canonical),
-  // then any guide-only department appended in first-seen order.
-  const orderedDomains = useMemo(() => {
-    const out: { key: string; name: string; icon: IconName }[] = [];
-    const pushed = new Set<string>();
-    for (const d of domains) {
-      const m = domainMeta.get(d.key);
-      if (m && !pushed.has(m.key)) {
-        out.push(m);
-        pushed.add(m.key);
-      }
-    }
-    for (const g of guides) {
-      if (!pushed.has(g.domain)) {
-        const m = domainMeta.get(g.domain);
-        if (m) {
-          out.push(m);
-          pushed.add(m.key);
-        }
-      }
-    }
-    return out;
-  }, [domains, guides, domainMeta]);
 
   const sections = useMemo(
     () =>
