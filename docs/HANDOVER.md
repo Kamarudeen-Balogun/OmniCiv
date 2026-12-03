@@ -11433,3 +11433,508 @@ steel 1629.2 mm² (U 0.917) — plus one refusal case: set the live load
 L to 20 kN/m² with D 7.8 (L/D = 2.56 > 2, §8.10.2.6) — the wizard
 must refuse (Continue disabled, refusal message shown) and never
 reach the engine.
+
+## Wizard picker fix batch — defects 1–4 from the 2026-12-03 live check (2026-12-03 ~09:34 WAT, coordinator d8e230c6, in progress)
+
+Live check (mide, cloud, batch 1, 09:27–09:34 WAT) found all five newly
+wired methods compute exactly, but four picker/discovery defects. The
+batch-3 live check (steel + fluid + geotech + DDM) was still running
+when this batch started — collect its result separately.
+
+### Defect 1 — picker hides the 23: ROOT CAUSE = stale pre-deploy build, NOT a code defect
+
+The picker observations (Transportation 2, Environmental 2, Water &
+Hydraulics 3 live methods) were exactly the PRE-wiring sets. The
+wizard-wiring commit b52c2155 landed 09:27:45 WAT, mid-live-check;
+Render deploys land ~3–4 min later, so the early observations ran
+against the old build. The Try-it runs that returned correct new
+numbers happened after the deploy landed. Proved in-tree by the new
+coverage script `~/workspace/omniciv-diagnosis/picker-coverage-check.mts`
+(pure source parse, no app boot):
+
+- METHOD_CONFIGS: 57 entries. Catalog: 138 methods / 60 live.
+- Search spot-checks pass: pavement 3, esal 1, rapid 1, disinfection 1.
+- Per-domain picker lists correct: transportation 5, environmental 4,
+  hydraulics 9, geotechnical 12, structural 19, materials 2,
+  mathematics 3, surveying 3. Circular curve is surveying, so it
+  correctly never shows under Transportation.
+- Per-domain live counts were verified to MATCH the picker lists
+  exactly (e.g. transportation: live 5 / picker 5; hydraulics: live 9 /
+  picker 9; structural: live 19 / picker 19).
+
+The script was converted into the repo regression test
+`infra/tests/picker-coverage.test.cjs` (pure fs + regex parse of
+NewAnalysisWizard.tsx + methods.ts; `node --test
+infra/tests/picker-coverage.test.cjs`): every live catalog method must
+have a wizard config; every wizard config must have a live catalog
+entry; picker search for pavement/esal/rapid/disinfection must hit the
+expected aliases; transportation/environmental browse lists must match
+exactly. **It fails on exactly ONE method — rc-slab-two-way — see
+below.**
+
+### Defect 1 — the ONE real gap: rc-slab-two-way has no wizard config
+
+`rc-slab-two-way` is live in the catalog (struct.rc_slab_two_way,
+href `?method=rc-slab-two-way`) but has NO wizard config — the picker
+hides it and the URL falls back to triaxial. It was NOT among the 23
+(the HANDOVER batch-24 section says wizard wiring DEFERRED, spec to be
+written when the wiring batch runs; run.ts buildInputs + testing
+baselines ARE wired). **Wiring worker 03ff10fb spawned 2026-12-03
+~09:53 WAT** on the updated wizard file, per the wizard-wiring guide +
+HANDOVER batch-24 spec (BS 8110 Tables 3.13–3.15, Golden A U 0.706).
+Its wiring must make `infra/tests/picker-coverage.test.cjs` pass fully.
+Report + manifest come from that worker; do NOT push this batch until
+its manifest is in.
+
+### Defect 2 — plain Run link doesn't pre-select: FIXED in code
+
+`?method=` now lands on the Inputs step (step 3) with the method
+preselected, Try-it style, whether or not `&try=1` is present — only
+when the value resolves to a real config (`methodRecognised =
+requestedMethod !== "" && rawMethod in METHOD_CONFIGS`); unrecognised
+or missing values still start on Domain with triaxial. Edit in
+NewAnalysisWizard.tsx near line 1448: the step initializer
+`useState<WizardStep>(() => ...)`, previously try-only, now checks
+`methodRecognised` first. The existing try-effect is unchanged.
+
+### Defect 3 — same-tab ?method= doesn't switch: FIXED in code
+
+New effect after the prefill effect (NewAnalysisWizard.tsx ~line
+4111): a `lastMethodParam` ref tracks the last applied `?method=`; when
+it changes to a different RECOGNISED method, switch method + domain,
+clear the search query, reset the run, jump to Inputs (step 3).
+Unrecognised values or a disappearing param leave the current method
+alone — never wipe a half-filled form. `window.__omnicivTestHarness`
+exposes the tracked refs in the test env only, for the planned
+regression test.
+
+### Defect 4 — Disinfection CT "under FAVOURITES": INVESTIGATED — code is correct
+
+Favourites are written ONLY by the star toggle
+(`toggleFavouriteMethod` in `lib/methods/method-lists.ts`, called only
+from the star button in `MethodsCatalog.tsx`); running a method writes
+only `omniciv:recent-methods`, rendered under the separate "Recently
+used" section; the wizard never touches favourites (grep: zero
+matches). Likely explanations: the live check misread the adjacent
+"Recently used" section header, or a star was clicked in an earlier
+shared-cloud-browser session (localStorage persists across checks).
+Proved by the new repo test `infra/tests/method-lists.test.cjs`
+(web-runtime loader + fresh window.localStorage stub): opening a method
+records recent only (4/4 PASS) — never favourites; favouriting writes
+only the favourites key; the two lists stay independent; recent caps at
+6, most recent first, deduped. **No code change.** If a future live
+check reproduces a run landing under FAVOURITES, check the two section
+headers and the favourites key in localStorage before re-opening.
+
+### Verification so far (fixes 2+3, tests)
+
+- `pnpm -r typecheck`: 0 errors (after fixes 2+3).
+- `pnpm -r build`: exit 0, done (session proc_bab45bd4ec4f, 135 s;
+  service worker 149 files precached). Sequential, after typecheck.
+- `infra/tests/method-lists.test.cjs`: 4/4 PASS.
+- `infra/tests/picker-coverage.test.cjs`: 3/4 pass; the one failure is
+  exactly `rc-slab-two-way` — the two-way wiring worker's job.
+- Existing node tests not yet re-run after fixes 2+3 — run the full
+  set (testing-sync, citations, levelling-examples, picker-coverage,
+  method-lists) after the two-way worker reports, before pushing.
+
+### Push manifest (pending — do NOT push until the two-way worker reports)
+
+Files so far: `apps/web/src/components/analyses/NewAnalysisWizard.tsx`,
+`infra/tests/picker-coverage.test.cjs`,
+`infra/tests/method-lists.test.cjs`, `docs/HANDOVER.md` (this section).
+The two-way worker's files will join the same push. No migration, no
+engine change. This push does NOT trigger auto-publish (wizard + tests
+only, no lib/compute/** or services/compute/** paths) and needs no
+Publish — no catalog data changed.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+1. Picker lists all 23 newly wired methods + rc-slab-two-way: browse
+   Transportation (5), Environmental (4), Water & Hydraulics (9);
+   search "pavement", "ESAL", "rapid", "disinfection" — each must find
+   its method (no "No live test matches").
+2. Plain Run link: open the catalog Run link for a wired method
+   (`/analyses/new?method=pavement-traffic`, no &try=1) — must land on
+   the Inputs step with Pavement traffic preselected, not on Domain.
+3. Same-tab switch: in an open wizard tab on triaxial, navigate to
+   `/analyses/new?method=disinfection-ct` — must switch to Disinfection
+   CT at Inputs.
+4. Favourites: run Disinfection CT, then open the Methods & tests page
+   — it must appear under "Recently used", NOT under "FAVOURITES".
+5. rc-slab-two-way (worker's live checks): wizard run on the golden
+   defaults + refusal cases per the batch-24 spec; picker lists it;
+   `?method=rc-slab-two-way` lands on Inputs.
+## RC slab two-way wizard wiring — rc-slab-two-way (2026-12-03, wizard batch 10 of 9 — the one live method the picker still hid)
+
+Wizard-only batch: `NewAnalysisWizard.tsx` is the only repo surface touched.
+run.ts buildInputs + testing baselines were already wired by the two-way
+engine batch, so no migration, no engine change, no fallback change. This
+closes the picker-coverage gap: the new `infra/tests/picker-coverage.test.cjs`
+failed ONLY on `rc-slab-two-way` (live in the catalog, no wizard config),
+and now passes fully.
+
+**Wired — all 10 touchpoints (template = pad-footing, closest sibling =
+rc-slab-ddm batch 9):**
+
+- `rc-slab-two-way` (`struct.rc_slab_two_way` v0.1.0): example import
+  (RC_SLAB_TWO_WAY_EXAMPLE), MethodKey union, METHOD_CONFIGS entry
+  (name/summary/outputs from methods.ts, standard from
+  RC_SLAB_TWO_WAY_EXAMPLE.provenance.standard — "BS 8110-1:1997, §3.5.3",
+  standardBlurb from the HANDOVER two-way batch section: Tables 3.13/3.14
+  moments §§3.5.3.3/3.5.3.4 eqs 10–15, §3.5.3.5 middle strips + no
+  redistribution, §3.4.4.4 K-method, Table 3.25 minimum, Table 3.15 shear
+  §3.5.3.7, §3.5.7 deflection Tables 3.9/3.10 — no clause invented),
+  state (twEdge "interior", twLx 5000, twLy 5000, twWEd 20, twD 150,
+  twDy null — unset, engine defaults to d — twH 175, twFck 30, twFyk 460 —
+  the Golden A baseline), no variantExample ternary (single-code, BS 8110
+  only), prefill branch (engine keys edge_condition/lx/ly/w_Ed/d/dy/h/
+  fcu/fy — fcu/fy restore from the shared body keys fck/fyk, as DDM's
+  fc/fy do), inputsValid branch (twLx/twLy/twWEd/twD/twFck/twFyk > 0,
+  twEdge one of the 10 Table 3.13/3.14 values, twDy/twH > 0 when given,
+  l_x ≤ l_y and l_y/l_x ≤ 2.0), run body (`module: "rc-slab-two-way"`,
+  all required fields `?? 0`, `fck`/`fyk` from twFck/twFyk, twDy/twH
+  sent only when positive, `standard`), inputs-step UI (BS 8110-only
+  explainer, edge-condition `<select>` with the 10 panel types — a select,
+  not a 10-button row, following the concrete-specimen / column-end
+  `<select>` precedent — panel geometry + load, section + materials,
+  NumberField only), review rows. The edge labels live in one shared
+  module-level table (TW_EDGE_VALUES / TW_EDGE_LABELS, same labels as
+  run.ts inputsSummary) used by the prefill oneOf, the UI select and the
+  review rows.
+
+**Two deliberate additions beyond the HANDOVER deferred spec, both
+engine-schema refusals surfaced as wizard refusals (the DDM precedent —
+a wizard refusal never reaches the engine):** (1) h > d when h is given
+and (2) d_y ≤ d when d_y is given — the engine schema refuses both
+(`overall depth h must exceed the effective depth d`; `dy must not
+exceed d`), so the wizard refuses them the same way it refuses l_x > l_y
+and l_y/l_x > 2.0. **One spec wording resolved:** the deferred spec lists
+"fck/fyk shared" and deps "(twEdge, twLx, twLy, twWEd, twD, twDy, twH,
+fck, fyk, d)" — there is no shared fck/fyk state in the wizard, so the
+method has its own twFck/twFyk state vars (the DDM/slab pattern) and the
+deps array carries those 9 tw* vars (per-branch audit, 0 missing); the
+ComputeBody fields stay the shared fck/fyk, as run.ts buildInputs reads
+them.
+
+**Verification actually run (sequential, never parallel):**
+- `pnpm -r typecheck` exit 0 — first run FAILED on 3 errors in
+  CalculationReportDetail.tsx / calculation-reports.ts (the flag-fix
+  coordinator acadda53's in-flight, uncommitted work in the same tree,
+  edited 08:47 while this batch edited the wizard 08:46; 0 errors in
+  NewAnalysisWizard.tsx). Re-run after their work landed: exit 0.
+- `pnpm -r build` exit 0 (SW 149 files precached, 0 warnings). First attempt
+  failed at writeClientSsgManifest (ENOENT on .next/static/.../_ssgManifest.js)
+  — the known cross-worker .next race (another coordinator building at the
+  same time); re-run alone passed.
+- Engine suite **850 passed, 1 warning** (unchanged count — wizard-only
+  batch, no engine code touched; the warning is the pre-existing
+  starlette TestClient deprecation warning).
+- Node tests **25/25** (testing-sync, citations, levelling-examples,
+  picker-coverage, method-lists) — picker-coverage now passes fully.
+- Fallback regen `--check` passes against the local engine on
+  127.0.0.1:8000 — **65 reproducible fallback examples verified**
+  (engine started for the check, stopped by PID 11800, port confirmed
+  down afterwards).
+- New smoke `~/workspace/omniciv-diagnosis/rc-slab-two-way-wizard-smoke.mts`
+  **92/92**: golden body through buildEngineInputs equals the Golden A
+  engine payload (edge_condition interior, lx 5000, ly 5000, w_Ed 20,
+  d 150, h 175, fcu 30, fy 460), Golden B shape (simply supported, dy 135
+  sent), cleared-h payload (h omitted → no Table 3.25 minimum),
+  refusal bodies return null (bad edge, lx/ly/w_Ed/d/fck/fyk zero,
+  lx/w_Ed negative), goldens pinned through the worked example the
+  wizard shows (moments 15.5/12.0/16.0/12.0, A_sx 248.3, A_sy 256.3,
+  V_Ed 33.0, V_Rd 70.7, d_req 130.3, U 0.706, version 0.1.0, standard
+  BS 8110-1:1997 §3.5.3), plus static assertions for every wiring
+  touchpoint, every state declaration verbatim, all 9 deps, all 9 golden
+  defaults (twDy null), all 10 edge values, the no-Number(e.target.value)
+  rule, the spec validation snippets (10 edge values, lx ≤ ly, ratio
+  ≤ 2.0, dy/h > 0 when given, h > d, dy ≤ d) and all 9 prefill pick()
+  mappings. Runs via esbuild bundle (npx tsx hangs in this environment
+  — see the smoke header for the command).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/rc-slab-two-way-wizard-push-manifest.txt`
+(2 files, NUL-separated, exactly one trailing NUL — verified with
+`od -c`). No migration, no engine change. This push does NOT trigger
+auto-publish (NewAnalysisWizard.tsx is not under
+services/compute/** or apps/web/src/lib/compute/**) and needs no
+Publish — the method was already published by the two-way engine batch.
+The diagnosis-dir smoke is NOT pushed.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run rc-slab-two-way from the wizard on the golden defaults — interior
+panel 5000 × 5000, w 20, d 150, h 175, fcu 30, fy 460 → moments
+15.5/12.0/16.0/12.0, A_sx 248.3, A_sy 256.3, U 0.706 — plus the picker
+check (the method card lists under Structural / RC design), the
+?method=rc-slab-two-way landing (lands on Inputs with the golden
+defaults), and the refusal cases: l_x 6000 / l_y 5000 (l_x > l_y),
+l_x 4000 / l_y 9000 (ratio 2.25 > 2.0), h 150 with d 150 (h ≤ d),
+d_y 160 with d 150 (d_y > d) — the wizard must refuse each (Continue
+disabled, refusal message shown) and never reach the engine.
+
+## Phase-relationships oversaturation hard block — S_r > 100% refuses with a teaching error (2026-12-03 ~09:52–10:00 WAT, owner decision 09:51 WAT)
+
+Owner decision ("go with the best option that supports the view of this
+project"): the oversaturated case hard-blocks like venturi and DDM —
+but the refusal must TEACH, because this is a learning platform. A
+hard block with an explanatory error, not a silent wall and not the
+soft "Anomaly" badge.
+
+### Before (live-verified 2026-12-03 ~09:46 WAT, batch 3)
+
+e 0.50, w 30%, G_s 2.70 → the wizard computed and showed values (n
+33.3%, S_r 162.0%, γ_d 17.66, γ 22.96) badged "Anomaly" with a
+self-check explaining S_r exceeds 100%. The valid defaults still pass
+(n 45.9%, S_r 95.3%, γ_d 14.32, γ 18.61, Verified).
+
+### After (this fix)
+
+In the phase-relationships wizard branch, S_r is computed from the
+inputs (S_r = w·G_s/e, 1-decimal rounded exactly as the engine rounds
+it) in a derived `phSrPct` useMemo next to the phase state; when it
+would exceed 100%, `inputsValid` returns false — Continue disabled
+(step 3), Review unreachable, Run analysis disabled (step 4 gates on
+`loading || !inputsValid`) — the engine is never reached and no result
+is produced. The red error names the violated constraint AND the
+offending numbers, e.g. for the live-checked case: "Degree of
+saturation would be 162.0% — it cannot exceed 100%: the voids cannot
+hold more water than their own volume. Check the water content (30%),
+void ratio (0.5) or specific gravity (2.7)." Full saturation (S_r =
+100.0%) still passes — only above 100% refuses.
+
+The only combination check the branch needs: porosity n = e/(1+e) is
+inside 0–100% for every positive e, and the bulk unit weight cannot
+fall below the dry one for w ≥ 0 — so S_r is the only physical
+impossibility the inputs can combine into. The engine's anomaly
+self-check stays as the backstop for API/direct calls (pinned by
+`test_oversaturated_is_an_anomaly`: e 0.50, w 30%, G_s 2.70 → S_r
+162.0%, status "anomaly"); the wizard block is the primary refusal.
+
+### Related features checked
+
+- **Learn lesson** (`soil-index-properties-course.ts`): already teaches
+  the refusal — callout "Saturation has a ceiling" ("S_r cannot exceed
+  100% — the voids cannot hold more water than their own volume. If a
+  calculation gives S_r above 100%, the inputs are wrong…") and quiz
+  `soil-sr-ceiling` (112% → "The inputs are wrong: S_r cannot exceed
+  100%"). No lesson change needed; no re-publish.
+- **Catalog** (`lib/data/methods.ts`): the phase entry carries no
+  anomaly language (summary/outputs only) — no change needed, and no
+  `lib/data/**` path is touched, so this push does NOT trigger
+  auto-publish.
+- **Method basis** (wizard config `standardBlurb`): updated — it now
+  says S_r above 100% is physically impossible so the wizard refuses
+  such a combination before the engine runs, and the engine reports it
+  as an anomaly for direct API calls. The basis is attached to saved
+  analyses, so it had to stay honest.
+- **Wizard helper text + comments**: the step-3 intro no longer says
+  "the engine reports it as an anomaly"; the state and inputsValid
+  comments now state the refusal rule. No `Number(e.target.value)`
+  anywhere in this fix.
+- **No engine change, no migration.** `run.ts` buildInputs untouched —
+  the API path keeps the engine anomaly as its backstop by design.
+
+### Verification
+
+- `infra/tests/wizard-refusals.test.cjs` (new, 6 tests): arithmetic
+  boundary (95.3% pass / 162.0% refuse / 100.0% pass / 101.0%
+  refuse); phase inputsValid uses phSrPct capped at 100; the refusal
+  message names the ceiling, teaches why, shows the computed S_r and
+  points at the inputs; phSrPct is the engine formula, 1-decimal
+  rounded, deps [phE, phW, phGs], and inputsValid deps include
+  phSrPct; venturi D2<D1 and DDM L/D refusals still present.
+- Full node set: **33/33 PASS** (testing-sync, citations,
+  levelling-examples, picker-coverage, method-lists, wizard-refusals)
+  — 31/31 at phase-fix time, +2 from the reconciliation audit's
+  domainKey/count tests below.
+- `pnpm -r typecheck`: 0 errors.
+- `pnpm -r build`: exit 0 (session proc_8a5642aec1e9, 154 s, service
+  worker 149 files precached, 0 warnings) — final tree, after the
+  .next was cleared: the first build on this batch failed at a
+  `.next/server/pages/500.html` write and the re-run wedged 47 min at
+  the Next.js header (parent killed PID 14473, 10:49 WAT) — both the
+  known cross-worker `.next` race, not this code; a clean `.next`
+  rebuild passed first time.
+- Engine suite not re-run (no engine file touched; two-way worker ran
+  it at 850 passed on this tree).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/picker-phase-combined-push-manifest.txt`
+— the combined manifest for the whole picker batch (fixes 1–4, the
+two-way wiring and this phase fix), superseding the two-way-only
+manifest. 5 files, NUL-separated, exactly one trailing NUL. No
+migration. This push does NOT trigger auto-publish (wizard + tests +
+HANDOVER only) and needs no Publish.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+1. Phase oversaturated: open Phase relationships, set e 0.50 (w 30%,
+   G_s 2.70 untouched) — Continue must be DISABLED and the red error
+   must read "Degree of saturation would be 162.0% — it cannot exceed
+   100%: the voids cannot hold more water than their own volume. Check
+   the water content (30%), void ratio (0.5) or specific gravity
+   (2.7)." No result may appear; the engine must not be reached.
+2. Phase valid defaults: e 0.85, w 30%, G_s 2.70, γ_w 9.81 — must run
+   to n 45.9%, S_r 95.3%, γ_d 14.32, γ 18.61, Verified.
+3. Phase boundary: a combination giving exactly S_r 100% (e.g. w 50%,
+   G_s 2.00, e 1.00) must still run (full saturation is allowed).
+
+## Insights page mobile layout — fixed (2026-12-03 ~10:20–11:00 WAT)
+
+Device inspection (10:00–10:19 WAT, "Calculation checks" project, 101 analyses / 60 figures / 59 tables) found the Insights page badly broken on phones: 7 figures clipped at the right edge with no in-card scroll, tables whose value column sat entirely off-screen, links/headers/captions cut mid-word, and the sticky bottom nav covering caption text. Root cause was a CSS grid/flex `min-width: auto` blowout, not the charts themselves: the side-by-side grid (`grid sm:grid-cols-2`) lets tracks shrink, but the grid item (`<div className="space-y-3">`) would not shrink below its SVG's intrinsic width (viewBox gives intrinsic dimensions, 340–480px), and the section card's `overflow-hidden` clipped the overflow. The smoke also caught 7 further genuine in-figure label bugs the container fix alone would not have solved.
+
+### Fix 1 — figure shrink chain (the root cause)
+- Insights page: side-by-side grid child `space-y-3` → `min-w-0 space-y-3`; header analysis links `max-w-[12rem] truncate` → wrap on phones (`min-w-0 break-words sm:max-w-[12rem] sm:truncate`); side-by-side labels `truncate` → `min-w-0 break-words sm:truncate`.
+- `FigureGroup` root div → `min-w-0`.
+- `PlotFrame`: outer div → `min-w-0`; box div → `min-w-0 overflow-x-auto` (backstop: a figure that genuinely cannot shrink scrolls inside its box instead of clipping); non-wide children wrapped in `min-w-0`; title `<p>` → `min-w-0`; caption → `break-words`. Shared component, so analysis detail pages, reports, chat results and Learn figures get the same fix.
+
+### Fix 2 — ResultComparison stacked phone layout
+- Below `sm`: stacked key–value rows (metric symbol + label + unit, then one row per analysis: dot + label, value + unit in a `whitespace-nowrap` span, delta beside it). Every value is visible at first glance, no sideways swipe, no mid-number clipping. The wide matrix is now `hidden sm:block` with tighter cells (`px-2 py-2`, value `whitespace-nowrap`). Same pattern WhatIfCompare already used.
+
+### Fix 3 — bottom-nav clearance
+- `AppShell` main `pb-24` → `pb-[calc(7rem+env(safe-area-inset-bottom))]` (and the footer wrapper the same): clears the 56px bar + the centre "+" raised 20px above it + the device safe-area, so the last line of a page never sits under the button.
+
+### Fix 4 — per-chart label bugs (found by the smoke, all real)
+- `PipeFlowChart` (Moody): "transitional" band label moved from the top of the band (where it collided with "laminar 64/Re") to the bottom of the band; y-axis title shortened to "friction factor (log)" — the full title ran 18px past the top when rotated.
+- `SedimentationChart`: y-axis title shortened to "v_s (mm/s, log)" — the full title ran 41px past the top when rotated.
+- `RcInteraction`: y-axis title shortened to "N (kN, + compression)" — the full title ran 10px past the top when rotated; the sign convention stays.
+- `ConcreteStrengthBar`: y-axis title tail shortened to " — strength (MPa)" — the full tail ran to the very top (and past it for a longer unit).
+- `CompactionCurveOverlay`: legend gets its own band above the plot (`legendH = series.length * 13 + 10`, `padT = 16 + legendH`) instead of sitting on the curves in the top-left corner.
+- `CompactionCurve`: peak labels flip to the left of the peak when near the right edge.
+- `ShearEnvelope`: "c = …" label moved into the wedge below the line start (`y(0) - 4`) instead of sitting on the line.
+- `RcSection`: "d = 450 mm" (unit added), "z = 387.3 mm" (one decimal + unit, anchored end so it stays inside the viewBox), flanged "b_f = … mm" (unit added). Also fixes the same labels on the landing page (batch A found them there too).
+- `MohrCircle`: clipPath id is now unique per instance (`useId`, colons stripped) — a CU test renders two MohrCircles side by side and the shared fixed id made the second clip against the first's rect; cohesion annotation now carries its unit ("c′ = 25.3 kPa").
+- `ShearTruss3D` + `plot-figures`: the 3D truss gets a 640×280 frame (was 640×420) — the ~6:1 truss was a small strip in a tall card. `ShearTruss3D` gained optional `width`/`height` props (defaults 640×420, forwarded to `IsoView`); only the shear-truss figure passes 640×280.
+- `FootingPlan`: footer lines centred under the plan (`x={W/2}`, `textAnchor="middle"`) — left-aligned from the plan's edge, the second line ran ~38px past the viewBox (and the first does too in "given footing" mode).
+- `LevelProfileChart`: station labels anchor inside near the plot edge ("TBM-Foundation" ran 14px over the right edge).
+- `HydraulicJumpPlot`: state labels flip to the left of their point near the right edge ("y₁ 0.5 · Fr 2.71" ran 10px over).
+
+### Related surfaces checked
+- `WhatIfCompare` already stacks on phones — no change. `VerifiablePanel` result tiles already use `min-w-0` grids — no change.
+- `ChatThread` what-if table shared the defect (4-column `min-w-[420px]` table, values off-screen on phones): now stacked cards on phones (same pattern as WhatIfCompare) with the table sm+-only.
+
+### Checks run
+- New smoke `~/workspace/omniciv-diagnosis/insights-mobile-smoke.mts` **41/41 PASS** — renders the REAL Insights content: all 65 verified examples via `plotFigures` (52 figures, 54 SVGs, 785 text boxes; every `<text>` inside its viewBox, every SVG responsive) plus a `ResultComparison` built from a real example (stacked layout shows both runs' values + units, no 420px table). Run: `npx tsx --tsconfig ../omniciv/apps/web/tsconfig.json --import ./stub-css-register.mjs insights-mobile-smoke.mts` from `~/workspace/omniciv-diagnosis` (the `--import` registers the CSS stub loader — KaTeX's stylesheet has no Node ESM handler; a plain `--import` of the loader itself does not register it, a `register()` wrapper is needed — new file `stub-css-register.mjs`). Two smoke iterations caught real bugs the first run missed: the parser now applies `<g transform="translate(...)">` ancestors (the EarthPressure FS readout and ShearTruss caption strip are translated groups) and the text-width estimator was recalibrated (3% margin, 4px tolerance).
+- `pnpm -r typecheck`: **0 errors** (one real error found and fixed on the way: `width`/`height` do not exist on `ShearTruss3D`'s props — added as optional forwarded props).
+- Node tests `node --test infra/tests/*.test.cjs`: **35/35 pass**.
+- `pnpm -r build`: **BLOCKED, not run** — the phase coordinator's build (PID 14473, started 09:01 WAT) has been wedged for 46+ min: main thread in `epoll_wait`, 1.7% CPU total, no child processes, no `.next` writes since 09:01 (only `pages-manifest.json`), log stuck at the Next.js header. The flag-fix build is queued behind it. Do NOT push this batch until a build passes on the final tree; do not run a parallel `next build` while the wedged one lives (builds are sequential across workers — a clash corrupts `.next`). Parent to decide: kill the wedged build and re-run, or authorise otherwise.
+- No engine file touched (engine suite not re-run); no migration; no DB change.
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/insights-mobile-manifest.txt` — 21 files, NUL-separated, exactly one trailing NUL. This push does NOT trigger auto-publish (UI components + Insights page + HANDOVER only; no `lib/data`, `lib/compute`, catalog-sync, testing-seed or seed-API paths) and needs no Publish.
+
+### Live checks owed (parent, device, after push + deploy)
+1. Insights page on "Calculation checks" at phone width: every figure fits its card (no right-edge clip), tables show values at first glance (stacked rows), links/headers/captions wrap, last caption clears the bottom nav.
+2. Spot-check the fixed figures: Lateral earth (FS labels), Levelling (legend + "TBM-Foundation" label), Manning, Pipe flow Moody (transitional label at the bottom, y-axis title "friction factor (log)"), Sedimentation (y-axis title "v_s (mm/s, log)"), Concrete compressive (legend + y-axis title "f_c — strength (MPa)"), RC beam shear 3D (shorter card), RC beam flexure ("z = 387.3 mm", "d = 450 mm"), Direct shear (c label in the wedge), Triaxial (both Mohr circles), pad footing plan (centred footer), hydraulic jump (y₁ label), RC interaction (y-axis title "N (kN, + compression)").
+3. Chat what-if table on a phone (stacked cards) and one analysis detail page + one report (shared PlotFrame fix).
+
+### Reconciliation audit — why Geotech/Structural show complete but Transportation/Environmental/Hydraulics lagged (2026-12-03 ~10:52 WAT, batch C clue)
+
+Batch C (device, 10:42–10:51 WAT) found the picker showing Geotechnical
+12 live (incl. Phase relationships, Pile group) and Structural 19 live
+(incl. Pad footing, RC slab two-way DDM, Steel tension, Bolted
+connection), while the 09:27 live check had found Transportation 2,
+Environmental 2, Water & Hydraulics 3. Audit of the picker source:
+
+- **There is NO per-department difference in the picker.** One
+  derivation, `LIVE_BY_DOMAIN` (a single `reduce` over
+  `METHOD_CONFIGS` grouped by `domainKey`), feeds everything: the Step
+  1 department counts, the Step 2 browse list
+  (`(LIVE_BY_DOMAIN[selectedDomain] ?? []).map(...)`), and the search
+  (`methodSearchResults` filters `Object.values(METHOD_CONFIGS)` across
+  name/summary/moduleKey/domainName/outputs/standard). No department
+  has its own list, flag, or code path.
+- **Every config domainKey resolves.** All 58 configs carry a
+  domainKey that is an offered `DOMAINS` key, and every domain has
+  configs — verified by the new test below. A typo'd domainKey would
+  be counted by a grouping yet never rendered; none exists.
+- **Per-domain picker vs live-catalog counts agree** (source, current
+  tree): Geotechnical 12 configs / 14 live rows, Structural 20/20,
+  Hydraulics 9/9, Transportation 5/5, Materials 2/2, Surveying 3/3,
+  Environmental 4/4, Mathematics 3/3. The lagging departments' new
+  methods are all in the map: Transportation 5 (horizontal-curve,
+  vertical-curve, pavement-traffic, pavement-flexible,
+  pavement-rigid), Environmental 4 (do-sag, sedimentation,
+  rapid-sand-filter, disinfection-ct), Hydraulics 9 (incl. the 4
+  hydrology, 4 strength and 3 maths methods are split across
+  hydraulics/mathematics as authored — hydrology ×4 and fluid ×2 sit
+  in Hydraulics, strength ×4 in Structural, maths ×3 in Mathematics).
+- **The Geotech 14-vs-12 gap is real and explained:** two live catalog
+  rows are modes inside one wizard method
+  (`retaining-wall-stability` → `lateral-earth-pressure`,
+  `consolidation-rate` → `consolidation`) and share its href, so the
+  catalog lists 14 rows for 12 runnable methods. The Step 1 comment
+  explaining this had stale numbers (11 live / 9 configs, from before
+  the phase/pile-group wiring) — corrected to 14/12 in this batch.
+- **Batch C's Structural 19 vs local 20** is the unpushed two-way
+  wiring: the live site serves remote HEAD b52c2155 (19 structural
+  configs); the local tree has 20 with `rc-slab-two-way`. It lands
+  with this push.
+- **Conclusion:** the 09:27 gap was the stale pre-deploy build for
+  ALL departments (b52c2155 committed 09:27:45 WAT, deploy ~3–4 min
+  later); Geotech/Structural only look complete because batch C
+  checked them after the deploy landed. Nothing in source
+  distinguishes the lagging departments. The lagging departments were
+  never re-checked live after the deploy — the live checks below must
+  cover Transportation, Environmental and Water & Hydraulics
+  explicitly (added as items 6–8).
+- **Regression guards** (`infra/tests/picker-coverage.test.cjs`, +2
+  tests): every config domainKey is an offered DOMAINS key; the
+  per-domain picker-vs-catalog count table above is pinned (Geotech's
+  two mode rows excepted).
+
+### Live checks owed — ADDENDUM (parent, mide, after push + deploy)
+
+6. Transportation picker: browse shows 5 (Horizontal curve, Vertical
+   curve, Pavement traffic, Flexible pavement, Rigid pavement);
+   search "pavement" finds 3, "ESAL" finds Pavement traffic.
+7. Environmental picker: browse shows 4 (River DO sag, Sedimentation,
+   Rapid sand filter, Disinfection CT); search "rapid" and
+   "disinfection" each find their method.
+8. Water & Hydraulics picker: browse shows 9; search "rational" finds
+   Rational method, "infiltration" finds Infiltration capacity.
+
+## Intermittent 404 on valid gated pages — fixed (2026-12-03 ~11:00 WAT)
+
+Owner symptom: a valid gated page frequently errors with "We couldn't find that page"; a refresh SOMETIMES fixes it; sometimes only navigating away and back does. Mostly on the (app) surface; public pages unaffected.
+
+### Diagnosis (verified in installed code + the deployed worker, not guessed)
+
+1. **The 404 mechanism — PostgREST anon fallback + RLS zero rows.** A gated page 404s whenever its fetch returns zero rows (`notFound()` on null). A zero-row result has TWO causes the app could not tell apart: genuinely missing, or the query ran without a session. `fetchWithAuth` (supabase-js) falls back to the ANON key when `getAccessToken()` returns null, RLS then hides every row, and `maybeSingle()` reports `{ data: null, error: null }`. The session load fails exactly when the access token is expired or inside its 90 s refresh margin and the refresh itself fails — refresh token rotated by a concurrent request (prefetch / second tab) or the Auth round trip failing on a cold start. `getSessionUser()` is memoized per request, so the identity can be established while a LATER query's per-query token load fails — which is why the page 404s instead of redirecting to login. Intermittent, and a later request (after middleware refreshed + persisted the cookie) loads fine. Matches every detail of the symptom, including "refresh sometimes doesn't fix it" (the reload's own middleware refresh can race the same way).
+2. **Error-swallowing spots (confirmed in code):** `resolveAccessibleProjectId` swallowed BOTH query errors into null (the layout gateway — every project tab funnels through it); `fetchAnalysisById`'s project re-read (`if (!p) return null`, error swallowed); `projectWorkspace` (`if (error || !data) return null`). All other gated fetchers already threw on error — only their zero-row nulls needed the guard.
+3. **Service worker — cached-404 REFUTED for the current build, one gap found.** Deployed sw.js (build `bPruys6Fh3mLkAmXbqJ7h`, fetched live ~09:34 UTC): app navigations → NetworkOnly; public navigations → NetworkFirst with `cacheableResponse` statuses `[0, 200]` — 404s are NEVER cached; no `setDefaultHandler`; page cache is per-build with old caches deleted on activation. A stale worker ON the owner's phone cannot be ruled out from code, but the current build cannot serve a cached 404. The one real gap: **`/certificates` (gated) was missing from the SW app NetworkOnly list**, so it fell through to the public NetworkFirst cache and a cold start past the 30 s timeout could serve a stale cached document for it. (Note: `certificates/[trackSlug]` does NOT 404 on a DB fetch — its only `notFound()` is the static `getTrack()` lookup; the SW gap is the stale-document risk there.)
+4. **The Reports-page oddity** ("Calculation reports 1 needs review · Review now" present on a client-side visit, gone on a direct load): the literal link text does NOT exist anywhere in the codebase (grep) — the browser agent paraphrased the Settings admin card ("Calculation reports" + "{n} open" chip + per-row "Review" links) or saw a stale render. Next 14.2's client router cache (dynamic 30 s / static 5 min) reuses segments on client navigation, so a stale render differing from a fresh direct load is the same staleness class as the 404 — fixed by the same `staleTimes` change below.
+5. **Why NOT refresh in the render:** calling `refreshSession()`/`getSession()` from a Server Component would rotate the refresh token WITHOUT persisting the new tokens (`cookies().set()` throws in a Server Component; @supabase/ssr swallows it), so the browser keeps the old (now invalidated) refresh token and the NEXT request's middleware refresh fails — signing the user out. The fix only READS the token expiry from the request cookies; it never triggers a refresh or a rotation.
+
+### Fix (shared layer — every gated page benefits)
+
+- **NEW `apps/web/src/lib/db/null-guard.ts`** — `guardNullResult()` / `guardNullLookup()`: after a gated lookup returns zero rows, read the request access-token expiry from the session cookie (handles plain JSON, `base64-` prefix, chunked `.0`/`.1` cookies; mirrors @supabase/ssr's decoding). If the token was expired or inside its 90 s refresh margin, throw a load error — the (app) error boundary shows "Something went wrong" with a real "Try again" button, and the retry goes through middleware, which refreshes properly. If the token was comfortably valid, return null — genuinely missing (or inaccessible, which 404s by design so existence is never leaked). Conservative: an unreadable expiry trusts the null. Demo mode (auth off) always returns null.
+- **Error/missing separation:** `resolveAccessibleProjectId` (gateway — wrapped in the guard, throws on query error), `projectWorkspace` (throws on error), `fetchAnalysisById` project re-read (throws on error), `fetchReportDetailAdmin` (throws on row error; the non-admin null stays — that is authorization, not a load failure).
+- **Guard applied to the zero-row null of:** `fetchAnalysisBySlug` (project re-read + analysis row, incl. uuid fallback), `fetchAnalysisById`, `resolveProject` / `resolveReport` / `resolveAnalysis` (reports.ts), `fetchProjectInsights`, `fetchReportDetailAdmin`, `fetchCourse` (covers lesson/test/exam pages via `fetchLesson`), `fetchMaterialDetail`, `getCustomCalc` (PGRST116 only — the 42P01 pre-migration null stays), `fetchStandardDetail`.
+- **Deliberately NOT guarded:** `fetchCertificateByCode` (admin client, public verification — no session; null is genuine), `fetchCertificateForCourse` / `fetchTrackCertificateForTrack` (null = not earned; pages don't 404 on them), `fetchAnalysisSource` (best-effort by design), shared/public fetchers (share-token auth, not session).
+- **`apps/web/next.config.mjs`:** `experimental.staleTimes = { dynamic: 0, static: 0 }` — client navigation always refetches; kills the router-cache staleness class behind the Reports oddity.
+- **`apps/web/scripts/generate-sw.mjs`:** `/certificates` added to the app NetworkOnly list.
+
+### Checks run
+
+- New repro `~/workspace/omniciv-diagnosis/gated-404-repro.mts` **22/22 PASS** — run `npx tsx --tsconfig ../omniciv/apps/web/tsconfig.json --import ./stub-react-register.mjs gated-404-repro.mts` from `~/workspace/omniciv-diagnosis` (the stub is needed: plain-node `react` has no `cache` export; same pattern as the F2 smoke). Covers: staleness decision at the 90 s boundary, JWT expiry decoding, all three cookie formats + corrupt-cookie tolerance, guard conservatism outside a request scope, gateway resolver throwing on error / returning rows / returning null when genuinely missing, and the config assertions (staleTimes, /certificates in the SW list, 404s never cached).
+- `pnpm -r typecheck`: **0 errors**.
+- Node tests `node --test infra/tests/*.test.cjs`: **37/37 pass**.
+- `pnpm -r build`: **PENDING at time of writing** — a picker build (phase-build3, started 09:55) was running when this batch finished verifying; builds are strictly sequential across workers. Run the build alone on the final tree before pushing; it also regenerates `public/sw.js` via postbuild (the generated worker on disk now predates the /certificates fix).
+- No engine file touched (engine suite not re-run); no migration; no DB change. This push does NOT trigger auto-publish (no `lib/data`, `lib/compute`, catalog-sync, testing-seed or seed-API paths).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/gated-404-fix-manifest.txt` — 13 files, NUL-separated, exactly one trailing NUL.
+
+### Live checks owed (parent, after push + deploy)
+
+1. **Reproduction:** with an expired/near-expiry session, open a valid gated page (e.g. a project layout fetch) — it must show the "Something went wrong / Try again" error state (or load after middleware refreshes), NEVER the 404 page. A genuinely-missing project (bad slug) must still 404.
+2. **Regression:** open a project, an analysis, a report, Insights, a Learn course and a settings report detail as mide — all load first time, no 404 on a fresh load or on client-side navigation between them.
+3. **Certificates:** `/certificates` + a track page load fresh after a cold start (no stale cached document).
+4. **The oddity:** revisit Reports via the Analyses tab, then by direct load — the content must match on both loads.

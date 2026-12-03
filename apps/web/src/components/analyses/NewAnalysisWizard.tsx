@@ -34,6 +34,7 @@ import {
   PAD_FOOTING_EXAMPLE,
 } from "@/lib/compute/pad-footing-example";
 import { RC_SLAB_DDM_EXAMPLE } from "@/lib/compute/rc-slab-ddm-example";
+import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
 import {
   RC_SLAB_ACI_EXAMPLE,
   RC_SLAB_EC2_EXAMPLE,
@@ -205,6 +206,7 @@ type MethodKey =
   | "pad-footing"
   | "rc-slab"
   | "rc-slab-ddm"
+  | "rc-slab-two-way"
   | "steel-beam"
   | "tension-member"
   | "bolted-connection"
@@ -260,6 +262,45 @@ type MethodConfig = {
   standard: string;
   standardBlurb: string;
   example: WorkedExample;
+};
+
+type TwEdge =
+  | "simply_supported"
+  | "interior"
+  | "one_short_edge_discontinuous"
+  | "one_long_edge_discontinuous"
+  | "two_adjacent_edges_discontinuous"
+  | "two_short_edges_discontinuous"
+  | "two_long_edges_discontinuous"
+  | "three_edges_discontinuous_one_long_continuous"
+  | "three_edges_discontinuous_one_short_continuous"
+  | "four_edges_discontinuous";
+
+// BS 8110 Tables 3.13/3.14 panel edge conditions for struct.rc_slab_two_way
+// (value → picker label; the same labels run.ts inputsSummary uses).
+const TW_EDGE_VALUES: readonly TwEdge[] = [
+  "interior",
+  "simply_supported",
+  "one_short_edge_discontinuous",
+  "one_long_edge_discontinuous",
+  "two_adjacent_edges_discontinuous",
+  "two_short_edges_discontinuous",
+  "two_long_edges_discontinuous",
+  "three_edges_discontinuous_one_long_continuous",
+  "three_edges_discontinuous_one_short_continuous",
+  "four_edges_discontinuous",
+];
+const TW_EDGE_LABELS: Record<TwEdge, string> = {
+  interior: "Interior panel — four edges continuous",
+  simply_supported: "Simply supported (Table 3.13)",
+  one_short_edge_discontinuous: "One short edge discontinuous",
+  one_long_edge_discontinuous: "One long edge discontinuous",
+  two_adjacent_edges_discontinuous: "Two adjacent edges discontinuous",
+  two_short_edges_discontinuous: "Two short edges discontinuous",
+  two_long_edges_discontinuous: "Two long edges discontinuous",
+  three_edges_discontinuous_one_long_continuous: "Three edges discontinuous (one long edge continuous)",
+  three_edges_discontinuous_one_short_continuous: "Three edges discontinuous (one short edge continuous)",
+  four_edges_discontinuous: "Four edges discontinuous",
 };
 
 const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
@@ -413,7 +454,7 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardHeader: "Governing standard",
     standard: SOIL_PHASE_ENGINE_EXAMPLE.provenance.standard,
     standardBlurb:
-      "Das — Geotechnical Engineering: porosity n = e/(1+e), degree of saturation S_r = w·G_s/e, dry unit weight γ_d = G_s·γ_w/(1+e) and bulk unit weight γ = γ_d·(1+w), from the mass–volume phase diagram. First principles — no code-specific path, so no clause, edition or page number is cited. A degree of saturation above 100% is reported as an anomaly with the inputs flagged inconsistent, never silently corrected; at full saturation γ = γ_sat, so no separate saturated unit weight is reported. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+      "Das — Geotechnical Engineering: porosity n = e/(1+e), degree of saturation S_r = w·G_s/e, dry unit weight γ_d = G_s·γ_w/(1+e) and bulk unit weight γ = γ_d·(1+w), from the mass–volume phase diagram. First principles — no code-specific path, so no clause, edition or page number is cited. A degree of saturation above 100% is physically impossible, so the wizard refuses such a combination before the engine runs; for direct API calls the engine reports it as an anomaly with the inputs flagged inconsistent, never silently corrected; at full saturation γ = γ_sat, so no separate saturated unit weight is reported. The basis is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: SOIL_PHASE_ENGINE_EXAMPLE,
   },
   "pile-group": {
@@ -534,6 +575,23 @@ const METHOD_CONFIGS: Record<MethodKey, MethodConfig> = {
     standardBlurb:
       "ACI 318-19 §8.10 — Direct Design Method for a two-way flat-plate floor without beams, exterior edge without edge beam: the total factored static moment M_o = q_u·l_2·l_n²/8 (§8.10.3.2), distributed along the span (§8.10.4 — interior 0.65/0.35, end span without edge beam Table 8.10.4.2: exterior negative 0.26, positive 0.52, interior negative 0.70) and then across the strip (§8.10.5/§8.10.6 at αf = 0 — the column strip takes 1.00 of the exterior negative, 0.60 of the positive and 0.75 of the interior negative moments, the middle strip the remainder); the exact Whitney block sizes the steel per strip location (φ = 0.90, verified tension-controlled), §8.6.1.1 sets the minimum steel (0.0018·A_g), Table 22.5.5.1(c) checks beam shear, Table 22.6.5.2 checks punching shear at the interior column, and Table 8.3.1.1 sets the minimum thickness (exterior l_n/30, interior l_n/33 at f_y 420). ACI 318 only — EN 1992-1-1 has no coefficient method for two-way slabs, and the BS 8110 single-panel coefficient tables are the sibling RC slab — two-way method. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
     example: RC_SLAB_DDM_EXAMPLE,
+  },
+  "rc-slab-two-way": {
+    alias: "rc-slab-two-way",
+    moduleKey: "struct.rc_slab_two_way",
+    version: "0.1.0",
+    domainKey: "structural",
+    domainName: "Structural",
+    domainIcon: "cube",
+    name: "RC slab — two-way design (coefficient tables)",
+    summary:
+      "Designs a two-way spanning solid RC slab to BS 8110-1:1997 §3.5.3 by the coefficient tables — the Table 3.14 bending moment coefficients for the panel's edge condition (interior, one/two/three edges discontinuous, or simply supported per Table 3.13), linearly interpolated between the tabulated ly/lx ratios, give the midspan and support moments in both directions (m = β·n·l_x², middle strips only, no redistribution); the K-method sizes the steel per moment, Table 3.25 sets the minimum, Table 3.15 gives the shear, and §3.5.7 checks deflection by the span/effective-depth ratio on the shorter span. BS 8110 only — EC2 has no coefficient method for two-way slabs, and the ACI 318 Direct Design Method (§8.10) is the RC slab — two-way design (ACI Direct Design Method) method.",
+    outputs: "M_sx_sup, M_sx_span, M_sy_sup, M_sy_span, A_sx_req, A_sy_req, V_Ed, V_Rd, d_req, U",
+    standardHeader: "Governing standard",
+    standard: RC_SLAB_TWO_WAY_EXAMPLE.provenance.standard,
+    standardBlurb:
+      "BS 8110-1:1997 §3.5.3 — two-way spanning solid slabs: moments from the Table 3.14 coefficients for the panel's edge condition (§3.5.3.4, eqs 14–15; simply supported panels Table 3.13, §3.5.3.3, eqs 10–13), linearly interpolated between the tabulated ly/lx ratios and applied to the middle strips only with no redistribution (§3.5.3.5); steel per moment by the §3.4.4.4 K-method, the Table 3.25 minimum, shear from Table 3.15 (§3.5.3.7, restrained panels only), and the §3.5.7 deflection check (Tables 3.9/3.10) on the shorter span. BS 8110 only — EC2 has no coefficient method for two-way slabs, and the ACI 318 Direct Design Method is the sibling method. The clause is attached to the analysis and cited on every number the engine returns, before any computation runs.",
+    example: RC_SLAB_TWO_WAY_EXAMPLE,
   },
   "steel-beam": {
     alias: "steel-beam",
@@ -1441,11 +1499,16 @@ export function NewAnalysisWizard({
   // final authority on what is a real method.
   const rawMethod = resolveWizardMethod(requestedMethod) ?? "triaxial";
   const initialMethod: MethodKey = rawMethod in METHOD_CONFIGS ? (rawMethod as MethodKey) : "triaxial";
+  // A ?method= link names the method to run: land straight on the Inputs
+  // step with it preselected, Try-it style, whether or not &try=1 is
+  // present. Only a recognised method jumps — an unrecognised value (or no
+  // value at all) still starts on the Domain step with triaxial preselected.
+  const methodRecognised = requestedMethod !== "" && rawMethod in METHOD_CONFIGS;
 
   // "Try it" (?try=1 from a catalog card) lands straight on the Inputs step
   // with the method preselected — the inputs start filled, so the run is one
   // step away. Going back to an earlier step is always allowed.
-  const [step, setStep] = useState(() => (params.get("try") === "1" ? 3 : 0));
+  const [step, setStep] = useState(() => (params.get("try") === "1" || methodRecognised ? 3 : 0));
   // Method + department are now interactive state (seeded from ?method= when the
   // user arrives from a catalog card). This is what lets every live test in a
   // department be picked — not just the one the URL named.
@@ -1660,6 +1723,30 @@ export function NewAnalysisWizard({
   const [ddmDepth, setDdmDepth] = useState<number | null>(170);
   const [ddmFck, setDdmFck] = useState<number | null>(25);
   const [ddmFyk, setDdmFyk] = useState<number | null>(420);
+
+  // RC slab two-way (struct.rc_slab_two_way) inputs — a single rectangular
+  // panel by the BS 8110 coefficient tables (Tables 3.13/3.14 moments,
+  // Table 3.15 shear). Defaults reproduce Golden A (interior panel —
+  // four edges continuous, 5000 × 5000 mm, w_Ed = 20 kN/m², d = 150 mm,
+  // h = 175 mm, f_cu = 30 MPa, f_y = 460 MPa → β 0.031/0.024/0.032/0.024,
+  // moments 15.5/12.0/16.0/12.0 kN·m/m, A_sx 248.3, A_sy 256.3 mm²/m,
+  // V 33.0/70.7 kN/m, deflection governs U = 0.706, d_req = 130.3 mm).
+  // BS 8110 only — no code selector: EC2 has no coefficient method for
+  // two-way slabs and the ACI 318 Direct Design Method (§8.10) is the
+  // sibling method. twDy (inner-layer depth, usually d less one bar
+  // diameter) is optional — unset, the engine defaults it to d; twH
+  // (overall depth) is optional too — unset, the Table 3.25 minimum is
+  // not evaluated. l_x is the SHORTER span: l_x ≤ l_y and l_y/l_x ≤ 2.0,
+  // or the panel is one-way and the engine refuses it.
+  const [twEdge, setTwEdge] = useState<TwEdge>("interior");
+  const [twLx, setTwLx] = useState<number | null>(5000);
+  const [twLy, setTwLy] = useState<number | null>(5000);
+  const [twWEd, setTwWEd] = useState<number | null>(20);
+  const [twD, setTwD] = useState<number | null>(150);
+  const [twDy, setTwDy] = useState<number | null>(null);
+  const [twH, setTwH] = useState<number | null>(175);
+  const [twFck, setTwFck] = useState<number | null>(30);
+  const [twFyk, setTwFyk] = useState<number | null>(460);
 
   // Steel beam (struct.steel_beam) inputs — a hot-rolled I-section under a
   // uniform vertical load. Defaults reproduce the BS 5950 golden example
@@ -1937,12 +2024,23 @@ export function NewAnalysisWizard({
   // Engineering. Defaults reproduce the golden soil: e 0.85, w 30%,
   // G_s 2.70, γ_w 9.81 kN/m³ → n 45.9%, S_r 95.3%, γ_d 14.32 kN/m³,
   // γ 18.61 kN/m³. Water content may be zero (a dry soil) but never
-  // negative; a degree of saturation above 100% is an engine anomaly,
-  // not a wizard refusal — the wizard only refuses impossible inputs.
+  // negative; a combination that would give S_r = w·G_s/e above 100%
+  // is physically impossible, so the wizard refuses it before the
+  // engine runs (see phSrPct) — the engine's anomaly self-check stays
+  // as the backstop for API/direct calls.
   const [phE, setPhE] = useState<number | null>(0.85);
   const [phW, setPhW] = useState<number | null>(30);
   const [phGs, setPhGs] = useState<number | null>(2.7);
   const [phGammaW, setPhGammaW] = useState<number | null>(9.81);
+  // Degree of saturation implied by the current inputs, in %, rounded
+  // to 1 decimal exactly as the engine rounds it (S_r = w·G_s/e) —
+  // null while any input is missing or non-positive. The wizard
+  // refuses S_r > 100% (see inputsValid); the number is shown in the
+  // refusal so the student sees which combination is impossible.
+  const phSrPct = useMemo(() => {
+    if (phE == null || phE <= 0 || phW == null || phGs == null || phGs <= 0) return null;
+    return Math.round(((phW * phGs) / phE) * 10) / 10;
+  }, [phE, phW, phGs]);
 
   // Pile group (geotech.pile_group) — Das, Geotechnical Engineering.
   // Defaults reproduce the golden 3 × 3 group: s 1.8 m, D 0.6 m, L 15 m,
@@ -3306,6 +3404,16 @@ export function NewAnalysisWizard({
       setDdmDepth(num(pick("d", "ddmDepth"), 170));
       setDdmFck(num(pick("fc", "fck"), 25));
       setDdmFyk(num(pick("fy", "fyk"), 420));
+    } else if (targetMethod === "rc-slab-two-way") {
+      setTwEdge(oneOf(pick("edge_condition", "twEdge"), TW_EDGE_VALUES, "interior"));
+      setTwLx(num(pick("lx", "twLx"), 5000));
+      setTwLy(num(pick("ly", "twLy"), 5000));
+      setTwWEd(num(pick("w_Ed", "twWEd"), 20));
+      setTwD(num(pick("d", "twD"), 150));
+      setTwDy(numOrNull(pick("dy", "twDy")));
+      setTwH(num(pick("h", "twH"), 175));
+      setTwFck(num(pick("fcu", "fck"), 30));
+      setTwFyk(num(pick("fy", "fyk"), 460));
     } else if (targetMethod === "steel-beam") {
       const sbCodePrefill = oneOf(pick("code", "sbCode"), ["BS5950", "EC3", "AISC"] as const, "BS5950");
       setSbCode(sbCodePrefill);
@@ -4114,6 +4222,30 @@ export function NewAnalysisWizard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [method]);
 
+  // Follow a ?method= change in an already-open tab. The state initializers
+  // above run once on mount, so a client-side navigation to a different
+  // ?method= URL (pasting a link, or a catalog card opened in this tab)
+  // would otherwise keep the previous method — the URL saying one thing,
+  // the form another. When the param changes to a different recognised
+  // method, switch to it and jump to Inputs, the same landing a fresh
+  // ?method= visit gets. An unrecognised value, or the param disappearing,
+  // leaves the current method alone — never wipe a half-filled form.
+  const lastMethodParam = useRef(requestedMethod);
+  useEffect(() => {
+    if (requestedMethod === lastMethodParam.current) return;
+    lastMethodParam.current = requestedMethod;
+    const next = resolveWizardMethod(requestedMethod);
+    if (!next || !(next in METHOD_CONFIGS)) return;
+    const target = next as MethodKey;
+    if (target === method) return;
+    setMethod(target);
+    setSelectedDomain(METHOD_CONFIGS[target].domainKey);
+    setMethodQuery("");
+    resetRun();
+    setStep(3);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestedMethod]);
+
   // Saved input templates for this project + method, loaded when the user
   // reaches the Inputs step. The server filters by method, so a template
   // saved for another method never appears here. A failed load (the table
@@ -4258,6 +4390,36 @@ export function NewAnalysisWizard({
       // be positive (D = 0 refuses whether L is zero or not) and L ≤ 2D.
       const loadOk = (ddmD ?? 0) > 0 && (ddmL ?? 0) <= 2.0 * (ddmD ?? 0);
       return loadOk;
+    }
+    if (method === "rc-slab-two-way") {
+      // Spans, load, depth and both material strengths must be positive,
+      // and the edge condition must be one of the 10 Table 3.13/3.14
+      // panel types. The optional depths need only be positive when
+      // given (d_y defaults to d, h enables the Table 3.25 minimum).
+      // The span rules are wizard refusals, not engine anomalies: l_x
+      // is the shorter span (§3.5.3.5 — the engine refuses l_x > l_y
+      // rather than silently swapping), l_y/l_x ≤ 2.0 (above 2.0 the
+      // slab is one-way, not a two-way panel), h deeper than d, and
+      // d_y no deeper than d (the inner layer sits below the outer).
+      const baseOk =
+        isPos(twLx) &&
+        isPos(twLy) &&
+        isPos(twWEd) &&
+        isPos(twD) &&
+        isPos(twFck) &&
+        isPos(twFyk) &&
+        TW_EDGE_VALUES.includes(twEdge);
+      if (!baseOk) return false;
+      const optionalOk =
+        (twDy == null || twDy > 0) &&
+        (twH == null || twH > 0);
+      if (!optionalOk) return false;
+      const geomOk =
+        (twLx ?? 0) <= (twLy ?? 0) &&
+        (twLy ?? 0) / (twLx ?? 0) <= 2.0 &&
+        (twH == null || (twH ?? 0) > (twD ?? 0)) &&
+        (twDy == null || (twDy ?? 0) <= (twD ?? 0));
+      return geomOk;
     }
     if (method === "steel-beam") {
       // Span, load and steel strength are always required; check mode
@@ -4453,15 +4615,21 @@ export function NewAnalysisWizard({
     if (method === "phase-relationships") {
       // Void ratio, specific gravity and the unit weight of water must be
       // positive; water content may be zero (a dry soil) but never
-      // negative. Oversaturation (S_r > 100%) is an engine anomaly, not
-      // a wizard refusal — the inputs are possible numbers, just
-      // inconsistent together.
+      // negative. A combination that would give S_r = w·G_s/e above 100%
+      // is physically impossible — the voids cannot hold more water than
+      // their own volume — so the wizard refuses it before the engine
+      // runs (see phSrPct), with an error that names the numbers. The
+      // engine's anomaly self-check stays as the backstop for API/direct
+      // calls. Porosity n = e/(1+e) is inside 0–100% for every positive
+      // e, and the bulk unit weight cannot fall below the dry one for
+      // w ≥ 0, so S_r is the only combination check this branch needs.
       return (
         isPos(phE) &&
         phW != null &&
         phW >= 0 &&
         isPos(phGs) &&
-        isPos(phGammaW)
+        isPos(phGammaW) &&
+        (phSrPct == null || phSrPct <= 100)
       );
     }
     if (method === "pile-group") {
@@ -4841,7 +5009,7 @@ export function NewAnalysisWizard({
     if (method === "truss-joints") return trussInputError(trussValues) === null;
     if (method === "frame-2d") return frameInputError(frameValues) === null;
     return llTrials.length >= 2 && plTrials.length >= 1; // atterberg
-  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
+  }, [method, trussValues, frameValues, triaxDiameter, triaxLength, triaxRing, specimens, span, loads.length, udl, beamBands.length, beamMoments.length, beamDet.state, llTrials.length, plTrials.length, compTrials.length, sieves, shearSpecimens, boxSide, provingRing, rcB, rcD, rcAs, rcFck, rcFyk, pdCode, pdSolveFor, pdNEd, pdQAllow, pdBc, pdD, pdB, pdAsProv, pdFck, pdFyk, slCode, slSolveFor, slSupport, slL, slWEd, slD, slAsProv, slNEd, slBc, slFck, slFyk, ddmL1, ddmL2, ddmC1, ddmC2, ddmQu, ddmD, ddmL, ddmSpans1, ddmSpans2, ddmH, ddmDepth, ddmFck, ddmFyk, twEdge, twLx, twLy, twWEd, twD, twDy, twH, twFck, twFyk, sbCode, sbSolveFor, sbSupport, sbL, sbLb, sbWEd, sbWSLS, sbD, sbBf, sbTf, sbTw, sbR, sbA, sbIx, sbIy, sbZx, sbSx, sbRy, sbJ, sbCw, sbFy, sbE, sbGammaM0, sbGammaM1, sbDeflLimit, sbRestrained, sbLEFactor, tnCode, tnB, tnT, tnFy, tnFu, tnHoles, tnD0, cnCode, cnBolts, cnPlanes, cnD, cnD0, cnAs, cnGrade, cnFub, cnBoltType, cnThreadsInPlane, cnFu, cnPlateFy, cnT, cnB, cnE1, cnE2, cnP1, cnMemberKn, mnB, mnY, mnZ, mnN, mnS, csFractileK, concreteSpecimens, flexSpan, flexWidth, flexDepth, flexFractileK, flexSpecimens, colE, colI, colA, colL, lcCode, lcEffectLabel, lcEffectUnit, lcCategory, lcCases, rcSecB, rcSecH, rcSecD, rcSecCover, rcSecAs, rcSecAs2, rcSecAsw, rcSecS, rcSecFck, rcSecFyk, rcSecNEd, rcSecMEd, rcSecVEd, travLegs, travMinPrecision, ccDelta, ccRadius, ccInterval, ccPiStation, vcG1, vcG2, vcLength, dsL0, dsKd, dsKr, dsDoSat, hjY1, hjQ, hcSolveFor, hcDesignSpeed, hcRadius, hcSuperelevation, bcGamma, bcDrainage, bcC, bcPhi, bcSolveFor, bcShape, bcB, bcL, bcLBRatio, bcQ, lepMethod, lepCondition, lepSolveFor, lepH, lepGamma, lepPhi, lepC, lepK0, lepBaseWidth, ssMethod, ssSolveFor, ssGamma, ssSlopeAngleDeg, ssPhi, ssC, ssZ, ssH, ssCircleX, ssCircleY, ssCircleR, consSolveFor, consMethod, consH0, consE0, consSigma0, consCc, consMv, consDeltaSigma, consSigmaF, consCv, consTargetU, consTimeT, consSpecHeight, consFitTime, pfMethod, pfSolveFor, pfFlowInput, pfLength, pfDiameter, pfDischarge, pfVelocity, pfNu, pfHwC, pfHfAvailable, sedSolveFor, sedParticleDensity, sedFluidDensity, sedDiameter, sedFlow, sedAreaInput, sedSurfaceArea, sedLength, sedWidth, lvlMethod, lvlDatum, lvlRows, lvlClosingRl, lvlHasClosing, lvlAdjust, lvlPermissibleMm, rcShape, rcSolveFor, rcMEd, rcBf, rcHf, rcBw, rcAsPrime, rcDPrime, rsCode, rsSolveFor, rsBw, rsD, rsFck, rsFywk, rsAlphaCc, rsAsl, rsVEd, rsAsw, rsS, mnShape, mnDiameter, mnSolveFor, mnTargetQ, colShape, colMethod, colSolveFor, colB, colH, colD, colT, colYield, colGammaM1, colTarget, rcolShape, rcolSolveFor, rcolB, rcolH, rcolD, rcolFck, rcolFyk, rcolCover, rcolAs1, rcolAsTotal, rcolNBars, rcolNEd, rcolMEd, pcSolveFor, pcSoil, pcD, pcL, pcQ, pcCu, pcPhi, pcGammaEff, pcCapB, pcCapBc, pcCapD, pcCapAsProv, pcCapNPiles, pcCapSpacing, pcCapFck, pcCapFyk, phE, phW, phGs, phGammaW, phSrPct, pgRows, pgCols, pgSpacing, pgDiameter, pgLength, pgSingleQu, pgFs, pgQb, ptAADT, ptPctHeavy, ptDD, ptLDF, ptTF, ptGrowth, ptLife, pvW18, pvCBR, pvReliability, pvS0, pvP0, pvPt, pvA1, pvD1, pvA2, pvD2, pvM2, pvA3, pvD3, pvM3, prE, prH, prK, prMu, prP, prA, prFr, wfSolveFor, wfFlow, wfRate, wfNBeds, wfBedArea, wfBackwashRate, wfBackwashMin, wfBackwashesPerDay, wdFlow, wdDemand, wdResidual, wdContactMin, wdCtReq, hrArea, hrCoeff, hrFlowPath, hrSlope, hrIntensity, hhRainfall, hhLosses, hhArea, hhBaseTime, hfMean, hfStd, hfReturnPeriod, hfNYears, hiRainfall, hiRunoff, hiDuration, hpRho, hpG, hpDepth, hpTopDepth, hpGateHeight, hpGateWidth, hpPatm, vnD1, vnD2, vnDischarge, vnRho, vnG, axLoad, axArea, axModulus, axLength, axYield, bnMoment, bnWidth, bnDepth, ssShear, ssWidth, ssDepth, toTorque, toDiameter, toShearModulus, toLength, bcSpan, bcUdl, bcIntervals, mxA1, mxB1, mxC1, mxA2, mxB2, mxC2, boSpan, boUdl, boEI]);
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
@@ -4994,6 +5162,26 @@ export function NewAnalysisWizard({
         fyk: ddmFyk ?? 0,
         standard,
       };
+    if (method === "rc-slab-two-way") {
+      const body: ComputeBody = {
+        module: "rc-slab-two-way",
+        twEdge: twEdge,
+        twLx: twLx ?? 0,
+        twLy: twLy ?? 0,
+        twWEd: twWEd ?? 0,
+        twD: twD ?? 0,
+        fck: twFck ?? 0,
+        fyk: twFyk ?? 0,
+        standard,
+      };
+      // Inner-layer depth defaults to d in the engine; only send it when
+      // given (a cleared field must not pin d_y to 0).
+      if (isPos(twDy)) body.twDy = twDy;
+      // Overall depth enables the Table 3.25 minimum; only send it when
+      // given (a cleared field must not pin h to 0).
+      if (isPos(twH)) body.twH = twH;
+      return body;
+    }
     if (method === "steel-beam") {
       const body: ComputeBody = {
         module: "steel-beam",
@@ -6042,8 +6230,8 @@ export function NewAnalysisWizard({
               // page show for this department. The two differ for Geotech:
               // two live methods are modes inside a module (retaining-wall
               // stability in lateral-earth-pressure, consolidation time-rate
-              // in consolidation), so the catalog lists 11 live methods
-              // while only 9 module configs exist.
+              // in consolidation), so the catalog lists 14 live methods
+              // while only 12 module configs exist.
               const runnable = (LIVE_BY_DOMAIN[d.key] ?? []).length;
               const ready = runnable > 0;
               const liveCount = METHODS.filter((m) => m.domain === d.key && m.status === "live").length;
@@ -8669,6 +8857,176 @@ export function NewAnalysisWizard({
                 required steel per strip location, the beam and punching shear checks and the minimum
                 thickness are computed inside the sandboxed engine — not here in the browser. Flat plate
                 without beams or drop panels; no moment transfer to columns, no Equivalent Frame Method.
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 3 && method === "rc-slab-two-way" && (
+          <div className="space-y-5">
+            {/* Design code — BS 8110 only, no selector */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Design code</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                <strong className="font-semibold text-text">BS 8110-1:1997 §3.5.3</strong> only — the
+                coefficient tables for a single rectangular panel under a uniformly distributed load.
+                EC2 has no coefficient method for two-way slabs (EN 1992-1-1 Annex I needs a proven
+                analysis), and the ACI 318 Direct Design Method (§8.10) is the sibling RC slab — two-way
+                method. Moments apply to the middle strips only (middle 3/4 of the width, each edge strip
+                1/8) and no redistribution is made (§3.5.3.5).
+              </p>
+            </div>
+
+            {/* Edge condition */}
+            <div>
+              <p className="mb-1 text-xs font-medium text-faint">Edge condition — panel type</p>
+              <p className="mb-2 text-[0.7rem] leading-relaxed text-faint">
+                Which edges are continuous over a support: a continuous edge carries a support (hogging)
+                moment, a discontinuous edge carries none in that direction (a “—” in Table 3.14).
+                Simply supported panels use Table 3.13 (corners free to lift, no torsion provision);
+                restrained panels use Table 3.14 (corners prevented from lifting, provision for torsion).
+              </p>
+              <label className="block">
+                <span className="text-xs font-medium text-faint">Edge condition (BS 8110 Tables 3.13/3.14)</span>
+                <select
+                  value={twEdge}
+                  onChange={(e) => setTwEdge(e.target.value as TwEdge)}
+                  className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                >
+                  {TW_EDGE_VALUES.map((v) => (
+                    <option key={v} value={v}>
+                      {TW_EDGE_LABELS[v]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {/* Panel geometry and load */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Panel geometry and load</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                l_x is the SHORTER span and l_y the longer: l_x must not exceed l_y, and l_y/l_x must not
+                exceed 2.0 — above 2.0 the slab spans one way, not two. w_Ed is the TOTAL design uniformly
+                distributed load, including the slab self-weight — the engine does not add it.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Short span l_x (mm)</span>
+                  <NumberField
+                    step="100"
+                    value={twLx}
+                    min={0}
+                    onChange={setTwLx}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Long span l_y (mm)</span>
+                  <NumberField
+                    step="100"
+                    value={twLy}
+                    min={0}
+                    onChange={setTwLy}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Total design load w_Ed (kN/m²)</span>
+                  <NumberField
+                    step="1"
+                    value={twWEd}
+                    min={0}
+                    onChange={setTwWEd}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            {/* Section and materials */}
+            <div>
+              <p className="mb-2 text-xs font-medium text-faint">Section and materials</p>
+              <p className="mb-3 text-[0.7rem] leading-relaxed text-faint">
+                d is the effective depth to the short-span (outer-layer) steel. d_y is the depth to the
+                long-span (inner-layer) steel — usually d less one bar diameter; leave it empty and the
+                engine sizes the long direction at d. h is the overall depth — it enables the Table 3.25
+                minimum steel on the gross area; leave it empty and no minimum is evaluated.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Effective depth d (mm)</span>
+                  <NumberField
+                    step="5"
+                    value={twD}
+                    min={0}
+                    onChange={setTwD}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Inner-layer depth d_y (mm) — optional</span>
+                  <NumberField
+                    step="5"
+                    value={twDy}
+                    min={0}
+                    onChange={setTwDy}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Overall depth h (mm) — optional</span>
+                  <NumberField
+                    step="5"
+                    value={twH}
+                    min={0}
+                    onChange={setTwH}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Concrete cube strength f_cu (MPa)</span>
+                  <NumberField
+                    step="1"
+                    value={twFck}
+                    min={0}
+                    onChange={setTwFck}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-xs font-medium text-faint">Steel yield strength f_y (MPa)</span>
+                  <NumberField
+                    step="5"
+                    value={twFyk}
+                    min={0}
+                    onChange={setTwFyk}
+                    className="mono mt-1 h-9 w-full rounded-md border border-border bg-surface px-2.5 text-sm outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+              <p className="mt-1 text-[0.65rem] leading-snug text-faint">
+                The Table 3.25 minimum is tabulated for f_y = 250 and 460 MPa only — another grade still
+                runs, but the minimum is not evaluated for it. Shear (Table 3.15) is checked for
+                restrained panels only — a simply supported panel has no Table 3.15 row.
+              </p>
+            </div>
+
+            {!inputsValid ? (
+              <p className="flex items-start gap-2 text-xs text-danger">
+                <Icon name="shield" size={15} className="mt-px shrink-0" />
+                Give positive spans, design load, effective depth and both material strengths, with the
+                short span no longer than the long span and l_y/l_x no more than 2.0; an inner-layer depth,
+                when given, must be positive and no deeper than d, and an overall depth, when given, must
+                be positive and deeper than d.
+              </p>
+            ) : (
+              <p className="flex items-start gap-2 text-xs text-muted">
+                <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
+                The support and span moments in both directions, the required steel per direction, the
+                shear check and the required depth are computed inside the sandboxed engine — not here in
+                the browser. Coefficients are linearly interpolated between the tabulated l_y/l_x ratios;
+                torsion reinforcement amounts (§3.5.3.5 rules 5–7) are stated, not computed.
               </p>
             )}
           </div>
@@ -11759,8 +12117,9 @@ export function NewAnalysisWizard({
                 One soil, four numbers from the mass–volume phase diagram. The void ratio sets how open the
                 structure is, the water content and specific gravity set how much of the voids hold water, and
                 the unit weight of water (9.81 kN/m³ for fresh water) scales both unit weights. A degree of
-                saturation above 100% means the voids cannot hold that much water — the engine reports it as
-                an anomaly, with the inputs flagged inconsistent, rather than silently correcting it.
+                saturation above 100% means the voids cannot hold that much water — the wizard refuses such a
+                combination and tells you which numbers to check, rather than showing impossible results. (The
+                engine still reports it as an anomaly for direct API calls.)
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="block">
@@ -11807,11 +12166,20 @@ export function NewAnalysisWizard({
             </div>
 
             {!inputsValid ? (
-              <p className="flex items-start gap-2 text-xs text-danger">
-                <Icon name="shield" size={15} className="mt-px shrink-0" />
-                Enter a positive void ratio, specific gravity and unit weight of water, and a water content of
-                0% or more (0% is a dry soil).
-              </p>
+              phSrPct != null && phSrPct > 100 ? (
+                <p className="flex items-start gap-2 text-xs text-danger">
+                  <Icon name="shield" size={15} className="mt-px shrink-0" />
+                  Degree of saturation would be {phSrPct.toFixed(1)}% — it cannot exceed 100%: the voids
+                  cannot hold more water than their own volume. Check the water content ({phW}%), void ratio
+                  ({phE}) or specific gravity ({phGs}).
+                </p>
+              ) : (
+                <p className="flex items-start gap-2 text-xs text-danger">
+                  <Icon name="shield" size={15} className="mt-px shrink-0" />
+                  Enter a positive void ratio, specific gravity and unit weight of water, and a water content of
+                  0% or more (0% is a dry soil).
+                </p>
+              )
             ) : (
               <p className="flex items-start gap-2 text-xs text-muted">
                 <Icon name="cpu" size={15} className="mt-px shrink-0 text-faint" />
@@ -16830,6 +17198,32 @@ export function NewAnalysisWizard({
                                 [
                                   "Result",
                                   "total static moment and its distribution along the span and across the strips, required steel per strip location, beam and punching shear, minimum thickness",
+                                ],
+                              ]
+                            : method === "rc-slab-two-way"
+                            ? [
+                                ["Domain", cfg.domainName],
+                                ["Method", `${cfg.name} · ${cfg.moduleKey} v${cfg.version}`],
+                                ["Standard", standard],
+                                [
+                                  "Panel",
+                                  `${TW_EDGE_LABELS[twEdge]} · l_x = ${twLx} mm · l_y = ${twLy} mm`,
+                                ],
+                                [
+                                  "Load",
+                                  `w_Ed = ${twWEd} kN/m² (total, incl. self-weight)`,
+                                ],
+                                [
+                                  "Section",
+                                  `d = ${twD} mm${isPos(twDy) ? ` · d_y = ${twDy} mm` : ""}${isPos(twH) ? ` · h = ${twH} mm` : ""}`,
+                                ],
+                                [
+                                  "Materials",
+                                  `f_cu = ${twFck} MPa · f_y = ${twFyk} MPa`,
+                                ],
+                                [
+                                  "Result",
+                                  "support and span moments in both directions, required steel per direction, shear, required depth and governing utilisation",
                                 ],
                               ]
                             : method === "steel-beam"
