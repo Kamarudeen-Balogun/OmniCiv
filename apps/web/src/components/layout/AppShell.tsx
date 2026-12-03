@@ -96,8 +96,15 @@ export function AppShell({
         {/* Main content — the mobile bottom padding clears the fixed TabBar
             (56px bar + the centre "+" button raised 20px above it + the
             device safe-area), so the last line of a page never sits under
-            the button. */}
-        <main className="min-w-0 flex-1 p-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-8 lg:pb-8 print:p-0 print:pb-0">{children}</main>
+            the button. The sm:pb repeats the base pb explicitly: in the
+            Tailwind v3 cascade `sm:p-6` (emitted after the base utilities)
+            would otherwise collapse the bottom padding to 24px at
+            640–1023px — exactly where the TabBar is still visible (it
+            hides only at lg) — leaving the last line under the nav
+            (verified against the generated CSS 2026-12-03: base pb rule
+            line 686, sm:p-6 line 945, later wins). lg:pb-8 is fine: the
+            TabBar is gone at lg. */}
+        <main className="min-w-0 flex-1 p-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:p-6 sm:pb-[calc(7rem+env(safe-area-inset-bottom))] lg:p-8 lg:pb-8 print:p-0 print:pb-0">{children}</main>
 
         {/* Right inspector — xl+ */}
         {inspector ? (

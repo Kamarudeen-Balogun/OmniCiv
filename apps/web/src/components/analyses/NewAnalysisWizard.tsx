@@ -16,6 +16,12 @@ import { pickUnit, resolvedUnits, type UnitPreferences } from "@/lib/units";
 import { EngineWakePanel } from "@/components/engine/EngineWakePanel";
 import { EngineWakeInline } from "@/components/engine/EngineWakeInline";
 import { RunFailurePanel } from "./RunFailurePanel";
+import {
+  createNavPressState,
+  navClickAfterPress,
+  navPressDown,
+  navPressUp,
+} from "./nav-press";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
@@ -6687,6 +6693,35 @@ export function NewAnalysisWizard({
 
   const next = () => setStep((s) => Math.min(s + 1, STEPS.length - 1));
   const back = () => setStep((s) => Math.max(s - 1, 0));
+
+  // One-tap Back/Continue after typing (nav-press.ts): a tap right after
+  // typing used to be swallowed — the input blurs, the virtual keyboard
+  // dismisses, the layout viewport grows back and the sticky bar drops
+  // under the finger between touchstart and click, so the click never
+  // fires (round 3's resizes-content keeps the bar visible while typing
+  // but cannot stop it moving on dismiss). Touch/pen presses therefore
+  // freeze the layout on pointerdown (preventDefault: no blur, no
+  // dismiss, no compatibility click) and advance on pointerup only if
+  // the pointer barely moved — a tap, not a scroll starting on the bar.
+  // Mouse keeps the normal click path; keyboard Enter/Space fires click
+  // only. A click within 1s of a press-advance is ignored, so the same
+  // tap can never double-advance or land on the next step's button.
+  const navPressRef = useRef(createNavPressState());
+  const navPressDownHandler = (e: {
+    pointerType: string;
+    clientX: number;
+    clientY: number;
+    preventDefault: () => void;
+  }) => {
+    if (navPressDown(navPressRef.current, e)) e.preventDefault();
+  };
+  const navPressUpHandler = (fn: () => void) => (e: { clientX: number; clientY: number }) => {
+    if (navPressUp(navPressRef.current, e)) fn();
+  };
+  const navClickHandler = (fn: () => void) => () => {
+    if (navClickAfterPress(navPressRef.current)) return;
+    fn();
+  };
 
   function buildBody(): ComputeBody {
     if (method === "truss-joints") return { module: "struct.truss", ...trussValues, standard };
@@ -26077,13 +26112,22 @@ export function NewAnalysisWizard({
           unchanged: Back off on step 0, Continue off on Inputs when invalid. */}
       {!(step === 5 && ran) && (
         <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-3 py-2.5 shadow-md lg:bottom-4">
-          <button type="button" onClick={back} disabled={step === 0} className="btn btn-ghost h-10 disabled:opacity-40">
+          <button
+            type="button"
+            onClick={navClickHandler(back)}
+            onPointerDown={navPressDownHandler}
+            onPointerUp={navPressUpHandler(back)}
+            disabled={step === 0}
+            className="btn btn-ghost h-10 disabled:opacity-40"
+          >
             <Icon name="arrow-right" size={16} className="rotate-180" /> Back
           </button>
           {step < STEPS.length - 1 ? (
             <button
               type="button"
-              onClick={next}
+              onClick={navClickHandler(next)}
+              onPointerDown={navPressDownHandler}
+              onPointerUp={navPressUpHandler(next)}
               disabled={step === 3 && !inputsValid}
               className="btn btn-primary h-10 disabled:opacity-40"
             >

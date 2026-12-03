@@ -34,11 +34,19 @@ export type LearnTrackProgress = {
  * the close button takes focus, and focus returns to the trigger on
  * close. On a phone it is a bottom sheet (max 88dvh, scrolling inside,
  * safe-area padding so nothing hides behind the sticky bottom nav); on
- * desktop it is a centered card. The sheet is inset (p-3) rather than
+ * desktop it is a centered card. The sheet is inset rather than
  * edge-to-edge, so the backdrop is visible — and tappable to close — on
  * ALL four sides: a full-width bottom-flush sheet leaves only the top
  * strip as backdrop, and taps at the left edge or below the sheet land
  * on the sheet itself and do nothing (live re-check 2026-12-03).
+ * The below-sheet band is 48px (pb-12), not 12px: the 12px band failed
+ * live (two taps below the sheet, 360 CSS px, did not close) — 12px is
+ * below a finger's tap target and sits in the Android bottom gesture
+ * zone, so the sheet floats 48px off the bottom edge and the band below
+ * it is a real, tappable backdrop. A pointerdown handler backs up
+ * mousedown/click: it fires at touchstart, before any mouse-event
+ * synthesis, so a tap at the viewport edge whose compatibility mouse
+ * events get suppressed still closes the modal.
  */
 export function LearnRewardsButton({
   summary,
@@ -154,11 +162,17 @@ function LearnRewardsModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 px-3 pb-12 pt-3 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="learn-rewards-dialog-title"
       id="learn-rewards-dialog"
+      onPointerDown={(e) => {
+        // Touch-first: fires at touchstart, before any mouse-event
+        // synthesis — a tap at the viewport edge whose compatibility
+        // mouse events get suppressed still closes the modal.
+        if (e.target === e.currentTarget) onClose();
+      }}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

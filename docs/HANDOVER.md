@@ -14567,7 +14567,7 @@ Owner trigger: same as Groups A–C — "not all calculations have the 2D and 3D
 - Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo): **0 errors**. Two intermediate failures were fixed during the run, both mine: `cylinderY` imported from `./cylinderX` (it lives in `./cylinderY`) and `rho`/`g` passed to `HydrostaticDiagram` (no such props).
 - Node tests (`node --test infra/tests/*.test.cjs`): **37 passed, 0 failed**.
 - Fallback regen: `--check` was stale after adding plots (expected); regenerated — **88 examples, 88 verified reproducible**; `--check` green after. `verified-testing-examples.json` now carries all 11 Group D plot kinds (hydrostatic_pressure, venturi_meter, rational_profile, pump_system, unit_hydrograph, flood_frequency, infiltration_balance, water_demand, channel_section ×3 sewer variants, filter_beds, disinfection_ct).
-- Full build (BUILD RESULT PENDING — run alone; `pnpm` binary not on PATH in this shell, so `./node_modules/.bin/next build` + postbuild SW generation).
+- Full build (`./node_modules/.bin/next build` + postbuild SW generation, run alone; `pnpm` binary not on PATH in this shell): **exit 0** (~252 s; service worker written, 167 files precached, 0 warnings). First attempt failed at "Collecting page data" with ENOENT `.next/build-manifest.json` — a parallel sibling build (compact-cards push d8f99a4b) was running at the same time and clobbered `.next`; the solo re-run after the sibling finished passed, per the AGENTS.md parallel-build-race lesson.
 - Live verification: OWED to the parent (push + live check). Not pushed by this worker — manifest at `~/workspace/omniciv-diagnosis/diagrams-group-d-manifest.txt`.
 
 ### Files (Group D only)
@@ -14627,3 +14627,41 @@ The owner asked (2026-12-03 ~17:23 WAT) for the Learn hub's compact pattern on e
 - `docs/HANDOVER.md` (this section)
 - Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/compact-cards-everywhere-smoke.mts` (new, 40 checks)
 - Manifest: `~/workspace/omniciv-diagnosis/compact-cards-everywhere-manifest.txt`
+
+## Live-check fixes round 4 — Continue double-tap, Learn modal below-sheet close, bottom-nav clearance (2026-12-03)
+
+Three failures from the combined re-check of round-3 + Learn sticky (2026-12-03 ~16:49–17:18 WAT, admin, extension browser, 360 CSS px). The check stopped early after a browser outage; the owner later verified the Learn page himself on his phone and said it is good to go, which closed the remaining scroll checks (Steps 20–37 + return pass up, strip swaps 300→400/400→500 + upward, search-card-open stickiness). No engine change, no golden changed, no migration.
+
+### Fix A — Continue double-tap after typing (re-diagnosed from scratch)
+
+Round-3's theory is WRONG: the viewport meta `interactiveWidget: "resizes-content"` IS in the served build (`app/layout.tsx`, verified in source) and the failure reproduced anyway. The real cause: `resizes-content` keeps the sticky bar VISIBLE while typing, but the layout viewport still grows back when the keyboard dismisses, so the bar drops by the keyboard height UNDER the finger between touchstart and click and the click is suppressed (the touch's target element moved). The second tap works because the keyboard is already gone and the layout is stable. Evidence it is the layout shift, not validation: `inputsValid` is a pure function of committed values; `NumberField` commits on every keystroke; there is NO onBlur/onFocus handler anywhere in `NewAnalysisWizard.tsx` (grep confirmed); the button is enabled at tap time; the failure tracks the keyboard (only after typing — taps without preceding typing advance first time, every time) and reproduced identically on strip footing and pump wizard (same shared sticky bar).
+
+Fix (new `apps/web/src/components/analyses/nav-press.ts`, wired into the wizard's Back AND Continue buttons): pointerdown-driven navigation — `navPressDown()` on touch/pen press returns true → the caller preventDefaults, freezing the layout (no blur, no keyboard dismiss, no compatibility click); `navPressUp()` advances only if the pointer moved ≤ 12 px (a tap, not a scroll starting on the bar); `navClickAfterPress()` ignores a click within 1 s of a press-advance. Guards: a press within 500 ms of an advance is swallowed, a click within 1 s is ignored. Mouse keeps the normal click path; keyboard Enter/Space fires click only. Run button untouched (no typing precedes it; it passed 3/3 live).
+
+### Fix B — Learn modal does not close from below the sheet
+
+Live evidence: closed from left/right/top on first tap; two taps below the sheet's bottom edge did not close it; a black band sits below the sheet (geometry ambiguous — may be outside the app's interactive viewport / the Android bottom gesture zone). Fix in `apps/web/src/components/learn/LearnRewardsModal.tsx`: (1) container padding `p-3` → `px-3 pb-12 pt-3` on phones — the sheet now floats 48 px off the bottom, so the band below it is a real, tappable backdrop (12 px is below a finger's tap target and sits in the gesture zone); desktop keeps centered `sm:p-4`. (2) `onPointerDown` handler added with the same `e.target === e.currentTarget` check — fires at touchstart, before any mouse-event synthesis, so a tap at the viewport edge whose compatibility mouse events get suppressed still closes. `onMouseDown` + `onClick` kept; Escape, scroll-lock, focus return, z-[100], bottom-sheet shape (`items-end`, `max-h-[88dvh]`, `rounded-2xl`) unchanged.
+
+### Fix C — Card text half-cut at the bottom nav at rest
+
+Live evidence: at resting scroll positions, lines of card text were repeatedly left half-cut at the nav's top edge (intro text, Step 5/6/13 descriptions); nav background solid. Root cause proven empirically (Tailwind v3.4.7 CLI run against the repo config): the base `pb-[calc(7rem+env(safe-area-inset-bottom))]` rule sits at line 686 of the generated CSS, while `.sm\:p-6 { padding: 1.5rem; }` sits at line 945 inside `@media (min-width: 640px)` — later wins, so at 640–1023 px the main's bottom padding collapses to 24 px while the TabBar is still visible (it hides only at `lg` = 1024 px), under a nav that needs 72 px + safe-area (56 px bar + the "+" button raised 20 px via `-mt-5`). At phone width (360 px) the end clearance was already right (112 px + safe-area vs 72 px + safe-area; footer wrapper adds its own 112 px), so the mid-page straddling at arbitrary rest positions is inherent to a fixed nav — what is fixed and verified here is that the last line + footer always clear it at every width where the nav shows. Fix in `apps/web/src/components/layout/AppShell.tsx`: main now carries an explicit `sm:pb-[calc(7rem+env(safe-area-inset-bottom))]` alongside `sm:p-6` (comment records the cascade proof). Footer wrapper padding unchanged. Wizard result pages share the same `main`, so the same fix covers them.
+
+### Verification (2026-12-03, final tree, sequential, solo)
+
+- Round-4 smoke (`live-check-fixes-round4-smoke.mts`, new): **37 passed, 0 failed** — nav-press unit tests with fake events (touch press advances once; 60 px drag = scroll, no advance; mouse untouched; second tap within 500 ms swallowed; pen like touch; click within 1 s ignored, allowed after), wizard wiring source checks, modal source checks, AppShell clearance source checks (base pb + sm:pb + footer wrapper pb + TabBar 56 px / -mt-5 math + `lg:hidden` / `lg:pb-8` + footer reachable as a normal-flow sibling after main).
+- Round-3 smoke (`live-check-fixes-round3-smoke.mts`) re-run after the Fix B padding change: **39 passed, 0 failed** (modal assertion string updated to `px-3 pb-12 pt-3`; doc comments corrected — incl. a note that `resizes-content` did NOT fix the double-tap).
+- Learn compact-modal smoke (`learn-compact-modal-smoke.mts`) re-run after the Fix B padding change: **46 passed, 0 failed** (same assertion string updated).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo, ~135 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`, from the repo root): **37 passed, 0 failed**.
+- Full build (`pnpm build`, alone, ~224 s): **exit 0**.
+- Engine suite + fallback regen not run: no engine file touched. (The diagrams worker's `test_no_plot` failure and stale fallback are theirs to resolve in their Group B verification.)
+- Live verification: OWED to the parent after push + deploy (device browser, admin, phone width): (a) Continue advances on ONE tap after typing — strip footing N_Ed/q_allow edit + pump NPSH edit; (b) Learn modal closes from a tap below the sheet; (c) Learn page last line + footer clear the bottom nav at max scroll (spot-check a tablet width if available).
+
+### Files
+- `apps/web/src/components/analyses/nav-press.ts` (new — pointerdown navigation state machine)
+- `apps/web/src/components/analyses/NewAnalysisWizard.tsx` (Back + Continue wired to nav-press; Run untouched)
+- `apps/web/src/components/learn/LearnRewardsModal.tsx` (pb-12 float-off-bottom + onPointerDown close)
+- `apps/web/src/components/layout/AppShell.tsx` (explicit `sm:pb-[calc(7rem+env(safe-area-inset-bottom))]`)
+- `docs/HANDOVER.md` (this section)
+- Smokes (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/live-check-fixes-round4-smoke.mts` (new, 37 checks), `live-check-fixes-round3-smoke.mts` + `learn-compact-modal-smoke.mts` (assertion strings updated for the Fix B padding change)
+- Manifest: `~/workspace/omniciv-diagnosis/live-check-fixes-round4-manifest.txt`
