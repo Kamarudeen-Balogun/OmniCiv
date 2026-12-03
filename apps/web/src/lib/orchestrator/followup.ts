@@ -28,6 +28,10 @@ import type { WorkedExample } from "@/lib/compute/types";
  *     save it as a variation — via the existing vary action, which
  *     re-runs the engine server-side; the browser's numbers are never
  *     trusted for the save.
+ *   simplify — a short summary built deterministically from the stored
+ *     result only: plain-words meaning + headline numbers, no worked
+ *     steps, no new computation, no LLM draft. A simplify request must
+ *     never re-send the full answer.
  *   declined — the question needs something the engine cannot answer;
  *     the reason is the answer.
  *
@@ -44,7 +48,7 @@ export type FollowUpChange = {
 };
 
 export type FollowUpAnswer = {
-  kind: "explain" | "whatif" | "declined";
+  kind: "explain" | "whatif" | "simplify" | "declined";
   answer: string;
   provider: string;
   model: string | null;
@@ -224,7 +228,9 @@ async function postFollowUp(
     );
   }
   const kind =
-    body.kind === "whatif" || body.kind === "declined" ? body.kind : "explain";
+    body.kind === "whatif" || body.kind === "declined" || body.kind === "simplify"
+      ? body.kind
+      : "explain";
   const changeRaw = isRecord(body.change) ? body.change : null;
   const change: FollowUpChange | null =
     changeRaw &&

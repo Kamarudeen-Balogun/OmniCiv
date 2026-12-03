@@ -2,7 +2,7 @@
 
 The user asks a plain-words question about a result they already have
 ("why is the moment so high?", "what if the span were 8 m?"). The
-orchestrator answers in exactly one of three ways:
+orchestrator answers in exactly one of four ways:
 
   * explain — a why/how/what-does-this-mean question about the STORED
     result: narrate from the stored trace only (same guard as the
@@ -13,6 +13,10 @@ orchestrator answers in exactly one of three ways:
     modified inputs, and the answer narrates the baseline-vs-variant
     comparison. The draft is checked against the UNION of both runs'
     numbers.
+  * simplify — the question asks for the answer in simpler terms, a short
+    summary, or the plain-words version: a deterministic short summary
+    built from the stored result only (plain-words meaning + headline
+    numbers, no worked steps, no new computation, no LLM draft).
   * declined — the question needs a different method, a value the engine
     cannot vary, a cost, an opinion, or data the result does not have:
     say so plainly with the reason, and never guess.
@@ -35,7 +39,10 @@ CLASSIFY_PROMPT = (
     "RULES — never break these:\n"
     "1. Classify the question as exactly one of: \"explain\" (why, how, or "
     "what does this mean, about the stored result), \"whatif\" (proposes "
-    "changing ONE input to a new value), or \"declined\" (anything else).\n"
+    "changing ONE input to a new value), \"simplify\" (asks for the answer "
+    "in simpler terms, a short summary, or the plain-words version of "
+    "what was already computed — no new numbers, no new calculation), or "
+    "\"declined\" (anything else).\n"
     "2. A \"whatif\" names exactly ONE input from the varyable list and a "
     "single new number for it. If the question changes two inputs, asks "
     "about a different method, asks for a cost, or needs data the result "
@@ -44,6 +51,25 @@ CLASSIFY_PROMPT = (
     "the question is \"declined\" — do not guess it.\n"
     "4. Answer with JSON only — no prose outside the JSON object."
 )
+
+
+# A simplify/summarise request, recognised in code before the classifier
+# is even called — the answer is a deterministic short summary, so the
+# classification must not depend on a model's wording. Word-boundary
+# match, so "simply" in another sense does not trip it.
+_SIMPLIFY_RE = re.compile(
+    r"\b(simpler|simple terms|simplify|explained simply|in simple words"
+    r"|summarise|summarize|summary|in short|short version|plain words"
+    r"|plain english|plain language|explain simply|briefly|layman'?s? terms"
+    r"|dumb it down|eli5)\b",
+    re.IGNORECASE,
+)
+
+
+def is_simplify_request(question: str) -> bool:
+    """True when the question asks for a simpler/shorter version of the
+    answer already given — not a new explanation, not a what-if."""
+    return bool(_SIMPLIFY_RE.search(question or ""))
 
 
 class FollowUpFailed(Exception):
@@ -71,7 +97,21 @@ def _parse_json(text: str) -> dict:
 def classify(
     question: str, headline: list[str], varyable: list[dict]
 ) -> tuple[dict, dict]:
-    """Classify a follow-up question. Returns (response, picked_by)."""
+    """Classify a follow-up question. Returns (response, picked_by).
+
+    A simplify request is recognised in code (no model call): the answer
+    is a deterministic short summary of the stored result, so the kind
+    must not depend on a model's wording. The classifier prompt also
+    knows "simplify" for phrasings the regex misses."""
+    if is_simplify_request(question):
+        return (
+            {
+                "kind": "simplify",
+                "change": None,
+                "reason": "A shorter, simpler version of the answer already given.",
+            },
+            {"provider": "code", "model": None},
+        )
     vary_lines = "\n".join(
         f"- {v.get('key')}: {v.get('label')} (currently {v.get('value')})"
         for v in varyable
@@ -88,7 +128,7 @@ def classify(
         f"{vary_lines}\n\n"
         "Return exactly this JSON shape:\n"
         "{\n"
-        '  "kind": "<explain | whatif | declined>",\n'
+        '  "kind": "<explain | whatif | simplify | declined>",\n'
         '  "change": {"key": "<one key from the varyable list>", "value": <a single number>} or null,\n'
         '  "reason": "<one sentence: why this kind fits, or why the question cannot be answered>"\n'
         "}\n"
@@ -103,9 +143,14 @@ def classify(
         raise FollowUpFailed(str(exc)) from exc
     parsed = _parse_json(text)
     kind = parsed.get("kind")
-    if kind not in ("explain", "whatif", "declined"):
+    if kind not in ("explain", "whatif", "simplify", "declined"):
         kind = "declined"
     reason = parsed.get("reason") if isinstance(parsed.get("reason"), str) else ""
+    if kind == "simplify":
+        return (
+            {"kind": kind, "change": None, "reason": reason},
+            {"provider": provider, "model": model},
+        )
     change = parsed.get("change")
     if kind == "whatif" and isinstance(change, dict):
         key = change.get("key")

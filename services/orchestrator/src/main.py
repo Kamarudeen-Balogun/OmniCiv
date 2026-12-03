@@ -99,14 +99,22 @@ class PickMethodRequest(BaseModel):
     Turn 1 (classify): `methodKey` omitted — the orchestrator picks the
     method and extracts any parameters the description already states.
     Turn N (answer): `methodKey` + `known` + the current `questionParam`
-    and the user's `answer` — the orchestrator parses the answer and asks
-    the next missing parameter, or completes. The orchestrator never
-    guesses a value: a missing parameter is always asked for, and a problem
-    that matches no method comes back as methodKey "unknown".
+    and the user's `answer` — the orchestrator parses the answer and
+    returns the updated missing list (a next question only when the answer
+    was unclear). The orchestrator never guesses a value: a missing
+    parameter is listed for the bulk form, and a problem that matches no
+    method comes back as methodKey "unknown". `families` carries the
+    choice families (methods where a type must be picked first); `code`
+    is the user's design code resolved from their practice category and
+    `region` its display name — code-standard pre-fills (assumed values)
+    come from that code.
     """
 
     problem: str
     methods: list[dict] = Field(default_factory=list)
+    families: list[dict] = Field(default_factory=list)
+    code: str | None = None
+    region: str | None = None
     methodKey: str | None = None
     known: dict = Field(default_factory=dict)
     questionParam: str | None = None
@@ -413,36 +421,41 @@ async def transcribe_voice(file: UploadFile = File(...)) -> dict:
 
 @app.post("/pick-method")
 def pick_method(req: PickMethodRequest) -> dict:
-    """Pick the method for a plain-words problem, one question at a time.
+    """Pick the method for a plain-words problem, then list what is missing.
 
     Turn 1 classifies the problem and extracts stated parameters; later
-    turns parse each answer and ask the next missing parameter. Nothing is
-    ever guessed — a missing parameter is asked for, an unclear answer is
-    asked again, and a problem that matches no listed method comes back as
-    methodKey "unknown" with the reason why.
+    turns parse each answer and return the updated missing list. The
+    caller shows the missing parameters all at once, in one bulk form —
+    a next question comes back only when an answer was unclear (re-ask
+    that one field). When a scenario fits a family and names no type, the
+    response carries a structured `choice` instead of a method. Nothing
+    is ever guessed — a missing parameter is listed, an unclear answer is
+    asked again, and a problem that matches no listed method comes back
+    as methodKey "unknown" with the reason why. Every branch returns the
+    same shape (missing, groups, assumed, choice, code, region included)
+    so the caller never has to guess which fields exist.
     """
+    # The full shape, so every branch — including the declines — returns
+    # the same fields the caller reads.
+    base_shape = {
+        "methodKey": None,
+        "known": {},
+        "nextQuestion": None,
+        "complete": False,
+        "reason": "",
+        "unclear": "",
+        "blocked": False,
+        "missing": [],
+        "groups": [],
+        "assumed": {},
+        "choice": None,
+        "code": req.code,
+        "region": req.region,
+    }
     if not req.problem.strip():
-        return {
-            "methodKey": None,
-            "known": {},
-            "nextQuestion": None,
-            "complete": False,
-            "reason": "",
-            "unclear": "",
-            "blocked": False,
-            "unavailable": "Describe the problem first.",
-        }
-    if not req.methods or len(req.methods) > 12:
-        return {
-            "methodKey": None,
-            "known": {},
-            "nextQuestion": None,
-            "complete": False,
-            "reason": "",
-            "unclear": "",
-            "blocked": False,
-            "unavailable": "No supported methods were given for the pick.",
-        }
+        return {**base_shape, "unavailable": "Describe the problem first."}
+    if not req.methods or len(req.methods) > 24:
+        return {**base_shape, "unavailable": "No supported methods were given for the pick."}
     try:
         response, _picked_by = pick.pick(
             req.problem,
@@ -452,16 +465,15 @@ def pick_method(req: PickMethodRequest) -> dict:
             question_param=req.questionParam,
             answer_text=req.answer,
             asked=req.asked,
+            families=req.families,
+            code=req.code,
+            region=req.region,
         )
     except pick.PickFailed:
         return {
+            **base_shape,
             "methodKey": req.methodKey,
             "known": req.known,
-            "nextQuestion": None,
-            "complete": False,
-            "reason": "",
-            "unclear": "",
-            "blocked": False,
             "unavailable": (
                 "The problem couldn't be read. Try describing it again in "
                 "plain words."
@@ -524,6 +536,20 @@ def follow_up(req: FollowUpRequest) -> dict:
             "answer": classified["reason"]
             or "That question can't be answered from this result.",
             "answered_by": classified_by,
+        }
+    if kind == "simplify":
+        # One short summary, built deterministically from the stored result
+        # only — plain-words meaning + headline numbers, no worked steps,
+        # no new computation, no LLM draft to fail the guard and duplicate
+        # itself. The full answer stays on screen above; this is the short
+        # version of it, not a second full answer.
+        return {
+            **empty,
+            "kind": "simplify",
+            "answer": guard.template_simple_summary(baseline),
+            "answered_by": {"provider": "template", "model": None},
+            "guarded": False,
+            "citations": _citations(baseline),
         }
     if kind == "explain":
         narrative, narrated_by, guarded, rejected = _narrate(baseline, question, explain=True)

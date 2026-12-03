@@ -241,6 +241,34 @@ def _fmt(value: float, unit: str | None) -> str:
     return f"{text} {unit}" if unit else text
 
 
+def template_simple_summary(result: dict) -> str:
+    """One short summary of a result, built only from engine data. No LLM
+    involved, no worked steps, no re-sent full trace.
+
+    Used when the user asks for a simpler summary of an answer they
+    already have ("explain in simpler terms", "summarise this"). The
+    answer is the plain-words meaning (the engine's own summary, first
+    sentence) plus the headline numbers only — a fraction of the full
+    answer's length, and every number in it is a headline result the
+    engine produced.
+    """
+    title = result.get("title") or "Analysis"
+    summary = (result.get("summary") or "").strip()
+    first = ""
+    if summary:
+        # First sentence only — the engine's own plain-words meaning.
+        first = summary.split(". ")[0].strip()
+        if first and not first.endswith("."):
+            first = first + "."
+    parts = _headline_parts(result)
+    lines = [f"{title} — in short."]
+    if first:
+        lines.append(first)
+    if parts:
+        lines.append("Key numbers: " + "; ".join(parts) + ".")
+    return "\n\n".join(lines)
+
+
 def template_narrative(result: dict) -> str:
     """Plain factual summary built only from engine data. No LLM involved.
 

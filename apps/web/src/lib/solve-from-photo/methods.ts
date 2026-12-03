@@ -1,6 +1,9 @@
 import type { ComputeBody } from "@/lib/compute/run";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { PAD_FOOTING_EXAMPLE } from "@/lib/compute/pad-footing-example";
+import { STRIP_FOOTING_EXAMPLE } from "@/lib/compute/strip-footing-example";
+import { RAFT_FOUNDATION_EXAMPLE } from "@/lib/compute/raft-foundation-example";
+import { COMBINED_FOOTING_EXAMPLE } from "@/lib/compute/combined-footing-example";
 import { PILE_CAPACITY_EXAMPLE } from "@/lib/compute/pile-capacity-example";
 import { RC_SLAB_EXAMPLE } from "@/lib/compute/rc-slab-example";
 import { RC_SLAB_TWO_WAY_EXAMPLE } from "@/lib/compute/rc-slab-two-way-example";
@@ -43,7 +46,76 @@ export type PhotoParam = {
   /** Shown in the form when the photo did not give a value. */
   defaultValue?: number | string;
   hint?: string;
+  /** This parameter takes the code-standard value when the user does not
+   *  state it (e.g. f_cu / f_y) — the caller pre-fills it from the user's
+   *  code and labels it as assumed, never as stated. */
+  codeDefault?: boolean;
 };
+
+/** The design codes the chat can run a method under. */
+export type DesignCode = "EC2" | "ACI" | "BS8110";
+
+/** The code-standard strengths (the wizard's `standardStrengths`, same
+ *  owner-confirmed numbers): BS 8110 f_cu 25 / f_y 460; EC2 f_ck 30 /
+ *  f_yk 500; ACI f′_c 28 / f_y 420. The wizard keeps its own copy (it is
+ *  not refactored here — the wizard file belongs to another worker); the
+ *  numbers are stable and owner-confirmed, and any change must land in
+ *  both places. */
+export const CODE_STRENGTHS: Record<DesignCode, { fck: number; fyk: number }> = {
+  BS8110: { fck: 25, fyk: 460 },
+  EC2: { fck: 30, fyk: 500 },
+  ACI: { fck: 28, fyk: 420 },
+};
+
+/** The wizard's region → code mapping: Nigeria → BS 8110, US → ACI 318,
+ *  everything else (including an unset category) → EC2. */
+export function codeForPracticeCategory(category: string | null | undefined): DesignCode {
+  return category === "nigeria" ? "BS8110" : category === "us" ? "ACI" : "EC2";
+}
+
+export function codeLabel(code: DesignCode | string): string {
+  return code === "BS8110" ? "BS 8110" : code === "ACI" ? "ACI 318" : code === "BS5950" ? "BS 5950" : code === "BS8004" ? "BS 8004" : "EC2";
+}
+
+/** The code's own word for the strength parameters — f_cu under BS 8110,
+ *  f_ck under EC2, f′_c under ACI; f_y under BS 8110 / ACI, f_yk under EC2.
+ *  Every other parameter keeps its static label. */
+export function paramLabelForCode(name: string, label: string, code: DesignCode | string): string {
+  if (name === "fck") {
+    return code === "BS8110" ? "Concrete f_cu" : code === "ACI" ? "Concrete f′_c" : "Concrete f_ck";
+  }
+  if (name === "fyk") {
+    return code === "BS8110" ? "Steel f_y" : code === "EC2" ? "Steel f_yk" : "Steel f_y";
+  }
+  return label;
+}
+
+/** The note shown with the bulk form when values were assumed from the
+ *  user's code — plain words, naming the code and the region, and saying
+ *  the values can be changed. `regionName` null means the practice
+ *  category is not set: the code is stated explicitly instead of silently
+ *  defaulting. */
+export function buildAssumedNote(
+  code: DesignCode | string,
+  regionName: string | null,
+  assumed: Record<string, number | string>,
+  specs: PhotoMethodSpec[],
+  methodKey: string,
+): string {
+  const spec = specs.find((m) => m.key === methodKey);
+  const parts = Object.entries(assumed).map(([name, value]) => {
+    const param = spec?.params.find((p) => p.name === name);
+    const label = param ? paramLabelForCode(name, param.label, code) : name;
+    const unit = param?.unit ? ` ${param.unit}` : "";
+    return `${label} ${value}${unit}`;
+  });
+  const label = codeLabel(code);
+  if (parts.length === 0) return "";
+  if (regionName) {
+    return `Assumed per ${label} for ${regionName} — ${parts.join(", ")}. Change any value that differs on your site.`;
+  }
+  return `Assumed per ${label} — your practice category isn't set, so these are the ${label} standard values. Change any value that differs on your site.`;
+}
 
 export type PhotoMethodSpec = {
   /** Wizard method key — what the orchestrator returns and the wizard uses. */
@@ -53,7 +125,15 @@ export type PhotoMethodSpec = {
   name: string;
   blurb: string;
   params: PhotoParam[];
-  buildBody: (values: Record<string, number | string>, standard: string) => ComputeBody | null;
+  /** Choice family this method belongs to ("foundation" | "slab" | "beam") —
+   *  set when a scenario can fit more than one method in the family and the
+   *  type must be asked first. */
+  family?: string;
+  /** The code this method runs under in chat, for single-code methods
+   *  ("BS8110" two-way slab, "ACI" DDM, "BS5950" steel beam, "BS8004"
+   *  pile). Multi-code methods leave this unset and take the user's code. */
+  code?: string;
+  buildBody: (values: Record<string, number | string>, standard: string, code?: DesignCode) => ComputeBody | null;
   /** Extra validity rule beyond required params (e.g. "at least one load"). */
   extraCheck?: (values: Record<string, number | string>) => string | null;
   /** Groups where at least one parameter must be known (the method picker
@@ -66,6 +146,9 @@ export const PHOTO_STANDARDS: Record<string, string> = {
   beam: BEAM_EXAMPLE.provenance.standard,
   "rc-beam-flexure": RC_BEAM_FLEXURE_EXAMPLE.provenance.standard,
   "pad-footing": PAD_FOOTING_EXAMPLE.provenance.standard,
+  "strip-footing": STRIP_FOOTING_EXAMPLE.provenance.standard,
+  "raft-foundation": RAFT_FOUNDATION_EXAMPLE.provenance.standard,
+  "combined-footing": COMBINED_FOOTING_EXAMPLE.provenance.standard,
   "pile-capacity": PILE_CAPACITY_EXAMPLE.provenance.standard,
   "rc-slab": RC_SLAB_EXAMPLE.provenance.standard,
   "rc-slab-two-way": RC_SLAB_TWO_WAY_EXAMPLE.provenance.standard,
@@ -76,6 +159,116 @@ export const PHOTO_STANDARDS: Record<string, string> = {
   "hydraulic-jump": HYDRAULIC_JUMP_EXAMPLE.provenance.standard,
   "do-sag": DO_SAG_EXAMPLE.provenance.standard,
 };
+
+/**
+ * Choice families — groups of methods where a real engineer first asks
+ * "which type?". When a scenario fits a family and does not name the type,
+ * the orchestrator answers with the family's question instead of silently
+ * picking one method. `fits` is the plain-words guidance for each option;
+ * `keywords` are the words in a problem that count as naming the type
+ * (the family word alone — "foundation", "slab", "beam" — never does);
+ * `factors` are the choice-changing assumptions to ask about, with the
+ * method parameter they map to when one exists (bearing capacity is
+ * q_allow on every footing method). Only methods the engine can solve are
+ * listed — a type with no method yet goes on the coverage audit, never in
+ * the choice.
+ */
+export type FamilyFactor = { name: string; label: string; unit: string; param?: string };
+export type FamilyOption = { methodKey: string; fits: string; keywords: string[] };
+export type FamilyDescriptor = {
+  id: string;
+  question: string;
+  factors: FamilyFactor[];
+  options: FamilyOption[];
+};
+
+export const PHOTO_FAMILIES: FamilyDescriptor[] = [
+  {
+    id: "foundation",
+    question: "What type of footing are you working on?",
+    factors: [
+      { name: "q_allow", label: "Soil bearing capacity", unit: "kPa", param: "q_allow" },
+      { name: "soil_type", label: "Soil type", unit: "" },
+      { name: "water_table", label: "Water table", unit: "" },
+      { name: "loads", label: "Loads", unit: "" },
+      { name: "settlement", label: "Settlement concerns", unit: "" },
+      { name: "space", label: "Space constraints", unit: "" },
+    ],
+    options: [
+      {
+        methodKey: "pad-footing",
+        fits: "A single column on firm soil with light to moderate loads — the usual choice for a small building.",
+        keywords: ["pad", "isolated", "single column", "square footing", "pad footing"],
+      },
+      {
+        methodKey: "strip-footing",
+        fits: "A wall, or a row of close columns, carrying a line load.",
+        keywords: ["strip", "wall footing", "continuous footing", "wall"],
+      },
+      {
+        methodKey: "raft-foundation",
+        fits: "Weak soil, heavy loads, or columns so close their pads would overlap — one slab under the whole building.",
+        keywords: ["raft", "mat foundation", "mat footing", "raft foundation"],
+      },
+      {
+        methodKey: "combined-footing",
+        fits: "Two columns close together that need one footing between them.",
+        keywords: ["combined", "two columns", "two close columns", "combined footing"],
+      },
+      {
+        methodKey: "pile-capacity",
+        fits: "A deep foundation — only when the soil cannot carry a footing at all.",
+        keywords: ["pile", "piled", "deep foundation", "bored pile"],
+      },
+    ],
+  },
+  {
+    id: "slab",
+    question: "What type of slab is it?",
+    factors: [
+      { name: "spans", label: "Spans (short and long)", unit: "mm" },
+      { name: "edge", label: "Edge / support condition", unit: "", param: "edge" },
+      { name: "code", label: "Design code", unit: "" },
+    ],
+    options: [
+      {
+        methodKey: "rc-slab",
+        fits: "One-way — the slab spans one way, on two opposite supports.",
+        keywords: ["one-way", "one way", "one-way slab"],
+      },
+      {
+        methodKey: "rc-slab-two-way",
+        fits: "Two-way on beams, by the BS 8110 coefficient tables.",
+        keywords: ["two-way", "two way", "two-way slab", "coefficient"],
+      },
+      {
+        methodKey: "rc-slab-ddm",
+        fits: "Two-way flat plate, by the ACI 318 Direct Design Method.",
+        keywords: ["direct design", "ddm", "flat plate"],
+      },
+    ],
+  },
+  {
+    id: "beam",
+    question: "Do you want to analyse the beam, or design its reinforcement?",
+    factors: [
+      { name: "span", label: "Span", unit: "m", param: "span" },
+      { name: "loads", label: "Loads", unit: "" },
+    ],
+    options: [
+      {
+        methodKey: "beam",
+        fits: "Analyse — reactions, shear and moment diagrams, deflection.",
+        keywords: ["simply supported", "simply-supported", "reactions", "shear force", "bending moment diagram", "deflection", "analyse", "analyze"],
+      },
+      {
+        methodKey: "rc-beam-flexure",
+        fits: "Design — moment capacity of the reinforced section.",
+        keywords: ["moment capacity", "reinforcement", "flexure", "sagging", "design the beam", "size the reinforcement"],
+      },
+    ],
+  },
+];
 
 /** The standard each method's engine module cites — the wizard's default. */
 export function photoStandard(spec: PhotoMethodSpec): string {
@@ -92,6 +285,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     moduleKey: "struct.beam_simply_supported",
     name: "Simply-supported beam",
     blurb: "Reactions, shear & moment diagrams, deflection.",
+    family: "beam",
     params: [
       { name: "span", label: "Span L", unit: "m", required: true, kind: "number" },
       { name: "udl", label: "Uniform load w", unit: "kN/m", required: false, kind: "number", defaultValue: 0 },
@@ -141,14 +335,15 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     moduleKey: "struct.rc_beam_flexure",
     name: "RC beam in flexure",
     blurb: "Moment capacity of a singly-reinforced rectangular section (EC2).",
+    family: "beam",
     params: [
       { name: "b", label: "Section width b", unit: "mm", required: true, kind: "number" },
       { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
-      { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number" },
-      { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number" },
+      { name: "fck", label: "Concrete fck", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel fyk", unit: "MPa", required: true, kind: "number", codeDefault: true },
       { name: "As", label: "Tension steel As", unit: "mm²", required: true, kind: "number" },
     ],
-    buildBody: (v, standard) => {
+    buildBody: (v, standard, code) => {
       const b = num(v.b);
       const d = num(v.d);
       const fck = num(v.fck);
@@ -157,7 +352,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       if (!(b > 0 && d > 0 && fck > 0 && fyk > 0 && As > 0)) return null;
       return {
         module: "rc-beam-flexure",
-        rcCode: "EC2",
+        rcCode: code ?? "EC2",
         rcShape: "rectangular",
         rcSolveFor: "moment",
         b,
@@ -174,16 +369,17 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     moduleKey: "struct.pad_footing",
     name: "Pad footing design",
     blurb: "Square pad footing sized from the column load and bearing pressure, bottom steel at the column face (BS 8110).",
+    family: "foundation",
     params: [
       { name: "N_Ed", label: "Column load N_Ed", unit: "kN", required: true, kind: "number" },
       { name: "q_allow", label: "Allowable bearing pressure q_allow", unit: "kPa", required: true, kind: "number" },
       { name: "bc", label: "Column width b_c", unit: "mm", required: true, kind: "number" },
       { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
       { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; leave blank to skip it." },
-      { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number" },
-      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number" },
+      { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number", codeDefault: true },
     ],
-    buildBody: (v, standard) => {
+    buildBody: (v, standard, code) => {
       const nEd = num(v.N_Ed);
       const qAllow = num(v.q_allow);
       const bc = num(v.bc);
@@ -193,7 +389,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       if (!(nEd > 0 && qAllow > 0 && bc > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
       const body: ComputeBody = {
         module: "pad-footing",
-        pdCode: "BS8110",
+        pdCode: code ?? "BS8110",
         pdSolveFor: "design",
         pdNEd: nEd,
         pdQAllow: qAllow,
@@ -209,19 +405,165 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     },
   },
   {
+    key: "strip-footing",
+    moduleKey: "struct.strip_footing",
+    name: "Strip footing design",
+    blurb: "Continuous wall footing per 1 m run, sized from the wall line load and bearing pressure, bottom steel at the wall face (BS 8110).",
+    family: "foundation",
+    params: [
+      { name: "N_Ed", label: "Wall line load N_Ed", unit: "kN/m", required: true, kind: "number" },
+      { name: "q_allow", label: "Allowable bearing pressure q_allow", unit: "kPa", required: true, kind: "number" },
+      { name: "t", label: "Wall thickness t", unit: "mm", required: true, kind: "number" },
+      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
+      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; leave blank to skip it." },
+      { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number", codeDefault: true },
+    ],
+    buildBody: (v, standard, code) => {
+      const nEd = num(v.N_Ed);
+      const qAllow = num(v.q_allow);
+      const t = num(v.t);
+      const d = num(v.d);
+      const fck = num(v.fck);
+      const fyk = num(v.fyk);
+      if (!(nEd > 0 && qAllow > 0 && t > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
+      const body: ComputeBody = {
+        module: "strip-footing",
+        stCode: code ?? "BS8110",
+        stSolveFor: "design",
+        stNEd: nEd,
+        stQAllow: qAllow,
+        stT: t,
+        stD: d,
+        fck,
+        fyk,
+        standard,
+      };
+      const h = num(v.h);
+      if (h > 0) body.stH = h;
+      return body;
+    },
+  },
+  {
+    key: "raft-foundation",
+    moduleKey: "struct.raft_foundation",
+    name: "Raft foundation design",
+    blurb: "Rigid raft under the whole building, sized from the total load and bearing pressure, bottom steel at the governing column face (BS 8110).",
+    family: "foundation",
+    params: [
+      { name: "N_total", label: "Total load N_total", unit: "kN", required: true, kind: "number", hint: "The sum of all column loads — not one column." },
+      { name: "q_allow", label: "Allowable bearing pressure q_allow", unit: "kPa", required: true, kind: "number" },
+      { name: "N_col", label: "Governing column load N_col", unit: "kN", required: true, kind: "number", hint: "The largest single column load." },
+      { name: "bc", label: "Governing column width b_c", unit: "mm", required: true, kind: "number" },
+      { name: "edge_B", label: "Edge distance e_B", unit: "mm", required: true, kind: "number", hint: "Column face to raft edge, B-direction." },
+      { name: "edge_L", label: "Edge distance e_L", unit: "mm", required: true, kind: "number", hint: "Column face to raft edge, L-direction." },
+      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
+      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; leave blank to skip it." },
+      { name: "aspect_ratio", label: "Plan aspect ratio L/B", unit: "", required: false, kind: "number", defaultValue: 1, hint: "1.0 is a square plan." },
+      { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number", codeDefault: true },
+    ],
+    buildBody: (v, standard, code) => {
+      const nTotal = num(v.N_total);
+      const qAllow = num(v.q_allow);
+      const nCol = num(v.N_col);
+      const bc = num(v.bc);
+      const edgeB = num(v.edge_B);
+      const edgeL = num(v.edge_L);
+      const d = num(v.d);
+      const fck = num(v.fck);
+      const fyk = num(v.fyk);
+      if (!(nTotal > 0 && qAllow > 0 && nCol > 0 && bc > 0 && edgeB > 0 && edgeL > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
+      if (!(nCol <= nTotal)) return null;
+      const body: ComputeBody = {
+        module: "raft-foundation",
+        rfCode: code ?? "BS8110",
+        rfSolveFor: "design",
+        rfNTotal: nTotal,
+        rfQAllow: qAllow,
+        rfNCol: nCol,
+        rfBc: bc,
+        rfEdgeB: edgeB,
+        rfEdgeL: edgeL,
+        rfD: d,
+        fck,
+        fyk,
+        standard,
+      };
+      const h = num(v.h);
+      if (h > 0) body.rfH = h;
+      const ar = num(v.aspect_ratio);
+      if (ar > 0) body.rfAspectRatio = ar;
+      return body;
+    },
+  },
+  {
+    key: "combined-footing",
+    moduleKey: "struct.combined_footing",
+    name: "Combined footing design",
+    blurb: "One rectangular footing for two close columns, sized from both loads and the bearing pressure (BS 8110).",
+    family: "foundation",
+    params: [
+      { name: "shape", label: "Footing shape", unit: "", required: true, kind: "text", options: ["rectangular", "trapezoidal"], defaultValue: "rectangular" },
+      { name: "N1", label: "Column 1 load N_1", unit: "kN", required: true, kind: "number", hint: "The left-hand column." },
+      { name: "N2", label: "Column 2 load N_2", unit: "kN", required: true, kind: "number", hint: "The right-hand column." },
+      { name: "s", label: "Column spacing s", unit: "mm", required: true, kind: "number", hint: "Centre to centre." },
+      { name: "q_allow", label: "Allowable bearing pressure q_allow", unit: "kPa", required: true, kind: "number" },
+      { name: "bc1", label: "Column 1 width b_c1", unit: "mm", required: true, kind: "number" },
+      { name: "bc2", label: "Column 2 width b_c2", unit: "mm", required: false, kind: "number", hint: "Defaults to column 1." },
+      { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
+      { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; leave blank to skip it." },
+      { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number", codeDefault: true },
+    ],
+    buildBody: (v, standard, code) => {
+      const shape = v.shape === "trapezoidal" ? "trapezoidal" : "rectangular";
+      const n1 = num(v.N1);
+      const n2 = num(v.N2);
+      const s = num(v.s);
+      const qAllow = num(v.q_allow);
+      const bc1 = num(v.bc1);
+      const d = num(v.d);
+      const fck = num(v.fck);
+      const fyk = num(v.fyk);
+      if (!(n1 > 0 && n2 > 0 && s > 0 && qAllow > 0 && bc1 > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
+      const body: ComputeBody = {
+        module: "combined-footing",
+        cbCode: code ?? "BS8110",
+        cbSolveFor: "design",
+        cbShape: shape,
+        cbN1: n1,
+        cbN2: n2,
+        cbS: s,
+        cbQAllow: qAllow,
+        cbBc1: bc1,
+        cbD: d,
+        fck,
+        fyk,
+        standard,
+      };
+      const bc2 = num(v.bc2);
+      if (bc2 > 0) body.cbBc2 = bc2;
+      const h = num(v.h);
+      if (h > 0) body.cbH = h;
+      return body;
+    },
+  },
+  {
     key: "rc-slab",
     moduleKey: "struct.rc_slab",
     name: "RC slab — one-way design",
     blurb: "One-way solid slab as a 1 m strip: span moment, required steel and deflection check (BS 8110).",
+    family: "slab",
     params: [
       { name: "L", label: "Effective span L", unit: "mm", required: true, kind: "number" },
       { name: "w_Ed", label: "Total design load w_Ed", unit: "kN/m²", required: true, kind: "number", hint: "Total load including self-weight." },
       { name: "d", label: "Effective depth d", unit: "mm", required: true, kind: "number" },
       { name: "h", label: "Overall depth h", unit: "mm", required: false, kind: "number", hint: "Enables the gross-area minimum steel; leave blank to skip it." },
-      { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number" },
-      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number" },
+      { name: "fck", label: "Concrete f_cu", unit: "MPa", required: true, kind: "number", codeDefault: true },
+      { name: "fyk", label: "Steel f_y", unit: "MPa", required: true, kind: "number", codeDefault: true },
     ],
-    buildBody: (v, standard) => {
+    buildBody: (v, standard, code) => {
       const span = num(v.L);
       const wEd = num(v.w_Ed);
       const d = num(v.d);
@@ -230,7 +572,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
       if (!(span > 0 && wEd > 0 && d > 0 && fck > 0 && fyk > 0)) return null;
       const body: ComputeBody = {
         module: "rc-slab",
-        slCode: "BS8110",
+        slCode: code ?? "BS8110",
         slSolveFor: "design",
         slSupport: "simply_supported",
         slL: span,
@@ -250,6 +592,8 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     moduleKey: "struct.rc_slab_two_way",
     name: "RC slab — two-way design (coefficient tables)",
     blurb: "Two-way solid slab by the BS 8110 coefficient tables: moments in both directions, steel per direction, shear and deflection (BS 8110 only).",
+    family: "slab",
+    code: "BS8110",
     params: [
       { name: "edge", label: "Edge condition", unit: "", required: true, kind: "text", options: ["interior", "simply_supported", "one_short_edge_discontinuous", "one_long_edge_discontinuous", "two_adjacent_edges_discontinuous", "two_short_edges_discontinuous", "two_long_edges_discontinuous", "three_edges_discontinuous_one_long_continuous", "three_edges_discontinuous_one_short_continuous", "four_edges_discontinuous"], defaultValue: "interior", hint: "Table 3.14 panel type (or simply supported, Table 3.13)." },
       { name: "lx", label: "Short span l_x", unit: "mm", required: true, kind: "number", hint: "The shorter span; ly/lx must not exceed 2.0." },
@@ -290,6 +634,8 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     moduleKey: "struct.rc_slab_ddm",
     name: "RC slab — two-way design (ACI Direct Design Method)",
     blurb: "Two-way flat plate by the ACI 318 Direct Design Method: total static moment, strip distribution, steel per strip, beam and punching shear, minimum thickness (ACI 318 only, one direction per run).",
+    family: "slab",
+    code: "ACI",
     params: [
       { name: "l1", label: "Span l_1 (direction of the moments)", unit: "mm", required: true, kind: "number", hint: "Centre-to-centre of supports." },
       { name: "l2", label: "Span l_2 (design-strip width)", unit: "mm", required: true, kind: "number", hint: "Longer/shorter must not exceed 2.0." },
@@ -340,6 +686,8 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     moduleKey: "geotech.pile_capacity",
     name: "Axial pile capacity (single pile)",
     blurb: "Single pile in clay (α-method) or sand (β-method): shaft + end-bearing capacity and utilisation (BS 8004).",
+    family: "foundation",
+    code: "BS8004",
     params: [
       { name: "soil", label: "Soil model", unit: "", required: true, kind: "text", options: ["clay", "sand"], defaultValue: "clay" },
       { name: "D", label: "Pile diameter D", unit: "m", required: true, kind: "number" },
@@ -396,6 +744,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     moduleKey: "struct.steel_beam",
     name: "Steel beam — bending, buckling & deflection",
     blurb: "Hot-rolled I-section beam under a UDL: bending, lateral-torsional buckling and deflection check (BS 5950-1).",
+    code: "BS5950",
     params: [
       { name: "L", label: "Span L", unit: "mm", required: true, kind: "number" },
       { name: "Lb", label: "Unrestrained length L_b", unit: "mm", required: false, kind: "number", hint: "Defaults to the span — leave blank if unrestrained for the full span." },
@@ -584,26 +933,62 @@ export function photoMethod(key: string | null | undefined): PhotoMethodSpec | n
   return PHOTO_METHODS.find((m) => m.key === key) ?? null;
 }
 
-/** The method list as the orchestrator's /pick-method endpoint expects it. */
-export function photoMethodsForPick(): {
+/** The method list as the orchestrator's /pick-method endpoint expects it.
+ *  `code` is the user's design code (from their practice category):
+ *  strength labels follow it (f_cu under BS 8110, f_ck under EC2, f′_c
+ *  under ACI), and code-standard parameters carry their code default so
+ *  the orchestrator can list them as assumed values — labelled as assumed,
+ *  never as stated. Single-code methods carry their own fixed code. */
+export function photoMethodsForPick(code: DesignCode = "EC2"): {
   key: string;
   name: string;
   blurb: string;
-  parameters: { name: string; label: string; unit: string; required: boolean }[];
+  family?: string;
+  code: string;
+  parameters: {
+    name: string;
+    label: string;
+    unit: string;
+    required: boolean;
+    hint?: string;
+    options?: string[];
+    defaultValue?: number | string;
+    kind: PhotoParamKind;
+    codeDefault?: boolean;
+  }[];
   needsOneOf?: string[][];
 }[] {
+  const strengths = CODE_STRENGTHS[code];
   return PHOTO_METHODS.map((m) => ({
     key: m.key,
     name: m.name,
     blurb: m.blurb,
+    ...(m.family ? { family: m.family } : {}),
+    code: m.code ?? code,
     parameters: m.params.map((p) => ({
       name: p.name,
-      label: p.label,
+      label: paramLabelForCode(p.name, p.label, m.code ?? code),
       unit: p.unit,
       required: p.required,
+      ...(p.hint ? { hint: p.hint } : {}),
+      ...(p.options ? { options: p.options } : {}),
+      ...(p.defaultValue !== undefined ? { defaultValue: p.defaultValue } : {}),
+      kind: p.kind,
+      ...(p.codeDefault
+        ? {
+            codeDefault: true,
+            defaultValue:
+              p.name === "fck" ? strengths.fck : p.name === "fyk" ? strengths.fyk : p.defaultValue,
+          }
+        : {}),
     })),
     ...(m.needsOneOf ? { needsOneOf: m.needsOneOf } : {}),
   }));
+}
+
+/** The choice families as the orchestrator's /pick-method expects them. */
+export function photoFamiliesForPick(): FamilyDescriptor[] {
+  return PHOTO_FAMILIES;
 }
 
 /** The method list as the orchestrator's /extract endpoint expects it. */

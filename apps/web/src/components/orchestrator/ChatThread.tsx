@@ -20,10 +20,16 @@ import {
   photoStandard,
   valuesFromExtraction,
   missingRequired,
+  CODE_STRENGTHS,
+  buildAssumedNote,
+  codeLabel,
+  paramLabelForCode,
+  type DesignCode,
   type PhotoMethodSpec,
 } from "@/lib/solve-from-photo/methods";
 import type { Extraction } from "@/lib/orchestrator/extract";
-import type { PickResponse } from "@/lib/orchestrator/pick";
+import type { PickResponse, PickChoice } from "@/lib/orchestrator/pick";
+import { suitabilitySuggestion, type SuitabilitySuggestion } from "@/lib/orchestrator/suitability";
 import type { FollowUpAnswer } from "@/lib/orchestrator/followup";
 import { postFollowUpQuestion, type FollowUpReason } from "@/lib/orchestrator/followup-client";
 import { answerFromOnScreenResult } from "@/lib/orchestrator/on-screen-answer";
@@ -128,7 +134,7 @@ type Retry =
   | { type: "followup"; question: string }
   | { type: "ask-standards"; text: string };
 
-type Turn =
+type Turn = (
   | { id: string; kind: "user-text"; text: string }
   | { id: string; kind: "user-image"; image: string | null; name: string }
   | { id: string; kind: "assistant-text"; text: string }
@@ -143,6 +149,13 @@ type Turn =
     }
   | {
       id: string;
+      kind: "assistant-choice";
+      choice: PickChoice;
+      known: Record<string, number | string>;
+      problem: string;
+    }
+  | {
+      id: string;
       kind: "assistant-confirm";
       source: "photo" | "picker";
       specKey: string;
@@ -151,6 +164,14 @@ type Turn =
       extractedBy: { provider: string; model: string | null } | null;
       reason?: string;
       extraAssumptions: string[];
+      /** The user's design code (picker path) — code-aware labels, and
+       *  passed to buildBody so multi-code methods run under it. */
+      code?: DesignCode;
+      /** The assumed-values note shown with the form, when any values
+       *  were assumed from the code. */
+      assumedNote?: string;
+      /** Short region name for the assumed-values note. */
+      region?: string | null;
     }
   | {
       id: string;
@@ -161,6 +182,11 @@ type Turn =
       assumptions: string[];
       saved: SavedRef | null;
       saveError?: string;
+      /** The code the solve ran under (for a suitability switch). */
+      code?: string;
+      region?: string | null;
+      /** Post-solve suitability: another footing fits these numbers better. */
+      suitability?: SuitabilitySuggestion | null;
     }
   | {
       id: string;
@@ -198,7 +224,12 @@ type Turn =
       message: string;
       reason: FollowUpReason;
       retry: Retry | null;
-    };
+    }
+) & {
+  /** When the turn was sent, shown under each message. Old stored turns
+   *  load without one and show no time. */
+  ts?: number;
+};
 
 type PickerSession = {
   problem: string;
@@ -206,6 +237,14 @@ type PickerSession = {
   known: Record<string, number | string>;
   asked: string[];
   question: { param: string; question: string } | null;
+  /** The choice turn currently open, when a type must be picked first. */
+  choice: PickChoice | null;
+  /** The user's design code, resolved from their practice category. */
+  code: DesignCode;
+  /** Short region name for the assumed-values note. */
+  region: string | null;
+  /** Values assumed from the code's standards (never stated by the user). */
+  assumed: Record<string, number | string>;
 };
 
 type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "error"; message: string };
@@ -213,6 +252,11 @@ type SaveState = { kind: "idle" } | { kind: "saving" } | { kind: "error"; messag
 function uid(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
   return `t-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** The time a turn was sent, as the user reads it ("11:06"). */
+function formatTurnTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
 type StoredThread = {
@@ -441,6 +485,10 @@ export function ChatThread({
   const [methodInputs, setMethodInputs] = useState<Record<string, Record<string, number | string>>>({});
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** Synchronous send guard: `busy` is state, so a fast double-tap can
+   *  fire twice before React re-renders. The ref closes that window — a
+   *  second send while one is already leaving is dropped, not queued. */
+  const sendingRef = useRef(false);
 
   // Load all threads from this browser once, on mount; resume the active one.
   // A first visit (or a fresh device) starts with a new active id — the
@@ -497,7 +545,10 @@ export function ChatThread({
   const lastResult = [...turns].reverse().find((t) => t.kind === "assistant-result") ?? null;
   const pendingQuestion = picker?.question ?? null;
 
-  const appendTurn = (turn: Turn) => setTurns((ts) => [...ts, turn]);
+  // appendTurn is the single funnel for adding turns — every turn is
+  // stamped with the time it was sent, so the thread shows when each
+  // message arrived. Old stored turns load without a stamp and show none.
+  const appendTurn = (turn: Turn) => setTurns((ts) => [...ts, { ...turn, ts: Date.now() }]);
   const updateTurn = (id: string, patch: Partial<Turn>) =>
     setTurns((ts) => ts.map((t) => (t.id === id ? ({ ...t, ...patch } as Turn) : t)));
 
@@ -605,7 +656,15 @@ export function ChatThread({
     }
   };
 
-  /* ---- method-picker flow: problem → questions → confirm turn ---- */
+  /* ---- method-picker flow: problem → choice → bulk form → solve ----
+
+  The bulk form appears straight after classification — every missing
+  field at once, known values pre-filled, code-standard values assumed
+  and labelled as assumed — instead of one question per round trip. A
+  next question comes back only when a submitted answer was unclear
+  (re-ask that one field). When the scenario fits a family and names no
+  type, the choice comes first: the question, the options with their
+  recommendations, and the choice-changing assumptions. */
 
   const applyPick = (data: PickResponse, problem: string, askedOverride?: string[]) => {
     const base: PickerSession = {
@@ -614,19 +673,24 @@ export function ChatThread({
       known: data.known,
       asked: askedOverride ?? picker?.asked ?? [],
       question: data.nextQuestion ?? null,
+      choice: data.choice ?? null,
+      code: data.code,
+      region: data.region,
+      assumed: data.assumed ?? {},
     };
-    if (data.methodKey === "unknown" || (!data.methodKey && !data.nextQuestion && !data.complete)) {
-      setPicker({ ...base, methodKey: null, question: null });
+    if (data.methodKey === "unknown" || (!data.methodKey && !data.choice && !data.nextQuestion && !data.complete)) {
+      setPicker({ ...base, methodKey: null, question: null, choice: null });
       appendTurn({
         id: uid(),
         kind: "assistant-declined",
-        text: data.reason ||
-          "That problem doesn't match a calculation OmniCiv can run right now. The chat covers six calculations in this first version (beam, RC beam in flexure, Manning channel, circular curve, hydraulic jump, DO sag). For anything else, the wizard has the full catalog.",
+        text:
+          data.reason ||
+          `That problem doesn't match a calculation OmniCiv can run right now. The chat covers ${PHOTO_METHODS.length} calculations (${PHOTO_METHODS.map((m) => m.name).join(", ")}). For anything else, the wizard has the full catalog.`,
       });
       return;
     }
     if (data.blocked) {
-      setPicker({ ...base, question: null });
+      setPicker({ ...base, question: null, choice: null });
       appendTurn({
         id: uid(),
         kind: "assistant-declined",
@@ -634,8 +698,34 @@ export function ChatThread({
       });
       return;
     }
+    // A type must be picked first: the choice turn, not a silent default.
+    // Update in place when the choice is already open (a re-classify after
+    // free text during the choice), so the thread never holds two.
+    if (data.choice) {
+      setPicker({ ...base, methodKey: null, question: null });
+      const last = turns[turns.length - 1];
+      if (last?.kind === "assistant-choice") {
+        updateTurn(last.id, { choice: data.choice, known: data.known, problem });
+      } else {
+        appendTurn({ id: uid(), kind: "assistant-choice", choice: data.choice, known: data.known, problem });
+      }
+      return;
+    }
     const spec = data.methodKey ? photoMethod(data.methodKey) : null;
-    if (data.nextQuestion && spec) {
+    if (!spec) {
+      // No question, not complete, not blocked: the orchestrator gave
+      // nothing to act on — say so rather than stalling silently.
+      setPicker(base);
+      appendTurn({
+        id: uid(),
+        kind: "assistant-text",
+        text: "I couldn't get further with that — try describing the problem again with the numbers you know.",
+      });
+      return;
+    }
+    // An unclear answer re-asks just that one field, exactly as before —
+    // the one case where a single question is still right.
+    if (data.nextQuestion) {
       setPicker(base);
       appendTurn({
         id: uid(),
@@ -646,34 +736,157 @@ export function ChatThread({
         note: data.unclear || undefined,
         known: Object.entries(data.known).map(([k, v]) => {
           const param = spec.params.find((p) => p.name === k);
-          return { label: param?.label ?? k, value: String(v), unit: param?.unit ?? "" };
+          return {
+            label: param ? paramLabelForCode(k, param.label, data.code) : k,
+            value: String(v),
+            unit: param?.unit ?? "",
+          };
         }),
       });
       return;
     }
-    if (data.complete && spec) {
-      setPicker({ ...base, question: null });
-      const params = Object.entries(data.known).map(([name, value]) => ({ name, value }));
+    // Otherwise the bulk form: every missing field at once, known values
+    // pre-filled, code-standard values assumed (labelled as assumed,
+    // editable). `question` points at the first missing parameter so a
+    // value typed in the composer lands in the form.
+    const firstMissing = data.missing.length > 0 ? data.missing[0].param : null;
+    setPicker({ ...base, question: firstMissing ? { param: firstMissing, question: "" } : null });
+    const assumedNote = buildAssumedNote(data.code, data.region, data.assumed, PHOTO_METHODS, spec.key);
+    const freshValues = valuesFromExtraction(
+      spec,
+      Object.entries({ ...data.known, ...data.assumed }).map(([name, value]) => ({ name, value })),
+    );
+    const last = turns[turns.length - 1];
+    if (last?.kind === "assistant-confirm" && last.specKey === spec.key && last.source === "picker") {
+      // The form is already open (a value typed in the composer while it
+      // was open): merge the newly known values in, keeping anything
+      // already typed into the form — the form is the source of truth.
+      updateTurn(last.id, {
+        values: { ...last.values, ...data.known, ...data.assumed },
+        code: data.code,
+        assumedNote: assumedNote || undefined,
+        region: data.region,
+      });
+    } else {
       appendTurn({
         id: uid(),
         kind: "assistant-confirm",
         source: "picker",
         specKey: spec.key,
-        values: valuesFromExtraction(spec, params),
+        values: freshValues,
         extraction: null,
         extractedBy: null,
         reason: data.reason || undefined,
         extraAssumptions: [],
+        code: data.code,
+        assumedNote: assumedNote || undefined,
+        region: data.region,
       });
-      return;
     }
-    // No question, not complete, not blocked: the orchestrator gave nothing
-    // to act on — say so rather than stalling silently.
-    setPicker(base);
+  };
+
+  /** The choice turn: pick a type, or go with the recommendation. The
+   *  bulk form for the chosen type opens with the known values carried
+   *  over and the code-standard values assumed (labelled as assumed). */
+  const chooseChoice = (turnId: string, methodKey: string) => {
+    const turn = turns.find((t) => t.id === turnId && t.kind === "assistant-choice");
+    if (!turn || turn.kind !== "assistant-choice" || busy) return;
+    const spec = photoMethod(methodKey);
+    if (!spec) return;
+    const code = picker?.code ?? "EC2";
+    const strengths = CODE_STRENGTHS[code];
+    const assumed: Record<string, number | string> = {};
+    for (const p of spec.params) {
+      if (p.codeDefault && turn.known[p.name] === undefined) {
+        assumed[p.name] = p.name === "fck" ? strengths.fck : strengths.fyk;
+      }
+    }
+    const assumedNote = buildAssumedNote(code, picker?.region ?? null, assumed, PHOTO_METHODS, spec.key);
+    const values = valuesFromExtraction(
+      spec,
+      Object.entries({ ...turn.known, ...assumed }).map(([name, value]) => ({ name, value })),
+    );
+    const firstMissing = spec.params.find(
+      (p) => p.required && (values[p.name] === undefined || values[p.name] === ""),
+    );
+    setPicker((p) =>
+      p
+        ? {
+            ...p,
+            methodKey: spec.key,
+            known: { ...turn.known, ...assumed },
+            choice: null,
+            question: firstMissing ? { param: firstMissing.name, question: "" } : null,
+            assumed,
+          }
+        : p,
+    );
     appendTurn({
       id: uid(),
-      kind: "assistant-text",
-      text: "I couldn't get further with that — try describing the problem again with the numbers you know.",
+      kind: "assistant-confirm",
+      source: "picker",
+      specKey: spec.key,
+      values,
+      extraction: null,
+      extractedBy: null,
+      reason: undefined,
+      extraAssumptions: [],
+      code,
+      assumedNote: assumedNote || undefined,
+      region: picker?.region ?? null,
+    });
+  };
+
+  /** The suitability switch: after a solve, another footing fits the
+   *  numbers better — open its form with the carried values, nothing to
+   *  retype. Values the switch carries are confirmed, not assumed; only
+   *  code-standard values the carry lacks are assumed. */
+  const switchToMethod = (turnId: string, target: string, carry: Record<string, number | string>) => {
+    const base = turns.find((t) => t.id === turnId && t.kind === "assistant-result");
+    if (!base || base.kind !== "assistant-result" || busy) return;
+    const spec = photoMethod(target);
+    if (!spec) return;
+    const code = (base.code ?? "EC2") as DesignCode;
+    const strengths = CODE_STRENGTHS[code];
+    const assumed: Record<string, number | string> = {};
+    for (const p of spec.params) {
+      if (p.codeDefault && carry[p.name] === undefined) {
+        assumed[p.name] = p.name === "fck" ? strengths.fck : strengths.fyk;
+      }
+    }
+    const assumedNote = buildAssumedNote(code, base.region ?? picker?.region ?? null, assumed, PHOTO_METHODS, spec.key);
+    const values = valuesFromExtraction(
+      spec,
+      Object.entries({ ...carry, ...assumed }).map(([name, value]) => ({ name, value })),
+    );
+    const firstMissing = spec.params.find(
+      (p) => p.required && (values[p.name] === undefined || values[p.name] === ""),
+    );
+    const session: PickerSession = {
+      problem: base.example.title,
+      methodKey: spec.key,
+      known: { ...carry, ...assumed },
+      asked: [],
+      question: firstMissing ? { param: firstMissing.name, question: "" } : null,
+      choice: null,
+      code,
+      region: base.region ?? picker?.region ?? null,
+      assumed,
+    };
+    setPicker(session);
+    appendTurn({
+      id: uid(),
+      kind: "assistant-confirm",
+      source: "picker",
+      specKey: spec.key,
+      values,
+      extraction: null,
+      extractedBy: null,
+      reason: `Switched from ${photoMethod(base.specKey)?.name ?? "the previous footing"} — the values you already entered are carried over; fill in what is still missing.`,
+      extraAssumptions: [],
+      code,
+      assumedNote: assumedNote || undefined,
+      region: session.region,
     });
   };
 
@@ -764,7 +977,9 @@ export function ChatThread({
     const missing = missingRequired(spec, turn.values);
     const extra = spec.extraCheck?.(turn.values) ?? null;
     if (missing.length > 0 || extra) return;
-    const body = spec.buildBody(turn.values, photoStandard(spec));
+    // Multi-code methods run under the user's code (the picker path);
+    // single-code methods and the photo path keep their fixed code.
+    const body = spec.buildBody(turn.values, photoStandard(spec), turn.code);
     if (!body) {
       appendTurn({
         id: uid(),
@@ -796,14 +1011,26 @@ export function ChatThread({
           ...(turn.extraction?.assumptions ?? []),
           ...turn.extraAssumptions,
         ];
+        const example = data.example as WorkedExample;
+        // The code the solve ran under: the picker's code, the method's
+        // fixed code, or the RC family's default (flexure EC2, the rest
+        // BS 8110) — only used for a suitability switch afterwards.
+        const resultCode =
+          turn.code ?? spec.code ?? (spec.key === "rc-beam-flexure" ? "EC2" : "BS8110");
         appendTurn({
           id: uid(),
           kind: "assistant-result",
-          example: data.example as WorkedExample,
+          example,
           body,
           specKey: spec.key,
           assumptions,
           saved: null,
+          code: resultCode,
+          region: turn.region ?? null,
+          // Post-solve suitability, from the engine's own outputs: when
+          // these numbers point to a different footing fitting better,
+          // the result says so and offers the switch with values carried.
+          suitability: suitabilitySuggestion(spec.key, example, turn.values),
         });
       } else {
         const message =
@@ -1091,6 +1318,12 @@ export function ChatThread({
       startNarration();
     } else if (wasStandards || (wantsStandards(text) && !pendingQuestion && !lastResult)) {
       await askStandardsFlow(text);
+    } else if (picker?.choice) {
+      // Free text while a type is being picked enriches the problem and
+      // re-classifies it — the choice updates, or the form appears when
+      // the type is now stated. The known values are in the problem text
+      // itself (they were extracted from it), so they survive the re-read.
+      await submitProblem(`${picker.problem} — ${text}`);
     } else if (pendingQuestion) {
       await submitAnswer(text);
     } else if (lastResult) {
@@ -1236,10 +1469,13 @@ export function ChatThread({
 
   const sendText = () => {
     const text = input.trim();
-    if (!text || busy) return;
+    if (!text || busy || sendingRef.current) return;
+    sendingRef.current = true;
     setInput("");
     appendTurn({ id: uid(), kind: "user-text", text });
-    void routeText(text);
+    void routeText(text).finally(() => {
+      sendingRef.current = false;
+    });
   };
 
   const runRetry = (retry: Retry) => {
@@ -1259,7 +1495,11 @@ export function ChatThread({
       // Re-ask the same follow-up against the same saved/on-screen result —
       // the one-tap retry on a guarded (plain-summary) follow-up answer.
       // askAboutResult re-resolves the base result, so the retry is a fresh
-      // orchestrator call, not a replay of the rejected draft.
+      // orchestrator call, not a replay of the rejected draft. The question
+      // is appended as the user's own turn first: the follow-up turn no
+      // longer prints it as a heading, so without this the retry would
+      // answer a question the thread never shows.
+      appendTurn({ id: uid(), kind: "user-text", text: retry.question });
       void askAboutResult(retry.question);
     } else if (retry.type === "ask-standards") {
       void askStandardsFlow(retry.text);
@@ -1269,9 +1509,12 @@ export function ChatThread({
   };
 
   const sendExample = (example: string) => {
-    if (busy) return;
+    if (busy || sendingRef.current) return;
+    sendingRef.current = true;
     appendTurn({ id: uid(), kind: "user-text", text: example });
-    void routeText(example);
+    void routeText(example).finally(() => {
+      sendingRef.current = false;
+    });
   };
 
   const sendNarrationChip = () => {
@@ -1406,11 +1649,16 @@ export function ChatThread({
     );
   };
 
-  const composerHint = pendingQuestion
-    ? "Answering the question above — a number with its unit is enough (\"8 m\", \"10 kN/m\", \"none\")."
-    : lastResult
-      ? "Asking about the last result — tap New chat above for a different problem."
-      : "Describe a problem, or snap a photo of one.";
+  const lastTurn = turns[turns.length - 1] ?? null;
+  const composerHint = picker?.choice
+    ? "Pick a type above, or type what you know (soil, loads, bearing capacity) and the choice updates."
+    : lastTurn?.kind === "assistant-confirm"
+      ? "Fill in the form above — or type a value here and it lands in the form."
+      : pendingQuestion
+        ? "Answering the question above — a number with its unit is enough (\"8 m\", \"10 kN/m\", \"none\")."
+        : lastResult
+          ? "Asking about the last result — tap New chat above for a different problem."
+          : "Describe a problem, or snap a photo of one.";
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6">
@@ -1552,32 +1800,44 @@ export function ChatThread({
         ) : null}
 
         {turns.map((turn) => (
-          <ThreadTurn
-            key={turn.id}
-            turn={turn}
-            turns={turns}
-            busy={busy !== null}
-            saveProject={saveProject}
-            setSaveProject={setSaveProject}
-            newProjectName={newProjectName}
-            setNewProjectName={setNewProjectName}
-            saveState={saveStates[turn.id] ?? { kind: "idle" }}
-            projects={projects}
-            unitPreferences={unitPreferences}
-            onSolve={solveConfirm}
-            onSave={saveResult}
-            onSaveVariation={saveVariation}
-            savingVariation={savingVariation}
-            onNarrateResult={narrateResult}
-            narratingResultId={narratingResultId}
-            onPickReport={(ps, rs, t) => void narrateReport(ps, rs, t)}
-            onSetValue={setConfirmValue}
-            onSetTextValue={setConfirmTextValue}
-            onChangeMethod={changeConfirmMethod}
-            onAddAssumption={addAssumption}
-            onRetry={runRetry}
-            onFocusInput={() => inputRef.current?.focus()}
-          />
+          <div key={turn.id}>
+            <ThreadTurn
+              turn={turn}
+              turns={turns}
+              busy={busy !== null}
+              saveProject={saveProject}
+              setSaveProject={setSaveProject}
+              newProjectName={newProjectName}
+              setNewProjectName={setNewProjectName}
+              saveState={saveStates[turn.id] ?? { kind: "idle" }}
+              projects={projects}
+              unitPreferences={unitPreferences}
+              onSolve={solveConfirm}
+              onSave={saveResult}
+              onSaveVariation={saveVariation}
+              savingVariation={savingVariation}
+              onNarrateResult={narrateResult}
+              narratingResultId={narratingResultId}
+              onPickReport={(ps, rs, t) => void narrateReport(ps, rs, t)}
+              onSetValue={setConfirmValue}
+              onSetTextValue={setConfirmTextValue}
+              onChangeMethod={changeConfirmMethod}
+              onAddAssumption={addAssumption}
+              onChooseChoice={chooseChoice}
+              onSwitchMethod={switchToMethod}
+              onRetry={runRetry}
+              onFocusInput={() => inputRef.current?.focus()}
+            />
+            {turn.ts ? (
+              <p
+                className={`mt-1 text-[11px] text-faint ${
+                  turn.kind.startsWith("user-") ? "text-right" : "pl-9 text-left"
+                }`}
+              >
+                {formatTurnTime(turn.ts)}
+              </p>
+            ) : null}
+          </div>
         ))}
 
         {busy ? <TypingBubble label={busy.label} /> : null}
@@ -1756,6 +2016,8 @@ function ThreadTurn({
   onSetTextValue,
   onChangeMethod,
   onAddAssumption,
+  onChooseChoice,
+  onSwitchMethod,
   onRetry,
   onFocusInput,
 }: {
@@ -1784,6 +2046,8 @@ function ThreadTurn({
   onSetTextValue: (turnId: string, name: string, value: string) => void;
   onChangeMethod: (turnId: string, key: string) => void;
   onAddAssumption: (turnId: string, text: string) => void;
+  onChooseChoice: (turnId: string, methodKey: string) => void;
+  onSwitchMethod: (turnId: string, target: string, carry: Record<string, number | string>) => void;
   onRetry: (retry: Retry) => void;
   onFocusInput: () => void;
 }) {
@@ -1853,6 +2117,67 @@ function ThreadTurn({
     );
   }
 
+  if (turn.kind === "assistant-choice") {
+    const recommended = turn.choice.options.find((o) => o.recommended);
+    return (
+      <AssistantBubble>
+        <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
+          <p className="text-sm font-medium">{turn.choice.question}</p>
+          <div className="mt-3 space-y-2">
+            {turn.choice.options.map((o) => (
+              <button
+                key={o.methodKey}
+                type="button"
+                onClick={() => onChooseChoice(turn.id, o.methodKey)}
+                disabled={busy}
+                className="block w-full rounded-lg border border-border bg-surface px-3 py-2 text-left text-sm hover:border-primary disabled:opacity-40"
+              >
+                <span className="font-medium">
+                  {o.name}
+                  {o.recommended ? (
+                    <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-primary">
+                      Recommended
+                    </span>
+                  ) : null}
+                </span>
+                <span className="block text-xs text-muted">{o.fits}</span>
+                <span className="block text-xs text-faint">
+                  {o.reason} · {codeLabel(o.code)}
+                </span>
+              </button>
+            ))}
+          </div>
+          {recommended ? (
+            <button
+              type="button"
+              onClick={() => onChooseChoice(turn.id, recommended.methodKey)}
+              disabled={busy}
+              className="btn btn-primary mt-3 h-10 px-4 text-sm disabled:opacity-40"
+            >
+              Go with the recommendation — {recommended.name}
+            </button>
+          ) : null}
+          {turn.choice.factors.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-xs font-medium text-muted">Worth knowing before you pick</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
+                {turn.choice.factors.map((f) => (
+                  <li key={f.name}>
+                    {f.label}
+                    {f.value != null ? `: ${f.value}${f.unit ? ` ${f.unit}` : ""}` : ""}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-faint">
+                Type any of these below and the choice updates — or just pick a type.
+              </p>
+            </div>
+          ) : null}
+        </div>
+      </AssistantBubble>
+    );
+  }
+
   if (turn.kind === "assistant-confirm") {
     const spec: PhotoMethodSpec | null = photoMethod(turn.specKey);
     if (!spec) return null;
@@ -1877,6 +2202,11 @@ function ThreadTurn({
             </p>
           ) : null}
           {turn.reason ? <p className="mt-2 text-sm text-muted">{turn.reason}</p> : null}
+          {turn.assumedNote ? (
+            <p className="mt-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-muted">
+              {turn.assumedNote}
+            </p>
+          ) : null}
           <label className="mt-3 block">
             <span className="text-xs font-medium text-muted">Calculation</span>
             <select
@@ -1895,7 +2225,12 @@ function ThreadTurn({
             {spec.params.map((p) => (
               <label key={p.name} className="block">
                 <span className="text-xs font-medium text-muted">
-                  {p.label} <span className="text-faint">({p.unit || "no unit"})</span>
+                  {/* The picker's code names the strengths its own way
+                      (f_cu under BS 8110, f_ck under EC2, f′_c under ACI);
+                      the photo path keeps its static labels, which were
+                      authored per method. */}
+                  {turn.code ? paramLabelForCode(p.name, p.label, turn.code) : p.label}{" "}
+                  <span className="text-faint">({p.unit || "no unit"})</span>
                   {p.required ? <span className="text-danger"> *</span> : null}
                 </span>
                 {p.kind === "text" ? (
@@ -1992,6 +2327,20 @@ function ThreadTurn({
             </ul>
           </div>
         ) : null}
+        {turn.suitability ? (
+          <div className="card p-4">
+            <p className="text-sm font-medium">A better fit?</p>
+            <p className="mt-1 text-sm text-muted">{turn.suitability.message}</p>
+            <button
+              type="button"
+              onClick={() => onSwitchMethod(turn.id, turn.suitability!.target, turn.suitability!.carry)}
+              disabled={busy}
+              className="btn btn-soft mt-3 h-10 px-4 text-sm disabled:opacity-40"
+            >
+              Try {photoMethod(turn.suitability.target)?.name ?? turn.suitability.target} instead — values carried over
+            </button>
+          </div>
+        ) : null}
         <div className="card p-4">
           <p className="text-sm font-medium">Save this analysis?</p>
           <p className="mt-1 text-sm text-muted">
@@ -2082,7 +2431,9 @@ function ThreadTurn({
     return (
       <AssistantBubble>
         <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
-          <p className="text-sm font-medium">{turn.question}</p>
+          {turn.answer.kind === "simplify" ? (
+            <p className="text-xs font-medium uppercase tracking-wider text-faint">Short summary</p>
+          ) : null}
           {turn.answer.kind === "declined" ? (
             <p className="mt-2 text-sm text-muted">
               The orchestrator couldn&apos;t answer that: {turn.answer.answer}

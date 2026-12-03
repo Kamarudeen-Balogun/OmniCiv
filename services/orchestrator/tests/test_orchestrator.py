@@ -611,10 +611,13 @@ def test_pick_classifies_and_extracts(monkeypatch):
     assert body["unavailable"] is None
     assert body["methodKey"] == "beam"
     assert body["known"] == {"span": 6}
-    # Span is known, but the beam still needs a load (needsOneOf) — so the
-    # next question asks for the uniform load, not a completion.
+    # Span is known, but the beam still needs a load (needsOneOf) — the
+    # bulk form lists both load options as missing instead of asking one
+    # question; no next question comes back.
     assert body["complete"] is False
-    assert body["nextQuestion"]["param"] == "udl"
+    assert body["nextQuestion"] is None
+    assert [m["param"] for m in body["missing"]] == ["udl", "pointLoad"]
+    assert body["groups"] == [["udl", "pointLoad"]]
 
 
 def test_pick_unknown_when_no_method_fits(monkeypatch):
@@ -657,7 +660,10 @@ def test_pick_never_guesses_a_missing_value(monkeypatch):
     assert body["methodKey"] == "beam"
     assert body["known"] == {}
     assert body["complete"] is False
-    assert body["nextQuestion"]["param"] == "span"
+    # Nothing is guessed — every missing parameter is listed for the bulk
+    # form, and no single question comes back.
+    assert body["nextQuestion"] is None
+    assert [m["param"] for m in body["missing"]] == ["span", "udl", "pointLoad"]
 
 
 def test_pick_answer_parses_words_and_asks_next(monkeypatch):
@@ -686,7 +692,10 @@ def test_pick_answer_parses_words_and_asks_next(monkeypatch):
     body = res.json()
     assert body["known"] == {"span": 8}
     assert body["complete"] is False
-    assert body["nextQuestion"]["param"] == "udl"
+    # A clear answer updates the missing list — the bulk form, not a next
+    # question. The model's own nextQuestion in the reply is ignored.
+    assert body["nextQuestion"] is None
+    assert [m["param"] for m in body["missing"]] == ["udl", "pointLoad"]
 
 
 def test_pick_unclear_answer_reasks(monkeypatch):
@@ -748,7 +757,9 @@ def test_pick_none_moves_to_next_load_option(monkeypatch):
     body = res.json()
     assert body["known"] == {"span": 6}
     assert body["complete"] is False
-    assert body["nextQuestion"]["param"] == "pointLoad"
+    # "none" for the UDL leaves only the point load missing.
+    assert body["nextQuestion"] is None
+    assert [m["param"] for m in body["missing"]] == ["pointLoad"]
 
 
 def test_pick_blocked_when_no_load_at_all(monkeypatch):
@@ -797,6 +808,282 @@ def test_pick_no_provider_declines(monkeypatch):
     body = res.json()
     assert body["unavailable"] is not None
     assert body["methodKey"] is None
+
+
+# --- Bulk form + choice flow (2026-12-03) ------------------------------------
+
+PICK_FOOTING_METHODS = [
+    {
+        "key": "pad-footing",
+        "name": "Pad footing design",
+        "blurb": "Square pad footing sized from the column load and bearing pressure (BS 8110).",
+        "family": "foundation",
+        "code": "BS8110",
+        "parameters": [
+            {"name": "N_Ed", "label": "Column load N_Ed", "unit": "kN", "required": True},
+            {"name": "q_allow", "label": "Allowable bearing pressure q_allow", "unit": "kPa", "required": True},
+            {"name": "bc", "label": "Column width b_c", "unit": "mm", "required": True},
+            {"name": "d", "label": "Effective depth d", "unit": "mm", "required": True},
+            {"name": "fck", "label": "Concrete f_cu", "unit": "MPa", "required": True, "codeDefault": True, "defaultValue": 25},
+            {"name": "fyk", "label": "Steel f_y", "unit": "MPa", "required": True, "codeDefault": True, "defaultValue": 460},
+        ],
+    },
+    {
+        "key": "strip-footing",
+        "name": "Strip footing design",
+        "blurb": "Continuous wall footing per 1 m run (BS 8110).",
+        "family": "foundation",
+        "code": "BS8110",
+        "parameters": [
+            {"name": "N_Ed", "label": "Wall line load N_Ed", "unit": "kN/m", "required": True},
+            {"name": "q_allow", "label": "Allowable bearing pressure q_allow", "unit": "kPa", "required": True},
+            {"name": "t", "label": "Wall thickness t", "unit": "mm", "required": True},
+            {"name": "d", "label": "Effective depth d", "unit": "mm", "required": True},
+            {"name": "fck", "label": "Concrete f_cu", "unit": "MPa", "required": True, "codeDefault": True, "defaultValue": 25},
+            {"name": "fyk", "label": "Steel f_y", "unit": "MPa", "required": True, "codeDefault": True, "defaultValue": 460},
+        ],
+    },
+    {
+        "key": "raft-foundation",
+        "name": "Raft foundation design",
+        "blurb": "Rigid raft under the whole building (BS 8110).",
+        "family": "foundation",
+        "code": "BS8110",
+        "parameters": [
+            {"name": "N_total", "label": "Total load N_total", "unit": "kN", "required": True},
+            {"name": "q_allow", "label": "Allowable bearing pressure q_allow", "unit": "kPa", "required": True},
+            {"name": "fck", "label": "Concrete f_cu", "unit": "MPa", "required": True, "codeDefault": True, "defaultValue": 25},
+            {"name": "fyk", "label": "Steel f_y", "unit": "MPa", "required": True, "codeDefault": True, "defaultValue": 460},
+        ],
+    },
+    {
+        "key": "pile-capacity",
+        "name": "Axial pile capacity (single pile)",
+        "blurb": "Single pile in clay or sand (BS 8004).",
+        "family": "foundation",
+        "code": "BS8004",
+        "parameters": [
+            {"name": "D", "label": "Pile diameter D", "unit": "m", "required": True},
+            {"name": "L", "label": "Pile length L", "unit": "m", "required": True},
+        ],
+    },
+]
+
+PICK_FOUNDATION_FAMILY = [
+    {
+        "id": "foundation",
+        "question": "What type of footing are you working on?",
+        "factors": [
+            {"name": "q_allow", "label": "Soil bearing capacity", "unit": "kPa", "param": "q_allow"},
+            {"name": "soil_type", "label": "Soil type", "unit": ""},
+            {"name": "water_table", "label": "Water table", "unit": ""},
+        ],
+        "options": [
+            {"methodKey": "pad-footing", "fits": "A single column on firm soil with light to moderate loads.", "keywords": ["pad", "isolated", "single column", "pad footing"]},
+            {"methodKey": "strip-footing", "fits": "A wall, or a row of close columns, carrying a line load.", "keywords": ["strip", "wall footing", "continuous footing", "wall"]},
+            {"methodKey": "raft-foundation", "fits": "Weak soil, heavy loads, or columns so close their pads would overlap.", "keywords": ["raft", "mat foundation", "raft foundation"]},
+            {"methodKey": "pile-capacity", "fits": "A deep foundation — only when the soil cannot carry a footing at all.", "keywords": ["pile", "piled", "deep foundation", "bored pile"]},
+        ],
+    }
+]
+
+
+def test_pick_foundation_without_type_returns_choice(monkeypatch):
+    # "Design a foundation for a normal 1 storey building" names no footing
+    # type — the orchestrator asks which type, with a recommendation
+    # grounded in what was stated, instead of silently picking pad.
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"methodKey": null, "known": {}, "choice": {"family": "foundation", '
+            '"recommended": "pad-footing", "reasons": {"pad-footing": "A 1-storey building has light loads, so a pad footing fits."}}}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={
+            "problem": "Design a foundation for a normal 1 storey building",
+            "methods": PICK_FOOTING_METHODS,
+            "families": PICK_FOUNDATION_FAMILY,
+            "code": "BS8110",
+            "region": "Nigeria",
+        },
+    )
+    body = res.json()
+    assert body["methodKey"] is None
+    assert body["complete"] is False
+    choice = body["choice"]
+    assert choice["family"] == "foundation"
+    assert choice["question"] == "What type of footing are you working on?"
+    assert [o["methodKey"] for o in choice["options"]] == [
+        "pad-footing",
+        "strip-footing",
+        "raft-foundation",
+        "pile-capacity",
+    ]
+    recommended = [o for o in choice["options"] if o["recommended"]]
+    assert [o["methodKey"] for o in recommended] == ["pad-footing"]
+    assert "1-storey" in recommended[0]["reason"]
+    assert [f["name"] for f in choice["factors"]] == ["q_allow", "soil_type", "water_table"]
+    # The assumed values come from the user's code (BS 8110 for Nigeria),
+    # not a generic default — and the code/region ride the response. No
+    # assumed values yet: they are per-method, computed once a type is
+    # picked (f_cu 25 / f_y 460 for whichever footing is chosen).
+    assert body["code"] == "BS8110"
+    assert body["region"] == "Nigeria"
+    assert body["assumed"] == {}
+
+
+def test_pick_foundation_naming_pad_goes_direct(monkeypatch):
+    # The type IS stated — no choice, straight to the bulk form.
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"methodKey": "pad-footing", "known": {"N_Ed": 70, "q_allow": 120}, '
+            '"reason": "A pad footing for a single column."}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={
+            "problem": "Design a pad footing for a 70 kN column on 120 kPa soil",
+            "methods": PICK_FOOTING_METHODS,
+            "families": PICK_FOUNDATION_FAMILY,
+            "code": "BS8110",
+            "region": "Nigeria",
+        },
+    )
+    body = res.json()
+    assert body["methodKey"] == "pad-footing"
+    assert body["choice"] is None
+    assert body["known"] == {"N_Ed": 70, "q_allow": 120}
+    assert [m["param"] for m in body["missing"]] == ["bc", "d"]
+    assert body["assumed"] == {"fck": 25, "fyk": 460}
+
+
+def test_pick_silent_footing_default_becomes_choice(monkeypatch):
+    # The model picked pad footing but the problem never names a type —
+    # the keyword check overrides the silent default with a choice.
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"methodKey": "pad-footing", "known": {}, "reason": "A footing problem."}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={
+            "problem": "Design a foundation for a normal 1 storey building",
+            "methods": PICK_FOOTING_METHODS,
+            "families": PICK_FOUNDATION_FAMILY,
+            "code": "BS8110",
+            "region": "Nigeria",
+        },
+    )
+    body = res.json()
+    assert body["methodKey"] is None
+    assert body["choice"] is not None
+    assert body["choice"]["family"] == "foundation"
+    # No recommendation was grounded in the problem, so none is claimed.
+    assert not any(o["recommended"] for o in body["choice"]["options"])
+
+
+def test_pick_never_invents_user_assumptions(monkeypatch):
+    # The guard, not a fix: a chat that never mentions soil must show no
+    # soil assumption anywhere — the response carries no assumptions field
+    # at all, and no soil-related key in known.
+    monkeypatch.setattr(
+        llm,
+        "complete_with_fallback",
+        lambda messages: (
+            "groq",
+            "openai/gpt-oss-120b",
+            '{"methodKey": "pad-footing", "known": {"N_Ed": 70}, "reason": "A footing problem."}',
+        ),
+    )
+    res = client.post(
+        "/pick-method",
+        json={
+            "problem": "Design a pad footing for a 70 kN column",
+            "methods": PICK_FOOTING_METHODS,
+            "families": PICK_FOUNDATION_FAMILY,
+            "code": "BS8110",
+            "region": "Nigeria",
+        },
+    )
+    body = res.json()
+    assert "assumptions" not in body
+    assert not any("soil" in k.lower() for k in body["known"])
+    assert not any("soil" in m["param"].lower() for m in body["missing"])
+    from src import pick
+
+    assert "Never state an assumption the user did not state" in pick.CLASSIFY_PROMPT
+
+
+def test_pick_methods_text_uses_code_labels():
+    # fck under BS 8110 is f_cu — the question text must say so, not fck.
+    from src import pick
+
+    text = pick._methods_text(PICK_FOOTING_METHODS)
+    assert "Concrete f_cu, MPa" in text
+    assert "fck (MPa" not in text
+
+
+def test_pick_method_cap_raised_for_footing_vocabulary():
+    # 15 methods (the full chat vocabulary with the footing family) are
+    # accepted — the old 12-method cap must not refuse them. More than 24
+    # are refused. (No LLM is configured in tests, so the 15-method call
+    # may fail on the provider — the assertion is only that it is not
+    # refused for the method count.)
+    fifteen = [
+        {"key": f"m{i}", "name": f"Method {i}", "parameters": []} for i in range(15)
+    ]
+    res = client.post(
+        "/pick-method",
+        json={"problem": "size a beam", "methods": fifteen},
+    )
+    unavailable = res.json()["unavailable"]
+    assert unavailable is None or "No supported methods" not in unavailable
+    too_many = [
+        {"key": f"m{i}", "name": f"Method {i}", "parameters": []} for i in range(25)
+    ]
+    res = client.post("/pick-method", json={"problem": "size a beam", "methods": too_many})
+    assert res.json()["unavailable"] == "No supported methods were given for the pick."
+
+
+def test_followup_classify_simplify_no_llm_call():
+    # A simplify request is recognised in code — no model call at all.
+    out, by = followup.classify(
+        "Can you explain in simpler terms?", ["Maximum moment: 80 kN·m"], VARYABLE
+    )
+    assert out["kind"] == "simplify"
+    assert by["provider"] == "code"
+
+
+def test_followup_simplify_endpoint_short_summary():
+    # One short summary, a fraction of the full answer's length, with the
+    # headline result and no worked steps — never a re-sent full trace.
+    res = client.post(
+        "/follow-up", json={**FOLLOWUP_BODY, "question": "Can you explain in simpler terms?"}
+    )
+    body = res.json()
+    assert body["kind"] == "simplify"
+    assert body["guarded"] is False
+    full = guard.template_narrative(BEAM_RESULT)
+    assert len(body["answer"]) < len(full) / 2
+    assert len(body["answer"]) < 350
+    assert "45 kN·m" in body["answer"]
+    assert "Step" not in body["answer"]
+    assert "wL²/8" not in body["answer"]
 
 
 # ── Conversational follow-ups ──────────────────────────────────────────────

@@ -61,7 +61,10 @@ export async function postFollowUpQuestion(
     throw err;
   }
   return {
-    kind: data.kind === "whatif" || data.kind === "declined" ? data.kind : "explain",
+    kind:
+      data.kind === "whatif" || data.kind === "declined" || data.kind === "simplify"
+        ? data.kind
+        : "explain",
     answer: data.answer,
     provider: typeof data.provider === "string" ? data.provider : "template",
     model: typeof data.model === "string" ? data.model : null,
