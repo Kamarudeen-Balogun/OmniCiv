@@ -172,11 +172,16 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           </div>
         </div>
 
+        {/* Recent analyses — at most ONE row at the top (2026-12-03,
+            owner — same rule as the methods catalog's Recently used
+            section and the dashboard's Recent projects): the full list
+            lives on the Analyses tab behind the button below, shown only
+            when there is more than one analysis to see. */}
         <div className="card p-4">
           <h2 className="text-sm font-semibold">Recent analyses</h2>
           {analyses.length > 0 ? (
             <ul className="mt-3 space-y-2">
-              {analyses.slice(0, 3).map((a) => (
+              {analyses.slice(0, 1).map((a) => (
                 <li key={a.id} className="flex items-center gap-2.5">
                   <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-surface-2 text-muted">
                     <Icon name="beaker" size={15} />
@@ -194,6 +199,12 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
           ) : (
             <p className="mt-2 text-xs text-muted">Nothing yet.</p>
           )}
+          {analyses.length > 1 ? (
+            <Link href={`/projects/${project.id}/analyses` as Route} className="btn btn-ghost mt-3 h-11 w-full">
+              <Icon name="beaker" size={15} /> View all analyses ({analyses.length})
+              <Icon name="arrow-right" size={15} />
+            </Link>
+          ) : null}
         </div>
 
         {/* Manage project — stage control + an explanation of every stage.

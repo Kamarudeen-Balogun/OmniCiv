@@ -92,7 +92,13 @@ export default async function DashboardPage() {
     },
   ];
 
-  const recentProjects = projects.slice(0, 5);
+  // Recently used projects at the top of the dashboard show AT MOST ONE
+  // row (2026-12-03, owner — same rule as the methods catalog's Recently
+  // used section): the full list lives on /projects behind the button
+  // below, shown only when there is more than one project to see. The
+  // Projects tile still counts every project, and the Project rollup below
+  // still lists them all, so nothing is hidden by the cap.
+  const recentProjects = projects.slice(0, 1);
   // "Continue learning" points at the course the user is actually in the
   // middle of (lessons done, not passed) — not the first available one.
   // Only when nothing is in progress does it fall back to first available.
@@ -170,13 +176,11 @@ export default async function DashboardPage() {
             )}
           </div>
 
-          {/* Recent projects — live, most-recent first */}
+          {/* Recent projects — live, most-recent first. At most one row at
+              the top; the rest live on /projects. */}
           <div className="card">
             <header className="flex items-center justify-between border-b border-border px-4 py-3">
               <h2 className="text-sm font-semibold">Recent projects</h2>
-              <Link href="/projects" className="text-xs font-medium text-primary hover:underline">
-                All projects
-              </Link>
             </header>
             {recentProjects.length === 0 ? (
               <div className="px-4 py-10 text-center">
@@ -186,9 +190,9 @@ export default async function DashboardPage() {
                 </Link>
               </div>
             ) : (
-              // Capped at 5 rows and internally scrollable, like every other
-              // list on this page — the card never grows the page.
-              <ul className="max-h-[320px] divide-y divide-border overflow-y-auto">
+              // One row only — no inner scroller needed any more (the 5-row
+              // cap and its 320px scroll box went with the cap).
+              <ul className="divide-y divide-border">
                 {recentProjects.map((p) => (
                   <li key={p.id}>
                     <Link
@@ -212,6 +216,14 @@ export default async function DashboardPage() {
                 ))}
               </ul>
             )}
+            {projects.length > 1 ? (
+              <div className="border-t border-border p-3">
+                <Link href="/projects" className="btn btn-ghost h-11 w-full">
+                  <Icon name="projects" size={15} /> View all recent projects ({projects.length})
+                  <Icon name="arrow-right" size={15} />
+                </Link>
+              </div>
+            ) : null}
           </div>
         </div>
 

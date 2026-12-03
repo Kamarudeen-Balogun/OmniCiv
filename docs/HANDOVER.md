@@ -14665,3 +14665,187 @@ Live evidence: at resting scroll positions, lines of card text were repeatedly l
 - `docs/HANDOVER.md` (this section)
 - Smokes (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/live-check-fixes-round4-smoke.mts` (new, 37 checks), `live-check-fixes-round3-smoke.mts` + `learn-compact-modal-smoke.mts` (assertion strings updated for the Fix B padding change)
 - Manifest: `~/workspace/omniciv-diagnosis/live-check-fixes-round4-manifest.txt`
+
+## Group E — transport / survey / materials / maths diagrams (2026-12-03, worker 5 of 5)
+
+Owner trigger: same as Groups A–D — "not all calculations have the 2D and 3D images when they can actually have them". All 14 Group E methods were `plots: []`; all 14 judged buildable, none judged not visualizable (the close calls — pavement-traffic's single W18, linear-system-2x2's abstract maths, concrete-mix-design's proportions — all carry enough of their own inputs/outputs to draw honestly: a funnel + growth curve, two lines meeting at the solution, 1 m³ mass + volume stacks).
+
+### Audit table
+
+| Method | Module | Had | Buildable? | Built? |
+|---|---|---|---|---|
+| sight-distance | trn.sight_distance | none | yes | 2D + 3D (road profile / road strip) |
+| pavement-traffic | transport.pavement_traffic | none | yes | 2D only (see note) |
+| pavement-flexible | transport.pavement_flexible | none | yes | 2D + 3D (layer stack / blocks) |
+| pavement-rigid | transport.pavement_rigid | none | yes | 2D + 3D (slab plan + stress bars / slab) |
+| highway-capacity | trn.highway_capacity | none | yes | 2D + 3D (lane plan + LOS scale / road) |
+| signal-timing | trn.signal_timing | none | yes | 2D only (see note) |
+| concrete-mix-design | mat.concrete_mix_design | none | yes | 2D + 3D (1 m³ stacks / columns) |
+| slump-workability | mat.slump | none | yes | 2D + 3D (cone before/after + class scale / cones) |
+| steel-tensile | mat.steel_tensile | none | yes | 2D + 3D (coupon + elastic σ–ε chart / coupon) |
+| flexural-strength | mat.flexural_strength | none | yes | 2D + 3D (prism + specimen bars / prism) |
+| earthwork-volumes | general.earthwork_volumes | none | yes | 2D only (see note) |
+| beam-calculus | math.beam_calculus | none | yes | 2D + 3D (reuses beam_diagram) |
+| linear-system-2x2 | math.linear_system_2x2 | none | yes | 2D only (see note) |
+| beam-ode | math.beam_ode | none | yes | 2D + 3D (reuses beam_diagram, with deflection) |
+
+### Per-method notes
+
+- **sight-distance** (`sight_distance` plot): 2D sloping road profile (grade drawn with the vertical scale set by the fall itself; a level road draws flat) with driver/object markers, d_pr + d_br segments summing to the SSD, DSD/PSD/provided markers, and the PSD parts (d1 100.08 + d2 278 + d3 30 + d4 222.40). 3D the same road as a strip (7.3 m two-lane carriageway, 4.5 m car, 1 m object block — stated nominal; the road is drawn level, the grade reads off the 2D profile) with a green provided-distance marker where supplied. Golden: SSD 196.50, DSD 266.00, PSD 630.48, provided 210 → ADEQUATE.
+- **pavement-traffic** (`traffic_waterfall` plot): 2D only — the waterfall from AADT 5000 down to 240 ESALs/day (each factor in turn) and the 21-point cumulative growth curve ending at W18 2,353,845 (2.35M) over 20 years at 3%/yr (G 26.87). No 3D: a funnel and a growth curve have no geometry. The "no traffic diagram renderer" limitation + docstring line are removed.
+- **pavement-flexible** (`pavement_layers` plot): 2D layer cross-section (heights to scale) with each layer's thickness + SN contribution, subgrade M_r 75 MPa, and the SN_prov 3.56 vs SN_req 3.47 bar (margin +0.09, U 0.974). 3D the same stack as 1 m × 1 m blocks (stated nominal — the module sizes thickness only; the subgrade block is 300 mm, stated nominal). Golden: SN_req 3.47, SN_prov 3.56 (1.73 + 0.96 + 0.87).
+- **pavement-rigid** (`rigid_slab` plot): 2D slab plan 2l × 2l (2 × 799.81 mm — the radius of relative stiffness is the slab's influence size, not a plan input) with the interior (resisting circle b 140.68 mm), edge and corner load positions, plus a second 2D figure of the three Westergaard stresses against f_r 4.5 MPa (σ_i 1.615, σ_e 2.415 governing edge, σ_c 2.059; a ratio above 0.45 means a finite fatigue life, not an overstress — stated in the figure). 3D the slab with the three wheel loads as red markers (contact radius a 150 mm, markers 60 mm high, stated nominal). The two 2D figures share the group with short variant labels (Plan / Stresses). Golden: l 799.81, b 140.68, σ_e 2.415 governing, U 0.537.
+- **highway-capacity** (`highway_segment` plot): 2D lane plan drawn 197.4 m long (three mean spacings) with one car per 65.8 m spacing in each lane, demand v_p 1711.96 vs capacity 2400 pc/h/ln (v/c 0.713) bars, and the LOS A–F density scale with the marker at 24.46 pc/mi/ln → LOS C. 3D the road with one 4.5 m car per spacing in each lane (cars stated nominal; lanes 3.65 m, a standard 12 ft lane, stated nominal — the module carries no lane width). Speed is held at FFS — near capacity the true density and LOS can be worse (stated). Golden: v_p 1711.96, cap 2400/lane, v/c 0.713, density 24.46, LOS C, spacing 65.8 m.
+- **signal-timing** (`signal_timing` plot): 2D only — the cycle timeline (greens in phase order, 21.14/15.86 s, hatched lost time 8 s, C_o 40.8 s mark, pedestrian minimum 11.67 s on North-South with its adequate/inadequate verdict) and the Webster delay bars (12.97/16.97 s/veh). No 3D: a timing diagram has no geometry. Oversaturated intersections carry no plot at all (anomaly without results keeps `plots: []`). Golden: Y 0.5833, C_o 40.8, C 45, greens 21.14/15.86, delays 12.97/16.97.
+- **concrete-mix-design** (`mix_proportions` plot): 2D 1 m³ mass stack beside the absolute-volume stack (cement 370, water 185, fine 718.2, coarse 1097.6 kg/m³, total 2370.8; ratio 1 : 1.94 : 2.97; f_cr 35.87 MPa, w/c 0.50; ΣV = 1.000 m³). Heights are relative within each column — masses and volumes are different quantities (stated). 3D the same two stacks as 1 m × 1 m columns (stated nominal). Golden: f_cr 35.87, cement 370, total 2370.8.
+- **slump-workability** (`slump_test` plot): 2D the standard BS EN 12350-2 mould cone (300 mm high, Ø100 top, Ø200 bottom, dashed outline) beside the subsided cone (75 mm slump → 225 mm high) with the BS EN 206 S1–S5 class scale and the reported 80 mm → S2 marker, specified S2 met. The subsided cone is drawn with the mould's radii — only its height is the measurement (stated). 3D the mould cone beside the subsided cone via the new shared `frustumY` helper. A shear/collapse slump carries no plot at all. Below S1 the class is "below S1" (BS EN 206 assigns no class below 10 mm). Golden: measured 75, reported 80, S2.
+- **steel-tensile** (`tensile_test` plot): 2D coupon elevation (Ø12 round bar, L₀ 60 mm → L_u 69 mm after fracture, elongation 15%) and the elastic σ–ε chart — the engine's own 3 readings on a line of slope E 199925 MPa (least squares through the origin), stopping at yield f_y 486.31 MPa; f_u 601.25 MPa is a level only. Nothing is drawn beyond the elastic range: the test never measured a post-yield curve, so none is drawn (stated in the figure). 3D the coupon itself — round via Group D's `cylinderX`, flat via `axisBox` (grips not drawn, the module carries no grip geometry). The two 2D figures share the group with short variant labels (Coupon / Stress–strain). Golden: f_y 486.31, f_u 601.25, E 199925, elongation 15%.
+- **flexural-strength** (`flexural_prism` plot): 2D prism elevation (100 × 100 mm on a 300 mm span, third-point load markers at L/3 and 2L/3) with f_rm 4.95 / f_rk 4.21 / f_spec 4 MPa, plus a second 2D figure of the per-specimen bars (15 → 4.50, 16.5 → 4.95, 18 → 5.40 MPa). The elevation shows geometry + load positions only, no forces: each specimen broke at a different load, so no single force is drawable (stated in the figure). 3D the prism at its own size with nominal 24 mm load markers. The two 2D figures share the group with short variant labels (Prism / Specimens). The stale "No diagram for this module" comment and `plot: null` are replaced. Golden: f_rm 4.95, f_rk 4.21, s 0.45, f_r_min 4.5.
+- **earthwork-volumes** (`earthwork_volumes` plot): 2D only — per-segment cut/fill bars (cut 750, fill 100 m³ for the golden segment) and the totals bars (end-area cut 750 / fill 100 / net 650 vs prismoidal cut 783.33 / fill 116.67 / net 666.67). A segment's bar shows its prismoidal volume where a mid-section was supplied, else its end-area volume, labelled per segment; prismoidal totals are flagged partial when some segments lack mid-sections. No 3D: the areas are not a cross-section shape, so there is no solid to show. Golden: cut EA 750 / prismoidal 783.33, net EA 650 / prismoidal 666.67.
+- **beam-calculus** (`beam_diagram` plot — reuse, no new kind): the shared Group B `build_beam_plot()` from `services/compute/omniciv_compute/modules/structural/_beam_plot.py` (cross-domain import from the mathematics module — no precedent in the engine code, but it works; the beam-calculus module has no EI, so no deflection is sampled). V/M sampled at 25 points, R 30/30, M_max 45 at midspan, area under M 180 (Simpson 180, trapezium 175 — the calculus lesson itself). The existing `beam_diagram` case in plot-figures renders it (2D + 3D via `beamPlotToFramePlot`). Golden: M_max 45, area_M 180, area_trap 175, area_simpson 180.
+- **linear-system-2x2** (`linear_system` plot): 2D only — the two lines meeting at the solution (2, 3), drawn over the engine's own window (x −1…5, y −12…18). The window matters: line 2 reaches y = −12, so a window sized from the solution alone would clip it — fixed during the run (the first probe showed line 2 reaching y = −12 outside the solution window). Line 1 solid accent, line 2 dashed muted, solution dot, clipped via SVG clipPath. b = 0 draws a vertical line (x = c/a). No 3D: two lines in the plane have no geometry to extrude. Golden: det −17, (2, 3).
+- **beam-ode** (`beam_diagram` plot — reuse, no new kind): the same shared `build_beam_plot()` with deflection from the module's own integration (EI·y(x), downward-positive mm, peak = headline δ_mid 8.44 mm at x 3). The existing `beam_diagram` case renders it with its deflection figure. Golden: C1 −90, δ_mid 8.44, slope_A −0.0045.
+
+### Shared frontend helper
+
+- `apps/web/src/components/compute/cylinderY.ts` (+`frustumY`): a vertical conical frustum (top/bottom radii, height along model y) as IsoFaces, mirror of Group D's `frustumX`, used by the slump 3D cones. Companion to Group C's `cylinderY.ts` and Group D's `cylinderX.ts`.
+
+### Honesty conventions (all Group E)
+
+- Every diagram draws only from the engine's own inputs/outputs; no number computed in the frontend. No engine golden or result value changed. 3 stale `assert out["plots"] == []` assertions replaced with kind assertions (sight_distance, highway_capacity, signal_timing). `mapPlot` in `apps/web/src/lib/compute/run.ts` is now exported (one-line change) so example files and smoke scripts map a raw engine plot through exactly the mapping the UI uses.
+- Display-only choices are disclosed in captions/footers: nominal carriageway/car/object sizes + level 3D road (sight), nominal 1 m × 1 m plan + 300 mm subgrade block (flexible), 2l × 2l plan + nominal marker heights (rigid), nominal 3.65 m lanes + 4.5 m cars + FFS-held speed (highway), relative heights within each column + nominal 1 m × 1 m plan (mix), mould radii on the subsided cone (slump), no grips (tensile), nominal 24 mm load markers + no single force (flexural), prismoidal-vs-end-area per segment (earthwork).
+- Worked-example files carry `plot:` for all 14 methods, generated programmatically from engine runs: `/tmp/group-e-probe.py` runs the registry with the golden inputs (regenerated after the linear y-window fix), `/tmp/group-e-gen-plots.mts` maps plots[0] through the real `mapPlot`, `/tmp/group-e-insert-plots.py` inserts each `plot:` before `checks:` (the file convention — beam-example/manning-example put `plot:` before `checks:`, provenance last) and asserts every headline value already appears in the file text (all 14 passed first time; the inserter's own first run caught a 3-space indent bug — `plot:   {` — fixed in the generator and the 13 already-inserted files, flexural inserted on the re-run). The 7 "No ... diagram renderer exists in v0.1.0" header lines (sight-distance, signal-timing, concrete-mix-design, slump, steel-tensile, earthwork-volumes) are updated, not just deleted: each now names the plot the example carries; flexural's "No diagram for this module" comment is removed with its `plot: null`.
+- Multi-2D groups (rigid, tensile, flexural) use short `variantLabel`s (Plan / Stresses, Coupon / Stress–strain, Prism / Specimens) so the FigureGroup variant buttons stay short; the 2D-only kinds are ungrouped singletons with a "no 3D view" caption note, as in Groups A–D.
+
+### Verification (2026-12-03, worker 5)
+
+- Engine suite: **1146 passed, 1 warning** (was 1124 after Group D; +22 net — 116 passed in the 14 Group E test files alone; the 1 warning is the pre-existing FastAPI/httpx Starlette deprecation).
+- Smoke (`diagram-toggle-3d-smoke.mts`, Group E section: 55 new checks + 15 exports checks): **338 passed, 0 failed** (was 268).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo): **0 errors**. Two intermediate failures were fixed during the run, both mine: the PlotSpec union in `types.ts` was terminated with `;` after `DisinfectionCtPlot` before the 12 Group E entries were appended (TS1109), and `psdParts` was passed to `SightDistance3D`, which has no such prop (the 3D road draws the PSD as a distance, not its parts).
+- Node tests (`node --test infra/tests/*.test.cjs`): **37 passed, 0 failed**.
+- Fallback regen: `--check` was stale after adding plots (expected); regenerated — **88 examples, 88 verified reproducible**; `--check` green after. `verified-testing-examples.json` now carries all 14 Group E plot kinds (sight_distance, traffic_waterfall, pavement_layers, rigid_slab, highway_segment, signal_timing, mix_proportions, slump_test, tensile_test, flexural_prism, earthwork_volumes, linear_system, beam_diagram ×2 maths variants).
+- Full build (`./node_modules/.bin/next build` + postbuild SW generation, run alone; `pnpm` binary not on PATH in this shell): **exit 0** (~181 s; service worker written, 153 files precached, 0 warnings). No parallel-build clash this time.
+- Live verification: OWED to the parent (push + live check). Not pushed by this worker — manifest at `~/workspace/omniciv-diagnosis/diagrams-group-e-manifest.txt`.
+
+### Files (Group E only)
+
+- Engine: `services/compute/omniciv_compute/modules/transportation/{sight_distance,highway_capacity,signal_timing,pavement_traffic,pavement_flexible,pavement_rigid}.py`, `services/compute/omniciv_compute/modules/materials/{concrete_mix_design,slump,steel_tensile,flexural_strength}.py`, `services/compute/omniciv_compute/modules/general/earthwork_volumes.py`, `services/compute/omniciv_compute/modules/mathematics/{beam_calculus,linear_system_2x2,beam_ode}.py`
+- Engine tests: `services/compute/tests/{test_sight_distance,test_pavement_traffic,test_pavement_flexible,test_pavement_rigid,test_highway_capacity,test_signal_timing,test_concrete_mix_design,test_slump,test_steel_tensile,test_flexural_strength,test_earthwork_volumes,test_beam_calculus,test_linear_system_2x2,test_beam_ode}.py`
+- Frontend types/map: `apps/web/src/lib/compute/types.ts` (12 new PlotSpec types + union entries), `apps/web/src/lib/compute/run.ts` (`mapPlot` exported + 12 new branches)
+- Frontend components: `apps/web/src/components/compute/{cylinderY.ts (frustumY added),SightDistanceCharts,TrafficWaterfallCharts,PavementLayersCharts,RigidSlabCharts,HighwayCharts,SignalTimingChart,MixProportionsCharts,SlumpCharts,TensileCharts,FlexuralCharts,EarthworkCharts,LinearSystemChart}.tsx`, `apps/web/src/components/compute/plot-figures.tsx` (12 new cases)
+- Worked examples: `apps/web/src/lib/compute/{sight-distance,pavement-traffic,pavement-flexible,pavement-rigid,highway-capacity,signal-timing,concrete-mix-design,slump,steel-tensile,flexural-strength,earthwork-volumes,maths-beam-calculus,maths-linear-system,maths-beam-ode}-example.ts`
+- Fallbacks: `apps/web/src/lib/compute/verified-testing-examples.json` (regenerated)
+- Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/diagram-toggle-3d-smoke.mts` (Group E section added)
+- Manifest: `~/workspace/omniciv-diagnosis/diagrams-group-e-manifest.txt`
+
+## Cap "Recently used" sections to one item + a View-all page (2026-12-03)
+
+The owner asked (2026-12-03 ~17:59 WAT, looking at /methods) that pages
+showing recently used stuff at the top show a MAXIMUM of one item, plus a
+button to view a page of all the recently used in that page. No engine
+change, no data changed, no migration. The parent pushes (manifest
+`~/workspace/omniciv-diagnosis/recently-used-cap-manifest.txt`, 7 files)
+and live-verifies on the device browser.
+
+### Audit table
+
+| Page / section | Component | Shows now | Data source | Decision |
+|---|---|---|---|---|
+| /methods — Recently used | `components/methods/MethodsCatalog.tsx` | up to 6 full cards, above the search | localStorage `omniciv:recent-methods` (last 6, most recent first) | CONVERTED — 1 card + View-all button → new /methods/recent |
+| /methods — Favourites | same file | full list | localStorage `omniciv:favourite-methods` | NOT in scope — left exactly as before (owner never capped favourites) |
+| /methods — Your practice pack | same file | up to 6 compact link rows + "See all N in your pack" | DB catalog, filtered by practice category | No change — compact links already, and its own view-all already exists |
+| Dashboard — Recent projects | `app/(app)/dashboard/page.tsx` | 5 rows in a mid-page card | DB `fetchProjects()`, sliced | CONVERTED — 1 row + View-all button → /projects (the existing view-all page); 5-row cap + 320px inner scroller removed |
+| Project overview — Recent analyses | `app/(app)/projects/[id]/page.tsx` | 3 rows in a side-rail card | DB `fetchAnalyses(project.id)`, sliced | CONVERTED — 1 row + View-all button → the Analyses tab |
+| Chat — Recent chats | `components/orchestrator/ChatThread.tsx` | full thread list, collapsed by default | localStorage chat threads | No change — the list IS the thread navigation, and ChatThread.tsx is out of bounds for this batch |
+| Learn hub — Continue banner | `components/learn/CourseCatalog.tsx` | exactly one featured course | learn progress | No change — already one item |
+| Wizard method picker | `components/method-picker/MethodPicker.tsx` | no recent section exists | — | No change — nothing to cap |
+| Guides index — Bookmarked strip | `components/knowledge/GuideBookmarks.tsx` | bookmarked chapters | localStorage bookmarks | No change — bookmarks, not recent |
+| Onboarding checklist | `components/onboarding/OnboardingChecklist.tsx` | shows no list | reads recents only as a done-signal | No change — display cap cannot affect it (storage untouched) |
+
+### What changed
+
+- **Methods catalog** (`MethodsCatalog.tsx`): the Recently used
+  `ShortcutSection` gets `recentMethods.slice(0, 1)`; when
+  `recentMethods.length > 1` a 44px full-width button follows it —
+  "View all recently used (N)" → `/methods/recent`. With exactly one
+  recent there is a card and no button; with zero there is no section at
+  all (already the case). Favourites pass through un-sliced.
+- **MethodCard extracted** (`components/methods/MethodCard.tsx`, new):
+  the card moved out of `MethodsCatalog.tsx` unchanged so the recent
+  page renders the SAME card with the SAME actions (Run / Try it, star
+  toggle) instead of a copy. `ShortcutSection` gained an optional
+  `className` (default `mb-6`) so the Recently used wrapper — which
+  carries the margin itself, holding the button too — passes `""` and
+  the two margins don't stack.
+- **New page /methods/recent** (`app/(app)/methods/recent/page.tsx`,
+  server, force-dynamic, `fetchCatalog()` like /methods itself):
+  PageHeader "Recently used" + `RecentMethodsList`. Static segment
+  `recent` wins over the dynamic `[id]` route (which redirects unknown
+  ids to the wizard), so the URL is safe. Behind auth, so it does NOT
+  belong in the public sitemap; the "View all recently used" button on
+  /methods is the page's discoverable link, and the page links back
+  ("← All methods").
+- **RecentMethodsList** (`components/methods/RecentMethodsList.tsx`,
+  new, client): resolves `getRecentMethods()` after mount and renders
+  every recorded method as a MethodCard, most recent first, with a
+  count line and the back link. Nothing renders below the back link
+  until loaded, so the server render never flashes a wrong empty state;
+  the honest empty state ("No recently used methods yet — run a method
+  from the catalog and it will show up here" + "Browse methods"
+  button) appears only once loaded with zero recents. The pure
+  `RecentMethodsListView` half (props in, cards out) exists so the
+  smoke test can render the full list without a browser.
+- **Dashboard** (`dashboard/page.tsx`): `projects.slice(0, 5)` →
+  `slice(0, 1)`; the header's small "All projects" link is replaced by
+  a 44px full-width "View all recent projects (N)" button below the
+  single row (shown only when `projects.length > 1`), linking to
+  /projects. The 320px inner scroller is gone with the 5-row cap. The
+  Projects tile still counts every project and the Project rollup below
+  still lists them all, so nothing is hidden by the cap.
+- **Project overview** (`projects/[id]/page.tsx`): `analyses.slice(0, 3)`
+  → `slice(0, 1)`; a 44px full-width "View all analyses (N)" button
+  below (shown only when `analyses.length > 1`) links to the Analyses
+  tab (`/projects/[id]/analyses`).
+- **Recording untouched**: `lib/methods/method-lists.ts` still keeps
+  the last 6 recents (`RECENT_MAX = 6`); only the display caps. The
+  onboarding checklist's catalog item still completes on any recent.
+
+### Verification (2026-12-03, final tree, sequential, solo)
+
+- Recently-used-cap smoke (`recently-used-cap-smoke.mts`, new):
+  **27 passed, 0 failed** — the recent view renders all 3 fixture
+  methods with the same Run / Try it actions and favourite star state,
+  the count line and back link; the empty state reads honestly with a
+  browse link; before load, no cards and no empty state (no flash);
+  the catalog renders no Recently used section and no view-all button
+  with zero recents, and still renders the department cards; source
+  checks for the cap + button wiring (h-11, count, >1 guard) on all
+  three pages, favourites un-sliced, MethodCard as the shared module,
+  and the recording lib untouched (still 6, no display cap leaked in).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, ~67 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`, from the repo root):
+  **37 passed, 0 failed**.
+- Full build (`pnpm build`, alone, ~203 s): **exit 0**; the new route
+  `/(app)/methods/recent/page` is in the collected app-path routes.
+- Engine suite + fallback regen not run: no engine file touched.
+- Live verification: OWED to the parent after push + deploy (device
+  browser, admin, phone width): (1) /methods with 2+ recents: exactly
+  one Recently used card + the "View all recently used (N)" button;
+  tap it — the full list renders as the same cards with Run / Try it
+  and the star; back link returns to /methods; with 1 recent, card
+  only, no button; Favourites unchanged. (2) Dashboard with 2+
+  projects: one Recent projects row + "View all recent projects (N)"
+  → /projects. (3) A project with 2+ analyses: one Recent analyses
+  row + "View all analyses (N)" → the Analyses tab.
+
+### Files
+- `apps/web/src/components/methods/MethodCard.tsx` (new — extracted from MethodsCatalog, unchanged)
+- `apps/web/src/components/methods/MethodsCatalog.tsx` (recents capped to 1 + View-all button)
+- `apps/web/src/components/methods/RecentMethodsList.tsx` (new — full recent list + view)
+- `apps/web/src/app/(app)/methods/recent/page.tsx` (new — /methods/recent)
+- `apps/web/src/app/(app)/dashboard/page.tsx` (Recent projects capped to 1 + View-all button)
+- `apps/web/src/app/(app)/projects/[id]/page.tsx` (Recent analyses capped to 1 + View-all button)
+- `docs/HANDOVER.md` (this section)
+- Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/recently-used-cap-smoke.mts` (new, 27 checks)
+- Manifest: `~/workspace/omniciv-diagnosis/recently-used-cap-manifest.txt`
