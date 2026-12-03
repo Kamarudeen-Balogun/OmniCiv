@@ -14849,3 +14849,220 @@ and live-verifies on the device browser.
 - `docs/HANDOVER.md` (this section)
 - Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/recently-used-cap-smoke.mts` (new, 27 checks)
 - Manifest: `~/workspace/omniciv-diagnosis/recently-used-cap-manifest.txt`
+
+## Learn rewards modal below-sheet close — round 5 (2026-12-03)
+
+### Live evidence
+Combined re-check (round-4 + compact cards) ran 2026-12-03 ~18:00–18:23 WAT
+(admin, extension browser, 360 CSS px): the rewards button opened "Your
+rewards" ("Lifetime points 470", "Day streak 0 days", "Badges 4 of 6
+earned") and TWO taps on the backdrop below the sheet did NOT close it —
+the dialog stayed in the DOM, the rewards button stayed expanded. It
+closed fine via its own X ("Close rewards" button). The two taps landed
+(1) in the gap between bottom-nav items below the sheet's bottom edge,
+(2) lower-left, left of the blue + button. Closing from the sides/top
+already passed live and must keep passing.
+
+### Root cause — nav-above-backdrop suspect CHECKED AND RULED OUT
+The round-4 fix (sheet floats 48px off the bottom + onPointerDown) assumed
+the band below the sheet was a real, tappable backdrop. The live failure
+suggested the fixed bottom nav sits above the backdrop and eats the taps.
+Verified from the code, that is NOT the case:
+- Modal container: `fixed inset-0 z-[100]` (now z-[120]), portaled to
+  `document.body` — root stacking context, covers the whole viewport
+  including the bottom strip.
+- TabBar: `fixed inset-x-0 bottom-0 z-30`, rendered inside AppShell.
+- No ancestor of the nav creates a stacking context: AppShell root is a
+  plain flex div (no position/z-index/transform/filter), Providers renders
+  no DOM of its own, body/html are plain. Header is sticky z-40 (top only).
+- So the backdrop is provably on top of the nav and does cover the strip.
+What the bottom strip IS is the overlap of the page's fixed bottom nav and
+the Android browser's bottom gesture/toolbar zone: a tap aimed there is
+unreliable and can land where no page element receives it at all (the
+"black band" the earlier check saw may sit outside the app's interactive
+viewport). A close that depends on hit-testing the backdrop element is
+therefore fragile exactly there. One more real hazard in the same strip:
+the Toast container is `fixed inset-x-0 bottom-0 z-[110]` — ABOVE the old
+z-[100] modal — with pointer-events-auto cards, so a toast showing at the
+bottom would intercept taps in the strip.
+
+### Fix (`LearnRewardsModal.tsx`, `modal-dismiss.ts`, `globals.css`)
+The close no longer depends on which element is topmost at the tap point:
+1. New pure helper `apps/web/src/components/learn/modal-dismiss.ts`
+   (`isOutsideTap`): true when the pointerdown target is a real DOM node
+   not contained in the sheet; false with no sheet, a null target, or a
+   non-node target (window). Structural `nodeType` check, not
+   `instanceof Node`, so it runs in node (smoke) and during SSR.
+2. The modal's open-effect adds a window-level capture `pointerdown`
+   listener: any tap outside the sheet closes, whether it lands on the
+   backdrop band, the nav background, or a toast. Taps inside the sheet
+   (links, buttons, scrolling) are contained and untouched. Listener is
+   removed on close/unmount by the same cleanup.
+3. While the modal is open it sets `data-learn-rewards-open` on <body>
+   (removed on close/unmount); `globals.css` hides the TabBar while that
+   attribute is set, so the strip below the sheet is unambiguous backdrop
+   and no tap can land on the nav instead. The nav is inert behind the
+   backdrop anyway.
+4. Container z-[100] → z-[120], above the Toast layer (z-[110]).
+Unchanged: sheet floats 48px off the bottom (pb-12), bottom-sheet shape
+(items-end, max-h-[88dvh], rounded-2xl), centered card on desktop,
+Escape close, scroll lock, focus return, X button, the backdrop
+onPointerDown/onMouseDown/onClick handlers (sides/top keep working), and
+the rewards content (same summary + certificates sections).
+
+### Verification (2026-12-03, final tree, sequential, solo)
+- Round-4 smoke (`live-check-fixes-round4-smoke.mts`, extended with
+  section D, 15 new checks): **52 passed, 0 failed** — `isOutsideTap`
+  called with fake nodes (sheet/child = not outside; nav gap + toast =
+  outside; no sheet / null / window = never closes); source checks for
+  the capture listener + removal, sheet ref, body attribute set/remove,
+  TabBar-hide rule, kept backdrop handlers, X/Escape/scroll-lock/focus,
+  untouched rewards content.
+- Learn compact-modal smoke (`learn-compact-modal-smoke.mts`, z assertion
+  updated 100 → 120): **46 passed, 0 failed**.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, ~73 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`, from the repo root):
+  **37 passed, 0 failed**.
+- Full build: the real-tree `pnpm build` FAILED with a `PageNotFoundError`
+  (ENOENT) at page-data collection — NOT a code fault: a sibling worker's
+  `next dev -p 3100` (PID 12899, started 17:32 UTC, mid-build) was
+  compiling into the same `.next`, the documented cross-worker build
+  race. Typecheck had already passed 0 errors on the real tree, so the
+  compile was re-proved in an isolated shadow copy of the byte-identical
+  tree (own `.next`, symlinked node_modules, shadow since removed):
+  `./node_modules/.bin/next build` **exit 0** (~246 s), full route table
+  emitted incl. `/learn` and `/methods/recent`. The parent should still
+  re-run the real-tree build after the sibling's dev server stops; the
+  Render build on push is the deploy gate either way.
+- Engine suite + fallback regen not run: no engine file touched.
+- Live verification: OWED to the parent after push + deploy (device
+  browser, admin, phone width): (1) /learn → rewards button → tap the
+  backdrop BELOW the sheet (gap between nav items, and lower-left) —
+  the modal must close on the FIRST tap; the TabBar must be hidden while
+  the modal is open and return when it closes. (2) Closing from the
+  sides/top still works, X still works, Escape still works. (3) Tapping
+  inside the sheet (a certificate link, scrolling the sheet) does NOT
+  close it.
+
+### Files
+- `apps/web/src/components/learn/modal-dismiss.ts` (new — pure
+  `isOutsideTap`)
+- `apps/web/src/components/learn/LearnRewardsModal.tsx` (capture
+  outside-tap listener + body attribute + z-[120] + sheet ref)
+- `apps/web/src/styles/globals.css` (hide TabBar while the modal is open)
+- `docs/HANDOVER.md` (this section)
+- Smoke (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/live-check-fixes-round4-smoke.mts`
+  (extended, section D) and
+  `~/workspace/omniciv-diagnosis/learn-compact-modal-smoke.mts`
+  (z assertion updated)
+- Manifest: `~/workspace/omniciv-diagnosis/learn-modal-below-sheet-fix-manifest.txt`
+
+## Knowledge department-strip lag fix — round 5 (2026-12-03)
+
+### What the live check found
+- Combined re-check (round-4 + compact cards), 2026-12-03 ~18:00–18:23 WAT,
+  extension browser, admin, 360 CSS px: /knowledge FAILED on strip timing
+  only. Scrolling DOWN, the strip still read "Geotechnical" while the
+  Structural heading and its first cards ("Pin-jointed trusses",
+  "Beam analysis") were fully visible below the sticky card — it flipped to
+  "Structural" only about half a page later, at "RC beam flexure" /
+  "Pad footing". Scrolling UP, the same lag: strip still read "Structural"
+  while the "Water & Hydraulics" heading and "Uniform flow in an open
+  channel" / "Head loss in a pipe" were fully visible. Everything else on
+  /knowledge PASSED (collapsed by default, chevron opens Type + Family
+  rows, search works collapsed, card sticks in both states, never slides
+  under the header, no hang, no skipped cards, footer reached). The SAME
+  strip on /methods swapped EXACTLY at the boundaries in both directions
+  in the same check — so the bug was in ReferenceLibrary's measurement,
+  not the shared pattern.
+
+### Diagnosis
+- The strip decision itself is correct given live rects: a Node simulation
+  of both algorithms against the page geometry proved a static heading-map
+  order can only flip exactly at a heading crossing or skip a section
+  entirely — it cannot produce a half-page DELAY. So the map iteration was
+  not, by itself, the delay mechanism.
+- The knowledge implementation still had the two weaknesses the proven
+  ones (MethodsCatalog, CourseCatalog) do not: (1) it iterated the
+  heading MAP in registration order (a runtime accident — ref attach
+  order) instead of the canonical section order, forced by a TDZ
+  workaround (the compact-cards batch changed the dep array to `[]` and
+  the iteration to the map because `orderedDomains` was declared below
+  the callback); (2) its scroll update was deferred to the next animation
+  frame, so the strip could sit one frame behind the scroll position at
+  the moment it was read after a scroll step — which, with the checker's
+  scroll steps, reads as a lag at the boundary.
+- A headless-browser reproduction was attempted and abandoned: the
+  sandboxed Chromium on this machine refuses TCP debugging ("has no
+  network; use --remote-debugging-pipe") and `--dump-dom` produces no
+  output under the wrapper; the local dev server path also needed the
+  Supabase service key, which this task does not authorise. The fix was
+  therefore proven by the simulation + the new smoke test below, and the
+  live behaviour is owed to the parent's device-browser check. (The
+  scratch `strip-test` route used for the attempt was deleted, along with
+  its stale `.next/types` entries.)
+
+### Fix (`apps/web/src/components/knowledge/ReferenceLibrary.tsx`, only)
+- New exported pure helper `activeDomainAtEdge(headings, edge)`: the last
+  heading (in the order given) whose top is strictly above the edge
+  (`top < edge` — exactly ON the edge has not passed it); a heading with
+  no live element carries top Infinity and never counts.
+- `domainMeta` + `orderedDomains` hoisted above the measurement, so the
+  callback can close over the canonical list with no TDZ.
+- `computeActiveDomain` now iterates `orderedDomains`, reading each
+  heading from the map by key, and decides through `activeDomainAtEdge` —
+  the same shape MethodsCatalog/CourseCatalog use.
+- Scroll + resize handlers call `computeActiveDomain` SYNCHRONOUSLY —
+  no animation-frame deferral. The compute reads ~10 rects and only sets
+  state when the domain actually changes (guarded updater), so there is
+  no layout thrash and no re-render storm on scroll.
+- Unchanged by design: the edge (bottom of the search row + filters, the
+  strip itself excluded so its appearing never moves the edge it is
+  judged against), the collapsed card, the chevron, the search, the
+  filters, the sections. No migration, no engine change, no data changed.
+  No workflow-watched path touched — this push will not trigger the
+  auto-publish workflow.
+
+### Verification (final tree, sequential)
+- New smoke `~/workspace/omniciv-diagnosis/knowledge-strip-fix-smoke.mts`:
+  **26/26 PASS** — boundary cases (just past / exactly on / just short
+  of the edge; missing heading never counts; empty list), a down-then-up
+  walk flipping at the same boundary both ways (geotechnical 520,
+  structural 2320, hydraulics 4120 down; back to structural 4080,
+  geotechnical 2280 up — the one-step difference is step quantisation,
+  not hysteresis), source wiring (canonical iteration, no frame
+  deferral, direct scroll listener, edge still excludes the strip,
+  hoisted memo), and the SSR render at rest (strip absent, search +
+  chevron intact).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, ~71 s real pass): **0 errors**. (First run showed 4 errors that
+  were only stale `.next/types` entries for the deleted scratch route;
+  removed, re-ran clean.)
+- Node tests (`node --test infra/tests/*.test.cjs`, from repo root):
+  **37 passed, 0 failed**.
+- Full `next build` (alone): **exit 0** (~150 s).
+- Engine suite + fallback regen not run: no engine file touched.
+
+### Live verification owed (parent, device browser, admin, phone width, after push + deploy)
+- /knowledge, card collapsed: scroll down in small steps — the strip must
+  read "Geotechnical" until the Structural heading passes the sticky
+  card's bottom edge, then flip to "Structural" at once (not half a page
+  later); same at every boundary down to the footer (Hydraulics,
+  Transportation, Materials, Surveying, Environmental, General).
+- Scroll back up in small steps — the strip must flip back at the same
+  boundaries, not half a page later.
+- Repeat once with the filters OPEN (chevron): the strip must still flip
+  at the boundary for the then-current (taller) card, with no
+  flip-backwards when the filters are closed again.
+- Search + chevron + collapsed stickiness unchanged (already passed;
+  spot-check only).
+
+### Files
+- `apps/web/src/components/knowledge/ReferenceLibrary.tsx` (pure helper,
+  hoisted canonical order, canonical iteration, synchronous scroll compute)
+- `docs/HANDOVER.md` (this section)
+- Smoke (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/knowledge-strip-fix-smoke.mts`
+- Manifest: `~/workspace/omniciv-diagnosis/knowledge-strip-fix-manifest.txt`

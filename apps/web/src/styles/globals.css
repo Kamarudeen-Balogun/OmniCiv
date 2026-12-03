@@ -435,6 +435,18 @@
   }
 }
 
+/* ── Learn rewards modal open: hide the fixed bottom TabBar ─────────────────
+   The modal's below-sheet backdrop band sits exactly where the TabBar
+   lives, and a tap aimed there is unreliable (fixed nav + Android bottom
+   gesture zone). While the modal is open the nav is inert behind the
+   backdrop anyway, so hide it: the strip below the sheet is then
+   unambiguous backdrop and no tap can land on the nav instead. The modal
+   sets `data-learn-rewards-open` on <body> while open and removes it on
+   close/unmount (LearnRewardsModal.tsx); the nav returns by itself. */
+body[data-learn-rewards-open="true"] nav[aria-label="Primary"] {
+  display: none;
+}
+
 /* ── Print (guide PDF, shutdown re-run improvement, Amara) ────────────────
    The app chrome (header, sidebars, TabBar, footer) is hidden with
    print:hidden utilities on the components themselves; this block handles
