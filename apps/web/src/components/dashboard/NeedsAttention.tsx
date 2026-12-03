@@ -85,11 +85,11 @@ export function NeedsAttention({
                   <Icon name={KIND_ICON[it.kind]} size={17} />
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
+                  <p className="line-clamp-2 break-words text-sm font-medium leading-snug">
                     {it.title}
                     {showProject ? <span className="font-normal text-faint"> · {it.project}</span> : null}
                   </p>
-                  <p className="truncate text-xs text-muted">{it.detail}</p>
+                  <p className="line-clamp-2 break-words text-xs leading-relaxed text-muted">{it.detail}</p>
                 </div>
                 <span className="hidden shrink-0 items-center gap-1 text-xs font-medium text-primary sm:inline-flex">
                   {it.cta}

@@ -37,11 +37,13 @@ export function tabStripScrollState(m: {
  * project here rather than as global tabs — this is what lets the workspace
  * scale to many projects each holding lots of content.
  *
- * The row scrolls horizontally when it genuinely cannot fit (a narrow
- * phone) but never paints a scrollbar: `no-scrollbar` keeps the swipe /
- * scroll-wheel reachable while the bar stays invisible at every width,
- * desktop included. All six tabs stay in the row — none is dropped to
- * make it fit.
+ * On a phone the six tabs wrap into two rows of three, so the full set is
+ * visible at a glance — no tab hides behind a scroll. At `sm` and above the
+ * row is a single scrolling line (the old behaviour): it scrolls
+ * horizontally when it genuinely cannot fit but never paints a scrollbar,
+ * `no-scrollbar` keeps the swipe / scroll-wheel reachable while the bar
+ * stays invisible. All six tabs stay in the row — none is dropped to make
+ * it fit.
  *
  * A scrolling row with no affordance is undiscoverable on a phone (the
  * 2026-12-02 phone pass: Insights was a sliver, Reports/Settings
@@ -122,7 +124,7 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
       <div className="relative min-w-0 flex-1">
         <div
           ref={scrollerRef}
-          className="no-scrollbar flex gap-1 overflow-x-auto overscroll-x-contain [touch-action:pan-x]"
+          className="no-scrollbar grid grid-cols-3 gap-1 overflow-x-visible [touch-action:pan-x] sm:flex sm:flex-nowrap sm:overflow-x-auto"
         >
           {TABS.map((t) => {
             const href = (t.seg ? `${base}/${t.seg}` : base) as Route;
@@ -134,7 +136,7 @@ export function ProjectTabs({ projectId }: { projectId: string }) {
                 ref={active ? activeRef : undefined}
                 aria-current={active ? "page" : undefined}
                 className={[
-                  "relative flex items-center gap-2 whitespace-nowrap px-3.5 py-2.5 text-sm transition-colors",
+                  "relative flex items-center justify-center gap-2 whitespace-nowrap px-2 py-2.5 text-sm transition-colors sm:justify-start sm:px-3.5",
                   active ? "font-semibold text-primary" : "text-muted hover:text-text",
                 ].join(" ")}
               >

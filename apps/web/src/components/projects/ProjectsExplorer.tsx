@@ -95,7 +95,7 @@ export function ProjectsExplorer({ projects }: { projects: Project[] }) {
       filters={FILTERS}
       sorts={sorts}
       defaultSort="recent"
-      searchPlaceholder="Search projects, clients, standards…"
+      searchPlaceholder="Search projects…"
       emptyLabel="No projects match your search."
       appendTile={
         <Link

@@ -128,11 +128,14 @@ export function AppShell({
             <Link href={"/privacy" as Route} className="text-xs text-muted transition-colors hover:text-text">
               Privacy
             </Link>
+            <Link href={"/contact" as Route} className="text-xs text-muted transition-colors hover:text-text">
+              Contact
+            </Link>
             <a
               href="mailto:kamarudeen@codeflowx.dev"
               className="text-xs text-muted transition-colors hover:text-text"
             >
-              Contact
+              Email
             </a>
           </div>
         </footer>

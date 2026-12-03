@@ -207,7 +207,7 @@ export function BrandingCard({ initial }: { initial: ReportBranding }) {
         {/* Accent */}
         <div>
           <span className="text-xs font-medium text-faint">Accent colour</span>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
             {SWATCHES.map((s) => {
               const active = effectiveAccent.toLowerCase() === s.hex.toLowerCase();
               return (
@@ -215,11 +215,12 @@ export function BrandingCard({ initial }: { initial: ReportBranding }) {
                   key={s.hex}
                   type="button"
                   title={s.name}
+                  aria-label={`Accent colour ${s.name}`}
                   onClick={() => {
                     setAccent(s.hex);
                     touched();
                   }}
-                  className={`grid h-8 w-8 place-items-center rounded-full ring-offset-2 ring-offset-surface transition-shadow ${
+                  className={`grid h-10 w-10 place-items-center rounded-full ring-offset-2 ring-offset-surface transition-shadow ${
                     active ? "ring-2 ring-text" : "ring-1 ring-border hover:ring-text/40"
                   }`}
                   style={{ backgroundColor: s.hex }}
@@ -280,7 +281,7 @@ export function BrandingCard({ initial }: { initial: ReportBranding }) {
         {error ? <p className="text-xs text-danger">{error}</p> : null}
 
         <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-          <p className="text-xs text-faint">
+          <p className="min-w-0 text-xs leading-relaxed text-faint">
             {saved ? (
               <span className="inline-flex items-center gap-1.5 text-accent">
                 <Icon name="check" size={14} /> Saved — appears on new report views and exports.
@@ -293,7 +294,7 @@ export function BrandingCard({ initial }: { initial: ReportBranding }) {
             type="button"
             onClick={save}
             disabled={pending || !dirty || !accentValid}
-            className="btn btn-primary h-9 disabled:opacity-60"
+            className="btn btn-primary h-9 shrink-0 whitespace-nowrap disabled:opacity-60"
           >
             <Icon
               name={pending ? "activity" : "check"}

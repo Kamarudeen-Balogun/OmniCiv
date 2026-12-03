@@ -162,7 +162,7 @@ export default async function CertificatesHubPage() {
                   className="card card-hover flex flex-col gap-1 p-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{c.courseTitle}</p>
+                    <p className="line-clamp-2 break-words text-sm font-medium">{c.courseTitle}</p>
                     <p className="mt-0.5 text-xs text-muted">
                       {masteryEvidence(c)} · Issued {formatIssuedDate(c.issuedAt)}
                     </p>

@@ -49,15 +49,16 @@ function Row({
         <Icon name={icon} size={17} />
       </span>
       <div className="min-w-0 flex-1">
-        {/* title: the name truncates at phone width — the full name stays
-            available on hover / long-press (2026-12-01). */}
-        <p className="truncate text-sm font-medium" title={title}>
+        {/* title + sub wrap to two lines at phone width so the part that
+            distinguishes one row from another (BH-03 vs BH-06, the two
+            Manning runs) is always readable without opening the row. */}
+        <p className="line-clamp-2 break-words text-sm font-medium leading-snug" title={title}>
           {title}
         </p>
-        <p className="mono truncate text-xs text-faint">{sub}</p>
+        <p className="mono line-clamp-2 break-words text-xs leading-relaxed text-faint">{sub}</p>
       </div>
-      {chip}
-      {action}
+      <span className="shrink-0">{chip}</span>
+      <span className="shrink-0">{action}</span>
       <span className="hidden w-20 text-right text-xs text-faint sm:block">{when}</span>
     </div>
   );

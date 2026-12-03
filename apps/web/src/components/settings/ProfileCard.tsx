@@ -80,7 +80,7 @@ export function ProfileCard({ user }: { user: UserView | null }) {
           </form>
         ) : (
           <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">{user?.name ?? "Guest"}</p>
+            <p className="break-words font-medium">{user?.name ?? "Guest"}</p>
             <p className="truncate text-sm text-muted">{user?.email ?? "Not signed in"}</p>
           </div>
         )}

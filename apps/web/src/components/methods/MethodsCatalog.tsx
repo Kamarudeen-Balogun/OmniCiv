@@ -52,8 +52,11 @@ export function MethodsCatalog({
   const [packOnly, setPackOnly] = useState(false);
 
   const category = practiceCategoryById(practiceCategory);
-  // The pack, live methods first, for the preview strip (max 6). The full
-  // pack is reachable through the "Your pack" toggle below.
+  // The pack, live methods first, for the compact preview list (max 6).
+  // The preview is a list of LINKS, not full cards: the full cards live in
+  // the catalog below, and rendering them twice (preview + Geotech section)
+  // read as duplication on a phone. The full pack is reachable through the
+  // "Your pack" toggle in the controls.
   const packPreview = useMemo(() => {
     if (!practiceCategory) return [];
     const pack = packMethods(methods, practiceCategory);
@@ -147,18 +150,44 @@ export function MethodsCatalog({
           <p className="mb-3 text-xs text-muted">
             {packCount} {packCount === 1 ? "method" : "methods"} cite {category.standardsNote}. First-principles
             methods (beam, frame, Manning…) cite no code, so they sit in the full catalog below, not here.
+            The full cards for these methods are in the catalog below — this is just the short list.
           </p>
-          <div className="grid gap-3 md:grid-cols-2">
+          {/* Compact link list, not full cards: the cards below already show
+              these methods, and a second set of cards read as duplication. */}
+          <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
             {packPreview.map((m) => (
-              <MethodCard
-                key={m.id}
-                method={m}
-                favourite={favourites.includes(m.id)}
-                onToggleFavourite={onToggleFavourite}
-                onOpenMethod={onOpenMethod}
-              />
+              <li key={m.id} className="flex items-center gap-3 px-3 py-2.5">
+                {m.status === "live" && m.href ? (
+                  <Link
+                    href={m.href as Route}
+                    onClick={() => onOpenMethod(m.id)}
+                    className="min-w-0 flex-1 break-words text-sm font-medium leading-snug text-primary hover:underline"
+                  >
+                    {m.name}
+                  </Link>
+                ) : (
+                  <span className="min-w-0 flex-1 break-words text-sm font-medium leading-snug">{m.name}</span>
+                )}
+                {m.status === "live" ? (
+                  <Chip variant="verified" icon="cpu">Live</Chip>
+                ) : (
+                  <Chip variant="neutral">Planned</Chip>
+                )}
+              </li>
             ))}
-          </div>
+          </ul>
+          {packCount > packPreview.length ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPackOnly(true);
+                document.getElementById("catalog-controls")?.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+              className="mt-2 text-xs font-medium text-primary hover:underline"
+            >
+              See all {packCount} in your pack ↓
+            </button>
+          ) : null}
         </section>
       ) : null}
 
@@ -184,16 +213,22 @@ export function MethodsCatalog({
         />
       ) : null}
 
-      {/* Controls */}
-      <div className="sticky top-2 z-10 mb-5 rounded-xl border border-border bg-surface/85 p-3 backdrop-blur">
-        <div className="flex items-center gap-2.5">
-          <div className="flex flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3">
+      {/* Controls — sticky BELOW the AppShell header (h-14, sticky top-0),
+          solid, so it never slides under the header or lets a section
+          heading show through it while scrolling. */}
+      <div id="catalog-controls" className="sticky top-14 z-10 mb-5 rounded-xl border border-border bg-surface p-3 shadow-sm">
+        {/* Search takes its own row on a phone (basis-full) so the toggle
+            pills are never pushed off the right edge; the row is one line
+            again at sm+. The search box is min-w-0 throughout so the input
+            shrinks instead of forcing the row wider than the screen. */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex min-w-0 flex-[1_1_100%] items-center gap-2.5 rounded-lg border border-border bg-surface px-3 sm:flex-1">
             <Icon name="search" size={16} className="shrink-0 text-faint" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search methods, standards, outputs…"
-              className="h-10 flex-1 bg-transparent text-sm outline-none placeholder:text-faint"
+              placeholder="Search methods…"
+              className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:truncate placeholder:text-faint"
             />
             {query ? (
               <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="text-faint hover:text-text">
@@ -299,8 +334,10 @@ function DomainSection({
         </div>
       </div>
       {/* One department's cards scroll inside their own block so the catalog
-          stays compact instead of one long page. */}
-      <div className="grid max-h-[560px] gap-3 overflow-y-auto pr-1 md:grid-cols-2">
+          stays compact instead of one long page. overflow-x-hidden: the
+          vertical scroller would otherwise compute overflow-x to auto and
+          paint a horizontal scrollbar under any card wider than the column. */}
+      <div className="grid max-h-[560px] gap-3 overflow-y-auto overflow-x-hidden pr-1 md:grid-cols-2">
         {items.map((m) => (
           <MethodCard
             key={m.id}
@@ -371,8 +408,8 @@ function MethodCard({
   // links to the wizard, and Try it / Run are explicit footer links.
   const body = (
     <>
-      <h3 className="font-semibold leading-snug">{m.name}</h3>
-      <p className="text-sm text-muted">{m.summary}</p>
+      <h3 className="break-words font-semibold leading-snug">{m.name}</h3>
+      <p className="break-words text-sm leading-relaxed text-muted">{m.summary}</p>
 
       {/* Outputs */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -387,7 +424,10 @@ function MethodCard({
   );
 
   return (
-    <div className="card flex flex-col gap-3 p-4">
+    // min-w-0: a grid item defaults to min-width auto, so a card whose
+    // content is wider than its column refuses to shrink and its text runs
+    // off the right edge instead of wrapping.
+    <div className="card flex min-w-0 flex-col gap-3 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <p className="text-xs font-medium uppercase tracking-wide text-faint">{m.category}</p>

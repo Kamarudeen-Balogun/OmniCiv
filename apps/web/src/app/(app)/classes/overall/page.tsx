@@ -47,7 +47,7 @@ export default async function OverallBestPage() {
         </Link>
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-bold">Overall best</h1>
-          <p className="truncate text-sm text-muted">
+          <p className="text-sm leading-relaxed text-muted">
             {isLecturer ? `Across your classes: ${classNames}` : `Across your classes: ${classNames}`}
           </p>
         </div>

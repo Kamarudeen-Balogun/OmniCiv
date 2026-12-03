@@ -131,8 +131,8 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
                   className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{m.abbrev ?? m.name}</p>
-                    <p className="truncate text-xs text-muted">{m.standards.join(" · ")}</p>
+                    <p className="line-clamp-2 break-words text-sm font-medium leading-snug">{m.abbrev ?? m.name}</p>
+                    <p className="line-clamp-2 break-words text-xs leading-relaxed text-muted">{m.standards.join(" · ")}</p>
                   </div>
                   <Link
                     href={`${m.href}&project=${project.id}` as Route}
@@ -182,8 +182,8 @@ export default async function ProjectOverviewPage({ params }: { params: { id: st
                     <Icon name="beaker" size={15} />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{a.name}</p>
-                    <p className="mono truncate text-xs text-faint">{a.result}</p>
+                    <p className="line-clamp-2 break-words text-sm font-medium leading-snug">{a.name}</p>
+                    <p className="mono line-clamp-2 break-words text-xs leading-relaxed text-faint">{a.result}</p>
                   </div>
                   <Chip variant={a.status === "Verified" ? "verified" : a.status === "Review" ? "danger" : "assumption"}>
                     {a.status}

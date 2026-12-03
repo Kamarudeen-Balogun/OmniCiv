@@ -84,7 +84,7 @@ export function Explorer<T>({
       {/* Toolbar */}
       <div className="mb-4 flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[12rem]">
+          <div className="relative min-w-0 flex-1">
             <Icon
               name="search"
               size={16}
@@ -95,7 +95,7 @@ export function Explorer<T>({
               value={query}
               onChange={(e) => onControlChange(setQuery)(e.target.value)}
               placeholder={searchPlaceholder}
-              className="input h-10 pl-9"
+              className="input h-10 pl-9 placeholder:truncate"
               aria-label="Search"
             />
           </div>

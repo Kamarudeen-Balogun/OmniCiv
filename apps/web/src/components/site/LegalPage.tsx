@@ -37,7 +37,7 @@ export function LegalPage({
         <div className="py-8">{children}</div>
 
         <p className="border-t border-border pt-6 text-sm text-muted">
-          Questions about this {kind.toLowerCase()}? Contact{" "}
+          Questions about {kind === "Terms of Service" ? "these terms of service" : "this privacy policy"}? Contact{" "}
           <a href="mailto:kamarudeen@codeflowx.dev" className="font-medium text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary">kamarudeen@codeflowx.dev</a>. See also our{" "}
           {kind === "Terms of Service" ? (
             <Link href={"/privacy" as Route} className="font-medium text-primary underline decoration-primary/30 underline-offset-2 hover:decoration-primary">Privacy Policy</Link>

@@ -44,7 +44,8 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
       { label: "About OmniCiv", href: "/docs/what-is-omniciv" as Route },
       { label: "How verification works", href: "/docs/how-verification-works" as Route },
       { label: "Knowledge base", href: "/knowledge" },
-      { label: "Contact", href: "mailto:kamarudeen@codeflowx.dev" as Route, external: true },
+      { label: "Contact", href: "/contact" as Route },
+      { label: "Email", href: "mailto:kamarudeen@codeflowx.dev" as Route, external: true },
     ],
   },
   {

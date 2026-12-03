@@ -108,6 +108,19 @@ export function MohrCircle({
 
   return (
     <figure className={className}>
+      {/* φ and c as a legend band above the plot, not text inside it: at
+          phone width the in-plot labels rendered ~9px and sat over the
+          smaller Mohr circle. The arc + dashed line + intercept dot stay
+          as pure geometry; the values live here, legible and never
+          overlapping a circle. */}
+      <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-medium text-muted">
+        <span>
+          {phiText} = {fmt(phi)}°
+        </span>
+        <span>
+          {cText} = {fmt(cohesion)} {unit}
+        </span>
+      </div>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="h-auto w-full"
@@ -174,30 +187,10 @@ export function MohrCircle({
         <polyline points={arcPts} fill="none" stroke="var(--accent)" strokeWidth={1} strokeOpacity={0.8} />
         <line x1={P0.x} y1={P0.y} x2={P0.x + arcR + 6} y2={P0.y} stroke="var(--text-faint)" strokeWidth={1} strokeDasharray="3 2" />
 
-        {/* cohesion intercept marker + φ / c annotations */}
+        {/* cohesion intercept marker (the φ / c values live in the legend
+            band above the plot — in-plot text rendered tiny and over the
+            smaller circle on phones) */}
         <circle cx={X(0)} cy={Y(cohesion)} r={3} fill="var(--accent)" />
-        <SvgLabel
-          x={P0.x + arcR + 9}
-          y={P0.y - 5}
-          anchor="start"
-          base={phiSymbol.base}
-          sub={phiSymbol.sub}
-          tail={` = ${fmt(phi)}°`}
-          fill="var(--text-muted)"
-          size={9.5}
-          italic
-        />
-        <SvgLabel
-          x={X(0) + 6}
-          y={Y(cohesion) + 13}
-          anchor="start"
-          base={cohesionSymbol.base}
-          sub={cohesionSymbol.sub}
-          tail={` = ${fmt(cohesion)} ${unit}`}
-          fill="var(--text-muted)"
-          size={9.5}
-          italic
-        />
 
         {/* σ tick values (0 at origin), then the σ-axis title on its own line below */}
         {sig.ticks.map((s) => (

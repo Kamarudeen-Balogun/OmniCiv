@@ -199,14 +199,14 @@ export default async function DashboardPage() {
                         <Icon name="projects" size={17} />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium">{p.name}</p>
-                        <p className="truncate text-xs text-faint">
+                        <p className="line-clamp-2 break-words text-sm font-medium leading-snug">{p.name}</p>
+                        <p className="line-clamp-2 break-words text-xs leading-relaxed text-faint">
                           {p.client ? `${p.client} · ` : ""}
                           {p.domain} · {p.analyses} {p.analyses === 1 ? "analysis" : "analyses"}
                         </p>
                       </div>
                       <Chip variant={STATUS_VARIANT[p.status]}>{p.status}</Chip>
-                      <span className="w-20 shrink-0 text-right text-xs text-faint">{p.updated}</span>
+                      <span className="hidden w-20 shrink-0 text-right text-xs text-faint sm:block">{p.updated}</span>
                     </Link>
                   </li>
                 ))}
@@ -252,7 +252,7 @@ export default async function DashboardPage() {
                       href={`/projects/${p.id}` as Route}
                       className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-surface-2"
                     >
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
+                      <span className="line-clamp-2 min-w-0 flex-1 break-words text-sm font-medium leading-snug">{p.name}</span>
                       <span className="flex shrink-0 items-center gap-3 text-xs text-muted">
                         <span className="inline-flex items-center gap-1" title={`${p.datasets} ${plural(p.datasets, "dataset", "datasets")}`}>
                           <Icon name="table" size={13} className="text-faint" />
