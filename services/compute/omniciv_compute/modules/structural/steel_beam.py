@@ -69,6 +69,7 @@ from ...core import provenance, registry
 from ...core.validation import Checks
 from ...core.assumption_impact import AssumptionImpactDeclaration, BoundarySpec
 from ...schemas.structural.steel_beam import SteelBeamInput
+from ._beam_plot import build_beam_plot
 
 VERSION = "0.1.0"
 _MM = "mm"
@@ -164,6 +165,120 @@ _M_Q = {
     "both_ends_continuous": (1.0 / 96.0, 1.0 / 24.0, 1.0 / 96.0, 1.0 / 12.0),
     "cantilever": (9.0 / 32.0, 1.0 / 8.0, 1.0 / 32.0, 1.0 / 2.0),
 }
+
+
+def _beam_plot(support, w, L_m, w_sls, E, Ix, delta):
+    """Closed-form V(x)/M(x)/delta(x) diagram for this run's support
+    condition under its uniform load. The fixing-moment signs follow the
+    probe-verified convention (left wall +|M|, right wall −|M|); the
+    deflection curves are the standard elastic ones, cross-checked
+    against struct.beam_simply_supported in test_steel_beam.py. ``w_sls`` /
+    ``Ix`` / ``delta`` are None in design mode (no section to deflect), so
+    the diagram carries shear and moment only there."""
+    if support == "simply_supported":
+        def v_at(x, side):
+            return w * L_m / 2.0 - w * x
+
+        def m_at(x, side):
+            return w * L_m * x / 2.0 - w * x * x / 2.0
+
+        max_moment = {"x": round(L_m / 2.0, 4), "m": round(w * L_m ** 2 / 8.0, 3)}
+        max_hogging = None
+        x_defl = L_m / 2.0
+
+        def d_at(x, side):
+            xm, Lm = x * 1000.0, L_m * 1000.0
+            return w_defl * xm * (Lm ** 3 - 2.0 * Lm * xm ** 2 + xm ** 3) / (24.0 * E * Ix)
+
+        supports = [{"position": 0.0, "kind": "pin"}, {"position": L_m, "kind": "roller"}]
+        reactions = [
+            {"position": 0.0, "value": w * L_m / 2.0, "label": "R_A"},
+            {"position": L_m, "value": w * L_m / 2.0, "label": "R_B"},
+        ]
+    elif support == "one_end_continuous":
+        def v_at(x, side):
+            return 3.0 * w * L_m / 8.0 - w * x
+
+        def m_at(x, side):
+            return 3.0 * w * L_m * x / 8.0 - w * x * x / 2.0
+
+        max_moment = {"x": L_m, "m": round(-w * L_m ** 2 / 8.0, 3)}
+        max_hogging = {"x": L_m, "m": round(-w * L_m ** 2 / 8.0, 3)}
+        x_defl = L_m * (1.0 + math.sqrt(33.0)) / 16.0
+
+        def d_at(x, side):
+            xm, Lm = x * 1000.0, L_m * 1000.0
+            return w_defl * xm * (Lm ** 3 - 3.0 * Lm * xm ** 2 + 2.0 * xm ** 3) / (48.0 * E * Ix)
+
+        supports = [{"position": 0.0, "kind": "pin"}, {"position": L_m, "kind": "fixed"}]
+        reactions = [
+            {"position": 0.0, "value": 3.0 * w * L_m / 8.0, "label": "R_A"},
+            {"position": L_m, "value": 5.0 * w * L_m / 8.0, "label": "R_B",
+             "moment": -w * L_m ** 2 / 8.0},
+        ]
+    elif support == "both_ends_continuous":
+        def v_at(x, side):
+            return w * L_m / 2.0 - w * x
+
+        def m_at(x, side):
+            return -w * L_m ** 2 / 12.0 + w * L_m * x / 2.0 - w * x * x / 2.0
+
+        max_moment = {"x": 0.0, "m": round(-w * L_m ** 2 / 12.0, 3)}
+        max_hogging = {"x": 0.0, "m": round(-w * L_m ** 2 / 12.0, 3)}
+        x_defl = L_m / 2.0
+
+        def d_at(x, side):
+            xm, Lm = x * 1000.0, L_m * 1000.0
+            return w_defl * xm ** 2 * (Lm - xm) ** 2 / (24.0 * E * Ix)
+
+        supports = [{"position": 0.0, "kind": "fixed"}, {"position": L_m, "kind": "fixed"}]
+        reactions = [
+            {"position": 0.0, "value": w * L_m / 2.0, "label": "R_A",
+             "moment": w * L_m ** 2 / 12.0},
+            {"position": L_m, "value": w * L_m / 2.0, "label": "R_B",
+             "moment": -w * L_m ** 2 / 12.0},
+        ]
+    else:  # cantilever
+        def v_at(x, side):
+            return w * L_m - w * x
+
+        def m_at(x, side):
+            return -w * L_m ** 2 / 2.0 + w * L_m * x - w * x * x / 2.0
+
+        max_moment = {"x": 0.0, "m": round(-w * L_m ** 2 / 2.0, 3)}
+        max_hogging = {"x": 0.0, "m": round(-w * L_m ** 2 / 2.0, 3)}
+        x_defl = L_m
+
+        def d_at(x, side):
+            xm, Lm = x * 1000.0, L_m * 1000.0
+            return w_defl * xm ** 2 * (xm ** 2 - 4.0 * Lm * xm + 6.0 * Lm ** 2) / (24.0 * E * Ix)
+
+        supports = [{"position": 0.0, "kind": "fixed"}]
+        reactions = [
+            {"position": 0.0, "value": w * L_m, "label": "R_A",
+             "moment": w * L_m ** 2 / 2.0},
+        ]
+    has_defl = w_sls is not None and Ix is not None and delta is not None
+    # The deflection curve is drawn under the SERVICE load w_SLS (the load
+    # the headline delta is computed from), not the design load w_Ed —
+    # the curve's peak must equal delta, not 1.5× it.
+    if has_defl:
+        w_defl = w_sls
+    else:
+        w_defl = w
+    return build_beam_plot(
+        length=L_m,
+        supports=supports,
+        point_loads=[],
+        distributed_loads=[{"start": 0.0, "end": L_m, "w_start": w, "w_end": w}],
+        reactions=reactions,
+        v_at=v_at,
+        m_at=m_at,
+        d_at=d_at if has_defl else None,
+        max_moment=max_moment,
+        max_hogging=max_hogging,
+        max_deflection={"x": round(x_defl, 4), "y": round(delta, 3)} if has_defl else None,
+    )
 
 
 def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
@@ -295,7 +410,7 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
             "assumptions": assumptions,
             "limitations": limitations,
             "steps": steps,
-            "plots": [],
+            "plots": [_beam_plot(support, w, L_m, None, None, None, None)],
             "checks": checks.items,
             "provenance": provenance.build(
                 inputs=model.model_dump(),
@@ -810,7 +925,7 @@ def run(model: SteelBeamInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [_beam_plot(support, w, L_m, w_sls, E, Ix, delta)],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

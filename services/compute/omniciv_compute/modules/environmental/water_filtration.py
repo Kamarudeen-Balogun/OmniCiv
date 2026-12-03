@@ -225,7 +225,30 @@ def run(model: WaterFiltrationInput, standard_citation: str | None = None) -> di
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "filter_beds",
+                "format": "svg",
+                "storage_path": None,
+                # The module sizes area only, not bed shape: each bed is
+                # drawn square, side √A_f — a disclosed schematic, the same
+                # convention as the axial bar's square section. Bed depth
+                # (media depth) is outside the module, so the 3D blocks use
+                # a nominal 1 m height, also disclosed.
+                "n_beds": n,
+                "bed_area": A_f,
+                "bed_side_m": round(math.sqrt(A_f), 2),
+                "total_area": round(A, 2),
+                "area_provided": round(A_prov, 2),
+                "filtration_rate": v,
+                "v_actual": round(v_actual, 2),
+                "v_one_out": round(v_one_out, 2) if v_one_out is not None else None,
+                "Q_m3_h": round(Q_h, 2),
+                "backwash_m3_day": round(V_bw, 2),
+                "backwash_pct": round(bw_pct, 2),
+                "length_unit": "m",
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

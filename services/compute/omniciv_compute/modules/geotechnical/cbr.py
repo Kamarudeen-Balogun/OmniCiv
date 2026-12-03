@@ -28,8 +28,11 @@ Heukelom & Klomp correlation already used by the pavement module
 stated range. Above CBR 10 the correlation is withheld, not
 extrapolated.
 
-No plot renderer exists in v0.1.0, so this module emits no plot
-(``plots: []``).
+The run carries a ``cbr_curve`` plot: the load–penetration curve
+through the two measured points (0, 2.5 mm, 5.0 mm) against the
+standard-load line for a standard crushed rock (13.44 kN at
+2.5 mm, 20.16 kN at 5.0 mm) — the two ratios the CBRs are. A chart,
+not geometry, so 2D-only.
 
 Deterministic, self-checking and fully transparent — the returned
 ``steps[]`` are a Worked Calculation sufficient to reproduce every
@@ -104,6 +107,7 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
     ))
 
     # ── Governing value: the 2.5 mm rule ─────────────────────────────────
+    gov_at = "2.5 mm"
     if cbr_5_0 > cbr_2_5:
         checks.assert_true(
             "repeat_rule", model.repeat_confirmed,
@@ -111,6 +115,7 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
         )
         if model.repeat_confirmed:
             governing = cbr_5_0
+            gov_at = "5.0 mm"
             gov_note = "the 5.0 mm value governs — it is higher than the 2.5 mm value and the repeat confirmed it"
             steps.append(_step(
                 "Governing CBR (repeat rule)",
@@ -188,7 +193,26 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
         "the specimen was compacted and soaked as the standard requires; the CBR is the soaked value where soaking was applied",
         "the subgrade description is indicative guidance for the governing CBR, not a standard clause",
     ]
-    limitations.append("no plot renderer exists in v0.1.0, so this run carries no plot")
+
+    plot = {
+        "kind": "cbr_curve",
+        "test_points": [
+            {"penetration_mm": 0.0, "load_kN": 0.0},
+            {"penetration_mm": 2.5, "load_kN": model.load_2_5},
+            {"penetration_mm": 5.0, "load_kN": model.load_5_0},
+        ],
+        "standard_points": [
+            {"penetration_mm": 0.0, "load_kN": 0.0},
+            {"penetration_mm": 2.5, "load_kN": _STD_2_5},
+            {"penetration_mm": 5.0, "load_kN": _STD_5_0},
+        ],
+        "cbr_2_5": round(cbr_2_5, 2),
+        "cbr_5_0": round(cbr_5_0, 2),
+        "governing": round(governing, 2),
+        "governing_at": gov_at,
+        "mr": round(mr, 1) if mr is not None else None,
+        "description": description,
+    }
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -198,7 +222,7 @@ def run(model: CbrInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

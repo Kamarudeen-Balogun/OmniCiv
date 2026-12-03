@@ -173,3 +173,17 @@ def test_rejects_invalid_inputs():
     # A negative shaft friction is impossible.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "shaft_friction": -1.0})
+
+
+# ── Plot ────────────────────────────────────────────────────────────────────
+
+def test_plot_is_the_grid_in_its_block():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "pile_group"
+    assert p["rows"] == 3 and p["cols"] == 3 and p["n"] == 9
+    assert p["spacing"] == 1.8 and p["D"] == 0.6 and p["L"] == 15.0
+    assert p["Bx"] == 4.2 and p["By"] == 4.2
+    assert p["Qu_ind"] == 12519.9 and p["Qu_block"] == 23284.8
+    assert p["Qu_group"] == 12519.9 and p["governs"] == "individual"

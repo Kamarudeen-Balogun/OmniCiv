@@ -33,8 +33,13 @@ self-cleansing minimum, 3.0 m/s maximum), stated as assumptions — the
 conventional limits used with Manning-based sewer design (Sewers for
 Adoption / BS EN 752 family), not values this module derives.
 
-No sewer diagram renderer exists in v0.1.0, so this module emits no plot
-(``plots: []``) — the numbers are all in the results, steps and checks.
+A run that reaches a design carries the circular-pipe section as a
+``channel_section`` plot — the same plot kind hyd.manning emits, from the
+same circular-geometry kernel, so the section agrees with a Manning run
+on the same pipe. A run refused before any design exists (no diameter can
+carry the flow, or the normal depth cannot be found) carries no plot; a
+run whose velocity fails the limits keeps its plot, like the settlement
+exceedance — the section is the geometry, not a pass.
 
 Deterministic, self-checking and fully transparent — the returned ``steps[]``
 are a Worked Calculation sufficient to reproduce every number by hand
@@ -394,8 +399,37 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
         )
     limitations.extend([
         "inflow hydrograph, surcharge storage and backwater are outside this module — the design flow is a single steady value",
-        "no sewer diagram renderer exists in v0.1.0, so this run carries no plot",
     ])
+
+    # ── Plot: the circular-pipe section at the design depth ───────────────────
+    # Every solve_for branch above leaves D, y, area, perim, R, V and theta
+    # set; the free-surface width comes from the same hyd.manning kernel,
+    # and the Froude number uses its near-full guard (T → 0 closes the
+    # surface, so the hydraulic depth is capped the same way).
+    _area2, _perim2, T, _theta2 = _geometry("circular", 0.0, 0.0, D, y)
+    _Th = T if T > 1.0e-9 else 1.0e-9
+    _Dh = area / _Th
+    _Fr = V / math.sqrt(_G * _Dh)
+    _regime = "critical" if abs(_Fr - 1.0) < 1.0e-6 else ("subcritical" if _Fr < 1.0 else "supercritical")
+    plots = [
+        {
+            "kind": "channel_section",
+            "format": "svg",
+            "storage_path": None,
+            "shape": "circular",
+            "b": 0.0,
+            "y": round(y, 3),
+            "side_slope": 0.0,
+            "diameter": round(D, 3),
+            "top_width": round(T, 3),
+            "area": round(area, 3),
+            "wetted_perimeter": round(perim, 3),
+            "hydraulic_radius": round(R, 3),
+            "froude": round(_Fr, 3),
+            "regime": _regime,
+            "length_unit": _M,
+        }
+    ]
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -405,7 +439,7 @@ def run(model: SewerDesignInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": plots,
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

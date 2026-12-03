@@ -156,3 +156,17 @@ def test_rejects_invalid_inputs():
     # A PCA code is not implemented either.
     bad = module.run({**BASE, "code": "PCA"})
     assert bad["status"] == "validation_error"
+
+
+def test_plot_slab_positions():
+    out = _result(BASE)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "rigid_slab"
+    assert math.isclose(plot["l_mm"], 799.81, abs_tol=0.05)
+    assert math.isclose(plot["b_mm"], 140.68, abs_tol=0.05)
+    assert math.isclose(plot["sigma_e"], 2.415, abs_tol=0.005)
+    assert plot["governing"] == "edge"
+    assert math.isclose(plot["sigma_max"], plot["sigma_e"], abs_tol=0.005)
+    assert math.isclose(plot["sr_e"], 0.537, abs_tol=0.005)
+    assert plot["f_r"] == 4.5

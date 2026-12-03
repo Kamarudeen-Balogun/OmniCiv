@@ -174,6 +174,16 @@ def run(model: WaterDisinfectionInput, standard_citation: str | None = None) -> 
         "chlorine decay along the distribution system is outside this module — the residual at the tap is what the dose must protect, and it falls with distance and time",
     ])
 
+    # ── Plot: CT accumulating with contact time ──────────────────────────────
+    # CT = D·t at a constant applied dose, so the achieved CT grows linearly
+    # with time at slope D and meets the requirement at t_req = CT_req/D.
+    # The curve is sampled from the module's own formula, not measured.
+    _ct_points = [
+        {"t_min": round(t * f, 2), "ct": round(dose * t * f, 2)}
+        for f in (0.0, 0.25, 0.5, 0.75, 1.0)
+    ]
+    _t_req = round(ct_req / dose, 2) if dose > 0 else None
+
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -182,7 +192,25 @@ def run(model: WaterDisinfectionInput, standard_citation: str | None = None) -> 
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "disinfection_ct",
+                "format": "svg",
+                "storage_path": None,
+                "dose": round(dose, 3),
+                "demand": demand,
+                "residual": residual,
+                "contact_time_min": t,
+                "ct": round(ct, 2),
+                "ct_required": ct_req,
+                "ct_margin": round(margin, 2),
+                "utilisation": round(utilisation, 3),
+                "daily_kg": round(daily_kg, 2),
+                "flow_m3_day": Q,
+                "t_required_min": _t_req,
+                "curve": _ct_points,
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

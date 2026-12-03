@@ -57,6 +57,17 @@ def test_golden_matches_hand_calc():
     marks = [p for p in out["parameters"] if p["symbol"] in ("B1", "B2", "S1")]
     assert len(marks) == 3
     assert math.isclose(float(marks[0]["value"]), 37.926, abs_tol=0.01)
+    # Schedule plot: the diagram carries the run's own rows — segments are
+    # the geometry, drawn end to end; 2D only (a developed length has no
+    # 3D geometry).
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "bbs_schedule"
+    plot = out["plots"][0]
+    assert len(plot["rows"]) == 3
+    assert plot["rows"][0]["segments_mm"] == [6000.0]
+    assert plot["rows"][2]["segments_mm"] == [300.0, 500.0, 300.0, 500.0]
+    assert plot["rows"][2]["hook_allowance_mm"] == 160.0
+    assert plot["rows"][2]["cutting_length_mm"] == 1760.0
+    assert plot["total_weight_kg"] == 62.499
 
 
 def test_no_waste_total_is_net():

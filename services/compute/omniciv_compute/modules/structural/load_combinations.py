@@ -606,6 +606,51 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
     ]
 
     status = "ok" if checks.all_passed else "anomaly"
+    # ── Plot: one bar per combination, grouped by limit state ────────────────
+    # A chart, not geometry: the combinations have no shape, so the diagram
+    # is 2D-only by design (there is no 3D view to fake). Groups follow the
+    # result keys in code order; the governing bar of each group — the
+    # maximum of that group, which the module's own check already proves —
+    # is flagged, and negative values (uplift cases) draw left of zero.
+    group_labels = [
+        ("sls_char_bs8110", "SLS characteristic"),
+        ("uls_bs8110", "ULS"),
+        ("uls_610", "ULS 6.10"),
+        ("sls_char", "SLS characteristic"),
+        ("sls_freq", "SLS frequent"),
+        ("sls_quasi", "SLS quasi-permanent"),
+        ("lrfd_", "LRFD"),
+        ("asd_", "ASD"),
+    ]
+
+    def _group_of(key):
+        for prefix, label in group_labels:
+            if key.startswith(prefix):
+                return label
+        return "Combinations"
+
+    grouped: dict[str, list[dict]] = {}
+    for r in combos:
+        group = _group_of(r["key"])
+        bar_label = r["label"]
+        prefix = group + " — "
+        if bar_label.startswith(prefix):
+            bar_label = bar_label[len(prefix):]
+        grouped.setdefault(group, []).append(
+            {"label": bar_label, "value": round(r["value"], 3), "governing": False}
+        )
+    for bars in grouped.values():
+        top = max(bars, key=lambda b: b["value"])
+        top["governing"] = True
+    plot = {
+        "kind": "load_combinations",
+        "code": model.code,
+        "effect_label": model.effect_label,
+        "effect_unit": unit,
+        "groups": [
+            {"label": label, "bars": bars} for label, bars in grouped.items()
+        ],
+    }
     return {
         "title": f"Load combinations ({model.code}) — {model.effect_label}",
         "summary": summary,
@@ -616,7 +661,7 @@ def run(model: LoadCombinationInput, standard_citation: str | None = None) -> di
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "plot": None,
         "checks": checks.items,
         "provenance": provenance.build(

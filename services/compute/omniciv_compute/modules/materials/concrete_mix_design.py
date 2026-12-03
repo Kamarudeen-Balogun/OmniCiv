@@ -227,6 +227,27 @@ def run(model: ConcreteMixDesignInput, standard_citation: str | None = None) -> 
         "weights are for dry aggregates at the supplied specific gravities; no moisture correction and no admixture",
     ]
 
+    mix_plot = {
+        "kind": "mix_proportions",
+        "masses": {
+            "cement": round(cement, 1),
+            "water": round(water, 1),
+            "fine": round(fine, 1),
+            "coarse": round(coarse, 1),
+        },
+        "volumes": {
+            "cement": round(v_cement, 5),
+            "water": round(v_water, 3),
+            "air": round(v_air, 3),
+            "fine": round(v_fine, 5),
+            "coarse": round(v_coarse, 5),
+        },
+        "total_mass": round(total_mass, 1),
+        "f_cr": round(fcr, 2),
+        "wc_ratio": round(wc, 3),
+        "ratio_fine": round(ratio_fine, 2),
+        "ratio_coarse": round(ratio_coarse, 2),
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -235,7 +256,7 @@ def run(model: ConcreteMixDesignInput, standard_citation: str | None = None) -> 
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [mix_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

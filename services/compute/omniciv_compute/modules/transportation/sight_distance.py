@@ -199,6 +199,26 @@ def run(model: SightDistanceInput, standard_citation: str | None = None) -> dict
         "horizontal-curve sight-line clearance (middle ordinate) is not checked here — see trn.horizontal_curve",
     ])
 
+    # The profile is drawn even on an anomaly with results (e.g. the
+    # provided sight distance falls short) — the shortfall is what the
+    # diagram shows. PSD parts are the engine's own four distances.
+    psd_parts = None
+    if psd is not None:
+        psd_parts = {"d1": round(d1, 2), "d2": round(d2, 2), "d3": round(d3, 2), "d4": round(d4, 2)}
+    plot = {
+        "kind": "sight_distance",
+        "speed": V,
+        "speed_unit": su,
+        "length_unit": lu,
+        "grade_percent": model.grade_percent,
+        "d_reaction": round(d_pr, 2),
+        "d_braking": round(d_br, 2),
+        "ssd": round(ssd, 2),
+        "dsd": round(dsd, 2) if dsd is not None else None,
+        "psd": round(psd, 2) if psd is not None else None,
+        "psd_parts": psd_parts,
+        "provided": model.provided_sight_distance,
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -207,7 +227,7 @@ def run(model: SightDistanceInput, standard_citation: str | None = None) -> dict
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

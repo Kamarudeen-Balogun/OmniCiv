@@ -18,6 +18,8 @@ steel) as a given input and the check is real.
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -140,3 +142,24 @@ def test_rejects_invalid_inputs():
     # Zero yield makes the elastic check meaningless.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "yield_mpa": 0.0})
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_bar_carries_engine_values():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "axial_bar"
+    assert plot["P"] == 120.0 and plot["A"] == 600.0 and plot["L"] == 2.0
+    assert plot["sigma"] == 200.0 and plot["epsilon"] == 0.001 and plot["delta"] == 2.0
+    assert plot["tension"] is True
+    # The 3D square side is sqrt(A) — the section shape is not an input.
+    assert math.isclose(plot["side_mm"], math.sqrt(600.0), abs_tol=0.01)
+
+
+def test_plot_compression_bar():
+    out = _result({**BASE, "load_kn": -120.0})
+    plot = out["plots"][0]
+    assert plot["tension"] is False
+    assert plot["P"] == -120.0 and plot["sigma"] == -200.0 and plot["delta"] == -2.0

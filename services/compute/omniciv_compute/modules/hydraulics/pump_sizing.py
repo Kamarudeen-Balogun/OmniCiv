@@ -20,10 +20,8 @@ all (like the signal-timing Y ≥ 1 refusal): the head and power the duty
 needs are not reported for a duty the pump cannot run, because presenting
 them reads as a sizing that passed. The steps still show how NPSHa and the
 margin were reached, the failed check says why, and the parameters carry
-the refusal quantities.
-
-No pump diagram renderer exists in v0.1.0, so this module emits no plot
-(``plots: []``) — the numbers are all in the results, steps and checks.
+the refusal quantities. A refused duty carries no plot either; a duty the
+pump can run carries the system elevation and the head stack.
 
 Deterministic, self-checking and fully transparent — the returned ``steps[]``
 are a Worked Calculation sufficient to reproduce every number by hand
@@ -343,7 +341,6 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
         assumptions.append(f"friction factor from the {'Swamee–Jain' if fmodel == 'swamee_jain' else 'Colebrook–White'} relation; roughness and ν constant")
     limitations.extend([
         "no pump curve, so no operating point, no check that a chosen pump actually delivers the duty flow at this head, and no part-load behaviour",
-        "no pump diagram renderer exists in v0.1.0, so this run carries no plot",
     ])
 
     status = "ok" if checks.all_passed else "anomaly"
@@ -354,7 +351,38 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "pump_system",
+                "format": "svg",
+                "storage_path": None,
+                # The duty's geometry: source surface (datum), suction lift
+                # (negative suction_static — the pump sits above the source)
+                # or flooded suction, static lift to delivery, and the head
+                # stack that sums to the total dynamic head. The delivery
+                # pipe's length L is along the pipe, not a horizontal run —
+                # the elevation drawing keeps horizontal distances nominal.
+                "Q": Q,
+                "H_static": H_static,
+                "H_residual": H_residual,
+                "hf": round(hf, 4),
+                "h_minor": round(h_minor, 4),
+                "H": round(H, 3),
+                "V": round(V, 4),
+                "D": D,
+                "L": L,
+                "suction_static": model.suction_static,
+                "h_f_suction": model.h_f_suction,
+                "NPSHa": round(npsha, 3),
+                "NPSHr": model.NPSH_required,
+                "NPSH_margin": round(npsh_margin, 3) if npsh_margin is not None else None,
+                "P_water": round(P_w, 3),
+                "P_shaft": round(P, 3),
+                "efficiency": eta,
+                "length_unit": _M,
+                "power_unit": "kW",
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

@@ -159,7 +159,27 @@ def run(model: UnitHydrographInput, standard_citation: str | None = None) -> dic
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "unit_hydrograph",
+                "format": "svg",
+                "storage_path": None,
+                # The module states the triangle's base and peak but not the
+                # time-to-peak: the peak is drawn at mid-base, a drawing
+                # choice the renderer discloses — the volume (½·T_b·Q_p)
+                # is the same wherever the peak sits.
+                "rainfall_mm": P,
+                "losses_mm": L,
+                "rainfall_excess_mm": Pe,
+                "area_km2": A,
+                "base_time_hr": Tb,
+                "peak_time_hr": round(Tb / 2.0, 2),
+                "runoff_volume_m3": V,
+                "Qp": Qp,
+                "Qavg": Qavg,
+                "discharge_unit": _M3_S,
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

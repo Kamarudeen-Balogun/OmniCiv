@@ -184,6 +184,37 @@ def run(model: LinearSystem2x2Input, standard_citation: str | None = None) -> di
         "x is found by Cramer's rule; y by substitution from one of the original equations; both are then checked by substitution into both equations",
     ]
 
+    # The graph of the two lines meeting at the solution: each line is
+    # drawn through its endpoints over a window centred on the solution,
+    # wide enough to show both intercepts. A line with b = 0 is vertical
+    # (x = c/a); with a = 0 it is horizontal — both are drawn from the
+    # equation itself, never from a fitted guess.
+    _span = max(2.0, abs(x), abs(y))
+    _x_lo, _x_hi = x - _span, x + _span
+    _y_lo, _y_hi = y - _span, y + _span
+    _lines = []
+    for _a, _b, _c, _n in ((a1, b1, c1, 1), (a2, b2, c2, 2)):
+        if _b != 0:
+            _y0, _y1 = (_c - _a * _x_lo) / _b, (_c - _a * _x_hi) / _b
+            _lines.append({"eq": _n, "x0": round(_x_lo, 4), "y0": round(_y0, 4),
+                           "x1": round(_x_hi, 4), "y1": round(_y1, 4)})
+        else:
+            _xv = _c / _a
+            _lines.append({"eq": _n, "x0": round(_xv, 4), "y0": round(_y_lo, 4),
+                           "x1": round(_xv, 4), "y1": round(_y_hi, 4)})
+    linear_plot = {
+        "kind": "linear_system",
+        "lines": _lines,
+        "x_sol": x,
+        "y_sol": y,
+        "det": det,
+        "x_min": round(_x_lo, 4),
+        "x_max": round(_x_hi, 4),
+        # The y window covers the drawn endpoints, not just the solution —
+        # a steep line leaves the solution window quickly.
+        "y_min": round(min([ln["y0"] for ln in _lines] + [ln["y1"] for ln in _lines] + [y]), 4),
+        "y_max": round(max([ln["y0"] for ln in _lines] + [ln["y1"] for ln in _lines] + [y]), 4),
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -192,7 +223,7 @@ def run(model: LinearSystem2x2Input, standard_citation: str | None = None) -> di
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [linear_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

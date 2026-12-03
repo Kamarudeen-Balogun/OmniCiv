@@ -143,3 +143,20 @@ def test_rejects_invalid_inputs():
     # No atmosphere, no absolute pressure.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "p_atm": 0.0})
+
+
+# ── Plot: pressure triangle on the vertical gate ──────────────────────────────
+
+def test_plot_carries_pressure_triangle():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "hydrostatic_pressure"
+    assert p["top_depth"] == 2.0 and p["gate_height"] == 2.0 and p["gate_width"] == 1.0
+    # Gauge pressure is linear in depth: 19.62 kPa at the gate's top edge
+    # (2 m), 39.24 kPa at its bottom edge (4 m), centroid 29.43 kPa at 3 m.
+    assert p["p_top"] == 19.62
+    assert p["p_bottom"] == 39.24
+    assert p["p_centroid"] == 29.43 and p["centroid_depth"] == 3.0
+    assert p["force"] == 58.86 and p["p_gauge"] == 49.05
+    assert p["area"] == 2.0

@@ -334,3 +334,34 @@ def test_registry_entry():
     assert module.output_keys == ["L_req", "Qs", "Qb", "Qult", "Qall", "R_d", "utilization",
                                   "FS_mob", "fs", "qb", "cap_M_face", "cap_As_req", "cap_V_Ed",
                                   "cap_V_Rd", "cap_v_Ed", "cap_v_Rd", "cap_utilization"]
+
+
+# ── Plot ────────────────────────────────────────────────────────────────────
+
+def test_plot_carries_the_resistance_curve():
+    out = _result({"code": "BS8004", "solve_for": "capacity", "soil": "clay",
+                   "FS": 2.5, "Q": 500.0, **CLAY})
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "pile_capacity"
+    assert p["D"] == 0.6 and p["L"] == 15.0 and p["soil"] == "clay"
+    assert p["Qs"] == 1187.5 and p["Qb"] == 203.6 and p["Qult"] == 1391.1
+    assert p["allowable"] == 556.4 and p["allowable_label"] == "Q_a"
+    assert p["fs"] == 42.0 and p["qb"] == 720.0 and p["utilisation"] == 0.899
+    assert p["cap"] is None
+    assert len(p["curve"]) == 13
+    assert p["curve"][0] == {"z_m": 0.0, "Qs_kN": 0.0, "Qb_kN": 203.6, "Qult_kN": 203.6}
+    assert p["curve"][-1]["Qult_kN"] == 1391.1  # the curve ends at the headline
+
+
+def test_plot_cap_carries_the_cap_block():
+    out = _result({"code": "BS8004", "solve_for": "capacity", "soil": "clay",
+                   "D": 0.6, "L": 40.0, "cu": 60.0, "cu_base": 80.0,
+                   "alpha": 0.7, "Nc": 9.0, "FS": 2.5, "Q": 1200.0, **CAP_BS})
+    cap = out["plots"][0]["cap"]
+    assert cap is not None
+    assert cap["B_m"] == 3.0 and cap["L_m"] == 3.0 and cap["bc_m"] == 0.4
+    assert cap["d_m"] == 0.6 and cap["h_m"] == 0.7
+    assert cap["n_piles"] == 4 and cap["spacing_m"] == 2.4
+    assert cap["M_face"] == 200.0 and cap["V_Ed"] == 600.0 and cap["V_Rd"] == 661.6
+    assert cap["U_cap"] == 0.907

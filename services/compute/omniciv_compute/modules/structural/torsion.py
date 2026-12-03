@@ -186,6 +186,33 @@ def run(model: TorsionInput, standard_citation: str | None = None) -> dict:
         "shear stress is zero at the centre and maximum at the outer surface — the torsion analogue of the bending-stress profile",
     ]
 
+    # ── Plot: the linear shear distribution across the radius ───────────────
+    # τ(r) = T·r/J, zero at the centre and τ_max at the outer surface. The 7
+    # samples run from the centre (r = 0) to the surface (r = d/2) — the
+    # renderer draws the radial profile and the shaft from them; the twist
+    # angle φ is a callout, not a drawn rotation (the elastic twist is far
+    # too small to see at the shaft's scale).
+    n_prof = 7
+    profile = [
+        {"r": round(r * i / (n_prof - 1), 3),
+         "tau": round(T_Nmm * (r * i / (n_prof - 1)) / J_raw, 3)}
+        for i in range(n_prof)
+    ]
+    plot = {
+        "kind": "stress_profile",
+        "distribution": "radial",
+        "shape": "circular",
+        "d": d,
+        "L": L_m,
+        "T": T_knm,
+        "tau_max": tau_max,
+        "phi_deg": phi_deg,
+        "profile": profile,
+        "length_unit": "m",
+        "stress_unit": _MPA,
+        "moment_unit": "kN·m",
+    }
+
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -194,7 +221,7 @@ def run(model: TorsionInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

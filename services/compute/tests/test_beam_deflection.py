@@ -20,6 +20,8 @@ from __future__ import annotations
 
 import math
 
+import pytest
+
 from omniciv_compute.modules.structural import beam_deflection  # noqa: F401  self-registers
 from omniciv_compute.modules.mathematics import beam_ode  # noqa: F401  self-registers
 from omniciv_compute.core import registry
@@ -100,3 +102,121 @@ def test_invalid_inputs_are_refused():
     assert module.run({**EI_BASE, "case": "ss_udl"})["status"] == "validation_error"
     assert module.run({**EI_BASE, "case": "ss_point_mid", "P_kN": 20.0, "w_kn_m": 5.0})["status"] == "validation_error"
     assert module.run({**EI_BASE, "case": "ss_point", "P_kN": 20.0, "a_m": 6.0})["status"] == "validation_error"
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def _defl_plot(inputs):
+    out = _result(inputs)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "beam_diagram"
+    return plot
+
+
+def _beam_module_plot(supports, udl=None, point=None):
+    """The same beam through struct.beam_simply_supported (FEM ground
+    truth) — EI = 20000 kN·m², the probe's EI for these cases."""
+    from omniciv_compute.modules.structural import beam  # noqa: F401  self-registers
+
+    payload = {
+        "span": {"value": 6, "unit": "m"},
+        "supports": [
+            {"position": {"value": pos, "unit": "m"}, "kind": kind}
+            for pos, kind in supports
+        ],
+        "ei": {"value": 20000, "unit": "kN*m**2"},
+    }
+    if udl is not None:
+        payload["udl"] = {"value": udl, "unit": "kN/m"}
+    if point is not None:
+        payload["point_loads"] = [
+            {"magnitude": {"value": point[1], "unit": "kN"},
+             "position": {"value": point[0], "unit": "m"}}
+        ]
+    module = registry.get("struct.beam_simply_supported")
+    out = module.run(payload)
+    assert out["status"] == "ok"
+    return out["plots"][0]
+
+
+def _at(samples, x, key):
+    vals = [q[key] for q in samples if abs(q["x"] - x) < 1e-6]
+    assert vals, f"no sample at x={x}"
+    return vals[0]
+
+
+def test_plot_ss_udl_golden():
+    plot = _defl_plot({**EI_BASE, "case": "ss_udl", "w_kn_m": 10.0})
+    assert plot["length"] == 6.0
+    assert plot["max_moment"] == {"x": 3.0, "m": 45.0}
+    assert plot["max_hogging"] is None and plot["contraflexure"] == []
+    assert _at(plot["shear"], 0.0, "v") == 30.0
+    assert _at(plot["shear"], 6.0, "v") == -30.0
+    # The deflection curve's peak is the headline delta (8.438 mm).
+    assert plot["max_deflection"] == {"x": 3.0, "y": 8.438}
+    assert _at(plot["deflection"], 3.0, "y") == 8.438
+
+
+def test_plot_all_cases_match_beam_module():
+    """Every load case: governing moment, contraflexure, deflection peak
+    and the V/M/delta curves agree with the beam module's FEM at the
+    shared checkpoints {0, 1.5, 3, 4.5, 6} m."""
+    ss = [(0.0, "pin"), (6.0, "roller")]
+    fixed = [(0.0, "fixed"), (6.0, "fixed")]
+    cant = [(0.0, "fixed")]
+    cases = [
+        # (inputs, supports, beam payload, max_moment, max_hogging, contraflexure, max_deflection)
+        ({"case": "ss_udl", "w_kn_m": 10.0}, ss, {"udl": 10.0},
+         {"x": 3.0, "m": 45.0}, None, [], {"x": 3.0, "y": 8.438}),
+        ({"case": "ss_point_mid", "P_kN": 30.0}, ss, {"point": (3.0, 30.0)},
+         {"x": 3.0, "m": 45.0}, None, [], {"x": 3.0, "y": 6.75}),
+        ({"case": "ss_point", "P_kN": 30.0, "a_m": 2.0}, ss, {"point": (2.0, 30.0)},
+         {"x": 2.0, "m": 40.0}, None, [], {"x": 2.734, "y": 5.806}),
+        ({"case": "cant_udl", "w_kn_m": 10.0}, cant, {"udl": 10.0},
+         {"x": 0.0, "m": -180.0}, {"x": 0.0, "m": -180.0}, [], {"x": 6.0, "y": 81.0}),
+        ({"case": "cant_point_end", "P_kN": 10.0}, cant, {"point": (6.0, 10.0)},
+         {"x": 0.0, "m": -60.0}, {"x": 0.0, "m": -60.0}, [], {"x": 6.0, "y": 36.0}),
+        ({"case": "cant_point", "P_kN": 10.0, "a_m": 2.0}, cant, {"point": (2.0, 10.0)},
+         {"x": 0.0, "m": -20.0}, {"x": 0.0, "m": -20.0}, [], {"x": 6.0, "y": 5.333}),
+        ({"case": "fixed_udl", "w_kn_m": 10.0}, fixed, {"udl": 10.0},
+         {"x": 0.0, "m": -30.0}, {"x": 0.0, "m": -30.0}, [1.268, 4.732], {"x": 3.0, "y": 1.688}),
+        ({"case": "fixed_point_mid", "P_kN": 30.0}, fixed, {"point": (3.0, 30.0)},
+         {"x": 3.0, "m": 22.5}, {"x": 0.0, "m": -22.5}, [1.5, 4.5], {"x": 3.0, "y": 1.688}),
+    ]
+    for inputs, supports, beam_kw, m_max, m_hog, contra, d_max in cases:
+        plot = _defl_plot({**EI_BASE, **inputs})
+        ref = _beam_module_plot(supports, **beam_kw)
+        assert plot["max_moment"] == pytest.approx(m_max, abs=0.01), inputs
+        # The beam module breaks a hogging tie (fixed-fixed UDL, -30 at
+        # both ends) by picking the last end (x=6); this plot picks the
+        # first (x=0). The moment value must agree either way.
+        assert ref["max_moment"]["m"] == pytest.approx(m_max["m"], abs=0.05), inputs
+        assert plot["max_hogging"] == pytest.approx(m_hog, abs=0.01) if m_hog else plot["max_hogging"] is None
+        assert [round(c, 3) for c in plot["contraflexure"]] == pytest.approx(contra, abs=0.01)
+        assert plot["max_deflection"] == pytest.approx(d_max, abs=0.01), inputs
+        assert ref["max_deflection"] == pytest.approx(d_max, abs=0.05), inputs
+        for x in (0.0, 1.5, 3.0, 4.5, 6.0):
+            assert _at(plot["moment"], x, "m") == pytest.approx(
+                _at(ref["moment"], x, "m"), abs=0.05
+            ), (inputs, x)
+            assert _at(plot["deflection"], x, "y") == pytest.approx(
+                _at(ref["deflection"], x, "y"), abs=0.1
+            ), (inputs, x)
+        # Shear agrees away from jump points (the jump itself is checked
+        # separately below for the point-load cases).
+        for x in (0.0, 1.5, 4.5, 6.0):
+            assert _at(plot["shear"], x, "v") == pytest.approx(
+                _at(ref["shear"], x, "v"), abs=0.05
+            ), (inputs, x)
+
+
+def test_plot_point_load_shear_jump():
+    """A point load carries duplicate shear samples at the load — left
+    limit first, then the right limit (the beam module's convention)."""
+    plot = _defl_plot({**EI_BASE, "case": "ss_point_mid", "P_kN": 30.0})
+    jump = [q["v"] for q in plot["shear"] if q["x"] == 3.0]
+    assert jump == [15.0, -15.0]
+    plot = _defl_plot({**EI_BASE, "case": "cant_point", "P_kN": 10.0, "a_m": 2.0})
+    jump = [q["v"] for q in plot["shear"] if q["x"] == 2.0]
+    assert jump == [10.0, 0.0]

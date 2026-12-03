@@ -72,8 +72,16 @@ available, the derived value is withheld).
 Standards cited are the test procedures only (BS EN ISO 22476-3 /
 22476-1, or ASTM D1586 / D5778); the correlations themselves are
 empirical and are cited to their named authors, never to a code
-clause. No plot renderer exists in v0.1.0, so this module emits no
-plot (``plots: []``).
+clause.
+
+The run carries a ``spt_cpt`` plot. SPT: the correction chain
+N → N60 → (N1)60 with each Skempton / Liao & Whitman factor, plus
+the φ′ and D_r the correlations give. CPT: the cone sounding in
+section (q_t against σ_v and σ′_v) and — when sleeve friction was
+measured — the sounding's point on Robertson's (1990) soil
+behaviour type chart, the I_c circles being the chart's own
+definition (I_c is the distance from (log₁₀ Q_t, log₁₀ F_r) =
+(3.47, −1.22)). Charts and a schematic, not geometry, so 2D-only.
 
 Deterministic, self-checking and fully transparent — the returned
 ``steps[]`` are a Worked Calculation sufficient to reproduce every
@@ -161,6 +169,7 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
 
     results: list[dict] = []
     parameters: list[dict] = []
+    plot: dict | None = None
     assumptions = [
         f"test procedure to {std_name} — the standard governs how the test is run, not the correlations below",
         "every correlation in this module is EMPIRICAL: it estimates a soil property from an index test, it does not measure it",
@@ -265,6 +274,20 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             {"symbol": "N_{60}", "name": "Energy-corrected blow count", "value": f"{n60:.2f}", "unit": "", "role": "derived"},
             {"symbol": "(N_1)_{60}", "name": "Overburden-normalised blow count", "value": f"{n1_60:.2f}", "unit": "", "role": "derived"},
         ])
+        plot = {
+            "kind": "spt_cpt",
+            "mode": "spt",
+            "N": n,
+            "N60": round(n60, 2),
+            "N1_60": round(n1_60, 2),
+            "CE": round(ce, 4),
+            "CR": cr,
+            "CS": cs,
+            "CB": cb,
+            "Cn": round(cn, 4),
+            "phi": round(phi, 1) if phi is not None else None,
+            "Dr": round(dr, 1) if dr is not None else None,
+        }
         if phi is not None:
             parameters.append({"symbol": r"\phi'", "name": "Friction angle (Peck et al. 1974, EMPIRICAL)", "value": f"{phi:.1f}", "unit": _DEG, "role": "derived"})
         if dr is not None:
@@ -279,6 +302,12 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
         qc = model.qc
         sig_v = model.sigma_v
         sig_eff = model.sigma_v_eff
+        phi: float | None = None
+        su: float | None = None
+        ic: float | None = None
+        fr: float | None = None
+        qt_norm: float | None = None
+        zone: str | None = None
         if model.u2 is not None:
             qt = qc + model.u2 * (1.0 - model.area_ratio)
             steps.append(_step(
@@ -349,6 +378,7 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             zone = _sbt_zone(ic)
             steps.append(_step(
                 "Soil behaviour type index (Robertson 1990)",
+                "Soil behaviour type index (Robertson 1990)",
                 r"I_c = \sqrt{(3.47 - \log_{10} Q_t)^2 + (\log_{10} F_r + 1.22)^2},\quad Q_t = \dfrac{q_t - \sigma_v}{\sigma'_v},\ F_r = \dfrac{f_s}{q_t - \sigma_v}\cdot 100",
                 f"Q_t = ({qt:.1f} − {sig_v:g})/{sig_eff:g} = {qt_norm:.2f};  F_r = {model.fs:g}/({qt:.1f} − {sig_v:g})·100 = {fr:.2f}% → "
                 f"I_c = {ic:.2f} — {zone}",
@@ -373,8 +403,21 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
             "qt = qc where no pore pressure u2 was supplied; the correction is applied only when u2 is given",
         ])
         limitations.append("a cone sounding identifies behaviour type and estimates strength — it does not replace laboratory shear testing")
-
-    limitations.append("no plot renderer exists in v0.1.0, so this run carries no plot")
+        plot = {
+            "kind": "spt_cpt",
+            "mode": "cpt",
+            "soil": model.soil,
+            "qt": round(qt, 1),
+            "sigma_v": sig_v,
+            "sigma_v_eff": sig_eff,
+            "fs": model.fs,
+            "phi": round(phi, 1) if phi is not None else None,
+            "su": round(su, 1) if su is not None else None,
+            "Ic": round(ic, 2) if ic is not None else None,
+            "Fr": round(fr, 2) if fr is not None else None,
+            "Qt": round(qt_norm, 2) if qt_norm is not None else None,
+            "zone": zone,
+        }
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -384,7 +427,7 @@ def run(model: SptCptCorrelationInput, standard_citation: str | None = None) -> 
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot] if plot is not None else [],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

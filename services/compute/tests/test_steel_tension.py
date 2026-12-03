@@ -201,3 +201,19 @@ def test_rejects_invalid_inputs():
     # BS 5950 K_e is tabulated only for S275 and S355.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "code": "BS5950", "fy": 460.0})
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_bar_plan():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "tension_bar"
+    assert plot["b"] == 200.0 and plot["t"] == 12.0
+    assert plot["n_holes"] == 2 and plot["d0"] == 22.0
+    assert plot["A"] == 2400.0 and plot["A_net"] == 1872.0
+    assert plot["N_t_Rd"] == 579.6
+    assert plot["governing"] == "net section"
+    # The bar length is not an input — the diagram uses a nominal 3x width.
+    assert plot["length_mm"] == 600.0

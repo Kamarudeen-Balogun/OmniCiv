@@ -121,3 +121,15 @@ def test_rejects_invalid_inputs():
     # Zero area has no volume.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "area_km2": 0.0})
+
+
+# ── Plot: triangular hydrograph ───────────────────────────────────────────────
+
+def test_plot_carries_triangular_hydrograph():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "unit_hydrograph"
+    assert p["base_time_hr"] == 6.0 and p["peak_time_hr"] == 3.0
+    assert p["runoff_volume_m3"] == 125000.0
+    assert p["Qp"] == 11.57 and p["Qavg"] == 5.79

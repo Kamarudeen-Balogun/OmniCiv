@@ -37,6 +37,9 @@ Codes
   block. No factor of safety is applied — Q_u,group is the ultimate
   group capacity; divide by the project FS for the allowable.
 
+The run carries a ``pile_group`` plot: the grid in plan inside the
+block rectangle, and the individual-vs-block comparison bars.
+
 Deterministic, self-checking and fully transparent — the returned
 ``steps[]`` are a Worked Calculation sufficient to reproduce every number
 by hand (docs/GUARDRAILS.md §4). The LLM must never reproduce this math
@@ -197,7 +200,29 @@ def run(model: PileGroupInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        # The group figure: the pile grid in plan inside the block
+        # rectangle it would fail as, plus the individual-vs-block
+        # comparison — the two capacities the group is the smaller of.
+        "plots": [{
+            "kind": "pile_group",
+            "rows": rows,
+            "cols": cols,
+            "n": n,
+            "spacing": s,
+            "D": D,
+            "L": L,
+            "Bx": round(bx, 2),
+            "By": round(by, 2),
+            "Qu_single": qu_single,
+            "Qu_ind": qu_ind,
+            "Qs_block": qs_block,
+            "Qb_block": qb_block,
+            "Qu_block": qu_block,
+            "Qu_group": qu_group,
+            "governs": "individual" if qu_ind <= qu_block else "block",
+            "fs": fs,
+            "qb": qb,
+        }],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

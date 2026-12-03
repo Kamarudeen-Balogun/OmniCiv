@@ -81,3 +81,16 @@ def test_invalid_inputs_are_refused():
     assert bad["status"] == "validation_error"
     bad2 = module.run({**GOLDEN, "fine_fraction": 1.0})
     assert bad2["status"] == "validation_error"
+
+
+def test_plot_mass_and_volume_stacks():
+    out = _result(GOLDEN)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "mix_proportions"
+    assert plot["masses"] == {"cement": 370.0, "water": 185.0, "fine": 718.2, "coarse": 1097.6}
+    assert math.isclose(sum(plot["volumes"].values()), 1.0, abs_tol=0.001)
+    assert math.isclose(plot["volumes"]["cement"], 0.11746, abs_tol=0.00001)
+    assert math.isclose(plot["volumes"]["fine"], 0.27102, abs_tol=0.00001)
+    assert math.isclose(plot["total_mass"], 2370.8, abs_tol=0.5)
+    assert plot["ratio_fine"] == 1.94 and plot["ratio_coarse"] == 2.97

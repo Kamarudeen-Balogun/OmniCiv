@@ -18,6 +18,8 @@ hand-verified calculation exactly.
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -138,3 +140,25 @@ def test_invalid_inputs_refused():
         module.schema.model_validate({**BASE, "ei_knm2": 0.0})
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "span_m": 0.0})
+
+
+def test_plot_deflection_curve_matches_headline():
+    out = _result(BASE)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "beam_diagram"
+    assert plot["max_deflection"] == {"x": 3.0, "y": 8.44}
+    mid = next(p for p in plot["deflection"] if p["x"] == 3.0)
+    assert math.isclose(mid["y"], 8.44, abs_tol=0.01)
+    assert all(p["y"] >= 0 for p in plot["deflection"])
+    assert plot["deflection"][0]["y"] == 0.0 and plot["deflection"][-1]["y"] == 0.0
+    assert plot["max_moment"] == {"x": 3.0, "m": 45.0}
+    # The sampled curve agrees with the general beam module's δ_max.
+    beam = registry.get("struct.beam_simply_supported")
+    beam_out = beam.run(
+        {"span": {"value": 6, "unit": "m"}, "udl": {"value": 10, "unit": "kN/m"},
+         "ei": {"value": 20000, "unit": "kN*m^2"}},
+        standard_citation="Gere & Goodno — Mechanics of Materials",
+    )
+    beam_vals = {r["key"]: r["value"] for r in beam_out["results"]}
+    assert abs(plot["max_deflection"]["y"] - beam_vals["delta_max"]) <= 0.01

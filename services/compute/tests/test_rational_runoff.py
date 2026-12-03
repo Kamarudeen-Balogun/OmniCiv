@@ -130,3 +130,17 @@ def test_intensity_is_given_not_computed():
     assert out["steps"][1]["value"] == 95.0
     assert out["steps"][1]["formula_id"] == "idf-intensity"
     assert _vals(out)["Qp"] == 29.69  # 0.45 · 95 · 2.5 / 3.6
+
+
+# ── Plot: catchment flow-path profile ─────────────────────────────────────────
+
+def test_plot_carries_flow_path_profile():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "rational_profile"
+    assert p["flow_path_m"] == 800.0 and p["slope"] == 0.02
+    # Uniform slope, so the profile falls L·S = 16 m from the farthest
+    # point to the outlet.
+    assert p["drop_m"] == 16.0
+    assert p["Tc_min"] == 15.1 and p["Qp"] == 25.0 and p["q"] == 10.0

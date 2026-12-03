@@ -295,3 +295,136 @@ def test_schema_rejects_inconsistent_section():
     with pytest.raises(ValueError, match="inconsistent with I_y and A"):
         SteelBeamInput(code="BS5950", solve_for="check", L=6000.0,
                        w_Ed=30.0, fy=275.0, **{**SECTION, "ry": 99.0})
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def _beam_plot(inputs):
+    """The beam_diagram plot of a steel_beam run."""
+    out = _result(inputs)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "beam_diagram"
+    return plot
+
+
+def _beam_module_plot(supports, udl=None, point=None, ei=60229.0):
+    """The same beam through struct.beam_simply_supported (FEM ground
+    truth) — supports/loads in the beam module's input shape."""
+    from omniciv_compute.modules.structural import beam  # noqa: F401  self-registers
+
+    payload = {
+        "span": {"value": 6, "unit": "m"},
+        "supports": [
+            {"position": {"value": pos, "unit": "m"}, "kind": kind}
+            for pos, kind in supports
+        ],
+        "ei": {"value": ei, "unit": "kN*m**2"},
+    }
+    if udl is not None:
+        payload["udl"] = {"value": udl, "unit": "kN/m"}
+    if point is not None:
+        payload["point_loads"] = [
+            {"magnitude": {"value": point[1], "unit": "kN"},
+             "position": {"value": point[0], "unit": "m"}}
+        ]
+    module = registry.get("struct.beam_simply_supported")
+    out = module.run(payload)
+    assert out["status"] == "ok"
+    return out["plots"][0]
+
+
+def _at(samples, x, key):
+    vals = [q[key] for q in samples if abs(q["x"] - x) < 1e-6]
+    assert vals, f"no sample at x={x}"
+    return vals[0]
+
+
+# EI of the golden section: 205000 MPa x 29380 cm4 = 60229 kN m2.
+_EI_GOLDEN = 205000.0 * 29380e4 / 1e9
+
+
+def test_plot_ss_golden():
+    plot = _beam_plot({**BASE, "code": "BS5950", "fy": 275.0})
+    assert plot["length"] == 6.0
+    assert plot["supports"] == [
+        {"position": 0.0, "kind": "pin"}, {"position": 6.0, "kind": "roller"},
+    ]
+    assert plot["reactions"] == [
+        {"position": 0.0, "value": 90.0, "label": "R_A"},
+        {"position": 6.0, "value": 90.0, "label": "R_B"},
+    ]
+    assert _at(plot["shear"], 0.0, "v") == 90.0
+    assert _at(plot["shear"], 3.0, "v") == 0.0
+    assert _at(plot["shear"], 6.0, "v") == -90.0
+    assert plot["max_moment"] == {"x": 3.0, "m": 135.0}
+    assert _at(plot["moment"], 3.0, "m") == 135.0
+    assert plot["max_hogging"] is None and plot["contraflexure"] == []
+    # The deflection curve is drawn under w_SLS (20), not w_Ed (30):
+    # its peak is the headline delta, 5.604 mm at midspan.
+    assert plot["max_deflection"] == {"x": 3.0, "y": 5.604}
+    assert _at(plot["deflection"], 3.0, "y") == 5.604
+    assert _at(plot["deflection"], 0.0, "y") == 0.0
+
+
+def test_plot_design_mode_has_no_deflection_curve():
+    # Design mode takes no section properties at all (the schema refuses
+    # them) — so no deflection curve, but the V/M diagram is still drawn.
+    plot = _beam_plot({
+        "solve_for": "design", "support": "simply_supported", "L": 6000.0,
+        "w_Ed": 30.0, "w_SLS": 20.0, "code": "BS5950", "fy": 275.0,
+    })
+    # No section in design mode, so no deflection curve — but the V/M
+    # diagram of the same span and load is still drawn.
+    assert plot["deflection"] is None and plot["max_deflection"] is None
+    assert plot["max_moment"] == {"x": 3.0, "m": 135.0}
+    assert _at(plot["shear"], 0.0, "v") == 90.0
+
+
+def test_plot_supports_match_beam_module():
+    """Every support condition: reactions, fixing moments, governing
+    moment, contraflexure and the deflection curve agree with the beam
+    module's FEM at the shared checkpoints {0, 1.5, 3, 4.5, 6} m."""
+    cases = [
+        ("simply_supported", [("pin", 0.0), ("roller", 6.0)], 45.0, [], 3.0),
+        ("one_end_continuous", [("pin", 0.0), ("fixed", 6.0)], -45.0, [4.5], 2.529),
+        ("both_ends_continuous", [("fixed", 0.0), ("fixed", 6.0)], -30.0, [1.268, 4.732], 3.0),
+        ("cantilever", [("fixed", 0.0)], -180.0, [], 6.0),
+    ]
+    for support, supports, m_gov, contra, x_defl in cases:
+        plot = _beam_plot({
+            **BASE, "code": "BS5950", "fy": 275.0, "support": support,
+            "w_Ed": 10.0, "w_SLS": 10.0,
+        })
+        ref = _beam_module_plot(
+            [(pos, kind) for kind, pos in supports], udl=10.0, ei=_EI_GOLDEN,
+        )
+        assert plot["max_moment"]["m"] == pytest.approx(m_gov, abs=0.01)
+        assert ref["max_moment"]["m"] == pytest.approx(m_gov, abs=0.05)
+        assert [round(c, 3) for c in plot["contraflexure"]] == pytest.approx(
+            contra, abs=0.01
+        )
+        for x in (0.0, 1.5, 3.0, 4.5, 6.0):
+            assert _at(plot["shear"], x, "v") == pytest.approx(
+                _at(ref["shear"], x, "v"), abs=0.05
+            )
+            assert _at(plot["moment"], x, "m") == pytest.approx(
+                _at(ref["moment"], x, "m"), abs=0.05
+            )
+            assert _at(plot["deflection"], x, "y") == pytest.approx(
+                _at(ref["deflection"], x, "y"), abs=0.1
+            )
+        # The deflection peak is the headline delta, at the right place.
+        vals = _vals(_result({
+            **BASE, "code": "BS5950", "fy": 275.0, "support": support,
+            "w_Ed": 10.0, "w_SLS": 10.0,
+        }))
+        assert plot["max_deflection"]["y"] == pytest.approx(vals["delta"], abs=0.01)
+        assert plot["max_deflection"]["x"] == pytest.approx(x_defl, abs=0.01)
+        # Fixing moments follow the left-wall +|M| / right-wall -|M| rule.
+        # (The beam module names the reaction force "value", not "force",
+        # and carries "moment": null at a pin.)
+        for r, r_ref in zip(plot["reactions"], ref["reactions"]):
+            assert r["value"] == pytest.approx(r_ref["value"], abs=0.05)
+            if r_ref["moment"] is not None:
+                assert r["moment"] == pytest.approx(r_ref["moment"], abs=0.05)

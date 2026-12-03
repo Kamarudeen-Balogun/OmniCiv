@@ -612,6 +612,37 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
         round(utilisation, 3), None, "slab_twoway_moments", cite,
     ))
 
+    # ── Slab-panel plot ──────────────────────────────────────────────────────
+    # Plan of the panel l_x × l_y: edge condition, the four middle-strip
+    # moments (support hogging at the continuous edges, span sagging at
+    # midspan, in both directions — a zero support moment means no
+    # continuous edge in that direction, so no support callout is drawn
+    # there), the governing steel per direction, shear and required depth.
+    # The middle strip is the central 3/4 of the width each way (§3.5.3.5,
+    # as the assumptions state); edge strips are the outer 1/8 each side.
+    # Every value is one this run already computed.
+    plot = {
+        "kind": "slab_twoway",
+        "code": "BS8110",
+        "edge": edge,
+        "lx": round(lx_mm, 1),
+        "ly": round(ly_mm, 1),
+        "d": d,
+        "dy": dy,
+        "h": h,
+        "unit": _MM,
+        "M_sx_sup": round(m_sx_sup, 3),
+        "M_sx_span": round(m_sx_span, 3),
+        "M_sy_sup": round(m_sy_sup, 3),
+        "M_sy_span": round(m_sy_span, 3),
+        "A_sx_req": round(as_x_req, 1),
+        "A_sy_req": round(as_y_req, 1),
+        "V_Ed": round(v_ed, 1),
+        "V_Rd": round(v_rd, 1),
+        "d_req": round(d_req, 1),
+        "utilisation": round(utilisation, 3),
+    }
+
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [
         {"key": "M_sx_sup", "symbol": "m_{sx,sup}", "value": round(m_sx_sup, 3), "unit": _KNM_M, "classification": "result"},
@@ -690,7 +721,7 @@ def run(model: RcSlabTwoWayInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

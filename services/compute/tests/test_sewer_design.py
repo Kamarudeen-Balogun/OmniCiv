@@ -157,7 +157,7 @@ def test_worked_trace_covers_manning_and_design():
     labels = [s["label"] for s in out["steps"]]
     assert "Smallest standard diameter carrying the design flow" in labels
     assert "Velocity at the design flow" in labels
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "channel_section"
     assert out["provenance"]["module_key"] == "hyd.sewer_design"
     assert out["provenance"]["module_version"] == "0.1.0"
 
@@ -176,3 +176,33 @@ def test_rejects_ill_posed_inputs():
     # Contradictory limits (v_min > v_max) are user error, not schema error —
     # the velocity fails the self-cleansing check and the run is an anomaly.
     assert module.run(dict(CHECK_HALF, v_min=5.0, v_max=3.0))["status"] == "anomaly"
+
+
+# ── Plot: circular-pipe section (the hyd.manning channel_section kind) ───────
+
+def test_plot_carries_pipe_section_for_diameter_design():
+    out = _run(DESIGN_D)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "channel_section" and p["shape"] == "circular"
+    assert p["diameter"] == 0.3 and p["y"] == 0.19
+    assert p["top_width"] == 0.289 and p["area"] == 0.047
+    assert p["hydraulic_radius"] == 0.086
+    assert p["froude"] == 0.833 and p["regime"] == "subcritical"
+
+
+def test_plot_carries_pipe_section_for_check_and_slope():
+    p = _run(CHECK_HALF)["plots"][0]
+    assert p["kind"] == "channel_section" and p["y"] == 0.15
+    assert p["top_width"] == 0.3  # half-full: the free surface is the diameter
+    p = _run(DESIGN_S)["plots"][0]
+    assert p["y"] == 0.24 and p["froude"] == 0.524
+
+
+def test_refused_velocity_keeps_its_plot_but_no_diameter_keeps_none():
+    # Anomaly WITH results (too slow to self-cleanse): the section is the
+    # geometry, not a pass, so the plot stays — the settlement-exceedance
+    # precedent. Anomaly with NO design at all carries no plot.
+    p = _run(TOO_SLOW)["plots"]
+    assert len(p) == 1 and p[0]["kind"] == "channel_section"
+    assert _run(TOO_BIG)["plots"] == []

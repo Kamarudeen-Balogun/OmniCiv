@@ -146,7 +146,21 @@ def run(model: InfiltrationInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "infiltration_balance",
+                "format": "svg",
+                "storage_path": None,
+                # The water balance P = R + L, in mm — the stacked bar is
+                # the balance itself, and Φ = L/t is the steady loss rate
+                # the bar's loss segment accumulates at.
+                "rainfall_mm": P,
+                "runoff_mm": R,
+                "losses_mm": L,
+                "phi_mm_hr": phi,
+                "duration_hr": t,
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

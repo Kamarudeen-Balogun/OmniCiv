@@ -101,6 +101,16 @@ def test_golden_a_sky_civ_longitudinal():
     # Minimum steel is taken on the gross area: 0.0018·2000·200 = 720 — the
     # middle-strip exterior negative takes no moment, so it sits on it.
     assert float(params["A_{s,mid,ext_neg}"]) == pytest.approx(720.0, abs=0.5)
+    # DDM strip plot: the strip carries the run's own spans, strip widths
+    # and moment split (column strip 2000 mm, middle strip 2000 mm).
+    assert len(res["plots"]) == 1 and res["plots"][0]["kind"] == "slab_ddm"
+    plot = res["plots"][0]
+    assert plot["l1"] == 6000.0 and plot["l2"] == 4000.0 and plot["ln"] == 5500.0
+    assert plot["b_col"] == 2000.0 and plot["b_mid"] == 2000.0
+    assert plot["M0"] == pytest.approx(189.97, abs=0.05)
+    assert plot["moments"]["int_neg"] == pytest.approx(132.98, abs=0.05)
+    assert plot["col_moments"]["int_neg"] == pytest.approx(99.73, abs=0.05)
+    assert plot["mid_moments"]["ext_neg"] == pytest.approx(0.0, abs=0.01)
     assert res["provenance"]["module_key"] == "struct.rc_slab_ddm"
     assert res["provenance"]["module_version"] == "0.1.0"
 

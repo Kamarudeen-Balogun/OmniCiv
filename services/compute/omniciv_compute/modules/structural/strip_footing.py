@@ -35,8 +35,9 @@ materially, run the sizing on the service load and the RC checks on the
 factored load and take the larger width / deeper section. The footing's own
 self-weight is not included in N_Ed.
 
-No strip diagram renderer exists in v0.1.0, so this module emits no plot
-(``plots: []``) — the numbers are all in the results, steps and checks.
+A strip diagram renderer exists in v0.1.0: the run emits a ``strip_footing``
+plot (cross-section of the 1 m run — wall, footing, cantilever, one-way
+shear section at d from the face, uniform pressure) alongside the numbers.
 
 Deterministic, self-checking and fully transparent — the returned ``steps[]``
 are a Worked Calculation sufficient to reproduce every number by hand
@@ -490,6 +491,35 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
         round(utilisation, 3), None, "strip_bearing_pressure", cite,
     ))
 
+    # ── Strip-section plot ───────────────────────────────────────────────────
+    # Cross-section of the 1 m run: wall thickness t centred on the strip
+    # width B, overall depth h (None when not supplied), effective depth d,
+    # cantilever l_c past the wall face each side, one-way shear section at
+    # d from the face (drawn only when it falls inside the footing,
+    # l_v = l_c − d > 0), uniform bearing pressure q. Every value is one
+    # this run already computed — the renderer draws them, it never
+    # derives an engineering number. No punching perimeter: a continuous
+    # strip under a uniform line load has no two-way action.
+    plot = {
+        "kind": "strip_footing",
+        "code": code,
+        "mode": solve_for,
+        "B": round(B, 1),
+        "t": t,
+        "d": d,
+        "h": h,
+        "unit": _MM,
+        "cantilever": round(lc * 1000.0, 1),
+        "oneway_offset": d,
+        "oneway_inside": lv_m > 0,
+        "q_applied": round(q_app, 2),
+        "M_face": round(m_face, 3),
+        "A_s_req": round(as_req, 1),
+        "V_Ed": round(V_ed, 1),
+        "V_Rd": round(V_rd, 1) if V_rd is not None else 0.0,
+        "utilisation": round(utilisation, 3),
+    }
+
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [
         {"key": "B_prov", "symbol": "B", "value": round(B, 1), "unit": _MM, "classification": "result"},
@@ -543,7 +573,6 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
     limitations.extend([
         "eccentric or moment loading, inclined loads, uplift and sliding are outside this module",
         "settlement is not checked — the allowable pressure is taken as given from the geotechnical assessment",
-        "no strip diagram renderer exists in v0.1.0, so this run carries no plot",
     ])
 
     status = "ok" if checks.all_passed else "anomaly"
@@ -554,7 +583,7 @@ def run(model: StripFootingInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

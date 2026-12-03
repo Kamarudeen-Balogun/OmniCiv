@@ -966,6 +966,37 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         round(utilisation, 3), None, "slab_moments", cite,
     ))
 
+    # ── Slab-section plot ────────────────────────────────────────────────────
+    # Longitudinal section of the 1 m strip: effective span L, support
+    # condition, overall depth h (None when not supplied), effective depth
+    # d, span (sagging) and support (hogging) moments with the required
+    # steel, shear at the support and the required depth. Every value is
+    # one this run already computed — the renderer draws them, it never
+    # derives an engineering number. The punching column, when supplied,
+    # is carried for the caption only: its position along the span is not
+    # an input, so no column is drawn.
+    plot = {
+        "kind": "slab_oneway",
+        "code": code,
+        "mode": solve_for,
+        "support": support,
+        "L": round(L_mm, 1),
+        "w": w,
+        "d": d,
+        "h": h,
+        "unit": _MM,
+        "M_span": round(m_span, 3),
+        "M_sup": round(m_sup, 3),
+        "A_s_req": round(as_req, 1),
+        "A_s_dist": round(as_dist, 1) if as_dist is not None else None,
+        "V_Ed": round(v_ed, 1),
+        "V_Rd": round(v_rd, 1),
+        "d_req": round(d_req, 1),
+        "column": ({"N": model.N_Ed, "bc": model.bc, "hc": model.hc}
+                   if model.N_Ed is not None else None),
+        "utilisation": round(utilisation, 3),
+    }
+
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [
         {"key": "M_Ed", "symbol": "M_{Ed}", "value": round(m_gov, 3), "unit": _KNM_M, "classification": "result"},
@@ -1037,7 +1068,7 @@ def run(model: RcSlabInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

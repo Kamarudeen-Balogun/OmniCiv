@@ -285,6 +285,30 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
         ]
     )
 
+    # The elastic readings are the engine's own (σ, ε) pairs — the
+    # stress–strain chart plots exactly these points and the fitted line
+    # through the origin; nothing beyond the elastic range is drawn, because
+    # the test never measured it.
+    tensile_plot = {
+        "kind": "tensile_test",
+        "shape": model.shape,
+        "diameter_mm": model.diameter_mm,
+        "width_mm": model.width_mm,
+        "thickness_mm": model.thickness_mm,
+        "gauge_length_mm": L0,
+        "final_length_mm": Lu,
+        "area_mm2": round(A, 2),
+        "f_y": round(fy, 2),
+        "f_u": round(fu, 2),
+        "E": round(E, 0) if E is not None else None,
+        "elongation_pct": round(elong, 2),
+        "fu_fy_ratio": round(ratio, 3),
+        "elastic_points": (
+            [{"sigma": round(s, 1), "eps": round(e, 6)} for (s, e) in pts]
+            if E is not None
+            else []
+        ),
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -293,7 +317,7 @@ def run(model: SteelTensileInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [tensile_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

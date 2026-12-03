@@ -51,6 +51,7 @@ import math
 from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.structural.beam_deflection import BeamDeflectionInput
+from ._beam_plot import build_beam_plot
 
 VERSION = "0.1.0"
 _MM = "mm"
@@ -92,6 +93,255 @@ _CASE_NAMES = {
     "fixed_udl": "Fixed–fixed — full-span UDL",
     "fixed_point_mid": "Fixed–fixed — central point load",
 }
+
+
+def _beam_plot(model, EI, delta_mm, x_max_m):
+    """Closed-form V(x)/M(x)/delta(x) diagram for this run's load case.
+    The deflection curve is the same textbook closed form the headline
+    delta_max comes from (its value at x_max_m is delta_mm, by
+    construction); the shear/moment diagrams are the statics of the same
+    case, cross-checked against struct.beam_simply_supported in
+    test_beam_deflection.py. Fixing-moment signs follow the probe-verified
+    convention (left wall +|M|, right wall −|M|); a tie between sagging
+    and hogging extremes (fixed–fixed central point, |PL/8| both ends
+    and midspan) reports the sagging moment as governing, as the beam
+    module does."""
+    L = model.span_m
+    Lm = L * 1000.0
+    case = model.case
+    max_defl = {"x": round(x_max_m, 4), "y": round(delta_mm, 3)}
+
+    if case == "ss_udl":
+        w = model.w_kn_m
+
+        def v_at(x, side):
+            return w * L / 2.0 - w * x
+
+        def m_at(x, side):
+            return w * L * x / 2.0 - w * x * x / 2.0
+
+        def d_at(x, side):
+            xm = x * 1000.0
+            return w * xm * (Lm ** 3 - 2.0 * Lm * xm ** 2 + xm ** 3) / (24.0 * EI)
+
+        return build_beam_plot(
+            length=L,
+            supports=[{"position": 0.0, "kind": "pin"}, {"position": L, "kind": "roller"}],
+            point_loads=[],
+            distributed_loads=[{"start": 0.0, "end": L, "w_start": w, "w_end": w}],
+            reactions=[
+                {"position": 0.0, "value": w * L / 2.0, "label": "R_A"},
+                {"position": L, "value": w * L / 2.0, "label": "R_B"},
+            ],
+            v_at=v_at, m_at=m_at, d_at=d_at,
+            max_moment={"x": round(L / 2.0, 4), "m": round(w * L ** 2 / 8.0, 3)},
+            max_hogging=None, max_deflection=max_defl,
+        )
+    if case == "ss_point_mid":
+        P = model.P_kN
+        PN = P * 1000.0
+
+        def v_at(x, side):
+            return P / 2.0 if x < L / 2.0 or (x == L / 2.0 and side == "left") else -P / 2.0
+
+        def m_at(x, side):
+            return P * x / 2.0 if x <= L / 2.0 else P * (L - x) / 2.0
+
+        def d_at(x, side):
+            xm = x * 1000.0
+            if xm <= Lm / 2.0:
+                return PN * xm * (3.0 * Lm ** 2 - 4.0 * xm ** 2) / (48.0 * EI)
+            xr = Lm - xm
+            return PN * xr * (3.0 * Lm ** 2 - 4.0 * xr ** 2) / (48.0 * EI)
+
+        return build_beam_plot(
+            length=L,
+            supports=[{"position": 0.0, "kind": "pin"}, {"position": L, "kind": "roller"}],
+            point_loads=[{"position": L / 2.0, "magnitude": P}],
+            distributed_loads=[],
+            reactions=[
+                {"position": 0.0, "value": P / 2.0, "label": "R_A"},
+                {"position": L, "value": P / 2.0, "label": "R_B"},
+            ],
+            v_at=v_at, m_at=m_at, d_at=d_at,
+            max_moment={"x": round(L / 2.0, 4), "m": round(P * L / 4.0, 3)},
+            max_hogging=None, max_deflection=max_defl,
+        )
+    if case == "ss_point":
+        P = model.P_kN
+        PN = P * 1000.0
+        a = model.a_m
+        a_mm = a * 1000.0
+        b = L - a
+        b_mm = Lm - a_mm
+        r_a = P * b / L
+        r_b = P * a / L
+
+        def v_at(x, side):
+            return r_a if x < a or (x == a and side == "left") else -r_b
+
+        def m_at(x, side):
+            return r_a * x if x <= a else r_b * (L - x)
+
+        def d_at(x, side):
+            xm = x * 1000.0
+            if xm <= a_mm:
+                return PN * b_mm * xm * (Lm ** 2 - xm ** 2 - b_mm ** 2) / (6.0 * EI * Lm)
+            xr = Lm - xm
+            return PN * a_mm * xr * (Lm ** 2 - xr ** 2 - a_mm ** 2) / (6.0 * EI * Lm)
+
+        return build_beam_plot(
+            length=L,
+            supports=[{"position": 0.0, "kind": "pin"}, {"position": L, "kind": "roller"}],
+            point_loads=[{"position": a, "magnitude": P}],
+            distributed_loads=[],
+            reactions=[
+                {"position": 0.0, "value": r_a, "label": "R_A"},
+                {"position": L, "value": r_b, "label": "R_B"},
+            ],
+            v_at=v_at, m_at=m_at, d_at=d_at,
+            max_moment={"x": round(a, 4), "m": round(r_a * a, 3)},
+            max_hogging=None, max_deflection=max_defl,
+        )
+    if case == "cant_udl":
+        w = model.w_kn_m
+
+        def v_at(x, side):
+            return w * L - w * x
+
+        def m_at(x, side):
+            return -w * L ** 2 / 2.0 + w * L * x - w * x * x / 2.0
+
+        def d_at(x, side):
+            xm = x * 1000.0
+            return w * xm ** 2 * (xm ** 2 - 4.0 * Lm * xm + 6.0 * Lm ** 2) / (24.0 * EI)
+
+        return build_beam_plot(
+            length=L,
+            supports=[{"position": 0.0, "kind": "fixed"}],
+            point_loads=[],
+            distributed_loads=[{"start": 0.0, "end": L, "w_start": w, "w_end": w}],
+            reactions=[{"position": 0.0, "value": w * L, "label": "R_A",
+                        "moment": w * L ** 2 / 2.0}],
+            v_at=v_at, m_at=m_at, d_at=d_at,
+            max_moment={"x": 0.0, "m": round(-w * L ** 2 / 2.0, 3)},
+            max_hogging={"x": 0.0, "m": round(-w * L ** 2 / 2.0, 3)},
+            max_deflection=max_defl,
+        )
+    if case == "cant_point_end":
+        P = model.P_kN
+        PN = P * 1000.0
+
+        def v_at(x, side):
+            return P
+
+        def m_at(x, side):
+            return -P * (L - x)
+
+        def d_at(x, side):
+            xm = x * 1000.0
+            return PN * xm ** 2 * (3.0 * Lm - xm) / (6.0 * EI)
+
+        return build_beam_plot(
+            length=L,
+            supports=[{"position": 0.0, "kind": "fixed"}],
+            point_loads=[{"position": L, "magnitude": P}],
+            distributed_loads=[],
+            reactions=[{"position": 0.0, "value": P, "label": "R_A", "moment": P * L}],
+            v_at=v_at, m_at=m_at, d_at=d_at,
+            max_moment={"x": 0.0, "m": round(-P * L, 3)},
+            max_hogging={"x": 0.0, "m": round(-P * L, 3)},
+            max_deflection=max_defl,
+        )
+    if case == "cant_point":
+        P = model.P_kN
+        PN = P * 1000.0
+        a = model.a_m
+        a_mm = a * 1000.0
+
+        def v_at(x, side):
+            return P if x < a or (x == a and side == "left") else 0.0
+
+        def m_at(x, side):
+            return -P * (a - x) if x < a else 0.0
+
+        def d_at(x, side):
+            xm = x * 1000.0
+            if xm <= a_mm:
+                return PN * xm ** 2 * (3.0 * a_mm - xm) / (6.0 * EI)
+            return PN * a_mm ** 2 * (3.0 * xm - a_mm) / (6.0 * EI)
+
+        return build_beam_plot(
+            length=L,
+            supports=[{"position": 0.0, "kind": "fixed"}],
+            point_loads=[{"position": a, "magnitude": P}],
+            distributed_loads=[],
+            reactions=[{"position": 0.0, "value": P, "label": "R_A", "moment": P * a}],
+            v_at=v_at, m_at=m_at, d_at=d_at,
+            max_moment={"x": 0.0, "m": round(-P * a, 3)},
+            max_hogging={"x": 0.0, "m": round(-P * a, 3)},
+            max_deflection=max_defl,
+        )
+    if case == "fixed_udl":
+        w = model.w_kn_m
+
+        def v_at(x, side):
+            return w * L / 2.0 - w * x
+
+        def m_at(x, side):
+            return -w * L ** 2 / 12.0 + w * L * x / 2.0 - w * x * x / 2.0
+
+        def d_at(x, side):
+            xm = x * 1000.0
+            return w * xm ** 2 * (Lm - xm) ** 2 / (24.0 * EI)
+
+        return build_beam_plot(
+            length=L,
+            supports=[{"position": 0.0, "kind": "fixed"}, {"position": L, "kind": "fixed"}],
+            point_loads=[],
+            distributed_loads=[{"start": 0.0, "end": L, "w_start": w, "w_end": w}],
+            reactions=[
+                {"position": 0.0, "value": w * L / 2.0, "label": "R_A",
+                 "moment": w * L ** 2 / 12.0},
+                {"position": L, "value": w * L / 2.0, "label": "R_B",
+                 "moment": -w * L ** 2 / 12.0},
+            ],
+            v_at=v_at, m_at=m_at, d_at=d_at,
+            max_moment={"x": 0.0, "m": round(-w * L ** 2 / 12.0, 3)},
+            max_hogging={"x": 0.0, "m": round(-w * L ** 2 / 12.0, 3)},
+            max_deflection=max_defl,
+        )
+    # fixed_point_mid
+    P = model.P_kN
+    PN = P * 1000.0
+
+    def v_at(x, side):
+        return P / 2.0 if x < L / 2.0 or (x == L / 2.0 and side == "left") else -P / 2.0
+
+    def m_at(x, side):
+        return -P * L / 8.0 + P * x / 2.0 if x <= L / 2.0 else -P * L / 8.0 + P * (L - x) / 2.0
+
+    def d_at(x, side):
+        xm = x * 1000.0
+        if xm <= Lm / 2.0:
+            return PN * xm ** 2 * (3.0 * Lm - 4.0 * xm) / (48.0 * EI)
+        xr = Lm - xm
+        return PN * xr ** 2 * (3.0 * Lm - 4.0 * xr) / (48.0 * EI)
+
+    return build_beam_plot(
+        length=L,
+        supports=[{"position": 0.0, "kind": "fixed"}, {"position": L, "kind": "fixed"}],
+        point_loads=[{"position": L / 2.0, "magnitude": P}],
+        distributed_loads=[],
+        reactions=[
+            {"position": 0.0, "value": P / 2.0, "label": "R_A", "moment": P * L / 8.0},
+            {"position": L, "value": P / 2.0, "label": "R_B", "moment": -P * L / 8.0},
+        ],
+        v_at=v_at, m_at=m_at, d_at=d_at,
+        max_moment={"x": round(L / 2.0, 4), "m": round(P * L / 8.0, 3)},
+        max_hogging={"x": 0.0, "m": round(-P * L / 8.0, 3)},
+        max_deflection=max_defl,
+    )
 
 
 def run(model: BeamDeflectionInput, standard_citation: str | None = None) -> dict:
@@ -262,7 +512,7 @@ def run(model: BeamDeflectionInput, standard_citation: str | None = None) -> dic
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [_beam_plot(model, EI, delta_mm, x_max_m)],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

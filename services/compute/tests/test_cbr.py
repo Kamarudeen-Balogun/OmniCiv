@@ -111,3 +111,29 @@ def test_validation_rejects_bad_inputs():
     # Module.run returns a validation_error envelope (it does not raise).
     assert module.run({"load_2_5": 1.0})["status"] == "validation_error"  # load at 5.0 mm missing
     assert module.run({"load_2_5": -1.0, "load_5_0": 1.4})["status"] == "validation_error"  # negative load
+
+
+# ── Plot ────────────────────────────────────────────────────────────────────
+
+def test_plot_carries_both_curves_and_the_governing_value():
+    out = _run(MAIN)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "cbr_curve"
+    assert p["test_points"] == [
+        {"penetration_mm": 0.0, "load_kN": 0.0},
+        {"penetration_mm": 2.5, "load_kN": 1.0},
+        {"penetration_mm": 5.0, "load_kN": 1.4},
+    ]
+    assert p["standard_points"][1] == {"penetration_mm": 2.5, "load_kN": 13.44}
+    assert p["standard_points"][2] == {"penetration_mm": 5.0, "load_kN": 20.16}
+    assert p["cbr_2_5"] == 7.44 and p["cbr_5_0"] == 6.94
+    assert p["governing"] == 7.44 and p["governing_at"] == "2.5 mm"
+    assert p["mr"] == 74.4 and p["description"] == "fair subgrade"
+
+
+def test_plot_repeat_example_governs_at_5mm_and_withholds_mr():
+    out = _run(REPEAT_CONFIRMED)
+    p = out["plots"][0]
+    assert p["governing"] == 24.8 and p["governing_at"] == "5.0 mm"
+    assert p["mr"] is None

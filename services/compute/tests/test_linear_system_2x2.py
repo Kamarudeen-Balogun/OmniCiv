@@ -18,6 +18,8 @@ hand-verified calculation exactly.
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -127,3 +129,28 @@ def test_singular_system_refused():
     # Through the registry the refusal is a validation_error, not a crash.
     out = module.run(singular, standard_citation=CITATION)
     assert out["status"] == "validation_error"
+
+
+def test_plot_lines_meet_at_solution():
+    out = _result(BASE)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "linear_system"
+    assert (plot["x_sol"], plot["y_sol"]) == (2, 3)
+    assert plot["det"] == -17
+    for line, (a, b, c) in zip(plot["lines"], [(2.0, 3.0, 13.0), (5.0, -1.0, 7.0)]):
+        for (x, y) in ((line["x0"], line["y0"]), (line["x1"], line["y1"])):
+            assert math.isclose(a * x + b * y, c, abs_tol=0.01)
+    # The solution lies on both drawn segments.
+    for line in plot["lines"]:
+        assert min(line["x0"], line["x1"]) <= 2 <= max(line["x0"], line["x1"])
+        assert min(line["y0"], line["y1"]) <= 3 <= max(line["y0"], line["y1"])
+
+
+def test_plot_vertical_line():
+    out = _result({"a1": 2.0, "b1": 3.0, "c1": 12.0, "a2": 1.0, "b2": 0.0, "c2": 2.0})
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert (plot["x_sol"], plot["y_sol"]) == (2.0, 2.6667)
+    vertical = plot["lines"][1]
+    assert vertical["x0"] == vertical["x1"] == 2.0

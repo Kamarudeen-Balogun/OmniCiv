@@ -122,3 +122,35 @@ def test_validation_rejects_bad_inputs():
     assert module.run({"mode": "constant_head", "volume_cm3": 250.0})["status"] == "validation_error"  # rest missing
     assert module.run({**FALLING_HEAD, "h2_mm": 800.0})["status"] == "validation_error"  # head must fall (h2 < h1)
     assert module.run({**CONSTANT_HEAD, "time_s": 0.0})["status"] == "validation_error"  # zero time
+
+
+# ── Plot ────────────────────────────────────────────────────────────────────
+
+def test_plot_constant_head_carries_the_apparatus():
+    out = _run(CONSTANT_HEAD)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "permeability_test"
+    assert p["mode"] == "constant_head"
+    assert p["length_mm"] == 100.0 and p["area_mm2"] == 1000.0
+    assert math.isclose(p["diameter_mm"], 35.7, abs_tol=0.05)  # √(4·1000/π)
+    assert p["head_mm"] == 500.0 and p["volume_cm3"] == 250.0
+    assert math.isclose(p["k_ms"], 8.333e-4, rel_tol=1e-3)
+
+
+def test_plot_falling_head_carries_the_standpipe():
+    out = _run(FALLING_HEAD)
+    p = out["plots"][0]
+    assert p["kind"] == "permeability_test" and p["mode"] == "falling_head"
+    assert p["h1_mm"] == 800.0 and p["h2_mm"] == 400.0
+    assert math.isclose(p["standpipe_diameter_mm"], 11.3, abs_tol=0.05)  # √(4·100/π)
+    assert math.isclose(p["k_ms"], 2.3105e-5, rel_tol=1e-3)
+
+
+def test_plot_hazen_is_the_d10_scale_and_refused_hazen_has_none():
+    out = _run(HAZEN)
+    p = out["plots"][0]
+    assert p["kind"] == "permeability_test" and p["mode"] == "hazen"
+    assert p["d10_mm"] == 0.2 and p["hazen_c"] == 100.0
+    assert math.isclose(p["k_ms"], 4.0e-4, rel_tol=1e-3)
+    assert _run({**HAZEN, "d10_mm": 5.0})["plots"] == []  # refused: no results, no plot

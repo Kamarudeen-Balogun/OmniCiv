@@ -60,7 +60,7 @@ def test_ssd_matches_hand_calc():
     assert math.isclose(vals["d_braking"], 127.00, abs_tol=0.05)
     assert math.isclose(vals["SSD"], 196.50, abs_tol=0.05)
     assert [r["key"] for r in out["results"]] == ["d_reaction", "d_braking", "SSD"]
-    assert out["plots"] == []
+    assert [p["kind"] for p in out["plots"]] == ["sight_distance"]
     assert all(CITATION in s["citation"] for s in out["steps"])
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["provided_adequate"] is True
@@ -164,3 +164,31 @@ def test_worked_calculation_present_and_reproducible():
     assert out["provenance"]["module_key"] == "trn.sight_distance"
     assert out["provenance"]["module_version"] == "0.1.0"
     assert _result({**BASE})["results"] == _result({**BASE})["results"]
+
+
+def test_plot_carries_profile_segments():
+    out = _result({**BASE, "provided_sight_distance": 210.0, "decision_time": 5.0,
+                   "passing_t1": 4.0, "passing_speed_diff": 15.0, "passing_accel": 2.5,
+                   "passing_t2": 10.0, "opposing_speed": 80.0, "passing_clearance": 30.0})
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "sight_distance"
+    assert math.isclose(plot["d_reaction"], 69.50, abs_tol=0.05)
+    assert math.isclose(plot["d_braking"], 127.00, abs_tol=0.05)
+    assert math.isclose(plot["ssd"], 196.50, abs_tol=0.05)
+    assert math.isclose(plot["dsd"], 266.00, abs_tol=0.05)
+    assert math.isclose(plot["psd"], 630.48, abs_tol=0.05)
+    assert math.isclose(plot["psd_parts"]["d1"], 100.08, abs_tol=0.05)
+    assert math.isclose(plot["psd_parts"]["d2"], 278.00, abs_tol=0.05)
+    assert math.isclose(plot["psd_parts"]["d3"], 30.0, abs_tol=0.05)
+    assert math.isclose(plot["psd_parts"]["d4"], 222.40, abs_tol=0.05)
+    assert plot["provided"] == 210.0
+    assert math.isclose(plot["d_reaction"] + plot["d_braking"], plot["ssd"], abs_tol=0.01)
+
+
+def test_plot_without_optional_distances():
+    out = _result(BASE)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["dsd"] is None and plot["psd"] is None and plot["psd_parts"] is None
+    assert plot["provided"] is None

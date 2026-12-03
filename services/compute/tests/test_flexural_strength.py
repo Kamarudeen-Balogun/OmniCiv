@@ -115,3 +115,30 @@ def test_rejects_invalid_inputs():
     module = registry.get("mat.flexural_strength")
     bad = module.run({"loading": "third_point", "span": 300.0, "width": 100.0, "depth": 100.0, "specimens": []})
     assert bad["status"] == "validation_error"
+
+
+def test_plot_prism_and_specimens():
+    out = _result()
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "flexural_prism"
+    assert plot["loading"] == "third_point"
+    assert plot["span_mm"] == 300.0 and plot["width_mm"] == 100.0 and plot["depth_mm"] == 100.0
+    assert [s["f_r"] for s in plot["specimens"]] == [4.50, 4.95, 5.40]
+    assert [s["load_kn"] for s in plot["specimens"]] == [15.0, 16.5, 18.0]
+    assert math.isclose(plot["f_rm"], 4.95, abs_tol=0.01)
+    assert math.isclose(plot["f_rk"], 4.212, abs_tol=0.01)
+    assert plot["specified"] == 4.0
+
+
+def test_plot_centre_point_loading():
+    out = _result({
+        "loading": "centre_point",
+        "span": 300.0,
+        "width": 100.0,
+        "depth": 100.0,
+        "specimens": [{"failure_load": 10.0}, {"failure_load": 10.0}],
+    })
+    (plot,) = out["plots"]
+    assert plot["loading"] == "centre_point"
+    assert [s["f_r"] for s in plot["specimens"]] == [4.50, 4.50]

@@ -54,6 +54,11 @@ CHECK of a given cap and its provided steel — never sized here.
 Deterministic, self-checking and fully transparent (docs/GUARDRAILS.md
 §4); the LLM must never reproduce this math. A pile that cannot carry
 the demand is reported honestly rather than fabricated.
+
+The run carries a ``pile_capacity`` plot: the pile in elevation with
+its shaft and base resistances, the resistance-vs-depth curve (the
+module's own capacity function at shorter lengths), and the cap
+block where the cap was checked.
 """
 from __future__ import annotations
 
@@ -406,6 +411,9 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
 
     # ── Ultimate / allowable / design resistance ─────────────────────────────
     results: list[dict] = []
+    allowable: float | None = None
+    allowable_label = "Q_a"
+    util_out: float | None = None
     if L_req is not None:
         results.append({"key": "L_req", "symbol": "L", "value": round(L_req, 1), "unit": _M, "classification": "result"})
     if code == "EC7":
@@ -423,6 +431,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             round(Rk, 1), _KN, "pile_ec7_resistance", geo_cite,
         ))
         Rd = Rk / model.gamma_t
+        allowable = Rd
+        allowable_label = "R_{c;d}"
         steps.append(_step(
             "Design resistance (total resistance factor γ_t)",
             r"R_{c;d}=\dfrac{R_{c;k}}{\gamma_t}",
@@ -442,6 +452,8 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
             note="Shaft plus base — the two mechanisms add, because they mobilise at different settlements and the sum is the standard design model",
         ))
         Qall = Qult / model.FS
+        allowable = Qall
+        allowable_label = "Q_a"
         steps.append(_step(
             "Allowable capacity",
             r"Q_a = \dfrac{Q_u}{FS}",
@@ -459,6 +471,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         Qapp = float(model.Q)
         if code == "EC7":
             util = Qapp / Rd
+            util_out = util
             ok = util <= 1.0 + 1e-9
             steps.append(_step(
                 "Verify the design action against the design resistance",
@@ -471,6 +484,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
                             "value": round(util, 3), "unit": "", "classification": "result"})
         else:
             util = Qapp / Qall
+            util_out = util
             fs_mob = Qult / Qapp
             ok = fs_mob >= model.FS - 1e-9
             steps.append(_step(
@@ -492,6 +506,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
 
     # ── Pile-cap check (optional secondary result set) ───────────────────────
     cap_utils: dict[str, float] = {}
+    cap_plot: dict | None = None
     if model.cap_B is not None:
         N = float(model.Q)
         B, Lcap = model.cap_B, model.cap_L
@@ -850,6 +865,26 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         results.append({"key": "cap_v_Ed", "symbol": "v_{Ed}", "value": round(v_ed, 4), "unit": _MPA, "classification": "result"})
         results.append({"key": "cap_v_Rd", "symbol": "v_{Rd}", "value": round(v_rdc_out, 4), "unit": _MPA, "classification": "result"})
         results.append({"key": "cap_utilization", "symbol": "U_{cap}", "value": round(cap_util, 3), "unit": "", "classification": "result"})
+        # Cap geometry for the figure (mm → m); the elevation draws the cap
+        # block and column stub over the one pile below, the other piles of
+        # the grid being out of the section — stated in the caption.
+        cap_plot = {
+            "B_m": round(B / 1000.0, 3),
+            "L_m": round(Lcap / 1000.0, 3),
+            "bc_m": round(bc / 1000.0, 3),
+            "hc_m": round(hc / 1000.0, 3),
+            "d_m": round(d / 1000.0, 3),
+            "h_m": round(h / 1000.0, 3) if h is not None else None,
+            "n_piles": n,
+            "spacing_m": round(s / 1000.0, 3),
+            "M_face": round(m_gov, 2),
+            "As_req": round(as_req_gov, 1),
+            "V_Ed": round(ow_gov["V"], 1),
+            "V_Rd": round(ow_gov["V_Rd"], 1) if ow_gov["V_Rd"] is not None else None,
+            "v_Ed": round(v_ed, 4),
+            "v_Rd": round(v_rdc_out, 4),
+            "U_cap": round(cap_util, 3),
+        }
 
     # ── Parameters (nomenclature) ─────────────────────────────────────────────
     parameters: list[dict] = [
@@ -906,6 +941,35 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
     if model.cap_B is None:
         limitations.append("pile-cap check not run — supply the cap dimensions and pile grid to enable it")
 
+    # The pile figure: the pile in elevation (shaft friction along the
+    # shaft, end bearing at the base, cap block + column stub where the
+    # cap was checked) plus the resistance-vs-depth curve — the module's
+    # own capacity function re-evaluated at shorter lengths, so the curve
+    # is the answer's own arithmetic, not a new calculation.
+    curve = [{"z_m": round(L * i / 12.0, 3),
+              "Qs_kN": round(_capacity(L * i / 12.0)["Qs"], 1),
+              "Qb_kN": round(_capacity(L * i / 12.0)["Qb"], 1),
+              "Qult_kN": round(_capacity(L * i / 12.0)["Qult"], 1)}
+             for i in range(13)]
+    plot = {
+        "kind": "pile_capacity",
+        "D": D,
+        "L": L,
+        "soil": soil,
+        "code": code,
+        "Q": model.Q,
+        "Qs": round(Qs, 1),
+        "Qb": round(Qb, 1),
+        "Qult": round(Qult, 1),
+        "allowable": round(allowable, 1) if allowable is not None else None,
+        "allowable_label": allowable_label,
+        "fs": round(cap["fs"], 2),
+        "qb": round(cap["qb"], 2),
+        "utilisation": round(util_out, 3) if util_out is not None else None,
+        "curve": curve,
+        "cap": cap_plot,
+    }
+
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -914,7 +978,7 @@ def run(model: PileCapacityInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

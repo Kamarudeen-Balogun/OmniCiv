@@ -71,7 +71,7 @@ def test_matches_hand_calc():
     y_step = next(s for s in out["steps"] if "y–y axis" in s["label"])
     assert math.isclose(y_step["value"], 197.8, abs_tol=0.5)
     assert all("BS 5950-1" in s["citation"] for s in out["steps"])
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "steel_column"
     # Suitability signals: P_c and the utilisation are results; the
     # governing axis is named in the p_c parameter.
     pc_param = next(p for p in out["parameters"] if p["symbol"] == "p_c")
@@ -141,3 +141,31 @@ def test_worked_calculation_present():
 
 def test_reproducible():
     assert _result(BASE)["results"] == _result(BASE)["results"]
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_column_elevation():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "steel_column"
+    assert plot["height_mm"] == 4000.0
+    assert plot["L_ex"] == 4000.0 and plot["L_ey"] == 4000.0
+    assert plot["lambda_x"] == 36.13 and plot["lambda_y"] == 61.73
+    assert plot["governing_axis"] == "y"
+    assert plot["P_c"] == 1843.0
+    assert plot["axial_load"] == 1400.0 and plot["utilisation"] == 0.76
+    # I-section outline from the classification dims: bf = 2*122.7 + 8.6,
+    # D = 200.3 + 2*14.2.
+    assert plot["bf"] == 254.0 and plot["D"] == 228.7
+    assert plot["tf"] == 14.2 and plot["tw"] == 8.6
+
+
+def test_plot_column_without_section_dims():
+    out = _result({k: v for k, v in BASE.items()
+                   if k not in ("b_outstand", "T", "web_d", "web_t")})
+    plot = out["plots"][0]
+    assert plot["kind"] == "steel_column"
+    assert plot["bf"] is None and plot["D"] is None
+    assert plot["height_mm"] == 4000.0 and plot["governing_axis"] == "y"

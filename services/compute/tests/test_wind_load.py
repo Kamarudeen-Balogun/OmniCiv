@@ -80,7 +80,7 @@ def test_asce_matches_hand_calc():
     # Every step cites ASCE 7-16 — never the Eurocode.
     assert all("ASCE 7-16" in s["citation"] for s in out["steps"])
     assert all("EN 1991" not in a for a in out["assumptions"])
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "wind_load"
     # Suitability signals: the reference pressure and the total force are
     # results, and the face area is a visible derived parameter.
     area = next(p for p in out["parameters"] if p["symbol"] == "A")
@@ -104,7 +104,7 @@ def test_ec_matches_hand_calc():
     assert math.isclose(cr_step["value"], 1.0067, abs_tol=0.001)
     assert all("BS EN 1991-1-4" in s["citation"] for s in out["steps"])
     assert all("ASCE" not in a for a in out["assumptions"])
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "wind_load"
 
 
 def test_ec_cpe_interpolation():
@@ -145,3 +145,26 @@ def test_worked_calculation_present():
 def test_reproducible():
     assert _result(ASCE, "ASCE 7-16, §26.10")["results"] == _result(ASCE, "ASCE 7-16, §26.10")["results"]
     assert _result(EC, "BS EN 1991-1-4:2005, §4.5")["results"] == _result(EC, "BS EN 1991-1-4:2005, §4.5")["results"]
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_asce_face():
+    out = _result(ASCE, "ASCE 7-16, §26.10")
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "wind_load"
+    assert plot["B"] == 20.0 and plot["H"] == 10.0
+    # ASCE 7 takes no depth input — the 3D depth is nominal, equal to B.
+    assert plot["depth"] == 20.0
+    assert plot["p_windward"] == 0.718 and plot["p_leeward"] == -0.505
+    assert plot["F_wind"] == 244.5 and plot["F_external"] == 184.42
+
+
+def test_plot_ec1_depth_from_slenderness():
+    out = _result(EC, "BS EN 1991-1-4:2005, §7.2")
+    plot = out["plots"][0]
+    assert plot["kind"] == "wind_load"
+    # EC1: depth = H / (h/d) = 10 / 1.0 — an input of the run, not nominal.
+    assert plot["depth"] == 10.0
+    assert plot["B"] == 20.0 and plot["H"] == 10.0

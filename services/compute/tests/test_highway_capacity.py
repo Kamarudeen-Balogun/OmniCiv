@@ -64,7 +64,7 @@ def test_freeway_matches_hand_calc():
     assert math.isclose(vals["density"], 24.46, abs_tol=0.05)
     assert _param(out, "LOS")["value"] == "C"
     assert [r["key"] for r in out["results"]] == registry.get("trn.highway_capacity").output_keys
-    assert out["plots"] == []
+    assert [p["kind"] for p in out["plots"]] == ["highway_segment"]
     assert all(CITATION in s["citation"] for s in out["steps"])
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["within_capacity"] is True
@@ -171,3 +171,21 @@ def test_worked_calculation_present_and_reproducible():
     again = _result({"volume": 4500.0, "phf": 0.92, "num_lanes": 3,
                      "pct_trucks": 10.0, "terrain": "level", "free_flow_speed": 70.0})
     assert again["results"] == out["results"]
+
+
+def test_plot_segment_and_spacing():
+    out = _result({
+        "volume": 4500.0, "phf": 0.92, "num_lanes": 3,
+        "pct_trucks": 10.0, "terrain": "level", "free_flow_speed": 70.0,
+    })
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "highway_segment"
+    assert plot["los"] == "C"
+    assert plot["num_lanes"] == 3
+    assert math.isclose(plot["v_p"], 1711.96, abs_tol=0.5)
+    assert plot["cap_lane"] == 2400
+    assert math.isclose(plot["vc_ratio"], 0.713, abs_tol=0.001)
+    assert math.isclose(plot["density"], 24.46, abs_tol=0.05)
+    assert math.isclose(plot["spacing_m"], 1609.34 / 24.46, abs_tol=0.05)
+    assert math.isclose(plot["length_m"], 3.0 * plot["spacing_m"], abs_tol=0.05)

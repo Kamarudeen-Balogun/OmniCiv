@@ -144,3 +144,24 @@ def test_non_monotonic_elastic_readings_skip_modulus():
     assert _vals(out)["E"] is None
     assert any("modulus not computed" in lim for lim in out["limitations"])
     assert math.isclose(_vals(out)["f_y"], 486.31, abs_tol=0.01)
+
+
+def test_plot_coupon_and_elastic_points():
+    out = _result(GOLDEN)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "tensile_test"
+    assert plot["shape"] == "round" and plot["diameter_mm"] == 12.0
+    assert plot["gauge_length_mm"] == 60.0 and plot["final_length_mm"] == 69.0
+    assert math.isclose(plot["f_y"], 486.31, abs_tol=0.05)
+    assert math.isclose(plot["f_u"], 601.25, abs_tol=0.05)
+    assert len(plot["elastic_points"]) == 3
+    assert plot["elastic_points"][0] == {"sigma": 88.4, "eps": 0.000442}
+    assert plot["E"] == 199925.0
+
+
+def test_plot_without_readings_has_no_curve():
+    out = _result({k: v for k, v in GOLDEN.items() if k != "elastic_readings"})
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["E"] is None and plot["elastic_points"] == []

@@ -146,3 +146,15 @@ def test_rejects_invalid_inputs():
     # No pipe, no meter.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "D1": 0.0})
+
+
+# ── Plot: Venturi elevation ───────────────────────────────────────────────────
+
+def test_plot_carries_venturi_geometry():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "venturi_meter"
+    assert p["D1"] == 0.3 and p["D2"] == 0.15 and p["Q"] == 0.1
+    assert p["V1"] == 1.4147 and p["V2"] == 5.6588
+    assert p["dp"] == 15.01 and p["dh"] == 1.53

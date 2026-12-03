@@ -163,6 +163,20 @@ def run(model: FloodFrequencyInput, standard_citation: str | None = None) -> dic
         f"{n} years of record is short for a {T:g}-year estimate — the result is an extrapolation, and its uncertainty is large",
     ]
 
+    # ── Plot: the fitted Gumbel frequency curve ──────────────────────────────
+    # Q(T) = u + β·y(T) at the standard return periods, plus the requested
+    # T when it is not one of them — the same unrounded chain as the steps.
+    _curve_T = [2.0, 5.0, 10.0, 25.0, 50.0, 100.0, 200.0, 500.0]
+    if float(T) not in _curve_T:
+        _curve_T.append(float(T))
+    _curve = [
+        {
+            "T": t,
+            "Q": round(u_raw + beta_raw * (-math.log(-math.log(1.0 - 1.0 / t))), 1),
+        }
+        for t in sorted(_curve_T)
+    ]
+
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -171,7 +185,23 @@ def run(model: FloodFrequencyInput, standard_citation: str | None = None) -> dic
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "flood_frequency",
+                "format": "svg",
+                "storage_path": None,
+                "mean": mean,
+                "std_dev": s,
+                "n_years": n,
+                "return_period": T,
+                "beta": beta,
+                "location": u,
+                "y_T": y_T,
+                "Q_T": Q_T,
+                "curve": _curve,
+                "discharge_unit": _M3_S,
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

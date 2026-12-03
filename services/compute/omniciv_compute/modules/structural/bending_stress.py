@@ -168,6 +168,32 @@ def run(model: BendingStressInput, standard_citation: str | None = None) -> dict
         "sagging moment: top fibres in compression, bottom fibres in tension — equal magnitude for a symmetric section",
     ]
 
+    # ── Plot: the linear stress distribution across the depth ───────────────
+    # y is measured from the neutral axis, positive toward the bottom fibre
+    # (the tension side for a sagging moment), so σ = M·y/I is positive
+    # (tension) at the bottom and negative (compression) at the top. The
+    # 13 samples include the neutral axis (y = 0, σ = 0) and both faces
+    # (σ = ±σ_max) — the renderer draws the profile straight from them.
+    n_prof = 13
+    profile = [
+        {"y": round(-d / 2.0 + d * i / (n_prof - 1), 3),
+         "sigma": round(M_Nmm * (-d / 2.0 + d * i / (n_prof - 1)) / I_raw, 3)}
+        for i in range(n_prof)
+    ]
+    plot = {
+        "kind": "stress_profile",
+        "distribution": "linear",
+        "shape": "rectangular",
+        "b": b,
+        "d": d,
+        "moment": M_knm,
+        "sigma_max": sigma,
+        "profile": profile,
+        "length_unit": "mm",
+        "stress_unit": _MPA,
+        "moment_unit": "kN·m",
+    }
+
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -176,7 +202,7 @@ def run(model: BendingStressInput, standard_citation: str | None = None) -> dict
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

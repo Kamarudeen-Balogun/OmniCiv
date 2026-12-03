@@ -219,6 +219,26 @@ def run(model: SignalTimingInput, standard_citation: str | None = None) -> dict:
         "delay is Webster's average delay per vehicle on the practical cycle; it is defined only while a phase's degree of saturation stays below 1",
     ])
 
+    signal_plot = {
+        "kind": "signal_timing",
+        "cycle": round(cycle, 2),
+        "optimum_cycle": round(co, 2),
+        "lost_time": L,
+        "phases": [
+            {
+                "name": p.name,
+                "y": round(y, 4),
+                "green": round(g, 2),
+                "delay": round(d, 2) if d is not None else None,
+            }
+            for p, y, g, d in zip(phases, ratios, greens, delays)
+        ],
+        "ped": (
+            {"phase": model.pedestrian_phase, "min_green": round(ped_min, 2)}
+            if ped_min is not None
+            else None
+        ),
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -227,7 +247,7 @@ def run(model: SignalTimingInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [signal_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

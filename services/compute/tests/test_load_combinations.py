@@ -135,7 +135,7 @@ def test_worked_calculation_and_provenance():
     assert out["provenance"]["module_key"] == "struct.load_combinations"
     assert out["provenance"]["module_version"] == "0.2.0"
     assert out["plot"] is None
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "load_combinations"
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["values_finite"] is True
     assert checks["at_least_one_case"] is True
@@ -312,3 +312,46 @@ def test_bs8110_rejects_rain_and_seismic():
         )
         assert bad["status"] == "validation_error"
         assert any(bad_type in e["msg"] and "BS8110" in e["msg"] for e in bad["errors"])
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_ec0_bar_chart():
+    out = _result(EC0_INPUTS)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "load_combinations"
+    assert plot["code"] == "EC0"
+    assert plot["effect_label"] == "Bending moment at midspan"
+    assert plot["effect_unit"] == "kN·m"
+    groups = {g["label"]: g["bars"] for g in plot["groups"]}
+    assert list(groups) == [
+        "ULS 6.10", "SLS characteristic", "SLS frequent", "SLS quasi-permanent",
+    ]
+    uls = groups["ULS 6.10"]
+    assert [b["value"] for b in uls] == [261.0, 226.0, 258.0, 223.0]
+    assert [b["label"] for b in uls] == [
+        "imposed leading, γG = 1.35",
+        "imposed leading, γG = 1",
+        "wind leading, γG = 1.35",
+        "wind leading, γG = 1",
+    ]
+    # Exactly one governing bar per group — the group's maximum.
+    for label, bars in groups.items():
+        gov = [b for b in bars if b["governing"]]
+        assert len(gov) == 1, label
+        assert gov[0]["value"] == max(b["value"] for b in bars)
+    assert groups["SLS characteristic"][0]["value"] == 184.0
+    assert groups["SLS frequent"][0]["value"] == 130.0
+    assert groups["SLS quasi-permanent"][0]["value"] == 118.0
+
+
+def test_plot_asce_bar_chart():
+    out = _result(ASCE_INPUTS)
+    plot = out["plots"][0]
+    groups = {g["label"]: g["bars"] for g in plot["groups"]}
+    assert list(groups) == ["LRFD", "ASD"]
+    assert [b["value"] for b in groups["LRFD"]] == EXPECTED_LRFD
+    assert [b["value"] for b in groups["ASD"]] == EXPECTED_ASD
+    assert max(b["value"] for b in groups["LRFD"]) == 220.0
+    assert [b for b in groups["LRFD"] if b["governing"]][0]["value"] == 220.0

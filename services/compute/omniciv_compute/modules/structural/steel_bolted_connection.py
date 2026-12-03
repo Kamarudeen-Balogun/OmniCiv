@@ -299,6 +299,45 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
     ]
     if code == "AISC":
         limitations.append("ASD (allowable-stress design) is not computed — LRFD design strengths (φR_n) only")
+    # ── Plot: the plate in plan, with its bolt group ─────────────────────────
+    # The module reads the group as two lines of two (two across the plate
+    # width at gauge p2 = b − 2·e2, rows at pitch p1) — that layout is an
+    # assumption of the module, stated above, and the diagram draws exactly
+    # it. An odd bolt count has no two-lines-of-two plan, so it carries no
+    # plot rather than a made-up layout; the plate length is the layout's
+    # own e1 + (rows−1)·p1 + e1.
+    if n % 2 == 0 and n >= 2:
+        rows = n // 2
+        plot = {
+            "kind": "bolted_connection",
+            "n_bolts": n,
+            "rows": rows,
+            "cols": 2,
+            "d": d,
+            "d0": d0,
+            "t": t,
+            "b": b,
+            "e1": e1,
+            "e2": e2,
+            "p1": p1,
+            "p2": round(b - 2.0 * e2, 1),
+            "length_mm": round(2.0 * e1 + (rows - 1) * p1, 1),
+            "F_v_Rd": round(f_v, 1),
+            "F_b_Rd": round(f_b, 1),
+            "F_Rd": round(f_rd, 1),
+            "governing": "shear" if shear_governs else "bearing",
+            "member_resistance": round(member_rd, 1) if member_rd is not None else None,
+            "length_unit": "mm",
+            "force_unit": "kN",
+        }
+        plots = [plot]
+    else:
+        limitations.append(
+            "no plate diagram: an odd bolt count cannot be laid out as two "
+            "lines of two — the module reads the group as two lines of two "
+            "bolts, so an odd count has no plan to draw"
+        )
+        plots = []
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -308,7 +347,7 @@ def run(model: SteelBoltedConnectionInput, standard_citation: str | None = None)
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": plots,
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

@@ -190,7 +190,25 @@ def run(model: VenturiMeterInput, standard_citation: str | None = None) -> dict:
             "ideal Bernoulli — no head loss and no discharge coefficient; a real meter reads slightly less than the ideal pressure drop",
         ],
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "venturi_meter",
+                "format": "svg",
+                "storage_path": None,
+                "D1": D1,
+                "D2": D2,
+                "Q": Q,
+                "A1": round(A1, 6),
+                "A2": round(A2, 6),
+                "V1": round(V1, 4),
+                "V2": round(V2, 4),
+                "dp": dp,
+                "dh": dh,
+                "length_unit": _M,
+                "velocity_unit": _MS,
+                "pressure_unit": _KPA,
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

@@ -89,7 +89,15 @@ def _checks(out):
 def test_bs8110_check_matches_hand_calc():
     out = _result({**CHECK, "fyk": 460.0})
     assert out["status"] == "ok"
-    assert out["plots"] == [], "no raft renderer exists in v0.1.0 — no plot is invented"
+    # Raft-plan plot: the plan carries the run's own geometry — 20000 ×
+    # 15000 raft, governing column at the corner its 1500 mm edges describe,
+    # BS 8110 punching at 1.5d (900 mm, u1 = 8800 mm).
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "raft_plan"
+    plot = out["plots"][0]
+    assert plot["B"] == 20000.0 and plot["L"] == 15000.0
+    assert plot["edge_B"] == 1500.0 and plot["edge_L"] == 1500.0
+    assert plot["punch_offset"] == 900.0 and plot["punch_perimeter"] == 8800.0
+    assert plot["q_max"] == 20.0 and plot["M_B"] == 22.5 and plot["M_L"] == 22.5
     vals = _vals(out)
     assert math.isclose(vals["B_prov"], 20000.0, abs_tol=0.5)
     assert math.isclose(vals["L_prov"], 15000.0, abs_tol=0.5)

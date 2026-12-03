@@ -121,9 +121,24 @@ def test_worked_calculation_present():
     assert out["provenance"]["input_hash"].startswith("sha256:")
     assert out["provenance"]["module_key"] == "struct.combined_footing"
     assert out["provenance"]["module_version"] == "0.1.0"
-    # No combined-footing diagram renderer exists in v0.1.0.
-    assert out["plots"] == []
-    assert any("no combined-footing diagram renderer" in lim for lim in out["limitations"])
+    # Combined-footing plot: plan + moment diagram carry the run's own
+    # geometry — columns at a1/a2, resultant at mid-length, maxima at
+    # x_pos/x_neg, 25 sampled moments from the run's moment(x).
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "combined_footing"
+    plot = out["plots"][0]
+    assert plot["B"] == 3400.0 and plot["L"] == 4150.0
+    assert plot["x_resultant"] == 2075.0
+    assert plot["x_pos"] == 3360.7 and plot["M_pos"] == 157.6
+    assert plot["x_neg"] == 1778.6 and plot["M_neg"] == -475.7
+    assert len(plot["moment"]) == 25 and plot["moment"][0] == {"x": 0.0, "m": 0.0}
+    assert plot["moment"][-1]["x"] == 4150.0
+    assert len(plot["columns"]) == 2 and plot["columns"][0]["cx"] == 360.7
+    # Punching perimeters are clipped to the footing ends: column 1 runs
+    # from the left edge (x0 = 0), column 2 to the right edge (x1 = L).
+    assert plot["columns"][0]["punch_x0"] == 0.0
+    assert math.isclose(plot["columns"][0]["punch_x1"], 1385.7, abs_tol=0.5)
+    assert plot["columns"][1]["punch_x1"] == 4150.0
+    assert plot["columns"][0]["punch_clipped"] is True
 
 
 def test_reproducible():

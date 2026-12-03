@@ -158,6 +158,38 @@ def run(model: HydrostaticPressureInput, standard_citation: str | None = None) -
         "the gate is vertical, so the centroid depth is the mid-depth",
     ]
 
+    # ── Plot: pressure triangle on the vertical gate ─────────────────────────
+    # The gauge pressure is linear in depth, so the loading on the gate is
+    # the triangle from p_top at the gate's top edge to p_bottom at its
+    # bottom edge; the centroid pressure is the triangle's average.
+    p_top = round(rho * g * top / 1000.0, 2)  # Pa → kPa
+    p_bottom = round(rho * g * (top + gh) / 1000.0, 2)  # Pa → kPa
+    plots = [
+        {
+            "kind": "hydrostatic_pressure",
+            "format": "svg",
+            "storage_path": None,
+            "rho": rho,
+            "g": g,
+            "depth": h,
+            "top_depth": top,
+            "gate_height": gh,
+            "gate_width": gw,
+            "area": area,
+            "p_top": p_top,
+            "p_bottom": p_bottom,
+            "p_centroid": p_c,
+            "centroid_depth": h_c,
+            "force": F,
+            "p_gauge": p_gauge,
+            "p_abs": p_abs,
+            "head": head,
+            "length_unit": _M,
+            "pressure_unit": _KPA,
+            "force_unit": _KN,
+        }
+    ]
+
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -166,7 +198,7 @@ def run(model: HydrostaticPressureInput, standard_citation: str | None = None) -
         "assumptions": assumptions,
         "limitations": [],
         "steps": steps,
-        "plots": [],
+        "plots": plots,
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

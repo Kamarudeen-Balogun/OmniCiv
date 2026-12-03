@@ -87,8 +87,12 @@ def test_bs8110_design_matches_hand_calc():
     # pressure-vs-allowable comparison is in the result payload.
     q_allow_param = next(p for p in out["parameters"] if p["symbol"] == "q_{allow}")
     assert q_allow_param["value"] == "150" and q_allow_param["role"] == "given"
-    # No strip diagram renderer exists in v0.1.0 — no plot is invented.
-    assert out["plots"] == []
+    # Strip-section plot: the cross-section carries the run's own geometry.
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "strip_footing"
+    plot = out["plots"][0]
+    assert plot["B"] == 1200.0 and plot["t"] == 300.0 and plot["d"] == 350.0
+    assert plot["cantilever"] == 450.0 and plot["oneway_inside"] is True
+    assert plot["M_face"] == 15.188 and plot["A_s_req"] == 585.0
     # No punching anywhere: no check, no step, and the scope note says so.
     assert not any("punch" in c["name"] for c in out["checks"])
     assert not any("punch" in s["label"].lower() for s in out["steps"])

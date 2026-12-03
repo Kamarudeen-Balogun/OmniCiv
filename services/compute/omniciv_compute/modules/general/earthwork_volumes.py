@@ -78,6 +78,7 @@ def run(model: EarthworkVolumesInput, standard_citation: str | None = None) -> d
     cut_ea = fill_ea = 0.0
     cut_pr = fill_pr = 0.0
     prismoidal_partial = False
+    segment_plot_rows: list[dict] = []
 
     for i, seg in enumerate(model.segments, start=1):
         L = seg.length_m
@@ -92,11 +93,15 @@ def run(model: EarthworkVolumesInput, standard_citation: str | None = None) -> d
             f"fill: {_num(L)} × ({_num(seg.area1_fill_m2)} + {_num(seg.area2_fill_m2)})/2 = {_num(round(f_ea, 2))} m³",
             round(c_ea, 2), _M3, "earthwork_end_area", cite,
         ))
+        _row = {"index": i, "length_m": L, "cut_ea": round(c_ea, 2), "fill_ea": round(f_ea, 2),
+                "cut_pr": None, "fill_pr": None}
         if seg.area_mid_cut_m2 is not None and seg.area_mid_fill_m2 is not None:
             c_pr = L / 6.0 * (seg.area1_cut_m2 + 4.0 * seg.area_mid_cut_m2 + seg.area2_cut_m2)
             f_pr = L / 6.0 * (seg.area1_fill_m2 + 4.0 * seg.area_mid_fill_m2 + seg.area2_fill_m2)
             cut_pr += c_pr
             fill_pr += f_pr
+            _row["cut_pr"] = round(c_pr, 2)
+            _row["fill_pr"] = round(f_pr, 2)
             steps.append(_step(
                 f"Segment {i} — prismoidal (L = {_num(L)} m)",
                 r"V = \frac{L}{6}\left(A_1 + 4A_m + A_2\right)",
@@ -114,6 +119,7 @@ def run(model: EarthworkVolumesInput, standard_citation: str | None = None) -> d
                 None, None, "earthwork_prismoidal", cite,
                 note="The end-area volume above still stands; the prismoidal totals below cover only the segments with mid-section areas.",
             ))
+        segment_plot_rows.append(_row)
 
     net_ea = cut_ea - fill_ea
     net_pr = cut_pr - fill_pr
@@ -178,6 +184,17 @@ def run(model: EarthworkVolumesInput, standard_citation: str | None = None) -> d
         "cut and fill are kept separate throughout — a section can carry both, and they are never netted inside a segment",
     ]
 
+    earthwork_plot = {
+        "kind": "earthwork_volumes",
+        "segments": segment_plot_rows,
+        "cut_ea": round(cut_ea, 2),
+        "fill_ea": round(fill_ea, 2),
+        "net_ea": round(net_ea, 2),
+        "cut_pr": round(cut_pr, 2),
+        "fill_pr": round(fill_pr, 2),
+        "net_pr": round(net_pr, 2),
+        "prismoidal_partial": prismoidal_partial,
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -186,7 +203,7 @@ def run(model: EarthworkVolumesInput, standard_citation: str | None = None) -> d
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [earthwork_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

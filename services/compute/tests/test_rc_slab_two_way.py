@@ -205,6 +205,13 @@ def test_exact_tabulated_ratio_and_minimum_governs():
     assert math.isclose(vals["V_Rd"], 76.6, abs_tol=0.5)
     assert math.isclose(vals["utilisation"], 0.440, abs_tol=0.003)
     assert math.isclose(vals["d_req"], 117.2, abs_tol=1.0)
+    # Slab-panel plot: the panel carries the run's own spans and moments.
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "slab_twoway"
+    plot = out["plots"][0]
+    assert plot["lx"] == 4000.0 and plot["ly"] == 6000.0
+    assert plot["edge"] == "one_long_edge_discontinuous"
+    assert plot["M_sx_sup"] == 17.52 and plot["M_sx_span"] == 13.2
+    assert plot["M_sy_sup"] == 8.88 and plot["M_sy_span"] == 6.72
 
 
 def test_two_long_edges_has_no_short_support_moment():

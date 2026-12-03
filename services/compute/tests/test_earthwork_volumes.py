@@ -83,3 +83,23 @@ def test_invalid_inputs_are_refused():
     assert bad["status"] == "validation_error"
     bad2 = module.run({"segments": [{**GOLDEN["segments"][0], "area1_cut_m2": -1.0}]})
     assert bad2["status"] == "validation_error"
+
+
+def test_plot_segment_rows():
+    out = _result(GOLDEN)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "earthwork_volumes"
+    assert plot["segments"] == [{"index": 1, "length_m": 50.0, "cut_ea": 750.0, "fill_ea": 100.0,
+                                 "cut_pr": 783.33, "fill_pr": 116.67}]
+    assert plot["cut_ea"] == 750.0 and plot["cut_pr"] == 783.33
+    assert plot["prismoidal_partial"] is False
+
+
+def test_plot_partial_without_mid_sections():
+    seg = {k: v for k, v in GOLDEN["segments"][0].items() if "mid" not in k}
+    out = _result({"segments": [seg]})
+    assert out["status"] == "anomaly"
+    (plot,) = out["plots"]
+    assert plot["segments"][0]["cut_pr"] is None and plot["segments"][0]["fill_pr"] is None
+    assert plot["cut_pr"] == 0.0 and plot["prismoidal_partial"] is True

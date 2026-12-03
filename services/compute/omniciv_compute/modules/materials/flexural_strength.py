@@ -234,9 +234,24 @@ def run(model: FlexuralStrengthInput, standard_citation: str | None = None) -> d
             "a statistical estimate from this sample — not a full production characteristic strength",
         ],
         "steps": steps,
-        # No diagram for this module — the value is in the worked reduction of each
-        # prism's load to a modulus of rupture; every number is in `steps[]`.
-        "plots": [],
+        "plots": [
+            {
+                "kind": "flexural_prism",
+                "loading": model.loading,
+                "span_mm": L,
+                "width_mm": b,
+                "depth_mm": d,
+                "specimens": [
+                    {"load_kn": sp.failure_load, "f_r": round(v, 2)}
+                    for sp, v in zip(model.specimens, values)
+                ],
+                "f_rm": round(f_rm, 2),
+                "f_rk": round(f_rk_est, 2) if f_rk_est is not None else None,
+                "s": round(s, 3) if s is not None else None,
+                "f_r_min": round(f_r_min, 2),
+                "specified": model.specified_strength,
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

@@ -238,6 +238,26 @@ def run(model: HighwayCapacityInput, standard_citation: str | None = None) -> di
         "a free-flow speed below the capacity table's floor has no capacity in this module — it is refused, not guessed",
     ])
 
+    # Mean spacing between vehicles in a lane (1 mile = 1609.34 m) — the
+    # 3D view draws one car per spacing over three spacings. The lane width
+    # (3.65 m, a standard 12 ft lane) is nominal: the module carries none.
+    spacing_m = round(1609.34 / density, 2) if density > 0 else None
+    highway_plot = {
+        "kind": "highway_segment",
+        "facility": model.facility_type,
+        "num_lanes": model.num_lanes,
+        "v_p": round(v_p, 2),
+        "cap_lane": round(cap_lane, 0),
+        "cap_total": round(cap_total, 0),
+        "vc_ratio": round(vc, 3),
+        "density": round(density, 2),
+        "los": los,
+        "ffs": round(ffs, 2),
+        "f_hv": round(f_hv, 4),
+        "spacing_m": spacing_m,
+        "length_m": round(3.0 * spacing_m, 2) if spacing_m is not None else None,
+        "lane_width_m": 3.65,
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -246,7 +266,7 @@ def run(model: HighwayCapacityInput, standard_citation: str | None = None) -> di
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [highway_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

@@ -158,3 +158,24 @@ def test_rejects_invalid_inputs():
     # Unknown mode.
     bad = module.run({**BASE, "solve_for": "size"})
     assert bad["status"] == "validation_error"
+
+
+# ── Plot: filter-bed plan ─────────────────────────────────────────────────────
+
+def test_plot_carries_filter_beds():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "filter_beds"
+    assert p["n_beds"] == 4 and p["bed_area"] == 21
+    assert p["bed_side_m"] == 4.58  # √21, the square-bed drawing side
+    assert p["total_area"] == 83.33 and p["area_provided"] == 84
+    assert p["v_actual"] == 4.96 and p["v_one_out"] == 6.61
+    assert p["backwash_pct"] == 4.2
+
+
+def test_plot_in_check_mode_and_single_bed():
+    p = _result({**BASE, "solve_for": "check", "bed_area": 21.0})["plots"][0]
+    assert p["kind"] == "filter_beds" and p["bed_area"] == 21.0
+    p = _result({**BASE, "n_beds": 1})["plots"][0]
+    assert p["n_beds"] == 1 and p["v_one_out"] is None

@@ -112,3 +112,15 @@ def test_rejects_invalid_inputs():
     # Zero rainfall is not a storm.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "rainfall_mm": 0.0})
+
+
+# ── Plot: water-balance bar ───────────────────────────────────────────────────
+
+def test_plot_carries_water_balance():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "infiltration_balance"
+    assert p["rainfall_mm"] == 60.0
+    assert p["runoff_mm"] == 24.0 and p["losses_mm"] == 36.0
+    assert p["phi_mm_hr"] == 12.0 and p["duration_hr"] == 3.0

@@ -252,7 +252,7 @@ def test_reproducible_and_registered():
     assert all(r["key"] in module.output_keys for r in a["results"])
     assert a["provenance"]["module_key"] == "geotech.settlement"
     assert a["provenance"]["module_version"] == "0.1.0"
-    assert a["plots"] == []  # no renderer exists in v0.1.0
+    assert len(a["plots"]) == 1 and a["plots"][0]["kind"] == "settlement_profile"
 
 
 def test_ill_posed_inputs_are_refused():
@@ -271,3 +271,38 @@ def test_ill_posed_inputs_are_refused():
         out = _result(bad)
         assert out["status"] == "validation_error", bad
         assert out["errors"]
+
+
+# ── Plot ────────────────────────────────────────────────────────────────────
+
+def test_plot_elastic_is_the_footing_over_one_layer():
+    out = _result({**EL_SQUARE, "position": "centre"})
+    p = out["plots"][0]
+    assert p["kind"] == "settlement_profile" and p["method"] == "elastic"
+    assert p["B"] == 2.0 and p["L"] == 2.0 and p["q"] == 100.0
+    assert p["I_factor"] == 1.1222 and p["S_i_mm"] == 10.21
+    assert p["S_total_mm"] == 10.21 and p["S_allow_mm"] == 25.0
+    assert p["utilisation"] == 0.408
+    assert p["layers"] == [{"top_m": 0.0, "bottom_m": 4.0, "E_MPa": 20.0}]
+    assert p["iz_points"] is None and p["izp"] is None
+
+
+def test_plot_schmertmann_carries_the_iz_triangle_and_layers():
+    out = _result(SCH_SQUARE)
+    p = out["plots"][0]
+    assert p["kind"] == "settlement_profile" and p["method"] == "schmertmann"
+    assert p["Df"] == 1.0 and p["S_i_mm"] == 10.11
+    assert p["layers"] == [{"top_m": 0.0, "bottom_m": 2.0, "E_MPa": 10.0},
+                           {"top_m": 2.0, "bottom_m": 4.0, "E_MPa": 20.0}]
+    assert p["izp"] == 0.6667 and p["zp_m"] == 1.0 and p["zinf_m"] == 4.0
+    assert len(p["iz_points"]) == 13
+    assert p["iz_points"][0] == {"z_m": 0.0, "iz": 0.0}
+    assert p["iz_points"][3] == {"z_m": 1.0, "iz": 0.6667}  # the peak, at z_p
+    assert p["iz_points"][-1] == {"z_m": 4.0, "iz": 0.0}
+
+
+def test_plot_total_carries_the_consolidation_and_the_exceedance():
+    out = _result({**EL_SQUARE, "position": "centre", "Sc_mm": 45.0})
+    p = out["plots"][0]
+    assert p["S_i_mm"] == 10.21 and p["S_c_mm"] == 45.0
+    assert p["S_total_mm"] == 55.21 and p["utilisation"] == 2.208

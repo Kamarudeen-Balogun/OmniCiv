@@ -94,6 +94,13 @@ def test_bs8110_design_matches_hand_calc():
     assert all("EC2" not in a and "BS EN" not in a and "ACI" not in a for a in out["assumptions"])
     # No column load was supplied, so punching is honestly not evaluated.
     assert any("punching shear not evaluated" in lim for lim in out.get("limitations", []))
+    # Slab-section plot: the section carries the run's own span and moments.
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "slab_oneway"
+    plot = out["plots"][0]
+    assert plot["L"] == 4000.0 and plot["support"] == "simply_supported"
+    assert plot["M_span"] == 24.0 and plot["M_sup"] == 0.0
+    assert plot["A_s_req"] == 311.7 and plot["d_req"] == 154.5
+    assert plot["column"] is None
 
 
 def test_bs8110_checks_pass():

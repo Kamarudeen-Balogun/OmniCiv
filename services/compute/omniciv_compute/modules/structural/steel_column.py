@@ -289,8 +289,47 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
         "BS 5950-1:2000 is withdrawn (superseded by BS EN 1993-1-1) — it is implemented because it is still the working code in parts of Nigerian practice; check it against the edition that governs the project, and do not mix it with an EC3 or AISC check on the same column",
         "combined axial + bending (N–M interaction), lateral-torsional buckling and the rolled-section catalogue are outside this module — the catalog entry 'steel-column' (full member design) stays planned for those",
         "a column web under axial load is assessed on the Table 11 'generally' row with the stress ratios r_1 / r_2 — not implemented here; the web class reported is the mid-depth (bending-case) row",
-        "no strip diagram renderer exists in v0.1.0, so this run carries no plot",
     ])
+    # ── Plot: the column elevation ────────────────────────────────────────────
+    # Height is the governing effective length (the longer of L_ex, L_ey);
+    # the 3D view draws the section as an I when flange/web dims are
+    # supplied (bf = 2·b_outstand + web_t, D = web_d + 2·T — the section
+    # outline the classification already uses) and as a nominal 200 mm
+    # square prism without them. Either way the outline is a display aid:
+    # P_c, λ and the governing axis are the run's own numbers.
+    if model.b_outstand is not None and model.web_d is not None:
+        bf = round(2.0 * float(model.b_outstand) + float(model.web_t), 1)
+        depth = round(float(model.web_d) + 2.0 * float(model.T), 1)
+        limitations.append(
+            "the 3D view draws the section as an I with bf = 2·b_outstand + "
+            "web_t and D = web_d + 2·T — the section outline is a display "
+            "aid, not a result"
+        )
+    else:
+        bf = depth = None
+        limitations.append(
+            "the 3D view draws a nominal 200 mm square prism — no flange or "
+            "web dimensions were supplied, so the section outline is a "
+            "display aid, not a result"
+        )
+    plot = {
+        "kind": "steel_column",
+        "height_mm": round(max(float(model.L_ex), float(model.L_ey)), 1),
+        "L_ex": float(model.L_ex),
+        "L_ey": float(model.L_ey),
+        "lambda_x": round(lam_by_axis["x"], 2),
+        "lambda_y": round(lam_by_axis["y"], 2),
+        "governing_axis": gov_axis,
+        "P_c": round(Pc, 1),
+        "axial_load": float(model.axial_load) if model.axial_load is not None else None,
+        "utilisation": round(util, 3) if util is not None else None,
+        "bf": bf,
+        "D": depth,
+        "tf": float(model.T) if model.T is not None else None,
+        "tw": float(model.web_t) if model.web_t is not None else None,
+        "length_unit": "mm",
+        "force_unit": "kN",
+    }
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -300,7 +339,7 @@ def run(model: SteelColumnInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

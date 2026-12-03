@@ -225,6 +225,22 @@ def run(model: SlumpInput, standard_citation: str | None = None) -> dict:
         ]
     )
 
+    # The class scale is the BS EN 206 table itself, carried so the
+    # diagram draws the bands the standard defines. A run below S1 is an
+    # anomaly with results kept — its diagram shows the marker below the
+    # first band instead of forcing it into S1.
+    slump_plot = {
+        "kind": "slump_test",
+        "measured": round(measured, 1),
+        "reported": round(reported, 0),
+        "class_label": label,
+        "class_no": class_no,
+        "specified": model.specified_class,
+        "classes": [
+            {"label": lab, "lo": lo, "hi": hi, "desc": desc}
+            for (lab, lo, hi, desc) in _CLASSES
+        ],
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -233,7 +249,7 @@ def run(model: SlumpInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [slump_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

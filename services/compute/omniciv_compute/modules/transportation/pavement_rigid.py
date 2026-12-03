@@ -232,6 +232,24 @@ def run(model: PavementRigidInput, standard_citation: str | None = None) -> dict
         "joint spacing, load transfer (dowels) and slab length effects are outside this module — they change the edge and corner stresses in a real slab",
     ])
 
+    rigid_plot = {
+        "kind": "rigid_slab",
+        "h_mm": h,
+        "l_mm": round(l, 2),
+        "b_mm": round(b, 2),
+        "a_mm": a,
+        "load_kn": P,
+        "sigma_i": round(sigma_i, 3),
+        "sigma_e": round(sigma_e, 3),
+        "sigma_c": round(sigma_c, 3),
+        "sigma_max": round(sigma_max, 3),
+        "sr_i": round(sr_i, 3),
+        "sr_e": round(sr_e, 3),
+        "sr_c": round(sr_c, 3),
+        "f_r": f_r,
+        "governing": governing,
+        "utilisation": round(utilisation, 3),
+    }
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -240,7 +258,7 @@ def run(model: PavementRigidInput, standard_citation: str | None = None) -> dict
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [rigid_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

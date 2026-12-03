@@ -148,3 +148,16 @@ def test_rejects_invalid_inputs():
     # Negative traffic.
     bad = module.run({**BASE, "W18": -100.0})
     assert bad["status"] == "validation_error"
+
+
+def test_plot_layer_stack():
+    out = _result(BASE)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "pavement_layers"
+    assert [l["thickness_mm"] for l in plot["layers"]] == [100.0, 175.0, 200.0]
+    assert [l["sn"] for l in plot["layers"]] == [1.73, 0.96, 0.87]
+    assert math.isclose(sum(l["sn"] for l in plot["layers"]), plot["sn_prov"], abs_tol=0.01)
+    assert math.isclose(plot["sn_req"], 3.47, abs_tol=0.01)
+    assert math.isclose(plot["sn_prov"], 3.56, abs_tol=0.01)
+    assert math.isclose(plot["margin"], 0.09, abs_tol=0.01)

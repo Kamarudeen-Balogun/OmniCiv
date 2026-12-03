@@ -18,6 +18,8 @@ hand-verified calculation exactly.
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -128,3 +130,34 @@ def test_invalid_inputs_refused():
         module.schema.model_validate({**BASE, "intervals": 5})
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "intervals": 1})
+
+
+def test_plot_beam_diagram_matches_closed_form():
+    out = _result(BASE)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "beam_diagram"
+    assert plot["length"] == 6.0
+    assert plot["deflection"] is None and plot["max_deflection"] is None
+    assert plot["shear"][0] == {"x": 0.0, "v": 30.0}
+    assert plot["shear"][-1] == {"x": 6.0, "v": -30.0}
+    mid = next(p for p in plot["moment"] if p["x"] == 3.0)
+    assert mid == {"x": 3.0, "m": 45.0}
+    assert plot["max_moment"] == {"x": 3.0, "m": 45.0}
+    assert plot["contraflexure"] == []
+
+
+def test_plot_agrees_with_general_beam_module():
+    beam = registry.get("struct.beam_simply_supported")
+    assert beam is not None
+    beam_out = beam.run(
+        {"span": {"value": 6, "unit": "m"}, "udl": {"value": 10, "unit": "kN/m"}},
+        standard_citation="Gere & Goodno — Mechanics of Materials",
+    )
+    assert beam_out["status"] == "ok"
+    beam_vals = {r["key"]: r["value"] for r in beam_out["results"]}
+    plot = _result(BASE)["plots"][0]
+    assert beam_vals["R_A"] == 30 and beam_vals["M_max"] == 45
+    for x in (0.0, 1.5, 3.0, 4.5, 6.0):
+        m = next(p["m"] for p in plot["moment"] if p["x"] == x)
+        assert math.isclose(m, 30.0 * x - 5.0 * x * x, abs_tol=0.01)

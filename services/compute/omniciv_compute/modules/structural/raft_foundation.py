@@ -55,8 +55,10 @@ the column grid and a flexible analysis, which this module does not carry;
 only the edge cantilever strip and the governing column's punching are
 checked. Settlement is not checked either.
 
-No raft diagram renderer exists in v0.1.0, so plots is [] — the result
-carries no plot, rather than a fabricated one.
+A raft diagram renderer exists in v0.1.0: the run emits a ``raft_plan``
+plot (plan of the raft with the governing column at the corner its edge
+distances describe, the edge cantilevers, the one-way shear sections at d
+from the face and the punching perimeter) alongside the numbers.
 
 Deterministic, self-checking and fully transparent — the returned ``steps[]``
 are a Worked Calculation sufficient to reproduce every number by hand
@@ -651,6 +653,50 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         round(utilisation, 3), None, "raft_bearing_distribution", cite,
     ))
 
+    # ── Raft-plan plot ───────────────────────────────────────────────────────
+    # Plan view: raft outline B×L, the governing column drawn at the corner
+    # its edge distances describe (face edge_B from one edge, edge_L from
+    # the adjacent edge — the loaded corner, where q_max acts), the
+    # one-way shear sections at d from the face (drawn only where the
+    # section falls inside the raft, edge − d > 0), and the punching
+    # perimeter at the code's offset. Every dimension is a value this run
+    # already computed. The punching perimeter is the full interior-column
+    # perimeter the checks used — it is drawn at its computed size even
+    # where it leaves the raft edge, and the caption says so. No other
+    # column is drawn: the module carries no column grid (interior spans
+    # are not checked).
+    punch_offset = 2.0 * d if code == "EC2" else 1.5 * d if code == "BS8110" else 0.5 * d
+    punch_perimeter = u1 if code in ("EC2", "BS8110") else bo
+    plot = {
+        "kind": "raft_plan",
+        "code": code,
+        "mode": solve_for,
+        "B": round(B, 1),
+        "L": round(L, 1),
+        "bc": bc,
+        "hc": hc,
+        "d": d,
+        "h": h,
+        "unit": _MM,
+        "edge_B": model.edge_B,
+        "edge_L": model.edge_L,
+        "oneway_offset": d,
+        "oneway_inside_B": ow_B["lv"] > 0,
+        "oneway_inside_L": ow_L["lv"] > 0,
+        "punch_offset": punch_offset,
+        "punch_perimeter": round(punch_perimeter, 1),
+        "punch_corner_radius": 2.0 * d if code == "EC2" else 0.0,
+        "punch_width": round(bc + 2.0 * punch_offset, 1),
+        "punch_length": round(hc + 2.0 * punch_offset, 1),
+        "q_avg": round(q_avg, 2),
+        "q_max": round(q_max, 2),
+        "q_min": round(q_min, 2),
+        "M_B": round(m_B, 3),
+        "M_L": round(m_L, 3),
+        "A_s_req": round(as_req_gov, 1),
+        "utilisation": round(utilisation, 3),
+    }
+
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [
         {"key": "B_prov", "symbol": "B", "value": round(B, 1), "unit": _MM, "classification": "result"},
@@ -736,7 +782,7 @@ def run(model: RaftFoundationInput, standard_citation: str | None = None) -> dic
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

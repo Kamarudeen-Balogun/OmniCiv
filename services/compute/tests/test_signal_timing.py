@@ -70,7 +70,7 @@ def test_webster_matches_hand_calc():
     assert math.isclose(vals["ped_min_green"], 11.67, abs_tol=0.05)
     assert math.isclose(vals["delay_1"], 12.97, abs_tol=0.05)
     assert math.isclose(vals["delay_2"], 16.97, abs_tol=0.05)
-    assert out["plots"] == []
+    assert [p["kind"] for p in out["plots"]] == ["signal_timing"]
     assert all(CITATION in s["citation"] for s in out["steps"])
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["undersaturated"] is True
@@ -162,3 +162,30 @@ def test_worked_calculation_present_and_reproducible():
     assert out["provenance"]["module_key"] == "trn.signal_timing"
     assert out["provenance"]["module_version"] == "0.1.0"
     assert _result(GOLDEN)["results"] == out["results"]
+
+
+def test_plot_cycle_timeline():
+    out = _result(GOLDEN)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "signal_timing"
+    assert plot["cycle"] == 45.0
+    assert plot["optimum_cycle"] == 40.8
+    assert plot["lost_time"] == 8.0
+    assert [p["green"] for p in plot["phases"]] == [21.14, 15.86]
+    assert [p["delay"] for p in plot["phases"]] == [12.97, 16.97]
+    assert math.isclose(sum(p["green"] for p in plot["phases"]), plot["cycle"] - plot["lost_time"], abs_tol=0.01)
+    assert plot["ped"] == {"phase": "North-South", "min_green": 11.67}
+
+
+def test_plot_absent_when_oversaturated():
+    out = _result({
+        "phases": [
+            {"name": "North-South", "demand_flow": 1200.0, "saturation_flow": 1800.0},
+            {"name": "East-West", "demand_flow": 900.0, "saturation_flow": 1800.0},
+        ],
+        "lost_time_total": 8.0,
+    })
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert out["plots"] == []

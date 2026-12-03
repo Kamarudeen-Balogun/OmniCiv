@@ -42,6 +42,7 @@ from ...core.validation import Checks
 from ...schemas.hydraulics.rational_runoff import RationalRunoffInput
 
 VERSION = "0.1.0"
+_M = "m"
 _MIN = "min"
 _MM_HR = "mm/hr"
 _M3_S = "m³/s"
@@ -166,7 +167,27 @@ def run(model: RationalRunoffInput, standard_citation: str | None = None) -> dic
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "rational_profile",
+                "format": "svg",
+                "storage_path": None,
+                # The module treats the catchment slope as uniform, so the
+                # flow path IS a straight profile falling L·S from the
+                # farthest point to the outlet.
+                "area_km2": A,
+                "runoff_coefficient": C,
+                "flow_path_m": L,
+                "slope": S,
+                "drop_m": round(L * S, 2),
+                "Tc_min": Tc,
+                "intensity_mm_hr": i,
+                "Qp": Qp,
+                "q": q,
+                "length_unit": _M,
+                "discharge_unit": _M3_S,
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

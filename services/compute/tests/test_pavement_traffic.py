@@ -122,3 +122,17 @@ def test_rejects_invalid_inputs():
     # A DMRB code is not implemented — the schema refuses it.
     bad = module.run({**BASE, "code": "DMRB"})
     assert bad["status"] == "validation_error"
+
+
+def test_plot_waterfall_and_growth():
+    out = _result(BASE)
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "traffic_waterfall"
+    assert [f["value"] for f in plot["funnel"]] == [5000.0, 400.0, 200.0, 160.0, 240.0]
+    assert plot["funnel"][-1]["value"] == plot["esal_day"]
+    assert len(plot["growth_curve"]) == 21
+    assert plot["growth_curve"][0] == {"year": 0, "cum_millions": 0.0}
+    assert math.isclose(plot["growth_curve"][20]["cum_millions"], 2.3538, abs_tol=0.001)
+    assert math.isclose(plot["growth_curve"][20]["cum_millions"], plot["w18_millions"], abs_tol=0.01)
+    assert plot["w18"] == 2353845.0

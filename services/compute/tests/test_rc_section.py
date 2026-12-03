@@ -288,9 +288,18 @@ def test_provenance_citation_per_code():
     assert "shear_V_Rd_c" not in _vals(bs8110)
 
 
-def test_no_plot():
+def test_carries_flexure_section_plot():
     out = _result()
-    assert out["plots"] == []
+    # The section diagram is the flexure part's own rc_section plot, carried
+    # through verbatim — the same dict the flexure sub-module returns.
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "rc_section"
+    flex = _sub_run("struct.rc_beam_flexure", {
+        "b": 300.0, "d": 450.0, "As": 1470.0, "As_prime": 0.0, "d_prime": 50.0,
+        "fck": 30.0, "fyk": 500.0,
+    })
+    assert plot == flex["plots"][0]
     assert out["plot"] is None
 
 

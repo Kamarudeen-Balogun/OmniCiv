@@ -245,3 +245,29 @@ def test_rejects_invalid_inputs():
     # BS 5950 p_s is verified only for grade 8.8 threads-in-plane.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "code": "BS5950", "bolt_grade": "4.6"})
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_plate_plan():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "bolted_connection"
+    assert plot["n_bolts"] == 4 and plot["rows"] == 2 and plot["cols"] == 2
+    assert plot["d"] == 20.0 and plot["d0"] == 22.0 and plot["t"] == 12.0
+    assert plot["b"] == 200.0 and plot["e1"] == 70.0 and plot["e2"] == 40.0
+    assert plot["p1"] == 90.0
+    # Gauge p2 = b - 2*e2; plate length = e1 + (rows-1)*p1 + e1.
+    assert plot["p2"] == 120.0 and plot["length_mm"] == 230.0
+    assert plot["F_v_Rd"] == 94.1 and plot["F_b_Rd"] == 206.4
+    assert plot["F_Rd"] == 376.3 and plot["governing"] == "shear"
+    assert plot["member_resistance"] == 579.6
+
+
+def test_plot_odd_bolt_count_has_no_plan():
+    # An odd count cannot be laid out as two lines of two — no plot
+    # rather than a made-up layout.
+    out = _result({**BASE, "n_bolts": 3})
+    assert out["plots"] == []
+    assert any("odd bolt count" in lim for lim in out["limitations"])

@@ -15,8 +15,9 @@ about 50 intermediate, 100 and above optimal). The peak factors are
 likewise stated design assumptions. Every assumption is reported with the
 result, so the demand can be re-judged against any other figure.
 
-No storage diagram renderer exists in v0.1.0, so this module emits no plot
-(``plots: []``) — the numbers are all in the results, steps and checks.
+The run carries the demand ladder (average → grossed-up → peak-day →
+peak-hour, all in m³/day) and the storage stack (days of peak-day demand
+plus the fire reserve) as plots.
 
 Deterministic, self-checking and fully transparent — the returned ``steps[]``
 are a Worked Calculation sufficient to reproduce every number by hand
@@ -178,7 +179,6 @@ def run(model: WaterDemandInput, standard_citation: str | None = None) -> dict:
     limitations.extend([
         "the storage figure does not check whether the source can refill the reservoir — that needs the source yield, which this module does not take",
         "demand is for the stated population only — non-domestic demand (schools, clinics, industry, livestock) is not included unless it is folded into the per-capita figure",
-        "no storage diagram renderer exists in v0.1.0, so this run carries no plot",
     ])
 
     status = "ok" if checks.all_passed else "anomaly"
@@ -189,7 +189,23 @@ def run(model: WaterDemandInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [
+            {
+                "kind": "water_demand",
+                "format": "svg",
+                "storage_path": None,
+                "ADD_m3d": round(add, 1),
+                "ADD_gross_m3d": round(add_gross, 1),
+                "peak_day_m3d": round(peak_day, 1),
+                "peak_hour_m3d": round(peak_hour, 1),
+                "storage_balance_m3": round(storage_balance, 1),
+                "fire_m3": fire,
+                "storage_m3": round(storage, 1),
+                "storage_days": storage_days,
+                "demand_unit": _M3D,
+                "volume_unit": _M3,
+            }
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

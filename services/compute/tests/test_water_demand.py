@@ -122,7 +122,7 @@ def test_worked_trace_covers_demand_and_storage():
     assert "Peak-day demand" in labels
     assert "Peak-hour demand" in labels
     assert "Service-reservoir storage" in labels
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "water_demand"
     assert out["provenance"]["module_key"] == "hyd.water_demand"
     assert out["provenance"]["module_version"] == "0.1.0"
 
@@ -138,3 +138,22 @@ def test_rejects_ill_posed_inputs():
     assert module.run(dict(GOLDEN, peak_day_factor=0.8))["status"] == "validation_error"
     assert module.run(dict(GOLDEN, peak_hour_factor=0.9))["status"] == "validation_error"
     assert module.run(dict(GOLDEN, losses_pct=150.0))["status"] == "validation_error"
+
+
+# ── Plot: demand ladder + storage stack ──────────────────────────────────────
+
+def test_plot_carries_demand_ladder_and_storage():
+    out = _run(GOLDEN)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "water_demand"
+    assert p["ADD_m3d"] == 1500.0 and p["ADD_gross_m3d"] == 1500.0
+    assert p["peak_day_m3d"] == 2250.0 and p["peak_hour_m3d"] == 3750.0
+    assert p["storage_balance_m3"] == 1125.0 and p["fire_m3"] == 100.0
+    assert p["storage_m3"] == 1225.0 and p["storage_days"] == 0.5
+
+
+def test_plot_with_losses_grosses_up():
+    p = _run(LOSSES)["plots"][0]
+    assert p["ADD_gross_m3d"] == 1800.0 and p["peak_day_m3d"] == 2700.0
+    assert p["storage_m3"] == 1450.0

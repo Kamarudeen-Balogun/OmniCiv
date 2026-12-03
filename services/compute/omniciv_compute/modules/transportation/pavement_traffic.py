@@ -120,6 +120,33 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
     checks.assert_true("design_traffic_positive", w18 > 0,
                        f"design ESALs W18 = {w18:,.0f} must be positive — with no heavy vehicles there is no design traffic")
 
+    # Waterfall steps (each factor applied in turn) and the cumulative
+    # design traffic by year — both the engine's own numbers, for the diagram.
+    funnel = [
+        {"label": "AADT", "value": round(aadt, 2)},
+        {"label": "after %HV", "value": round(aadt * pct_hv, 2)},
+        {"label": "after DD", "value": round(aadt * pct_hv * dd, 2)},
+        {"label": "after LDF", "value": round(aadt * pct_hv * dd * ldf, 2)},
+        {"label": "ESAL/day", "value": round(esal_day, 2)},
+    ]
+    growth_curve = []
+    for _yr in range(int(n) + 1):
+        if r == 0.0:
+            _cum = esal_day * 365.0 * _yr
+        else:
+            _cum = esal_day * 365.0 * ((1.0 + r) ** _yr - 1.0) / r
+        growth_curve.append({"year": _yr, "cum_millions": round(_cum / 1e6, 4)})
+    traffic_plot = {
+        "kind": "traffic_waterfall",
+        "funnel": funnel,
+        "growth_curve": growth_curve,
+        "esal_day": round(esal_day, 2),
+        "growth_factor": round(g, 2),
+        "w18": round(w18, 0),
+        "w18_millions": round(w18 / 1e6, 2),
+        "design_life": n,
+        "growth_rate_pct": model.growth_rate,
+    }
     steps.append(_step(
         "Design traffic in millions of ESALs",
         r"W_{18} = \dfrac{W_{18}}{10^6}",
@@ -169,7 +196,7 @@ def run(model: PavementTrafficInput, standard_citation: str | None = None) -> di
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [traffic_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

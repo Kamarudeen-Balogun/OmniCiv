@@ -14,6 +14,8 @@ hand-verified calculation exactly.
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -117,3 +119,32 @@ def test_rejects_invalid_inputs():
     # Zero depth divides by zero.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "depth_mm": 0.0})
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_linear_profile():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "stress_profile"
+    assert plot["distribution"] == "linear" and plot["shape"] == "rectangular"
+    assert plot["b"] == 100.0 and plot["d"] == 200.0 and plot["moment"] == 20.0
+    assert plot["sigma_max"] == 30.0
+    prof = plot["profile"]
+    assert len(prof) == 13
+    # y is measured from the neutral axis, positive toward the bottom fibre
+    # (tension side for a sagging moment): compression at the top face,
+    # zero at the neutral axis, tension at the bottom face.
+    assert prof[0] == {"y": -100.0, "sigma": -30.0}
+    assert prof[6] == {"y": 0.0, "sigma": 0.0}
+    assert prof[-1] == {"y": 100.0, "sigma": 30.0}
+    # Linear: sigma = M*y/I at every sample.
+    for pt in prof:
+        assert math.isclose(pt["sigma"], 20.0e6 * pt["y"] / (100.0 * 200.0 ** 3 / 12.0), abs_tol=0.01)
+
+
+def test_plot_hogging_profile_flips():
+    out = _result({**BASE, "moment_knm": -20.0})
+    prof = out["plots"][0]["profile"]
+    assert prof[0]["sigma"] == 30.0 and prof[-1]["sigma"] == -30.0

@@ -921,7 +921,8 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
                       f"v_Ed = 1.15·{v_net:.1f}·10³/({u:.0f}·{d:g}) = {v_ed:.4f} MPa;  ρ_l = {rho_p:.4f}, v_Rd,c = {v_rd:.4f} MPa")
             face = {"v_ed0": v_ed0, "v_rd_max": v_rd_max, "u0": u0}
             return {"tag": col_tag, "u": u, "a_in": a_in, "v_net": v_net, "v_ed": v_ed,
-                    "v_rd": v_rd, "off": off, "clipped": clipped, "detail": detail, "face": face}
+                    "v_rd": v_rd, "off": off, "clipped": clipped, "detail": detail, "face": face,
+                    "width": wp, "length": lp, "x0": x0, "x1": x1}
         if code == "BS8110":
             u = 2.0 * (wp + lp)
             v_ed = v_net * 1e3 / (u * d) if v_net > 0 else 0.0
@@ -934,7 +935,8 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
                       f"v = {v_net:.1f}·10³/({u:.0f}·{d:g}) = {v_ed:.4f} MPa;  v_c = {vc:.4f} MPa (100A_s/(b_v d) = {rho100:.3f})")
             face = {"v_ed0": v0, "v_rd_max": v0_lim, "u0": u0}
             return {"tag": col_tag, "u": u, "a_in": a_in, "v_net": v_net, "v_ed": v_ed,
-                    "v_rd": vc, "off": off, "clipped": clipped, "detail": detail, "face": face}
+                    "v_rd": vc, "off": off, "clipped": clipped, "detail": detail, "face": face,
+                    "width": wp, "length": lp, "x0": x0, "x1": x1}
         # ACI — §22.6.4.1 (d/2), Table 22.6.5.2
         bo = 2.0 * (wp + lp)
         v_u = v_net * 1e3 / (bo * d) if v_net > 0 else 0.0
@@ -949,7 +951,8 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
                   f"V_u,net = {n_col:g} − {q_app:.2f}·{a_in:.2f} = {v_net:.1f} kN; "
                   f"v_u = {v_u:.4f} MPa;  v_c = min({vc1:.3f}, {vc2:.3f}, {vc3:.3f}) = {vc:.4f} MPa → φv_c = 0.75·{vc:.4f} = {phi_vc:.4f} MPa")
         return {"tag": col_tag, "u": bo, "a_in": a_in, "v_net": v_net, "v_ed": v_u,
-                "v_rd": phi_vc, "off": off, "clipped": clipped, "detail": detail, "face": None}
+                "v_rd": phi_vc, "off": off, "clipped": clipped, "detail": detail, "face": None,
+                "width": wp, "length": lp, "x0": x0, "x1": x1}
 
     punch1 = punching("column 1", N1, bc1, hc1, a1)
     punch2 = punching("column 2", N2, bc2, hc2, a2)
@@ -1050,6 +1053,56 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         round(utilisation, 3), None, "comb_bearing_pressure", cite,
     ))
 
+    # ── Combined-footing plot ────────────────────────────────────────────────
+    # Plan view + longitudinal bending-moment diagram: the footing outline
+    # (rectangular B, or trapezoidal B1 → B2), the two columns at a1/a2
+    # with their sizes, the resultant at x_R, the sagging/hogging maxima
+    # at x_pos/x_neg, each column's punching perimeter (clipped to the
+    # footing outline where it runs past an end, exactly as the checks
+    # used), and the moment diagram sampled from the run's own moment(x)
+    # at 25 points along the length. Every value is one this run already
+    # computed — the renderer draws them, it never derives a number.
+    plot = {
+        "kind": "combined_footing",
+        "code": code,
+        "shape": shape,
+        "mode": solve_for,
+        "B": round(B, 1),
+        "L": round(L, 1),
+        "B1": round(B1, 1),
+        "B2": round(B2, 1),
+        "d": d,
+        "h": h,
+        "unit": _MM,
+        "a1": round(a1, 1),
+        "a2": round(a2, 1),
+        "x_resultant": round(xR_mm, 1),
+        "columns": [
+            {"cx": round(a1, 1), "bc": bc1, "hc": hc1, "N": N1,
+             "punch_offset": punch1["off"], "punch_perimeter": round(punch1["u"], 1),
+             "punch_corner_radius": punch1["off"] if code == "EC2" else 0.0,
+             "punch_width": round(punch1["width"], 1), "punch_length": round(punch1["length"], 1),
+             "punch_x0": round(punch1["x0"], 1), "punch_x1": round(punch1["x1"], 1),
+             "punch_clipped": punch1["clipped"]},
+            {"cx": round(a2, 1), "bc": bc2, "hc": hc2, "N": N2,
+             "punch_offset": punch2["off"], "punch_perimeter": round(punch2["u"], 1),
+             "punch_corner_radius": punch2["off"] if code == "EC2" else 0.0,
+             "punch_width": round(punch2["width"], 1), "punch_length": round(punch2["length"], 1),
+             "punch_x0": round(punch2["x0"], 1), "punch_x1": round(punch2["x1"], 1),
+             "punch_clipped": punch2["clipped"]},
+        ],
+        "x_pos": round(x_pos * 1000.0, 1),
+        "M_pos": round(m_pos, 1),
+        "x_neg": round(x_neg * 1000.0, 1),
+        "M_neg": round(m_neg, 1),
+        "moment": [{"x": round(x * 1000.0, 1), "m": round(moment(x), 2)}
+                   for x in [i * L_m / 24.0 for i in range(25)]],
+        "q_applied": round(q_app, 2),
+        "A_s_long_req": round(as_long_req, 1),
+        "A_s_trans_req": round(as_trans_req, 1),
+        "utilisation": round(utilisation, 3),
+    }
+
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [
         {"key": "B_prov", "symbol": "B", "value": round(B, 1), "unit": _MM, "classification": "result"},
@@ -1126,7 +1179,6 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
     limitations.extend([
         "no moment or eccentricity beyond the two column loads, no inclined loads, uplift or sliding — those are outside this module",
         "settlement is not checked — the allowable pressure is taken as given from the geotechnical assessment",
-        "no combined-footing diagram renderer exists in v0.1.0 — plots[] is empty",
     ])
 
     status = "ok" if checks.all_passed else "anomaly"
@@ -1137,7 +1189,7 @@ def run(model: CombinedFootingInput, standard_citation: str | None = None) -> di
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

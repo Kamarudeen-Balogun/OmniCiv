@@ -43,6 +43,7 @@ from fractions import Fraction
 from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.mathematics.beam_ode import BeamOdeInput
+from ..structural._beam_plot import build_beam_plot
 
 VERSION = "0.1.0"
 _KNM2 = "kN·m²"
@@ -216,6 +217,31 @@ def run(model: BeamOdeInput, standard_citation: str | None = None) -> dict:
         "the deflection agrees with the general beam module (struct.beam_simply_supported), which double-integrates M/EI numerically and returns the same δ_max to rounding",
     ]
 
+    # The same beam through the shared beam_diagram sampler: V/M from the
+    # calculus lesson, and the deflection from this module's own integration
+    # — EI·y(x) = (R_A/6)x³ − (w/24)x⁴ + C₁x, downward-positive in mm.
+    # Its midspan peak is the headline δ_mid, cross-checked against
+    # struct.beam_simply_supported in the tests.
+    def _d_at(x, side):
+        _eiy = (R_A / 6.0) * x**3 - (w / 24.0) * x**4 + C1_raw * x + C2_raw
+        return abs(_eiy) / EI * 1000.0
+
+    ode_plot = build_beam_plot(
+        length=L,
+        supports=[{"position": 0.0, "kind": "pin"}, {"position": L, "kind": "roller"}],
+        point_loads=[],
+        distributed_loads=[{"start": 0.0, "end": L, "w_start": w, "w_end": w}],
+        reactions=[
+            {"position": 0.0, "value": round(R_A, 3), "label": "R_A"},
+            {"position": L, "value": round(R_A, 3), "label": "R_B"},
+        ],
+        v_at=lambda x, side: R_A - w * x,
+        m_at=lambda x, side: R_A * x - w * x * x / 2.0,
+        d_at=_d_at,
+        max_moment={"x": round(x_mid, 4), "m": round(w * L * L / 8.0, 3)},
+        max_hogging=None,
+        max_deflection={"x": round(x_mid, 4), "y": delta_mm},
+    )
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -224,7 +250,7 @@ def run(model: BeamOdeInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [ode_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

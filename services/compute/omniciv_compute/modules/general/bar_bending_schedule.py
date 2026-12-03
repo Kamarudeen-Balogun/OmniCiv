@@ -94,6 +94,8 @@ def run(model: BarBendingScheduleInput, standard_citation: str | None = None) ->
             "mark": bar.mark,
             "diameter_mm": d,
             "shape_code": bar.shape_code,
+            "segments_mm": [round(s, 1) for s in bar.segments_mm],
+            "hook_allowance_mm": round(bar.hook_allowance_mm, 1),
             "cutting_length_mm": round(cutting_mm, 1),
             "unit_weight_kg_m": round(unit_w, 4),
             "weight_per_bar_kg": round(w_bar, 3),
@@ -134,7 +136,7 @@ def run(model: BarBendingScheduleInput, standard_citation: str | None = None) ->
     )
 
     limitations.append(
-        "shape codes (e.g. BS 8666) are labels only — no geometry is derived from a code and no bend-deduction table is reproduced; the segment lengths are the geometry"
+        "shape codes (e.g. BS 8666) are labels only — no geometry is derived from a code and no bend-deduction table is reproduced; the segment lengths are the geometry, drawn end to end in the schedule diagram"
     )
     limitations.append(
         "lap lengths and lap positions are not computed — a lap is a detailing decision, not a weight; add laps as extra bars or length if the detail requires them"
@@ -143,6 +145,23 @@ def run(model: BarBendingScheduleInput, standard_citation: str | None = None) ->
         limitations.append(
             "no wastage / laps allowance is included in the total (0% supplied) — add one if the site allows for cutting waste"
         )
+
+    # ── Schedule plot ────────────────────────────────────────────────────────
+    # Developed-length diagram of the schedule: one row per mark, the bar
+    # drawn as its segment lengths laid end to end (the segments ARE the
+    # geometry — shape codes are labels only), with the hook allowance,
+    # cutting length, diameter, count and mark weight. Every value is one
+    # this run already computed. 2D only: a developed length is a 1-D
+    # quantity with no 3D geometry to show, so no 3D view is faked.
+    plot = {
+        "kind": "bbs_schedule",
+        "rows": rows,
+        "total_weight_kg": round(total_weight, 3),
+        "total_weight_with_waste_kg": round(total_with_waste, 3),
+        "total_length_m": round(total_length_m, 3),
+        "total_bars": total_bars,
+        "waste_pct": waste,
+    }
 
     results: list[dict] = [
         {"key": "total_weight_kg", "symbol": "W_{tot}", "value": round(total_weight, 3), "unit": _KG, "classification": "result"},
@@ -181,7 +200,7 @@ def run(model: BarBendingScheduleInput, standard_citation: str | None = None) ->
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

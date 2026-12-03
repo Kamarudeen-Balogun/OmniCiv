@@ -48,6 +48,7 @@ from __future__ import annotations
 from ...core import provenance, registry
 from ...core.validation import Checks
 from ...schemas.mathematics.beam_calculus import BeamCalculusInput
+from ..structural._beam_plot import build_beam_plot
 
 VERSION = "0.1.0"
 _KN = "kN"
@@ -233,6 +234,27 @@ def run(model: BeamCalculusInput, standard_citation: str | None = None) -> dict:
         f"numerical estimates use n = {n} intervals of width h = {_num(h)} m; Simpson's rule is exact for the quadratic moment diagram, so it matches the exact integral",
     ]
 
+    # The same beam through the shared beam_diagram sampler (Group B's
+    # _beam_plot): V(x) = R_A − wx, M(x) = R_A·x − w·x²/2, sampled at 25
+    # points. No deflection curve — this module carries no EI (that is
+    # math.beam_ode). Cross-checked against struct.beam_simply_supported
+    # in the tests, as Group B's closed-form modules are.
+    calc_plot = build_beam_plot(
+        length=L,
+        supports=[{"position": 0.0, "kind": "pin"}, {"position": L, "kind": "roller"}],
+        point_loads=[],
+        distributed_loads=[{"start": 0.0, "end": L, "w_start": w, "w_end": w}],
+        reactions=[
+            {"position": 0.0, "value": round(R_A, 3), "label": "R_A"},
+            {"position": L, "value": round(R_B, 3), "label": "R_B"},
+        ],
+        v_at=lambda x, side: R_A - w * x,
+        m_at=lambda x, side: R_A * x - w * x * x / 2.0,
+        d_at=None,
+        max_moment={"x": round(x_max, 4), "m": M_max},
+        max_hogging=None,
+        max_deflection=None,
+    )
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -241,7 +263,7 @@ def run(model: BeamCalculusInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [calc_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

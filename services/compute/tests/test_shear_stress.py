@@ -17,6 +17,8 @@ factor comes from.
 """
 from __future__ import annotations
 
+import math
+
 import pytest
 from pydantic import ValidationError
 
@@ -124,3 +126,27 @@ def test_rejects_invalid_inputs():
     # Zero depth divides by zero.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "depth_mm": 0.0})
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_parabolic_profile():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "stress_profile"
+    assert plot["distribution"] == "parabolic" and plot["shape"] == "rectangular"
+    assert plot["b"] == 100.0 and plot["d"] == 200.0 and plot["V"] == 30.0
+    assert plot["tau_avg"] == 1.5 and plot["tau_max"] == 2.25
+    prof = plot["profile"]
+    assert len(prof) == 13
+    # Zero at both faces, maximum at the neutral axis.
+    assert prof[0]["tau"] == 0.0 and prof[-1]["tau"] == 0.0
+    assert prof[6] == {"y": 0.0, "tau": 2.25}
+    # Parabola: tau(y) = V*((d/2)^2 - y^2)/(2I) at every sample.
+    for pt in prof:
+        assert math.isclose(
+            pt["tau"],
+            30.0e3 * (100.0 ** 2 - pt["y"] ** 2) / (2.0 * 100.0 * 200.0 ** 3 / 12.0),
+            abs_tol=0.01,
+        )

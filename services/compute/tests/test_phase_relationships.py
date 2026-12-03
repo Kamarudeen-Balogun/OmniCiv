@@ -154,3 +154,19 @@ def test_rejects_invalid_inputs():
     # No water weight, no unit weights.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "gamma_w": 0.0})
+
+
+# ── Plot ────────────────────────────────────────────────────────────────────
+
+def test_plot_is_the_three_phase_diagram():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "phase_diagram"
+    # Per unit volume of solids: V_s = 1, V_w = w·G_s = 0.30·2.70 = 0.81,
+    # V_v = e = 0.85, V_a = 0.85 − 0.81 = 0.04, V_t = 1.85.
+    assert p["Vs"] == 1.0 and p["Vw"] == 0.81 and p["Va"] == 0.04
+    assert p["Vv"] == 0.85 and p["Vt"] == 1.85
+    assert p["Ms"] == 1.0 and p["Mw"] == 0.3
+    assert p["n_pct"] == 45.9 and p["Sr_pct"] == 95.3
+    assert p["gamma_d"] == 14.32 and p["gamma"] == 18.61

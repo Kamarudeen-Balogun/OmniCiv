@@ -289,6 +289,31 @@ def run(model: SteelTensionInput, standard_citation: str | None = None) -> dict:
     ]
     if code == "AISC":
         limitations.append("ASD (allowable-stress design) is not computed — LRFD design strengths (φ_t·P_n) only")
+    # ── Plot: the bar in plan, with its line of holes ────────────────────────
+    # The bar length is NOT an input, and neither is the hole spacing across
+    # the width — so the diagram draws the bar at a nominal length of 3× its
+    # width and the holes evenly spaced across it, and says so in the
+    # caption. Both are display choices; every number on the diagram
+    # (b, t, d0, A_net, N_t,Rd) is this run's own.
+    limitations.append(
+        "the diagram draws the bar at a nominal length of 3× its width (bar "
+        "length is not an input) and the holes evenly spaced across the "
+        "width (hole spacing is not an input) — display choices, not results"
+    )
+    plot = {
+        "kind": "tension_bar",
+        "b": b,
+        "t": t,
+        "n_holes": n,
+        "d0": (d0 or 0.0) if n > 0 else 0.0,
+        "A": round(A, 1),
+        "A_net": round(A_net, 1),
+        "N_t_Rd": round(n_t_rd, 1),
+        "governing": gov,
+        "length_mm": round(3.0 * b, 1),
+        "length_unit": "mm",
+        "force_unit": "kN",
+    }
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -298,7 +323,7 @@ def run(model: SteelTensionInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

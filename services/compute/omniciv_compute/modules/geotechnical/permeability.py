@@ -32,8 +32,13 @@ classification — the bands are the usual textbook ranges (clean
 gravels and coarse sands at the permeable end, clays at the
 practically impermeable end).
 
-No plot renderer exists in v0.1.0, so this module emits no plot
-(``plots: []``).
+The run carries a ``permeability_test`` plot: the test apparatus in
+section (constant-head: specimen under the head difference h with
+the collected volume V; falling-head: standpipe with the head
+falling h1 → h2) — or, for the Hazen mode, the D10 position on the
+0.1–3.0 mm range the estimate is stated for. Only the head-test
+modes have an apparatus to show in 3D; the Hazen estimate is a
+2D-only scale (no test was run).
 
 Deterministic, self-checking and fully transparent — the returned
 ``steps[]`` are a Worked Calculation sufficient to reproduce every
@@ -78,6 +83,45 @@ def _material_band(k_ms: float) -> str:
     if k_ms >= 1e-7:
         return "silty sand to silt (typical of silty sands and silts)"
     return "clay / practically impermeable (typical of clays)"
+
+
+def _plot(model, k_ms: float, k_cm_s: float, band: str) -> dict:
+    """The ``permeability_test`` plot: the apparatus geometry the run
+    actually used (specimen length/area, head(s), standpipe) plus the
+    result k and its indicative band. Diameters are the equivalent
+    circular diameters of the given areas (d = √(4A/π)) — the test
+    specimen is a circular cylinder, so no shape is assumed."""
+    if model.mode == "hazen":
+        return {
+            "kind": "permeability_test",
+            "mode": "hazen",
+            "d10_mm": model.d10_mm,
+            "hazen_c": model.hazen_c,
+            "k_ms": k_ms,
+            "k_cm_s": k_cm_s,
+            "band": band,
+        }
+    plot: dict = {
+        "kind": "permeability_test",
+        "mode": model.mode,
+        "length_mm": model.length_mm,
+        "area_mm2": model.area_mm2,
+        "diameter_mm": round(math.sqrt(4.0 * model.area_mm2 / math.pi), 1),
+        "time_s": model.time_s,
+        "k_ms": k_ms,
+        "k_cm_s": k_cm_s,
+        "band": band,
+    }
+    if model.mode == "constant_head":
+        plot["volume_cm3"] = model.volume_cm3
+        plot["head_mm"] = model.head_mm
+    else:  # falling_head
+        plot["standpipe_area_mm2"] = model.standpipe_area_mm2
+        plot["standpipe_diameter_mm"] = round(
+            math.sqrt(4.0 * model.standpipe_area_mm2 / math.pi), 1)
+        plot["h1_mm"] = model.h1_mm
+        plot["h2_mm"] = model.h2_mm
+    return plot
 
 
 def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
@@ -180,7 +224,7 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
                 "results": [],
                 "parameters": parameters,
                 "assumptions": assumptions,
-                "limitations": limitations + ["no plot renderer exists in v0.1.0, so this run carries no plot"],
+                "limitations": limitations,
                 "steps": steps,
                 "plots": [],
                 "checks": checks.items,
@@ -205,7 +249,6 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
     results.append({"key": "k", "symbol": "k", "value": k_ms, "unit": _MS, "classification": "result"})
     results.append({"key": "k_cm_s", "symbol": "k", "value": k_cm_s, "unit": _CMS, "classification": "result"})
     parameters.append({"symbol": "k", "name": f"Hydraulic conductivity — {band}", "value": f"{k_ms:.3e}", "unit": _MS, "role": "derived"})
-    limitations.append("no plot renderer exists in v0.1.0, so this run carries no plot")
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -215,7 +258,7 @@ def run(model: PermeabilityInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [_plot(model, k_ms, k_cm_s, band)],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

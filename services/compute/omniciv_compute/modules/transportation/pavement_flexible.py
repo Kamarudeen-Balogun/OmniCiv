@@ -204,6 +204,22 @@ def run(model: PavementFlexibleInput, standard_citation: str | None = None) -> d
             note="The granular layers contribute less per millimetre than asphalt — they are cheaper, and the design trades the two.",
         ))
 
+    # Layer stack for the diagram: the engine's own thicknesses and the
+    # structural number each layer contributes.
+    flex_layers = [{"name": "Asphalt surface", "thickness_mm": model.D1_mm, "sn": round(sn1, 2)}]
+    if model.D2_mm is not None:
+        flex_layers.append({"name": "Granular base", "thickness_mm": model.D2_mm, "sn": round(sn2, 2)})
+    if model.D3_mm is not None:
+        flex_layers.append({"name": "Granular subbase", "thickness_mm": model.D3_mm, "sn": round(sn3, 2)})
+    flex_plot = {
+        "kind": "pavement_layers",
+        "layers": flex_layers,
+        "sn_req": round(sn_req, 2),
+        "sn_prov": round(sn_prov, 2),
+        "margin": round(sn_prov - sn_req, 2),
+        "utilisation": round(sn_req / sn_prov, 3) if sn_prov > 0 else None,
+        "mr_mpa": round(mr_mpa, 1),
+    }
     margin = sn_prov - sn_req
     utilisation = sn_req / sn_prov if sn_prov > 0 else float("inf")
     steps.append(_step(
@@ -261,7 +277,7 @@ def run(model: PavementFlexibleInput, standard_citation: str | None = None) -> d
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [flex_plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

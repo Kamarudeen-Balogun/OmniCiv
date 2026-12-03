@@ -37,8 +37,11 @@ included, prefixed by part). The frontend never computes: the combination
 
 Deterministic and fully transparent — the returned ``steps[]`` are the three
 sub-modules' Worked Calculations concatenated, each step labelled by part.
-No plot: the three interaction/truss/section diagrams are not merged in
-v0.1.0 (same convention as ``struct.load_combinations``).
+Plot: the flexure part's section diagram (``rc_section`` — neutral axis,
+stress block, internal couple) is carried through from the flexure
+sub-module; the shear truss and the N–M interaction envelope are not
+merged in v0.2.0 (same convention as ``struct.load_combinations`` for its
+own chart — one figure per run, the section that all three parts share).
 """
 from __future__ import annotations
 
@@ -356,7 +359,9 @@ def run(model: RcSectionInput, standard_citation: str | None = None) -> dict:
         "assumptions": _assumptions(model),
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        # The section diagram is the flexure part's own rc_section plot,
+        # carried through verbatim — the section all three parts share.
+        "plots": list(flex_out.get("plots", [])),
         "plot": None,
         "checks": checks.items,
         "provenance": provenance.build(

@@ -114,3 +114,28 @@ def test_shear_and_collapse_slump_refused():
         assert out["results"] == []
         assert _checks(out)["true_slump"] is False
         assert any("repeat the test" in lim for lim in out["limitations"])
+
+
+def test_plot_class_scale():
+    out = _result({"slump_mm": 75.0, "slump_type": "true", "specified_class": "S2"})
+    assert out["status"] == "ok"
+    (plot,) = out["plots"]
+    assert plot["kind"] == "slump_test"
+    assert plot["measured"] == 75.0 and plot["reported"] == 80.0
+    assert plot["class_label"] == "S2" and plot["class_no"] == 2
+    assert [c["label"] for c in plot["classes"]] == ["S1", "S2", "S3", "S4", "S5"]
+    assert plot["classes"][1] == {"label": "S2", "lo": 50.0, "hi": 90.0,
+                                  "desc": "medium workability — holds its shape in a trench, needs poker vibration"}
+    assert plot["specified"] == "S2"
+
+
+def test_plot_kept_below_s1_but_not_for_shear():
+    below = _result({"slump_mm": 3.0, "slump_type": "true"})
+    assert below["status"] == "anomaly"
+    assert below["results"]
+    (plot,) = below["plots"]
+    assert plot["class_label"] == "below S1" and plot["class_no"] == 0
+    shear = _result({"slump_mm": 75.0, "slump_type": "shear"})
+    assert shear["status"] == "anomaly"
+    assert shear["results"] == []
+    assert shear["plots"] == []

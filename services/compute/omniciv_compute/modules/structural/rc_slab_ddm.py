@@ -398,6 +398,41 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
         round(utilisation, 3), None, "slab_ddm_utilisation", cite,
     ))
 
+    # ── DDM strip plot ───────────────────────────────────────────────────────
+    # Plan of the design strip (l2 wide) over one end span and one interior
+    # span along l1: columns c1 × c2 at the span ends (x = 0, l1, 2·l1),
+    # the column strip b_col centred across l2 with the middle strip
+    # b_mid beside it, and the five total strip moments at their locations
+    # (exterior negative at the exterior support, positive at mid-end-span,
+    # interior negative at the first interior support, interior-span
+    # negative and positive at / after that support) split into column- and
+    # middle-strip shares. Every value is one this run already computed —
+    # the renderer draws them, it never derives a number. Only two spans
+    # are drawn (end + interior) although the floor has spans_1 × spans_2
+    # — the DDM distribution repeats span by span, and the caption says so.
+    plot = {
+        "kind": "slab_ddm",
+        "code": "ACI",
+        "l1": round(l1, 1),
+        "l2": round(l2, 1),
+        "ln": round(ln, 1),
+        "c1": c1,
+        "c2": c2,
+        "spans_1": model.spans_1,
+        "spans_2": model.spans_2,
+        "b_col": round(b_col, 1),
+        "b_mid": round(b_mid, 1),
+        "h": h,
+        "d": d,
+        "unit": _MM,
+        "M0": round(m0, 2),
+        "moments": {k: round(v, 2) for k, v in totals.items()},
+        "col_moments": {k: round(v, 2) for k, v in col_m.items()},
+        "mid_moments": {k: round(v, 2) for k, v in mid_m.items()},
+        "A_s_req": round(as_req, 1),
+        "utilisation": round(utilisation, 3),
+    }
+
     # ── Results, in output_keys order ─────────────────────────────────────────
     results: list[dict] = [
         {"key": "M0", "symbol": "M_o", "value": round(m0, 2), "unit": _KNM, "classification": "result"},
@@ -468,7 +503,7 @@ def run(model: RcSlabDdmInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

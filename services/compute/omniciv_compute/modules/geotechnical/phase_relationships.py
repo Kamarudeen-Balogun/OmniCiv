@@ -179,7 +179,29 @@ def run(model: PhaseRelationshipsInput, standard_citation: str | None = None) ->
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        # The classic three-phase diagram, drawn from this run's own
+        # numbers: volumes per unit volume of solids (V_s = 1, V_w = w·G_s,
+        # V_a = V_v − V_w, V_v = e) and masses per unit mass of solids
+        # (M_s = 1, M_w = w). When the inputs are inconsistent (S_r > 100%)
+        # V_a goes negative — the figure draws no air block and says so.
+        "plots": [{
+            "kind": "phase_diagram",
+            "e": e,
+            "w_pct": w_pct,
+            "Gs": gs,
+            "gamma_w": gamma_w,
+            "n_pct": n,
+            "Sr_pct": sr,
+            "gamma_d": gamma_d,
+            "gamma": gamma,
+            "Vs": 1.0,
+            "Vw": round(w * gs, 4),
+            "Va": round(e - w * gs, 4),
+            "Vv": e,
+            "Vt": round(1.0 + e, 4),
+            "Ms": 1.0,
+            "Mw": round(w, 4),
+        }],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

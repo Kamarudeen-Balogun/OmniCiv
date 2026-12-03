@@ -353,8 +353,35 @@ def run(model: WindLoadInput, standard_citation: str | None = None) -> dict:
         assumptions.append("EN 1991-1-4 recommended procedure on flat ground (c_o = 1.0 unless supplied otherwise); c_dir = c_season = 1.0, so v_b = v_b,0")
     limitations.extend([
         "roof pressures, side-wall zones (A/B/C), local c_pe,1 cladding pressures, parapets and free-standing walls are outside this module",
-        "no strip diagram renderer exists in v0.1.0, so this run carries no plot",
     ])
+    # ── Plot: the loaded face, windward push + leeward suction ───────────────
+    # The face is B × H with the uniform net pressures of this run; the
+    # 3D block's depth is H/(h/d) for EC1 (an input of the run) and, for
+    # ASCE 7, a nominal depth equal to the face width B — ASCE 7 takes no
+    # depth input, so the depth is a display choice and is labelled as one.
+    if model.code == "EC1":
+        depth = H / model.h_over_d
+    else:
+        depth = B
+        limitations.append(
+            "the 3D view draws the building B deep — no depth is an input "
+            "for ASCE 7, so the depth is a nominal display choice equal to "
+            "the face width"
+        )
+    plot = {
+        "kind": "wind_load",
+        "B": B,
+        "H": H,
+        "depth": round(depth, 3),
+        "p_windward": round(p_w, 3),
+        "p_leeward": round(p_l, 3),
+        "F_wind": round(F, 2),
+        "F_external": round(F_ext, 2),
+        "code": model.code,
+        "length_unit": "m",
+        "pressure_unit": "kPa",
+        "force_unit": "kN",
+    }
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -364,7 +391,7 @@ def run(model: WindLoadInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

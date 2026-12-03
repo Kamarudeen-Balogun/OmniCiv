@@ -121,3 +121,27 @@ def test_rejects_invalid_inputs():
     # A one-year record has no standard deviation to speak of.
     with pytest.raises(ValidationError):
         module.schema.model_validate({**BASE, "n_years": 1})
+
+
+# ── Plot: Gumbel frequency curve ─────────────────────────────────────────────
+
+def test_plot_carries_frequency_curve():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "flood_frequency"
+    assert p["return_period"] == 100.0 and p["Q_T"] == 82.6
+    # Standard return periods, 2–500 years, each Q from the same
+    # unrounded u + β·y(T) chain as the steps.
+    Ts = [q["T"] for q in p["curve"]]
+    assert Ts == [2.0, 5.0, 10.0, 25.0, 50.0, 100.0, 200.0, 500.0]
+    assert p["curve"][0]["Q"] == 43.0
+    assert p["curve"][5]["Q"] == 82.6
+    assert p["curve"][-1]["Q"] == 97.7
+
+
+def test_plot_includes_a_nonstandard_return_period():
+    out = _result({**BASE, "return_period": 75.0})
+    p = out["plots"][0]
+    Ts = [q["T"] for q in p["curve"]]
+    assert 75.0 in Ts and Ts == sorted(Ts)

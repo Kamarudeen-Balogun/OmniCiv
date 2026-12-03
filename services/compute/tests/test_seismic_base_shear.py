@@ -85,7 +85,7 @@ def test_asce_matches_hand_calc():
     assert "45.2" in dist_step["substituted"] and "184.3" in dist_step["substituted"]
     assert all("ASCE 7-10" in s["citation"] for s in out["steps"])
     assert all("EN 1998" not in a for a in out["assumptions"])
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "seismic_load"
     # Suitability signals: C_s and V are results; R and W are visible givens.
     r_param = next(p for p in out["parameters"] if p["symbol"] == "R")
     assert r_param["value"] == "8" and r_param["role"] == "given"
@@ -119,7 +119,7 @@ def test_ec8_matches_hand_calc():
     assert "59.9" in dist_step["substituted"] and "239.7" in dist_step["substituted"]
     assert all("BS EN 1998-1" in s["citation"] for s in out["steps"])
     assert all("ASCE" not in a for a in out["assumptions"])
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "seismic_load"
 
 
 def test_ec8_lambda_is_one_for_two_storeys():
@@ -176,3 +176,54 @@ def test_worked_calculation_present():
 def test_reproducible():
     assert _result(ASCE, "ASCE 7-10, §12.8")["results"] == _result(ASCE, "ASCE 7-10, §12.8")["results"]
     assert _result(EC8, "BS EN 1998-1:2004, §4.3.3.2")["results"] == _result(EC8, "BS EN 1998-1:2004, §4.3.3.2")["results"]
+
+
+# ── Plots ───────────────────────────────────────────────────────────────────
+
+def test_plot_asce_elevation():
+    out = _result(ASCE, "ASCE 7-10, §12.8")
+    assert len(out["plots"]) == 1
+    plot = out["plots"][0]
+    assert plot["kind"] == "seismic_load"
+    assert plot["H"] == 12.0 and plot["V"] == 458.3
+    assert plot["T"] == 0.5285
+    assert plot["storeys"] == [
+        {"height": 3.0, "force": 45.2},
+        {"height": 6.0, "force": 91.2},
+        {"height": 9.0, "force": 137.6},
+        {"height": 12.0, "force": 184.3},
+    ]
+    # The storey forces sum to the base shear.
+    assert math.isclose(
+        sum(s["force"] for s in plot["storeys"]), plot["V"], abs_tol=0.1
+    )
+
+
+def test_plot_ec8_elevation():
+    out = _result(EC8, "BS EN 1998-1:2004, §4.3.3.2")
+    plot = out["plots"][0]
+    assert plot["kind"] == "seismic_load"
+    assert plot["H"] == 12.0
+    assert math.isclose(plot["V"], 599.3, abs_tol=0.5)
+    assert plot["storeys"] == [
+        {"height": 3.0, "force": 59.9},
+        {"height": 6.0, "force": 119.9},
+        {"height": 9.0, "force": 179.8},
+        {"height": 12.0, "force": 239.7},
+    ]
+    assert math.isclose(
+        sum(s["force"] for s in plot["storeys"]), plot["V"], abs_tol=0.5
+    )
+
+
+def test_plot_no_height_has_no_plot():
+    # Period supplied directly, no storeys, no hn/height — no elevation
+    # is known, so the run carries no plot rather than a made-up one.
+    out = _result(
+        {"code": "ASCE7", "Ss": 1.0, "S1": 0.4, "site_class": "D", "R": 8.0,
+         "Ie": 1.0, "W": 5000.0, "T": 0.5, "system": "steel_moment"},
+        "ASCE 7-10, §12.8",
+    )
+    assert out["status"] == "ok"
+    assert out["plots"] == []
+    assert any("no elevation diagram" in lim for lim in out["limitations"])

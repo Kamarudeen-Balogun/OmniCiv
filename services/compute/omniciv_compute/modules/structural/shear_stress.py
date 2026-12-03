@@ -173,6 +173,33 @@ def run(model: ShearStressInput, standard_citation: str | None = None) -> dict:
         "shear stress is zero at the top and bottom fibres, maximum at the neutral axis",
     ]
 
+    # ── Plot: the parabolic shear distribution across the depth ─────────────
+    # y is measured from the neutral axis, positive toward the bottom fibre;
+    # τ(y) = V·((d/2)² − y²)/(2I) is the VQ/Ib profile for the rectangle —
+    # zero at both faces, τ_max at the neutral axis. The 13 samples include
+    # the neutral axis and both faces, so the renderer draws the parabola
+    # straight from them.
+    n_prof = 13
+    profile = [
+        {"y": round(-d / 2.0 + d * i / (n_prof - 1), 3),
+         "tau": round(V_N * ((d / 2.0) ** 2 - (-d / 2.0 + d * i / (n_prof - 1)) ** 2) / (2.0 * I_raw), 3)}
+        for i in range(n_prof)
+    ]
+    plot = {
+        "kind": "stress_profile",
+        "distribution": "parabolic",
+        "shape": "rectangular",
+        "b": b,
+        "d": d,
+        "V": V_kn,
+        "tau_avg": tau_avg,
+        "tau_max": tau_max,
+        "profile": profile,
+        "length_unit": "mm",
+        "stress_unit": _MPA,
+        "force_unit": "kN",
+    }
+
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -181,7 +208,7 @@ def run(model: ShearStressInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

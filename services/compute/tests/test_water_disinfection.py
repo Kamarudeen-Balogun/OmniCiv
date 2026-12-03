@@ -139,3 +139,30 @@ def test_rejects_invalid_inputs():
     assert bad["status"] == "anomaly"
     checks = {c["name"]: c["passed"] for c in bad["checks"]}
     assert checks["dose_positive"] is False
+
+
+# ── Plot: CT accumulating with contact time ───────────────────────────────────
+
+def test_plot_carries_ct_curve():
+    out = _result(BASE)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "disinfection_ct"
+    assert p["dose"] == 1.5 and p["demand"] == 1.0 and p["residual"] == 0.5
+    assert p["contact_time_min"] == 30.0
+    assert p["ct"] == 45.0 and p["ct_required"] == 45.0
+    assert p["ct_margin"] == 0.0 and p["utilisation"] == 1.0
+    # CT = D·t, so the curve is the straight line from (0, 0) to (30, 45);
+    # the requirement is met exactly at the end of the contact time.
+    assert p["t_required_min"] == 30.0
+    assert len(p["curve"]) == 5
+    assert p["curve"][0] == {"t_min": 0.0, "ct": 0.0}
+    assert p["curve"][-1] == {"t_min": 30.0, "ct": 45.0}
+    assert p["curve"][2] == {"t_min": 15.0, "ct": 22.5}
+
+
+def test_plot_with_margin_ends_above_the_requirement():
+    p = _result({**BASE, "residual_required": 0.8})["plots"][0]
+    assert p["dose"] == 1.8 and p["ct"] == 54.0 and p["ct_margin"] == 9.0
+    assert p["t_required_min"] == 25.0
+    assert p["curve"][-1] == {"t_min": 30.0, "ct": 54.0}

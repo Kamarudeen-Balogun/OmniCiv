@@ -178,7 +178,7 @@ def test_worked_trace_covers_head_and_power():
     assert "Total dynamic head" in labels
     assert "Shaft power" in labels
     assert "NPSH available" in labels
-    assert out["plots"] == []
+    assert len(out["plots"]) == 1 and out["plots"][0]["kind"] == "pump_system"
     assert out["provenance"]["module_key"] == "hyd.pump_sizing"
     assert out["provenance"]["module_version"] == "0.1.0"
 
@@ -198,3 +198,24 @@ def test_rejects_ill_posed_inputs():
         # Direct schema validation also refuses a zero discharge.
         from omniciv_compute.schemas.hydraulics.pump_sizing import PumpSizingInput
         PumpSizingInput(Q=0.0, H_static=20.0, L=200.0, D=0.15)
+
+
+# ── Plot: pump system elevation + head stack ─────────────────────────────────
+
+def test_plot_carries_pump_system():
+    out = _run(FLAGSHIP)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "pump_system"
+    assert p["H_static"] == 20.0 and p["H_residual"] == 5.0
+    assert p["hf"] == 8.965 and p["h_minor"] == 2.0402
+    assert p["H"] == 36.005
+    assert p["suction_static"] == -3.0  # 3 m suction lift
+    assert p["NPSHa"] == 6.59 and p["NPSHr"] == 4.0 and p["NPSH_margin"] == 2.59
+    assert p["P_water"] == 17.661 and p["P_shaft"] == 25.229
+
+
+def test_cavitating_duty_carries_no_plot():
+    # The refusal reports no head and no power — and no diagram either.
+    assert _run(CAVITATING)["plots"] == []
+    assert _run(CAVITATING_LIVE)["plots"] == []

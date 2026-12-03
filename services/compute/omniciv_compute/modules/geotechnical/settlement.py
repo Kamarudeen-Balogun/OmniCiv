@@ -183,6 +183,17 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
     fid = "set_elastic" if method == "elastic" else "set_schmertmann"
 
     # ── IMMEDIATE SETTLEMENT ─────────────────────────────────────────────────
+    # Plot data, filled by the branch that runs: the soil layers below the
+    # base (elastic: one homogeneous layer drawn to a display depth of 2B —
+    # the elastic method names no influence depth, so the depth is a
+    # display choice, stated in the figure caption) and, for Schmertmann,
+    # the sampled I_z profile over the influence zone.
+    plot_layers: list[dict] = []
+    plot_iz: list[dict] | None = None
+    plot_izp: float | None = None
+    plot_zp: float | None = None
+    plot_zinf: float | None = None
+    plot_I: float | None = None
     if method == "elastic":
         E_kPa = float(model.E_s) * 1000.0  # type: ignore[arg-type]  # schema requires it
         nu = float(model.nu)
@@ -210,6 +221,9 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         checks.assert_true("nu_range", 0.0 <= nu < 0.5, "Poisson's ratio must lie in [0, 0.5)")
         results.append({"key": "I_factor", "symbol": "I", "label": "Elastic influence factor",
                         "value": round(I, 4), "unit": "", "classification": "intermediate"})
+        plot_I = round(I, 4)
+        plot_layers = [{"top_m": 0.0, "bottom_m": round(2.0 * B, 3),
+                        "E_MPa": float(model.E_s)}]  # type: ignore[arg-type]
     else:  # schmertmann
         gamma = float(model.gamma)  # type: ignore[arg-type]  # schema requires it
         LB = L / B
@@ -279,6 +293,18 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
             limitations.append("the strain-influence integral is not positive — check the layer stack and the influence depth")
             checks.assert_true("integral_positive", False, "Σ(I_z/E_s·Δz) must be positive")
             return _fail(model, steps, checks, limitations, cite)
+        _lz = 0.0
+        plot_layers = []
+        for _thick, _E_layer in stack:
+            plot_layers.append({"top_m": round(_lz, 3), "bottom_m": round(_lz + _thick, 3),
+                                "E_MPa": _E_layer})
+            _lz += _thick
+        plot_izp = round(izp, 4)
+        plot_zp = round(zp, 3)
+        plot_zinf = round(zinf, 3)
+        plot_iz = [{"z_m": round(zinf * i / 12.0, 3),
+                    "iz": round(_iz(zinf * i / 12.0, izp, zp, zinf), 4)}
+                   for i in range(13)]
         S_i_m = C1 * C2 * q * sum_term
         S_i_mm = S_i_m * 1000.0
         steps.append(_step(
@@ -415,10 +441,31 @@ def run(model: SettlementInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        # No settlement diagram renderer exists in v0.1.0 (the I_z profile /
-        # settlement-vs-B figure is specified in the G1 wiring spec for the
-        # wizard worker); the steps carry every number the figure would show.
-        "plots": [],
+        # The settlement figure: the footing at its founding depth over
+        # the layered profile (with the Schmertmann I_z triangle where
+        # the method has one), plus the settlement totals against the
+        # allowable. The steps carry every number the figure shows.
+        "plots": [{
+            "kind": "settlement_profile",
+            "method": method,
+            "shape": shape,
+            "B": B,
+            "L": L,
+            "Df": float(model.Df),
+            "q": q,
+            "position": model.position if method == "elastic" else None,
+            "I_factor": plot_I,
+            "S_i_mm": round(S_i_mm, 2),
+            "S_c_mm": round(S_c_mm, 2) if model.Sc_mm is not None else None,
+            "S_total_mm": round(S_total_mm, 2),
+            "S_allow_mm": S_allow,
+            "utilisation": round(util, 3),
+            "layers": plot_layers,
+            "iz_points": plot_iz,
+            "izp": plot_izp,
+            "zp_m": plot_zp,
+            "zinf_m": plot_zinf,
+        }],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

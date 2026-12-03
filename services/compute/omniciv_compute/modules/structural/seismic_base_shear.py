@@ -487,8 +487,51 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
         assumptions.append("EN 1998-1 Type 1 design spectrum, 5% damping, recommended values; a_g already includes the importance factor γ_I")
     limitations.extend([
         "a modal response spectrum analysis is required where this method does not apply — irregular buildings, long periods, special ground",
-        "no strip diagram renderer exists in v0.1.0, so this run carries no plot",
     ])
+    # ── Plot: the building elevation, storey forces + base shear ─────────────
+    # Height is the tallest storey when storeys are supplied, else the
+    # hn / height the period was estimated from. The 3D block's footprint
+    # is a nominal square of side H/2 — no plan width is an input — and is
+    # labelled as such. When no height is known at all (period supplied
+    # directly, no storeys, no hn/height) there is no elevation to draw,
+    # so the run carries no plot rather than a made-up one.
+    H = None
+    if model.storeys is not None:
+        H = max(float(s.height) for s in model.storeys)
+    elif model.code == "ASCE7" and model.hn is not None:
+        H = float(model.hn)
+    elif model.code != "ASCE7" and model.height is not None:
+        H = float(model.height)
+    if H is not None:
+        storey_forces = None
+        if model.storeys is not None:
+            storey_forces = [
+                {"height": float(s.height), "force": round(f, 1)}
+                for s, f in zip(model.storeys, forces)
+            ]
+        plot = {
+            "kind": "seismic_load",
+            "H": round(H, 3),
+            "V": round(V, 1),
+            "T": round(T, 4),
+            "code": model.code,
+            "storeys": storey_forces,
+            "length_unit": "m",
+            "force_unit": "kN",
+        }
+        plots = [plot]
+        limitations.append(
+            "the 3D view draws the building on a nominal square footprint "
+            "of side H/2 — no plan width is an input, so the footprint is "
+            "a display choice, not a result"
+        )
+    else:
+        limitations.append(
+            "no elevation diagram: no building height is known — the period "
+            "was supplied directly and no storey heights or hn/height were "
+            "given, so there is no elevation to draw"
+        )
+        plots = []
 
     status = "ok" if checks.all_passed else "anomaly"
     return {
@@ -498,7 +541,7 @@ def run(model: SeismicBaseShearInput, standard_citation: str | None = None) -> d
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": plots,
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

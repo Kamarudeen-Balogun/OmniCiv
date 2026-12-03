@@ -187,6 +187,28 @@ def run(model: AxialStressInput, standard_citation: str | None = None) -> dict:
         "linear-elastic behaviour: the stress is below the yield strength of the material, so Hooke's law applies",
     ]
 
+    # ── Plot: the bar in tension/compression ─────────────────────────────────
+    # The section shape is NOT an input — only its area A — so the 3D view
+    # draws the bar as a square of side √A (stated in the caption), never as
+    # a shape the run did not supply. The extension δ is millimetres
+    # against a bar of metres, so the stretched outline in 2D is drawn
+    # exaggerated and labelled as such — the number is the engine's δ.
+    plot = {
+        "kind": "axial_bar",
+        "P": P_kn,
+        "A": A,
+        "E": E_gpa,
+        "L": L_m,
+        "sigma": sigma,
+        "epsilon": eps,
+        "delta": delta,
+        "side_mm": round(math.sqrt(A), 2),
+        "tension": tension,
+        "length_unit": "m",
+        "force_unit": "kN",
+        "stress_unit": _MPA,
+    }
+
     status = "ok" if checks.all_passed else "anomaly"
     return {
         "status": status,
@@ -195,7 +217,7 @@ def run(model: AxialStressInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [],
+        "plots": [plot],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

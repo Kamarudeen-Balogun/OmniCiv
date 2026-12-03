@@ -195,3 +195,32 @@ def test_validation_rejects_bad_inputs():
     assert module.run({**CPT_CLAY, "soil": None})["status"] == "validation_error"  # soil missing
     assert module.run({**CPT_CLAY, "sigma_v_eff": 200.0})["status"] == "validation_error"  # σ'v > σv
     assert module.run({**SPT_GOLDEN_1, "N": -5.0})["status"] == "validation_error"  # negative blow count
+
+
+# ── Plot ────────────────────────────────────────────────────────────────────
+
+def test_plot_spt_is_the_correction_chain():
+    out = _run(SPT_GOLDEN_1)
+    assert len(out["plots"]) == 1
+    p = out["plots"][0]
+    assert p["kind"] == "spt_cpt" and p["mode"] == "spt"
+    assert p["N"] == 20.0 and p["N60"] == 20.0 and p["N1_60"] == 20.0
+    assert p["CE"] == 1.0 and p["CR"] == 1.0 and p["CS"] == 1.0 and p["CB"] == 1.0
+    assert p["Cn"] == 1.0 and p["phi"] == 32.9 and p["Dr"] == 57.7
+
+
+def test_plot_cpt_sand_carries_the_sbt_point():
+    out = _run(CPT_SAND)
+    p = out["plots"][0]
+    assert p["kind"] == "spt_cpt" and p["mode"] == "cpt" and p["soil"] == "sand"
+    assert p["qt"] == 8000.0 and p["sigma_v"] == 150.0 and p["sigma_v_eff"] == 100.0
+    assert p["fs"] == 80.0 and p["phi"] == 39.5
+    assert p["Qt"] == 78.5 and p["Fr"] == 1.02 and p["Ic"] == 2.0
+    assert p["zone"].startswith("Sand")
+
+
+def test_plot_cpt_clay_carries_su_and_no_sbt_point():
+    out = _run(CPT_CLAY)
+    p = out["plots"][0]
+    assert p["qt"] == 1200.0 and p["su"] == 70.0
+    assert p["Ic"] is None and p["Qt"] is None and p["zone"] is None
