@@ -106,4 +106,50 @@ export const HYDRO_FLOOD_EXAMPLE: WorkedExample = {
     formulaLatex: "Q_T = u + \\beta\\,y_T",
     standard: "Chow — Applied Hydrology",
   },
+  plot: {
+    kind: "flood_frequency",
+    mean: 45.0,
+    stdDev: 12.0,
+    nYears: 20,
+    returnPeriod: 100.0,
+    beta: 9.36,
+    location: 39.6,
+    yT: 4.6,
+    QT: 82.6,
+    curve: [
+      {
+        T: 2.0,
+        Q: 43.0,
+      },
+      {
+        T: 5.0,
+        Q: 53.6,
+      },
+      {
+        T: 10.0,
+        Q: 60.7,
+      },
+      {
+        T: 25.0,
+        Q: 69.5,
+      },
+      {
+        T: 50.0,
+        Q: 76.1,
+      },
+      {
+        T: 100.0,
+        Q: 82.6,
+      },
+      {
+        T: 200.0,
+        Q: 89.1,
+      },
+      {
+        T: 500.0,
+        Q: 97.7,
+      },
+    ],
+    dischargeUnit: "m\u00b3/s",
+  },
 };

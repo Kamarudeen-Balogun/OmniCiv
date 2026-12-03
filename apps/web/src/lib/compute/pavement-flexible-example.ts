@@ -117,6 +117,31 @@ export const PAVEMENT_FLEXIBLE_EXAMPLE: WorkedExample = {
       note: "Provide more than required and the pavement is adequate — here the section only just passes.",
     },
   ],
+  plot: {
+    "kind": "pavement_layers",
+    "layers": [
+      {
+        "name": "Asphalt surface",
+        "thicknessMm": 100,
+        "sn": 1.73
+      },
+      {
+        "name": "Granular base",
+        "thicknessMm": 175,
+        "sn": 0.96
+      },
+      {
+        "name": "Granular subbase",
+        "thicknessMm": 200,
+        "sn": 0.87
+      }
+    ],
+    "snReq": 3.47,
+    "snProv": 3.56,
+    "margin": 0.09,
+    "utilisation": 0.974,
+    "mrMpa": 75
+  },
   checks: [
     { name: "provided_adequate", passed: true, detail: "provided SN = 3.56 must reach required SN_req = 3.47" },
   ],

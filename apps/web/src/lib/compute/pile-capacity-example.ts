@@ -137,6 +137,103 @@ export const PILE_CAPACITY_EXAMPLE: WorkedExample = {
     formulaLatex: "Q_u = Q_s + Q_b",
     standard: "BS 8004; BS 8110-1:1997, §3.11",
   },
+  plot: {
+    kind: "pile_capacity",
+    D: 0.6,
+    L: 15.0,
+    soil: "clay",
+    code: "BS8004",
+    Q: null,
+    Qs: 1187.5,
+    Qb: 203.6,
+    Qult: 1391.1,
+    allowable: 556.4,
+    allowableLabel: "Q_a",
+    fs: 42.0,
+    qb: 720.0,
+    utilisation: null,
+    curve: [
+      {
+        zM: 0.0,
+        QsKN: 0.0,
+        QbKN: 203.6,
+        QultKN: 203.6
+      },
+      {
+        zM: 1.25,
+        QsKN: 99.0,
+        QbKN: 203.6,
+        QultKN: 302.5
+      },
+      {
+        zM: 2.5,
+        QsKN: 197.9,
+        QbKN: 203.6,
+        QultKN: 401.5
+      },
+      {
+        zM: 3.75,
+        QsKN: 296.9,
+        QbKN: 203.6,
+        QultKN: 500.5
+      },
+      {
+        zM: 5.0,
+        QsKN: 395.8,
+        QbKN: 203.6,
+        QultKN: 599.4
+      },
+      {
+        zM: 6.25,
+        QsKN: 494.8,
+        QbKN: 203.6,
+        QultKN: 698.4
+      },
+      {
+        zM: 7.5,
+        QsKN: 593.8,
+        QbKN: 203.6,
+        QultKN: 797.3
+      },
+      {
+        zM: 8.75,
+        QsKN: 692.7,
+        QbKN: 203.6,
+        QultKN: 896.3
+      },
+      {
+        zM: 10.0,
+        QsKN: 791.7,
+        QbKN: 203.6,
+        QultKN: 995.3
+      },
+      {
+        zM: 11.25,
+        QsKN: 890.6,
+        QbKN: 203.6,
+        QultKN: 1094.2
+      },
+      {
+        zM: 12.5,
+        QsKN: 989.6,
+        QbKN: 203.6,
+        QultKN: 1193.2
+      },
+      {
+        zM: 13.75,
+        QsKN: 1088.6,
+        QbKN: 203.6,
+        QultKN: 1292.1
+      },
+      {
+        zM: 15.0,
+        QsKN: 1187.5,
+        QbKN: 203.6,
+        QultKN: 1391.1
+      }
+    ],
+    cap: null
+  },
 };
 
 /**
@@ -284,6 +381,103 @@ export const PILE_CAPACITY_EC7_EXAMPLE: WorkedExample = {
     formulaLatex: "R_{c;d} = \\dfrac{R_{c;cal}}{\\xi\\,\\gamma_t}",
     standard: "BS EN 1997-1:2004, §7; BS EN 1992-1-1:2004, §6.4",
   },
+  plot: {
+    kind: "pile_capacity",
+    D: 0.6,
+    L: 15.0,
+    soil: "clay",
+    code: "EC7",
+    Q: null,
+    Qs: 848.2,
+    Qb: 145.4,
+    Qult: 993.6,
+    allowable: 507.0,
+    allowableLabel: "R_{c;d}",
+    fs: 30.0,
+    qb: 514.29,
+    utilisation: null,
+    curve: [
+      {
+        zM: 0.0,
+        QsKN: 0.0,
+        QbKN: 145.4,
+        QultKN: 145.4
+      },
+      {
+        zM: 1.25,
+        QsKN: 70.7,
+        QbKN: 145.4,
+        QultKN: 216.1
+      },
+      {
+        zM: 2.5,
+        QsKN: 141.4,
+        QbKN: 145.4,
+        QultKN: 286.8
+      },
+      {
+        zM: 3.75,
+        QsKN: 212.1,
+        QbKN: 145.4,
+        QultKN: 357.5
+      },
+      {
+        zM: 5.0,
+        QsKN: 282.7,
+        QbKN: 145.4,
+        QultKN: 428.2
+      },
+      {
+        zM: 6.25,
+        QsKN: 353.4,
+        QbKN: 145.4,
+        QultKN: 498.8
+      },
+      {
+        zM: 7.5,
+        QsKN: 424.1,
+        QbKN: 145.4,
+        QultKN: 569.5
+      },
+      {
+        zM: 8.75,
+        QsKN: 494.8,
+        QbKN: 145.4,
+        QultKN: 640.2
+      },
+      {
+        zM: 10.0,
+        QsKN: 565.5,
+        QbKN: 145.4,
+        QultKN: 710.9
+      },
+      {
+        zM: 11.25,
+        QsKN: 636.2,
+        QbKN: 145.4,
+        QultKN: 781.6
+      },
+      {
+        zM: 12.5,
+        QsKN: 706.9,
+        QbKN: 145.4,
+        QultKN: 852.3
+      },
+      {
+        zM: 13.75,
+        QsKN: 777.5,
+        QbKN: 145.4,
+        QultKN: 923.0
+      },
+      {
+        zM: 15.0,
+        QsKN: 848.2,
+        QbKN: 145.4,
+        QultKN: 993.6
+      }
+    ],
+    cap: null
+  },
 };
 
 /**
@@ -429,5 +623,102 @@ export const PILE_CAPACITY_ACI_EXAMPLE: WorkedExample = {
     formulaId: "pile_ultimate",
     formulaLatex: "Q_u = Q_s + Q_b",
     standard: "ACI 318-19, Ch. 13",
+  },
+  plot: {
+    kind: "pile_capacity",
+    D: 0.5,
+    L: 12.0,
+    soil: "sand",
+    code: "ACI",
+    Q: null,
+    Qs: 339.3,
+    Qb: 546.1,
+    Qult: 885.4,
+    allowable: 295.1,
+    allowableLabel: "Q_a",
+    fs: 18.0,
+    qb: 2781.21,
+    utilisation: null,
+    curve: [
+      {
+        zM: 0.0,
+        QsKN: 0.0,
+        QbKN: 0.0,
+        QultKN: 0.0
+      },
+      {
+        zM: 1.0,
+        QsKN: 2.4,
+        QbKN: 45.5,
+        QultKN: 47.9
+      },
+      {
+        zM: 2.0,
+        QsKN: 9.4,
+        QbKN: 91.0,
+        QultKN: 100.4
+      },
+      {
+        zM: 3.0,
+        QsKN: 21.2,
+        QbKN: 136.5,
+        QultKN: 157.7
+      },
+      {
+        zM: 4.0,
+        QsKN: 37.7,
+        QbKN: 182.0,
+        QultKN: 219.7
+      },
+      {
+        zM: 5.0,
+        QsKN: 58.9,
+        QbKN: 227.5,
+        QultKN: 286.4
+      },
+      {
+        zM: 6.0,
+        QsKN: 84.8,
+        QbKN: 273.0,
+        QultKN: 357.9
+      },
+      {
+        zM: 7.0,
+        QsKN: 115.5,
+        QbKN: 318.6,
+        QultKN: 434.0
+      },
+      {
+        zM: 8.0,
+        QsKN: 150.8,
+        QbKN: 364.1,
+        QultKN: 514.9
+      },
+      {
+        zM: 9.0,
+        QsKN: 190.9,
+        QbKN: 409.6,
+        QultKN: 600.4
+      },
+      {
+        zM: 10.0,
+        QsKN: 235.6,
+        QbKN: 455.1,
+        QultKN: 690.7
+      },
+      {
+        zM: 11.0,
+        QsKN: 285.1,
+        QbKN: 500.6,
+        QultKN: 785.7
+      },
+      {
+        zM: 12.0,
+        QsKN: 339.3,
+        QbKN: 546.1,
+        QultKN: 885.4
+      }
+    ],
+    cap: null
   },
 };

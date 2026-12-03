@@ -105,4 +105,17 @@ export const HYDRO_HYDROGRAPH_EXAMPLE: WorkedExample = {
     formulaLatex: "Q_p = \\frac{2V}{T_b}",
     standard: "Chow — Applied Hydrology",
   },
+  plot: {
+    kind: "unit_hydrograph",
+    rainfallMm: 80.0,
+    lossesMm: 30.0,
+    rainfallExcessMm: 50.0,
+    areaKm2: 2.5,
+    baseTimeHr: 6.0,
+    peakTimeHr: 3.0,
+    runoffVolumeM3: 125000.0,
+    Qp: 11.57,
+    Qavg: 5.79,
+    dischargeUnit: "m\u00b3/s",
+  },
 };

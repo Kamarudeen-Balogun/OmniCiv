@@ -128,6 +128,20 @@ export const WIND_LOAD_EXAMPLE: WorkedExample = {
       citation: "ASCE 7-16, §26.10",
     },
   ],
+  plot: {
+    kind: "wind_load",
+    B: 20.0,
+    H: 10.0,
+    depth: 20.0,
+    pWindward: 0.718,
+    pLeeward: -0.505,
+    fWind: 244.5,
+    fExternal: 184.42,
+    code: "ASCE7",
+    lengthUnit: "m",
+    pressureUnit: "kPa",
+    forceUnit: "kN"
+  },
   checks: [
     { name: "kz_positive", passed: true, detail: "K_z must be positive" },
     { name: "velocity_pressure_positive", passed: true, detail: "q_h must be ≥ 0 (got 0.83446)" },
@@ -276,6 +290,20 @@ export const WIND_LOAD_EC1_EXAMPLE: WorkedExample = {
       citation: "BS EN 1991-1-4:2005, §4.5",
     },
   ],
+  plot: {
+    kind: "wind_load",
+    B: 20.0,
+    H: 10.0,
+    depth: 10.0,
+    pWindward: 1.011,
+    pLeeward: -0.643,
+    fWind: 330.79,
+    fExternal: 238.9,
+    code: "EC1",
+    lengthUnit: "m",
+    pressureUnit: "kPa",
+    forceUnit: "kN"
+  },
   checks: [
     { name: "peak_pressure_positive", passed: true, detail: "q_p must be ≥ 0 (got 0.91886)" },
     { name: "force_positive", passed: true, detail: "the total wind force must push the face (F > 0)" },

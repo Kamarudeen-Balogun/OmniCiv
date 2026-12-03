@@ -14,7 +14,8 @@ import type { WorkedExample } from "./types";
  *   P_w = 17.661 kW;  P = 25.229 kW
  *   NPSHa = 10.33 − 0.24 − 3 − 0.5 = 6.59 m vs NPSHr = 4 m (margin 2.59 m)
  *
- * No pump diagram renderer exists in v0.1.0, so this example carries no plot.
+ * The plot below is the pump system elevation (plus the head stack and a 3D view) —
+ * a refused (cavitating) duty carries no plot; this duty runs, so it carries one.
  * No pump curve is modelled: the module sizes the head and power for the
  * stated duty flow, it does not find an operating point.
  */
@@ -192,5 +193,27 @@ export const PUMP_SIZING_EXAMPLE: WorkedExample = {
     formulaId: "pump_total_dynamic_head",
     formulaLatex: "H = H_{static} + h_f + h_{minor} + H_{residual}",
     standard: "Darcy–Weisbach / Colebrook–White; pump power P = ρgQH/η; NPSH available vs required",
+  },
+  plot: {
+    kind: "pump_system",
+    Q: 0.05,
+    HStatic: 20.0,
+    HResidual: 5.0,
+    hf: 8.965,
+    hMinor: 2.0402,
+    H: 36.005,
+    V: 2.8294,
+    D: 0.15,
+    L: 200.0,
+    suctionStatic: -3.0,
+    hFSuction: 0.5,
+    NPSHa: 6.59,
+    NPSHr: 4.0,
+    NPSHMargin: 2.59,
+    PWater: 17.661,
+    PShaft: 25.229,
+    efficiency: 0.7,
+    lengthUnit: "m",
+    powerUnit: "kW",
   },
 };

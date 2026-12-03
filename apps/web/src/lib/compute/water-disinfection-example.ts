@@ -112,4 +112,40 @@ export const WATER_DISINFECTION_EXAMPLE: WorkedExample = {
     formulaLatex: "CT = C \\times t",
     standard: "USEPA Surface Water Treatment Rules (CT tables); WHO Guidelines for Drinking-water Quality",
   },
+  plot: {
+    kind: "disinfection_ct",
+    dose: 1.5,
+    demand: 1.0,
+    residual: 0.5,
+    contactTimeMin: 30.0,
+    ct: 45.0,
+    ctRequired: 45.0,
+    ctMargin: 0.0,
+    utilisation: 1.0,
+    dailyKg: 15.0,
+    flowM3Day: 10000.0,
+    tRequiredMin: 30.0,
+    curve: [
+      {
+        tMin: 0.0,
+        ct: 0.0,
+      },
+      {
+        tMin: 7.5,
+        ct: 11.25,
+      },
+      {
+        tMin: 15.0,
+        ct: 22.5,
+      },
+      {
+        tMin: 22.5,
+        ct: 33.75,
+      },
+      {
+        tMin: 30.0,
+        ct: 45.0,
+      },
+    ],
+  },
 };

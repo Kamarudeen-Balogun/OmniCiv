@@ -141,9 +141,32 @@ export const FLEXURAL_STRENGTH_EXAMPLE: WorkedExample = {
       citation: "BS EN 12390-5:2019",
     },
   ],
-  // No diagram for this module — the value is in the worked reduction of each
-  // prism's load to a modulus of rupture; every number is in the steps above.
-  plot: null,
+  plot: {
+    "kind": "flexural_prism",
+    "loading": "third_point",
+    "spanMm": 300,
+    "widthMm": 100,
+    "depthMm": 100,
+    "specimens": [
+      {
+        "loadKn": 15,
+        "fR": 4.5
+      },
+      {
+        "loadKn": 16.5,
+        "fR": 4.95
+      },
+      {
+        "loadKn": 18,
+        "fR": 5.4
+      }
+    ],
+    "fRm": 4.95,
+    "fRk": 4.21,
+    "s": 0.45,
+    "fRMin": 4.5,
+    "specified": 4
+  },
   checks: [
     { name: "section_modulus_positive", passed: true, detail: "section modulus must be positive" },
     { name: "mor_positive", passed: true, detail: "modulus of rupture must be positive" },

@@ -94,6 +94,123 @@ export const PAVEMENT_TRAFFIC_EXAMPLE: WorkedExample = {
       note: "The class decides the design method's reliability level and the layer thicknesses that follow.",
     },
   ],
+  plot: {
+    "kind": "traffic_waterfall",
+    "funnel": [
+      {
+        "label": "AADT",
+        "value": 5000
+      },
+      {
+        "label": "after %HV",
+        "value": 400
+      },
+      {
+        "label": "after DD",
+        "value": 200
+      },
+      {
+        "label": "after LDF",
+        "value": 160
+      },
+      {
+        "label": "ESAL/day",
+        "value": 240
+      }
+    ],
+    "growthCurve": [
+      {
+        "year": 0,
+        "cumMillions": 0
+      },
+      {
+        "year": 1,
+        "cumMillions": 0.0876
+      },
+      {
+        "year": 2,
+        "cumMillions": 0.1778
+      },
+      {
+        "year": 3,
+        "cumMillions": 0.2708
+      },
+      {
+        "year": 4,
+        "cumMillions": 0.3665
+      },
+      {
+        "year": 5,
+        "cumMillions": 0.4651
+      },
+      {
+        "year": 6,
+        "cumMillions": 0.5666
+      },
+      {
+        "year": 7,
+        "cumMillions": 0.6712
+      },
+      {
+        "year": 8,
+        "cumMillions": 0.779
+      },
+      {
+        "year": 9,
+        "cumMillions": 0.8899
+      },
+      {
+        "year": 10,
+        "cumMillions": 1.0042
+      },
+      {
+        "year": 11,
+        "cumMillions": 1.122
+      },
+      {
+        "year": 12,
+        "cumMillions": 1.2432
+      },
+      {
+        "year": 13,
+        "cumMillions": 1.3681
+      },
+      {
+        "year": 14,
+        "cumMillions": 1.4968
+      },
+      {
+        "year": 15,
+        "cumMillions": 1.6293
+      },
+      {
+        "year": 16,
+        "cumMillions": 1.7657
+      },
+      {
+        "year": 17,
+        "cumMillions": 1.9063
+      },
+      {
+        "year": 18,
+        "cumMillions": 2.0511
+      },
+      {
+        "year": 19,
+        "cumMillions": 2.2002
+      },
+      {
+        "year": 20,
+        "cumMillions": 2.3538
+      }
+    ],
+    "esalDay": 240,
+    "growthFactor": 26.87,
+    "w18": 2353845,
+    "w18Millions": 2.35,
+    "designLife": 20,
+    "growthRatePct": 3
+  },
   checks: [
     { name: "growth_exceeds_life", passed: true, detail: "growth factor G = 26.87 must be at least the design life n = 20 (compound growth never shrinks the load)" },
     { name: "design_traffic_positive", passed: true, detail: "design ESALs W18 = 2,353,845 must be positive — with no heavy vehicles there is no design traffic" },

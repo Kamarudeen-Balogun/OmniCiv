@@ -14,8 +14,8 @@ import type { WorkedExample } from "./types";
  *   L/δ = 711.1; δ_allow = 6000/250 = 24.00 mm; utilisation 0.352 (passes).
  *
  * The limit ratio (span/250) is a user-supplied serviceability choice,
- * not a code clause. No diagram renderer exists in v0.1.0, so this
- * example carries no plot.
+ * not a code clause. The worked example carries a beam diagram
+ * (supports, reactions, shear, moment and the deflection curve).
  */
 export const BEAM_DEFLECTION_EXAMPLE: WorkedExample = {
   title: "Beam deflection — simply supported UDL (closed form)",
@@ -87,6 +87,363 @@ export const BEAM_DEFLECTION_EXAMPLE: WorkedExample = {
       note: "The limit ratio is a user-supplied serviceability choice (default 250), NOT a code clause — supply the project's own limit.",
     },
   ],
+  plot: {
+    kind: "beam_diagram",
+    length: 6.0,
+    lengthUnit: "m",
+    forceUnit: "kN",
+    momentUnit: "kN\u00b7m",
+    supports: [
+      {
+        position: 0.0,
+        kind: "pin"
+      },
+      {
+        position: 6.0,
+        kind: "roller"
+      }
+    ],
+    pointLoads: [],
+    distributedLoads: [
+      {
+        start: 0.0,
+        end: 6.0,
+        wStart: 10.0,
+        wEnd: 10.0
+      }
+    ],
+    udl: null,
+    appliedMoments: [],
+    reactions: [
+      {
+        position: 0.0,
+        value: 30.0,
+        label: "R_A"
+      },
+      {
+        position: 6.0,
+        value: 30.0,
+        label: "R_B"
+      }
+    ],
+    shear: [
+      {
+        x: 0.0,
+        v: 30.0
+      },
+      {
+        x: 0.25,
+        v: 27.5
+      },
+      {
+        x: 0.5,
+        v: 25.0
+      },
+      {
+        x: 0.75,
+        v: 22.5
+      },
+      {
+        x: 1.0,
+        v: 20.0
+      },
+      {
+        x: 1.25,
+        v: 17.5
+      },
+      {
+        x: 1.5,
+        v: 15.0
+      },
+      {
+        x: 1.75,
+        v: 12.5
+      },
+      {
+        x: 2.0,
+        v: 10.0
+      },
+      {
+        x: 2.25,
+        v: 7.5
+      },
+      {
+        x: 2.5,
+        v: 5.0
+      },
+      {
+        x: 2.75,
+        v: 2.5
+      },
+      {
+        x: 3.0,
+        v: 0.0
+      },
+      {
+        x: 3.25,
+        v: -2.5
+      },
+      {
+        x: 3.5,
+        v: -5.0
+      },
+      {
+        x: 3.75,
+        v: -7.5
+      },
+      {
+        x: 4.0,
+        v: -10.0
+      },
+      {
+        x: 4.25,
+        v: -12.5
+      },
+      {
+        x: 4.5,
+        v: -15.0
+      },
+      {
+        x: 4.75,
+        v: -17.5
+      },
+      {
+        x: 5.0,
+        v: -20.0
+      },
+      {
+        x: 5.25,
+        v: -22.5
+      },
+      {
+        x: 5.5,
+        v: -25.0
+      },
+      {
+        x: 5.75,
+        v: -27.5
+      },
+      {
+        x: 6.0,
+        v: -30.0
+      }
+    ],
+    moment: [
+      {
+        x: 0.0,
+        m: 0.0
+      },
+      {
+        x: 0.25,
+        m: 7.188
+      },
+      {
+        x: 0.5,
+        m: 13.75
+      },
+      {
+        x: 0.75,
+        m: 19.688
+      },
+      {
+        x: 1.0,
+        m: 25.0
+      },
+      {
+        x: 1.25,
+        m: 29.688
+      },
+      {
+        x: 1.5,
+        m: 33.75
+      },
+      {
+        x: 1.75,
+        m: 37.188
+      },
+      {
+        x: 2.0,
+        m: 40.0
+      },
+      {
+        x: 2.25,
+        m: 42.188
+      },
+      {
+        x: 2.5,
+        m: 43.75
+      },
+      {
+        x: 2.75,
+        m: 44.688
+      },
+      {
+        x: 3.0,
+        m: 45.0
+      },
+      {
+        x: 3.25,
+        m: 44.688
+      },
+      {
+        x: 3.5,
+        m: 43.75
+      },
+      {
+        x: 3.75,
+        m: 42.188
+      },
+      {
+        x: 4.0,
+        m: 40.0
+      },
+      {
+        x: 4.25,
+        m: 37.188
+      },
+      {
+        x: 4.5,
+        m: 33.75
+      },
+      {
+        x: 4.75,
+        m: 29.688
+      },
+      {
+        x: 5.0,
+        m: 25.0
+      },
+      {
+        x: 5.25,
+        m: 19.688
+      },
+      {
+        x: 5.5,
+        m: 13.75
+      },
+      {
+        x: 5.75,
+        m: 7.188
+      },
+      {
+        x: 6.0,
+        m: 0.0
+      }
+    ],
+    maxMoment: {
+      x: 3.0,
+      m: 45.0
+    },
+    maxHogging: null,
+    contraflexure: [],
+    deflection: [
+      {
+        x: 0.0,
+        y: 0.0
+      },
+      {
+        x: 0.25,
+        y: 1.121
+      },
+      {
+        x: 0.5,
+        y: 2.22
+      },
+      {
+        x: 0.75,
+        y: 3.276
+      },
+      {
+        x: 1.0,
+        y: 4.271
+      },
+      {
+        x: 1.25,
+        y: 5.188
+      },
+      {
+        x: 1.5,
+        y: 6.012
+      },
+      {
+        x: 1.75,
+        y: 6.731
+      },
+      {
+        x: 2.0,
+        y: 7.333
+      },
+      {
+        x: 2.25,
+        y: 7.811
+      },
+      {
+        x: 2.5,
+        y: 8.158
+      },
+      {
+        x: 2.75,
+        y: 8.367
+      },
+      {
+        x: 3.0,
+        y: 8.438
+      },
+      {
+        x: 3.25,
+        y: 8.367
+      },
+      {
+        x: 3.5,
+        y: 8.158
+      },
+      {
+        x: 3.75,
+        y: 7.811
+      },
+      {
+        x: 4.0,
+        y: 7.333
+      },
+      {
+        x: 4.25,
+        y: 6.731
+      },
+      {
+        x: 4.5,
+        y: 6.012
+      },
+      {
+        x: 4.75,
+        y: 5.188
+      },
+      {
+        x: 5.0,
+        y: 4.271
+      },
+      {
+        x: 5.25,
+        y: 3.276
+      },
+      {
+        x: 5.5,
+        y: 2.22
+      },
+      {
+        x: 5.75,
+        y: 1.121
+      },
+      {
+        x: 6.0,
+        y: 0.0
+      }
+    ],
+    maxDeflection: {
+      x: 3.0,
+      y: 8.438
+    },
+    deflectionUnit: "mm"
+  },
   checks: [
     { name: "deflection_positive", passed: true, detail: "deflection 8.438 mm is positive and downward" },
     { name: "deflection_within_limit", passed: true, detail: "δ = 8.438 mm against δ_allow = 24 mm (span/250) — utilisation 0.352" },

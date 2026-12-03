@@ -111,4 +111,22 @@ export const SOIL_PHASE_ENGINE_EXAMPLE: WorkedExample = {
     formulaLatex: "S_r = \\frac{w\\,G_s}{e}",
     standard: "Das — Geotechnical Engineering",
   },
+  plot: {
+    kind: "phase_diagram",
+    e: 0.85,
+    wPct: 30.0,
+    Gs: 2.7,
+    gammaW: 9.81,
+    nPct: 45.9,
+    srPct: 95.3,
+    gammaD: 14.32,
+    gamma: 18.61,
+    Vs: 1.0,
+    Vw: 0.81,
+    Va: 0.04,
+    Vv: 0.85,
+    Vt: 1.85,
+    Ms: 1.0,
+    Mw: 0.3
+  },
 };

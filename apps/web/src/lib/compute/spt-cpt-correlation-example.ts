@@ -16,7 +16,6 @@ import type { WorkedExample } from "./types";
  *   φ' = 27.1 + 0.3·20 − 0.00054·20² = 32.9° (Peck, Hanson & Thornburn 1974, EMPIRICAL)
  *   Dr = √(20/60) = 57.7% (Skempton 1986, EMPIRICAL, NC quartz sands only)
  *
- * No plot renderer exists in v0.1.0, so this example carries no plot.
  */
 export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
   title: "SPT corrections & correlations (BS EN ISO 22476-3)",
@@ -131,6 +130,30 @@ export const SPT_CORRELATION_EXAMPLE: WorkedExample = {
     formulaLatex: "(N_1)_{60} = N_{60} \\cdot C_n",
     standard: "BS EN ISO 22476-3",
   },
+  plot: {
+    kind: "spt_cpt",
+    mode: "spt",
+    N: 20.0,
+    N60: 20.0,
+    N1_60: 20.0,
+    CE: 1.0,
+    CR: 1.0,
+    CS: 1.0,
+    CB: 1.0,
+    Cn: 1.0,
+    soil: null,
+    qt: null,
+    sigmaV: null,
+    sigmaVEff: null,
+    fs: null,
+    phi: 32.9,
+    Dr: 57.7,
+    su: null,
+    Ic: null,
+    Fr: null,
+    Qt: null,
+    zone: null
+  },
 };
 
 /**
@@ -218,6 +241,30 @@ export const CPT_SAND_EXAMPLE: WorkedExample = {
     formulaLatex: "\\phi' = \\tan^{-1}\\!\\left[0.1 + 0.38\\,\\log_{10}\\!\\left(\\dfrac{q_t}{\\sigma'_v}\\right)\\right]",
     standard: "BS EN ISO 22476-1",
   },
+  plot: {
+    kind: "spt_cpt",
+    mode: "cpt",
+    N: null,
+    N60: null,
+    N1_60: null,
+    CE: null,
+    CR: null,
+    CS: null,
+    CB: null,
+    Cn: null,
+    soil: "sand",
+    qt: 8000.0,
+    sigmaV: 150.0,
+    sigmaVEff: 100.0,
+    fs: 80.0,
+    phi: 39.5,
+    Dr: null,
+    su: null,
+    Ic: 2.0,
+    Fr: 1.02,
+    Qt: 78.5,
+    zone: "Sand \u2014 clean sand to silty sand"
+  },
 };
 
 /**
@@ -289,5 +336,29 @@ export const CPT_CLAY_EXAMPLE: WorkedExample = {
     formulaId: "cpt_su",
     formulaLatex: "s_u = \\dfrac{q_t - \\sigma_v}{N_k}",
     standard: "BS EN ISO 22476-1",
+  },
+  plot: {
+    kind: "spt_cpt",
+    mode: "cpt",
+    N: null,
+    N60: null,
+    N1_60: null,
+    CE: null,
+    CR: null,
+    CS: null,
+    CB: null,
+    Cn: null,
+    soil: "clay",
+    qt: 1200.0,
+    sigmaV: 150.0,
+    sigmaVEff: 100.0,
+    fs: null,
+    phi: null,
+    Dr: null,
+    su: 70.0,
+    Ic: null,
+    Fr: null,
+    Qt: null,
+    zone: null
   },
 };

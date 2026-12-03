@@ -146,6 +146,79 @@ export const LOAD_COMBINATIONS_EXAMPLE: WorkedExample = {
       citation: "EN 1990:2002, §6.5.3 (Eq. 6.16b)",
     },
   ],
+  plot: {
+    kind: "load_combinations",
+    code: "EC0",
+    effectLabel: "Bending moment at midspan",
+    effectUnit: "kN\u00b7m",
+    groups: [
+      {
+        label: "ULS 6.10",
+        bars: [
+          {
+            label: "imposed leading, \u03b3G = 1.35",
+            value: 261.0,
+            governing: true
+          },
+          {
+            label: "imposed leading, \u03b3G = 1",
+            value: 226.0,
+            governing: false
+          },
+          {
+            label: "wind leading, \u03b3G = 1.35",
+            value: 258.0,
+            governing: false
+          },
+          {
+            label: "wind leading, \u03b3G = 1",
+            value: 223.0,
+            governing: false
+          }
+        ]
+      },
+      {
+        label: "SLS characteristic",
+        bars: [
+          {
+            label: "imposed leading",
+            value: 184.0,
+            governing: true
+          },
+          {
+            label: "wind leading",
+            value: 182.0,
+            governing: false
+          }
+        ]
+      },
+      {
+        label: "SLS frequent",
+        bars: [
+          {
+            label: "imposed leading",
+            value: 130.0,
+            governing: true
+          },
+          {
+            label: "wind leading",
+            value: 126.0,
+            governing: false
+          }
+        ]
+      },
+      {
+        label: "SLS quasi-permanent",
+        bars: [
+          {
+            label: "SLS quasi-permanent",
+            value: 118.0,
+            governing: true
+          }
+        ]
+      }
+    ]
+  },
   checks: [
     { name: "cases_finite", passed: true, detail: "every case value is finite" },
     { name: "cases_present", passed: true, detail: "3 load cases supplied (dead, imposed, wind)" },
@@ -270,6 +343,54 @@ export const LOAD_COMBINATIONS_BS8110_EXAMPLE: WorkedExample = {
       citation: "BS 8110-1:1997, Table 2.1 (§2.4.3.1)",
     },
   ],
+  plot: {
+    kind: "load_combinations",
+    code: "BS8110",
+    effectLabel: "Bending moment at midspan",
+    effectUnit: "kN\u00b7m",
+    groups: [
+      {
+        label: "ULS",
+        bars: [
+          {
+            label: "ULS 1 \u2014 1.4G + 1.6Q",
+            value: 236.0,
+            governing: false
+          },
+          {
+            label: "ULS 1 \u2014 1.0G + 1.6Q",
+            value: 196.0,
+            governing: false
+          },
+          {
+            label: "ULS 2 \u2014 1.4G + 1.4W",
+            value: 196.0,
+            governing: false
+          },
+          {
+            label: "ULS 2 \u2014 1.0G + 1.4W",
+            value: 156.0,
+            governing: false
+          },
+          {
+            label: "ULS 3 \u2014 1.2G + 1.2Q + 1.2W",
+            value: 240.0,
+            governing: true
+          }
+        ]
+      },
+      {
+        label: "SLS characteristic",
+        bars: [
+          {
+            label: "unfactored",
+            value: 200.0,
+            governing: true
+          }
+        ]
+      }
+    ]
+  },
   checks: [
     { name: "at_least_one_case", passed: true, detail: "3 load case(s) supplied" },
     { name: "values_finite", passed: true, detail: "every combination value is finite" },

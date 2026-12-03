@@ -93,6 +93,21 @@ export const SOM_AXIAL_ENGINE_EXAMPLE: WorkedExample = {
       note: "Two routes to the same extension — the arithmetic closes.",
     },
   ],
+  plot: {
+    kind: "axial_bar",
+    P: 120.0,
+    A: 600.0,
+    E: 200.0,
+    L: 2.0,
+    sigma: 200.0,
+    epsilon: 0.001,
+    delta: 2.0,
+    sideMm: 24.49,
+    tension: true,
+    lengthUnit: "m",
+    forceUnit: "kN",
+    stressUnit: "MPa"
+  },
   checks: [
     {
       name: "two_routes_agree",

@@ -131,6 +131,22 @@ export const HIGHWAY_CAPACITY_EXAMPLE: WorkedExample = {
       citation: "Highway Capacity Manual, 6th edition",
     },
   ],
+  plot: {
+    "kind": "highway_segment",
+    "facility": "freeway",
+    "numLanes": 3,
+    "vp": 1711.96,
+    "capLane": 2400,
+    "capTotal": 7200,
+    "vcRatio": 0.713,
+    "density": 24.46,
+    "los": "C",
+    "ffs": 70,
+    "fHv": 0.9524,
+    "spacingM": 65.8,
+    "lengthM": 197.4,
+    "laneWidthM": 3.65
+  },
   checks: [
     { name: "ffs_positive", passed: true, detail: "the free-flow speed must be positive" },
     { name: "within_capacity", passed: true, detail: "demand v_p = 1711.96 pc/h/ln must not exceed capacity 2400 pc/h/ln (v/c = 0.713)" },

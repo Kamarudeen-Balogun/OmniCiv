@@ -17,8 +17,6 @@ import type { WorkedExample } from "./types";
  *   The 25 mm allowable is the ASSUMED DEFAULT (commonly used for isolated
  *   footings), not a code clause — change it to the project's limit.
  *
- * No settlement diagram renderer exists in v0.1.0, so this example carries
- * no plot.
  */
 export const SETTLEMENT_EXAMPLE: WorkedExample = {
   title: "Immediate (elastic) settlement of a square footing",
@@ -110,6 +108,33 @@ export const SETTLEMENT_EXAMPLE: WorkedExample = {
     formulaId: "set_elastic",
     formulaLatex: "S_i = \\dfrac{q\\,B\\,(1-\\nu^2)}{E_s}\\,I",
     standard: "BS 8004:2015, Code of practice for foundations",
+  },
+  plot: {
+    kind: "settlement_profile",
+    method: "elastic",
+    shape: "square",
+    B: 2.0,
+    L: 2.0,
+    Df: 0.0,
+    q: 100.0,
+    position: "centre",
+    IFactor: 1.1222,
+    sIMm: 10.21,
+    sCMm: null,
+    sTotalMm: 10.21,
+    sAllowMm: 25.0,
+    utilisation: 0.408,
+    layers: [
+      {
+        topM: 0.0,
+        bottomM: 4.0,
+        EMPa: 20.0
+      }
+    ],
+    izPoints: null,
+    izp: null,
+    zpM: null,
+    zinfM: null
   },
 };
 
@@ -271,6 +296,91 @@ export const SETTLEMENT_SCHMERTMANN_EXAMPLE: WorkedExample = {
     formulaLatex: "S_i = C_1\\,C_2\\,\\Delta p\\,\\sum\\dfrac{I_z}{E_s}\\,\\Delta z",
     standard: "BS 8004:2015, Code of practice for foundations",
   },
+  plot: {
+    kind: "settlement_profile",
+    method: "schmertmann",
+    shape: "square",
+    B: 2.0,
+    L: 2.0,
+    Df: 1.0,
+    q: 100.0,
+    position: null,
+    IFactor: null,
+    sIMm: 10.11,
+    sCMm: null,
+    sTotalMm: 10.11,
+    sAllowMm: 25.0,
+    utilisation: 0.404,
+    layers: [
+      {
+        topM: 0.0,
+        bottomM: 2.0,
+        EMPa: 10.0
+      },
+      {
+        topM: 2.0,
+        bottomM: 4.0,
+        EMPa: 20.0
+      }
+    ],
+    izPoints: [
+      {
+        zM: 0.0,
+        iz: 0.0
+      },
+      {
+        zM: 0.333,
+        iz: 0.2222
+      },
+      {
+        zM: 0.667,
+        iz: 0.4444
+      },
+      {
+        zM: 1.0,
+        iz: 0.6667
+      },
+      {
+        zM: 1.333,
+        iz: 0.5926
+      },
+      {
+        zM: 1.667,
+        iz: 0.5185
+      },
+      {
+        zM: 2.0,
+        iz: 0.4444
+      },
+      {
+        zM: 2.333,
+        iz: 0.3704
+      },
+      {
+        zM: 2.667,
+        iz: 0.2963
+      },
+      {
+        zM: 3.0,
+        iz: 0.2222
+      },
+      {
+        zM: 3.333,
+        iz: 0.1481
+      },
+      {
+        zM: 3.667,
+        iz: 0.0741
+      },
+      {
+        zM: 4.0,
+        iz: 0.0
+      }
+    ],
+    izp: 0.6667,
+    zpM: 1.0,
+    zinfM: 4.0
+  },
 };
 
 /**
@@ -379,5 +489,32 @@ export const SETTLEMENT_TOTAL_EXAMPLE: WorkedExample = {
     formulaId: "set_elastic",
     formulaLatex: "S_i = \\dfrac{q\\,B\\,(1-\\nu^2)}{E_s}\\,I",
     standard: "BS 8004:2015, Code of practice for foundations",
+  },
+  plot: {
+    kind: "settlement_profile",
+    method: "elastic",
+    shape: "square",
+    B: 2.0,
+    L: 2.0,
+    Df: 0.0,
+    q: 100.0,
+    position: "centre",
+    IFactor: 1.1222,
+    sIMm: 10.21,
+    sCMm: 45.0,
+    sTotalMm: 55.21,
+    sAllowMm: 25.0,
+    utilisation: 2.208,
+    layers: [
+      {
+        topM: 0.0,
+        bottomM: 4.0,
+        EMPa: 20.0
+      }
+    ],
+    izPoints: null,
+    izp: null,
+    zpM: null,
+    zinfM: null
   },
 };

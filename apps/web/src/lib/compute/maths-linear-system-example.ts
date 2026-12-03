@@ -77,6 +77,32 @@ export const MATHS_MATRIX_ENGINE_EXAMPLE: WorkedExample = {
       note: "Check: 2(2) + 3(3) = 13 and 5(2) − 1(3) = 7 — both original equations hold.",
     },
   ],
+  plot: {
+    "kind": "linear_system",
+    "lines": [
+      {
+        "eq": 1,
+        "x0": -1,
+        "y0": 5,
+        "x1": 5,
+        "y1": 1
+      },
+      {
+        "eq": 2,
+        "x0": -1,
+        "y0": -12,
+        "x1": 5,
+        "y1": 18
+      }
+    ],
+    "xSol": 2,
+    "ySol": 3,
+    "det": -17,
+    "xMin": -1,
+    "xMax": 5,
+    "yMin": -12,
+    "yMax": 18
+  },
   checks: [
     {
       name: "substitution_check",

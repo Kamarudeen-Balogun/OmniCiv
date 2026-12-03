@@ -126,6 +126,33 @@ export const SEISMIC_BASE_SHEAR_EXAMPLE: WorkedExample = {
       citation: "ASCE 7-10, §12.8",
     },
   ],
+  plot: {
+    kind: "seismic_load",
+    H: 12.0,
+    V: 458.3,
+    T: 0.5285,
+    code: "ASCE7",
+    storeys: [
+      {
+        height: 3.0,
+        force: 45.2
+      },
+      {
+        height: 6.0,
+        force: 91.2
+      },
+      {
+        height: 9.0,
+        force: 137.6
+      },
+      {
+        height: 12.0,
+        force: 184.3
+      }
+    ],
+    lengthUnit: "m",
+    forceUnit: "kN"
+  },
   checks: [
     { name: "period_positive", passed: true, detail: "the period must be positive" },
     { name: "cs_positive", passed: true, detail: "C_s must be positive" },
@@ -256,6 +283,33 @@ export const SEISMIC_BASE_SHEAR_EC8_EXAMPLE: WorkedExample = {
       citation: "BS EN 1998-1:2004, §4.3.3.2",
     },
   ],
+  plot: {
+    kind: "seismic_load",
+    H: 12.0,
+    V: 599.3,
+    T: 0.4836,
+    code: "EC8",
+    storeys: [
+      {
+        height: 3.0,
+        force: 59.9
+      },
+      {
+        height: 6.0,
+        force: 119.9
+      },
+      {
+        height: 9.0,
+        force: 179.8
+      },
+      {
+        height: 12.0,
+        force: 239.7
+      }
+    ],
+    lengthUnit: "m",
+    forceUnit: "kN"
+  },
   checks: [
     { name: "period_within_lfm", passed: true, detail: "T_1 = 0.4836 s ≤ min(4·T_C, 2.0 s) = 2.000 s" },
     { name: "sd_positive", passed: true, detail: "S_d must be positive" },

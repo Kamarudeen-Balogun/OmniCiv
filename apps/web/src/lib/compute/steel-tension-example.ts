@@ -110,6 +110,20 @@ export const STEEL_TENSION_EXAMPLE: WorkedExample = {
       note: "The holes govern. Drilling more holes, or larger ones, would cut the resistance further — the connection details decide the member.",
     },
   ],
+  plot: {
+    kind: "tension_bar",
+    b: 200.0,
+    t: 12.0,
+    nHoles: 2,
+    d0: 22.0,
+    A: 2400.0,
+    ANet: 1872.0,
+    ntRd: 579.6,
+    governing: "net section",
+    lengthMm: 600.0,
+    lengthUnit: "mm",
+    forceUnit: "kN"
+  },
   checks: [
     {
       name: "net_below_gross",
@@ -225,6 +239,20 @@ export const STEEL_TENSION_BS5950_EXAMPLE: WorkedExample = {
       formulaId: "tension-governs",
     },
   ],
+  plot: {
+    kind: "tension_bar",
+    b: 200.0,
+    t: 12.0,
+    nHoles: 2,
+    d0: 22.0,
+    A: 2400.0,
+    ANet: 1872.0,
+    ntRd: 617.8,
+    governing: "net section",
+    lengthMm: 600.0,
+    lengthUnit: "mm",
+    forceUnit: "kN"
+  },
   checks: [
     {
       name: "net_below_gross",
@@ -340,6 +368,20 @@ export const STEEL_TENSION_AISC_EXAMPLE: WorkedExample = {
       formulaId: "tension-governs",
     },
   ],
+  plot: {
+    kind: "tension_bar",
+    b: 200.0,
+    t: 12.0,
+    nHoles: 2,
+    d0: 22.0,
+    A: 2400.0,
+    ANet: 1872.0,
+    ntRd: 594.0,
+    governing: "yielding on the gross section",
+    lengthMm: 600.0,
+    lengthUnit: "mm",
+    forceUnit: "kN"
+  },
   checks: [
     {
       name: "governing_limit_state",

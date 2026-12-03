@@ -21,7 +21,8 @@ import type { WorkedExample } from "./types";
  * The yield load is the operator's reading (upper yield R_eH, or 0.2% proof
  * load R_p0.2) — the module does not pick a yield point off a curve.
  *
- * No steel diagram renderer exists in v0.1.0, so this example carries no plot.
+ * The example carries the tensile-test plots (coupon + elastic stress–strain
+ * + 3D coupon), generated from the same engine run as the numbers above.
  */
 export const STEEL_TENSILE_EXAMPLE: WorkedExample = {
   title: "Steel tensile test (BS EN ISO 6892-1)",
@@ -129,6 +130,35 @@ export const STEEL_TENSILE_EXAMPLE: WorkedExample = {
       note: "Fit through the origin over the elastic readings supplied; each reading's own σ/ε is shown so the fit can be checked.",
     },
   ],
+  plot: {
+    "kind": "tensile_test",
+    "shape": "round",
+    "diameterMm": 12,
+    "widthMm": null,
+    "thicknessMm": null,
+    "gaugeLengthMm": 60,
+    "finalLengthMm": 69,
+    "areaMm2": 113.1,
+    "fY": 486.31,
+    "fU": 601.25,
+    "E": 199925,
+    "elongationPct": 15,
+    "fuFyRatio": 1.236,
+    "elasticPoints": [
+      {
+        "sigma": 88.4,
+        "eps": 0.000442
+      },
+      {
+        "sigma": 176.8,
+        "eps": 0.000885
+      },
+      {
+        "sigma": 265.3,
+        "eps": 0.001327
+      }
+    ]
+  },
   checks: [
     { name: "area_positive", passed: true, detail: "cross-sectional area must be positive" },
     { name: "ultimate_above_yield", passed: true, detail: "maximum load P_max = 68 kN must not be below the yield load P_y = 55 kN" },

@@ -634,8 +634,8 @@ function mapParameters(e: EngineResponse): Parameter[] | undefined {
   }));
 }
 
-/** The engine emits plots[] (snake_case); the UI renders one plot (camelCase). */
-function mapPlot(e: EngineResponse): PlotSpec | null {
+/** The engine emits plots[] (snake_case); the UI renders one plot (camelCase). Exported so example files and smoke scripts can map a raw engine plot through exactly the mapping the UI uses. */
+export function mapPlot(e: EngineResponse): PlotSpec | null {
   const p = Array.isArray(e.plots) ? e.plots[0] : null;
   if (!p) return null;
   if (p.kind === "mohr_circles") {
@@ -692,6 +692,341 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       deflection: (p.deflection as { x: number; y: number }[] | undefined) ?? [],
       maxDeflection: (p.max_deflection as { x: number; y: number } | null) ?? null,
       deflectionUnit: (p.deflection_unit as string) ?? "mm",
+    };
+  }
+  if (p.kind === "axial_bar") {
+    return {
+      kind: "axial_bar",
+      P: p.P as number,
+      A: p.A as number,
+      E: p.E as number,
+      L: p.L as number,
+      sigma: p.sigma as number,
+      epsilon: p.epsilon as number,
+      delta: p.delta as number,
+      sideMm: p.side_mm as number,
+      tension: p.tension as boolean,
+      lengthUnit: p.length_unit as string,
+      forceUnit: p.force_unit as string,
+      stressUnit: p.stress_unit as string,
+    };
+  }
+  if (p.kind === "stress_profile") {
+    const raw = (p.profile as { y?: number; r?: number; sigma?: number; tau?: number }[]) ?? [];
+    return {
+      kind: "stress_profile",
+      distribution: p.distribution as "linear" | "parabolic" | "radial",
+      shape: p.shape as "rectangular" | "circular",
+      b: (p.b as number | null) ?? null,
+      d: p.d as number,
+      moment: (p.moment as number | null) ?? null,
+      sigmaMax: (p.sigma_max as number | null) ?? null,
+      V: (p.V as number | null) ?? null,
+      tauAvg: (p.tau_avg as number | null) ?? null,
+      tauMax: (p.tau_max as number | null) ?? null,
+      T: (p.T as number | null) ?? null,
+      L: (p.L as number | null) ?? null,
+      phiDeg: (p.phi_deg as number | null) ?? null,
+      profile: raw.map((q) => ({ x: q.y ?? q.r ?? 0, value: q.sigma ?? q.tau ?? 0 })),
+      lengthUnit: p.length_unit as string,
+      stressUnit: p.stress_unit as string,
+      momentUnit: (p.moment_unit as string) ?? "kN·m",
+      forceUnit: (p.force_unit as string) ?? "kN",
+    };
+  }
+  if (p.kind === "tension_bar") {
+    return {
+      kind: "tension_bar",
+      b: p.b as number,
+      t: p.t as number,
+      nHoles: p.n_holes as number,
+      d0: p.d0 as number,
+      A: p.A as number,
+      ANet: p.A_net as number,
+      ntRd: p.N_t_Rd as number,
+      governing: p.governing as string,
+      lengthMm: p.length_mm as number,
+      lengthUnit: p.length_unit as string,
+      forceUnit: p.force_unit as string,
+    };
+  }
+  if (p.kind === "steel_column") {
+    return {
+      kind: "steel_column",
+      heightMm: p.height_mm as number,
+      lEx: p.L_ex as number,
+      lEy: p.L_ey as number,
+      lambdaX: p.lambda_x as number,
+      lambdaY: p.lambda_y as number,
+      governingAxis: p.governing_axis as string,
+      pC: p.P_c as number,
+      axialLoad: (p.axial_load as number | null) ?? null,
+      utilisation: (p.utilisation as number | null) ?? null,
+      bf: (p.bf as number | null) ?? null,
+      D: (p.D as number | null) ?? null,
+      tf: (p.tf as number | null) ?? null,
+      tw: (p.tw as number | null) ?? null,
+      lengthUnit: p.length_unit as string,
+      forceUnit: p.force_unit as string,
+    };
+  }
+  if (p.kind === "bolted_connection") {
+    return {
+      kind: "bolted_connection",
+      nBolts: p.n_bolts as number,
+      rows: p.rows as number,
+      cols: p.cols as number,
+      d: p.d as number,
+      d0: p.d0 as number,
+      t: p.t as number,
+      b: p.b as number,
+      e1: p.e1 as number,
+      e2: p.e2 as number,
+      p1: p.p1 as number,
+      p2: p.p2 as number,
+      lengthMm: p.length_mm as number,
+      fVRd: p.F_v_Rd as number,
+      fBRd: p.F_b_Rd as number,
+      fRd: p.F_Rd as number,
+      governing: p.governing as string,
+      memberResistance: (p.member_resistance as number | null) ?? null,
+      lengthUnit: p.length_unit as string,
+      forceUnit: p.force_unit as string,
+    };
+  }
+  if (p.kind === "wind_load") {
+    return {
+      kind: "wind_load",
+      B: p.B as number,
+      H: p.H as number,
+      depth: p.depth as number,
+      pWindward: p.p_windward as number,
+      pLeeward: p.p_leeward as number,
+      fWind: p.F_wind as number,
+      fExternal: p.F_external as number,
+      code: p.code as string,
+      lengthUnit: p.length_unit as string,
+      pressureUnit: p.pressure_unit as string,
+      forceUnit: p.force_unit as string,
+    };
+  }
+  if (p.kind === "seismic_load") {
+    return {
+      kind: "seismic_load",
+      H: p.H as number,
+      V: p.V as number,
+      T: p.T as number,
+      code: p.code as string,
+      storeys: (p.storeys as { height: number; force: number }[] | null) ?? null,
+      lengthUnit: p.length_unit as string,
+      forceUnit: p.force_unit as string,
+    };
+  }
+  if (p.kind === "load_combinations") {
+    return {
+      kind: "load_combinations",
+      code: p.code as string,
+      effectLabel: p.effect_label as string,
+      effectUnit: p.effect_unit as string,
+      groups: p.groups as {
+        label: string;
+        bars: { label: string; value: number; governing: boolean }[];
+      }[],
+    };
+  }
+  if (p.kind === "permeability_test") {
+    return {
+      kind: "permeability_test",
+      mode: p.mode as "constant_head" | "falling_head" | "hazen",
+      kMs: p.k_ms as number,
+      kCmS: p.k_cm_s as number,
+      band: p.band as string,
+      lengthMm: (p.length_mm as number | null) ?? null,
+      areaMm2: (p.area_mm2 as number | null) ?? null,
+      diameterMm: (p.diameter_mm as number | null) ?? null,
+      timeS: (p.time_s as number | null) ?? null,
+      volumeCm3: (p.volume_cm3 as number | null) ?? null,
+      headMm: (p.head_mm as number | null) ?? null,
+      standpipeAreaMm2: (p.standpipe_area_mm2 as number | null) ?? null,
+      standpipeDiameterMm: (p.standpipe_diameter_mm as number | null) ?? null,
+      h1Mm: (p.h1_mm as number | null) ?? null,
+      h2Mm: (p.h2_mm as number | null) ?? null,
+      d10Mm: (p.d10_mm as number | null) ?? null,
+      hazenC: (p.hazen_c as number | null) ?? null,
+    };
+  }
+  if (p.kind === "cbr_curve") {
+    const pts = (arr: unknown) =>
+      ((arr as { penetration_mm: number; load_kN: number }[] | undefined) ?? []).map((q) => ({
+        penetrationMm: q.penetration_mm,
+        loadKN: q.load_kN,
+      }));
+    return {
+      kind: "cbr_curve",
+      testPoints: pts(p.test_points),
+      standardPoints: pts(p.standard_points),
+      cbr25: p.cbr_2_5 as number,
+      cbr50: p.cbr_5_0 as number,
+      governing: p.governing as number,
+      governingAt: p.governing_at as string,
+      mr: (p.mr as number | null) ?? null,
+      description: p.description as string,
+    };
+  }
+  if (p.kind === "settlement_profile") {
+    return {
+      kind: "settlement_profile",
+      method: p.method as "elastic" | "schmertmann",
+      shape: p.shape as string,
+      B: p.B as number,
+      L: p.L as number,
+      Df: p.Df as number,
+      q: p.q as number,
+      position: (p.position as string | null) ?? null,
+      IFactor: (p.I_factor as number | null) ?? null,
+      sIMm: p.S_i_mm as number,
+      sCMm: (p.S_c_mm as number | null) ?? null,
+      sTotalMm: p.S_total_mm as number,
+      sAllowMm: p.S_allow_mm as number,
+      utilisation: p.utilisation as number,
+      layers: ((p.layers as { top_m: number; bottom_m: number; E_MPa: number }[] | undefined) ?? []).map(
+        (l) => ({ topM: l.top_m, bottomM: l.bottom_m, EMPa: l.E_MPa }),
+      ),
+      izPoints: ((p.iz_points as { z_m: number; iz: number }[] | null) ?? null)?.map((q) => ({
+        zM: q.z_m,
+        iz: q.iz,
+      })) ?? null,
+      izp: (p.izp as number | null) ?? null,
+      zpM: (p.zp_m as number | null) ?? null,
+      zinfM: (p.zinf_m as number | null) ?? null,
+    };
+  }
+  if (p.kind === "phase_diagram") {
+    return {
+      kind: "phase_diagram",
+      e: p.e as number,
+      wPct: p.w_pct as number,
+      Gs: p.Gs as number,
+      gammaW: p.gamma_w as number,
+      nPct: p.n_pct as number,
+      srPct: p.Sr_pct as number,
+      gammaD: p.gamma_d as number,
+      gamma: p.gamma as number,
+      Vs: p.Vs as number,
+      Vw: p.Vw as number,
+      Va: p.Va as number,
+      Vv: p.Vv as number,
+      Vt: p.Vt as number,
+      Ms: p.Ms as number,
+      Mw: p.Mw as number,
+    };
+  }
+  if (p.kind === "spt_cpt") {
+    return {
+      kind: "spt_cpt",
+      mode: p.mode as "spt" | "cpt",
+      N: (p.N as number | null) ?? null,
+      N60: (p.N60 as number | null) ?? null,
+      N1_60: (p.N1_60 as number | null) ?? null,
+      CE: (p.CE as number | null) ?? null,
+      CR: (p.CR as number | null) ?? null,
+      CS: (p.CS as number | null) ?? null,
+      CB: (p.CB as number | null) ?? null,
+      Cn: (p.Cn as number | null) ?? null,
+      soil: (p.soil as string | null) ?? null,
+      qt: (p.qt as number | null) ?? null,
+      sigmaV: (p.sigma_v as number | null) ?? null,
+      sigmaVEff: (p.sigma_v_eff as number | null) ?? null,
+      fs: (p.fs as number | null) ?? null,
+      phi: (p.phi as number | null) ?? null,
+      Dr: (p.Dr as number | null) ?? null,
+      su: (p.su as number | null) ?? null,
+      Ic: (p.Ic as number | null) ?? null,
+      Fr: (p.Fr as number | null) ?? null,
+      Qt: (p.Qt as number | null) ?? null,
+      zone: (p.zone as string | null) ?? null,
+    };
+  }
+  if (p.kind === "pile_capacity") {
+    const cap = p.cap as
+      | {
+          B_m: number;
+          L_m: number;
+          bc_m: number;
+          hc_m: number;
+          d_m: number;
+          h_m: number | null;
+          n_piles: number;
+          spacing_m: number;
+          M_face: number;
+          As_req: number;
+          V_Ed: number;
+          V_Rd: number | null;
+          v_Ed: number;
+          v_Rd: number;
+          U_cap: number;
+        }
+      | null
+      | undefined;
+    return {
+      kind: "pile_capacity",
+      D: p.D as number,
+      L: p.L as number,
+      soil: p.soil as string,
+      code: p.code as string,
+      Q: (p.Q as number | null) ?? null,
+      Qs: p.Qs as number,
+      Qb: p.Qb as number,
+      Qult: p.Qult as number,
+      allowable: (p.allowable as number | null) ?? null,
+      allowableLabel: p.allowable_label as string,
+      fs: p.fs as number,
+      qb: p.qb as number,
+      utilisation: (p.utilisation as number | null) ?? null,
+      curve: ((p.curve as { z_m: number; Qs_kN: number; Qb_kN: number; Qult_kN: number }[] | undefined) ?? []).map(
+        (q) => ({ zM: q.z_m, QsKN: q.Qs_kN, QbKN: q.Qb_kN, QultKN: q.Qult_kN }),
+      ),
+      cap: cap
+        ? {
+            Bm: cap.B_m,
+            Lm: cap.L_m,
+            bcM: cap.bc_m,
+            hcM: cap.hc_m,
+            dM: cap.d_m,
+            hM: cap.h_m ?? null,
+            nPiles: cap.n_piles,
+            spacingM: cap.spacing_m,
+            MFace: cap.M_face,
+            AsReq: cap.As_req,
+            VEd: cap.V_Ed,
+            VRd: cap.V_Rd ?? null,
+            vEd: cap.v_Ed,
+            vRd: cap.v_Rd,
+            UCap: cap.U_cap,
+          }
+        : null,
+    };
+  }
+  if (p.kind === "pile_group") {
+    return {
+      kind: "pile_group",
+      rows: p.rows as number,
+      cols: p.cols as number,
+      n: p.n as number,
+      spacing: p.spacing as number,
+      D: p.D as number,
+      L: p.L as number,
+      Bx: p.Bx as number,
+      By: p.By as number,
+      QuSingle: p.Qu_single as number,
+      QuInd: p.Qu_ind as number,
+      QsBlock: p.Qs_block as number,
+      QbBlock: p.Qb_block as number,
+      QuBlock: p.Qu_block as number,
+      QuGroup: p.Qu_group as number,
+      governs: p.governs as string,
+      fs: p.fs as number,
+      qb: p.qb as number,
     };
   }
   if (p.kind === "plasticity_chart") {
@@ -1028,6 +1363,190 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       mFace: (p.M_face as number) ?? 0,
       asReq: (p.A_s_req as number) ?? 0,
       utilisation: (p.utilisation as number) ?? 0,
+    };
+  }
+  if (p.kind === "strip_footing") {
+    return {
+      kind: "strip_footing",
+      code: (p.code as string) ?? "BS8110",
+      mode: (p.mode as string) ?? "design",
+      B: (p.B as number) ?? 0,
+      t: (p.t as number) ?? 0,
+      d: (p.d as number) ?? 0,
+      h: (p.h as number | null) ?? null,
+      unit: (p.unit as string) ?? "mm",
+      cantilever: (p.cantilever as number) ?? 0,
+      onewayOffset: (p.oneway_offset as number) ?? 0,
+      onewayInside: (p.oneway_inside as boolean) ?? true,
+      qApplied: (p.q_applied as number) ?? 0,
+      mFace: (p.M_face as number) ?? 0,
+      asReq: (p.A_s_req as number) ?? 0,
+      vEd: (p.V_Ed as number) ?? 0,
+      vRd: (p.V_Rd as number) ?? 0,
+      utilisation: (p.utilisation as number) ?? 0,
+    };
+  }
+  if (p.kind === "raft_plan") {
+    return {
+      kind: "raft_plan",
+      code: (p.code as string) ?? "BS8110",
+      mode: (p.mode as string) ?? "design",
+      B: (p.B as number) ?? 0,
+      L: (p.L as number) ?? 0,
+      bc: (p.bc as number) ?? 0,
+      hc: (p.hc as number) ?? 0,
+      d: (p.d as number) ?? 0,
+      h: (p.h as number | null) ?? null,
+      unit: (p.unit as string) ?? "mm",
+      edgeB: (p.edge_B as number) ?? 0,
+      edgeL: (p.edge_L as number) ?? 0,
+      onewayOffset: (p.oneway_offset as number) ?? 0,
+      onewayInsideB: (p.oneway_inside_B as boolean) ?? true,
+      onewayInsideL: (p.oneway_inside_L as boolean) ?? true,
+      punchOffset: (p.punch_offset as number) ?? 0,
+      punchPerimeter: (p.punch_perimeter as number) ?? 0,
+      punchCornerRadius: (p.punch_corner_radius as number) ?? 0,
+      punchWidth: (p.punch_width as number) ?? 0,
+      punchLength: (p.punch_length as number) ?? 0,
+      qAvg: (p.q_avg as number) ?? 0,
+      qMax: (p.q_max as number) ?? 0,
+      qMin: (p.q_min as number) ?? 0,
+      mB: (p.M_B as number) ?? 0,
+      mL: (p.M_L as number) ?? 0,
+      asReq: (p.A_s_req as number) ?? 0,
+      utilisation: (p.utilisation as number) ?? 0,
+    };
+  }
+  if (p.kind === "combined_footing") {
+    const cols = (p.columns as {
+      cx: number; bc: number; hc: number; N: number;
+      punch_offset: number; punch_perimeter: number; punch_corner_radius: number;
+      punch_width: number; punch_length: number;
+      punch_x0: number; punch_x1: number; punch_clipped: boolean;
+    }[] | undefined) ?? [];
+    return {
+      kind: "combined_footing",
+      code: (p.code as string) ?? "BS8110",
+      shape: (p.shape as string) ?? "rectangular",
+      mode: (p.mode as string) ?? "design",
+      B: (p.B as number) ?? 0,
+      L: (p.L as number) ?? 0,
+      B1: (p.B1 as number) ?? 0,
+      B2: (p.B2 as number) ?? 0,
+      d: (p.d as number) ?? 0,
+      h: (p.h as number | null) ?? null,
+      unit: (p.unit as string) ?? "mm",
+      a1: (p.a1 as number) ?? 0,
+      a2: (p.a2 as number) ?? 0,
+      xResultant: (p.x_resultant as number) ?? 0,
+      columns: cols.map((c) => ({
+        cx: c.cx, bc: c.bc, hc: c.hc, N: c.N,
+        punchOffset: c.punch_offset, punchPerimeter: c.punch_perimeter,
+        punchCornerRadius: c.punch_corner_radius,
+        punchWidth: c.punch_width, punchLength: c.punch_length,
+        punchX0: c.punch_x0, punchX1: c.punch_x1,
+        punchClipped: c.punch_clipped,
+      })),
+      xPos: (p.x_pos as number) ?? 0,
+      mPos: (p.M_pos as number) ?? 0,
+      xNeg: (p.x_neg as number) ?? 0,
+      mNeg: (p.M_neg as number) ?? 0,
+      moment: ((p.moment as { x: number; m: number }[] | undefined) ?? []),
+      qApplied: (p.q_applied as number) ?? 0,
+      asLongReq: (p.A_s_long_req as number) ?? 0,
+      asTransReq: (p.A_s_trans_req as number) ?? 0,
+      utilisation: (p.utilisation as number) ?? 0,
+    };
+  }
+  if (p.kind === "slab_oneway") {
+    const col = p.column as { N: number; bc: number; hc: number } | null | undefined;
+    return {
+      kind: "slab_oneway",
+      code: (p.code as string) ?? "BS8110",
+      mode: (p.mode as string) ?? "design",
+      support: (p.support as string) ?? "simply_supported",
+      L: (p.L as number) ?? 0,
+      w: (p.w as number) ?? 0,
+      d: (p.d as number) ?? 0,
+      h: (p.h as number | null) ?? null,
+      unit: (p.unit as string) ?? "mm",
+      mSpan: (p.M_span as number) ?? 0,
+      mSup: (p.M_sup as number) ?? 0,
+      asReq: (p.A_s_req as number) ?? 0,
+      asDist: (p.A_s_dist as number | null) ?? null,
+      vEd: (p.V_Ed as number) ?? 0,
+      vRd: (p.V_Rd as number) ?? 0,
+      dReq: (p.d_req as number) ?? 0,
+      column: col ? { N: col.N, bc: col.bc, hc: col.hc } : null,
+      utilisation: (p.utilisation as number) ?? 0,
+    };
+  }
+  if (p.kind === "slab_twoway") {
+    return {
+      kind: "slab_twoway",
+      code: (p.code as string) ?? "BS8110",
+      edge: (p.edge as string) ?? "interior",
+      lx: (p.lx as number) ?? 0,
+      ly: (p.ly as number) ?? 0,
+      d: (p.d as number) ?? 0,
+      dy: (p.dy as number) ?? 0,
+      h: (p.h as number | null) ?? null,
+      unit: (p.unit as string) ?? "mm",
+      mSxSup: (p.M_sx_sup as number) ?? 0,
+      mSxSpan: (p.M_sx_span as number) ?? 0,
+      mSySup: (p.M_sy_sup as number) ?? 0,
+      mSySpan: (p.M_sy_span as number) ?? 0,
+      asxReq: (p.A_sx_req as number) ?? 0,
+      asyReq: (p.A_sy_req as number) ?? 0,
+      vEd: (p.V_Ed as number) ?? 0,
+      vRd: (p.V_Rd as number) ?? 0,
+      dReq: (p.d_req as number) ?? 0,
+      utilisation: (p.utilisation as number) ?? 0,
+    };
+  }
+  if (p.kind === "slab_ddm") {
+    return {
+      kind: "slab_ddm",
+      code: (p.code as string) ?? "ACI",
+      l1: (p.l1 as number) ?? 0,
+      l2: (p.l2 as number) ?? 0,
+      ln: (p.ln as number) ?? 0,
+      c1: (p.c1 as number) ?? 0,
+      c2: (p.c2 as number) ?? 0,
+      spans1: (p.spans_1 as number) ?? 0,
+      spans2: (p.spans_2 as number) ?? 0,
+      bCol: (p.b_col as number) ?? 0,
+      bMid: (p.b_mid as number) ?? 0,
+      h: (p.h as number) ?? 0,
+      d: (p.d as number) ?? 0,
+      unit: (p.unit as string) ?? "mm",
+      M0: (p.M0 as number) ?? 0,
+      moments: (p.moments as Record<string, number>) ?? {},
+      colMoments: (p.col_moments as Record<string, number>) ?? {},
+      midMoments: (p.mid_moments as Record<string, number>) ?? {},
+      asReq: (p.A_s_req as number) ?? 0,
+      utilisation: (p.utilisation as number) ?? 0,
+    };
+  }
+  if (p.kind === "bbs_schedule") {
+    const rows = (p.rows as {
+      mark: string; diameter_mm: number; shape_code: string | null;
+      segments_mm: number[]; hook_allowance_mm: number; cutting_length_mm: number;
+      unit_weight_kg_m: number; weight_per_bar_kg: number; count: number; weight_kg: number;
+    }[] | undefined) ?? [];
+    return {
+      kind: "bbs_schedule",
+      rows: rows.map((r) => ({
+        mark: r.mark, diameterMm: r.diameter_mm, shapeCode: r.shape_code,
+        segmentsMm: r.segments_mm ?? [], hookAllowanceMm: r.hook_allowance_mm,
+        cuttingLengthMm: r.cutting_length_mm, unitWeightKgM: r.unit_weight_kg_m,
+        weightPerBarKg: r.weight_per_bar_kg, count: r.count, weightKg: r.weight_kg,
+      })),
+      totalWeightKg: (p.total_weight_kg as number) ?? 0,
+      totalWeightWithWasteKg: (p.total_weight_with_waste_kg as number) ?? 0,
+      totalLengthM: (p.total_length_m as number) ?? 0,
+      totalBars: (p.total_bars as number) ?? 0,
+      wastePct: (p.waste_pct as number) ?? 0,
     };
   }
   if (p.kind === "earth_pressure") {
@@ -1380,6 +1899,394 @@ function mapPlot(e: EngineResponse): PlotSpec | null {
       maxMoment: (p.max_moment as number) ?? 0,
       maxShear: (p.max_shear as number) ?? 0,
       maxDeflection: (p.max_deflection as number) ?? 0,
+    };
+  }
+  if (p.kind === "hydrostatic_pressure") {
+    return {
+      kind: "hydrostatic_pressure",
+      rho: p.rho as number,
+      g: p.g as number,
+      depth: p.depth as number,
+      topDepth: p.top_depth as number,
+      gateHeight: p.gate_height as number,
+      gateWidth: p.gate_width as number,
+      area: p.area as number,
+      pTop: p.p_top as number,
+      pBottom: p.p_bottom as number,
+      pCentroid: p.p_centroid as number,
+      centroidDepth: p.centroid_depth as number,
+      force: p.force as number,
+      pGauge: p.p_gauge as number,
+      pAbs: p.p_abs as number,
+      head: p.head as number,
+      lengthUnit: (p.length_unit as string) ?? "m",
+      pressureUnit: (p.pressure_unit as string) ?? "kPa",
+      forceUnit: (p.force_unit as string) ?? "kN",
+    };
+  }
+  if (p.kind === "venturi_meter") {
+    return {
+      kind: "venturi_meter",
+      D1: p.D1 as number,
+      D2: p.D2 as number,
+      Q: p.Q as number,
+      A1: p.A1 as number,
+      A2: p.A2 as number,
+      V1: p.V1 as number,
+      V2: p.V2 as number,
+      dp: p.dp as number,
+      dh: p.dh as number,
+      lengthUnit: (p.length_unit as string) ?? "m",
+      velocityUnit: (p.velocity_unit as string) ?? "m/s",
+      pressureUnit: (p.pressure_unit as string) ?? "kPa",
+    };
+  }
+  if (p.kind === "rational_profile") {
+    return {
+      kind: "rational_profile",
+      areaKm2: p.area_km2 as number,
+      runoffCoefficient: p.runoff_coefficient as number,
+      flowPathM: p.flow_path_m as number,
+      slope: p.slope as number,
+      dropM: p.drop_m as number,
+      TcMin: p.Tc_min as number,
+      intensityMmHr: p.intensity_mm_hr as number,
+      Qp: p.Qp as number,
+      q: p.q as number,
+      lengthUnit: (p.length_unit as string) ?? "m",
+      dischargeUnit: (p.discharge_unit as string) ?? "m³/s",
+    };
+  }
+  if (p.kind === "pump_system") {
+    return {
+      kind: "pump_system",
+      Q: p.Q as number,
+      HStatic: p.H_static as number,
+      HResidual: p.H_residual as number,
+      hf: p.hf as number,
+      hMinor: p.h_minor as number,
+      H: p.H as number,
+      V: p.V as number,
+      D: p.D as number,
+      L: p.L as number,
+      suctionStatic: p.suction_static as number,
+      hFSuction: p.h_f_suction as number,
+      NPSHa: p.NPSHa as number,
+      NPSHr: (p.NPSHr as number | null) ?? null,
+      NPSHMargin: (p.NPSH_margin as number | null) ?? null,
+      PWater: p.P_water as number,
+      PShaft: p.P_shaft as number,
+      efficiency: p.efficiency as number,
+      lengthUnit: (p.length_unit as string) ?? "m",
+      powerUnit: (p.power_unit as string) ?? "kW",
+    };
+  }
+  if (p.kind === "unit_hydrograph") {
+    return {
+      kind: "unit_hydrograph",
+      rainfallMm: p.rainfall_mm as number,
+      lossesMm: p.losses_mm as number,
+      rainfallExcessMm: p.rainfall_excess_mm as number,
+      areaKm2: p.area_km2 as number,
+      baseTimeHr: p.base_time_hr as number,
+      peakTimeHr: p.peak_time_hr as number,
+      runoffVolumeM3: p.runoff_volume_m3 as number,
+      Qp: p.Qp as number,
+      Qavg: p.Qavg as number,
+      dischargeUnit: (p.discharge_unit as string) ?? "m³/s",
+    };
+  }
+  if (p.kind === "flood_frequency") {
+    return {
+      kind: "flood_frequency",
+      mean: p.mean as number,
+      stdDev: p.std_dev as number,
+      nYears: p.n_years as number,
+      returnPeriod: p.return_period as number,
+      beta: p.beta as number,
+      location: p.location as number,
+      yT: p.y_T as number,
+      QT: p.Q_T as number,
+      curve: ((p.curve as { T: number; Q: number }[] | undefined) ?? []).map((q) => ({
+        T: q.T,
+        Q: q.Q,
+      })),
+      dischargeUnit: (p.discharge_unit as string) ?? "m³/s",
+    };
+  }
+  if (p.kind === "infiltration_balance") {
+    return {
+      kind: "infiltration_balance",
+      rainfallMm: p.rainfall_mm as number,
+      runoffMm: p.runoff_mm as number,
+      lossesMm: p.losses_mm as number,
+      phiMmHr: p.phi_mm_hr as number,
+      durationHr: p.duration_hr as number,
+    };
+  }
+  if (p.kind === "water_demand") {
+    return {
+      kind: "water_demand",
+      ADDm3d: p.ADD_m3d as number,
+      ADDGrossM3d: p.ADD_gross_m3d as number,
+      peakDayM3d: p.peak_day_m3d as number,
+      peakHourM3d: p.peak_hour_m3d as number,
+      storageBalanceM3: p.storage_balance_m3 as number,
+      fireM3: p.fire_m3 as number,
+      storageM3: p.storage_m3 as number,
+      storageDays: p.storage_days as number,
+      demandUnit: (p.demand_unit as string) ?? "m³/day",
+      volumeUnit: (p.volume_unit as string) ?? "m³",
+    };
+  }
+  if (p.kind === "filter_beds") {
+    return {
+      kind: "filter_beds",
+      nBeds: p.n_beds as number,
+      bedArea: p.bed_area as number,
+      bedSideM: p.bed_side_m as number,
+      totalArea: p.total_area as number,
+      areaProvided: p.area_provided as number,
+      filtrationRate: p.filtration_rate as number,
+      vActual: p.v_actual as number,
+      vOneOut: (p.v_one_out as number | null) ?? null,
+      Qm3h: p.Q_m3_h as number,
+      backwashM3Day: p.backwash_m3_day as number,
+      backwashPct: p.backwash_pct as number,
+      lengthUnit: (p.length_unit as string) ?? "m",
+    };
+  }
+  if (p.kind === "disinfection_ct") {
+    return {
+      kind: "disinfection_ct",
+      dose: p.dose as number,
+      demand: p.demand as number,
+      residual: p.residual as number,
+      contactTimeMin: p.contact_time_min as number,
+      ct: p.ct as number,
+      ctRequired: p.ct_required as number,
+      ctMargin: p.ct_margin as number,
+      utilisation: p.utilisation as number,
+      dailyKg: p.daily_kg as number,
+      flowM3Day: p.flow_m3_day as number,
+      tRequiredMin: (p.t_required_min as number | null) ?? null,
+      curve: ((p.curve as { t_min: number; ct: number }[] | undefined) ?? []).map((q) => ({
+        tMin: q.t_min,
+        ct: q.ct,
+      })),
+    };
+  }
+  if (p.kind === "sight_distance") {
+    return {
+      kind: "sight_distance",
+      speed: p.speed as number,
+      speedUnit: (p.speed_unit as string) ?? "",
+      lengthUnit: (p.length_unit as string) ?? "m",
+      gradePercent: p.grade_percent as number,
+      dReaction: p.d_reaction as number,
+      dBraking: p.d_braking as number,
+      ssd: p.ssd as number,
+      dsd: (p.dsd as number | null) ?? null,
+      psd: (p.psd as number | null) ?? null,
+      psdParts: (p.psd_parts as { d1: number; d2: number; d3: number; d4: number } | null) ?? null,
+      provided: (p.provided as number | null) ?? null,
+    };
+  }
+  if (p.kind === "traffic_waterfall") {
+    return {
+      kind: "traffic_waterfall",
+      funnel: ((p.funnel as { label: string; value: number }[] | undefined) ?? []).map((f) => ({
+        label: f.label,
+        value: f.value,
+      })),
+      growthCurve: ((p.growth_curve as { year: number; cum_millions: number }[] | undefined) ?? []).map((g) => ({
+        year: g.year,
+        cumMillions: g.cum_millions,
+      })),
+      esalDay: p.esal_day as number,
+      growthFactor: p.growth_factor as number,
+      w18: p.w18 as number,
+      w18Millions: p.w18_millions as number,
+      designLife: p.design_life as number,
+      growthRatePct: p.growth_rate_pct as number,
+    };
+  }
+  if (p.kind === "pavement_layers") {
+    return {
+      kind: "pavement_layers",
+      layers: ((p.layers as { name: string; thickness_mm: number; sn: number }[] | undefined) ?? []).map((l) => ({
+        name: l.name,
+        thicknessMm: l.thickness_mm,
+        sn: l.sn,
+      })),
+      snReq: p.sn_req as number,
+      snProv: p.sn_prov as number,
+      margin: p.margin as number,
+      utilisation: (p.utilisation as number | null) ?? null,
+      mrMpa: p.mr_mpa as number,
+    };
+  }
+  if (p.kind === "rigid_slab") {
+    return {
+      kind: "rigid_slab",
+      hMm: p.h_mm as number,
+      lMm: p.l_mm as number,
+      bMm: p.b_mm as number,
+      aMm: p.a_mm as number,
+      loadKn: p.load_kn as number,
+      sigmaI: p.sigma_i as number,
+      sigmaE: p.sigma_e as number,
+      sigmaC: p.sigma_c as number,
+      sigmaMax: p.sigma_max as number,
+      srI: p.sr_i as number,
+      srE: p.sr_e as number,
+      srC: p.sr_c as number,
+      fR: p.f_r as number,
+      governing: p.governing as string,
+      utilisation: p.utilisation as number,
+    };
+  }
+  if (p.kind === "highway_segment") {
+    return {
+      kind: "highway_segment",
+      facility: p.facility as string,
+      numLanes: p.num_lanes as number,
+      vp: p.v_p as number,
+      capLane: p.cap_lane as number,
+      capTotal: p.cap_total as number,
+      vcRatio: p.vc_ratio as number,
+      density: p.density as number,
+      los: p.los as string,
+      ffs: p.ffs as number,
+      fHv: p.f_hv as number,
+      spacingM: (p.spacing_m as number | null) ?? null,
+      lengthM: (p.length_m as number | null) ?? null,
+      laneWidthM: p.lane_width_m as number,
+    };
+  }
+  if (p.kind === "signal_timing") {
+    return {
+      kind: "signal_timing",
+      cycle: p.cycle as number,
+      optimumCycle: p.optimum_cycle as number,
+      lostTime: p.lost_time as number,
+      phases: ((p.phases as { name: string; y: number; green: number; delay: number | null }[] | undefined) ?? []).map((ph) => ({
+        name: ph.name,
+        y: ph.y,
+        green: ph.green,
+        delay: ph.delay ?? null,
+      })),
+      ped: (p.ped as { phase: string; min_green: number } | null)
+        ? { phase: (p.ped as { phase: string; min_green: number }).phase, minGreen: (p.ped as { phase: string; min_green: number }).min_green }
+        : null,
+    };
+  }
+  if (p.kind === "mix_proportions") {
+    const masses = p.masses as { cement: number; water: number; fine: number; coarse: number };
+    const volumes = p.volumes as { cement: number; water: number; air: number; fine: number; coarse: number };
+    return {
+      kind: "mix_proportions",
+      masses: { cement: masses.cement, water: masses.water, fine: masses.fine, coarse: masses.coarse },
+      volumes: { cement: volumes.cement, water: volumes.water, air: volumes.air, fine: volumes.fine, coarse: volumes.coarse },
+      totalMass: p.total_mass as number,
+      fCr: p.f_cr as number,
+      wcRatio: p.wc_ratio as number,
+      ratioFine: p.ratio_fine as number,
+      ratioCoarse: p.ratio_coarse as number,
+    };
+  }
+  if (p.kind === "slump_test") {
+    return {
+      kind: "slump_test",
+      measured: p.measured as number,
+      reported: p.reported as number,
+      classLabel: p.class_label as string,
+      classNo: p.class_no as number,
+      specified: (p.specified as string | null) ?? null,
+      classes: ((p.classes as { label: string; lo: number; hi: number | null; desc: string }[] | undefined) ?? []).map((c) => ({
+        label: c.label,
+        lo: c.lo,
+        hi: c.hi ?? null,
+        desc: c.desc,
+      })),
+    };
+  }
+  if (p.kind === "tensile_test") {
+    return {
+      kind: "tensile_test",
+      shape: p.shape as string,
+      diameterMm: (p.diameter_mm as number | null) ?? null,
+      widthMm: (p.width_mm as number | null) ?? null,
+      thicknessMm: (p.thickness_mm as number | null) ?? null,
+      gaugeLengthMm: p.gauge_length_mm as number,
+      finalLengthMm: p.final_length_mm as number,
+      areaMm2: p.area_mm2 as number,
+      fY: p.f_y as number,
+      fU: p.f_u as number,
+      E: (p.E as number | null) ?? null,
+      elongationPct: p.elongation_pct as number,
+      fuFyRatio: p.fu_fy_ratio as number,
+      elasticPoints: ((p.elastic_points as { sigma: number; eps: number }[] | undefined) ?? []).map((q) => ({
+        sigma: q.sigma,
+        eps: q.eps,
+      })),
+    };
+  }
+  if (p.kind === "flexural_prism") {
+    return {
+      kind: "flexural_prism",
+      loading: p.loading as string,
+      spanMm: p.span_mm as number,
+      widthMm: p.width_mm as number,
+      depthMm: p.depth_mm as number,
+      specimens: ((p.specimens as { load_kn: number; f_r: number }[] | undefined) ?? []).map((s) => ({
+        loadKn: s.load_kn,
+        fR: s.f_r,
+      })),
+      fRm: p.f_rm as number,
+      fRk: (p.f_rk as number | null) ?? null,
+      s: (p.s as number | null) ?? null,
+      fRMin: p.f_r_min as number,
+      specified: (p.specified as number | null) ?? null,
+    };
+  }
+  if (p.kind === "earthwork_volumes") {
+    return {
+      kind: "earthwork_volumes",
+      segments: ((p.segments as { index: number; length_m: number; cut_ea: number; fill_ea: number; cut_pr: number | null; fill_pr: number | null }[] | undefined) ?? []).map((s) => ({
+        index: s.index,
+        lengthM: s.length_m,
+        cutEa: s.cut_ea,
+        fillEa: s.fill_ea,
+        cutPr: s.cut_pr ?? null,
+        fillPr: s.fill_pr ?? null,
+      })),
+      cutEa: p.cut_ea as number,
+      fillEa: p.fill_ea as number,
+      netEa: p.net_ea as number,
+      cutPr: p.cut_pr as number,
+      fillPr: p.fill_pr as number,
+      netPr: p.net_pr as number,
+      prismoidalPartial: p.prismoidal_partial as boolean,
+    };
+  }
+  if (p.kind === "linear_system") {
+    return {
+      kind: "linear_system",
+      lines: ((p.lines as { eq: number; x0: number; y0: number; x1: number; y1: number }[] | undefined) ?? []).map((l) => ({
+        eq: l.eq,
+        x0: l.x0,
+        y0: l.y0,
+        x1: l.x1,
+        y1: l.y1,
+      })),
+      xSol: p.x_sol as number,
+      ySol: p.y_sol as number,
+      det: p.det as number,
+      xMin: p.x_min as number,
+      xMax: p.x_max as number,
+      yMin: p.y_min as number,
+      yMax: p.y_max as number,
     };
   }
   return null;

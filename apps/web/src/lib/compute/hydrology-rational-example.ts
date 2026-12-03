@@ -105,4 +105,18 @@ export const HYDRO_RATIONAL_EXAMPLE: WorkedExample = {
     formulaLatex: "Q_p = \\frac{C\\,i\\,A}{3.6}",
     standard: "Chow — Applied Hydrology",
   },
+  plot: {
+    kind: "rational_profile",
+    areaKm2: 2.5,
+    runoffCoefficient: 0.45,
+    flowPathM: 800.0,
+    slope: 0.02,
+    dropM: 16.0,
+    TcMin: 15.1,
+    intensityMmHr: 80.0,
+    Qp: 25.0,
+    q: 10.0,
+    lengthUnit: "m",
+    dischargeUnit: "m\u00b3/s",
+  },
 };

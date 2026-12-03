@@ -87,6 +87,79 @@ export const SOM_SHEAR_ENGINE_EXAMPLE: WorkedExample = {
       note: "At the neutral axis Q = 500000 mm³ and I = 66666666.67 mm⁴ — VQ/Ib gives the same 1.5× the average, which is where the factor comes from.",
     },
   ],
+  plot: {
+    kind: "stress_profile",
+    distribution: "parabolic",
+    shape: "rectangular",
+    b: 100.0,
+    d: 200.0,
+    moment: null,
+    sigmaMax: null,
+    V: 30.0,
+    tauAvg: 1.5,
+    tauMax: 2.25,
+    T: null,
+    L: null,
+    phiDeg: null,
+    profile: [
+      {
+        x: -100.0,
+        value: 0.0
+      },
+      {
+        x: -83.333,
+        value: 0.688
+      },
+      {
+        x: -66.667,
+        value: 1.25
+      },
+      {
+        x: -50.0,
+        value: 1.688
+      },
+      {
+        x: -33.333,
+        value: 2.0
+      },
+      {
+        x: -16.667,
+        value: 2.188
+      },
+      {
+        x: 0.0,
+        value: 2.25
+      },
+      {
+        x: 16.667,
+        value: 2.188
+      },
+      {
+        x: 33.333,
+        value: 2.0
+      },
+      {
+        x: 50.0,
+        value: 1.688
+      },
+      {
+        x: 66.667,
+        value: 1.25
+      },
+      {
+        x: 83.333,
+        value: 0.687
+      },
+      {
+        x: 100.0,
+        value: 0.0
+      }
+    ],
+    lengthUnit: "mm",
+    stressUnit: "MPa",
+    momentUnit: "kN\u00b7m",
+    forceUnit: "kN"
+  },
   checks: [
     {
       name: "max_exceeds_average",

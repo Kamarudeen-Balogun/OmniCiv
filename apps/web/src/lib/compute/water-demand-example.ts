@@ -15,7 +15,7 @@ import type { WorkedExample } from "./types";
  *   peak-hour = 3750.0 m³/day = 43.403 L/s
  *   storage = 2250 × 0.5 + 100 = 1225.0 m³
  *
- * No storage diagram renderer exists in v0.1.0, so this example carries no plot.
+ * The plot below is the demand ladder and the storage stack.
  */
 export const WATER_DEMAND_EXAMPLE: WorkedExample = {
   title: "Water demand & storage — town of 10,000",
@@ -118,5 +118,18 @@ export const WATER_DEMAND_EXAMPLE: WorkedExample = {
     formulaId: "demand_peak_hour",
     formulaLatex: "Q_{peak,hour} = ADD_{gross} \\cdot f_{hour}",
     standard: "WHO domestic water quantity guidance (per-capita ranges); design peak factors as stated assumptions",
+  },
+  plot: {
+    kind: "water_demand",
+    ADDm3d: 1500.0,
+    ADDGrossM3d: 1500.0,
+    peakDayM3d: 2250.0,
+    peakHourM3d: 3750.0,
+    storageBalanceM3: 1125.0,
+    fireM3: 100.0,
+    storageM3: 1225.0,
+    storageDays: 0.5,
+    demandUnit: "m\u00b3/day",
+    volumeUnit: "m\u00b3",
   },
 };

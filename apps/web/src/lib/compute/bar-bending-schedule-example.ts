@@ -17,7 +17,8 @@ import type { WorkedExample } from "./types";
  *
  * Shape codes are labels only (BS 8666 "00"/"51" as drawn) — no geometry
  * is derived from a code; the segment lengths are the geometry.
- * No diagram renderer exists in v0.1.0, so this example carries no plot.
+ * The diagram (2D developed-length schedule) is carried in `plot` below,
+ * copied from the engine's own plot output for this run.
  */
 export const BAR_BENDING_SCHEDULE_EXAMPLE: WorkedExample = {
   title: "Bar bending schedule — beam bars and stirrups",
@@ -91,6 +92,19 @@ export const BAR_BENDING_SCHEDULE_EXAMPLE: WorkedExample = {
       citation: "BS 8666",
     },
   ],
+  plot: {
+    kind: "bbs_schedule",
+    rows: [
+        { mark: "B1", diameterMm: 16.0, shapeCode: "00", segmentsMm: [6000.0], hookAllowanceMm: 0.0, cuttingLengthMm: 6000.0, unitWeightKgM: 1.5802, weightPerBarKg: 9.481, count: 4, weightKg: 37.926 },
+        { mark: "B2", diameterMm: 12.0, shapeCode: "00", segmentsMm: [6000.0], hookAllowanceMm: 0.0, cuttingLengthMm: 6000.0, unitWeightKgM: 0.8889, weightPerBarKg: 5.333, count: 2, weightKg: 10.667 },
+        { mark: "S1", diameterMm: 8.0, shapeCode: "51", segmentsMm: [300.0, 500.0, 300.0, 500.0], hookAllowanceMm: 160.0, cuttingLengthMm: 1760.0, unitWeightKgM: 0.3951, weightPerBarKg: 0.695, count: 20, weightKg: 13.906 },
+      ],
+    totalWeightKg: 62.499,
+    totalWeightWithWasteKg: 65.624,
+    totalLengthM: 71.2,
+    totalBars: 26,
+    wastePct: 5.0,
+  },
   checks: [
     { name: "total_weight_positive", passed: true, detail: "total weight 62.499 kg is positive" },
     { name: "cutting_lengths_positive", passed: true, detail: "every mark has a positive cutting length" },

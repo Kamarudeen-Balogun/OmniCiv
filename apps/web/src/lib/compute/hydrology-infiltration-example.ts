@@ -96,4 +96,12 @@ export const HYDRO_INFILTRATION_EXAMPLE: WorkedExample = {
     formulaLatex: "\\Phi = \\frac{L}{t}",
     standard: "Chow — Applied Hydrology",
   },
+  plot: {
+    kind: "infiltration_balance",
+    rainfallMm: 60.0,
+    runoffMm: 24.0,
+    lossesMm: 36.0,
+    phiMmHr: 12.0,
+    durationHr: 3.0,
+  },
 };

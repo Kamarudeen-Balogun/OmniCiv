@@ -17,8 +17,9 @@ import type { WorkedExample } from "./types";
  *
  * The w/c ratio, water content, air content and fine-aggregate fraction
  * are engineer-supplied choices — the ACI 211.1 w/c–strength and
- * water-content tables are NOT reproduced. No diagram renderer exists in
- * v0.1.0, so this example carries no plot.
+ * water-content tables are NOT reproduced. The example carries the
+ * mix-proportions plot (1 m³ mass + volume stacks, 2D + 3D), generated from
+ * the same engine run as the numbers above.
  */
 export const CONCRETE_MIX_DESIGN_EXAMPLE: WorkedExample = {
   title: "Concrete mix design (ACI 211.1 absolute-volume)",
@@ -110,6 +111,27 @@ export const CONCRETE_MIX_DESIGN_EXAMPLE: WorkedExample = {
       citation: "ACI 211.1",
     },
   ],
+  plot: {
+    "kind": "mix_proportions",
+    "masses": {
+      "cement": 370,
+      "water": 185,
+      "fine": 718.2,
+      "coarse": 1097.6
+    },
+    "volumes": {
+      "cement": 0.11746,
+      "water": 0.185,
+      "air": 0.02,
+      "fine": 0.27102,
+      "coarse": 0.40652
+    },
+    "totalMass": 2370.8,
+    "fCr": 35.87,
+    "wcRatio": 0.5,
+    "ratioFine": 1.94,
+    "ratioCoarse": 2.97
+  },
   checks: [
     { name: "target_above_characteristic", passed: true, detail: "target mean strength 35.87 MPa exceeds the characteristic strength 30 MPa" },
     { name: "yield_is_one_cubic_metre", passed: true, detail: "component volumes sum to 1 m³ — the mix yields exactly 1 m³" },

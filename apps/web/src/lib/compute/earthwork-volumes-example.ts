@@ -17,7 +17,8 @@ import type { WorkedExample } from "./types";
  * than the mean of the ends (15 m²) — the end-area rule, which assumes a
  * linear variation, understates it.
  *
- * No diagram renderer exists in v0.1.0, so this example carries no plot.
+ * The example carries the earthwork-volumes plots (per-segment + totals bars),
+ * generated from the same engine run as the numbers above.
  */
 export const EARTHWORK_VOLUMES_EXAMPLE: WorkedExample = {
   title: "Earthwork volumes — end-area and prismoidal",
@@ -81,6 +82,26 @@ export const EARTHWORK_VOLUMES_EXAMPLE: WorkedExample = {
       citation: "End-area / prismoidal rules",
     },
   ],
+  plot: {
+    "kind": "earthwork_volumes",
+    "segments": [
+      {
+        "index": 1,
+        "lengthM": 50,
+        "cutEa": 750,
+        "fillEa": 100,
+        "cutPr": 783.33,
+        "fillPr": 116.67
+      }
+    ],
+    "cutEa": 750,
+    "fillEa": 100,
+    "netEa": 650,
+    "cutPr": 783.33,
+    "fillPr": 116.67,
+    "netPr": 666.67,
+    "prismoidalPartial": false
+  },
   checks: [
     { name: "volumes_non_negative", passed: true, detail: "every volume is non-negative — cut and fill are kept separate, never netted inside a segment" },
     { name: "net_matches_totals", passed: true, detail: "each net is exactly its cut minus its fill" },

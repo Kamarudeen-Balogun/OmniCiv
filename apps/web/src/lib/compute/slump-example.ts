@@ -18,7 +18,8 @@ import type { WorkedExample } from "./types";
  * and a shear or collapse slump gets no class at all — the test is repeated
  * on a fresh sample.
  *
- * No slump diagram renderer exists in v0.1.0, so this example carries no plot.
+ * The example carries the slump-test plot (cone before/after + class scale,
+ * 2D + 3D), generated from the same engine run as the numbers above.
  */
 export const SLUMP_EXAMPLE: WorkedExample = {
   title: "Slump & workability class (BS EN 206)",
@@ -77,6 +78,46 @@ export const SLUMP_EXAMPLE: WorkedExample = {
       citation: "BS EN 206",
     },
   ],
+  plot: {
+    "kind": "slump_test",
+    "measured": 75,
+    "reported": 80,
+    "classLabel": "S2",
+    "classNo": 2,
+    "specified": "S2",
+    "classes": [
+      {
+        "label": "S1",
+        "lo": 10,
+        "hi": 40,
+        "desc": "stiff — low workability, placed by shovel or vibrating screed, not by pump"
+      },
+      {
+        "label": "S2",
+        "lo": 50,
+        "hi": 90,
+        "desc": "medium workability — holds its shape in a trench, needs poker vibration"
+      },
+      {
+        "label": "S3",
+        "lo": 100,
+        "hi": 150,
+        "desc": "soft — pumps well, the usual class for reinforced foundations, slabs and walls"
+      },
+      {
+        "label": "S4",
+        "lo": 160,
+        "hi": 210,
+        "desc": "very soft — flows readily, for deep sections and congested reinforcement"
+      },
+      {
+        "label": "S5",
+        "lo": 220,
+        "hi": null,
+        "desc": "flowing — self-levelling with minimal vibration"
+      }
+    ]
+  },
   checks: [
     { name: "class_assigned", passed: true, detail: "reported slump 80 mm falls in the S2 range (50–90 mm)" },
     { name: "specified_class_met", passed: true, detail: "reported slump 80 mm must lie in the specified S2 range (50–90 mm)" },

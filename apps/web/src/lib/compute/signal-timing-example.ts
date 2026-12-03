@@ -18,8 +18,8 @@ import type { WorkedExample } from "./types";
  *   t_ped = 14/1.2 = 11.67 s ≤ g_NS = 21.14 s → ADEQUATE
  *   Webster delay: North–South 12.97 s/veh, East–West 16.97 s/veh
  *
- * No signal diagram renderer exists in v0.1.0, so this example carries
- * no plot.
+ * The example carries the signal-timing plots (cycle timeline + delay bars),
+ * generated from the same engine run as the numbers above.
  */
 export const SIGNAL_TIMING_EXAMPLE: WorkedExample = {
   title: "Signal timing — Webster optimum cycle (1958)",
@@ -165,6 +165,30 @@ export const SIGNAL_TIMING_EXAMPLE: WorkedExample = {
       citation: "Webster (1958)",
     },
   ],
+  plot: {
+    "kind": "signal_timing",
+    "cycle": 45,
+    "optimumCycle": 40.8,
+    "lostTime": 8,
+    "phases": [
+      {
+        "name": "North-South",
+        "y": 0.3333,
+        "green": 21.14,
+        "delay": 12.97
+      },
+      {
+        "name": "East-West",
+        "y": 0.25,
+        "green": 15.86,
+        "delay": 16.97
+      }
+    ],
+    "ped": {
+      "phase": "North-South",
+      "minGreen": 11.67
+    }
+  },
   checks: [
     { name: "undersaturated", passed: true, detail: "Y = 0.5833 must be below 1.0 — at Y ≥ 1 no Webster cycle exists" },
     { name: "greens_sum", passed: true, detail: "the effective greens must sum to the practical cycle less the lost time" },

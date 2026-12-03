@@ -14,7 +14,8 @@ import type { WorkedExample } from "./types";
  *
  * The circular Manning kernel is the hyd.manning one, reused — so this
  * flow agrees with a Manning run on the same pipe, depth and slope.
- * No sewer diagram renderer exists in v0.1.0, so this example carries no plot.
+ * The plot below is the circular-pipe section at the design depth, reusing the
+ * channel_section renderer (the same one manning uses).
  */
 export const SEWER_DESIGN_EXAMPLE: WorkedExample = {
   title: "Sewer design — 300 mm pipe for 0.05 m³/s",
@@ -146,5 +147,20 @@ export const SEWER_DESIGN_EXAMPLE: WorkedExample = {
     formulaId: "sewer_design_diameter",
     formulaLatex: "V = \\dfrac{1}{n}\\,R^{2/3}\\,S^{1/2}",
     standard: "Manning; Sewers for Adoption; BS EN 752",
+  },
+  plot: {
+    kind: "channel_section",
+    shape: "circular",
+    b: 0.0,
+    y: 0.19,
+    sideSlope: 0.0,
+    diameter: 0.3,
+    topWidth: 0.289,
+    area: 0.047,
+    wettedPerimeter: 0.553,
+    hydraulicRadius: 0.086,
+    froude: 0.833,
+    regime: "subcritical",
+    lengthUnit: "m",
   },
 };

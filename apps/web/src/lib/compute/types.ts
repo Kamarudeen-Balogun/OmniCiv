@@ -510,6 +510,250 @@ export type FootingPlanPlot = {
 };
 
 /**
+ * Strip-footing section for struct.strip_footing. Cross-section of the
+ * 1 m run: wall thickness t centred on the strip width B, overall depth
+ * h (null when not supplied — the 3D view falls back to d, with the
+ * disclosure), cantilever l_c past the wall face each side, one-way shear
+ * section at d from the face (drawn only when it falls inside the
+ * footing, l_v = l_c − d > 0 — `onewayInside`), uniform pressure q, the
+ * face moment and the required steel. No punching perimeter: a continuous
+ * strip under a uniform line load has no two-way action.
+ */
+export type StripFootingPlot = {
+  kind: "strip_footing";
+  code: string;
+  mode: string;
+  B: number;
+  t: number;
+  d: number;
+  h: number | null;
+  unit: string;
+  cantilever: number; // l_c past the wall face each side, mm
+  onewayOffset: number; // = d, mm
+  onewayInside: boolean;
+  qApplied: number; // kPa
+  mFace: number; // kN·m/m
+  asReq: number; // mm²/m
+  vEd: number; // kN/m
+  vRd: number; // kN/m
+  utilisation: number;
+};
+
+/**
+ * Raft plan for struct.raft_foundation. Plan of the B×L raft with the
+ * governing column drawn at the corner its edge distances describe
+ * (face edge_B from one edge, edge_L from the adjacent edge — the loaded
+ * corner, where q_max acts), the one-way shear sections at d from the
+ * face (drawn only where edge − d > 0), and the punching perimeter at
+ * the code's offset (BS 8110 1.5d, EC2 2d rounded, ACI d/2). The
+ * punching perimeter is the full interior-column perimeter the checks
+ * used, drawn at its computed size even where it leaves the raft edge.
+ * No other column is drawn: the module carries no column grid.
+ * `mB`/`mL` are the edge-strip moments per metre in each direction.
+ */
+export type RaftPlanPlot = {
+  kind: "raft_plan";
+  code: string;
+  mode: string;
+  B: number;
+  L: number;
+  bc: number;
+  hc: number;
+  d: number;
+  h: number | null;
+  unit: string;
+  edgeB: number; // mm, column face to raft edge along B
+  edgeL: number; // mm, column face to raft edge along L
+  onewayOffset: number;
+  onewayInsideB: boolean;
+  onewayInsideL: boolean;
+  punchOffset: number;
+  punchPerimeter: number;
+  punchCornerRadius: number;
+  punchWidth: number;
+  punchLength: number;
+  qAvg: number; // kPa
+  qMax: number; // kPa
+  qMin: number; // kPa
+  mB: number; // kN·m/m
+  mL: number; // kN·m/m
+  asReq: number; // mm²/m
+  utilisation: number;
+};
+
+/**
+ * Combined footing for struct.combined_footing. Plan + longitudinal
+ * bending-moment diagram: the footing outline (rectangular B, or
+ * trapezoidal B1 → B2), the two columns at a1/a2, the resultant at
+ * xResultant, the sagging/hogging maxima at xPos/xNeg, each column's
+ * punching perimeter (clipped to the footing outline where it runs past
+ * an end, exactly as the checks used — `punchClipped`), and the moment
+ * diagram sampled from the run's own moment(x) at 25 points along L.
+ */
+export type CombinedFootingPlot = {
+  kind: "combined_footing";
+  code: string;
+  shape: string; // "rectangular" | "trapezoidal"
+  mode: string;
+  B: number; // mean width, mm
+  L: number; // mm
+  B1: number; // mm, width at the left end (under column 1)
+  B2: number; // mm, width at the right end (under column 2)
+  d: number;
+  h: number | null;
+  unit: string;
+  a1: number; // mm, column 1 centre from the left end
+  a2: number; // mm, column 2 centre from the left end
+  xResultant: number; // mm from the left end
+  columns: {
+    cx: number;
+    bc: number;
+    hc: number;
+    N: number; // kN
+    punchOffset: number;
+    punchPerimeter: number;
+    punchCornerRadius: number;
+    punchWidth: number; // clipped width, mm
+    punchLength: number; // clipped length, mm
+    punchX0: number; // mm from the left end (clipped)
+    punchX1: number; // mm from the left end (clipped)
+    punchClipped: boolean;
+  }[];
+  xPos: number; // mm, sagging maximum
+  mPos: number; // kN·m
+  xNeg: number; // mm, hogging maximum
+  mNeg: number; // kN·m
+  moment: { x: number; m: number }[]; // sampled M(x), x in mm
+  qApplied: number; // kPa
+  asLongReq: number; // mm²
+  asTransReq: number; // mm²/m
+  utilisation: number;
+};
+
+/**
+ * One-way slab section for struct.rc_slab. Longitudinal section of the
+ * 1 m strip: effective span L, support condition, overall depth h (null
+ * when not supplied), effective depth d, span (sagging) and support
+ * (hogging) moments, required main and distribution steel, shear at the
+ * support and the required depth. `column` (punching column, when
+ * supplied) is carried for the caption only — its position along the
+ * span is not an input, so no column is drawn.
+ */
+export type SlabOnewayPlot = {
+  kind: "slab_oneway";
+  code: string;
+  mode: string;
+  support: string;
+  L: number; // mm
+  w: number; // kN/m²
+  d: number;
+  h: number | null;
+  unit: string;
+  mSpan: number; // kN·m/m
+  mSup: number; // kN·m/m
+  asReq: number; // mm²/m
+  asDist: number | null; // mm²/m
+  vEd: number; // kN/m
+  vRd: number; // kN/m
+  dReq: number; // mm
+  column: { N: number; bc: number; hc: number } | null;
+  utilisation: number;
+};
+
+/**
+ * Two-way slab panel for struct.rc_slab_two_way. Plan of the l_x × l_y
+ * panel: edge condition, the four middle-strip moments (support hogging
+ * at the continuous edges, span sagging at midspan, in both directions
+ * — a zero support moment means no continuous edge in that direction),
+ * the governing steel per direction, shear and required depth. The
+ * middle strip is the central 3/4 of the width each way (BS 8110-1
+ * §3.5.3.5); edge strips are the outer 1/8 each side.
+ */
+export type SlabTwowayPlot = {
+  kind: "slab_twoway";
+  code: string; // "BS8110"
+  edge: string;
+  lx: number; // mm, short span
+  ly: number; // mm, long span
+  d: number;
+  dy: number;
+  h: number | null;
+  unit: string;
+  mSxSup: number; // kN·m/m
+  mSxSpan: number; // kN·m/m
+  mSySup: number; // kN·m/m
+  mSySpan: number; // kN·m/m
+  asxReq: number; // mm²/m
+  asyReq: number; // mm²/m
+  vEd: number; // kN/m
+  vRd: number; // kN/m
+  dReq: number; // mm
+  utilisation: number;
+};
+
+/**
+ * Direct Design Method strip for struct.rc_slab_ddm (ACI 318 §8.10).
+ * Plan of the design strip (l2 wide) over one end span and one interior
+ * span along l1: columns c1 × c2 at x = 0, l1, 2·l1, the column strip
+ * b_col centred across l2 with the middle strip b_mid beside it, and
+ * the five total strip moments at their locations, split into
+ * column- and middle-strip shares. Only two spans are drawn (end +
+ * interior) although the floor has spans_1 × spans_2 — the DDM
+ * distribution repeats span by span.
+ */
+export type SlabDdmPlot = {
+  kind: "slab_ddm";
+  code: string; // "ACI"
+  l1: number; // mm
+  l2: number; // mm
+  ln: number; // mm, clear span
+  c1: number; // mm
+  c2: number; // mm
+  spans1: number;
+  spans2: number;
+  bCol: number; // mm
+  bMid: number; // mm
+  h: number;
+  d: number;
+  unit: string;
+  M0: number; // kN·m
+  moments: Record<string, number>; // ext_neg, pos_end, int_neg, neg_int, pos_int — kN·m
+  colMoments: Record<string, number>;
+  midMoments: Record<string, number>;
+  asReq: number; // mm²
+  utilisation: number;
+};
+
+/**
+ * Bar bending schedule for general.bar_bending_schedule. One row per
+ * mark: the bar drawn as its segment lengths laid end to end (the
+ * segments ARE the geometry — shape codes are labels only), with the
+ * hook allowance, cutting length, diameter, count and mark weight.
+ * 2D only: a developed length is a 1-D quantity with no 3D geometry,
+ * so no 3D view exists for this kind.
+ */
+export type BbsSchedulePlot = {
+  kind: "bbs_schedule";
+  rows: {
+    mark: string;
+    diameterMm: number;
+    shapeCode: string | null;
+    segmentsMm: number[];
+    hookAllowanceMm: number;
+    cuttingLengthMm: number;
+    unitWeightKgM: number;
+    weightPerBarKg: number;
+    count: number;
+    weightKg: number;
+  }[];
+  totalWeightKg: number;
+  totalWeightWithWasteKg: number;
+  totalLengthM: number;
+  totalBars: number;
+  wastePct: number;
+};
+
+/**
  * Lateral earth-pressure distribution for geotech.lateral_earth_pressure.
  * Carries the pressure-vs-depth profile (split into the effective earth pressure
  * and the hydrostatic water pressure, plus their sum) so the renderer draws the
@@ -715,6 +959,905 @@ export type LevelProfilePlot = {
   adjusted: boolean; // whether an adjusted profile is available
 };
 
+/**
+ * Axial bar in tension/compression (struct.axial_stress). The bar's
+ * section shape is NOT an input — only its area A — so the 3D view draws
+ * a square of side sideMm = √A (stated in the caption), never a shape the
+ * run did not supply. P, sigma and delta are signed (tension +ve).
+ */
+export type AxialBarPlot = {
+  kind: "axial_bar";
+  P: number; // kN, signed
+  A: number; // mm²
+  E: number; // GPa
+  L: number; // m
+  sigma: number; // MPa
+  epsilon: number;
+  delta: number; // mm, signed (extension +ve)
+  sideMm: number; // 3D square side = √A, mm — schematic
+  tension: boolean;
+  lengthUnit: string; // "m"
+  forceUnit: string; // "kN"
+  stressUnit: string; // "MPa"
+};
+
+/**
+ * Stress distribution across a section (struct.bending_stress,
+ * struct.shear_stress, struct.torsion). One sampled profile, drawn
+ * straight from the points: x is y from the neutral axis (rectangular,
+ * mm, positive toward the bottom fibre) or r from the centre (circular,
+ * mm); value is σ or τ in MPa. The stress axis is a display scale —
+ * the maximum maps to ~0.75× the section depth — never a result.
+ */
+export type StressProfilePlot = {
+  kind: "stress_profile";
+  distribution: "linear" | "parabolic" | "radial";
+  shape: "rectangular" | "circular";
+  b?: number | null; // rectangular width, mm
+  d: number; // rectangular depth / circular diameter, mm
+  moment?: number | null; // bending moment M, kN·m (linear)
+  sigmaMax?: number | null; // MPa (linear)
+  V?: number | null; // shear force, kN (parabolic)
+  tauAvg?: number | null; // MPa (parabolic)
+  tauMax?: number | null; // MPa (parabolic, radial)
+  T?: number | null; // torque, kN·m (radial)
+  L?: number | null; // shaft length, m (radial)
+  phiDeg?: number | null; // twist angle, deg (radial)
+  profile: { x: number; value: number }[];
+  lengthUnit: string; // "mm" (rect) or "m" (radial length)
+  stressUnit: string; // "MPa"
+  momentUnit?: string; // "kN·m"
+  forceUnit?: string; // "kN"
+};
+
+/**
+ * Flat bar in tension with one line of holes (struct.steel_tension).
+ * The bar length is NOT an input — the diagram draws a nominal length
+ * of 3× the width (lengthMm), and the holes evenly spaced across the
+ * width; both are display choices, stated in the caption.
+ */
+export type TensionBarPlot = {
+  kind: "tension_bar";
+  b: number; // mm
+  t: number; // mm
+  nHoles: number;
+  d0: number; // mm (0 when no holes)
+  A: number; // mm²
+  ANet: number; // mm²
+  ntRd: number; // kN
+  governing: string; // e.g. "net section"
+  lengthMm: number; // nominal display length = 3×b
+  lengthUnit: string; // "mm"
+  forceUnit: string; // "kN"
+};
+
+/**
+ * Column elevation (struct.steel_column, BS 5950-1 §4.7). Height is the
+ * governing effective length (the longer of L_ex, L_ey). The 3D view
+ * draws an I-section when flange/web dims are supplied (bf, D, tf, tw)
+ * and a nominal 200 mm square prism without them — either way the
+ * outline is a display aid, stated in the caption.
+ */
+export type SteelColumnPlot = {
+  kind: "steel_column";
+  heightMm: number; // max(L_ex, L_ey)
+  lEx: number; // mm
+  lEy: number; // mm
+  lambdaX: number;
+  lambdaY: number;
+  governingAxis: string; // "x" | "y"
+  pC: number; // kN
+  axialLoad?: number | null; // kN
+  utilisation?: number | null;
+  bf?: number | null; // mm
+  D?: number | null; // mm
+  tf?: number | null; // mm
+  tw?: number | null; // mm
+  lengthUnit: string; // "mm"
+  forceUnit: string; // "kN"
+};
+
+/**
+ * Bolted plate in plan (struct.steel_bolted_connection). The group is
+ * two lines of two bolts (two across the width at gauge p2, rows at
+ * pitch p1) — the module's own layout assumption; an odd bolt count
+ * carries no plot. Plate length = e1 + (rows−1)·p1 + e1.
+ */
+export type BoltedConnectionPlot = {
+  kind: "bolted_connection";
+  nBolts: number;
+  rows: number;
+  cols: number;
+  d: number; // mm
+  d0: number; // mm
+  t: number; // mm
+  b: number; // mm
+  e1: number; // mm
+  e2: number; // mm
+  p1: number; // mm
+  p2: number; // mm
+  lengthMm: number; // mm
+  fVRd: number; // kN per bolt
+  fBRd: number; // kN per bolt
+  fRd: number; // kN group
+  governing: string; // "shear" | "bearing"
+  memberResistance?: number | null; // kN
+  lengthUnit: string; // "mm"
+  forceUnit: string; // "kN"
+};
+
+/**
+ * Wind on one rectangular face (struct.wind_load). The face is B×H
+ * with the uniform net pressures of the run; the 3D block's depth is
+ * H/(h/d) for EC1 and a nominal depth equal to B for ASCE 7 (no depth
+ * input — stated in the caption).
+ */
+export type WindLoadPlot = {
+  kind: "wind_load";
+  B: number; // m
+  H: number; // m
+  depth: number; // m
+  pWindward: number; // kPa
+  pLeeward: number; // kPa
+  fWind: number; // kN
+  fExternal: number; // kN
+  code: string; // "ASCE7" | "EC1"
+  lengthUnit: string; // "m"
+  pressureUnit: string; // "kPa"
+  forceUnit: string; // "kN"
+};
+
+/**
+ * Seismic elevation (struct.seismic_base_shear). Height H is the
+ * tallest storey, else the hn/height the period was estimated from.
+ * The 3D block stands on a nominal square footprint of side H/2 — no
+ * plan width is an input (stated in the caption).
+ */
+export type SeismicLoadPlot = {
+  kind: "seismic_load";
+  H: number; // m
+  V: number; // kN base shear
+  T: number; // s
+  code: string; // "ASCE7" | "EC8"
+  storeys?: { height: number; force: number }[] | null;
+  lengthUnit: string; // "m"
+  forceUnit: string; // "kN"
+};
+
+/**
+ * Load-combination bar chart (struct.load_combinations). A chart, not
+ * geometry — 2D-only by design (there is no 3D view to fake). One bar
+ * per combination, grouped by limit state; exactly one governing bar
+ * (the group's maximum) per group. Negative values (uplift cases)
+ * draw left of the zero line.
+ */
+export type LoadCombinationsPlot = {
+  kind: "load_combinations";
+  code: string; // "EC0" | "BS8110" | "ASCE7"
+  effectLabel: string;
+  effectUnit: string;
+  groups: {
+    label: string;
+    bars: { label: string; value: number; governing: boolean }[];
+  }[];
+};
+
+/**
+ * Permeability test apparatus (geotech.permeability). Head-test modes
+ * carry the specimen (length, area, equivalent circular diameter) and
+ * the head(s) — constant-head: volume collected under head h;
+ * falling-head: standpipe area with the head falling h1 → h2. The
+ * Hazen mode carries only D10 and C: no test was run, so its figure
+ * is the D10 position on the 0.1–3.0 mm range, 2D-only.
+ */
+export type PermeabilityPlot = {
+  kind: "permeability_test";
+  mode: "constant_head" | "falling_head" | "hazen";
+  kMs: number; // m/s
+  kCmS: number; // cm/s
+  band: string; // indicative typical-material band
+  lengthMm?: number | null;
+  areaMm2?: number | null;
+  diameterMm?: number | null; // √(4A/π), the equivalent circular diameter
+  timeS?: number | null;
+  volumeCm3?: number | null; // constant-head only
+  headMm?: number | null; // constant-head only
+  standpipeAreaMm2?: number | null; // falling-head only
+  standpipeDiameterMm?: number | null; // falling-head only
+  h1Mm?: number | null; // falling-head only
+  h2Mm?: number | null; // falling-head only
+  d10Mm?: number | null; // hazen only
+  hazenC?: number | null; // hazen only
+};
+
+/**
+ * CBR load–penetration curve (geotech.cbr). The test line runs through
+ * the two measured points (2.5 mm, 5.0 mm); the standard line is the
+ * standard crushed-rock load (13.44 kN at 2.5 mm, 20.16 kN at 5.0 mm).
+ * A chart, not geometry — 2D-only by design.
+ */
+export type CbrCurvePlot = {
+  kind: "cbr_curve";
+  testPoints: { penetrationMm: number; loadKN: number }[];
+  standardPoints: { penetrationMm: number; loadKN: number }[];
+  cbr25: number; // %
+  cbr50: number; // %
+  governing: number; // %
+  governingAt: string; // "2.5 mm" | "5.0 mm"
+  mr?: number | null; // MPa, Heukelom & Klomp — null when CBR > 10
+  description: string; // indicative subgrade description
+};
+
+/**
+ * Settlement of a shallow footing (geotech.settlement). The footing
+ * (B × L, founding depth Df, contact pressure q) over the layered
+ * profile below its base; Schmertmann runs also carry the sampled
+ * I_z profile (peak I_zp at depth z_p, zero at z_inf) and the layer
+ * stack the sum ran over. Elastic runs carry one homogeneous layer
+ * drawn to a display depth of 2B (the method names no influence
+ * depth — stated in the caption) and no I_z profile. S_c is null
+ * when no consolidation settlement was supplied.
+ */
+export type SettlementPlot = {
+  kind: "settlement_profile";
+  method: "elastic" | "schmertmann";
+  shape: string; // "strip" | "square" | "circular" | "rectangular"
+  B: number; // m
+  L: number; // m
+  Df: number; // m
+  q: number; // kPa
+  position?: string | null; // elastic only
+  IFactor?: number | null; // elastic only
+  sIMm: number; // mm
+  sCMm?: number | null; // mm
+  sTotalMm: number; // mm
+  sAllowMm: number; // mm
+  utilisation: number;
+  layers: { topM: number; bottomM: number; EMPa: number }[]; // depths below the base
+  izPoints?: { zM: number; iz: number }[] | null; // Schmertmann only
+  izp?: number | null;
+  zpM?: number | null;
+  zinfM?: number | null;
+};
+
+/**
+ * The classic three-phase soil diagram (geotech.phase_relationships).
+ * Volumes per unit volume of solids (V_s = 1, V_w = w·G_s,
+ * V_a = V_v − V_w, V_v = e) and masses per unit mass of solids
+ * (M_s = 1, M_w = w). V_a goes negative when the inputs are
+ * inconsistent (S_r > 100%) — the figure draws no air block then.
+ */
+export type PhaseDiagramPlot = {
+  kind: "phase_diagram";
+  e: number;
+  wPct: number; // %
+  Gs: number;
+  gammaW: number; // kN/m³
+  nPct: number; // %
+  srPct: number; // %
+  gammaD: number; // kN/m³
+  gamma: number; // kN/m³
+  Vs: number;
+  Vw: number;
+  Va: number;
+  Vv: number;
+  Vt: number;
+  Ms: number;
+  Mw: number;
+};
+
+/**
+ * SPT corrections / CPT interpretation (geotech.spt_cpt_correlation),
+ * one module, two modes. SPT: the correction chain N → N60 → (N1)60
+ * with each factor, plus φ′ and D_r where the correlations apply
+ * (null outside their stated ranges). CPT: the sounding (q_t against
+ * σ_v and σ′_v) with φ′ or s_u, and — when sleeve friction was
+ * measured — the Robertson (1990) behaviour-type point (Q_t, F_r,
+ * I_c, zone). Charts and a schematic, not geometry — 2D-only.
+ */
+export type SptCptPlot = {
+  kind: "spt_cpt";
+  mode: "spt" | "cpt";
+  // SPT
+  N?: number | null;
+  N60?: number | null;
+  N1_60?: number | null;
+  CE?: number | null;
+  CR?: number | null;
+  CS?: number | null;
+  CB?: number | null;
+  Cn?: number | null;
+  // CPT
+  soil?: string | null; // "sand" | "clay"
+  qt?: number | null; // kPa
+  sigmaV?: number | null; // kPa
+  sigmaVEff?: number | null; // kPa
+  fs?: number | null; // kPa
+  // correlations (either mode)
+  phi?: number | null; // °
+  Dr?: number | null; // % (SPT only)
+  su?: number | null; // kPa (CPT clay only)
+  Ic?: number | null;
+  Fr?: number | null; // %
+  Qt?: number | null;
+  zone?: string | null;
+};
+
+/**
+ * Single-pile axial capacity (geotech.pile_capacity). The pile
+ * (diameter D, length L) with its shaft and base resistances and the
+ * allowable / design resistance; the resistance-vs-depth curve is
+ * the module's own capacity function re-evaluated at shorter
+ * lengths (13 points, 0 → L). The cap block is present only when
+ * the cap was checked (dims in m; one pile of the grid is drawn).
+ */
+export type PileCapacityPlot = {
+  kind: "pile_capacity";
+  D: number; // m
+  L: number; // m
+  soil: string; // "clay" | "sand"
+  code: string; // "BS8004" | "EC7" | "ACI"
+  Q?: number | null; // kN applied load
+  Qs: number; // kN
+  Qb: number; // kN
+  Qult: number; // kN
+  allowable?: number | null; // kN (Q_a, or R_c;d for EC7)
+  allowableLabel: string; // "Q_a" | "R_{c;d}"
+  fs: number; // kPa
+  qb: number; // kPa
+  utilisation?: number | null;
+  curve: { zM: number; QsKN: number; QbKN: number; QultKN: number }[];
+  cap?: {
+    Bm: number;
+    Lm: number;
+    bcM: number;
+    hcM: number;
+    dM: number;
+    hM?: number | null; // overall depth; null when h was not supplied (draw to d)
+    nPiles: number;
+    spacingM: number;
+    MFace: number; // kN·m/m
+    AsReq: number; // mm²/m
+    VEd: number; // kN
+    VRd?: number | null; // kN
+    vEd: number; // MPa
+    vRd: number; // MPa
+    UCap: number;
+  } | null;
+};
+
+/**
+ * Pile group, individual vs block (geotech.pile_group). The rows ×
+ * cols grid at spacing s inside the block rectangle B_x × B_y, and
+ * the two capacities the group is the smaller of.
+ */
+export type PileGroupPlot = {
+  kind: "pile_group";
+  rows: number;
+  cols: number;
+  n: number;
+  spacing: number; // m
+  D: number; // m
+  L: number; // m
+  Bx: number; // m
+  By: number; // m
+  QuSingle: number; // kN
+  QuInd: number; // kN
+  QsBlock: number; // kN
+  QbBlock: number; // kN
+  QuBlock: number; // kN
+  QuGroup: number; // kN
+  governs: string; // "individual" | "block"
+  fs: number; // kPa
+  qb: number; // kPa
+};
+
+/**
+ * Hydrostatic pressure on a vertical gate (hyd.hydrostatic_pressure).
+ * Carries the gate geometry and the gauge pressures the engine solved —
+ * zero at the free surface, p_top at the gate's top edge, p_bottom at its
+ * bottom edge, p_centroid at the centroid depth — plus the total force,
+ * so the renderer draws the pressure triangle on the gate and the force
+ * acting at the centroid without deriving anything itself.
+ */
+export type HydrostaticPressurePlot = {
+  kind: "hydrostatic_pressure";
+  rho: number; // kg/m³
+  g: number; // m/s²
+  depth: number; // reported depth h (m)
+  topDepth: number; // gate top edge below the surface (m)
+  gateHeight: number; // m
+  gateWidth: number; // m
+  area: number; // gate area (m²)
+  pTop: number; // gauge pressure at the gate top (kPa)
+  pBottom: number; // gauge pressure at the gate bottom (kPa)
+  pCentroid: number; // gauge pressure at the centroid (kPa)
+  centroidDepth: number; // m
+  force: number; // total hydrostatic force F (kN)
+  pGauge: number; // gauge pressure at the reported depth (kPa)
+  pAbs: number; // absolute pressure at the reported depth (kPa)
+  head: number; // pressure head (m)
+  lengthUnit: string; // "m"
+  pressureUnit: string; // "kPa"
+  forceUnit: string; // "kN"
+};
+
+/**
+ * Venturi meter (hyd.venturi_meter). Carries the two diameters, the
+ * discharge, the continuity velocities and the Bernoulli pressure drop
+ * and head difference, so the renderer draws the contracting meter, the
+ * two velocities and the standpipe levels whose difference is Δh without
+ * deriving anything itself. The cone lengths are not inputs — the
+ * drawing keeps them nominal and says so.
+ */
+export type VenturiMeterPlot = {
+  kind: "venturi_meter";
+  D1: number; // upstream diameter (m)
+  D2: number; // throat diameter (m)
+  Q: number; // discharge (m³/s)
+  A1: number; // upstream area (m²)
+  A2: number; // throat area (m²)
+  V1: number; // upstream velocity (m/s)
+  V2: number; // throat velocity (m/s)
+  dp: number; // pressure drop Δp (kPa)
+  dh: number; // head difference Δh (m)
+  lengthUnit: string; // "m"
+  velocityUnit: string; // "m/s"
+  pressureUnit: string; // "kPa"
+};
+
+/**
+ * Rational-method catchment profile (hyd.rational_runoff). Carries the
+ * flow path, the uniform slope and its fall (L·S), the Kirpich time of
+ * concentration and the peak discharge, so the renderer draws the
+ * straight profile from the farthest point to the outlet — the profile
+ * the module's single-slope model already assumes — without deriving
+ * anything itself. 2D only: a profile has no 3D geometry.
+ */
+export type RationalProfilePlot = {
+  kind: "rational_profile";
+  areaKm2: number; // km²
+  runoffCoefficient: number; // C
+  flowPathM: number; // L (m)
+  slope: number; // S (m/m)
+  dropM: number; // elevation fall L·S (m)
+  TcMin: number; // min
+  intensityMmHr: number; // mm/hr
+  Qp: number; // m³/s
+  q: number; // m³/s/km²
+  lengthUnit: string; // "m"
+  dischargeUnit: string; // "m³/s"
+};
+
+/**
+ * Pump system (hyd.pump_sizing). Carries the duty's elevations — source
+ * surface (datum), suction static head (negative = suction lift) and
+ * static lift — the delivery pipe, the head stack that sums to the total
+ * dynamic head, and the NPSH pair, so the renderer draws the system
+ * elevation and the head stack without deriving anything itself. The
+ * delivery-pipe length L runs along the pipe, not horizontally — the
+ * drawing keeps horizontal distances nominal and says so. Refused
+ * (cavitating) duties carry no plot at all.
+ */
+export type PumpSystemPlot = {
+  kind: "pump_system";
+  Q: number; // m³/s
+  HStatic: number; // m
+  HResidual: number; // m
+  hf: number; // friction head loss (m)
+  hMinor: number; // minor head loss (m)
+  H: number; // total dynamic head (m)
+  V: number; // mean velocity (m/s)
+  D: number; // delivery-pipe diameter (m)
+  L: number; // delivery-pipe length (m)
+  suctionStatic: number; // m (negative = suction lift)
+  hFSuction: number; // suction-line loss (m)
+  NPSHa: number; // m
+  NPSHr: number | null; // m (null when not supplied — no NPSH check made)
+  NPSHMargin: number | null; // m
+  PWater: number; // kW
+  PShaft: number; // kW
+  efficiency: number; // η
+  lengthUnit: string; // "m"
+  powerUnit: string; // "kW"
+};
+
+/**
+ * Triangular unit hydrograph (hyd.unit_hydrograph). Carries the storm,
+ * the runoff volume, the base time and the peak and average flows, so
+ * the renderer draws the triangle whose area is the runoff volume
+ * without deriving anything itself. The module states the triangle's
+ * base and peak but not the time-to-peak: the peak is drawn at mid-base
+ * (`peakTimeHr` = T_b/2), a drawing choice the figure discloses.
+ * 2D only: a hydrograph is a curve, not geometry.
+ */
+export type UnitHydrographPlot = {
+  kind: "unit_hydrograph";
+  rainfallMm: number; // mm
+  lossesMm: number; // mm
+  rainfallExcessMm: number; // mm
+  areaKm2: number; // km²
+  baseTimeHr: number; // hr
+  peakTimeHr: number; // hr (mid-base drawing choice)
+  runoffVolumeM3: number; // m³
+  Qp: number; // m³/s
+  Qavg: number; // m³/s
+  dischargeUnit: string; // "m³/s"
+};
+
+/**
+ * Gumbel flood-frequency curve (hyd.flood_frequency). Carries the
+ * record, the fitted parameters and the T-year flood, plus the curve
+ * Q(T) sampled at the standard return periods (and the requested T when
+ * it is not one of them), so the renderer draws the frequency curve and
+ * marks the design point without deriving anything itself. 2D only: a
+ * frequency curve has no 3D geometry.
+ */
+export type FloodFrequencyPlot = {
+  kind: "flood_frequency";
+  mean: number; // m³/s
+  stdDev: number; // m³/s
+  nYears: number; // years
+  returnPeriod: number; // years
+  beta: number; // m³/s
+  location: number; // u (m³/s)
+  yT: number; // reduced variate
+  QT: number; // m³/s
+  curve: { T: number; Q: number }[]; // ascending in T
+  dischargeUnit: string; // "m³/s"
+};
+
+/**
+ * Infiltration water balance (hyd.infiltration). Carries the storm total,
+ * the measured runoff and the losses, plus the Φ-index and the duration,
+ * so the renderer draws the stacked balance P = R + L and the steady
+ * loss rate it accumulates at without deriving anything itself. 2D only:
+ * a balance bar has no 3D geometry.
+ */
+export type InfiltrationBalancePlot = {
+  kind: "infiltration_balance";
+  rainfallMm: number; // mm
+  runoffMm: number; // mm
+  lossesMm: number; // mm
+  phiMmHr: number; // mm/hr
+  durationHr: number; // hr
+};
+
+/**
+ * Water demand ladder and storage stack (hyd.water_demand). Carries the
+ * average, grossed-up, peak-day and peak-hour demands (all m³/day) and
+ * the storage split (days of peak-day demand plus the fire reserve), so
+ * the renderer draws the demand ladder and the storage stack without
+ * deriving anything itself. 2D only: scalar demands have no geometry.
+ */
+export type WaterDemandPlot = {
+  kind: "water_demand";
+  ADDm3d: number; // m³/day
+  ADDGrossM3d: number; // m³/day
+  peakDayM3d: number; // m³/day
+  peakHourM3d: number; // m³/day
+  storageBalanceM3: number; // m³
+  fireM3: number; // m³
+  storageM3: number; // m³
+  storageDays: number; // days
+  demandUnit: string; // "m³/day"
+  volumeUnit: string; // "m³"
+};
+
+/**
+ * Rapid-sand filter beds (env.water_filtration). Carries the bed count
+ * and the areas the engine sized — total, per bed and provided — plus
+ * the design and actual rates, the one-bed-out rate and the backwash
+ * share, so the renderer draws the bed plan without deriving anything
+ * itself. The module sizes area only, not bed shape: each bed is drawn
+ * square, side √A_f (a disclosed schematic); bed depth is outside the
+ * module, so the 3D blocks use a nominal 1 m height.
+ */
+export type FilterBedsPlot = {
+  kind: "filter_beds";
+  nBeds: number;
+  bedArea: number; // m²
+  bedSideM: number; // m (√A_f)
+  totalArea: number; // m²
+  areaProvided: number; // m²
+  filtrationRate: number; // m/h
+  vActual: number; // m/h
+  vOneOut: number | null; // m/h (null with a single bed)
+  Qm3h: number; // m³/h
+  backwashM3Day: number; // m³/day
+  backwashPct: number; // %
+  lengthUnit: string; // "m"
+};
+
+/**
+ * Chlorine CT (env.water_disinfection). Carries the dose split (demand +
+ * residual), the contact time, the achieved and required CT, the margin
+ * and utilisation, the daily chlorine use and the CT(t) = D·t curve
+ * sampled from the module's own formula, so the renderer draws the
+ * accumulating CT against the requirement and the dose stack without
+ * deriving anything itself. 2D only: a CT line and a dose bar have no
+ * 3D geometry.
+ */
+export type DisinfectionCtPlot = {
+  kind: "disinfection_ct";
+  dose: number; // mg/L
+  demand: number; // mg/L
+  residual: number; // mg/L
+  contactTimeMin: number; // min
+  ct: number; // mg·min/L
+  ctRequired: number; // mg·min/L
+  ctMargin: number; // mg·min/L
+  utilisation: number; // CT / CT_req
+  dailyKg: number; // kg/day
+  flowM3Day: number; // m³/day
+  tRequiredMin: number | null; // min (null when the dose is zero)
+  curve: { tMin: number; ct: number }[]; // CT accumulating at the dose
+};
+
+
+/**
+ * Sight-distance profile (trn.sight_distance). Carries the design speed
+ * and grade, the perception–reaction and braking distances that sum to
+ * the SSD, and — when supplied — the decision and passing distances
+ * (the passing four-part split) and the sight distance available, so
+ * the renderer draws the road profile with the distance segments and
+ * the provided-distance check without deriving anything itself.
+ * 2D profile + 3D road strip (nominal 7.3 m two-lane width, car and
+ * object blocks nominal — the module carries no carriageway width).
+ */
+export type SightDistancePlot = {
+  kind: "sight_distance";
+  speed: number; // km/h or mph
+  speedUnit: string;
+  lengthUnit: string; // "m" or "ft"
+  gradePercent: number; // % (signed, + uphill)
+  dReaction: number; // m or ft
+  dBraking: number; // m or ft
+  ssd: number; // m or ft
+  dsd: number | null;
+  psd: number | null;
+  psdParts: { d1: number; d2: number; d3: number; d4: number } | null;
+  provided: number | null; // m or ft
+};
+
+/**
+ * Pavement traffic (transport.pavement_traffic). Carries the waterfall
+ * steps (AADT reduced factor by factor to daily ESALs) and the
+ * cumulative design traffic by year, so the renderer draws the funnel
+ * and the growth curve without deriving anything itself. 2D only: a
+ * funnel and a curve have no 3D geometry.
+ */
+export type TrafficWaterfallPlot = {
+  kind: "traffic_waterfall";
+  funnel: { label: string; value: number }[]; // veh/day → ESALs/day
+  growthCurve: { year: number; cumMillions: number }[]; // ×10⁶ ESALs
+  esalDay: number; // ESALs/day
+  growthFactor: number; // G
+  w18: number; // ESALs
+  w18Millions: number; // ×10⁶ ESALs
+  designLife: number; // years
+  growthRatePct: number; // %/year
+};
+
+/**
+ * Flexible pavement layers (transport.pavement_flexible). Carries each
+ * layer's thickness and the structural number it contributes, plus the
+ * required and provided SN, so the renderer draws the layer
+ * cross-section and the SN comparison without deriving anything itself.
+ * The 3D blocks are 1 m × 1 m in plan (stated nominal — the module
+ * sizes thickness only, not plan dimensions).
+ */
+export type PavementLayersPlot = {
+  kind: "pavement_layers";
+  layers: { name: string; thicknessMm: number; sn: number }[];
+  snReq: number;
+  snProv: number;
+  margin: number;
+  utilisation: number | null;
+  mrMpa: number; // MPa
+};
+
+/**
+ * Rigid pavement slab (transport.pavement_rigid). Carries the slab
+ * thickness, the computed radii of relative stiffness and resisting
+ * section, the contact radius and wheel load, and the three Westergaard
+ * stresses with their ratios, so the renderer draws the slab plan with
+ * the interior/edge/corner load positions and the stress bars without
+ * deriving anything itself. The plan is drawn 2l × 2l (the radius of
+ * relative stiffness is the slab's influence size, not a plan input).
+ */
+export type RigidSlabPlot = {
+  kind: "rigid_slab";
+  hMm: number; // slab thickness (mm)
+  lMm: number; // radius of relative stiffness (mm)
+  bMm: number; // equivalent radius of resisting section (mm)
+  aMm: number; // contact radius (mm)
+  loadKn: number; // kN
+  sigmaI: number; // MPa
+  sigmaE: number; // MPa
+  sigmaC: number; // MPa
+  sigmaMax: number; // MPa
+  srI: number;
+  srE: number;
+  srC: number;
+  fR: number; // MPa
+  governing: string; // "interior" | "edge" | "corner"
+  utilisation: number;
+};
+
+/**
+ * Highway segment (trn.highway_capacity). Carries the lane count, the
+ * demand and capacity per lane, the v/c ratio, the density and the LOS,
+ * plus the mean vehicle spacing the engine derives from the density, so
+ * the renderer draws the lane plan with cars at that spacing and the
+ * LOS scale without deriving anything itself. The lane width (3.65 m,
+ * a standard 12 ft lane) is nominal — the module carries none.
+ */
+export type HighwaySegmentPlot = {
+  kind: "highway_segment";
+  facility: string; // "freeway" | "multilane"
+  numLanes: number;
+  vp: number; // pc/h/ln
+  capLane: number; // pc/h/ln
+  capTotal: number; // pc/h
+  vcRatio: number;
+  density: number; // pc/mi/ln
+  los: string; // A–F
+  ffs: number; // mph
+  fHv: number;
+  spacingM: number | null; // m between vehicles in a lane
+  lengthM: number | null; // m drawn (three spacings)
+  laneWidthM: number; // m (nominal 3.65)
+};
+
+/**
+ * Signal timing (trn.signal_timing). Carries the practical and optimum
+ * cycle lengths, the total lost time, each phase's flow ratio, green
+ * and Webster delay, and the pedestrian minimum green, so the renderer
+ * draws the cycle timeline and the delay bars without deriving anything
+ * itself. 2D only: a timing diagram has no 3D geometry. Oversaturated
+ * intersections carry no plot at all.
+ */
+export type SignalTimingPlot = {
+  kind: "signal_timing";
+  cycle: number; // s
+  optimumCycle: number; // s
+  lostTime: number; // s
+  phases: { name: string; y: number; green: number; delay: number | null }[];
+  ped: { phase: string; minGreen: number } | null;
+};
+
+/**
+ * Concrete mix proportions (mat.concrete_mix_design). Carries the
+ * masses and absolute volumes of cement, water, fine and coarse
+ * aggregate (plus air volume), the total mass and the mix ratio, so the
+ * renderer draws the 1 m³ mass and volume stacks without deriving
+ * anything itself. The 3D columns are 1 m × 1 m in plan (stated
+ * nominal — the payload carries relative masses and volumes).
+ */
+export type MixProportionsPlot = {
+  kind: "mix_proportions";
+  masses: { cement: number; water: number; fine: number; coarse: number }; // kg/m³
+  volumes: { cement: number; water: number; air: number; fine: number; coarse: number }; // m³
+  totalMass: number; // kg/m³
+  fCr: number; // MPa
+  wcRatio: number;
+  ratioFine: number;
+  ratioCoarse: number;
+};
+
+/**
+ * Slump test (mat.slump). Carries the measured and reported slumps,
+ * the BS EN 206 class (or "below S1") and the class table itself, so
+ * the renderer draws the cone before/after subsidence and the class
+ * scale without deriving anything itself. The cone is the standard
+ * BS EN 12350-2 mould (300 mm high, 100 mm top, 200 mm bottom).
+ * A shear/collapse slump carries no plot at all.
+ */
+export type SlumpTestPlot = {
+  kind: "slump_test";
+  measured: number; // mm
+  reported: number; // mm
+  classLabel: string; // "S1"–"S5" or "below S1"
+  classNo: number; // 0 below S1, else 1–5
+  specified: string | null; // "S1"–"S5" or null
+  classes: { label: string; lo: number; hi: number | null; desc: string }[];
+};
+
+/**
+ * Steel tensile test (mat.steel_tensile). Carries the coupon shape and
+ * size, the gauge lengths before and after fracture, the strengths and
+ * elongation, and the engine's own elastic (σ, ε) readings, so the
+ * renderer draws the coupon and the elastic stress–strain line without
+ * deriving anything itself. Nothing is drawn beyond the elastic range:
+ * the test never measured a post-yield curve, so f_u is shown as a
+ * level only, never as a curve point.
+ */
+export type TensileTestPlot = {
+  kind: "tensile_test";
+  shape: string; // "round" | "flat"
+  diameterMm: number | null;
+  widthMm: number | null;
+  thicknessMm: number | null;
+  gaugeLengthMm: number; // mm
+  finalLengthMm: number; // mm
+  areaMm2: number;
+  fY: number; // MPa
+  fU: number; // MPa
+  E: number | null; // MPa (null when no elastic readings)
+  elongationPct: number; // %
+  fuFyRatio: number;
+  elasticPoints: { sigma: number; eps: number }[]; // MPa, mm/mm
+};
+
+/**
+ * Flexural prism (mat.flexural_strength). Carries the prism geometry,
+ * the loading configuration and each specimen's failure load with its
+ * modulus of rupture, plus the mean, characteristic and minimum values,
+ * so the renderer draws the prism under its loads and the specimen
+ * bars without deriving anything itself.
+ */
+export type FlexuralPrismPlot = {
+  kind: "flexural_prism";
+  loading: string; // "third_point" | "centre_point"
+  spanMm: number;
+  widthMm: number;
+  depthMm: number;
+  specimens: { loadKn: number; fR: number }[]; // kN, MPa
+  fRm: number; // MPa
+  fRk: number | null; // MPa (null with one specimen)
+  s: number | null; // MPa
+  fRMin: number; // MPa
+  specified: number | null; // MPa
+};
+
+/**
+ * Earthwork volumes (general.earthwork_volumes). Carries each segment's
+ * end-area and (where mid-sections were supplied) prismoidal cut and
+ * fill, plus the totals, so the renderer draws the per-segment and
+ * totals bars without deriving anything itself. 2D only: section areas
+ * are volumes per segment, not a cross-section shape. A segment without
+ * mid-sections carries null prismoidal values and the totals flag is set.
+ */
+export type EarthworkVolumesPlot = {
+  kind: "earthwork_volumes";
+  segments: {
+    index: number;
+    lengthM: number;
+    cutEa: number;
+    fillEa: number;
+    cutPr: number | null;
+    fillPr: number | null;
+  }[];
+  cutEa: number; // m³
+  fillEa: number; // m³
+  netEa: number; // m³
+  cutPr: number; // m³
+  fillPr: number; // m³
+  netPr: number; // m³
+  prismoidalPartial: boolean;
+};
+
+/**
+ * Two simultaneous equations (math.linear_system_2x2). Carries each
+ * line's drawn endpoints (from the equation itself — a line with b = 0
+ * is vertical, x = c/a), the solution and the determinant, plus the
+ * window the lines are drawn over, so the renderer draws the two lines
+ * meeting at the solution without deriving anything itself. 2D only: a
+ * graph has no 3D geometry.
+ */
+export type LinearSystemPlot = {
+  kind: "linear_system";
+  lines: { eq: number; x0: number; y0: number; x1: number; y1: number }[];
+  xSol: number;
+  ySol: number;
+  det: number;
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+};
+
 export type FramePlot = {
   kind: "frame_diagram";
   lengthUnit: string; // "m"
@@ -801,6 +1944,21 @@ export type PlotSpec =
   | BeamPlot
   | TrussPlot
   | FramePlot
+  | AxialBarPlot
+  | StressProfilePlot
+  | TensionBarPlot
+  | SteelColumnPlot
+  | BoltedConnectionPlot
+  | WindLoadPlot
+  | SeismicLoadPlot
+  | LoadCombinationsPlot
+  | PermeabilityPlot
+  | CbrCurvePlot
+  | SettlementPlot
+  | PhaseDiagramPlot
+  | SptCptPlot
+  | PileCapacityPlot
+  | PileGroupPlot
   | PlasticityPlot
   | CompactionPlot
   | GradingPlot
@@ -818,13 +1976,42 @@ export type PlotSpec =
   | RcInteractionPlot
   | BearingCapacityPlot
   | FootingPlanPlot
+  | StripFootingPlot
+  | RaftPlanPlot
+  | CombinedFootingPlot
+  | SlabOnewayPlot
+  | SlabTwowayPlot
+  | SlabDdmPlot
+  | BbsSchedulePlot
   | EarthPressurePlot
   | SlopeStabilityPlot
   | HorizontalCurvePlot
   | ConsolidationPlot
   | PipeFlowPlot
   | SedimentationPlot
-  | LevelProfilePlot;
+  | LevelProfilePlot
+  | HydrostaticPressurePlot
+  | VenturiMeterPlot
+  | RationalProfilePlot
+  | PumpSystemPlot
+  | UnitHydrographPlot
+  | FloodFrequencyPlot
+  | InfiltrationBalancePlot
+  | WaterDemandPlot
+  | FilterBedsPlot
+  | DisinfectionCtPlot
+  | SightDistancePlot
+  | TrafficWaterfallPlot
+  | PavementLayersPlot
+  | RigidSlabPlot
+  | HighwaySegmentPlot
+  | SignalTimingPlot
+  | MixProportionsPlot
+  | SlumpTestPlot
+  | TensileTestPlot
+  | FlexuralPrismPlot
+  | EarthworkVolumesPlot
+  | LinearSystemPlot;
 
 export type Provenance = {
   moduleKey: string;

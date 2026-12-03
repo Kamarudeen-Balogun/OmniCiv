@@ -88,6 +88,55 @@ export const SOM_TORSION_ENGINE_EXAMPLE: WorkedExample = {
       note: "Twist grows with length and torque, and falls as the shaft gets stiffer (G) or fatter (J).",
     },
   ],
+  plot: {
+    kind: "stress_profile",
+    distribution: "radial",
+    shape: "circular",
+    b: null,
+    d: 50.0,
+    moment: null,
+    sigmaMax: null,
+    V: null,
+    tauAvg: null,
+    tauMax: 40.7,
+    T: 1.0,
+    L: 1.5,
+    phiDeg: 1.77,
+    profile: [
+      {
+        x: 0.0,
+        value: 0.0
+      },
+      {
+        x: 4.167,
+        value: 6.791
+      },
+      {
+        x: 8.333,
+        value: 13.581
+      },
+      {
+        x: 12.5,
+        value: 20.372
+      },
+      {
+        x: 16.667,
+        value: 27.162
+      },
+      {
+        x: 20.833,
+        value: 33.953
+      },
+      {
+        x: 25.0,
+        value: 40.744
+      }
+    ],
+    lengthUnit: "m",
+    stressUnit: "MPa",
+    momentUnit: "kN\u00b7m",
+    forceUnit: "kN"
+  },
   checks: [
     {
       name: "elastic_range",

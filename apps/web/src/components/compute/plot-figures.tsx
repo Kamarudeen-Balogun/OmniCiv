@@ -43,7 +43,75 @@ import { FootingSection } from "./FootingSection";
 import { FootingPlan } from "./FootingPlan";
 import { FootingPlan3D } from "./FootingPlan3D";
 import { Footing3D } from "./Footing3D";
+import { StripFootingSection } from "./StripFootingSection";
+import { StripFooting3D } from "./StripFooting3D";
+import { RaftPlan } from "./RaftPlan";
+import { RaftPlan3D } from "./RaftPlan3D";
+import { CombinedFootingPlan } from "./CombinedFootingPlan";
+import { CombinedFooting3D } from "./CombinedFooting3D";
+import { SlabSection } from "./SlabSection";
+import { SlabTwoWayPlan } from "./SlabTwoWayPlan";
+import { SlabDdmPlan } from "./SlabDdmPlan";
+import { SlabBlock3D } from "./SlabBlock3D";
+import { BbsSchedule } from "./BbsSchedule";
+import { AxialBarDiagram } from "./AxialBarDiagram";
+import { AxialBar3D } from "./AxialBar3D";
+import { StressProfileDiagram } from "./StressProfileDiagram";
+import { StressProfile3D } from "./StressProfile3D";
+import { TensionBarDiagram } from "./TensionBarDiagram";
+import { TensionBar3D } from "./TensionBar3D";
+import { SteelColumnDiagram } from "./SteelColumnDiagram";
+import { SteelColumn3D } from "./SteelColumn3D";
+import { BoltedConnectionDiagram } from "./BoltedConnectionDiagram";
+import { BoltedConnection3D } from "./BoltedConnection3D";
+import { WindLoadDiagram } from "./WindLoadDiagram";
+import { WindLoad3D } from "./WindLoad3D";
+import { SeismicLoadDiagram } from "./SeismicLoadDiagram";
+import { SeismicLoad3D } from "./SeismicLoad3D";
+import { LoadCombinationsChart } from "./LoadCombinationsChart";
+import { PermeabilityDiagram } from "./PermeabilityDiagram";
+import { Permeability3D } from "./Permeability3D";
+import { CbrCurve } from "./CbrCurve";
+import { SettlementProfile } from "./SettlementProfile";
+import { SettlementBars } from "./SettlementBars";
+import { Settlement3D } from "./Settlement3D";
+import { PhaseDiagram } from "./PhaseDiagram";
+import { PhaseDiagram3D } from "./PhaseDiagram3D";
+import { SptChainChart, CptConeDiagram, SbtChart } from "./SptCptCharts";
+import { PileCapacityDiagram } from "./PileCapacityDiagram";
+import { PileCapacity3D } from "./PileCapacity3D";
+import { PileResistanceChart } from "./PileResistanceChart";
+import { PileGroupPlan } from "./PileGroupPlan";
+import { PileGroup3D } from "./PileGroup3D";
+import { PileGroupBars } from "./PileGroupBars";
 import { beamPlotToFramePlot, trussPlotToFramePlot } from "@/lib/compute/plot-to-frame";
+import { HydrostaticDiagram } from "./HydrostaticDiagram";
+import { Hydrostatic3D } from "./Hydrostatic3D";
+import { VenturiDiagram } from "./VenturiDiagram";
+import { Venturi3D } from "./Venturi3D";
+import { RationalProfile } from "./RationalProfile";
+import { PumpDiagram } from "./PumpDiagram";
+import { PumpHeadBars } from "./PumpHeadBars";
+import { Pump3D } from "./Pump3D";
+import { HydrographChart } from "./HydrographChart";
+import { FloodFrequencyChart } from "./FloodFrequencyChart";
+import { InfiltrationBalance } from "./InfiltrationBalance";
+import { WaterDemandBars, WaterDemandStorage } from "./WaterDemandCharts";
+import { FilterBedsPlan } from "./FilterBedsPlan";
+import { FilterBeds3D } from "./FilterBeds3D";
+import { DisinfectionCtChart, DisinfectionDoseBars } from "./DisinfectionCharts";
+import { SightDistanceDiagram, SightDistance3D } from "./SightDistanceCharts";
+import { TrafficFunnel, TrafficGrowthChart } from "./TrafficWaterfallCharts";
+import { PavementLayersDiagram, PavementLayers3D } from "./PavementLayersCharts";
+import { RigidSlabDiagram, RigidStressBars, RigidSlab3D } from "./RigidSlabCharts";
+import { HighwayPlan, Highway3D } from "./HighwayCharts";
+import { SignalCycleChart, SignalDelayBars } from "./SignalTimingChart";
+import { MixStacks, MixProportions3D } from "./MixProportionsCharts";
+import { SlumpDiagram, Slump3D } from "./SlumpCharts";
+import { TensileCouponDiagram, TensileStressStrainChart, TensileCoupon3D } from "./TensileCharts";
+import { FlexuralPrismDiagram, FlexuralSpecimenBars, FlexuralPrism3D } from "./FlexuralCharts";
+import { EarthworkSegmentBars, EarthworkTotalsBars } from "./EarthworkCharts";
+import { LinearSystemGraph } from "./LinearSystemChart";
 import { Sci } from "./Sci";
 
 /**
@@ -218,6 +286,524 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
               },
             ]
           : []),
+      ];
+    }
+
+    case "axial_bar": {
+      return [
+        {
+          id: "axial-bar",
+          title: "Bar in tension / compression",
+          group: "axial-bar",
+          view: "2d",
+          caption: (
+            <>
+              The load P pulls (or pushes) at both ends; the stress is uniform along the bar — the
+              same value at every cross-section. The dashed outline is the deformed end, drawn
+              exaggerated: δ is millimetres against a bar of metres. No section is drawn here — the
+              run supplies only the area A, not a shape.
+            </>
+          ),
+          node: (
+            <AxialBarDiagram
+              P={plot.P}
+              A={plot.A}
+              E={plot.E}
+              L={plot.L}
+              sigma={plot.sigma}
+              epsilon={plot.epsilon}
+              delta={plot.delta}
+              tension={plot.tension}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+              stressUnit={plot.stressUnit}
+            />
+          ),
+        },
+        {
+          id: "axial-bar-3d",
+          title: "Bar — 3D view",
+          group: "axial-bar",
+          view: "3d",
+          caption: (
+            <>
+              The same bar in 3D as a square prism of side √A — the section shape is schematic,
+              since the run supplies only the area A, not a shape. Length L is the run&apos;s own.
+              Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <AxialBar3D
+              P={plot.P}
+              A={plot.A}
+              L={plot.L}
+              sigma={plot.sigma}
+              delta={plot.delta}
+              sideMm={plot.sideMm}
+              tension={plot.tension}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+              stressUnit={plot.stressUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "stress_profile": {
+      return [
+        {
+          id: "stress-profile",
+          title:
+            plot.distribution === "linear"
+              ? "Bending stress across the depth"
+              : plot.distribution === "parabolic"
+                ? "Shear stress across the depth"
+                : "Torsional shear across the radius",
+          group: "stress-profile",
+          view: "2d",
+          caption: (
+            <>
+              {plot.distribution === "linear" ? (
+                <>
+                  The stress varies linearly with depth — compression at the top, zero at the neutral
+                  axis, tension at the bottom for a sagging moment — read straight off the engine&apos;s
+                  sampled profile, not fitted here.
+                </>
+              ) : plot.distribution === "parabolic" ? (
+                <>
+                  The shear stress is parabolic — zero at both faces, maximum at the neutral axis —
+                  read straight off the engine&apos;s sampled profile, not fitted here.
+                </>
+              ) : (
+                <>
+                  The shear stress grows linearly with radius — zero at the centre, maximum at the
+                  surface — read straight off the engine&apos;s sampled profile, not fitted here. The
+                  twist angle φ is a callout, not a drawn rotation: the elastic twist is far too small
+                  to see at the shaft&apos;s scale.
+                </>
+              )}{" "}
+              The stress axis is a display scale (the maximum maps to ~0.75× the section depth); the
+              numbers on it are the engine&apos;s.
+            </>
+          ),
+          node: (
+            <StressProfileDiagram
+              distribution={plot.distribution}
+              shape={plot.shape}
+              b={plot.b}
+              d={plot.d}
+              moment={plot.moment}
+              sigmaMax={plot.sigmaMax}
+              V={plot.V}
+              tauAvg={plot.tauAvg}
+              tauMax={plot.tauMax}
+              T={plot.T}
+              L={plot.L}
+              phiDeg={plot.phiDeg}
+              profile={plot.profile}
+              lengthUnit={plot.lengthUnit}
+              stressUnit={plot.stressUnit}
+              momentUnit={plot.momentUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+        {
+          id: "stress-profile-3d",
+          title: "Stress distribution — 3D view",
+          group: "stress-profile",
+          view: "3d",
+          caption: (
+            <>
+              {plot.distribution === "radial" ? (
+                <>
+                  The shaft with a cone on its end face — the cone&apos;s slope is the τ(r) gradient,
+                  zero at the centre and τ_max at the surface; its height is a display scale (0.75×
+                  the shaft radius), not a result.
+                </>
+              ) : (
+                <>
+                  The same profile as a solid, extruded along the section width; the thin plate at
+                  the zero plane is the section itself. The stress axis is a display scale (the
+                  maximum maps to 0.75× the depth).
+                </>
+              )}{" "}
+              Drag to orbit, or use Front / Iso / Top / Side. Every value is the engine&apos;s; the
+              view computes nothing.
+            </>
+          ),
+          node: (
+            <StressProfile3D
+              distribution={plot.distribution}
+              shape={plot.shape}
+              b={plot.b}
+              d={plot.d}
+              moment={plot.moment}
+              sigmaMax={plot.sigmaMax}
+              V={plot.V}
+              tauAvg={plot.tauAvg}
+              tauMax={plot.tauMax}
+              T={plot.T}
+              L={plot.L}
+              phiDeg={plot.phiDeg}
+              profile={plot.profile}
+              lengthUnit={plot.lengthUnit}
+              stressUnit={plot.stressUnit}
+              momentUnit={plot.momentUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "tension_bar": {
+      return [
+        {
+          id: "tension-bar",
+          title: "Bar in tension — plan",
+          group: "tension-bar",
+          view: "2d",
+          caption: (
+            <>
+              The bar pulled at both ends, with its line of holes across the width at the critical
+              cross-section (dashed). The bar length is a nominal 3× its width — bar length is not
+              an input — and the holes are evenly spaced across the width (hole spacing is not an
+              input either). A_net and N_t,Rd are the run&apos;s own.
+            </>
+          ),
+          node: (
+            <TensionBarDiagram
+              b={plot.b}
+              t={plot.t}
+              nHoles={plot.nHoles}
+              d0={plot.d0}
+              A={plot.A}
+              ANet={plot.ANet}
+              ntRd={plot.ntRd}
+              governing={plot.governing}
+              lengthMm={plot.lengthMm}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+        {
+          id: "tension-bar-3d",
+          title: "Bar in tension — 3D view",
+          group: "tension-bar",
+          view: "3d",
+          caption: (
+            <>
+              The same bar in 3D at the nominal length of 3× its width, with the holes through the
+              thickness at the critical cross-section. Bar length and hole spacing are display
+              choices, not inputs — stated here, not hidden. Drag to orbit, or use Front / Iso /
+              Top / Side.
+            </>
+          ),
+          node: (
+            <TensionBar3D
+              b={plot.b}
+              t={plot.t}
+              nHoles={plot.nHoles}
+              d0={plot.d0}
+              ANet={plot.ANet}
+              ntRd={plot.ntRd}
+              governing={plot.governing}
+              lengthMm={plot.lengthMm}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "steel_column": {
+      return [
+        {
+          id: "steel-column",
+          title: "Column elevation — buckling check",
+          group: "steel-column",
+          view: "2d",
+          caption: (
+            <>
+              The column at its governing effective length, with the applied load against the
+              compression resistance P_c. Both slendernesses are shown; the governing axis is the
+              one with the lower p_c. The dashed curve is a sketch of the buckled shape about the
+              governing axis, not a computed deflection — the module computes no deflected shape.
+            </>
+          ),
+          node: (
+            <SteelColumnDiagram
+              heightMm={plot.heightMm}
+              lEx={plot.lEx}
+              lEy={plot.lEy}
+              lambdaX={plot.lambdaX}
+              lambdaY={plot.lambdaY}
+              governingAxis={plot.governingAxis}
+              pC={plot.pC}
+              axialLoad={plot.axialLoad}
+              utilisation={plot.utilisation}
+              bf={plot.bf}
+              D={plot.D}
+              tf={plot.tf}
+              tw={plot.tw}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+        {
+          id: "steel-column-3d",
+          title: "Column — 3D view",
+          group: "steel-column",
+          view: "3d",
+          caption: (
+            <>
+              The same column in 3D
+              {plot.bf != null && plot.D != null ? (
+                <> as an I-section, {plot.bf} × {plot.D} mm from the flange/web dims </>
+              ) : (
+                <> as a nominal 200 mm square prism — no flange or web dimensions were supplied, so the section outline is a display aid, not a result </>
+              )}
+              at the governing effective length. Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <SteelColumn3D
+              heightMm={plot.heightMm}
+              lambdaX={plot.lambdaX}
+              lambdaY={plot.lambdaY}
+              governingAxis={plot.governingAxis}
+              pC={plot.pC}
+              axialLoad={plot.axialLoad}
+              utilisation={plot.utilisation}
+              bf={plot.bf}
+              D={plot.D}
+              tf={plot.tf}
+              tw={plot.tw}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "bolted_connection": {
+      return [
+        {
+          id: "bolted-connection",
+          title: "Plate in plan — bolt group",
+          group: "bolted-connection",
+          view: "2d",
+          caption: (
+            <>
+              The plate with its bolt group: two lines of two bolts, two across the width at gauge
+              p2 and rows at pitch p1 — the module&apos;s own layout. The hole circles are drawn at
+              d₀ with the bolt shank at d inside them; end distance, edge distance and pitch are
+              dimensioned. Shear and bearing per bolt are the run&apos;s own.
+            </>
+          ),
+          node: (
+            <BoltedConnectionDiagram
+              nBolts={plot.nBolts}
+              rows={plot.rows}
+              d={plot.d}
+              d0={plot.d0}
+              t={plot.t}
+              b={plot.b}
+              e1={plot.e1}
+              e2={plot.e2}
+              p1={plot.p1}
+              p2={plot.p2}
+              lengthMm={plot.lengthMm}
+              fVRd={plot.fVRd}
+              fBRd={plot.fBRd}
+              fRd={plot.fRd}
+              governing={plot.governing}
+              memberResistance={plot.memberResistance}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+        {
+          id: "bolted-connection-3d",
+          title: "Bolted connection — 3D view",
+          group: "bolted-connection",
+          view: "3d",
+          caption: (
+            <>
+              The same plate in 3D with the bolts through it, protruding slightly each side so they
+              read as bolts. Drag to orbit, or use Front / Iso / Top / Side. Every dimension is the
+              engine&apos;s; the view computes nothing.
+            </>
+          ),
+          node: (
+            <BoltedConnection3D
+              rows={plot.rows}
+              d={plot.d}
+              t={plot.t}
+              b={plot.b}
+              e1={plot.e1}
+              e2={plot.e2}
+              p1={plot.p1}
+              lengthMm={plot.lengthMm}
+              fRd={plot.fRd}
+              governing={plot.governing}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "wind_load": {
+      return [
+        {
+          id: "wind-load",
+          title: "Loaded face — windward push & leeward suction",
+          group: "wind-load",
+          view: "2d",
+          caption: (
+            <>
+              The B×H face with the uniform net windward pressure pushing on it and the net leeward
+              suction pulling away, and the total force F_w as the resultant. The reference pressure
+              is evaluated at the roof height and applied uniformly over the whole face — the
+              module&apos;s own assumption, so no pressure varies with height here.
+            </>
+          ),
+          node: (
+            <WindLoadDiagram
+              B={plot.B}
+              H={plot.H}
+              pWindward={plot.pWindward}
+              pLeeward={plot.pLeeward}
+              fWind={plot.fWind}
+              fExternal={plot.fExternal}
+              code={plot.code}
+              lengthUnit={plot.lengthUnit}
+              pressureUnit={plot.pressureUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+        {
+          id: "wind-load-3d",
+          title: "Building — 3D view",
+          group: "wind-load",
+          view: "3d",
+          caption: (
+            <>
+              The same building in 3D — the block is {plot.depth} {plot.lengthUnit} deep
+              {plot.code === "EC1" ? (
+                <> (H/(h/d), an input of the run)</>
+              ) : (
+                <> (nominal, equal to the face width B — ASCE 7 takes no depth input)</>
+              )}
+              . Drag to orbit, or use Front / Iso / Top / Side. Every value is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <WindLoad3D
+              B={plot.B}
+              H={plot.H}
+              depth={plot.depth}
+              pWindward={plot.pWindward}
+              pLeeward={plot.pLeeward}
+              fWind={plot.fWind}
+              code={plot.code}
+              lengthUnit={plot.lengthUnit}
+              pressureUnit={plot.pressureUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "seismic_load": {
+      return [
+        {
+          id: "seismic-load",
+          title: "Building elevation — storey forces & base shear",
+          group: "seismic-load",
+          view: "2d",
+          caption: (
+            <>
+              The building at height H with the storey lateral forces at their heights — arrow
+              length in proportion to the force — and the base shear V as the resultant at the
+              ground. The storey forces sum to V. The elevation width is nominal: no plan width is
+              an input.
+              {plot.storeys == null ? <> No storey distribution was supplied, so only the base shear is drawn.</> : null}
+            </>
+          ),
+          node: (
+            <SeismicLoadDiagram
+              H={plot.H}
+              V={plot.V}
+              T={plot.T}
+              code={plot.code}
+              storeys={plot.storeys}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+        {
+          id: "seismic-load-3d",
+          title: "Building — 3D view",
+          group: "seismic-load",
+          view: "3d",
+          caption: (
+            <>
+              The same building in 3D on a nominal square footprint of side H/2 — no plan width is
+              an input, so the footprint is a display choice, not a result. Drag to orbit, or use
+              Front / Iso / Top / Side. Every force is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <SeismicLoad3D
+              H={plot.H}
+              V={plot.V}
+              T={plot.T}
+              code={plot.code}
+              storeys={plot.storeys}
+              lengthUnit={plot.lengthUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "load_combinations": {
+      // 2D-only by design: the combinations have no geometry, so there is
+      // no 3D view to fake — a chart is the honest diagram.
+      return [
+        {
+          id: "load-combinations",
+          title: "Combination values by limit state",
+          caption: (
+            <>
+              One bar per combination, grouped by limit state in code order; the filled bar of each
+              group is the governing (largest) value. Negative values — uplift cases — draw left of
+              the zero line. A chart, not geometry: this method has no 3D view.
+            </>
+          ),
+          node: (
+            <LoadCombinationsChart
+              code={plot.code}
+              effectLabel={plot.effectLabel}
+              effectUnit={plot.effectUnit}
+              groups={plot.groups}
+            />
+          ),
+        },
       ];
     }
 
@@ -1146,6 +1732,663 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
       ];
     }
 
+    case "strip_footing": {
+      const codeLabel = plot.code === "BS8110" ? "BS 8110" : plot.code === "ACI" ? "ACI 318" : "EC2";
+      return [
+        {
+          id: "strip-footing-section",
+          title: "Strip footing — cross-section of the 1 m run",
+          group: "strip-footing",
+          view: "2d",
+          caption: (
+            <>
+              Cross-section of the {plot.B} {plot.unit} strip under the {plot.t} {plot.unit} wall
+              ({codeLabel}
+              {plot.code === "BS8110" ? " §3.11" : plot.code === "ACI" ? " Ch. 13" : " §6"}), per 1 m
+              run. The cantilever past the wall face is l_c = {plot.cantilever} {plot.unit} each
+              side; the moment <Sci>M</Sci> = {plot.mFace} kN·m/m is taken at the wall face and the
+              required steel <Sci>A_s</Sci> = {plot.asReq} mm²/m sits at d = {plot.d} {plot.unit}.
+              The dotted lines are the one-way shear section at d from the face — V = {plot.vEd}{" "}
+              kN/m against V_Rd {plot.vRd} kN/m
+              {plot.onewayInside
+                ? ""
+                : " (the section falls outside the footing here, so it is not drawn)"}
+              . Uniform pressure <Sci>q</Sci> = {plot.qApplied} kPa, utilisation <Sci>U</Sci> ={" "}
+              {plot.utilisation}. No punching perimeter: a continuous strip under a uniform line
+              load has no two-way action. Every dimension is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <StripFootingSection
+              code={plot.code}
+              mode={plot.mode}
+              B={plot.B}
+              t={plot.t}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              cantilever={plot.cantilever}
+              onewayOffset={plot.onewayOffset}
+              onewayInside={plot.onewayInside}
+              qApplied={plot.qApplied}
+              mFace={plot.mFace}
+              asReq={plot.asReq}
+              vEd={plot.vEd}
+              vRd={plot.vRd}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+        {
+          id: "strip-footing-3d",
+          title: "Strip footing — 3D view",
+          group: "strip-footing",
+          view: "3d",
+          caption: (
+            <>
+              The same strip in 3D: the {plot.B} {plot.unit} footing as a 1 m block drawn to{" "}
+              {plot.h != null ? (
+                <>
+                  the overall depth h = {plot.h} {plot.unit} (effective depth d = {plot.d}{" "}
+                  {plot.unit})
+                </>
+              ) : (
+                <>
+                  the effective depth d = {plot.d} {plot.unit} — the payload carries no overall
+                  depth h
+                </>
+              )}{" "}
+              — with the {plot.t} {plot.unit} wall stub rising from it (1 m, stated nominal — the
+              payload carries no wall height). The one-way shear section at d from the face is
+              drawn in the 2D section, not here, and no bar layout is drawn — the payload carries
+              no bar data. Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <StripFooting3D
+              code={plot.code}
+              B={plot.B}
+              t={plot.t}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              qApplied={plot.qApplied}
+              mFace={plot.mFace}
+              asReq={plot.asReq}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "raft_plan": {
+      const codeLabel = plot.code === "BS8110" ? "BS 8110" : plot.code === "ACI" ? "ACI 318" : "EC2";
+      const punchSymbol = plot.code === "ACI" ? "b_o" : "u_1";
+      const punchClause =
+        plot.code === "BS8110"
+          ? "the first perimeter at 1.5d (BS 8110-1 §3.7.7)"
+          : plot.code === "ACI"
+            ? "the critical perimeter at d/2 (ACI 318 §22.6)"
+            : "the control perimeter at 2d (EC2 §6.4)";
+      const punchWord =
+        plot.code === "EC2"
+          ? "control perimeter"
+          : plot.code === "ACI"
+            ? "critical perimeter"
+            : "punching perimeter";
+      const punchOutside = plot.punchWidth > plot.B || plot.punchLength > plot.L;
+      return [
+        {
+          id: "raft-plan",
+          title: "Raft plan — governing column, edge strips and punching",
+          group: "raft-plan",
+          view: "2d",
+          caption: (
+            <>
+              Plan of the {plot.B} × {plot.L} {plot.unit} raft ({codeLabel}
+              {plot.code === "BS8110" ? " §3.11" : plot.code === "ACI" ? " Ch. 13" : " §6"}). The
+              governing column ({plot.bc} × {plot.hc} {plot.unit}) is drawn at the loaded corner its
+              edge distances describe — faces {plot.edgeB} and {plot.edgeL} {plot.unit} from the
+              edges — where the pressure peaks at <Sci>q_max</Sci> = {plot.qMax} kPa (average{" "}
+              {plot.qAvg}, minimum {plot.qMin} kPa). The edge-strip moments at the column face are{" "}
+              <Sci>M</Sci> = {plot.mB} (B) and {plot.mL} (L) kN·m/m, required steel <Sci>A_s</Sci>{" "}
+              = {plot.asReq} mm²/m. The dotted lines are the one-way shear sections at d ={" "}
+              {plot.d} {plot.unit} from the face; the dashed rectangle is the {punchWord}{" "}
+              <Sci>{punchSymbol}</Sci> = {plot.punchPerimeter} {plot.unit} — {punchClause}.
+              Utilisation <Sci>U</Sci> = {plot.utilisation}. Every dimension is the engine&apos;s.
+              {punchOutside && (
+                <> The punching perimeter extends beyond the raft edge — the check treats the
+                governing column as interior, so the full perimeter is drawn and used.</>
+              )}
+              {(!plot.onewayInsideB || !plot.onewayInsideL) && (
+                <> The one-way section at d from the face falls outside the raft
+                {!plot.onewayInsideB && !plot.onewayInsideL
+                  ? " in both directions"
+                  : !plot.onewayInsideB
+                    ? " in the B direction"
+                    : " in the L direction"}
+                , so it is not drawn there.</>
+              )}{" "}
+              No other column is drawn — the module carries no column grid and interior spans are
+              not checked.
+            </>
+          ),
+          node: (
+            <RaftPlan
+              code={plot.code}
+              mode={plot.mode}
+              B={plot.B}
+              L={plot.L}
+              bc={plot.bc}
+              hc={plot.hc}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              edgeB={plot.edgeB}
+              edgeL={plot.edgeL}
+              onewayOffset={plot.onewayOffset}
+              onewayInsideB={plot.onewayInsideB}
+              onewayInsideL={plot.onewayInsideL}
+              punchOffset={plot.punchOffset}
+              punchPerimeter={plot.punchPerimeter}
+              punchCornerRadius={plot.punchCornerRadius}
+              punchWidth={plot.punchWidth}
+              punchLength={plot.punchLength}
+              qAvg={plot.qAvg}
+              qMax={plot.qMax}
+              qMin={plot.qMin}
+              mB={plot.mB}
+              mL={plot.mL}
+              asReq={plot.asReq}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+        {
+          id: "raft-plan-3d",
+          title: "Raft — 3D view",
+          group: "raft-plan",
+          view: "3d",
+          caption: (
+            <>
+              The same raft in 3D: the {plot.B} × {plot.L} {plot.unit} raft as a block drawn to{" "}
+              {plot.h != null ? (
+                <>
+                  the overall depth h = {plot.h} {plot.unit} (effective depth d = {plot.d}{" "}
+                  {plot.unit})
+                </>
+              ) : (
+                <>
+                  the effective depth d = {plot.d} {plot.unit} — the payload carries no overall
+                  depth h
+                </>
+              )}{" "}
+              — with the {plot.bc} × {plot.hc} {plot.unit} governing-column stub rising from the
+              loaded corner (1 m, stated nominal — the payload carries no column height). The
+              dashed outline on the top face is the {punchWord} <Sci>{punchSymbol}</Sci> ={" "}
+              {plot.punchPerimeter} {plot.unit} — {punchClause}. The one-way shear section at d
+              from the face is drawn in the 2D plan, not here, and no bar layout is drawn — the
+              payload carries no bar data. Drag to orbit, or use Front / Iso / Top / Side.
+              {punchOutside && (
+                <> The punching perimeter extends beyond the raft edge — the check treats the
+                governing column as interior, so the full perimeter is drawn and used.</>
+              )}
+            </>
+          ),
+          node: (
+            <RaftPlan3D
+              code={plot.code}
+              B={plot.B}
+              L={plot.L}
+              bc={plot.bc}
+              hc={plot.hc}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              edgeB={plot.edgeB}
+              edgeL={plot.edgeL}
+              punchOffset={plot.punchOffset}
+              punchPerimeter={plot.punchPerimeter}
+              punchCornerRadius={plot.punchCornerRadius}
+              punchWidth={plot.punchWidth}
+              punchLength={plot.punchLength}
+              qMax={plot.qMax}
+              qMin={plot.qMin}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "combined_footing": {
+      const codeLabel = plot.code === "BS8110" ? "BS 8110" : plot.code === "ACI" ? "ACI 318" : "EC2";
+      const punchSymbol = plot.code === "ACI" ? "b_o" : "u_1";
+      const offsetText = plot.code === "EC2" ? "2d" : plot.code === "ACI" ? "d/2" : "1.5d";
+      const punchWord =
+        plot.code === "EC2"
+          ? "control perimeter"
+          : plot.code === "ACI"
+            ? "critical perimeter"
+            : "punching perimeter";
+      const anyClipped = plot.columns.some((c) => c.punchClipped);
+      return [
+        {
+          id: "combined-footing-plan",
+          title: "Combined footing — plan and bending-moment diagram",
+          group: "combined-footing",
+          view: "2d",
+          caption: (
+            <>
+              {plot.shape === "trapezoidal" ? "Trapezoidal" : "Rectangular"} combined footing (
+              {codeLabel}
+              {plot.code === "BS8110" ? " §3.11" : plot.code === "ACI" ? " Ch. 13" : " §6"}):{" "}
+              {plot.B1} → {plot.B2} {plot.unit} wide, {plot.L} {plot.unit} long, carrying{" "}
+              {plot.columns[0]?.N} kN at {plot.a1} {plot.unit} and {plot.columns[1]?.N} kN at{" "}
+              {plot.a2} {plot.unit} from the left end, with the resultant at {plot.xResultant}{" "}
+              {plot.unit}. The moment diagram below the plan is the engine&apos;s own M(x):
+              sagging <Sci>M_max,pos</Sci> = {plot.mPos} kN·m at {plot.xPos} {plot.unit}, hogging{" "}
+              <Sci>M_max,neg</Sci> = {plot.mNeg} kN·m at {plot.xNeg} {plot.unit}. Longitudinal steel{" "}
+              <Sci>A_s,long</Sci> = {plot.asLongReq} mm², transverse <Sci>A_s,trans</Sci> ={" "}
+              {plot.asTransReq} mm²/m, applied pressure <Sci>q</Sci> = {plot.qApplied} kPa,
+              utilisation <Sci>U</Sci> = {plot.utilisation}. The dashed rectangles are the{" "}
+              {punchWord}s at {offsetText} from each column face
+              {anyClipped && (
+                <>, clipped to the footing outline where they run past an end, exactly as the
+                checks used</>
+              )}
+              . Every dimension is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <CombinedFootingPlan
+              code={plot.code}
+              shape={plot.shape}
+              mode={plot.mode}
+              B={plot.B}
+              L={plot.L}
+              B1={plot.B1}
+              B2={plot.B2}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              a1={plot.a1}
+              a2={plot.a2}
+              xResultant={plot.xResultant}
+              columns={plot.columns}
+              xPos={plot.xPos}
+              mPos={plot.mPos}
+              xNeg={plot.xNeg}
+              mNeg={plot.mNeg}
+              moment={plot.moment}
+              qApplied={plot.qApplied}
+              asLongReq={plot.asLongReq}
+              asTransReq={plot.asTransReq}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+        {
+          id: "combined-footing-3d",
+          title: "Combined footing — 3D view",
+          group: "combined-footing",
+          view: "3d",
+          caption: (
+            <>
+              The same footing in 3D: the {plot.B1} → {plot.B2} {plot.unit} × {plot.L}{" "}
+              {plot.unit} {plot.shape} block drawn to{" "}
+              {plot.h != null ? (
+                <>
+                  the overall depth h = {plot.h} {plot.unit} (effective depth d = {plot.d}{" "}
+                  {plot.unit})
+                </>
+              ) : (
+                <>
+                  the effective depth d = {plot.d} {plot.unit} — the payload carries no overall
+                  depth h
+                </>
+              )}{" "}
+              — with the two column stubs rising from it (1 m, stated nominal — the payload
+              carries no column height). The dashed outlines on the top face are the {punchWord}s{" "}
+              <Sci>{punchSymbol}</Sci> at {offsetText} from each column face
+              {anyClipped && ", clipped to the footing outline where they run past an end"}. The
+              moment diagram is drawn in the 2D plan, not here, and no bar layout is drawn — the
+              payload carries no bar data. Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <CombinedFooting3D
+              code={plot.code}
+              shape={plot.shape}
+              B={plot.B}
+              L={plot.L}
+              B1={plot.B1}
+              B2={plot.B2}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              columns={plot.columns}
+              qApplied={plot.qApplied}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "slab_oneway": {
+      const codeLabel = plot.code === "BS8110" ? "BS 8110" : plot.code === "ACI" ? "ACI 318" : "EC2";
+      const supportLabel =
+        plot.support === "simply_supported"
+          ? "simply supported"
+          : plot.support === "one_end_continuous"
+            ? "one end continuous (propped cantilever)"
+            : plot.support === "both_ends_continuous"
+              ? "both ends continuous (fixed–fixed)"
+              : plot.support === "cantilever"
+                ? "cantilever"
+                : plot.support;
+      return [
+        {
+          id: "slab-section",
+          title: "One-way slab — longitudinal section of the 1 m strip",
+          group: "slab-oneway",
+          view: "2d",
+          caption: (
+            <>
+              Longitudinal section of the 1 m strip ({codeLabel}, {supportLabel}): span{" "}
+              {plot.L} {plot.unit} under w = {plot.w} kN/m². Span (sagging) moment{" "}
+              <Sci>M_span</Sci> = {plot.mSpan} kN·m/m
+              {plot.mSup > 0 && (
+                <>
+                  , support (hogging) moment <Sci>M_sup</Sci> = {plot.mSup} kN·m/m
+                </>
+              )}
+              ; required main steel <Sci>A_s</Sci> = {plot.asReq} mm²/m at d = {plot.d}{" "}
+              {plot.unit}
+              {plot.asDist != null && (
+                <>
+                  , distribution steel <Sci>A_s,trans</Sci> = {plot.asDist} mm²/m
+                </>
+              )}
+              ; shear V = {plot.vEd} kN/m (V_Rd {plot.vRd} kN/m); required depth{" "}
+              <Sci>d_req</Sci> = {plot.dReq} {plot.unit}; utilisation <Sci>U</Sci> ={" "}
+              {plot.utilisation}. The depth is exaggerated for legibility — the span is to scale.
+              Every number is the engine&apos;s.
+              {plot.column && (
+                <>
+                  {" "}
+                  Punching is checked at a {plot.column.bc} × {plot.column.hc} {plot.unit} column
+                  carrying {plot.column.N} kN; its position along the span is not an input, so no
+                  column is drawn.
+                </>
+              )}
+            </>
+          ),
+          node: (
+            <SlabSection
+              code={plot.code}
+              mode={plot.mode}
+              support={plot.support}
+              L={plot.L}
+              w={plot.w}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              mSpan={plot.mSpan}
+              mSup={plot.mSup}
+              asReq={plot.asReq}
+              asDist={plot.asDist}
+              vEd={plot.vEd}
+              vRd={plot.vRd}
+              dReq={plot.dReq}
+              column={plot.column}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+        {
+          id: "slab-oneway-3d",
+          title: "One-way slab — 3D view",
+          group: "slab-oneway",
+          view: "3d",
+          caption: (
+            <>
+              The same 1 m strip in 3D: {plot.L} {plot.unit} long, 1 m wide, drawn to{" "}
+              {plot.h != null ? (
+                <>
+                  the overall depth h = {plot.h} {plot.unit} (effective depth d = {plot.d}{" "}
+                  {plot.unit})
+                </>
+              ) : (
+                <>
+                  the effective depth d = {plot.d} {plot.unit} — the payload carries no overall
+                  depth h
+                </>
+              )}
+              . The moments and steel are drawn in the 2D section, not here, and no bar layout is
+              drawn — the payload carries no bar data. Drag to orbit, or use Front / Iso / Top /
+              Side.
+            </>
+          ),
+          node: (
+            <SlabBlock3D
+              Lx={plot.L}
+              Ly={1000}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              caption="1 m strip — the module designs a 1 m wide strip."
+            />
+          ),
+        },
+      ];
+    }
+
+    case "slab_twoway": {
+      const edgeLabel =
+        plot.edge === "interior"
+          ? "interior panel — four edges continuous"
+          : plot.edge.replaceAll("_", " ");
+      return [
+        {
+          id: "slab-twoway-plan",
+          title: "Two-way slab — panel plan with middle-strip moments",
+          group: "slab-twoway",
+          view: "2d",
+          caption: (
+            <>
+              Plan of the {plot.lx} × {plot.ly} {plot.unit} panel ({edgeLabel}, BS 8110-1
+              Tables 3.13/3.14). Middle-strip moments (kN·m/m): short span — support{" "}
+              <Sci>m_sx,sup</Sci> = {plot.mSxSup}, span <Sci>m_sx,span</Sci> = {plot.mSxSpan};
+              long span — support <Sci>m_sy,sup</Sci> = {plot.mSySup}, span{" "}
+              <Sci>m_sy,span</Sci> = {plot.mSySpan}. Required steel <Sci>A_sx</Sci> ={" "}
+              {plot.asxReq} mm²/m, <Sci>A_sy</Sci> = {plot.asyReq} mm²/m; shear V = {plot.vEd}{" "}
+              kN/m (V_Rd {plot.vRd} kN/m); required depth <Sci>d_req</Sci> = {plot.dReq}{" "}
+              {plot.unit}; utilisation <Sci>U</Sci> = {plot.utilisation}. The shaded bands are the
+              middle strips (central 3/4 each way, §3.5.3.5); a zero support moment means no
+              continuous edge in that direction, so no support callout is drawn there. Every
+              number is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <SlabTwoWayPlan
+              code={plot.code}
+              edge={plot.edge}
+              lx={plot.lx}
+              ly={plot.ly}
+              d={plot.d}
+              dy={plot.dy}
+              h={plot.h}
+              unit={plot.unit}
+              mSxSup={plot.mSxSup}
+              mSxSpan={plot.mSxSpan}
+              mSySup={plot.mSySup}
+              mSySpan={plot.mSySpan}
+              asxReq={plot.asxReq}
+              asyReq={plot.asyReq}
+              vEd={plot.vEd}
+              vRd={plot.vRd}
+              dReq={plot.dReq}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+        {
+          id: "slab-twoway-3d",
+          title: "Two-way slab — 3D view",
+          group: "slab-twoway",
+          view: "3d",
+          caption: (
+            <>
+              The same panel in 3D: {plot.lx} × {plot.ly} {plot.unit}, drawn to{" "}
+              {plot.h != null ? (
+                <>
+                  the overall depth h = {plot.h} {plot.unit} (effective depth d = {plot.d}{" "}
+                  {plot.unit})
+                </>
+              ) : (
+                <>
+                  the effective depth d = {plot.d} {plot.unit} — the payload carries no overall
+                  depth h
+                </>
+              )}
+              . The middle-strip moments are drawn in the 2D plan, not here, and no bar layout is
+              drawn — the payload carries no bar data. Drag to orbit, or use Front / Iso / Top /
+              Side.
+            </>
+          ),
+          node: (
+            <SlabBlock3D
+              Lx={plot.lx}
+              Ly={plot.ly}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              caption="Middle-strip moments are in the 2D plan."
+            />
+          ),
+        },
+      ];
+    }
+
+    case "slab_ddm": {
+      return [
+        {
+          id: "slab-ddm-plan",
+          title: "DDM design strip — end span and interior span",
+          group: "slab-ddm",
+          view: "2d",
+          caption: (
+            <>
+              Plan of the Direct Design Method strip (ACI 318-19 §8.10): {plot.l2}{" "}
+              {plot.unit} wide over an end span and an interior span of {plot.l1} {plot.unit}{" "}
+              each (clear span {plot.ln} {plot.unit}), columns {plot.c1} × {plot.c2}{" "}
+              {plot.unit}. Total static moment <Sci>M_o</Sci> = {plot.M0} kN·m; the five totals
+              are exterior negative {plot.moments.ext_neg}, end-span positive{" "}
+              {plot.moments.pos_end}, interior negative {plot.moments.int_neg}, interior-span
+              negative {plot.moments.neg_int} and interior-span positive {plot.moments.pos_int}{" "}
+              kN·m — each split between the column strip ({plot.bCol} {plot.unit} wide) and the
+              middle strip ({plot.bMid} {plot.unit}). Governing steel <Sci>A_s</Sci> ={" "}
+              {plot.asReq} mm², utilisation <Sci>U</Sci> = {plot.utilisation}. Only two spans are
+              drawn of the floor&apos;s {plot.spans1} × {plot.spans2} — the distribution repeats
+              span by span. Every number is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <SlabDdmPlan
+              code={plot.code}
+              l1={plot.l1}
+              l2={plot.l2}
+              ln={plot.ln}
+              c1={plot.c1}
+              c2={plot.c2}
+              spans1={plot.spans1}
+              spans2={plot.spans2}
+              bCol={plot.bCol}
+              bMid={plot.bMid}
+              h={plot.h}
+              d={plot.d}
+              unit={plot.unit}
+              M0={plot.M0}
+              moments={plot.moments}
+              colMoments={plot.colMoments}
+              midMoments={plot.midMoments}
+              asReq={plot.asReq}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+        {
+          id: "slab-ddm-3d",
+          title: "DDM flat plate — 3D view",
+          group: "slab-ddm",
+          view: "3d",
+          caption: (
+            <>
+              The same strip in 3D: {2 * plot.l1} × {plot.l2} {plot.unit} (end span + interior
+              span), drawn to the overall depth h = {plot.h} {plot.unit} (effective depth d ={" "}
+              {plot.d} {plot.unit}) — with the three column stubs rising from it (1 m, stated
+              nominal — the payload carries no column height). The strip moments and their
+              column/middle split are drawn in the 2D plan, not here, and no bar layout is drawn
+              — the payload carries no bar data. Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <SlabBlock3D
+              Lx={2 * plot.l1}
+              Ly={plot.l2}
+              d={plot.d}
+              h={plot.h}
+              unit={plot.unit}
+              columns={[
+                { x: 0, z: plot.l2 / 2, w: plot.c1, d: plot.c2, label: `${plot.c1} × ${plot.c2}` },
+                { x: plot.l1, z: plot.l2 / 2, w: plot.c1, d: plot.c2, label: `${plot.c1} × ${plot.c2}` },
+                { x: 2 * plot.l1, z: plot.l2 / 2, w: plot.c1, d: plot.c2, label: `${plot.c1} × ${plot.c2}` },
+              ]}
+              caption="End span + one interior span of the floor."
+            />
+          ),
+        },
+      ];
+    }
+
+    case "bbs_schedule": {
+      // 2D only, by decision: a developed length is a 1-D quantity with no
+      // 3D geometry to show, so no 3D view is faked (GUARDRAILS.md §9).
+      return [
+        {
+          id: "bbs-schedule",
+          title: "Bar bending schedule — developed lengths",
+          caption: (
+            <>
+              The schedule drawn as developed lengths: each bar is its segment lengths laid end to
+              end (the segments are the geometry — shape codes are labels only), with the hook
+              allowance hatched. {plot.rows.length} marks, {plot.totalBars} bars,{" "}
+              {plot.totalLengthM} m of bar, {plot.totalWeightKg} kg net
+              {plot.wastePct > 0 && (
+                <>
+                  {" "}
+                  ({plot.totalWeightWithWasteKg} kg with {plot.wastePct}% wastage)
+                </>
+              )}
+              . Every length and weight is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <BbsSchedule
+              rows={plot.rows}
+              totalWeightKg={plot.totalWeightKg}
+              totalWeightWithWasteKg={plot.totalWeightWithWasteKg}
+              totalLengthM={plot.totalLengthM}
+              totalBars={plot.totalBars}
+              wastePct={plot.wastePct}
+            />
+          ),
+        },
+      ];
+    }
+
     case "earth_pressure": {
       const hasWater = plot.components.water > 1e-6 || plot.profile.some((p) => p.water > 1e-6);
       const hasCrack = plot.zCrack != null && plot.zCrack > 1e-6;
@@ -1904,5 +3147,1801 @@ export function plotFigures(plot: PlotSpec): PlotFigure[] {
         },
       ];
     }
+
+    // ---- Group C: geotechnical -------------------------------------------
+    case "permeability_test": {
+      // Head modes: the permeameter in section (2D) and in 3D. Hazen is a
+      // grain-size estimate with no apparatus — a log D10 scale only.
+      if (plot.mode === "hazen") {
+        return [
+          {
+            id: "permeability-hazen",
+            title: "Hazen estimate — D10 on the log scale",
+            caption: (
+              <>
+                Hazen&apos;s estimate k ≈ C·D₁₀² = {plot.kMs ?? "—"} m/s (C = {plot.hazenC ?? "—"}, D₁₀ ={" "}
+                {plot.d10Mm ?? "—"} mm), marked on a log D₁₀ scale from 0.1 to 3.0 mm — the range Hazen&apos;s
+                relation is valid for. An estimate from a grain size, not a measured flow: there is no
+                apparatus to draw, so this method has no 3D view.
+              </>
+            ),
+            node: (
+              <PermeabilityDiagram
+                mode={plot.mode}
+                kMs={plot.kMs}
+                kCmS={plot.kCmS}
+                band={plot.band}
+                lengthMm={plot.lengthMm}
+                diameterMm={plot.diameterMm}
+                timeS={plot.timeS}
+                volumeCm3={plot.volumeCm3}
+                headMm={plot.headMm}
+                standpipeDiameterMm={plot.standpipeDiameterMm}
+                h1Mm={plot.h1Mm}
+                h2Mm={plot.h2Mm}
+                d10Mm={plot.d10Mm}
+                hazenC={plot.hazenC}
+              />
+            ),
+          },
+        ];
+      }
+      return [
+        {
+          id: "permeability",
+          title: "Permeameter — section",
+          group: "permeability",
+          view: "2d",
+          caption: (
+            <>
+              The permeameter in section: the soil specimen of diameter {plot.diameterMm ?? "—"} mm and length{" "}
+              {plot.lengthMm ?? "—"} mm, the head driving the flow
+              {plot.mode === "constant_head" ? (
+                <> (constant head h = {plot.headMm ?? "—"} mm, volume {plot.volumeCm3 ?? "—"} cm³ in{" "}
+                  {plot.timeS ?? "—"} s)</>
+              ) : (
+                <> (falling head from h₁ = {plot.h1Mm ?? "—"} mm to h₂ = {plot.h2Mm ?? "—"} mm in{" "}
+                  {plot.timeS ?? "—"} s through a standpipe of diameter {plot.standpipeDiameterMm ?? "—"} mm)</>
+              )}
+              , and the measured permeability k = {plot.kMs ?? "—"} m/s ({plot.kCmS ?? "—"} cm/s,{" "}
+              {plot.band ?? "—"}). Heights are to one scale; widths are fixed so the specimen stays
+              readable. Every value is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <PermeabilityDiagram
+              mode={plot.mode}
+              kMs={plot.kMs}
+              kCmS={plot.kCmS}
+              band={plot.band}
+              lengthMm={plot.lengthMm}
+              diameterMm={plot.diameterMm}
+              timeS={plot.timeS}
+              volumeCm3={plot.volumeCm3}
+              headMm={plot.headMm}
+              standpipeDiameterMm={plot.standpipeDiameterMm}
+              h1Mm={plot.h1Mm}
+              h2Mm={plot.h2Mm}
+              d10Mm={plot.d10Mm}
+              hazenC={plot.hazenC}
+            />
+          ),
+        },
+        {
+          id: "permeability-3d",
+          title: "Permeameter — 3D view",
+          group: "permeability",
+          view: "3d",
+          caption: (
+            <>
+              The same permeameter in 3D: the specimen cylinder (diameter {plot.diameterMm ?? "—"} mm,
+              length {plot.lengthMm ?? "—"} mm) with the water above it
+              {plot.mode === "falling_head" ? <> through the standpipe</> : null}. k ={" "}
+              {plot.kMs ?? "—"} m/s. Drag to orbit, or use Front / Iso / Top / Side. Every value is
+              the engine&apos;s.
+            </>
+          ),
+          node: (
+            <Permeability3D
+              mode={plot.mode}
+              kMs={plot.kMs}
+              kCmS={plot.kCmS}
+              band={plot.band}
+              lengthMm={plot.lengthMm}
+              diameterMm={plot.diameterMm}
+              headMm={plot.headMm}
+              standpipeDiameterMm={plot.standpipeDiameterMm}
+              h1Mm={plot.h1Mm}
+              h2Mm={plot.h2Mm}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "cbr_curve": {
+      // 2D-only by design: a load–penetration test curve, not geometry.
+      return [
+        {
+          id: "cbr-curve",
+          title: "Load–penetration curve",
+          caption: (
+            <>
+              The measured load against penetration (solid) against the standard crushed-stone load
+              (dashed): CBR = {plot.cbr25 ?? "—"}% at 2.5 mm and {plot.cbr50 ?? "—"}% at 5.0 mm, so the
+              governing CBR is {plot.governing ?? "—"}% at {plot.governingAt ?? "—"}
+              {plot.mr != null ? (
+                <> — the resilient modulus from the governing value is M_r = {plot.mr} MPa (only for CBR ≤ 10%)</>
+              ) : null}
+              . A chart, not geometry: this method has no 3D view.
+            </>
+          ),
+          node: (
+            <CbrCurve
+              testPoints={plot.testPoints}
+              standardPoints={plot.standardPoints}
+              cbr25={plot.cbr25}
+              cbr50={plot.cbr50}
+              governing={plot.governing}
+              governingAt={plot.governingAt}
+              mr={plot.mr}
+              description={plot.description}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "settlement_profile": {
+      return [
+        {
+          id: "settlement-profile",
+          title: "Layered profile — footing & settlement",
+          group: "settlement",
+          view: "2d",
+          caption: (
+            <>
+              The footing ({plot.B ?? "—"} × {plot.L ?? "—"} m, {plot.shape ?? "—"}, Df ={" "}
+              {plot.Df ?? "—"} m) over its layered profile under q = {plot.q ?? "—"} kPa, by the{" "}
+              {plot.method === "schmertmann" ? "Schmertmann" : "elastic"} method: immediate settlement{" "}
+              S_i = {plot.sIMm ?? "—"} mm against an allowable {plot.sAllowMm ?? "—"} mm (U ={" "}
+              {plot.utilisation ?? "—"}).
+              {plot.method === "schmertmann" ? (
+                <> The I_z triangle on the shared depth axis peaks at I_zp = {plot.izp ?? "—"} at z_p ={" "}
+                  {plot.zpM ?? "—"} m and reaches zero at z_inf = {plot.zinfM ?? "—"} m.</>
+              ) : (
+                <> The elastic method names no influence depth, so the soil is drawn to the 2B display depth — a display choice, not a result.</>
+              )}{" "}
+              The settlement arrow is fixed-length: millimetres against metres are not to scale.
+            </>
+          ),
+          node: (
+            <SettlementProfile
+              method={plot.method}
+              shape={plot.shape}
+              B={plot.B}
+              L={plot.L}
+              Df={plot.Df}
+              q={plot.q}
+              sIMm={plot.sIMm}
+              sTotalMm={plot.sTotalMm}
+              sAllowMm={plot.sAllowMm}
+              utilisation={plot.utilisation}
+              layers={plot.layers}
+              izPoints={plot.izPoints}
+              izp={plot.izp}
+              zpM={plot.zpM}
+              zinfM={plot.zinfM}
+            />
+          ),
+        },
+        {
+          id: "settlement-3d",
+          title: "Layered profile — 3D view",
+          group: "settlement",
+          view: "3d",
+          caption: (
+            <>
+              The same footing over its layers in 3D, plan {plot.B ?? "—"} × {plot.L ?? "—"} m. S_i ={" "}
+              {plot.sIMm ?? "—"} mm, S = {plot.sTotalMm ?? "—"} mm vs S_allow = {plot.sAllowMm ?? "—"} mm
+              (U = {plot.utilisation ?? "—"}). The settlement is millimetres against metres and is
+              labelled, not drawn displaced. Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <Settlement3D
+              method={plot.method}
+              B={plot.B}
+              L={plot.L}
+              Df={plot.Df}
+              q={plot.q}
+              sIMm={plot.sIMm}
+              sTotalMm={plot.sTotalMm}
+              sAllowMm={plot.sAllowMm}
+              utilisation={plot.utilisation}
+              layers={plot.layers}
+            />
+          ),
+        },
+        {
+          id: "settlement-bars",
+          title: "Settlement vs allowable",
+          caption: (
+            <>
+              Immediate, consolidation (where one was supplied) and total settlement against the
+              allowable {plot.sAllowMm ?? "—"} mm — the total past the dashed line is the exceedance
+              the run reports as an anomaly. A chart, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <SettlementBars
+              sIMm={plot.sIMm}
+              sCMm={plot.sCMm}
+              sTotalMm={plot.sTotalMm}
+              sAllowMm={plot.sAllowMm}
+              utilisation={plot.utilisation}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "phase_diagram": {
+      return [
+        {
+          id: "phase-diagram",
+          title: "Three-phase diagram — volumes & masses",
+          group: "phase",
+          view: "2d",
+          caption: (
+            <>
+              The classic three-phase diagram: volumes per unit volume of solids (V_s = 1) beside
+              masses per unit mass of solids (M_s = 1). e = {plot.e ?? "—"}, w = {plot.wPct ?? "—"}%,{" "}
+              G_s = {plot.Gs ?? "—"}; n = {plot.nPct ?? "—"}%, S_r = {plot.srPct ?? "—"}%, γ_d ={" "}
+              {plot.gammaD ?? "—"} kN/m³, γ = {plot.gamma ?? "—"} kN/m³. Block heights are relative
+              within each column — volumes and masses are different quantities. When S_r exceeds
+              100% the air volume goes negative and no air block is drawn.
+            </>
+          ),
+          node: (
+            <PhaseDiagram
+              e={plot.e}
+              wPct={plot.wPct}
+              Gs={plot.Gs}
+              nPct={plot.nPct}
+              srPct={plot.srPct}
+              gammaD={plot.gammaD}
+              gamma={plot.gamma}
+              Vs={plot.Vs}
+              Vw={plot.Vw}
+              Va={plot.Va}
+              Vv={plot.Vv}
+              Vt={plot.Vt}
+              Ms={plot.Ms}
+              Mw={plot.Mw}
+            />
+          ),
+        },
+        {
+          id: "phase-diagram-3d",
+          title: "Three-phase diagram — 3D view",
+          group: "phase",
+          view: "3d",
+          caption: (
+            <>
+              The same volumes and masses in 3D — the volume column beside the mass column, plan
+              1 m × 1 m (stated nominal; the payload carries relative volumes and masses). Drag to
+              orbit, or use Front / Iso / Top / Side. Every value is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <PhaseDiagram3D
+              nPct={plot.nPct}
+              srPct={plot.srPct}
+              gammaD={plot.gammaD}
+              gamma={plot.gamma}
+              Vs={plot.Vs}
+              Vw={plot.Vw}
+              Va={plot.Va}
+              Ms={plot.Ms}
+              Mw={plot.Mw}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "spt_cpt": {
+      if (plot.mode === "spt") {
+        // 2D-only by design: a correction chain chart, not geometry.
+        return [
+          {
+            id: "spt-chain",
+            title: "SPT correction chain — N → N60 → (N1)60",
+            caption: (
+              <>
+                The raw blow count corrected step by step: N = {plot.N ?? "—"} blows/300 mm → N60 ={" "}
+                {plot.N60 ?? "—"} → (N1)60 = {plot.N1_60 ?? "—"}, with each factor labelled
+                (C_E = {plot.CE ?? "—"}, C_R = {plot.CR ?? "—"}, C_S = {plot.CS ?? "—"}, C_B ={" "}
+                {plot.CB ?? "—"}, C_n = {plot.Cn ?? "—"}).
+                {plot.phi != null ? (
+                  <> The correlations give φ′ = {plot.phi}° (Peck et al. 1974, EMPIRICAL)</>
+                ) : (
+                  <> φ′ is withheld — (N1)60 lies outside the stated range</>
+                )}
+                {plot.Dr != null ? (
+                  <>, D_r = {plot.Dr}% (Skempton 1986, EMPIRICAL).</>
+                ) : (
+                  <>; D_r is withheld.</>
+                )}{" "}
+                A chart, not geometry: this method has no 3D view.
+              </>
+            ),
+            node: (
+              <SptChainChart
+                N={plot.N}
+                N60={plot.N60}
+                N1_60={plot.N1_60}
+                CE={plot.CE}
+                CR={plot.CR}
+                CS={plot.CS}
+                CB={plot.CB}
+                Cn={plot.Cn}
+                phi={plot.phi}
+                Dr={plot.Dr}
+              />
+            ),
+          },
+        ];
+      }
+      // CPT: the cone sounding in section, plus the Robertson SBT chart
+      // when sleeve friction was measured. 2D-only by design: the cone is
+      // drawn nominally (no cone dimensions are inputs), so no 3D view.
+      const figures: PlotFigure[] = [
+        {
+          id: "cpt-cone",
+          title: "Cone sounding — section",
+          caption: (
+            <>
+              The cone sounding in {plot.soil ?? "—"}: corrected cone resistance q_t ={" "}
+              {plot.qt ?? "—"} kPa at the tip, against σ_v = {plot.sigmaV ?? "—"} kPa and σ′_v ={" "}
+              {plot.sigmaVEff ?? "—"} kPa
+              {plot.fs != null ? <> with sleeve friction f_s = {plot.fs} kPa</> : null}
+              {plot.phi != null ? (
+                <>; φ′ = {plot.phi}° (Robertson &amp; Campanella 1983, EMPIRICAL)</>
+              ) : null}
+              {plot.su != null ? (
+                <>; s_u = (q_t − σ_v)/N_k = {plot.su} kPa (EMPIRICAL)</>
+              ) : null}
+              . The cone is drawn nominally — no cone dimensions are inputs — so this method has no
+              3D view.
+            </>
+          ),
+          node: (
+            <CptConeDiagram
+              soil={plot.soil}
+              qt={plot.qt}
+              sigmaV={plot.sigmaV}
+              sigmaVEff={plot.sigmaVEff}
+              fs={plot.fs}
+              phi={plot.phi}
+              su={plot.su}
+              Ic={plot.Ic}
+              zone={plot.zone}
+            />
+          ),
+        },
+      ];
+      if (plot.fs != null && plot.Qt != null && plot.Fr != null && plot.Ic != null) {
+        figures.push({
+          id: "cpt-sbt",
+          title: "Soil behaviour type — Robertson (1990)",
+          caption: (
+            <>
+              The sounding&apos;s point (Q_t = {plot.Qt}, F_r = {plot.Fr}%) on Robertson&apos;s (1990)
+              soil behaviour type chart: I_c = {plot.Ic} — {plot.zone ?? "—"}. The circles are the
+              I_c zone boundaries (1.31, 2.05, 2.60, 2.95, 3.60); both axes are logarithmic with the
+              same pixels per decade, so the circles stay circles. A chart, not geometry: no 3D view.
+            </>
+          ),
+          node: <SbtChart Qt={plot.Qt} Fr={plot.Fr} Ic={plot.Ic} zone={plot.zone} />,
+        });
+      }
+      return figures;
+    }
+
+    case "pile_capacity": {
+      return [
+        {
+          id: "pile-capacity",
+          title: "Single pile — elevation",
+          group: "pile",
+          view: "2d",
+          caption: (
+            <>
+              The single pile in {plot.soil ?? "—"} ({plot.code ?? "—"}): D = {plot.D ?? "—"} m, L ={" "}
+              {plot.L ?? "—"} m; shaft Q_s = {plot.Qs ?? "—"} kN (f_s = {plot.fs ?? "—"} kPa) and base{" "}
+              Q_b = {plot.Qb ?? "—"} kN (q_b = {plot.qb ?? "—"} kPa) give Q_u = {plot.Qult ?? "—"} kN,{" "}
+              {plot.allowableLabel ?? "Q_a"} = {plot.allowable ?? "—"} kN
+              {plot.Q != null ? (
+                <> against an applied load of {plot.Q} kN (U = {plot.utilisation ?? "—"})</>
+              ) : null}
+              {plot.cap ? (
+                <>; the pile cap ({plot.cap.Bm} × {plot.cap.Lm} m on {plot.cap.nPiles} piles, U_cap ={" "}
+                  {plot.cap.UCap}) sits over the pile — one pile of the grid is drawn.</>
+              ) : (
+                <>.</>
+              )}{" "}
+              The pile width is fixed so the pile stays readable; only the length is to scale.
+            </>
+          ),
+          node: (
+            <PileCapacityDiagram
+              D={plot.D}
+              L={plot.L}
+              soil={plot.soil}
+              code={plot.code}
+              Q={plot.Q}
+              Qs={plot.Qs}
+              Qb={plot.Qb}
+              Qult={plot.Qult}
+              allowable={plot.allowable}
+              allowableLabel={plot.allowableLabel}
+              fs={plot.fs}
+              qb={plot.qb}
+              utilisation={plot.utilisation}
+              cap={plot.cap}
+            />
+          ),
+        },
+        {
+          id: "pile-capacity-3d",
+          title: "Single pile — 3D view",
+          group: "pile",
+          view: "3d",
+          caption: (
+            <>
+              The same pile in 3D — an upright cylinder of diameter {plot.D ?? "—"} m and length{" "}
+              {plot.L ?? "—"} m below the ground
+              {plot.cap ? (
+                <>, with the cap block and column stub over it.</>
+              ) : (
+                <>.</>
+              )}{" "}
+              Drag to orbit, or use Front / Iso / Top / Side. Every value is the engine&apos;s.
+            </>
+          ),
+          node: (
+            <PileCapacity3D
+              D={plot.D}
+              L={plot.L}
+              soil={plot.soil}
+              Qs={plot.Qs}
+              Qb={plot.Qb}
+              Qult={plot.Qult}
+              allowable={plot.allowable}
+              allowableLabel={plot.allowableLabel}
+              cap={plot.cap}
+            />
+          ),
+        },
+        {
+          id: "pile-resistance",
+          title: "Resistance vs depth",
+          caption: (
+            <>
+              Shaft, base and ultimate resistance against depth to {plot.L ?? "—"} m — the engine&apos;s
+              own curve, re-evaluated at shorter embedded lengths: shaft and base resistance grow
+              with depth as more of the pile is embedded. A chart, not geometry: this figure has no
+              3D view.
+            </>
+          ),
+          node: (
+            <PileResistanceChart
+              L={plot.L}
+              curve={plot.curve}
+              Qs={plot.Qs}
+              Qb={plot.Qb}
+              Qult={plot.Qult}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "pile_group": {
+      return [
+        {
+          id: "pile-group-plan",
+          title: "Pile group plan",
+          group: "pile-group",
+          view: "2d",
+          caption: (
+            <>
+              The group in plan: {plot.rows ?? "—"} × {plot.cols ?? "—"} piles ({plot.n ?? "—"} in all)
+              of {plot.D ?? "—"} m diameter at {plot.spacing ?? "—"} m spacing, with the dashed block{" "}
+              {plot.Bx ?? "—"} × {plot.By ?? "—"} m around the outside of the outer piles. Group
+              capacity Q_u,group = {plot.QuGroup ?? "—"} kN — {plot.governs ?? "—"} failure governs.
+            </>
+          ),
+          node: (
+            <PileGroupPlan
+              rows={plot.rows}
+              cols={plot.cols}
+              n={plot.n}
+              spacing={plot.spacing}
+              D={plot.D}
+              Bx={plot.Bx}
+              By={plot.By}
+              QuGroup={plot.QuGroup}
+              governs={plot.governs}
+            />
+          ),
+        },
+        {
+          id: "pile-group-3d",
+          title: "Pile group — 3D view",
+          group: "pile-group",
+          view: "3d",
+          caption: (
+            <>
+              The same group in 3D: each pile an upright cylinder of diameter {plot.D ?? "—"} m and
+              length {plot.L ?? "—"} m at its grid position; the block {plot.Bx ?? "—"} ×{" "}
+              {plot.By ?? "—"} m is drawn as edge lines only — a solid block would hide the piles
+              inside it. Drag to orbit, or use Front / Iso / Top / Side. Every value is the
+              engine&apos;s.
+            </>
+          ),
+          node: (
+            <PileGroup3D
+              rows={plot.rows}
+              cols={plot.cols}
+              n={plot.n}
+              spacing={plot.spacing}
+              D={plot.D}
+              L={plot.L}
+              Bx={plot.Bx}
+              By={plot.By}
+              QuGroup={plot.QuGroup}
+              governs={plot.governs}
+            />
+          ),
+        },
+        {
+          id: "pile-group-bars",
+          title: "Individual vs block capacity",
+          caption: (
+            <>
+              Individual capacity Q_u,ind = {plot.QuInd ?? "—"} kN ({plot.n ?? "—"} single piles at{" "}
+              {plot.QuSingle ?? "—"} kN each) against block capacity Q_u,block = {plot.QuBlock ?? "—"}{" "}
+              kN (shaft {plot.QsBlock ?? "—"} kN + base {plot.QbBlock ?? "—"} kN): the group capacity
+              is the smaller, Q_u,group = {plot.QuGroup ?? "—"} kN, so {plot.governs ?? "—"} failure
+              governs. A chart, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <PileGroupBars
+              n={plot.n}
+              QuSingle={plot.QuSingle}
+              QuInd={plot.QuInd}
+              QsBlock={plot.QsBlock}
+              QbBlock={plot.QbBlock}
+              QuBlock={plot.QuBlock}
+              QuGroup={plot.QuGroup}
+              governs={plot.governs}
+            />
+          ),
+        },
+      ];
+    }
+
+    // ---- Group D: hydraulics / water / environment ----
+
+    case "hydrostatic_pressure":
+      return [
+        {
+          id: "hydrostatic-pressure",
+          title: "Hydrostatic pressure on a vertical gate",
+          group: "hydrostatic",
+          view: "2d",
+          caption: (
+            <>
+              Gauge pressure grows linearly with depth (p = ρgh): {plot.pTop} {plot.pressureUnit} at the
+              gate&apos;s top edge, {plot.pBottom} {plot.pressureUnit} at its bottom, so the pressure diagram
+              is a trapezoid. The resultant F = {plot.force} {plot.forceUnit} acts at the centroid,{" "}
+              {plot.centroidDepth} {plot.lengthUnit} deep, where the pressure is {plot.pCentroid}{" "}
+              {plot.pressureUnit}.
+            </>
+          ),
+          node: (
+            <HydrostaticDiagram
+              depth={plot.depth}
+              topDepth={plot.topDepth}
+              gateHeight={plot.gateHeight}
+              gateWidth={plot.gateWidth}
+              area={plot.area}
+              pTop={plot.pTop}
+              pBottom={plot.pBottom}
+              pCentroid={plot.pCentroid}
+              centroidDepth={plot.centroidDepth}
+              force={plot.force}
+              pGauge={plot.pGauge}
+              pAbs={plot.pAbs}
+              head={plot.head}
+              lengthUnit={plot.lengthUnit}
+              pressureUnit={plot.pressureUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+        {
+          id: "hydrostatic-pressure-3d",
+          title: "Hydrostatic pressure — 3D view",
+          group: "hydrostatic",
+          view: "3d",
+          caption: (
+            <>
+              The same pressure distribution as a prism, extruded across the gate width. Its horizontal
+              extent is pressure on a display scale (the deepest pressure maps to 0.75 × the gate height)
+              — read pressures off the 2D triangle, not the 3D lengths. Drag to orbit, or use Front / Iso /
+              Top / Side.
+            </>
+          ),
+          node: (
+            <Hydrostatic3D
+              depth={plot.depth}
+              topDepth={plot.topDepth}
+              gateHeight={plot.gateHeight}
+              gateWidth={plot.gateWidth}
+              area={plot.area}
+              pTop={plot.pTop}
+              pBottom={plot.pBottom}
+              pCentroid={plot.pCentroid}
+              centroidDepth={plot.centroidDepth}
+              force={plot.force}
+              pGauge={plot.pGauge}
+              pAbs={plot.pAbs}
+              head={plot.head}
+              lengthUnit={plot.lengthUnit}
+              pressureUnit={plot.pressureUnit}
+              forceUnit={plot.forceUnit}
+            />
+          ),
+        },
+      ];
+
+    case "venturi_meter":
+      return [
+        {
+          id: "venturi-meter",
+          title: "Venturi meter — velocities & head difference",
+          group: "venturi",
+          view: "2d",
+          caption: (
+            <>
+              The pipe narrows from D₁ = {plot.D1} {plot.lengthUnit} to a throat of D₂ = {plot.D2}{" "}
+              {plot.lengthUnit}, so the velocity rises from {plot.V1} to {plot.V2} {plot.velocityUnit} and
+              the pressure falls by Δp = {plot.dp} {plot.pressureUnit}. The two standpipes show the same
+              drop as a head difference Δh = {plot.dh} {plot.lengthUnit}. Diameters are to one scale; the
+              cone lengths are nominal (the module carries none) and the standpipe levels differ by Δh
+              only — their absolute heights are nominal.
+            </>
+          ),
+          node: (
+            <VenturiDiagram
+              D1={plot.D1}
+              D2={plot.D2}
+              Q={plot.Q}
+              A1={plot.A1}
+              A2={plot.A2}
+              V1={plot.V1}
+              V2={plot.V2}
+              dp={plot.dp}
+              dh={plot.dh}
+              lengthUnit={plot.lengthUnit}
+              velocityUnit={plot.velocityUnit}
+              pressureUnit={plot.pressureUnit}
+            />
+          ),
+        },
+        {
+          id: "venturi-meter-3d",
+          title: "Venturi meter — 3D view",
+          group: "venturi",
+          view: "3d",
+          caption: (
+            <>
+              The meter as one horizontal run: upstream pipe, contraction cone, throat and diffuser.
+              Diameters are to scale; the segment lengths are nominal (the module carries no cone lengths).
+              The head difference Δh = {plot.dh} {plot.lengthUnit} reads off the 2D view&apos;s standpipes.
+              Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <Venturi3D
+              D1={plot.D1}
+              D2={plot.D2}
+              Q={plot.Q}
+              A1={plot.A1}
+              A2={plot.A2}
+              V1={plot.V1}
+              V2={plot.V2}
+              dp={plot.dp}
+              dh={plot.dh}
+              lengthUnit={plot.lengthUnit}
+              velocityUnit={plot.velocityUnit}
+              pressureUnit={plot.pressureUnit}
+            />
+          ),
+        },
+      ];
+
+    case "rational_profile":
+      return [
+        {
+          id: "rational-profile",
+          title: "Catchment flow-path profile",
+          caption: (
+            <>
+              The longest flow path, {plot.flowPathM} {plot.lengthUnit} at a uniform slope of{" "}
+              {plot.slope}, falls {plot.dropM} {plot.lengthUnit} from the farthest point to the outlet.
+              Water from the farthest point takes T_c = {plot.TcMin} min to arrive; with C ={" "}
+              {plot.runoffCoefficient} and i = {plot.intensityMmHr} mm/hr over {plot.areaKm2} km² the peak
+              is Q_p = {plot.Qp} {plot.dischargeUnit}. A profile, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <RationalProfile
+              areaKm2={plot.areaKm2}
+              runoffCoefficient={plot.runoffCoefficient}
+              flowPathM={plot.flowPathM}
+              slope={plot.slope}
+              dropM={plot.dropM}
+              TcMin={plot.TcMin}
+              intensityMmHr={plot.intensityMmHr}
+              Qp={plot.Qp}
+              q={plot.q}
+              lengthUnit={plot.lengthUnit}
+              dischargeUnit={plot.dischargeUnit}
+            />
+          ),
+        },
+      ];
+
+    // --- Group E: transport / survey / materials / maths -----------------
+
+    case "sight_distance":
+      return [
+        {
+          id: "sight-distance",
+          title: "Sight distance — road profile",
+          group: "sight-distance",
+          view: "2d",
+          caption: (
+            <>
+              At {plot.speed} {plot.speedUnit} on a {plot.gradePercent}% grade, perception–reaction takes{" "}
+              {plot.dReaction} {plot.lengthUnit} and braking {plot.dBraking} {plot.lengthUnit}, so the stopping
+              sight distance is SSD = {plot.ssd} {plot.lengthUnit}.
+              {plot.dsd != null ? ` The decision sight distance is ${plot.dsd} ${plot.lengthUnit}.` : ""}
+              {plot.psd != null
+                ? ` The passing sight distance is ${plot.psd} ${plot.lengthUnit} (d₁ {plot.psdParts?.d1} + d₂ {plot.psdParts?.d2} + d₃ {plot.psdParts?.d3} + d₄ {plot.psdParts?.d4} {plot.lengthUnit}).`
+                : ""}
+              {plot.provided != null
+                ? ` The provided ${plot.provided} ${plot.lengthUnit} is ${plot.provided >= plot.ssd ? "adequate" : "short of the SSD"}.`
+                : ""}
+            </>
+          ),
+          node: (
+            <SightDistanceDiagram
+              speed={plot.speed}
+              speedUnit={plot.speedUnit}
+              lengthUnit={plot.lengthUnit}
+              gradePercent={plot.gradePercent}
+              dReaction={plot.dReaction}
+              dBraking={plot.dBraking}
+              ssd={plot.ssd}
+              dsd={plot.dsd}
+              psd={plot.psd}
+              psdParts={plot.psdParts}
+              provided={plot.provided}
+            />
+          ),
+        },
+        {
+          id: "sight-distance-3d",
+          title: "Sight distance — 3D view",
+          group: "sight-distance",
+          view: "3d",
+          caption: (
+            <>
+              The same road as a strip: the driver, the object {plot.ssd} {plot.lengthUnit} ahead, and the
+              provided-distance marker where one was supplied. The carriageway width (7.3 m, two lanes), the
+              car (4.5 m) and the object block (1 m) are stated nominal — the module carries no carriageway
+              width — and the road is drawn level; the grade reads off the 2D profile. Drag to orbit, or use
+              Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <SightDistance3D
+              speed={plot.speed}
+              speedUnit={plot.speedUnit}
+              lengthUnit={plot.lengthUnit}
+              gradePercent={plot.gradePercent}
+              dReaction={plot.dReaction}
+              dBraking={plot.dBraking}
+              ssd={plot.ssd}
+              dsd={plot.dsd}
+              psd={plot.psd}
+              provided={plot.provided}
+            />
+          ),
+        },
+      ];
+
+    case "traffic_waterfall":
+      return [
+        {
+          id: "traffic-waterfall",
+          title: "From AADT to daily ESALs",
+          caption: (
+            <>
+              Only the heavy vehicles damage the pavement, only the design direction counts, only the design
+              lane counts: the waterfall falls factor by factor to {plot.esalDay} ESALs/day in the design
+              lane. Compounded at {plot.growthRatePct}%/year over {plot.designLife} years (growth factor{" "}
+              {plot.growthFactor}) that is W18 = {plot.w18} ESALs. A funnel and a growth curve, not geometry:
+              this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <TrafficFunnel funnel={plot.funnel} esalDay={plot.esalDay} w18Millions={plot.w18Millions} />
+          ),
+        },
+        {
+          id: "traffic-growth",
+          title: "Cumulative design traffic",
+          caption: (
+            <>
+              Cumulative design traffic grows from 0 to {plot.w18Millions} × 10⁶ ESALs over {plot.designLife}{" "}
+              years at {plot.growthRatePct}% growth per year — the same W18 the funnel ends at. A curve, not
+              geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <TrafficGrowthChart
+              growthCurve={plot.growthCurve}
+              w18Millions={plot.w18Millions}
+              designLife={plot.designLife}
+              growthRatePct={plot.growthRatePct}
+            />
+          ),
+        },
+      ];
+
+    case "pavement_layers":
+      return [
+        {
+          id: "pavement-layers",
+          title: "Flexible pavement — layers & structural number",
+          group: "pavement-layers",
+          view: "2d",
+          caption: (
+            <>
+              The layers stack to {plot.layers.reduce((s, l) => s + l.thicknessMm, 0)} mm over a subgrade of
+              M_r {plot.mrMpa} MPa, providing SN {plot.snProv} against a required {plot.snReq} (margin{" "}
+              {plot.margin}
+              {plot.utilisation != null ? `, utilisation ${plot.utilisation}` : ""}). Layer heights are to
+              scale; each layer&apos;s structural-number contribution is marked on it.
+            </>
+          ),
+          node: (
+            <PavementLayersDiagram
+              layers={plot.layers}
+              snReq={plot.snReq}
+              snProv={plot.snProv}
+              margin={plot.margin}
+              utilisation={plot.utilisation}
+              mrMpa={plot.mrMpa}
+            />
+          ),
+        },
+        {
+          id: "pavement-layers-3d",
+          title: "Flexible pavement — 3D view",
+          group: "pavement-layers",
+          view: "3d",
+          caption: (
+            <>
+              The same layer stack in 3D, 1 m × 1 m in plan (stated nominal — the module sizes thickness
+              only); the subgrade block is 300 mm, stated nominal. SN {plot.snProv} against required{" "}
+              {plot.snReq}. Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <PavementLayers3D layers={plot.layers} snReq={plot.snReq} snProv={plot.snProv} mrMpa={plot.mrMpa} />
+          ),
+        },
+      ];
+
+    case "rigid_slab":
+      return [
+        {
+          id: "rigid-slab",
+          title: "Rigid slab — Westergaard load positions",
+          group: "rigid-slab",
+          view: "2d",
+          variantLabel: "Plan",
+          caption: (
+            <>
+              A {plot.loadKn} kN wheel on a {plot.hMm} mm slab (l = {plot.lMm} mm, b = {plot.bMm} mm, a ={" "}
+              {plot.aMm} mm): interior stress {plot.sigmaI} MPa, edge {plot.sigmaE} MPa, corner {plot.sigmaC}{" "}
+              MPa. Governing is the {plot.governing} load at {plot.sigmaMax} MPa against f_r {plot.fR} MPa
+              (utilisation {plot.utilisation}). The plan is 2l × 2l — the radius of relative stiffness is the
+              slab&apos;s influence size, not a plan input. Corner stress is tension at the top of the slab;
+              interior and edge at the bottom.
+            </>
+          ),
+          node: (
+            <RigidSlabDiagram
+              hMm={plot.hMm}
+              lMm={plot.lMm}
+              bMm={plot.bMm}
+              aMm={plot.aMm}
+              loadKn={plot.loadKn}
+              sigmaI={plot.sigmaI}
+              sigmaE={plot.sigmaE}
+              sigmaC={plot.sigmaC}
+              sigmaMax={plot.sigmaMax}
+              srI={plot.srI}
+              srE={plot.srE}
+              srC={plot.srC}
+              fR={plot.fR}
+              governing={plot.governing}
+            />
+          ),
+        },
+        {
+          id: "rigid-slab-stress",
+          title: "Load stresses vs flexural strength",
+          group: "rigid-slab",
+          view: "2d",
+          variantLabel: "Stresses",
+          caption: (
+            <>
+              The three Westergaard stresses against the flexural strength f_r = {plot.fR} MPa. A ratio above
+              0.45 means a finite fatigue life, not an overstress — the check fails only above f_r.
+            </>
+          ),
+          node: (
+            <RigidStressBars
+              sigmaI={plot.sigmaI}
+              sigmaE={plot.sigmaE}
+              sigmaC={plot.sigmaC}
+              fR={plot.fR}
+              governing={plot.governing}
+            />
+          ),
+        },
+        {
+          id: "rigid-slab-3d",
+          title: "Rigid slab — 3D view",
+          group: "rigid-slab",
+          view: "3d",
+          caption: (
+            <>
+              The slab {2 * plot.lMm} × {2 * plot.lMm} mm in plan (2l) by {plot.hMm} mm thick, with the three
+              wheel loads on it (contact radius a = {plot.aMm} mm, markers 60 mm high, stated nominal). The
+              resisting radius b = {plot.bMm} mm reads off the 2D plan. Drag to orbit, or use Front / Iso /
+              Top / Side.
+            </>
+          ),
+          node: (
+            <RigidSlab3D
+              hMm={plot.hMm}
+              lMm={plot.lMm}
+              bMm={plot.bMm}
+              aMm={plot.aMm}
+              loadKn={plot.loadKn}
+              sigmaI={plot.sigmaI}
+              sigmaE={plot.sigmaE}
+              sigmaC={plot.sigmaC}
+              governing={plot.governing}
+            />
+          ),
+        },
+      ];
+
+    case "highway_segment":
+      return [
+        {
+          id: "highway-segment",
+          title: "Highway segment — lanes, demand & LOS",
+          group: "highway-segment",
+          view: "2d",
+          caption: (
+            <>
+              A {plot.facility} with {plot.numLanes} lanes at FFS {plot.ffs} mph: demand v_p {plot.vp} pc/h/ln
+              against capacity {plot.capLane} pc/h/ln (v/c {plot.vcRatio}), density {plot.density} pc/mi/ln —
+              LOS {plot.los}. The plan is drawn {plot.lengthM ?? "—"} m long (three mean spacings) with a car
+              per {plot.spacingM ?? "—"} m spacing in each lane. Speed is held at FFS — near capacity the true
+              density and LOS can be worse.
+            </>
+          ),
+          node: (
+            <HighwayPlan
+              facility={plot.facility}
+              numLanes={plot.numLanes}
+              vp={plot.vp}
+              capLane={plot.capLane}
+              capTotal={plot.capTotal}
+              vcRatio={plot.vcRatio}
+              density={plot.density}
+              los={plot.los}
+              ffs={plot.ffs}
+              spacingM={plot.spacingM}
+              lengthM={plot.lengthM}
+              laneWidthM={plot.laneWidthM}
+            />
+          ),
+        },
+        {
+          id: "highway-segment-3d",
+          title: "Highway segment — 3D view",
+          group: "highway-segment",
+          view: "3d",
+          caption: (
+            <>
+              The road {plot.lengthM ?? "—"} m long (three mean spacings) with one car per{" "}
+              {plot.spacingM ?? "—"} m in each lane; lanes {plot.laneWidthM} m (stated nominal — the module
+              carries no lane width) and cars 4.5 m long, stated nominal. LOS {plot.los}, v/c {plot.vcRatio}.
+              Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <Highway3D
+              numLanes={plot.numLanes}
+              vp={plot.vp}
+              capLane={plot.capLane}
+              density={plot.density}
+              los={plot.los}
+              ffs={plot.ffs}
+              spacingM={plot.spacingM}
+              lengthM={plot.lengthM}
+              laneWidthM={plot.laneWidthM}
+            />
+          ),
+        },
+      ];
+
+    case "signal_timing":
+      return [
+        {
+          id: "signal-cycle",
+          title: "One signal cycle",
+          caption: (
+            <>
+              The practical cycle C = {plot.cycle} s (Webster optimum {plot.optimumCycle} s, lost time{" "}
+              {plot.lostTime} s): greens split the cycle in proportion to the flow ratios. A timing diagram,
+              not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <SignalCycleChart
+              cycle={plot.cycle}
+              optimumCycle={plot.optimumCycle}
+              lostTime={plot.lostTime}
+              phases={plot.phases}
+              ped={plot.ped}
+            />
+          ),
+        },
+        {
+          id: "signal-delay",
+          title: "Webster average delay per approach",
+          caption: (
+            <>
+              Average delay per vehicle by approach. Delay is defined only while a phase&apos;s degree of
+              saturation stays below 1 — an oversaturated intersection carries no plot at all. A chart, not
+              geometry: this figure has no 3D view.
+            </>
+          ),
+          node: <SignalDelayBars phases={plot.phases} />,
+        },
+      ];
+
+    case "mix_proportions":
+      return [
+        {
+          id: "mix-proportions",
+          title: "1 m³ of concrete — masses & volumes",
+          group: "mix-proportions",
+          view: "2d",
+          caption: (
+            <>
+              One cubic metre: cement {plot.masses.cement}, water {plot.masses.water}, fine aggregate{" "}
+              {plot.masses.fine}, coarse aggregate {plot.masses.coarse} kg/m³ (total {plot.totalMass} kg/m³),
+              ratio 1 : {plot.ratioFine} : {plot.ratioCoarse}, target mean strength {plot.fCr} MPa, w/c{" "}
+              {plot.wcRatio}. Heights are relative within each column — masses and volumes are different
+              quantities.
+            </>
+          ),
+          node: (
+            <MixStacks
+              masses={plot.masses}
+              volumes={plot.volumes}
+              totalMass={plot.totalMass}
+              fCr={plot.fCr}
+              wcRatio={plot.wcRatio}
+              ratioFine={plot.ratioFine}
+              ratioCoarse={plot.ratioCoarse}
+            />
+          ),
+        },
+        {
+          id: "mix-proportions-3d",
+          title: "Concrete mix — 3D view",
+          group: "mix-proportions",
+          view: "3d",
+          caption: (
+            <>
+              Masses beside absolute volumes as 3D columns; plan 1 m × 1 m (stated nominal — the payload
+              carries relative masses and volumes) and heights relative within each column. Drag to orbit, or
+              use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <MixProportions3D
+              masses={plot.masses}
+              volumes={plot.volumes}
+              totalMass={plot.totalMass}
+              fCr={plot.fCr}
+            />
+          ),
+        },
+      ];
+
+    case "slump_test":
+      return [
+        {
+          id: "slump-test",
+          title: "Slump — the cone drops",
+          group: "slump-test",
+          view: "2d",
+          caption: (
+            <>
+              Measured slump {plot.measured} mm, reported {plot.reported} mm (nearest 10 mm) — consistence
+              class {plot.classLabel}
+              {plot.specified ? ` against a specified ${plot.specified}` : ""}. The cone is the standard
+              BS EN 12350-2 mould (300 mm high, Ø100 top, Ø200 bottom); the subsided cone is drawn with the
+              mould&apos;s radii — only its height is the measurement. A shear or collapse slump carries no
+              plot at all.
+            </>
+          ),
+          node: (
+            <SlumpDiagram
+              measured={plot.measured}
+              reported={plot.reported}
+              classLabel={plot.classLabel}
+              classNo={plot.classNo}
+              specified={plot.specified}
+              classes={plot.classes}
+            />
+          ),
+        },
+        {
+          id: "slump-test-3d",
+          title: "Slump test — 3D view",
+          group: "slump-test",
+          view: "3d",
+          caption: (
+            <>
+              The mould cone beside the subsided concrete, drawn with the mould&apos;s radii — only its height
+              ({300 - plot.measured} mm) is the measurement. Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: <Slump3D measured={plot.measured} reported={plot.reported} classLabel={plot.classLabel} />,
+        },
+      ];
+
+    case "tensile_test":
+      return [
+        {
+          id: "tensile-coupon",
+          title: "Tensile coupon — gauge length",
+          group: "tensile-test",
+          view: "2d",
+          variantLabel: "Coupon",
+          caption: (
+            <>
+              A {plot.shape === "round" ? `Ø${plot.diameterMm} mm round bar` : `${plot.widthMm} × ${plot.thicknessMm} mm flat`}{" "}
+              (A = {plot.areaMm2} mm²) stretches from L₀ {plot.gaugeLengthMm} mm to {plot.finalLengthMm} mm
+              after fracture — elongation {plot.elongationPct}%. Yield f_y {plot.fY} MPa, ultimate f_u{" "}
+              {plot.fU} MPa (f_u/f_y {plot.fuFyRatio}).
+            </>
+          ),
+          node: (
+            <TensileCouponDiagram
+              shape={plot.shape}
+              diameterMm={plot.diameterMm}
+              widthMm={plot.widthMm}
+              thicknessMm={plot.thicknessMm}
+              gaugeLengthMm={plot.gaugeLengthMm}
+              finalLengthMm={plot.finalLengthMm}
+              areaMm2={plot.areaMm2}
+              fY={plot.fY}
+              fU={plot.fU}
+              elongationPct={plot.elongationPct}
+              fuFyRatio={plot.fuFyRatio}
+            />
+          ),
+        },
+        {
+          id: "tensile-stress-strain",
+          title: "Elastic stress–strain",
+          group: "tensile-test",
+          view: "2d",
+          variantLabel: "Stress–strain",
+          caption: (
+            <>
+              The elastic readings on a line of slope E = {plot.E != null ? `${plot.E.toLocaleString()} MPa` : "—"}{" "}
+              (least squares through the origin), stopping at yield f_y {plot.fY} MPa. The test measured no
+              post-yield curve, so none is drawn — f_u {plot.fU} MPa is a level only. A chart, not geometry:
+              this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <TensileStressStrainChart elasticPoints={plot.elasticPoints} fY={plot.fY} fU={plot.fU} E={plot.E} />
+          ),
+        },
+        {
+          id: "tensile-coupon-3d",
+          title: "Tensile coupon — 3D view",
+          group: "tensile-test",
+          view: "3d",
+          caption: (
+            <>
+              The coupon at its gauge length ({plot.gaugeLengthMm} mm) and nominal section; the grips are not
+              drawn (the module carries no grip geometry). Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <TensileCoupon3D
+              shape={plot.shape}
+              diameterMm={plot.diameterMm}
+              widthMm={plot.widthMm}
+              thicknessMm={plot.thicknessMm}
+              gaugeLengthMm={plot.gaugeLengthMm}
+              finalLengthMm={plot.finalLengthMm}
+              fY={plot.fY}
+              fU={plot.fU}
+              elongationPct={plot.elongationPct}
+            />
+          ),
+        },
+      ];
+
+    case "flexural_prism":
+      return [
+        {
+          id: "flexural-prism",
+          title: "Flexural prism — loading arrangement",
+          group: "flexural-prism",
+          view: "2d",
+          variantLabel: "Prism",
+          caption: (
+            <>
+              A {plot.widthMm} × {plot.depthMm} mm prism on a {plot.spanMm} mm span,{" "}
+              {plot.loading === "centre_point" ? "centre-point" : "third-point"} loading: mean modulus of
+              rupture f_rm {plot.fRm} MPa
+              {plot.fRk != null ? `, characteristic f_rk ${plot.fRk} MPa` : ""}
+              {plot.specified != null ? ` against a specified ${plot.specified} MPa` : ""}. The load markers
+              show positions only — each specimen broke at a different load, so no single force is drawable.
+            </>
+          ),
+          node: (
+            <FlexuralPrismDiagram
+              loading={plot.loading}
+              spanMm={plot.spanMm}
+              widthMm={plot.widthMm}
+              depthMm={plot.depthMm}
+              fRm={plot.fRm}
+              fRk={plot.fRk}
+              specified={plot.specified}
+            />
+          ),
+        },
+        {
+          id: "flexural-specimens",
+          title: "Modulus of rupture per specimen",
+          group: "flexural-prism",
+          view: "2d",
+          variantLabel: "Specimens",
+          caption: (
+            <>
+              Each specimen&apos;s failure load with its modulus of rupture; the characteristic value uses the
+              fractile factor over the sample spread
+              {plot.s != null ? ` (s = ${plot.s} MPa)` : ""}. A chart, not geometry: this figure has no 3D
+              view.
+            </>
+          ),
+          node: (
+            <FlexuralSpecimenBars
+              specimens={plot.specimens}
+              fRm={plot.fRm}
+              fRk={plot.fRk}
+              specified={plot.specified}
+            />
+          ),
+        },
+        {
+          id: "flexural-prism-3d",
+          title: "Flexural prism — 3D view",
+          group: "flexural-prism",
+          view: "3d",
+          caption: (
+            <>
+              The prism {plot.spanMm} × {plot.widthMm} × {plot.depthMm} mm at its own size; the red markers
+              show load positions only (24 mm high, stated nominal — each specimen broke at a different load,
+              so no single force is drawn). Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <FlexuralPrism3D
+              loading={plot.loading}
+              spanMm={plot.spanMm}
+              widthMm={plot.widthMm}
+              depthMm={plot.depthMm}
+              fRm={plot.fRm}
+              fRk={plot.fRk}
+            />
+          ),
+        },
+      ];
+
+    case "earthwork_volumes":
+      return [
+        {
+          id: "earthwork-segments",
+          title: "Cut & fill volumes per segment",
+          caption: (
+            <>
+              Cut and fill per segment in m³ — the prismoidal volume where a mid-section was supplied, else
+              the end-area volume (labelled per segment). Net = cut − fill; positive means spoil, negative
+              means borrow. Volumes, not a cross-section shape: this figure has no 3D view.
+            </>
+          ),
+          node: <EarthworkSegmentBars segments={plot.segments} />,
+        },
+        {
+          id: "earthwork-totals",
+          title: "Totals — end-area vs prismoidal",
+          caption: (
+            <>
+              End-area totals: cut {plot.cutEa} m³, fill {plot.fillEa} m³, net {plot.netEa} m³; prismoidal
+              totals: cut {plot.cutPr} m³, fill {plot.fillPr} m³, net {plot.netPr} m³
+              {plot.prismoidalPartial ? " (partial — some segments had no mid-section)" : ""}. Volumes, not
+              a cross-section shape: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <EarthworkTotalsBars
+              totals={{
+                cutEa: plot.cutEa,
+                fillEa: plot.fillEa,
+                netEa: plot.netEa,
+                cutPr: plot.cutPr,
+                fillPr: plot.fillPr,
+                netPr: plot.netPr,
+                prismoidalPartial: plot.prismoidalPartial,
+              }}
+            />
+          ),
+        },
+      ];
+
+    case "linear_system":
+      return [
+        {
+          id: "linear-system",
+          title: "Two lines, one solution",
+          caption: (
+            <>
+              {plot.det !== 0
+                ? `The two lines cross at the solution x = ${plot.xSol}, y = ${plot.ySol} (determinant ${plot.det}).`
+                : `Determinant ${plot.det} — the lines do not cross at a single point.`}{" "}
+              Each line is drawn from the two points the engine computed at the plot window&apos;s edges. A
+              graph, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <LinearSystemGraph
+              lines={plot.lines}
+              xSol={plot.xSol}
+              ySol={plot.ySol}
+              det={plot.det}
+              xMin={plot.xMin}
+              xMax={plot.xMax}
+              yMin={plot.yMin}
+              yMax={plot.yMax}
+            />
+          ),
+        },
+      ];
+
+    case "pump_system": {
+      const liftPhrase =
+        plot.suctionStatic < 0
+          ? `the pump sits ${-plot.suctionStatic} ${plot.lengthUnit} above it on suction lift`
+          : plot.suctionStatic > 0
+            ? `the pump sits ${plot.suctionStatic} ${plot.lengthUnit} below it (flooded suction)`
+            : "the pump sits at the source level";
+      return [
+        {
+          id: "pump-system",
+          title: "Pump system elevation",
+          group: "pump",
+          view: "2d",
+          caption: (
+            <>
+              The source surface is the datum: {liftPhrase} and delivers to a point {plot.HStatic}{" "}
+              {plot.lengthUnit} above it. Duty {plot.Q} m³/s at {plot.V} m/s through {plot.D}{" "}
+              {plot.H} {plot.lengthUnit}, shaft power {plot.PShaft} {plot.powerUnit}.{" "}
+              {plot.NPSHr != null
+                ? `NPSH available ${plot.NPSHa} ${plot.lengthUnit} against ${plot.NPSHr} ${plot.lengthUnit} required (margin ${plot.NPSHMargin} ${plot.lengthUnit}).`
+                : `NPSH available ${plot.NPSHa} ${plot.lengthUnit} — no NPSH required was supplied, so no check was made.`}{" "}
+              Only the elevations are to scale; horizontal distances are nominal.
+            </>
+          ),
+          node: (
+            <PumpDiagram
+              Q={plot.Q}
+              HStatic={plot.HStatic}
+              HResidual={plot.HResidual}
+              hf={plot.hf}
+              hMinor={plot.hMinor}
+              H={plot.H}
+              V={plot.V}
+              D={plot.D}
+              L={plot.L}
+              suctionStatic={plot.suctionStatic}
+              hFSuction={plot.hFSuction}
+              NPSHa={plot.NPSHa}
+              NPSHr={plot.NPSHr}
+              NPSHMargin={plot.NPSHMargin}
+              PWater={plot.PWater}
+              PShaft={plot.PShaft}
+              efficiency={plot.efficiency}
+              lengthUnit={plot.lengthUnit}
+              powerUnit={plot.powerUnit}
+            />
+          ),
+        },
+        {
+          id: "pump-system-3d",
+          title: "Pump system — 3D view",
+          group: "pump",
+          view: "3d",
+          caption: (
+            <>
+              The same system in 3D: source tank at datum 0, {liftPhrase}, delivery pipe rising to the
+              delivery tank at {plot.HStatic} {plot.lengthUnit}. Elevations are to scale; the pipe radius is
+              enlarged for legibility (the true pipe is {plot.D} {plot.lengthUnit} in diameter) and the
+              horizontal runs are nominal. Drag to orbit, or use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <Pump3D
+              Q={plot.Q}
+              HStatic={plot.HStatic}
+              HResidual={plot.HResidual}
+              hf={plot.hf}
+              hMinor={plot.hMinor}
+              H={plot.H}
+              V={plot.V}
+              D={plot.D}
+              L={plot.L}
+              suctionStatic={plot.suctionStatic}
+              hFSuction={plot.hFSuction}
+              NPSHa={plot.NPSHa}
+              NPSHr={plot.NPSHr}
+              NPSHMargin={plot.NPSHMargin}
+              PWater={plot.PWater}
+              PShaft={plot.PShaft}
+              efficiency={plot.efficiency}
+              lengthUnit={plot.lengthUnit}
+              powerUnit={plot.powerUnit}
+            />
+          ),
+        },
+        {
+          id: "pump-head",
+          title: "Total dynamic head — the head stack",
+          caption: (
+            <>
+              H = {plot.H} {plot.lengthUnit}: static lift {plot.HStatic}, friction loss {plot.hf}, minor
+              losses {plot.hMinor}, residual head {plot.HResidual} {plot.lengthUnit}. Water power{" "}
+              {plot.PWater} {plot.powerUnit}, shaft power {plot.PShaft} {plot.powerUnit} at η ={" "}
+              {plot.efficiency}. A stacked bar, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <PumpHeadBars
+              HStatic={plot.HStatic}
+              HResidual={plot.HResidual}
+              hf={plot.hf}
+              hMinor={plot.hMinor}
+              H={plot.H}
+              PWater={plot.PWater}
+              PShaft={plot.PShaft}
+              efficiency={plot.efficiency}
+              lengthUnit={plot.lengthUnit}
+              powerUnit={plot.powerUnit}
+            />
+          ),
+        },
+      ];
+    }
+
+    case "unit_hydrograph":
+      return [
+        {
+          id: "unit-hydrograph",
+          title: "Triangular unit hydrograph",
+          caption: (
+            <>
+              {plot.rainfallMm} mm of rain less {plot.lossesMm} mm of losses leaves{" "}
+              {plot.rainfallExcessMm} mm of excess, {plot.runoffVolumeM3.toLocaleString()} m³ of runoff over
+              a {plot.baseTimeHr}-hour base — the triangle&apos;s area. The peak is Q_p = {plot.Qp}{" "}
+              {plot.dischargeUnit} and the average flow half of it, {plot.Qavg} {plot.dischargeUnit}. The
+              peak is drawn at mid-base: the module states the base and peak, not the time-to-peak, and the
+              volume is the same wherever the peak sits. A hydrograph is a curve, not geometry: this figure
+              has no 3D view.
+            </>
+          ),
+          node: (
+            <HydrographChart
+              rainfallMm={plot.rainfallMm}
+              lossesMm={plot.lossesMm}
+              rainfallExcessMm={plot.rainfallExcessMm}
+              areaKm2={plot.areaKm2}
+              baseTimeHr={plot.baseTimeHr}
+              peakTimeHr={plot.peakTimeHr}
+              runoffVolumeM3={plot.runoffVolumeM3}
+              Qp={plot.Qp}
+              Qavg={plot.Qavg}
+              dischargeUnit={plot.dischargeUnit}
+            />
+          ),
+        },
+      ];
+
+    case "flood_frequency":
+      return [
+        {
+          id: "flood-frequency",
+          title: "Gumbel flood-frequency curve",
+          caption: (
+            <>
+              The Gumbel fit (β = {plot.beta}, u = {plot.location} {plot.dischargeUnit}) to {plot.nYears}{" "}
+              years of annual maxima (mean {plot.mean} {plot.dischargeUnit}) gives a {plot.returnPeriod}
+              -year flood of {plot.QT} {plot.dischargeUnit}. The {plot.returnPeriod}-year value is an
+              extrapolation from a {plot.nYears}-year record, and its uncertainty is large. A frequency
+              curve, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <FloodFrequencyChart
+              mean={plot.mean}
+              stdDev={plot.stdDev}
+              nYears={plot.nYears}
+              returnPeriod={plot.returnPeriod}
+              beta={plot.beta}
+              location={plot.location}
+              yT={plot.yT}
+              QT={plot.QT}
+              curve={plot.curve}
+              dischargeUnit={plot.dischargeUnit}
+            />
+          ),
+        },
+      ];
+
+    case "infiltration_balance":
+      return [
+        {
+          id: "infiltration-balance",
+          title: "Storm water balance",
+          caption: (
+            <>
+              {plot.rainfallMm} mm of rain over {plot.durationHr} hours splits into {plot.runoffMm} mm of
+              runoff and {plot.lossesMm} mm of losses — infiltration, interception and depression storage
+              lumped together. The Φ-index, {plot.phiMmHr} mm/hr, is the steady loss rate those losses
+              accumulate at: any hour raining harder than Φ contributes runoff, any hour at or below it
+              contributes none. A balance bar, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <InfiltrationBalance
+              rainfallMm={plot.rainfallMm}
+              runoffMm={plot.runoffMm}
+              lossesMm={plot.lossesMm}
+              phiMmHr={plot.phiMmHr}
+              durationHr={plot.durationHr}
+            />
+          ),
+        },
+      ];
+
+    case "water_demand":
+      return [
+        {
+          id: "water-demand-bars",
+          title: "Demand ladder — average day to peak hour",
+          caption: (
+            <>
+              Average day demand {plot.ADDm3d} {plot.demandUnit} (gross {plot.ADDGrossM3d}), peak day{" "}
+              {plot.peakDayM3d}, peak hour {plot.peakHourM3d} {plot.demandUnit}. The peak hour is the design
+              flow the pipes and pumps must carry. Scalar demands, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <WaterDemandBars
+              ADD_m3d={plot.ADDm3d}
+              ADDGrossM3d={plot.ADDGrossM3d}
+              peakDayM3d={plot.peakDayM3d}
+              peakHourM3d={plot.peakHourM3d}
+              storageBalanceM3={plot.storageBalanceM3}
+              fireM3={plot.fireM3}
+              storageM3={plot.storageM3}
+              storageDays={plot.storageDays}
+              demandUnit={plot.demandUnit}
+              volumeUnit={plot.volumeUnit}
+            />
+          ),
+        },
+        {
+          id: "water-demand-storage",
+          title: "Storage — balance plus fire reserve",
+          caption: (
+            <>
+              Storage {plot.storageM3} {plot.volumeUnit}: balance storage {plot.storageBalanceM3}{" "}
+              {plot.volumeUnit} ({plot.storageDays} days at the average demand) plus a fire reserve of{" "}
+              {plot.fireM3} {plot.volumeUnit}. Storage covers the demand the supply cannot meet in the hour
+              it is needed; the peak day and peak hour are flows, not volumes — they size pipes, not tanks.
+              A stack, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <WaterDemandStorage
+              ADD_m3d={plot.ADDm3d}
+              ADDGrossM3d={plot.ADDGrossM3d}
+              peakDayM3d={plot.peakDayM3d}
+              peakHourM3d={plot.peakHourM3d}
+              storageBalanceM3={plot.storageBalanceM3}
+              fireM3={plot.fireM3}
+              storageM3={plot.storageM3}
+              storageDays={plot.storageDays}
+              demandUnit={plot.demandUnit}
+              volumeUnit={plot.volumeUnit}
+            />
+          ),
+        },
+      ];
+
+    case "filter_beds":
+      return [
+        {
+          id: "filter-beds",
+          title: "Rapid-sand filter — bed plan",
+          group: "filter-beds",
+          view: "2d",
+          caption: (
+            <>
+              {plot.nBeds} beds, each {plot.bedArea} m² ({plot.bedSideM} m square) — {plot.areaProvided} m²
+              provided against {plot.totalArea} m² required. Flow {plot.Qm3h} m³/h runs at{" "}
+              {plot.vActual} m/day against a design rate of {plot.filtrationRate} m/day
+              {plot.vOneOut != null
+                ? `; with one bed out the rest run at ${plot.vOneOut} m/day${plot.vOneOut > plot.filtrationRate ? ", above the design rate" : ""}.`
+                : "; with a single bed there is no bed to take out of service."}{" "}
+              Beds are drawn square — the module sizes area only, not shape.
+            </>
+          ),
+          node: (
+            <FilterBedsPlan
+              nBeds={plot.nBeds}
+              bedArea={plot.bedArea}
+              bedSideM={plot.bedSideM}
+              totalArea={plot.totalArea}
+              areaProvided={plot.areaProvided}
+              filtrationRate={plot.filtrationRate}
+              vActual={plot.vActual}
+              vOneOut={plot.vOneOut}
+              Qm3h={plot.Qm3h}
+              backwashM3Day={plot.backwashM3Day}
+              backwashPct={plot.backwashPct}
+            />
+          ),
+        },
+        {
+          id: "filter-beds-3d",
+          title: "Rapid-sand filter — 3D view",
+          group: "filter-beds",
+          view: "3d",
+          caption: (
+            <>
+              The same beds as square blocks. The block height is nominal (1 m — the module carries no
+              media depth) and the square shape is schematic (the module sizes area only). Drag to orbit, or
+              use Front / Iso / Top / Side.
+            </>
+          ),
+          node: (
+            <FilterBeds3D
+              nBeds={plot.nBeds}
+              bedArea={plot.bedArea}
+              bedSideM={plot.bedSideM}
+              totalArea={plot.totalArea}
+              areaProvided={plot.areaProvided}
+              filtrationRate={plot.filtrationRate}
+              vActual={plot.vActual}
+              vOneOut={plot.vOneOut}
+              Qm3h={plot.Qm3h}
+              backwashM3Day={plot.backwashM3Day}
+              backwashPct={plot.backwashPct}
+            />
+          ),
+        },
+      ];
+
+    case "disinfection_ct":
+      return [
+        {
+          id: "disinfection-ct",
+          title: "CT accumulation — dose × contact time",
+          caption: (
+            <>
+              Dose {plot.dose} mg/L over {plot.contactTimeMin} minutes accumulates CT = {plot.ct}{" "}
+              mg·min/L against a required {plot.ctRequired} mg·min/L — margin {plot.ctMargin},
+              utilisation {plot.utilisation}. The required CT is reached at {plot.tRequiredMin ?? "—"}{" "}
+              minutes. An accumulation line, not geometry: this figure has no 3D view.
+            </>
+          ),
+          node: (
+            <DisinfectionCtChart
+              dose={plot.dose}
+              demand={plot.demand}
+              residual={plot.residual}
+              contactTimeMin={plot.contactTimeMin}
+              ct={plot.ct}
+              ctRequired={plot.ctRequired}
+              ctMargin={plot.ctMargin}
+              utilisation={plot.utilisation}
+              dailyKg={plot.dailyKg}
+              flowM3Day={plot.flowM3Day}
+              tRequiredMin={plot.tRequiredMin}
+              curve={plot.curve}
+            />
+          ),
+        },
+        {
+          id: "disinfection-dose",
+          title: "Dose stack — demand plus residual",
+          caption: (
+            <>
+              Dose = demand + residual = {plot.demand} + {plot.residual} = {plot.dose} mg/L. At{" "}
+              {plot.flowM3Day} m³/day that is {plot.dailyKg} kg of chlorine a day. The demand is consumed
+              by the water; only the residual does the disinfecting. A stack, not geometry: this figure has
+              no 3D view.
+            </>
+          ),
+          node: (
+            <DisinfectionDoseBars
+              dose={plot.dose}
+              demand={plot.demand}
+              residual={plot.residual}
+              dailyKg={plot.dailyKg}
+              flowM3Day={plot.flowM3Day}
+            />
+          ),
+        },
+      ];
   }
 }

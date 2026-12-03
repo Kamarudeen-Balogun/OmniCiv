@@ -21,8 +21,8 @@ import type { WorkedExample } from "./types";
  *
  * The assumed values are stated, not hidden: t = 2.5 s and f = 0.35 are
  * the AASHTO design / wet-pavement assumptions, changeable in the wizard.
- * No sight-distance diagram renderer exists in v0.1.0, so this example
- * carries no plot.
+ * The example carries the sight-distance plot (2D profile + 3D road strip),
+ * generated from the same engine run as the numbers above.
  */
 export const SIGHT_DISTANCE_EXAMPLE: WorkedExample = {
   title: "Stopping sight distance (AASHTO Green Book)",
@@ -154,6 +154,25 @@ export const SIGHT_DISTANCE_EXAMPLE: WorkedExample = {
       citation: "AASHTO Green Book",
     },
   ],
+  plot: {
+    "kind": "sight_distance",
+    "speed": 100,
+    "speedUnit": "km/h",
+    "lengthUnit": "m",
+    "gradePercent": -4,
+    "dReaction": 69.5,
+    "dBraking": 127,
+    "ssd": 196.5,
+    "dsd": 266,
+    "psd": 630.48,
+    "psdParts": {
+      "d1": 100.08,
+      "d2": 278,
+      "d3": 30,
+      "d4": 222.4
+    },
+    "provided": 210
+  },
   checks: [
     { name: "ssd_positive", passed: true, detail: "the stopping sight distance must be positive" },
     { name: "provided_adequate", passed: true, detail: "the available sight distance (210 m) must reach the required SSD (196.50 m)" },

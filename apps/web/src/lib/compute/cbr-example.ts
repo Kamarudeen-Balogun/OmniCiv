@@ -12,7 +12,6 @@ import type { WorkedExample } from "./types";
  *   the 5.0 mm value is not higher → governing CBR = 7.44% (fair subgrade)
  *   Mr = 10·7.44 = 74.4 MPa (Heukelom & Klomp, EMPIRICAL, CBR ≤ 10)
  *
- * No plot renderer exists in v0.1.0, so this example carries no plot.
  */
 export const CBR_EXAMPLE: WorkedExample = {
   title: "California Bearing Ratio (BS 1377-4)",
@@ -90,6 +89,43 @@ export const CBR_EXAMPLE: WorkedExample = {
     formulaLatex: "CBR = CBR_{2.5}\\ \\text{unless the higher}\\ CBR_{5.0}\\ \\text{is confirmed by a repeat}",
     standard: "BS 1377-4",
   },
+  plot: {
+    kind: "cbr_curve",
+    testPoints: [
+      {
+        penetrationMm: 0.0,
+        loadKN: 0.0
+      },
+      {
+        penetrationMm: 2.5,
+        loadKN: 1.0
+      },
+      {
+        penetrationMm: 5.0,
+        loadKN: 1.4
+      }
+    ],
+    standardPoints: [
+      {
+        penetrationMm: 0.0,
+        loadKN: 0.0
+      },
+      {
+        penetrationMm: 2.5,
+        loadKN: 13.44
+      },
+      {
+        penetrationMm: 5.0,
+        loadKN: 20.16
+      }
+    ],
+    cbr25: 7.44,
+    cbr50: 6.94,
+    governing: 7.44,
+    governingAt: "2.5 mm",
+    mr: 74.4,
+    description: "fair subgrade"
+  },
 };
 
 /**
@@ -164,5 +200,42 @@ export const CBR_REPEAT_EXAMPLE: WorkedExample = {
     formulaId: "cbr_governing",
     formulaLatex: "CBR = CBR_{5.0}\\ \\text{if}\\ CBR_{5.0} > CBR_{2.5}\\ \\text{and the repeat confirms it}",
     standard: "BS 1377-4",
+  },
+  plot: {
+    kind: "cbr_curve",
+    testPoints: [
+      {
+        penetrationMm: 0.0,
+        loadKN: 0.0
+      },
+      {
+        penetrationMm: 2.5,
+        loadKN: 3.0
+      },
+      {
+        penetrationMm: 5.0,
+        loadKN: 5.0
+      }
+    ],
+    standardPoints: [
+      {
+        penetrationMm: 0.0,
+        loadKN: 0.0
+      },
+      {
+        penetrationMm: 2.5,
+        loadKN: 13.44
+      },
+      {
+        penetrationMm: 5.0,
+        loadKN: 20.16
+      }
+    ],
+    cbr25: 22.32,
+    cbr50: 24.8,
+    governing: 24.8,
+    governingAt: "5.0 mm",
+    mr: null,
+    description: "excellent subgrade"
   },
 };

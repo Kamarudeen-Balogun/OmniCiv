@@ -84,6 +84,79 @@ export const SOM_BENDING_ENGINE_EXAMPLE: WorkedExample = {
       note: "M/Z and My/I are the same formula — Z is just I/y_max.",
     },
   ],
+  plot: {
+    kind: "stress_profile",
+    distribution: "linear",
+    shape: "rectangular",
+    b: 100.0,
+    d: 200.0,
+    moment: 20.0,
+    sigmaMax: 30.0,
+    V: null,
+    tauAvg: null,
+    tauMax: null,
+    T: null,
+    L: null,
+    phiDeg: null,
+    profile: [
+      {
+        x: -100.0,
+        value: -30.0
+      },
+      {
+        x: -83.333,
+        value: -25.0
+      },
+      {
+        x: -66.667,
+        value: -20.0
+      },
+      {
+        x: -50.0,
+        value: -15.0
+      },
+      {
+        x: -33.333,
+        value: -10.0
+      },
+      {
+        x: -16.667,
+        value: -5.0
+      },
+      {
+        x: 0.0,
+        value: 0.0
+      },
+      {
+        x: 16.667,
+        value: 5.0
+      },
+      {
+        x: 33.333,
+        value: 10.0
+      },
+      {
+        x: 50.0,
+        value: 15.0
+      },
+      {
+        x: 66.667,
+        value: 20.0
+      },
+      {
+        x: 83.333,
+        value: 25.0
+      },
+      {
+        x: 100.0,
+        value: 30.0
+      }
+    ],
+    lengthUnit: "mm",
+    stressUnit: "MPa",
+    momentUnit: "kN\u00b7m",
+    forceUnit: "kN"
+  },
   checks: [
     {
       name: "two_routes_agree",

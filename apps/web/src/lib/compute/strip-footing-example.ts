@@ -18,7 +18,8 @@ import type { WorkedExample } from "./types";
  *   no punching check — a continuous strip under a uniform line load has no two-way action
  *   governing utilisation: bearing 1.000
  *
- * No strip diagram renderer exists in v0.1.0, so this example carries no plot.
+ * The diagram (2D cross-section + 3D 1 m block) is carried in `plot` below,
+ * copied from the engine's own plot output for this run.
  */
 export const STRIP_FOOTING_EXAMPLE: WorkedExample = {
   title: "Strip footing design (BS 8110-1 §3.11)",
@@ -153,6 +154,25 @@ export const STRIP_FOOTING_EXAMPLE: WorkedExample = {
       citation: "BS 8110-1:1997, §3.11",
     },
   ],
+  plot: {
+    kind: "strip_footing",
+    code: "BS8110",
+    mode: "design",
+    B: 1200.0,
+    t: 300.0,
+    d: 350.0,
+    h: 450.0,
+    unit: "mm",
+    cantilever: 450.0,
+    onewayOffset: 350.0,
+    onewayInside: true,
+    qApplied: 150.0,
+    mFace: 15.188,
+    asReq: 585.0,
+    vEd: 15.0,
+    vRd: 133.9,
+    utilisation: 1.0,
+  },
   checks: [
     { name: "bearing_adequate", passed: true, detail: "applied pressure q = 150.00 kPa must not exceed q_allow = 150 kPa" },
     { name: "section_ductile", passed: true, detail: "x/d = 0.0108 must not exceed 0.5" },
@@ -311,6 +331,25 @@ export const STRIP_FOOTING_EC2_EXAMPLE: WorkedExample = {
       citation: "BS EN 1992-1-1:2004, §6.4",
     },
   ],
+  plot: {
+    kind: "strip_footing",
+    code: "EC2",
+    mode: "design",
+    B: 1200.0,
+    t: 300.0,
+    d: 350.0,
+    h: 450.0,
+    unit: "mm",
+    cantilever: 450.0,
+    onewayOffset: 350.0,
+    onewayInside: true,
+    qApplied: 150.0,
+    mFace: 15.188,
+    asReq: 527.2,
+    vEd: 15.0,
+    vRd: 156.1,
+    utilisation: 1.0,
+  },
   checks: [
     { name: "bearing_adequate", passed: true, detail: "applied pressure q = 150.00 kPa must not exceed q_allow = 150 kPa" },
     { name: "section_ductile", passed: true, detail: "x/d = 0.0096 must not exceed 0.45" },
@@ -459,6 +498,25 @@ export const STRIP_FOOTING_ACI_EXAMPLE: WorkedExample = {
       citation: "ACI 318-19, Ch. 13",
     },
   ],
+  plot: {
+    kind: "strip_footing",
+    code: "ACI",
+    mode: "design",
+    B: 1200.0,
+    t: 300.0,
+    d: 350.0,
+    h: 450.0,
+    unit: "mm",
+    cantilever: 450.0,
+    onewayOffset: 350.0,
+    onewayInside: true,
+    qApplied: 150.0,
+    mFace: 15.188,
+    asReq: 810.0,
+    vEd: 15.0,
+    vRd: 244.4,
+    utilisation: 1.0,
+  },
   checks: [
     { name: "bearing_adequate", passed: true, detail: "applied pressure q = 150.00 kPa must not exceed q_allow = 150 kPa" },
     { name: "tension_controlled", passed: true, detail: "ε_t = 0.4598 ≥ 0.005 (tension-controlled, φ = 0.90)" },

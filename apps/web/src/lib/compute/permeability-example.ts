@@ -12,7 +12,6 @@ import type { WorkedExample } from "./types";
  *   k = V·L/(A·h·t) = 250 000·100/(1000·500·60) = 0.8333 mm/s
  *     = 8.333e-04 m/s = 0.08333 cm/s — clean sand band
  *
- * No plot renderer exists in v0.1.0, so this example carries no plot.
  */
 export const PERMEABILITY_CONSTANT_HEAD_EXAMPLE: WorkedExample = {
   title: "Permeability — constant-head test (BS 1377-5)",
@@ -73,6 +72,25 @@ export const PERMEABILITY_CONSTANT_HEAD_EXAMPLE: WorkedExample = {
     formulaId: "perm_const_head",
     formulaLatex: "k = \\dfrac{V\\,L}{A\\,h\\,t}",
     standard: "BS 1377-5",
+  },
+  plot: {
+    kind: "permeability_test",
+    mode: "constant_head",
+    kMs: 0.0008333333333333334,
+    kCmS: 0.08333333333333334,
+    band: "clean sand (typical of clean sands)",
+    lengthMm: 100.0,
+    areaMm2: 1000.0,
+    diameterMm: 35.7,
+    timeS: 60.0,
+    volumeCm3: 250.0,
+    headMm: 500.0,
+    standpipeAreaMm2: null,
+    standpipeDiameterMm: null,
+    h1Mm: null,
+    h2Mm: null,
+    d10Mm: null,
+    hazenC: null
   },
 };
 
@@ -148,6 +166,25 @@ export const PERMEABILITY_FALLING_HEAD_EXAMPLE: WorkedExample = {
     formulaLatex: "k = \\dfrac{a\\,L}{A\\,t} \\cdot \\ln\\!\\left(\\dfrac{h_1}{h_2}\\right)",
     standard: "BS 1377-5",
   },
+  plot: {
+    kind: "permeability_test",
+    mode: "falling_head",
+    kMs: 2.310490601866484e-05,
+    kCmS: 0.0023104906018664843,
+    band: "clean sand (typical of clean sands)",
+    lengthMm: 100.0,
+    areaMm2: 1000.0,
+    diameterMm: 35.7,
+    timeS: 300.0,
+    volumeCm3: null,
+    headMm: null,
+    standpipeAreaMm2: 100.0,
+    standpipeDiameterMm: 11.3,
+    h1Mm: 800.0,
+    h2Mm: 400.0,
+    d10Mm: null,
+    hazenC: null
+  },
 };
 
 /**
@@ -214,5 +251,24 @@ export const PERMEABILITY_HAZEN_EXAMPLE: WorkedExample = {
     formulaId: "perm_hazen",
     formulaLatex: "k \\approx C \\cdot D_{10}^{2}",
     standard: "BS 1377-5",
+  },
+  plot: {
+    kind: "permeability_test",
+    mode: "hazen",
+    kMs: 0.0004,
+    kCmS: 0.04,
+    band: "clean sand (typical of clean sands)",
+    lengthMm: null,
+    areaMm2: null,
+    diameterMm: null,
+    timeS: null,
+    volumeCm3: null,
+    headMm: null,
+    standpipeAreaMm2: null,
+    standpipeDiameterMm: null,
+    h1Mm: null,
+    h2Mm: null,
+    d10Mm: 0.2,
+    hazenC: 100.0
   },
 };
