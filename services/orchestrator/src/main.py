@@ -591,6 +591,36 @@ def follow_up(req: FollowUpRequest) -> dict:
             "citations": _citations(baseline),
         }
     if kind == "explain":
+        # Never assert a value for a quantity no calculation produced:
+        # the number guard cannot catch it, because the invented value is
+        # usually borrowed from a different quantity the result DID
+        # produce (live failure 2026-12-04: "V_Rd = 60 kN" on a beam
+        # whose only shear number is V_max). Say plainly it was not
+        # computed, and offer the check that would produce it.
+        uncomputed = followup.uncomputed_symbols(question, baseline)
+        if uncomputed:
+            sym = uncomputed[0]
+            check = followup.check_for_symbol(sym)
+            if check is not None:
+                noun, ask_phrase = check
+                answer = (
+                    f"This result doesn't include {sym} — no {noun} has been run "
+                    f"for this result, so there is no {sym} to explain. Ask me to "
+                    f"{ask_phrase} and I'll open it with this result's values "
+                    "carried over."
+                )
+            else:
+                answer = (
+                    f"This result doesn't include {sym} — no calculation producing "
+                    f"it has been run, so there is no {sym} to explain. Say which "
+                    "calculation you want and I'll open it."
+                )
+            return {
+                **empty,
+                "kind": "declined",
+                "answer": answer,
+                "answered_by": classified_by,
+            }
         narrative, narrated_by, guarded, rejected = _narrate(baseline, question, explain=True)
         return {
             **empty,

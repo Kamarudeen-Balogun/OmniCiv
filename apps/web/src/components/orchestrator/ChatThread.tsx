@@ -2122,7 +2122,12 @@ export function ChatThread({
                       : "Describe the problem…"
               }
               aria-label="Message OmniCiv"
-              disabled={busy !== null || recording !== null}
+              // Typing stays possible while an answer is being worked on:
+              // the field was disabled while busy, so a fill attempt that
+              // landed mid-turn failed and had to be retried (live
+              // 2026-12-04, twice). Sending still waits — sendText returns
+              // early while busy, and the Send button stays disabled.
+              disabled={recording !== null}
               className="h-11 min-w-0 flex-1 resize-none rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-primary disabled:opacity-60"
             />
             <button

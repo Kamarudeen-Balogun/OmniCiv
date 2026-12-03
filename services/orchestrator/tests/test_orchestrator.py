@@ -1112,6 +1112,25 @@ METHODS = [
      "blurb": "Shear links of a reinforced section."},
 ]
 
+# Same vocabulary with the keywords the web tier sends (family keywords
+# where a method has them, else name words) — the code-first switch
+# matches these, never a key the caller did not supply.
+METHODS_WITH_KEYWORDS = [
+    {"key": "beam", "name": "Simply-supported beam",
+     "blurb": "Reactions, moment, shear and deflection of a beam.",
+     "keywords": ["simply supported", "reactions", "deflection"]},
+    {"key": "pad-footing", "name": "Pad footing",
+     "blurb": "A single column on firm soil.",
+     "keywords": ["pad", "isolated", "single column", "square footing", "pad footing"]},
+    {"key": "rc-beam-flexure", "name": "RC beam in flexure",
+     "blurb": "Moment capacity of the reinforced section.",
+     "keywords": ["moment capacity", "reinforcement", "flexure", "sagging"]},
+    {"key": "rc-beam-shear", "name": "RC beam in shear",
+     "blurb": "Shear links of a reinforced section.",
+     "keywords": ["shear", "shear links", "stirrups", "links", "shear capacity",
+                  "check in shear", "check the beam in shear"]},
+]
+
 Q4_HEADLINE = ["Maximum shear: 60 kN"]
 
 VARIANT_RESULT = {
@@ -1209,15 +1228,15 @@ def test_followup_classify_whatif_without_change_declines(monkeypatch):
 
 
 def test_followup_classify_new_calculation(monkeypatch):
-    # Q4 live failure (2026-12-03): "Now check the same beam in shear"
-    # after a beam analysis must route to the shear calculation, not
-    # explain the old result.
+    # The model path, when the code-first pre-check passes over the
+    # question ("do" is not an action verb the pre-check trusts): the
+    # model's new_calculation with a valid key is accepted.
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
         '{"kind": "new_calculation", "methodKey": "rc-beam-shear", "change": null, '
         '"reason": "Asks for a shear check on the same beam."}',
     ))
     out, _by = followup.classify(
-        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE,
+        "Could you do the shear design for this beam?", Q4_HEADLINE, Q4_VARYABLE,
         methods=METHODS, current_method_key="beam",
     )
     assert out["kind"] == "new_calculation"
@@ -1267,13 +1286,15 @@ def test_followup_classify_new_calculation_without_key_declines(monkeypatch):
 
 def test_followup_classify_new_calculation_same_method_declines(monkeypatch):
     # The model named the stored result's own method — not a new
-    # calculation; decline in code.
+    # calculation; decline in code. (Question worded so the code-first
+    # pre-check passes over it: "beam" is the current method, so no
+    # other method matches.)
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
         '{"kind": "new_calculation", "methodKey": "beam", "change": null, '
         '"reason": "Asks for the beam again."}',
     ))
     out, _by = followup.classify(
-        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE,
+        "Run the beam calculation again", Q4_HEADLINE, Q4_VARYABLE,
         methods=METHODS, current_method_key="beam",
     )
     assert out["kind"] == "declined"
@@ -1281,13 +1302,15 @@ def test_followup_classify_new_calculation_same_method_declines(monkeypatch):
 
 def test_followup_classify_new_calculation_unknown_key_declines(monkeypatch):
     # The model named a key that is not in the supplied list — decline
-    # in code, never trust the model alone.
+    # in code, never trust the model alone. (Question worded so the
+    # code-first pre-check passes over it: no supplied method matches
+    # "column".)
     monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
         '{"kind": "new_calculation", "methodKey": "rc-column", "change": null, '
         '"reason": "Asks for a column check."}',
     ))
     out, _by = followup.classify(
-        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE,
+        "Run a column check on this beam", Q4_HEADLINE, Q4_VARYABLE,
         methods=METHODS, current_method_key="beam",
     )
     assert out["kind"] == "declined"
@@ -1305,6 +1328,148 @@ def test_followup_classify_no_methods_new_calculation_declines(monkeypatch):
         "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE
     )
     assert out["kind"] == "declined"
+
+
+def _llm_must_not_run(*a, **k):
+    raise AssertionError("code-first routing must not call the LLM")
+
+
+def test_followup_classify_new_calculation_code_first(monkeypatch):
+    # Q4 live failure, re-tested 2026-12-04: the deployed service
+    # classified the exact question "explain" three times running, even
+    # with the new code live — the model reads "check the beam in
+    # shear" as asking about the shear force the result already
+    # reports. An explicit switch now routes in code, before the model
+    # is consulted at all — proved here by a stub that fails the test
+    # if the LLM is called. METHODS has no keywords, so the fallback
+    # (distinctive name words) decides.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
+        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS, current_method_key="beam",
+    )
+    assert out["kind"] == "new_calculation"
+    assert out["methodKey"] == "rc-beam-shear"
+    assert by == {"provider": "code", "model": None}
+
+
+def test_followup_classify_new_calculation_code_first_keywords(monkeypatch):
+    # Same Q4 question with the keywords the web tier sends.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, _by = followup.classify(
+        "Now check the same beam in shear", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+    )
+    assert out["kind"] == "new_calculation"
+    assert out["methodKey"] == "rc-beam-shear"
+
+
+def test_followup_classify_why_shear_stays_explain(monkeypatch):
+    # A why-question naming a shear quantity is ABOUT the stored
+    # result — the pre-check skips it and the model classifies it.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "explain", "change": null, "reason": "Asks why the shear is 60 kN."}',
+    ))
+    out, _by = followup.classify(
+        "Why is the shear force 60 kN?", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+    )
+    assert out["kind"] == "explain"
+
+
+def test_followup_classify_two_methods_match_falls_through(monkeypatch):
+    # Two methods match — never guess which one; fall through to the
+    # model instead of routing.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "explain", "change": null, "reason": "Ambiguous which check."}',
+    ))
+    out, _by = followup.classify(
+        "Check the shear links and the moment capacity", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+    )
+    assert out["kind"] == "explain"
+
+
+def test_followup_classify_no_action_verb_falls_through(monkeypatch):
+    # A bare "Shear?" names a method word but asks for nothing to be
+    # run — the pre-check passes over it and the model decides.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "explain", "change": null, "reason": "Unclear what is asked."}',
+    ))
+    out, _by = followup.classify(
+        "Shear?", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+    )
+    assert out["kind"] == "explain"
+
+
+# Routing test set — the evidence for the routing design (rework
+# 2026-12-04). The field's answer to a drifting LLM classifier is
+# hybrid routing: deterministic rules over a closed vocabulary, a
+# semantic/embedding router for the rest, LLM only as fallback. The
+# question is whether the deterministic layer already covers the live
+# cases — an embedding router (semantic-router/FastEmbed) is a new
+# dependency on a 512 MB free-tier service, so it is only justified if
+# the test set shows a case the deterministic layer cannot cover. Each
+# row is a real live phrasing or a close variant of one, with the
+# outcome the router must give. The deterministic layer routes the
+# explicit switches; the genuinely ambiguous or vague phrasings fall
+# through to the model (the fallback), which is the correct outcome
+# for them — "size the footing" names no footing type, so it must be
+# asked, not guessed.
+_ROUTING_CASES = [
+    # (utterance, expected key or None for "fall through to the model")
+    ("Now check the same beam in shear", "rc-beam-shear"),  # Q4, live 2026-12-04
+    ("check it in shear", "rc-beam-shear"),  # Q4, pronoun form
+    ("size the links", "rc-beam-shear"),  # keyword-only form
+    ("design the pad footing", "pad-footing"),  # different family
+    ("now do the shear design", "rc-beam-shear"),  # "design" is the verb here
+    ("now size the footing", None),  # no footing type named — ambiguous
+    ("what about deflection", None),  # about the stored result
+    ("why is V_max 60?", None),  # why-question — explain path
+    ("what if the span was 8 m?", None),  # same-method what-if
+    ("Check the shear links and the moment capacity", None),  # two match
+    ("Shear?", None),  # no action verb
+]
+
+
+def test_routing_test_set_deterministic_layer():
+    # The code-first detector alone, no LLM: every explicit switch
+    # routes, every ambiguous/vague/why/what-if phrasing falls through.
+    for utterance, expected in _ROUTING_CASES:
+        got = followup._detect_new_calculation(
+            utterance, METHODS_WITH_KEYWORDS, "beam"
+        )
+        assert got == expected, f"{utterance!r}: got {got!r}, want {expected!r}"
+
+
+def test_routing_test_set_explicit_switches_route_without_llm(monkeypatch):
+    # The full classify() path for the explicit switches: the model is
+    # never consulted — proved by a stub that fails if called — even
+    # when the model would have said "explain" (the live failure).
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    for utterance, expected in _ROUTING_CASES:
+        if expected is None:
+            continue
+        out, by = followup.classify(
+            utterance, Q4_HEADLINE, Q4_VARYABLE,
+            methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+        )
+        assert out["kind"] == "new_calculation", utterance
+        assert out["methodKey"] == expected, utterance
+        assert by == {"provider": "code", "model": None}
+
+
+def test_followup_uncomputed_symbols():
+    # V_Rd was never computed for a beam analysis — only V_max was.
+    assert followup.uncomputed_symbols("Why is V_Rd what it is?", BEAM_RESULT) == ["V_Rd"]
+    assert followup.uncomputed_symbols("Why is f_cu 25 MPa?", BEAM_RESULT) == ["f_cu"]
+    # Quantities the result DID produce are not flagged.
+    assert followup.uncomputed_symbols("Why is V_max 30 kN?", BEAM_RESULT) == []
+    assert followup.uncomputed_symbols("Why is M_max 45 kN·m?", BEAM_RESULT) == []
+    assert followup.uncomputed_symbols("Why is R_A 30 kN?", BEAM_RESULT) == []
+    # No subscripted quantity named at all — nothing to check.
+    assert followup.uncomputed_symbols("Why is the moment so high?", BEAM_RESULT) == []
 
 
 def test_followup_validate_change():
@@ -1526,6 +1691,48 @@ def test_followup_new_calculation_without_methods_declines(monkeypatch):
     body = res.json()
     assert body["kind"] == "declined"
     assert body["methodKey"] is None
+
+
+def test_followup_explain_uncomputed_symbol_declines(monkeypatch):
+    # Live failure 2026-12-04: "Why is V_Rd what it is?" was answered
+    # with an invented "V_Rd = 60 kN" — the number guard passed it
+    # because 60 is the beam's V_max. A quantity no calculation
+    # produced must be declined plainly, with no number borrowed from
+    # another quantity, and the narration must never run.
+    calls = {"n": 0}
+
+    def fake(messages):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return ("groq", "openai/gpt-oss-120b",
+                    '{"kind": "explain", "change": null, "reason": "Asks why V_Rd is what it is."}')
+        raise AssertionError("narrate must not run for an uncomputed quantity")
+
+    monkeypatch.setattr(llm, "complete_with_fallback", fake)
+    res = client.post("/follow-up", json={
+        **FOLLOWUP_BODY, "question": "Why is V_Rd what it is?",
+    })
+    body = res.json()
+    assert body["kind"] == "declined"
+    assert "V_Rd" in body["answer"]
+    assert "no shear design" in body["answer"]
+    assert "60 kN" not in body["answer"]
+    assert "30 kN" not in body["answer"]
+
+
+def test_followup_explain_computed_symbol_explains(monkeypatch):
+    # The same shape of question about a quantity the result DID
+    # produce (V_max) still explains normally.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "explain", "change": null, "reason": "Asks why the shear is 30 kN."}',
+        "The shear is 30 kN because wL/2 gives 30 kN.",
+    ))
+    res = client.post("/follow-up", json={
+        **FOLLOWUP_BODY, "question": "Why is V_max 30 kN?",
+    })
+    body = res.json()
+    assert body["kind"] == "explain"
+    assert "30 kN" in body["answer"]
 
 
 def test_followup_engine_down_is_unavailable(monkeypatch):

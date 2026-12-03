@@ -68,7 +68,13 @@ CLASSIFY_PROMPT = (
     "for, from the list in the user message — never guess which one. If "
     "the question asks for a different calculation but does not say "
     "which one clearly enough to pick one key, it is \"declined\". The "
-    "key must differ from the stored result's own method."
+    "key must differ from the stored result's own method.\n"
+    "6. A quantity the stored result already reports is NOT the design "
+    "check for it: \"check the same beam in shear\" asks for the shear "
+    "DESIGN (links/stirrups), a different calculation, even though the "
+    "result already reports a shear force — and \"design the beam\" asks "
+    "for the flexure design even though the result already reports a "
+    "moment. A reported force is not the design resistance for it."
 )
 
 
@@ -89,6 +95,160 @@ def is_simplify_request(question: str) -> bool:
     """True when the question asks for a simpler/shorter version of the
     answer already given — not a new explanation, not a what-if."""
     return bool(_SIMPLIFY_RE.search(question or ""))
+
+
+# Action words that ask for a calculation to be RUN, not explained:
+# "check the beam in shear", "design the footing", "size the links".
+# Deliberately narrow — "do" and "get" are questions as often as
+# requests, so they fall through to the model.
+_ACTION_VERBS = (
+    "check", "design", "size", "run", "calculate", "verify",
+    "analyse", "analyze", "solve", "work out", "carry out", "perform",
+)
+
+# A question asking ABOUT the stored result ("why is the shear 60 kN?")
+# is never a method switch, even when it names a quantity another
+# calculation would compute. The pre-check below skips these entirely
+# and the model classifies them as before.
+_EXPLAIN_LEAD_RE = re.compile(
+    r"^\s*(why|how)\b|\bwhat does\b.{0,40}\bmean\b|\bexplain (why|how)\b|\bwhat makes\b",
+    re.IGNORECASE,
+)
+
+_GENERIC_NAME_WORDS = {"the", "and", "for", "of", "a", "an", "rc", "ec2", "aci"}
+
+
+def _name_words(name: str) -> set[str]:
+    """Lowercase words of a method name, minus generics."""
+    return {
+        w for w in re.split(r"[^a-z0-9]+", (name or "").lower())
+        if len(w) >= 3 and w not in _GENERIC_NAME_WORDS
+    }
+
+
+def _method_phrases(method: dict, current_name_words: set[str]) -> list[str]:
+    """Phrases that name this method and no other: the caller's keywords
+    when supplied, else the distinctive words of its name (its name
+    words minus the stored result's own method's name words)."""
+    keywords = method.get("keywords")
+    if isinstance(keywords, list):
+        phrases = [k.strip().lower() for k in keywords if isinstance(k, str) and k.strip()]
+        if phrases:
+            return phrases
+    return sorted(_name_words(method.get("name") or "") - current_name_words)
+
+
+def _detect_new_calculation(
+    question: str, methods: list[dict], current_method_key: str | None
+) -> str | None:
+    """Code-first method switch. Returns the method key, or None.
+
+    Fires only when the question both asks for a calculation to be run
+    (an action verb) and names exactly one other calculation by its own
+    words. A why/how question never fires; two methods matching never
+    fires — both fall through to the model classifier below. This exists
+    because the model, left to itself, reads "check the same beam in
+    shear" as asking about the shear force the result already reports
+    (live failure 2026-12-04: three identical probes of the deployed
+    service all classified the exact Q4 question "explain"). The
+    routing decision for an explicit switch is deterministic and must
+    not depend on a model's wording.
+    """
+    q = (question or "").lower()
+    if _EXPLAIN_LEAD_RE.search(q):
+        return None
+    if not any(re.search(rf"\b{re.escape(v)}\b", q) for v in _ACTION_VERBS):
+        return None
+    current = next(
+        (m for m in methods if isinstance(m, dict) and m.get("key") == current_method_key),
+        None,
+    )
+    current_words = _name_words((current or {}).get("name") or "") if current else set()
+    matched: list[str] = []
+    for m in methods:
+        if not isinstance(m, dict):
+            continue
+        key = m.get("key")
+        if not isinstance(key, str) or key == current_method_key:
+            continue
+        phrases = _method_phrases(m, current_words)
+        if any(p and re.search(rf"\b{re.escape(p)}\b", q) for p in phrases):
+            matched.append(key)
+    if len(matched) == 1:
+        return matched[0]
+    return None
+
+
+# Subscripted engineering quantities: V_Rd, M_Ed, A_sw, f_cu, V_max, R_A.
+_SUBSCRIPT_SYMBOL_RE = re.compile(r"\b([A-Za-z]{1,3})_([A-Za-z][A-Za-z0-9]{0,3})\b")
+
+# What to offer when a question names a quantity no calculation has
+# produced: the check that would produce it, as (noun, ask-phrase).
+# Keyed by the symbol with separators stripped, lowercase.
+_SYMBOL_CHECKS: dict[str, tuple[str, str]] = {
+    "vrd": ("shear design", "check the beam in shear"),
+    "ved": ("shear design", "check the beam in shear"),
+    "asw": ("shear design", "check the beam in shear"),
+    "mrd": ("flexure design", "design the beam in flexure"),
+    "med": ("flexure design", "design the beam in flexure"),
+    "as": ("flexure design", "design the beam in flexure"),
+}
+
+
+def _normalise_symbol(token: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", token.lower())
+
+
+def uncomputed_symbols(question: str, baseline: dict) -> list[str]:
+    """Subscripted quantities the question names that the stored result
+    never produced — V_Rd on a beam analysis that only computed V_max.
+
+    The explain path must never assert a value for one of these. The
+    number guard cannot catch the invention, because the invented value
+    is usually borrowed from a different quantity the result DID
+    produce (live failure 2026-12-04: "V_Rd = 60 kN", equating design
+    shear resistance with the beam's max shear force — 60 is in the
+    trace, so the guard passed it). A symbol counts as produced when it
+    appears, word-bounded, in the result's symbols, labels, assumptions,
+    worked steps or checks.
+    """
+    found: list[str] = []
+    for m in _SUBSCRIPT_SYMBOL_RE.finditer(question or ""):
+        token = m.group(0)
+        if token not in found:
+            found.append(token)
+    if not found:
+        return []
+    texts: list[str] = []
+    for r in baseline.get("results", []) or []:
+        if isinstance(r, dict):
+            texts += [str(r.get("symbol") or ""), str(r.get("key") or ""), str(r.get("label") or "")]
+    for inp in baseline.get("inputs", []) or []:
+        if isinstance(inp, dict):
+            texts.append(str(inp.get("label") or ""))
+    for a in baseline.get("assumptions", []) or []:
+        texts.append(str(a))
+    for s in baseline.get("steps", []) or []:
+        if isinstance(s, dict):
+            texts += [
+                str(s.get("label") or ""),
+                str(s.get("expression") or ""),
+                str(s.get("substituted") or ""),
+            ]
+    for c in baseline.get("checks", []) or []:
+        if isinstance(c, dict):
+            texts += [str(c.get("name") or ""), str(c.get("detail") or "")]
+    out: list[str] = []
+    for token in found:
+        pattern = re.compile(rf"\b{re.escape(token)}\b", re.IGNORECASE)
+        if not any(pattern.search(t) for t in texts):
+            out.append(token)
+    return out
+
+
+def check_for_symbol(symbol: str) -> tuple[str, str] | None:
+    """The check that would produce this symbol, or None when unknown."""
+    return _SYMBOL_CHECKS.get(_normalise_symbol(symbol))
 
 
 class FollowUpFailed(Exception):
@@ -148,6 +308,23 @@ def classify(
         )
     methods = [m for m in (methods or []) if isinstance(m, dict) and isinstance(m.get("key"), str)]
     method_keys = {m["key"] for m in methods}
+    # Code-first method switch, before the model is consulted: an
+    # explicit "run this other calculation" must route even when the
+    # model would read it as a question about the stored result (the
+    # live Q4 failure — the model classified the exact question
+    # "explain" three times running against the deployed service).
+    detected = _detect_new_calculation(question, methods, current_method_key)
+    if detected is not None:
+        method = next(m for m in methods if m["key"] == detected)
+        return (
+            {
+                "kind": "new_calculation",
+                "change": None,
+                "methodKey": detected,
+                "reason": f"Asks to run the {method.get('name') or detected} calculation.",
+            },
+            {"provider": "code", "model": None},
+        )
     vary_lines = "\n".join(
         f"- {v.get('key')}: {v.get('label')} (currently {v.get('value')})"
         for v in varyable

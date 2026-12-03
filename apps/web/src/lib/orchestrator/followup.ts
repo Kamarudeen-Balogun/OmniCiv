@@ -66,12 +66,16 @@ export type FollowUpAnswer = {
 
 /** Slim method list for the orchestrator's /follow-up: key, name, blurb
  *  and family only, no parameters — the classifier picks a key from
- *  this list, never one it invents. */
+ *  this list, never one it invents. `keywords` are the words that name
+ *  the method, for the classifier's code-first method switch (an
+ *  explicit "check the beam in shear" routes in code even when the
+ *  model would read it as a question about the stored result). */
 export type FollowUpMethod = {
   key: string;
   name: string;
   blurb: string;
   family?: string;
+  keywords?: string[];
 };
 
 export type FollowUpOptions = {

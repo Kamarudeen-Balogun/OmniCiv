@@ -97,7 +97,11 @@ def build_user_message(result: dict, goal: str, explain: bool = False) -> str:
             "an input changes — which inputs it grows with, and whether the "
             "growth is linear, squared, or otherwise — but only where the "
             "formula in this block shows it. Plain, precise language. No "
-            "number outside this block."
+            "number outside this block. A quantity this result did not produce "
+            "has no value — never give it the value of a different quantity: "
+            "a design resistance is not the force it resists, and a required "
+            "steel area is not the steel provided. If the goal asks about such "
+            "a quantity, say plainly it was not computed."
         )
     else:
         lines.append(

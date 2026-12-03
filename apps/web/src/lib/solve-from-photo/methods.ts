@@ -1037,9 +1037,26 @@ export function photoMethodsForPick(code: DesignCode = "EC2"): {
   }));
 }
 
+/** Words that name each method, for the follow-up classifier's code-first
+ *  method switch: the choice-family keywords where a method has them,
+ *  else the distinctive words of its name. The classifier matches these
+ *  in code before asking the model, so an explicit "check the beam in
+ *  shear" routes even when the model would read it as a question about
+ *  the shear force the result already reports (live failure 2026-12-04). */
+function methodKeywords(key: string, name: string): string[] {
+  for (const family of PHOTO_FAMILIES) {
+    const option = family.options.find((o) => o.methodKey === key);
+    if (option) return option.keywords;
+  }
+  return name
+    .split(/[^a-z0-9]+/i)
+    .map((w) => w.toLowerCase())
+    .filter((w) => w.length >= 3);
+}
+
 /** The method list as the orchestrator's /follow-up endpoint expects it:
- *  slim — key, name, blurb and family only, no parameters — so a
- *  follow-up asking for a different calculation can be routed to one of
+ *  slim — key, name, blurb, family and keywords only, no parameters — so
+ *  a follow-up asking for a different calculation can be routed to one of
  *  them. Built from the pick payload (same vocabulary, same code) and
  *  slimmed down, so the two lists can never drift apart. */
 export function photoMethodsForFollowUp(code: DesignCode = "EC2"): {
@@ -1047,12 +1064,14 @@ export function photoMethodsForFollowUp(code: DesignCode = "EC2"): {
   name: string;
   blurb: string;
   family?: string;
+  keywords: string[];
 }[] {
   return photoMethodsForPick(code).map((m) => ({
     key: m.key,
     name: m.name,
     blurb: m.blurb,
     ...(m.family ? { family: m.family } : {}),
+    keywords: methodKeywords(m.key, m.name),
   }));
 }
 

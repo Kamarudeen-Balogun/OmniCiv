@@ -15763,3 +15763,172 @@ confirms before solving. No engine call happens for the routing itself.
   `~/workspace/omniciv-diagnosis/carry-smoke.mts` (new),
   `~/workspace/omniciv-diagnosis/thread-memory-smoke.mts` (new)
 - Manifest: `~/workspace/omniciv-diagnosis/chat-followup-new-calculation-manifest.txt` (13 files)
+
+## Q4 follow-up rework — routing live + no invented values (2026-12-04)
+
+### The live re-test failure (2026-12-04 00:36–00:40 WAT, Windows Chrome extension, 546px, admin)
+
+New WEB build serving (old composer hint gone, new hint present). Q2 solved
+(R 60, M 90, δ 5.184), Q3 varied to 8 m (δ → 16.384). Q4 "Now check the same
+beam in shear" FAILED again: a plain explanation headed "Formula that governs
+the shear result" about the old 6 m beam — no shear bulk form, no b 250 /
+V_Ed 80 carried, no links result; page search found no "V_Ed". Second defect
+in the same run: "Why is V_Rd what it is?" was answered with an invented
+V_Rd = 60 kN, equating design shear resistance with the 6 m beam's max shear
+force. No shear design was ever run, so there was no V_Rd to explain.
+
+### Root cause (diagnosed before changing anything)
+
+**The live orchestrator WAS serving the cf88dae6 code — the failure was the
+classifier model, not the deploy.** Evidence: a probe POSTing the exact live
+inputs (question, 6 m beam result, 16-method slim list for BS 8110,
+current_method_key "beam") to https://omniciv-orchestrator.onrender.com/follow-up
+returned a response containing `"methodKey": null` — a field the pre-cf88dae6
+code never returns (verified: old main.py at a4288fe9 has zero occurrences of
+`new_calculation` and its `empty` dict has no `methodKey`). The same probe
+returned kind `explain` three times running. The model reads "check the same
+beam in shear" as asking about the shear force the result already reports
+(V_max 60 kN) — a reported force is not the design check for it. And
+cf88dae6's 9 tests only proved the validation logic with a stubbed LLM
+returning canned `new_calculation` JSON; the model's real classification was
+never verified. The deploy race (orchestrator Docker build lagging the web)
+may also have applied at 00:36, but it is moot: the current build fails the
+exact live case.
+
+### Routing design (repo research applied, 2026-12-04 ~00:50 WAT)
+
+The field's answer to a drifting LLM classifier is HYBRID routing:
+deterministic rules over a closed vocabulary, a semantic/embedding router for
+the rest, LLM only as fallback — and route with the full conversation
+context, not the single message. Applied here:
+
+- **Deterministic layer (this rework, `followup.py`):** an explicit method
+  switch routes in code, before the model is consulted — an action verb
+  (check/design/size/run/calculate/verify/analyse/solve/...) plus a word
+  that names exactly one other calculation (the caller's keywords, else
+  the distinctive words of its name), never on a why/how question, never
+  when two methods match. The routing decision for an explicit switch is
+  deterministic: same query, same lane, every time, zero marginal cost.
+- **LLM fallback (unchanged, plus one prompt rule):** anything the
+  deterministic layer passes over goes to the model as before; new rule 6
+  in CLASSIFY_PROMPT states a reported quantity is not the design check
+  for it. Ambiguous requests are declined and asked, never guessed.
+- **NO embedding router added — decided from evidence, not preference.**
+  A routing test set of 11 real live phrasings (below) shows the
+  deterministic layer routes every explicit switch and correctly passes
+  over every ambiguous/vague/why/what-if phrasing. An embedding router
+  (semantic-router/FastEmbed) would add a dependency and a model download
+  to a 512 MB free-tier service for cases the deterministic layer +
+  fallback already handle, and it would still have to decline the same
+  ambiguous cases. Revisit only if a live phrasing appears that neither
+  layer routes correctly.
+- **Thread context:** routing context is the question + the stored result
+  (headline/varyable) + the current method key — that is what resolves
+  "the same beam". The VALUES come from ThreadMemory (latest variation
+  included) at carry time, not from the classifier — the method choice
+  does not depend on the span, the carried values do. `lastResult` is
+  the latest `assistant-result` turn, so a follow-up after a what-if
+  still anchors on the base result; the carry reads memory first.
+
+### The invented V_Rd — structural fix, not a prompt wish
+
+Mem0's lesson: LLM-extracted facts carry no trust model. The guard could
+not catch "V_Rd = 60 kN" because 60 IS in the trace (V_max) — the number
+was borrowed, the label invented. The fix is structural: before the
+explain narration runs, `uncomputed_symbols()` extracts subscripted
+quantities from the question (V_Rd, M_Ed, A_sw, f_cu, ...) and checks each
+against the stored result's own symbols, labels, assumptions, worked
+steps and checks. Any quantity no calculation produced is declined
+plainly — "This result doesn't include V_Rd — no shear design has been
+run for this result, so there is no V_Rd to explain. Ask me to check the
+beam in shear and I'll open it with this result's values carried over."
+— and the narration never runs. The explain prompt (prompts.py) carries
+the same rule as defence in depth. The explanation path may only cite
+values in the engine result payload or ThreadMemory.
+
+### Routing test set (evidence)
+
+11 utterances, run against the detector with no LLM (`test_routing_test_set_deterministic_layer`)
+and through full `classify()` with a stub that fails if the LLM is called
+(`test_routing_test_set_explicit_switches_route_without_llm`):
+
+| utterance | result |
+|---|---|
+| "Now check the same beam in shear" (Q4, live) | rc-beam-shear |
+| "check it in shear" | rc-beam-shear |
+| "size the links" | rc-beam-shear |
+| "design the pad footing" | pad-footing |
+| "now do the shear design" | rc-beam-shear ("design" is the verb) |
+| "now size the footing" | falls through — no footing type named |
+| "what about deflection" | falls through — about the stored result |
+| "why is V_max 60?" | falls through — why-question |
+| "what if the span was 8 m?" | falls through — same-method what-if |
+| "Check the shear links and the moment capacity" | falls through — two match |
+| "Shear?" | falls through — no action verb |
+
+### Composer typing (low priority, fixed)
+
+The textarea was `disabled` while busy, so a fill attempt landing
+mid-turn failed and had to be retried (live 2026-12-04, twice). Typing
+now stays possible while an answer is being worked on; sending still
+waits — `sendText` returns early while busy and the Send button stays
+disabled. (ChatThread.tsx, one line.)
+
+### Known gap, NOT fixed here (parent to decide)
+
+A why-question about a what-if VARIATION's numbers ("why is V_max 80?"
+after the 8 m variation) is still answered from the BASE result (6 m),
+because `lastResult` is the latest `assistant-result` turn and variations
+are `assistant-followup` turns. The guard keeps it from inventing, but
+the answer can contradict the variation the user is looking at. Fixing it
+means asking follow-ups against the latest variation instead of the base
+result — a behaviour change beyond this rework's scope.
+
+### Files
+
+- `services/orchestrator/src/followup.py` (code-first `_detect_new_calculation`,
+  `_EXPLAIN_LEAD_RE`, `_ACTION_VERBS`, prompt rule 6, `uncomputed_symbols`,
+  `check_for_symbol`)
+- `services/orchestrator/src/main.py` (explain branch: uncomputed-symbol decline)
+- `services/orchestrator/src/prompts.py` (explain hardening)
+- `services/orchestrator/tests/test_orchestrator.py` (10 new tests: 2 routing-set,
+  code-first ×2, why/two-match/no-verb fall-throughs, uncomputed_symbols unit,
+  2 endpoint; 2 existing tests reworded so their questions pass over the
+  pre-check instead of being intercepted by it)
+- `apps/web/src/lib/solve-from-photo/methods.ts` (keywords in
+  `photoMethodsForFollowUp`)
+- `apps/web/src/lib/orchestrator/followup.ts` (`FollowUpMethod.keywords?`)
+- `apps/web/src/components/orchestrator/ChatThread.tsx` (composer stays
+  typeable while busy)
+- `docs/HANDOVER.md` (this section)
+- Smokes (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/pick-contract-smoke.mts` (keyword assertions;
+  was 66, now 69), `~/workspace/omniciv-diagnosis/q4-live-probe.mts` (live
+  probe script, not a regression smoke — 3× `explain` on the pre-fix build)
+- Manifest: `~/workspace/omniciv-diagnosis/chat-followup-q4-rework-manifest.txt`
+
+### Verification (actually run)
+
+- Orchestrator pytest full suite (`~/workspace/venvs/orch-venv/bin/python -m pytest
+  tests/ -q`): **173 passed, 0 failed** (163 baseline + 10 new).
+- Node smokes: pick-contract **69/69**, carry **17/17**, thread-memory **38/38**.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo):
+  **0 errors**.
+- Full `pnpm build` (alone, ps-checked): **exit 0** (157 files precached).
+- No engine change, no migration, no workflow run expected.
+
+### Live verification owed (parent, after push + deploy of BOTH services)
+
+- Repeat Q4 in the same chat as Q2/Q3: the shear bulk form must open with
+  b 250 mm and V_Ed 80 kN carried (labelled as carried), d and Asl empty,
+  f_cu 25 / f_y 460 assumed per BS 8110 labelled; solving must give the
+  links result, not an explanation.
+- "Why is V_Rd what it is?" on a beam with no shear design run must answer
+  that no shear design has been run, with NO V_Rd number anywhere.
+- Q3 still a same-method variation; "why is V_max 60 kN?" still an
+  explanation.
+- Composer: typing while an answer is being worked on must not drop text.
+- NOTE: the orchestrator is a separate Render service with a Docker build
+  that lags the web deploy — confirm the orchestrator build has finished
+  before re-testing (the live probe script above is the check: the exact
+  Q4 inputs must return kind `new_calculation`).
