@@ -10512,3 +10512,325 @@ Engine suite **850 passed** (835 + 15 new DDM tests); `pnpm -r typecheck` 0 erro
 ### Live checks owed (parent, mide, after push + deploy + Publish)
 
 Wizard run on the DDM golden after deploy *and* after the deferred wizard wiring lands (M_o 189.97, end-span 49.39/98.78/132.98, governing steel 1629.2); methods catalog entry renders with ACI 318 §8.10; Learn rc-slab-design lesson renders the DDM prose + worked panel + checkpoints; Publish reinforced-concrete-beam after deploy.
+
+## Wizard wiring — pavement group (2026-12-03, coordinator, batch 1 of 9)
+
+First group of the wizard-wiring mega-batch (22+ deferred methods; pile fix
+bf046f39 unblocked NewAnalysisWizard.tsx). Wired the three pavement methods
+into the wizard, one at a time, following the pad-footing template; full
+wiring guide for the remaining groups:
+`~/workspace/omniciv-diagnosis/wizard-wiring-guide.md`.
+
+### What was wired (NewAnalysisWizard.tsx only — no engine, no DB change)
+
+- **pavement-traffic** (transport.pavement_traffic v0.1.0, AASHTO 1993):
+  state ptAADT 5000, ptPctHeavy 8, ptDD 0.5, ptLDF 0.8, ptTF 1.5, ptGrowth 3,
+  ptLife 20; inputsValid AADT>0, TF>0, growth≥0, life>0, pct 0–100, DD/LDF
+  null-or-(0,1]; body sends DD/LDF only when positive (engine defaults
+  0.5/0.8 when omitted).
+- **pavement-flexible** (transport.pavement_flexible v0.1.0, AASHTO 1993):
+  state pvW18 2353845, pvCBR 7.5, pvReliability 90, pvS0 0.45, pvP0 4.2,
+  pvPt 2.5, pvA1 0.44, pvD1 100, pvA2 0.14, pvD2 175, pvM2 1.0, pvA3 0.11,
+  pvD3 200, pvM3 1.0; inputsValid W18>0, CBR>0, a1>0, D1>0, pt<p0 when both
+  given; a cleared D2/D3 omits that layer from the body.
+- **pavement-rigid** (transport.pavement_rigid v0.1.0, AASHTO 1993):
+  state prE 30000, prH 200, prK 0.05, prMu 0.15, prP 50, prA 150, prFr 4.5;
+  inputsValid h>0, k>0, P>0, f_r>0, μ null-or-[0,0.5); body omits E/μ/a when
+  cleared (engine defaults 30000/0.15/150).
+
+Each method got all 10 touchpoints: example import, MethodKey union,
+METHOD_CONFIGS entry (Transportation/grid, version from the example
+provenance), state, prefill branch, inputsValid branch + deps (per-branch
+audit, 0 missing), run-body branch, Inputs-step UI (NumberField only, never
+Number(e.target.value)), review rows. run.ts buildInputs + testing baselines
+were already wired; the wizard was the only missing surface. The method
+picker derives from METHOD_CONFIGS, so all three surface automatically;
+"Typical values" is shared/automatic from the worked example.
+
+### Verification actually run
+
+- `pnpm -r typecheck` 0 errors; `pnpm -r build` exit 0 (SW 149 files),
+  sequential.
+- Engine suite **850 passed** (no engine change in this batch).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes (**65 examples**, local engine on
+  127.0.0.1:8000, stopped afterwards).
+- New smoke `~/workspace/omniciv-diagnosis/pavement-wizard-smoke.mts`
+  **130/130**: golden bodies through buildEngineInputs equal the golden
+  engine payloads (traffic/flexible/rigid), refusal bodies return null
+  (AADT/TF/life 0, pct 101, growth −1, W18/CBR/a1/D1 0, h/k/P/f_r 0),
+  DD/LDF-cleared and D2/D3-cleared bodies omit the optional fields, μ 0.5
+  is omitted by buildInputs (refused by the wizard's inputsValid), plus
+  static assertions for every wiring touchpoint and golden default.
+  NOTE: `npx tsx` hangs in this environment (even a trivial --eval never
+  returns); the smoke runs via esbuild bundle instead:
+  `esbuild --bundle --platform=node --format=esm --alias:@=<repo>/apps/web/src
+  --alias:server-only=<diagnosis>/stub-server-only.mjs --outfile=/tmp/…mjs
+  <smoke>` then `node /tmp/…mjs` (esbuild at
+  ~/workspace/omniciv-diagnosis/node_modules/.bin/esbuild, installed with
+  tsx@4.20.3 --no-save into the diagnosis dir).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/pavement-wizard-push-manifest.txt` (2 files,
+NUL-separated, exactly one trailing NUL). No migration. This push does NOT
+trigger auto-publish (NewAnalysisWizard.tsx is not under services/compute/**
+or apps/web/src/lib/compute/**) and needs no Publish — the methods were
+already published by the pavement engine batch.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run each of the three methods from the wizard on the golden defaults
+(traffic W18 2,353,845; flexible SN_req 3.47 / SN_prov 3.56 / U 0.974;
+rigid σ_e 2.415 governing, U 0.537).
+
+## Wizard wiring — water-treatment group (2026-12-03, worker, batch 2 of 9)
+
+Second group of the wizard-wiring mega-batch (22+ deferred methods). Wired
+the two water-treatment methods into the wizard, one at a time, following
+the pad-footing template (pavement batch 1 as the second example); full
+wiring guide:
+`~/workspace/omniciv-diagnosis/wizard-wiring-guide.md`.
+
+### What was wired (NewAnalysisWizard.tsx only — no engine, no DB change)
+
+- **rapid-sand-filter** (env.water_filtration v0.1.0, Ten States Standards):
+  state wfSolveFor "design", wfFlow 10000, wfRate 5, wfNBeds 4, wfBedArea
+  null, wfBackwashRate 30, wfBackwashMin 10, wfBackwashesPerDay 1;
+  inputsValid flow>0, rate>0, nBeds integer ≥ 1, check mode bedArea>0,
+  backwash rate/min null-or->0, backwashes/day null-or-≥0; body never sends
+  bedArea in design mode (it is the answer — the engine refuses it there)
+  and sends it in check mode; backwash rate/min omitted when cleared
+  (engine defaults 30 m/h, 10 min), backwashes/day sent when ≥ 0 (0 is a
+  real value: no backwash water that day).
+- **disinfection-ct** (env.water_disinfection v0.1.0, USEPA SWTR + WHO
+  Drinking-water Guidelines): state wdFlow 10000, wdDemand 1.0, wdResidual
+  0.5, wdContactMin 30, wdCtReq 45; inputsValid flow>0, contact>0, ctReq>0,
+  demand/residual non-null and ≥ 0 (a zero dose is refused by the engine,
+  not by the wizard — the payload builds and the run fails honestly
+  there); CT_req is a given regulatory value, never looked up.
+
+Each method got all 10 touchpoints: example import, MethodKey union,
+METHOD_CONFIGS entry (Environmental/sparkle, version from the example
+provenance), state, prefill branch, inputsValid branch + deps (per-branch
+audit, 0 missing), run-body branch, Inputs-step UI (NumberField only, never
+Number(e.target.value)), review rows. run.ts buildInputs + testing baselines
+were already wired (baselines use slugs "water-filtration" /
+"water-disinfection"); the wizard was the only missing surface. The method
+picker derives from METHOD_CONFIGS, so both surface automatically;
+"Typical values" is shared/automatic from the worked example. No
+clause/edition/page invented anywhere: filtration cites Ten States
+Standards with the rate as a given design input; disinfection cites USEPA
+SWTR (CT tables) + WHO Guidelines with CT_req as a given and CT computed
+with the applied dose as C (assumption flagged in the example).
+
+### Verification actually run
+
+- `pnpm -r typecheck` 0 errors; `pnpm -r build` exit 0 (SW 149 files, 0
+  warnings), sequential.
+- Engine suite **850 passed** (no engine change in this batch).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes (**65 examples**, local engine on
+  127.0.0.1:8000, stopped afterwards).
+- New smoke `~/workspace/omniciv-diagnosis/water-wizard-smoke.mts`
+  **76/76**: golden bodies through buildEngineInputs equal the golden
+  engine payloads (filtration design + check with 20 m² beds; disinfection
+  golden + short-contact 20 min), refusal bodies return null (filtration:
+  flow/rate 0, nBeds 0, nBeds 2.5, check without bedArea, check bedArea 0;
+  disinfection: flow/contact/ctReq 0, demand/residual −1), backwash-cleared
+  bodies omit rate/duration, backwashes/day 0 is sent, zero
+  demand+residual builds a payload (engine refuses the zero dose), plus
+  static assertions for every wiring touchpoint and golden default. Runs
+  via esbuild bundle (npx tsx hangs in this environment — see the pavement
+  batch section for the command).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/water-wizard-push-manifest.txt` (2 files,
+NUL-separated, exactly one trailing NUL). No migration. This push does NOT
+trigger auto-publish (NewAnalysisWizard.tsx is not under services/compute/**
+or apps/web/src/lib/compute/**) and needs no Publish — the methods were
+already published by the water-treatment engine batch.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run each of the two methods from the wizard on the golden defaults
+(filtration A 83.33 m², A_f 21 m², v_actual 4.96 m/h, V_bw 420 m³/day
+(4.2%), v_one_out 6.61 m/h; disinfection D 1.5 mg/L, CT 45 mg·min/L,
+margin 0, M 15 kg/day), plus a check run with 20 m² beds (must fail
+honestly at 5.21 m/h) and a short-contact run (must fail honestly at
+CT 30).
+
+## Wizard wiring — hydrology group (2026-12-03, worker, batch 3 of 9)
+
+Third group of the wizard-wiring mega-batch (22+ deferred methods). Wired
+the four hydrology methods into the wizard, one at a time, typechecking
+after each (rational, hydrograph, flood, infiltration), following the
+pad-footing template (pavement batch 1 and water batch 2 as examples); full
+wiring guide:
+`~/workspace/omniciv-diagnosis/wizard-wiring-guide.md`.
+
+### What was wired (NewAnalysisWizard.tsx only — no engine, no DB change)
+
+- **rational-runoff** (hyd.rational_runoff v0.1.0, Chow — Applied
+  Hydrology): state hrArea 2.5, hrCoeff 0.45, hrFlowPath 800, hrSlope
+  0.02, hrIntensity 80; inputsValid area>0, path>0, slope>0, intensity>0,
+  coeff in (0,1]; intensity is a given IDF input, read at duration Tc —
+  never calculated.
+- **unit-hydrograph** (hyd.unit_hydrograph v0.1.0, Chow — Applied
+  Hydrology): state hhRainfall 80, hhLosses 30, hhArea 2.5, hhBaseTime 6;
+  inputsValid rainfall>0, area>0, base>0, losses ≥ 0 and < rainfall; the
+  triangular hydrograph (SCS / Snyder convolution is NOT implemented).
+- **flood-frequency** (hyd.flood_frequency v0.1.0, Chow — Applied
+  Hydrology): state hfMean 45, hfStd 12, hfReturnPeriod 100, hfNYears 20;
+  inputsValid mean>0, std>0, T>1, n integer ≥ 2; Gumbel by the method of
+  moments (Log-Pearson III is NOT implemented).
+- **infiltration** (hyd.infiltration v0.1.0, Chow — Applied Hydrology):
+  state hiRainfall 60, hiRunoff 24, hiDuration 3; inputsValid
+  rainfall>0, duration>0, runoff ≥ 0 and ≤ rainfall; Φ-index only
+  (Horton / Green–Ampt time-varying infiltration is NOT implemented).
+
+Each method got all 10 touchpoints: example import, MethodKey union,
+METHOD_CONFIGS entry (Hydraulics/activity, version from the example
+provenance), state, prefill branch, inputsValid branch + deps (per-branch
+audit, 0 missing — all 16 state vars in the deps array), run-body branch,
+Inputs-step UI (NumberField only, never Number(e.target.value)), review
+rows. run.ts buildInputs + testing baselines were already wired; the
+wizard was the only missing surface. The method picker derives from
+METHOD_CONFIGS, so all four surface automatically; "Typical values" is
+shared/automatic from the worked example. No clause/edition/page invented
+anywhere: all four cite "Chow — Applied Hydrology" with no clause,
+edition or page number, as in the engine batch.
+
+### Verification actually run
+
+- `pnpm -r typecheck` 0 errors (run after each method, and once more at
+  the end); `pnpm -r build` exit 0 (SW 149 files, 0 warnings),
+  sequential.
+- Engine suite **850 passed** (no engine change in this batch).
+- Node tests **17/17** (testing-sync, citations, levelling).
+- Fallback regen `--check` passes (**65 examples**, local engine on
+  127.0.0.1:8000, started for the check, stopped afterwards — pidfile
+  held the wrapper PID, the real uvicorn PID was killed and the port
+  verified closed).
+- New smoke `~/workspace/omniciv-diagnosis/hydrology-wizard-smoke.mts`
+  **109/109**: golden bodies through buildEngineInputs equal the golden
+  engine payloads (rational area 2.5 / C 0.45 / L 800 / S 0.02 /
+  i 80; hydrograph P 80 / losses 30 / A 2.5 / T_b 6; flood mean 45 /
+  s 12 / T 100 / n 20; infiltration P 60 / R 24 / t 3), refusal bodies
+  return null (rational: area/path/slope/intensity 0, coeff 0 and 1.5;
+  hydrograph: losses = rainfall and > rainfall, rainfall/area/base 0,
+  losses −1; flood: T 1 and 0, n 1 and 1.5, mean/std 0; infiltration:
+  runoff > rainfall, rainfall/duration 0, runoff −1), zero runoff builds
+  a payload (the catchment keeps the whole storm — a real edge), plus
+  static assertions for every wiring touchpoint and golden default. Runs
+  via esbuild bundle (npx tsx hangs in this environment — see the
+  pavement batch section for the command).
+
+### Push manifest
+
+`~/workspace/omniciv-diagnosis/hydrology-wizard-push-manifest.txt` (2
+files, NUL-separated, exactly one trailing NUL). No migration. This push
+does NOT trigger auto-publish (NewAnalysisWizard.tsx is not under
+services/compute/** or apps/web/src/lib/compute/**) and needs no Publish
+— the methods were already published by the hydrology engine batch.
+
+### Live checks owed (parent, mide, after push + deploy)
+
+Run each of the four methods from the wizard on the golden defaults
+(rational Tc 15.1 min, Qp 25.0 m³/s, q 10.0 m³/s/km²; hydrograph P_e
+50 mm, V 125,000 m³, Qp 11.57 m³/s, Qavg 5.79 m³/s; flood β 9.36 m³/s,
+u 39.60 m³/s, y_100 4.60, Q100 82.6 m³/s; infiltration L 36 mm,
+Φ 12.0 mm/hr), plus the refusal cases (losses ≥ rainfall, runoff >
+rainfall, n < 2, T ≤ 1, coeff outside (0,1]), a large-catchment run
+(must carry the small-catchment limitation) and a short-record run (must
+carry the limitation).
+
+## Flag/report improvements — admin detail + re-run, scaled list (2026-12-03 ~07:52–08:20 WAT, coordinator; owner direction 07:47 WAT)
+
+Owner resolved the first test report himself, then directed: the feature
+must scale to ~100 reports a day without the UI falling apart (especially
+on mobile), and an admin must be able to SEE the flagged calculation to
+judge whether it is actually wrong or correct. Built as two pieces, one
+combined push.
+
+**Piece 1 — admin report-detail view + engine re-run.**
+New route `/settings/reports/[reportId]` (admin-only; redirects to
+`/settings` otherwise, `notFound()` when missing). The detail page
+(`CalculationReportDetail.tsx`) shows: reason + status chips, analysis
+title (link to the live analysis when it still exists, else a plain
+"analysis deleted — only the snapshot survives" note), module + module
+version + engine version, reporter + date, the reporter's note, the
+flagged result line highlighted, and the snapshotted inputs rendered
+readably via `summarizeInputs` (engine quantity objects as "8 m"; honest
+"No stored inputs" when the snapshot is absent — never invented).
+"Re-run this calculation" recomputes the exact snapshotted inputs on the
+current sandboxed engine (`runComputeInputs`, never the LLM) and shows
+the original vs recomputed headline results side by side
+(`compareResultSets`, same 1e-6 tolerance as the report verifier):
+verdict match / mismatch, per-result Reported / Re-run / Match|Differs
+rows, plus notes when the module or engine version changed since the
+report was filed — so the admin can tell a wrong number from wrong
+inputs from a changed engine. Honest outcomes when there is nothing to
+compare: engine-unavailable (engine asleep / unreachable), no-inputs (no
+stored inputs), no-original (analysis deleted — fresh numbers only).
+Resolve (status + note the reporter reads) lives on the detail page, and
+a "Next open report" link lets the admin work the queue newest-first
+without going back to the list. Data: `fetchReportDetailAdmin`
+(admin-only, row + inputs_snapshot + live analysis via
+`fetchAnalysisBySlug` in try/catch + next open id) and
+`rerunReportCalculation` in `lib/db/calculation-reports.ts`; server
+action `rerunCalculationReportAction` (nothing written, no revalidate).
+Types `ReportRerun` / `ReportRerunOutcome` + optional `inputsSnapshot`
+on `CalculationReport` in the shared `lib/calculation-reports.ts`.
+
+**Piece 2 — admin list that scales.**
+`fetchReportsAdminPage` (admin-only): server-side pagination (20/page,
+clamped 1–50), status filter, search across analysis title / module key /
+reporter name (reporter via a profiles lookup capped at 50, folded into
+the same `.or(...)`; search term escaped for ilike via pure
+`escapeIlike`), per-status head counts computed under the same search
+filter so the chips never lie; `totalPages` via pure
+`adminReportsPageMath`. The admin card is now a triage list: status
+chips with counts, search (applies on submit/Enter, not per keystroke),
+compact mobile-first rows (status chip + reason, title link to the
+detail page, reporter · date · module line), pagination footer
+("Page N of M · T reports", h-11 Prev/Next), loading state that disables
+controls instead of showing stale rows, per-filter / per-search / empty
+states. The inline per-row resolve form is GONE — resolve lives on the
+detail page only. List rows select SELECT_COLS only (no inputs_snapshot),
+so a 100-report day stays light. Settings page loads the first page
+server-side (`fetchReportsAdminPage({})`) and passes `initialPage`.
+Docs: the projects-analyses-reports guide's "Verify and sign off"
+section now names the flag flow (3 sentences). Reporter list untouched
+(functionally — the optional type field typechecks through). Chat link
+verified still pointing at `#report-calculation`
+(`ChatThread.tsx:1998`).
+
+**Verification actually run:** typecheck 0; build 0 (sequential — the
+piece-2 worker waited out the parallel wizard worker's build first, the
+same `.next` clash the piece-1 worker hit); node tests 21/21. E2E re-run
+check without a browser (local engine 127.0.0.1:8000, script
+`~/workspace/omniciv-diagnosis/flag-rerun-check.mts`): RC beam flexure
+testing input re-ran on the engine, fresh moduleVersion 0.3.0 — **5/5
+checks MATCH** the stored fallback (M_Rd 247.561 kN·m, x 156.65 mm,
+z 387.34 mm, x/d 0.3481, ρ 1.089%); same inputs with As 1470 → 1200 —
+**5/5 DIFFER** (M_Rd 247.561 → 208.095, x 156.65 → 127.877,
+z 387.34 → 398.849, x/d 0.3481 → 0.2842, ρ 1.089 → 0.889). Pure-logic
+smoke 12/12 (escapeIlike `\`/`%`/`_`, page math 0/20→1, 20/20→1,
+21/20→2, 100/20→5). The paged query itself is untested against live
+Supabase data (pure helpers only) — live check covers it.
+
+**Push:** combined manifest
+`~/workspace/omniciv-diagnosis/flag-improvements-manifest.txt` (8 unique
+files, NUL-separated, exactly one trailing NUL; piece manifests
+`flag-detail-rerun-manifest.txt` + `flag-list-scale-manifest.txt` merged).
+No migration — RLS unchanged (reporter-own read, admin all, member
+insert, admin update, no delete). This push does NOT trigger
+auto-publish (no paths under `services/compute/**` or
+`apps/web/src/lib/compute/**` touched) — no Publish needed. Live checks
+owed after the push (parent, owner as admin + mide): open
+`/settings/reports/<id>` for the resolved test report, press Re-run and
+confirm the match verdict; file a second report as mide and work the
+list — status chips with counts, search by analysis/module/reporter,
+pagination, Next-open-report flow — on a phone.

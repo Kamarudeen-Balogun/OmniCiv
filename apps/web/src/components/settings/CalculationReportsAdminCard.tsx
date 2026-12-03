@@ -1,18 +1,16 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
-import { useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
-import { useToast } from "@/components/ui/Toast";
-import { resolveCalculationReportAction } from "@/app/(app)/settings/actions";
+import { listCalculationReportsAction } from "@/app/(app)/settings/actions";
 import {
   REPORT_REASON_LABELS,
   REPORT_STATUSES,
   REPORT_STATUS_LABELS,
-  type CalculationReport,
+  type AdminReportsPage,
   type ReportStatus,
 } from "@/lib/calculation-reports";
 
@@ -22,64 +20,70 @@ const STATUS_CHIP: Record<ReportStatus, "danger" | "info" | "verified"> = {
   resolved: "verified",
 };
 
-const MAX_NOTE = 2000;
-
 /**
  * Calculation reports — the admin review surface (Settings, admin only).
  *
- * Every report a user files on a calculation lands here, newest first, with
- * the exact calculation snapshotted (module + engine version, analysis
- * title, the result line it concerns) so the reviewer can reproduce it
- * without guessing. The admin moves a report between open / investigating /
- * resolved and leaves a resolution note the reporter can read on the
- * analysis page and in their own list. Reports are never deleted — a
- * resolved report stays on the list as the record.
+ * The list is paged (20 per page) with status chips that carry their
+ * counts and a search that matches the analysis title, the module key or
+ * the reporter's name — built to stay usable at ~100 reports a day on a
+ * phone. Each row links to the report's review page, where the admin
+ * re-runs the calculation against the engine and resolves it with a note
+ * the reporter can read. Reports are never deleted — a resolved report
+ * stays on the list as the record.
  */
-export function CalculationReportsAdminCard({ initial }: { initial: CalculationReport[] }) {
-  const toast = useToast();
-  const router = useRouter();
+export function CalculationReportsAdminCard({ initialPage }: { initialPage: AdminReportsPage }) {
   const [filter, setFilter] = useState<ReportStatus | "all">("all");
-  const [liveReports, setLiveReports] = useState<CalculationReport[]>(initial);
-  useEffect(() => setLiveReports(initial), [initial]);
-  // Per-report resolve draft: the status + note the admin is about to save.
-  const [drafts, setDrafts] = useState<Record<string, { status: ReportStatus; note: string }>>({});
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [live, setLive] = useState<AdminReportsPage>(initialPage);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  useEffect(() => setLive(initialPage), [initialPage]);
+  // The first render already has the server page — only fetch when the
+  // admin actually changes a filter, the search or the page.
+  const firstRun = useRef(true);
 
-  const visible = liveReports.filter((r) => filter === "all" || r.status === filter);
-  const openCount = liveReports.filter((r) => r.status === "open").length;
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    listCalculationReportsAction({ status: filter, search: appliedSearch, page })
+      .then((res) => {
+        if (!cancelled) setLive(res);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Could not load the reports.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, appliedSearch, page]);
 
-  function draftFor(r: CalculationReport) {
-    return drafts[r.id] ?? { status: r.status, note: r.resolutionNote ?? "" };
+  const counts = live.counts;
+  const chips: { key: ReportStatus | "all"; label: string; count: number }[] = [
+    { key: "all", label: "All", count: counts.all },
+    { key: "open", label: "Open", count: counts.open },
+    { key: "investigating", label: "Investigating", count: counts.investigating },
+    { key: "resolved", label: "Resolved", count: counts.resolved },
+  ];
+
+  function applySearch() {
+    setAppliedSearch(searchInput.trim());
+    setPage(1);
   }
 
-  function save(r: CalculationReport) {
-    const draft = draftFor(r);
-    setError(null);
-    setSavingId(r.id);
-    startTransition(async () => {
-      const res = await resolveCalculationReportAction(r.id, draft.status, draft.note.trim() || null);
-      setSavingId(null);
-      if (!res.ok) {
-        setError(res.error);
-        return;
-      }
-      setLiveReports((rs) =>
-        rs.map((x) =>
-          x.id === r.id
-            ? {
-                ...x,
-                status: draft.status,
-                resolutionNote: draft.note.trim() || null,
-                resolvedAt: draft.status === "resolved" ? new Date().toISOString() : null,
-              }
-            : x,
-        ),
-      );
-      toast.success("Report updated", `Marked ${REPORT_STATUS_LABELS[draft.status].toLowerCase()}.`);
-      router.refresh();
-    });
+  function clearSearch() {
+    setSearchInput("");
+    setAppliedSearch("");
+    setPage(1);
   }
 
   return (
@@ -87,7 +91,7 @@ export function CalculationReportsAdminCard({ initial }: { initial: CalculationR
       <header className="border-b border-border px-4 py-3">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Icon name="alert-triangle" size={16} className="text-primary" /> Calculation reports
-          {openCount > 0 ? <Chip variant="danger">{openCount} open</Chip> : null}
+          {counts.open > 0 ? <Chip variant="danger">{counts.open} open</Chip> : null}
         </h2>
         <p className="mt-1 text-xs text-muted">
           Users flag calculations they think are wrong. Each report keeps the exact module,
@@ -96,27 +100,72 @@ export function CalculationReportsAdminCard({ initial }: { initial: CalculationR
       </header>
 
       <div className="flex flex-wrap gap-2 px-4 py-3">
-        {(["all", ...REPORT_STATUSES] as const).map((f) => (
+        {chips.map((c) => (
           <button
-            key={f}
+            key={c.key}
             type="button"
-            onClick={() => setFilter(f)}
-            className={`h-9 rounded-full border px-3 text-sm ${filter === f ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-muted"}`}
-            aria-pressed={filter === f}
+            disabled={loading}
+            onClick={() => {
+              setFilter(c.key);
+              setPage(1);
+            }}
+            className={`h-11 rounded-full border px-3 text-sm disabled:opacity-60 ${filter === c.key ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-muted"}`}
+            aria-pressed={filter === c.key}
           >
-            {f === "all" ? "All" : REPORT_STATUS_LABELS[f]}
+            {c.label} {c.count}
           </button>
         ))}
       </div>
 
-      {visible.length === 0 ? (
+      <form
+        className="flex gap-2 px-4 pb-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          applySearch();
+        }}
+      >
+        <label className="sr-only" htmlFor="admin-reports-search">
+          Search reports
+        </label>
+        <input
+          id="admin-reports-search"
+          type="search"
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          disabled={loading}
+          placeholder="Search analysis, module or reporter…"
+          className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm disabled:opacity-60"
+        />
+        <button type="submit" disabled={loading} className="btn btn-primary h-11 px-4 text-sm disabled:opacity-60">
+          Search
+        </button>
+        {appliedSearch ? (
+          <button
+            type="button"
+            onClick={clearSearch}
+            disabled={loading}
+            className="btn h-11 px-3 text-sm disabled:opacity-60"
+          >
+            Clear
+          </button>
+        ) : null}
+      </form>
+
+      {loading ? (
+        <p className="px-4 pb-4 text-sm text-muted">Loading…</p>
+      ) : error ? (
+        <p className="px-4 pb-4 text-sm text-danger">{error}</p>
+      ) : live.reports.length === 0 ? (
         <p className="px-4 pb-4 text-sm text-muted">
-          {filter === "all" ? "No calculation reports yet." : `No ${REPORT_STATUS_LABELS[filter].toLowerCase()} reports.`}
+          {appliedSearch
+            ? `No reports match “${appliedSearch}”.`
+            : filter === "all"
+              ? "No calculation reports yet."
+              : `No ${REPORT_STATUS_LABELS[filter].toLowerCase()} reports.`}
         </p>
       ) : (
         <ul className="divide-y divide-border">
-          {visible.map((r) => {
-            const draft = draftFor(r);
+          {live.reports.map((r) => {
             const link =
               r.projectSlug && r.analysisSlug
                 ? `/projects/${r.projectSlug}/analyses/${r.analysisSlug}`
@@ -130,72 +179,60 @@ export function CalculationReportsAdminCard({ initial }: { initial: CalculationR
                 </p>
                 <p className="mt-1 text-sm">
                   {link ? (
-                    <Link href={link as Route} className="font-medium text-primary hover:underline">
+                    <Link
+                      href={link as Route}
+                      className="inline-flex min-h-11 items-center font-medium break-words text-primary hover:underline"
+                    >
                       {r.analysisTitle}
                     </Link>
                   ) : (
-                    <span className="font-medium">{r.analysisTitle}</span>
-                  )}{" "}
-                  <span className="text-muted">
-                    · {r.moduleKey}
-                    {r.moduleVersion ? ` ${r.moduleVersion}` : ""}
-                    {r.engineVersion ? ` · engine ${r.engineVersion}` : ""}
-                  </span>
+                    <span className="font-medium break-words">{r.analysisTitle}</span>
+                  )}
                 </p>
                 <p className="mt-0.5 text-xs text-faint">
                   {r.reporterName ?? "A member"} ·{" "}
-                  {new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                  {new Date(r.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}{" "}
+                  · {r.moduleKey}
+                  {r.moduleVersion ? ` ${r.moduleVersion}` : ""}
                 </p>
-                {r.note ? <p className="mt-1 text-sm text-muted">{r.note}</p> : null}
-
-                <div className="mt-2 space-y-2">
-                  <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-muted">Status</span>
-                    <select
-                      value={draft.status}
-                      onChange={(e) =>
-                        setDrafts((d) => ({ ...d, [r.id]: { ...draft, status: e.target.value as ReportStatus } }))
-                      }
-                      className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm sm:w-56"
-                      aria-label={`Status for report on ${r.analysisTitle}`}
-                    >
-                      {REPORT_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {REPORT_STATUS_LABELS[s]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-muted">
-                      Resolution note <span className="font-normal">(shown to the reporter)</span>
-                    </span>
-                    <input
-                      type="text"
-                      value={draft.note}
-                      onChange={(e) =>
-                        setDrafts((d) => ({ ...d, [r.id]: { ...draft, note: e.target.value.slice(0, MAX_NOTE) } }))
-                      }
-                      maxLength={MAX_NOTE}
-                      placeholder="What did you find?"
-                      className="h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => save(r)}
-                    disabled={savingId === r.id}
-                    className="btn btn-primary h-11 px-4 text-sm disabled:opacity-60"
+                <p className="mt-2">
+                  <Link
+                    href={`/settings/reports/${r.id}` as Route}
+                    className="inline-flex h-11 min-w-11 items-center rounded-lg border border-border bg-surface px-4 text-sm font-medium text-primary"
                   >
-                    {savingId === r.id ? "Saving…" : "Save review"}
-                  </button>
-                </div>
+                    Review
+                  </Link>
+                </p>
               </li>
             );
           })}
         </ul>
       )}
-      {error ? <p className="px-4 pb-3 text-sm text-danger">{error}</p> : null}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3">
+        <p className="text-xs text-muted">
+          Page {live.page} of {live.totalPages} · {live.total} report{live.total === 1 ? "" : "s"}
+        </p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={loading || live.page <= 1}
+            className="btn h-11 px-4 text-sm disabled:opacity-60"
+          >
+            Prev
+          </button>
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.min(live.totalPages, p + 1))}
+            disabled={loading || live.page >= live.totalPages}
+            className="btn h-11 px-4 text-sm disabled:opacity-60"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+
       <p className="px-4 pb-3 text-xs text-faint">
         Reports are never deleted — resolving one keeps it on the list as the record.
       </p>

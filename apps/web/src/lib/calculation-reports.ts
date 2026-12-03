@@ -9,6 +9,9 @@
  * imports from here.
  */
 
+import type { Json } from "@/lib/db/database.types";
+import type { ResultCheck } from "@/lib/compute/verify";
+
 export const REPORT_REASONS = [
   "wrong_result",
   "wrong_formula",
@@ -53,9 +56,53 @@ export type CalculationReport = {
   moduleKey: string;
   moduleVersion: string | null;
   engineVersion: string | null;
+  /** The inputs the report was filed with, as stored (may be absent for
+   *  reports filed before snapshots landed). */
+  inputsSnapshot?: Json | null;
   resolutionNote: string | null;
   resolvedAt: string | null;
   resolvedByName: string | null;
   createdAt: string;
   isMine: boolean;
+};
+
+/** Outcome of an admin re-run of a reported calculation against the live engine. */
+export type ReportRerunOutcome = "match" | "mismatch" | "engine-unavailable" | "no-inputs" | "no-original";
+/** The re-run verdict: fresh engine numbers compared against the reported
+ *  (stored) results, plus whether the module or engine moved since the
+ *  report was filed. Nothing here is written back — a re-run is a check,
+ *  not an edit. */
+export type ReportRerun = {
+  outcome: ReportRerunOutcome;
+  checks: ResultCheck[];
+  engineVersion: string | null;
+  freshModuleVersion: string | null;
+  moduleChanged: boolean;
+  engineChanged: boolean;
+  message: string | null;
+  ranAt: string;
+};
+
+/**
+ * Escape a user-typed search term for a Supabase ilike pattern: a literal
+ * backslash, % or _ in the term must not act as a wildcard. Normal text is
+ * left alone.
+ */
+export function escapeIlike(term: string): string {
+  return term.replace(/\\/g, "\\\\").replace(/%/g, "\\%").replace(/_/g, "\\_");
+}
+
+/** Page maths for the admin reports list: at least one page, even empty. */
+export function adminReportsPageMath(total: number, pageSize: number): { totalPages: number } {
+  return { totalPages: Math.max(1, Math.ceil(total / pageSize)) };
+}
+
+/** One page of the admin reports list, with the counts the filter chips show. */
+export type AdminReportsPage = {
+  reports: CalculationReport[];
+  total: number;
+  counts: { all: number; open: number; investigating: number; resolved: number };
+  page: number;
+  pageSize: number;
+  totalPages: number;
 };

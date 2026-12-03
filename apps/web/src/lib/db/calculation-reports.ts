@@ -5,14 +5,23 @@ import { myProjectRole } from "@/lib/db/project-access";
 import { fetchDisplayName, resolveCommentTarget } from "@/lib/db/notifications";
 import type { Json } from "@/lib/db/database.types";
 import {
+  adminReportsPageMath,
+  escapeIlike,
   REPORT_REASONS,
   REPORT_STATUSES,
+  type AdminReportsPage,
   type CalculationReport,
   type ReportReason,
+  type ReportRerun,
   type ReportStatus,
 } from "@/lib/calculation-reports";
+import { fetchAnalysisBySlug } from "@/lib/db/analyses";
+import { runComputeInputs } from "@/lib/compute/run";
+import { compareResultSets, type ResultCheck } from "@/lib/compute/verify";
+import { summarizeInputs } from "@/lib/compute/what-if";
+import type { ResultValue } from "@/lib/compute/types";
 
-export type { CalculationReport, ReportReason, ReportStatus } from "@/lib/calculation-reports";
+export type { AdminReportsPage, CalculationReport, ReportReason, ReportRerun, ReportRerunOutcome, ReportStatus } from "@/lib/calculation-reports";
 export { REPORT_REASONS, REPORT_STATUSES, REPORT_REASON_LABELS, REPORT_STATUS_LABELS } from "@/lib/calculation-reports";
 
 /**
@@ -51,6 +60,7 @@ type ReportRow = {
   module_key: string;
   module_version: string | null;
   engine_version: string | null;
+  inputs_snapshot?: Json | null;
   resolution_note: string | null;
   resolved_at: string | null;
   resolved_by: string | null;
@@ -92,6 +102,7 @@ async function toReports(rows: ReportRow[], userId: string): Promise<Calculation
     moduleKey: r.module_key,
     moduleVersion: r.module_version,
     engineVersion: r.engine_version,
+    inputsSnapshot: r.inputs_snapshot ?? null,
     resolutionNote: r.resolution_note,
     resolvedAt: r.resolved_at,
     resolvedByName: r.resolved_by ? (names.get(r.resolved_by) ?? null) : null,
@@ -102,6 +113,196 @@ async function toReports(rows: ReportRow[], userId: string): Promise<Calculation
 
 const SELECT_COLS =
   "id, analysis_id, analysis_title, project_slug, analysis_slug, reporter_id, reason, note, status, result_key, result_label, module_key, module_version, engine_version, resolution_note, resolved_at, resolved_by, created_at";
+
+/** The detail select: the list columns plus the stored inputs snapshot. */
+const SELECT_COLS_DETAIL = `${SELECT_COLS}, inputs_snapshot`;
+
+export type ReportDetailAdmin = {
+  report: CalculationReport;
+  liveAnalysis: { url: string; title: string; results: ResultValue[] } | null;
+  nextOpenId: string | null;
+};
+
+/** One report, with its inputs snapshot and the live analysis it concerns —
+ *  global admins only. The live analysis is null when it has been deleted
+ *  (the snapshot still survives); nextOpenId is the next open report in
+ *  newest-first order after this one, so the admin can work through the
+ *  queue without going back to the list. */
+export async function fetchReportDetailAdmin(reportId: string): Promise<ReportDetailAdmin | null> {
+  if (!(await isCallerGlobalAdmin())) return null;
+  const { db, userId } = await getDbContext();
+  const { data: row, error } = await db
+    .from("calculation_reports")
+    .select(SELECT_COLS_DETAIL)
+    .eq("id", reportId)
+    .maybeSingle();
+  if (error || !row) return null;
+  const [report] = await toReports([row as ReportRow], userId);
+  if (!report) return null;
+
+  let liveAnalysis: ReportDetailAdmin["liveAnalysis"] = null;
+  if (report.projectSlug && report.analysisSlug) {
+    try {
+      const detail = await fetchAnalysisBySlug(report.projectSlug, report.analysisSlug);
+      if (detail) {
+        liveAnalysis = {
+          url: `/projects/${detail.projectSlug}/analyses/${detail.analysisSlug}`,
+          title: detail.example.title,
+          results: detail.example.results,
+        };
+      }
+    } catch {
+      // A deleted or unreachable analysis leaves the snapshot as the record.
+      liveAnalysis = null;
+    }
+  }
+
+  // Next open report in newest-first order: the first open report older
+  // than this one; if there is none, wrap to the first open report newer
+  // than this one.
+  let nextOpenId: string | null = null;
+  const { data: older } = await db
+    .from("calculation_reports")
+    .select("id")
+    .eq("status", "open")
+    .neq("id", report.id)
+    .lt("created_at", report.createdAt)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (older?.[0]?.id) {
+    nextOpenId = older[0].id as string;
+  } else {
+    const { data: newer } = await db
+      .from("calculation_reports")
+      .select("id")
+      .eq("status", "open")
+      .neq("id", report.id)
+      .gt("created_at", report.createdAt)
+      .order("created_at", { ascending: true })
+      .limit(1);
+    nextOpenId = (newer?.[0]?.id as string | undefined) ?? null;
+  }
+
+  return { report, liveAnalysis, nextOpenId };
+}
+
+/**
+ * Re-run the reported calculation through the sandboxed engine and compare
+ * the fresh headline results against the stored originals. Admin only.
+ * Never the LLM — the engine is the only thing that computes. Nothing is
+ * written back; a re-run is a check, not an edit.
+ */
+export async function rerunReportCalculation(
+  reportId: string,
+): Promise<ReportRerun | { ok: false; error: string }> {
+  if (!(await isCallerGlobalAdmin())) {
+    return { ok: false, error: "Only an admin can re-run a reported calculation." };
+  }
+  const { db, userId } = await getDbContext();
+  const { data: row, error } = await db
+    .from("calculation_reports")
+    .select(SELECT_COLS_DETAIL)
+    .eq("id", reportId)
+    .maybeSingle();
+  if (error || !row) return { ok: false, error: "That report no longer exists." };
+  const [report] = await toReports([row as ReportRow], userId);
+  if (!report) return { ok: false, error: "That report no longer exists." };
+
+  const ranAt = new Date().toISOString();
+  const base = {
+    engineVersion: null as string | null,
+    freshModuleVersion: null as string | null,
+    moduleChanged: false,
+    engineChanged: false,
+    ranAt,
+  };
+  const inputs = report.inputsSnapshot;
+  if (!inputs || typeof inputs !== "object" || Array.isArray(inputs)) {
+    return {
+      ...base,
+      outcome: "no-inputs",
+      checks: [],
+      message:
+        "This report has no stored inputs to re-run — it was filed before inputs were snapshotted.",
+    };
+  }
+
+  const outcome = await runComputeInputs({
+    moduleKey: report.moduleKey,
+    inputs: inputs as Record<string, unknown>,
+    inputsSummary: summarizeInputs(inputs as Record<string, unknown>),
+  });
+  if (outcome.source !== "engine" || !outcome.example) {
+    return {
+      ...base,
+      outcome: "engine-unavailable",
+      checks: [],
+      message:
+        outcome.unavailable?.message ?? "The compute engine could not be reached, so nothing was re-run.",
+    };
+  }
+
+  const fresh = outcome.example;
+  const freshModuleVersion = fresh.provenance.moduleVersion ?? null;
+  const engineVersion = outcome.engineVersion ?? null;
+  const moduleChanged =
+    freshModuleVersion !== null && report.moduleVersion !== null
+      ? freshModuleVersion !== report.moduleVersion
+      : false;
+  const engineChanged =
+    engineVersion !== null && report.engineVersion !== null ? engineVersion !== report.engineVersion : false;
+
+  // The original results are the live analysis's stored results — the
+  // numbers the reporter saw. If the analysis is gone, only the fresh
+  // numbers can be shown; that is said plainly, never papered over.
+  let originalResults: ResultValue[] | null = null;
+  if (report.projectSlug && report.analysisSlug) {
+    try {
+      const detail = await fetchAnalysisBySlug(report.projectSlug, report.analysisSlug);
+      originalResults = detail?.example.results ?? null;
+    } catch {
+      originalResults = null;
+    }
+  }
+  if (!originalResults || originalResults.length === 0) {
+    const checks: ResultCheck[] = fresh.results.map((r) => ({
+      key: r.key,
+      symbol: r.symbol,
+      label: r.label,
+      unit: r.unit,
+      stored: null,
+      fresh: r.value,
+      match: false,
+    }));
+    return {
+      ...base,
+      outcome: "no-original",
+      checks,
+      engineVersion,
+      freshModuleVersion,
+      moduleChanged,
+      engineChanged,
+      message:
+        "The original analysis has been deleted, so there is no stored result to compare against — the numbers below are the fresh re-run only.",
+    };
+  }
+
+  const checks = compareResultSets(originalResults, fresh.results);
+  const differing = checks.filter((c) => !c.match).length;
+  const match = checks.length > 0 && differing === 0;
+  return {
+    ...base,
+    outcome: match ? "match" : "mismatch",
+    checks,
+    engineVersion,
+    freshModuleVersion,
+    moduleChanged,
+    engineChanged,
+    message: match
+      ? null
+      : `${differing} of ${checks.length} headline result${checks.length === 1 ? "" : "s"} differ${differing === 1 ? "s" : ""} from the reported calculation.`,
+  };
+}
 
 /** File a report on a saved analysis. The analysis must be one the reporter can see. */
 export async function fileCalculationReport(input: {
@@ -184,6 +385,7 @@ export async function fileCalculationReport(input: {
       moduleKey: input.moduleKey,
       moduleVersion: input.moduleVersion ?? null,
       engineVersion: input.engineVersion ?? null,
+      inputsSnapshot: input.inputPayload ?? null,
       resolutionNote: null,
       resolvedAt: null,
       resolvedByName: null,
@@ -227,6 +429,90 @@ export async function fetchReportsAdmin(status?: ReportStatus): Promise<Calculat
   const { data, error } = await query;
   if (error || !data) return [];
   return toReports(data as ReportRow[], userId);
+}
+
+/**
+ * One page of the admin reports list, with per-status counts for the filter
+ * chips — global admins only. List rows stay light (SELECT_COLS only, no
+ * inputs_snapshot). The search matches the analysis title or module key,
+ * or a reporter by name; the counts apply the same search filter, so the
+ * chips never lie about a filtered view.
+ */
+export async function fetchReportsAdminPage(input: {
+  status?: ReportStatus | "all";
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<AdminReportsPage> {
+  const pageSize = Math.min(50, Math.max(1, input.pageSize ?? 20));
+  const page = Math.max(1, input.page ?? 1);
+  const empty: AdminReportsPage = {
+    reports: [],
+    total: 0,
+    counts: { all: 0, open: 0, investigating: 0, resolved: 0 },
+    page,
+    pageSize,
+    totalPages: 1,
+  };
+  if (!(await isCallerGlobalAdmin())) return empty;
+  const status =
+    input.status && REPORT_STATUSES.includes(input.status as ReportStatus)
+      ? (input.status as ReportStatus)
+      : "all";
+  const search = (input.search ?? "").trim();
+  const { db, userId } = await getDbContext();
+
+  // Shared search filter, built once and applied to the page query and to
+  // every count query alike: title or module match, or a reporter whose
+  // name matches (profiles looked up first, capped at 50).
+  let orFilter: string | null = null;
+  if (search) {
+    const escaped = escapeIlike(search);
+    const parts = [`analysis_title.ilike.%${escaped}%`, `module_key.ilike.%${escaped}%`];
+    const { data: profiles } = await db
+      .from("profiles")
+      .select("id")
+      .ilike("full_name", `%${escaped}%`)
+      .limit(50);
+    const ids = (profiles ?? []).map((p) => p.id as string).filter(Boolean);
+    if (ids.length) parts.push(`reporter_id.in.(${ids.join(",")})`);
+    orFilter = parts.join(",");
+  }
+
+  const countFor = async (s: ReportStatus | "all"): Promise<number> => {
+    let q = db.from("calculation_reports").select("id", { count: "exact", head: true });
+    if (s !== "all") q = q.eq("status", s);
+    if (orFilter) q = q.or(orFilter);
+    const { count } = await q;
+    return count ?? 0;
+  };
+  const [open, investigating, resolved] = await Promise.all([
+    countFor("open"),
+    countFor("investigating"),
+    countFor("resolved"),
+  ]);
+  const counts = { all: open + investigating + resolved, open, investigating, resolved };
+
+  let pageQuery = db
+    .from("calculation_reports")
+    .select(SELECT_COLS, { count: "exact" })
+    .order("created_at", { ascending: false })
+    .range((page - 1) * pageSize, page * pageSize - 1);
+  if (status !== "all") pageQuery = pageQuery.eq("status", status);
+  if (orFilter) pageQuery = pageQuery.or(orFilter);
+  const { data, count, error } = await pageQuery;
+  const total = count ?? 0;
+  if (error || !data) {
+    return { ...empty, counts, total, totalPages: adminReportsPageMath(total, pageSize).totalPages };
+  }
+  return {
+    reports: await toReports(data as ReportRow[], userId),
+    total,
+    counts,
+    page,
+    pageSize,
+    totalPages: adminReportsPageMath(total, pageSize).totalPages,
+  };
 }
 
 /** Move a report between open / investigating / resolved, with a resolution note. Admin only. */

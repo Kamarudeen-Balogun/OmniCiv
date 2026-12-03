@@ -21,7 +21,12 @@ import {
   type RecordDonationResult,
 } from "@/lib/db/donations";
 import {
+  fetchReportsAdminPage,
+  REPORT_STATUSES,
+  rerunReportCalculation,
   resolveCalculationReport,
+  type AdminReportsPage,
+  type ReportRerun,
   type ReportStatus,
 } from "@/lib/db/calculation-reports";
 
@@ -130,4 +135,32 @@ export async function resolveCalculationReportAction(
   const res = await resolveCalculationReport(reportId, status, resolutionNote);
   if (res.ok) revalidatePath("/settings");
   return res;
+}
+
+/**
+ * Re-run a reported calculation through the sandboxed engine and compare
+ * it against the stored originals. Admin only — the lib re-checks. Nothing
+ * is written, so there is nothing to revalidate.
+ */
+export async function rerunCalculationReportAction(
+  reportId: string,
+): Promise<ReportRerun | { ok: false; error: string }> {
+  return rerunReportCalculation(reportId);
+}
+
+/**
+ * One page of the admin reports list (status filter, search, pagination).
+ * Admin only — the lib returns an empty page otherwise. Read-only, so no
+ * revalidation. An invalid status falls back to "all".
+ */
+export async function listCalculationReportsAction(input: {
+  status?: string;
+  search?: string;
+  page?: number;
+}): Promise<AdminReportsPage> {
+  const status =
+    input.status && REPORT_STATUSES.includes(input.status as ReportStatus)
+      ? (input.status as ReportStatus)
+      : "all";
+  return fetchReportsAdminPage({ status, search: input.search, page: input.page });
 }

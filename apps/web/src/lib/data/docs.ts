@@ -342,6 +342,10 @@ export const DOCS: Doc[] = [
         kind: "prose",
         text: "Anyone with a share link can press **Verify** to re-run the report's sections against the engine and see whether the stored numbers still match — the check never changes the report. Reports also move through sign-off: **Draft → In review → Final**, with who reviewed and approved each step recorded on the report, so a Final report is a reviewed one.",
       },
+      {
+        kind: "prose",
+        text: "If a number on a saved analysis looks wrong, use **Think a number is wrong?** on that analysis to flag it. An admin reviews the exact calculation, re-runs it against the engine to see whether the stored numbers still match, and resolves it with a note you can read. Reports are private — only you and an admin see them.",
+      },
       { kind: "heading", text: "Bill of Quantities (BOQ)" },
       {
         kind: "prose",
