@@ -14356,3 +14356,102 @@ Live re-check 2026-12-03 ~15:34–15:48 WAT (admin, extension browser, 720 px) p
 - `apps/web/src/app/layout.tsx` (viewport `interactiveWidget: "resizes-content"`)
 - `docs/HANDOVER.md` (this section)
 - Smokes (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/live-check-fixes-round3-smoke.mts` (new), `~/workspace/omniciv-diagnosis/learn-compact-modal-smoke.mts` (updated check)
+
+## Group B — structural members & loads diagrams (2026-12-03, worker 2 of 5)
+
+Owner trigger: same as Group A — "not all calculations have the 2D and 3D images when they can actually have them". All 13 Group B methods were `plots: []`; all 13 judged buildable, none judged not visualizable (load-combinations as a 2D-only chart — a table of factored effects is drawable as a bar chart, not geometry).
+
+### Audit table
+
+| Method | Module | Had | Buildable? | Built? |
+|---|---|---|---|---|
+| axial-stress | struct.axial_stress | none | yes | 2D + 3D |
+| bending-stress | struct.bending_stress | none | yes | 2D + 3D |
+| shear-stress | struct.shear_stress | none | yes | 2D + 3D |
+| torsion | struct.torsion | none | yes | 2D + 3D |
+| rc-section | struct.rc_section | none | yes | 2D + 3D (reuses `rc_section` kind) |
+| steel-beam | struct.steel_beam | none | yes | 2D + 3D (`beam_diagram`) |
+| tension-member | struct.steel_tension | none | yes | 2D + 3D |
+| steel-column-bs5950 | struct.steel_column | none | yes | 2D + 3D |
+| bolted-connection | struct.steel_bolted_connection | none | yes | 2D + 3D |
+| beam-deflection | struct.beam_deflection | none | yes | 2D + 3D (`beam_diagram`) |
+| load-combinations | struct.load_combinations | none | yes | 2D only (see note) |
+| wind-load | struct.wind_load | none | yes | 2D + 3D |
+| seismic-base-shear | struct.seismic_base_shear | none | yes | 2D + 3D |
+
+### Per-method notes
+
+- **axial-stress** (`axial_bar` plot): 2D bar elevation — length L, P arrows at both ends (outward tension / inward compression), uniform σ callout, dashed exaggerated δ outline. 3D square prism of side √A (engine carries `side_mm`; the section shape is not an input — caption discloses the square is schematic). Golden: P 120 kN, A 600 mm², σ 200 MPa, δ 2.0 mm.
+- **bending-stress** (`stress_profile`, linear/rectangular): 2D section + sampled σ(y) = My/I, 13 points y ∈ [−d/2, d/2], ±30 MPa with 0 at the neutral axis. 3D stress solid — profile polygon(s) extruded along width b (split at zero), stress axis scaled so the max maps to ~0.75× depth (display-only scale, disclosed). Golden: M 20 kN·m sagging, 100×200, σ_max 30 MPa.
+- **shear-stress** (`stress_profile`, parabolic/rectangular): 2D section + sampled τ(y) = V((d/2)²−y²)/(2I), 13 points, 0 at the faces, 2.25 MPa at the neutral axis. 3D same stress-solid treatment as bending. Golden: V 30 kN, 100×200, τ_avg 1.5, τ_max 2.25 MPa.
+- **torsion** (`stress_profile`, radial/circular): 2D circle + sampled τ(r) = Tr/J, 7 points r ∈ [0, R], 0 at the centre → 40.7 MPa at the surface; φ 1.77° as a callout (too small to draw as a rotation). 3D shaft cylinder + stress cone on the end face (height 0.75×R, display scale). Golden: T 1 kN·m, solid Ø50, G 79 GPa, L 1.5 m.
+- **rc-section** (`rc_section` plot): emits `rc_beam_flexure`'s plot verbatim from its own inputs/outputs — no new renderer; the module's "No plot" docstring is updated (shear truss + N–M envelope still not merged). Golden EC2: b 300, d 450, x 156.65, λx 125.32, z 387.34. BS 8110 variant also carries a plot.
+- **steel-beam** (`beam_diagram` plot): beam elevation + SFD/BMD/deflection via the shared `BeamDiagram`/`Frame3DView` — supports/reactions/V/M sampled at 25 points from closed-form callables, verified against the `beam_simply_supported` FEM at x ∈ {0, 1.5, 3, 4.5, 6} for all 4 supports. Reaction fixing-moment signs per probe: left wall +|M|, right wall −|M| (CCW+). Check mode carries the deflection curve (SLS load — an earlier build used w_Ed and peaked 8.405 vs the headline 5.604; fixed to w_SLS so the curve peak equals the headline delta). Design mode: V/M only, no deflection (no section to deflect). I-section cross-section not drawn — the elevation + SFD/BMD is the diagram; section dims stay in the parameters. Golden BS 5950: SS, L 6 m, w 30/20, M_Ed 135 @ midspan, V ±90, δ 5.604 mm @ midspan. EC3/AISC variants also carry plots.
+- **tension-member** (`tension_bar` plot): 2D bar plan — nominal length 3·b = 600 mm (bar length is not an input, disclosed), holes evenly spaced across the width (spacing is not an input, disclosed), dashed net-section line, pull arrows. 3D bar block with hole cylinders. Golden EC3: 200×12, 2×Ø22, A_net 1872, N_t,Rd 579.6 kN. BS 5950 (617.8) / AISC (594) variants also carry plots.
+- **steel-column-bs5950** (`steel_column` plot): 2D elevation — height max(L_ex, L_ey) = 4000 mm, load arrow, L_ex/L_ey labels, governing axis + P_c; buckled shape drawn as a dashed sketch, labelled as a sketch (not computed). 3D I-section prism when flange/web dims are present (bf = 2·b_outstand + web_t = 254.0, D = web_d + 2·T = 228.7), else a nominal 200 mm square prism (disclosed). Golden: λ_y 61.73 governs, P_c 1843.0 kN. The "no strip diagram renderer exists" limitation line is removed.
+- **bolted-connection** (`bolted_connection` plot): 2D plate plan — length e1 + (rows−1)·p1 + e1 = 230 mm, width b 200, bolt circles d0 with d shanks, e1/p1/e2/p2 dimensions. 3D plate block + bolt cylinders. Only when n_bolts is even (rows = n/2, two across); odd n → no plot + limitation (tested with n = 3). Golden EC3: 4 bolts 2×2, p2 120, F_Rd 376.3 kN. BS 5950 (367.5) / AISC (350.6) variants also carry plots.
+- **beam-deflection** (`beam_diagram` plot): same shared beam renderer as steel-beam, for all 8 cases (supports/reactions/V/M/δ callables; shear-jump duplicate-x entries at point loads; contraflexure by bisection on M(x) sign changes; fixed_point_mid tie sagging-wins, matching beam.py). Golden: SS UDL, 6 m, δ_max 8.438 mm @ midspan, M_max 45 kN·m @ midspan. The example header's "example carries no plot" line is updated.
+- **load-combinations** (`load_combinations` plot): 2D only — horizontal bar chart, one group per code section (ULS 6.10 / SLS characteristic / frequent / quasi-permanent for EC0; ULS + SLS characteristic for BS 8110), governing bar per group highlighted, zero axis placed by the value range so negative bars draw left. No 3D: a chart has no 3D geometry — do not fake one. Golden EC0: 4 groups, ULS 6.10 governing 261.0 kN·m. Note: the SLS quasi-permanent bar label repeats its group label ("SLS quasi-permanent") — slightly redundant in the chart, left as-is.
+- **wind-load** (`wind_load` plot): 2D elevation B×H with windward push p_D arrows + leeward suction p_E arrows + F_w resultant. 3D block B×H×depth — EC1 depth = H/(h/d) (engine-derived); ASCE7 depth = B nominal (ASCE7 carries no depth, disclosed). Golden ASCE7: 20×10 m face, p_D 0.718, p_E −0.505 kPa, F_w 244.5 kN. EC1 variant: depth 10, F_w 330.79 kN. The "no strip diagram renderer exists" limitation line is removed.
+- **seismic-base-shear** (`seismic_load` plot): 2D elevation H with storey force arrows F_i at heights + base shear arrow; 3D block on a nominal H/2 square footprint (building width is not an input, disclosed). No storeys → elevation + base shear only; H unknown (T supplied directly, no storeys, no hn/height) → no plot + limitation (tested). Golden ASCE7: V 458.3 kN, T 0.5285 s, H 12 m, storey forces 45.2 / 91.2 / 137.6 / 184.3 kN summing to V. EC8 variant: V 599.3 kN, T 0.4836 s. The "no strip diagram renderer exists" limitation line is removed.
+
+### Shared engine helper
+
+- `services/compute/omniciv_compute/modules/structural/_beam_plot.py` (new): `build_beam_plot()` samples closed-form V/M/δ callables into a `beam_diagram` plot (25 points + breakpoints, duplicate-x shear jumps at point loads with the left limit first, contraflexure by bisection incl. exact-zero interior samples). Used by steel-beam and beam-deflection. Conventions recorded in its docstring. Contract: `supports` use `kind`, `reactions` use `value` — matching what the existing `beam_diagram` mapPlot branch passes through (an earlier draft used `type`/`force` and was caught during frontend work).
+
+### Honesty conventions (all Group B)
+
+- Every diagram draws only from the engine's own inputs/outputs; no number computed in the frontend. No engine golden or result value changed. 7 stale `assert out["plots"] == []` assertions replaced with kind assertions.
+- Display-only choices are disclosed in captions/footers: schematic square section (axial), stress-axis display scale (stress profiles), nominal bar length + even hole spacing (tension), nominal 200 mm prism fallback (column), nominal depth (wind ASCE7) / footprint (seismic), sketch-not-computed buckled shape (column), 3D stress solids extruded along the section width.
+- Worked-example files carry `plot:` for all 23 variants, generated programmatically from engine runs (payloads reconstructed from the test files + fallback inputs, each verified to reproduce the example's displayed results before the plot was taken — see `/tmp/group-b-example-plots.py`, scratch, not in the manifest).
+
+### Verification (2026-12-03, worker 2)
+
+- Engine suite: **1091 passed, 1 warning** (was 1067; +24 new plot tests, incl. steel-beam/beam-deflection cross-checks against the `beam_simply_supported` FEM for all supports/cases).
+- Smoke (`diagram-toggle-3d-smoke.mts`, Group B section: 61 new checks + 3 exports checks): **160 passed, 0 failed** (was 99). Four checks were fixed during the run — all check bugs, not code: the 2D nodes receive prop subsets (no `sideMm`/`cols`/`depth` on 2D), and the torsion profile's last point carries full precision 40.744 while τ_max is the rounded 40.7.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo): **1 error, NOT Group B** — `src/components/layout/TabBar.tsx(31,52): error TS1005: '...' expected`. A JSX comment placed between attributes of the `<nav>` opening tag (lines 28–31, sibling round-3 coordinator's in-progress edit, mtime 2026-12-03 15:27:18 UTC, comment references "round 3 fixed on the sticky header"). Not edited (forbidden) — the sibling fixes it. Every other file, including all Group B files, typechecks clean.
+- Node tests (`node --test infra/tests/*.test.cjs`): **37 passed, 0 failed**.
+- Fallback regen: `--check` was stale after adding plots (expected); regenerated — **88 examples, 88 verified reproducible**; `--check` green after. `verified-testing-examples.json` now carries all 13 Group B plot kinds (axial_bar, stress_profile ×3, rc_section, beam_diagram ×2, tension_bar, steel_column, bolted_connection, load_combinations, wind_load, seismic_load).
+- Full build (`./node_modules/.bin/next build`, run alone; `pnpm` binary not on PATH in this shell): **BLOCKED by the sibling's TabBar.tsx syntax error** — SWC fails parsing it ("Unexpected token `nav`. Expected jsx identifier", import trace TabBar → AppShell → app layout). No Group B file appears in the failure. Whether further errors hide behind it is unknown until the sibling's file is fixed. Do NOT claim green — re-run the build after the TabBar fix lands.
+- Live verification: OWED to the parent (push + live check). Not pushed by this worker — manifest at `~/workspace/omniciv-diagnosis/diagrams-group-b-manifest.txt`.
+
+### Files (Group B only)
+
+- Engine: `services/compute/omniciv_compute/modules/structural/{axial_stress,bending_stress,shear_stress,torsion,rc_section,steel_beam,steel_tension,steel_column,steel_bolted_connection,beam_deflection,load_combinations,wind_load,seismic_base_shear}.py`, new shared helper `services/compute/omniciv_compute/modules/structural/_beam_plot.py`
+- Engine tests: `services/compute/tests/{test_axial_stress,test_bending_stress,test_shear_stress,test_torsion,test_rc_section,test_steel_beam,test_steel_tension,test_steel_column,test_steel_bolted_connection,test_beam_deflection,test_load_combinations,test_wind_load,test_seismic_base_shear}.py`
+- Frontend types/map: `apps/web/src/lib/compute/types.ts`, `apps/web/src/lib/compute/run.ts`
+- Frontend components: `apps/web/src/components/compute/{AxialBarDiagram,AxialBar3D,StressProfileDiagram,StressProfile3D,TensionBarDiagram,TensionBar3D,SteelColumnDiagram,SteelColumn3D,BoltedConnectionDiagram,BoltedConnection3D,WindLoadDiagram,WindLoad3D,SeismicLoadDiagram,SeismicLoad3D,LoadCombinationsChart}.tsx`, `apps/web/src/components/compute/plot-figures.tsx`
+- Worked examples: `apps/web/src/lib/compute/{strength-axial,strength-bending,strength-shear,strength-torsion,rc-section,steel-beam,steel-tension,steel-connection,steel-column,beam-deflection,load-combinations,wind-load,seismic-base-shear}-example.ts`
+- Fallbacks: `apps/web/src/lib/compute/verified-testing-examples.json` (regenerated)
+- Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/diagram-toggle-3d-smoke.mts` (Group B section added; stale RC comment fixed)
+- Manifest: `~/workspace/omniciv-diagnosis/diagrams-group-b-manifest.txt`
+
+## Learn page sticky hang + compact search card + compact level strip (2026-12-03)
+
+The owner found the hang ("the level cards sometimes hang at the middle or the bottom when scrolling") and the browser reproduced it on /learn at 720 px, 2026-12-03 ~16:01–16:24 WAT. He then asked for two refinements in the same area: compact the search card, and compact the sticky level header. All three are one batch — the whole sticky area of /learn, made coherent. No engine change, no course data changed, no migration. The parent pushes (manifest `~/workspace/omniciv-diagnosis/learn-level-cards-manifest.txt`, 3 files) and live-verifies on the device browser.
+
+### Fix 1 — Level cards hang (root cause: nested scroll containers)
+- Root cause: each level's cards lived inside their own nested scroll container (`grid max-h-[560px] overflow-y-auto` in `CourseCatalog.tsx`, "so the hub stays compact"). On a phone a scroll gesture landing on a level's grid went into the inner block instead of the page, so the page never advanced — the 100-level "Engineering mathematics" card sat pinned at the top through the whole 200 level, blocking the top ~40% of the screen, and "Concrete strength" (Step 2) and "Materials lab" (Step 3) were unreachable by small-step scrolling at all (only a document-level jump to End/Home released it). Cards clipped at the block's bottom edge rendered as a footer-only strip, then a blank strip, before releasing. Cards passing under the fixed bottom nav were sliced mid-letter throughout — the nav was translucent (`bg-surface/95 backdrop-blur`).
+- Fix (`CourseCatalog.tsx` + `TabBar.tsx`): no nested scrolling anywhere in the catalog — every level's cards flow in the page (plain `grid gap-3 sm:grid-cols-2`), so the hub is one long page and every card scrolls normally with its section. The headings and cards themselves never stick. The bottom nav is solid `bg-surface` (same bleed-through fix round 3 applied to the sticky header).
+- Design decision: a longer page that scrolls correctly beats a compact page that traps scrolling. The "compact hub" goal is what created the bug.
+
+### Fix 2 — Compact search card
+- The search/filter card took ~280px of phone height before the first course. It is collapsed by default to one row (search only); a chevron opens the three filter rows, tapping again collapses them. The chevron is a 44px target (`h-11 w-11`) with `aria-label` "Show filters" / "Hide filters", `aria-expanded`, and `aria-controls="learn-filters"`. The search input lives outside the expandable part, so typing and filtering work while collapsed; the Clear button stays in the search row. The card sticks at all widths, `top-14` — flush under the 56px app header (the old `sm:top-2` slid the bar under the header, a latent defect) — with a solid background, so cards scrolling under it never show through. It is short in both states, so it never covers a big slice of the page. The level filter buttons and all other filter controls are unchanged in function, inside the expandable part.
+
+### Fix 3 — Compact sticky level strip
+- When a level heading scrolls past, a compact strip stays pinned saying which level the user is in ("200 level — The discipline's basics") — never the full heading block. It is NOT a sticky heading: the section headings themselves never stick (that is what hung the cards). One strip lives inside the sticky search card, under the search row, and its text follows the scroll: the active level is the last section whose heading has scrolled past the bottom of the search card (`computeActiveLevel`, rAF-throttled passive scroll + resize listeners, recomputed when filtering or the filters toggle), so it swaps exactly at level boundaries and the previous level's strip never outlives its section. The strip is measured EXCLUDING itself (`searchCardRef` wraps only the search row + filters), so its appearing never moves the edge it is judged against — no feedback oscillation. It is null at the top of the page, so the full heading always shows normally in the flow first. No-JS readers never get a strip — the page works fully without it. Solid background (inside the solid search card), always below the search card, never overlapping it.
+- Known small trade-off: when the strip appears, the sticky card grows by one strip height (~33px) and the page content below shifts down by that much once, at the boundary. The live check should confirm it reads as the strip sliding in, not a jolt.
+
+### Verification (2026-12-03, final tree, sequential)
+- Learn level-cards smoke (`learn-level-cards-smoke.mts`): **38 passed, 0 failed** — renders the real catalog with the real authored courses (beam-statics featured via fixture progress so the 100-level section renders): reported cards in path order, no nested scroll container, no sticky class inside any level section, search card collapsed by default with a 44px chevron, search card the only sticky element (`sticky top-14 z-10`, solid), search outside the expandable part, strip absent at rest and wired as specified (gated on `activeLevel !== null`, level + short title, inside the sticky card below the filters, edge measured excluding the strip). One smoke fix during the run: a `{/* */}` comment placed inside the `<nav>` opening tag in `TabBar.tsx` was a syntax error (TS1005) — moved above the element. The same error had blocked the concurrent diagrams worker's Group B build (their HANDOVER note) — fixed here before this batch's own typecheck/build.
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo, ~80 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`): **37 passed, 0 failed**.
+- Full build (`next build`, alone, 254 s): **exit 0**.
+- Engine suite not run: this batch touches no engine file. (Known concurrent-worker state, not this batch: the diagrams worker's Group B `rc_section` plot leaves `test_no_plot` failing and the fallback `--check` stale — theirs to update in their Group B verification.)
+- Live verification: OWED to the parent after push + deploy (device browser, admin): (1) scroll All levels top to bottom and back — no card hangs, no skipped cards, no footer-only/blank strips; (2) search card collapsed by default, chevron expands/collapses the filters, search works collapsed, the card sticks at the top in both states without covering content; (3) the pinned strip is always the compact version showing the correct current level, swaps exactly at level boundaries in both directions, and no card is hidden by it; (4) text passing under the bottom nav is never sliced.
+
+### Files
+- `apps/web/src/components/learn/CourseCatalog.tsx` (no nested scroll grids; compact search card with chevron; compact level strip driven by scroll)
+- `apps/web/src/components/layout/TabBar.tsx` (solid background)
+- `docs/HANDOVER.md` (this section)
+- Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/learn-level-cards-smoke.mts` (new, 38 checks)

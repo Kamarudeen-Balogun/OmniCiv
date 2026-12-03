@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import type { CourseMeta, CourseProgress, CurriculumGap, CurriculumLevel } from "@/lib/data/learn";
@@ -66,6 +66,52 @@ export function CourseCatalog({
   const [domain, setDomain] = useState<string>("all");
   const [level, setLevel] = useState<CurriculumLevel | "all">("all");
   const [status, setStatus] = useState<StatusFilter>("all");
+  // The search card is collapsed by default: search only. The chevron
+  // opens the three filter rows; it stays in the search row so it is
+  // always reachable, and the search keeps working while collapsed.
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Compact level strip: ONE pinned label ("200 level — The discipline's
+  // basics") saying which level the user is in. It is NOT a sticky
+  // heading — the section headings themselves never stick: a sticky
+  // heading per section is what hung the cards (2026-12-03, the level
+  // grids' nested scroll blocks). Instead the strip lives inside the
+  // sticky search card, under the search row, and its text follows the
+  // scroll: the active level is the last section whose heading has
+  // scrolled past the bottom of the search card. It is null at the top
+  // of the page, so the full heading always shows normally in the flow
+  // first; it swaps exactly when the next heading passes the edge, and
+  // the previous level's strip never outlives its section. The strip is
+  // measured EXCLUDING itself (searchCardRef wraps only the search row +
+  // filters), so its appearing never moves the edge it is judged against.
+  const [activeLevel, setActiveLevel] = useState<CurriculumLevel | null>(null);
+  const searchCardRef = useRef<HTMLDivElement>(null);
+  const headingRefs = useRef(new Map<CurriculumLevel, HTMLHeadingElement | null>());
+  const computeActiveLevel = useCallback(() => {
+    const card = searchCardRef.current;
+    if (!card) return;
+    const edge = card.getBoundingClientRect().bottom;
+    let current: CurriculumLevel | null = null;
+    for (const { level: lv } of CURRICULUM_LEVELS) {
+      const h = headingRefs.current.get(lv);
+      if (h && h.getBoundingClientRect().top < edge) current = lv;
+    }
+    setActiveLevel((prev) => (prev === current ? prev : current));
+  }, []);
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(computeActiveLevel);
+    };
+    computeActiveLevel();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [computeActiveLevel]);
 
   const filtering = query.trim() !== "" || domain !== "all" || level !== "all" || status !== "all";
   const clearAll = () => {
@@ -74,6 +120,12 @@ export function CourseCatalog({
     setLevel("all");
     setStatus("all");
   };
+  // Recompute the strip when the list or the search card's height
+  // changes without a scroll (filtering, opening/closing the filters).
+  // No-JS readers never get a strip — the page works fully without it.
+  useEffect(() => {
+    computeActiveLevel();
+  }, [computeActiveLevel, filtering, filtersOpen]);
 
   const byCourse = progressMap;
 
@@ -222,12 +274,21 @@ export function CourseCatalog({
         </div>
       ) : null}
 
-      {/* Search + filters — live, client-side, no page reload. Pills wrap, so
-          the bar fits a phone screen with no horizontal scroll. Static on
-          phones: sticky here let the tall bar (search + three pill rows)
-          cover course cards as they scrolled under it and intercept their
-          taps (2026-12-01). From sm up it stays pinned. */}
-      <div className="rounded-xl border border-border bg-surface/85 p-3 backdrop-blur sm:sticky sm:top-2 sm:z-10">
+      {/* Search + filters — live, client-side, no page reload. Collapsed
+          by default to one row (search only): the full card used to take
+          ~280px of phone height before the first course. The chevron opens
+          the three filter rows and stays in the search row, so it is always
+          reachable; the search input lives outside the expandable part, so
+          typing and filtering work while collapsed. Sticky at all widths,
+          top-14 — flush under the 56px app header (the old sm:top-2 slid
+          the bar under the header) — with a SOLID background, so cards
+          scrolling under it never show through. The bar is short in both
+          states — one row collapsed, filters only when the user asked for
+          them — so unlike the old always-tall bar it never covers a big
+          slice of the page, and the compact level strip below it is part
+          of the same sticky card, never overlapping it. */}
+      <div className="rounded-xl border border-border bg-surface p-3 sticky top-14 z-10">
+        <div ref={searchCardRef}>
         <div className="flex items-center gap-2.5">
           <div className="flex flex-1 items-center gap-2.5 rounded-lg border border-border bg-surface px-3">
             <Icon name="search" size={16} className="shrink-0 text-faint" />
@@ -248,13 +309,25 @@ export function CourseCatalog({
             <button
               type="button"
               onClick={clearAll}
-              className="flex h-10 shrink-0 items-center rounded-lg border border-border px-3 text-sm font-medium text-muted transition-colors hover:text-text"
+              className="flex h-11 shrink-0 items-center rounded-lg border border-border px-3 text-sm font-medium text-muted transition-colors hover:text-text"
             >
               Clear
             </button>
           ) : null}
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            aria-controls="learn-filters"
+            aria-label={filtersOpen ? "Hide filters" : "Show filters"}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border text-muted transition-colors hover:text-text"
+          >
+            <Icon name="chevron-down" size={18} className={filtersOpen ? "rotate-180 transition-transform" : "transition-transform"} />
+          </button>
         </div>
 
+        {filtersOpen ? (
+        <div id="learn-filters">
         <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by curriculum level">
           <Pill active={level === "all"} onClick={() => setLevel("all")}>
             All levels
@@ -294,6 +367,25 @@ export function CourseCatalog({
             </Pill>
           ))}
         </div>
+        </div>
+        ) : null}
+        </div>
+        {/* Compact level strip — the single pinned label saying which
+            level the user is in. It lives in this sticky card (never a
+            sticky heading of its own), below the search card, so it can
+            never overlap the search card or hang like the level cards
+            did. It appears only once a heading has scrolled past the
+            search card's bottom edge, and swaps the moment the next
+            heading passes it. */}
+        {activeLevel !== null ? (
+          <div data-active-level={activeLevel} className="mt-3 border-t border-border pt-2.5" aria-live="polite">
+            <span className="text-xs font-semibold">{activeLevel} level</span>
+            <span className="text-xs text-muted">
+              {" — "}
+              {CURRICULUM_LEVELS.find((l) => l.level === activeLevel)?.title}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {/* The path, in one line — the available / coming / planned split is
@@ -326,16 +418,32 @@ export function CourseCatalog({
         sections.map(({ level: lv, title, blurb, entries }) => {
           return (
             <section key={lv} aria-label={`${lv} level — ${title}`}>
-              <h2 className="text-base font-semibold">
+              <h2 ref={(el) => { headingRefs.current.set(lv, el); }} className="text-base font-semibold">
                 {lv} level — {title}
               </h2>
               <p className="mt-0.5 text-sm text-muted">{blurb}</p>
               <p className="mb-3 mt-1 text-xs font-semibold uppercase tracking-wider text-faint">
                 {levelCounts(lv, entries)}
               </p>
-              {/* One level's cards scroll inside their own block (~2 rows
-                  visible) so the hub stays compact instead of one long page. */}
-              <div className="grid max-h-[560px] gap-3 overflow-y-auto pr-1 sm:grid-cols-2">
+              {/* One level's cards flow in the page — NO nested scroll
+                  container here. Until 2026-12-03 each level's cards scrolled
+                  inside their own 560px-tall overflow-y-auto block ("so the
+                  hub stays compact"), and on a phone that block hijacked the
+                  page's scrolling: a scroll gesture landing on a level's grid
+                  went into the inner block instead of the page, so a card
+                  could sit pinned mid-viewport for pages of scrolling (the
+                  100-level "Engineering mathematics" card hung at the top
+                  through the whole 200 level, and "Concrete strength" +
+                  "Materials lab" were unreachable by small-step scrolling),
+                  and cards clipped at the block's bottom edge rendered as a
+                  footer-only strip, then a blank strip, before releasing.
+                  The hub is one long page now — longer, but every card
+                  scrolls normally with its section and nothing can hang or
+                  be skipped. The headings and cards themselves never stick;
+                  the only pinned label is the single compact level strip
+                  inside the sticky search card above (driven by scroll,
+                  never a sticky heading). */}
+              <div className="grid gap-3 sm:grid-cols-2">
                 {entries.map((entry, i) => {
                   if (entry.kind === "gap") {
                     const g = entry.gap;
