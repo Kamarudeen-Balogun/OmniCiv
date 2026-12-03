@@ -19,6 +19,12 @@
  * window-level capture listener — it does not depend on which element is
  * topmost at the tap point.
  *
+ * Round 6 (2026-12-03): the below-sheet band no longer exists — the
+ * sheet is bottom-flush, so no tap can land in the dead zone the
+ * gesture bar used to swallow. The helper stays: it still closes the
+ * modal on any outside tap (side/top backdrop, toast, hidden nav area),
+ * which is exactly the area where taps provably reach the page.
+ *
  * The target check is structural (`nodeType` is a number), not
  * `instanceof Node`, so the function stays callable in node (smoke) and
  * during server rendering, where the `Node` global does not exist.

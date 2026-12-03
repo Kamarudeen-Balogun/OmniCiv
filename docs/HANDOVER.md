@@ -15066,3 +15066,76 @@ the rewards content (same summary + certificates sections).
 - Smoke (outside repo, not in manifest):
   `~/workspace/omniciv-diagnosis/knowledge-strip-fix-smoke.mts`
 - Manifest: `~/workspace/omniciv-diagnosis/knowledge-strip-fix-manifest.txt`
+
+## Learn rewards modal bottom-flush — round 6 (2026-12-03)
+
+### What the live check found
+- Live verification 2026-12-03 ~19:19–19:54 WAT, admin, 720 screenshot px:
+  below-sheet taps STILL did not close the modal after rounds 4+5 — four
+  taps on fresh modals (gap between the Dashboard and Projects nav items,
+  lower-left, centre just below the sheet, second lower-left) all left it
+  open. What DOES work: the bottom nav is hidden while the modal is open
+  and returns when it closes; a first tap on the backdrop at the very top
+  centre closes it; the X closes it (tested twice); tapping inside the
+  sheet does NOT close it (scrolling inside scrolls to Badges, tapping
+  the "7-day streak" badge leaves it open).
+
+### Diagnosis
+- Verified across three live checks: taps in the bottom strip land in the
+  Android bottom gesture/toolbar zone and never reach the page at all —
+  no listener, capture or otherwise, can catch what the OS swallows.
+  Round 4's 48px float CREATED the dead zone it was meant to fix; round
+  5's window-level capture pointerdown listener could not catch events
+  the OS never delivers. Stop trying to make below-sheet taps work.
+
+### Fix (`LearnRewardsModal.tsx`, `modal-dismiss.ts`)
+- Container `px-3 pb-12 pt-3` → `px-3 pb-0 pt-3` on phones: the sheet's
+  bottom edge sits at the viewport bottom — there is NO "below the sheet"
+  area at all. The backdrop now exists only at the sides (12px) and above
+  the sheet, where taps provably close it.
+- Sheet `rounded-2xl` → `rounded-t-2xl sm:rounded-2xl`: rounded top
+  corners only on phones; full rounding kept on the desktop centered card.
+- Unchanged by design: capture pointerdown listener + `isOutsideTap`,
+  container z-[120], TabBar hidden while open (body attribute +
+  globals.css), Escape, scroll lock, focus return, X, internal scroll,
+  safe-area bottom padding (last row stays reachable above the gesture
+  zone), rewards content, desktop centered card.
+- Comments updated in both files so the history records why the float is
+  gone (`modal-dismiss.ts` header now notes the band no longer exists;
+  the `pb-12` token was removed from the modal comment so the smoke's
+  "float is fully gone" check is strict).
+
+### Verification (final tree, sequential)
+- Round-4 smoke extended with section E (9 new checks): **61/61 PASS**.
+  Compact-modal smoke: **46/46 PASS**. Round-3 smoke: **39/39 PASS** (its
+  stale `pb-12` assertions updated to the flush expectation).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
+  solo, ~80 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`, from repo root):
+  **37 passed, 0 failed**.
+- Full `next build` (alone, no sibling build/dev running): **exit 0**
+  (~160 s).
+- No engine change, no migration, no data changed. No workflow-watched
+  path touched — this push will not trigger the auto-publish workflow.
+
+### Live verification owed (parent, device browser, admin, phone width, after push + deploy)
+- /learn → rewards button → the modal opens as a bottom-flush sheet:
+  bottom edge at the viewport bottom, rounded top corners only, NO band
+  below it; the TabBar is hidden while the modal is open and returns when
+  it closes.
+- Tap the backdrop at the top centre and at a side — closes on the first
+  tap. X closes. Escape closes. Tapping/scrolling inside the sheet does
+  NOT close it.
+- The last row of the sheet content is reachable (scrolls fully, with
+  safe-area padding above the gesture zone).
+
+### Files
+- `apps/web/src/components/learn/LearnRewardsModal.tsx` (pb-0 flush,
+  rounded-t-2xl, comments)
+- `apps/web/src/components/learn/modal-dismiss.ts` (comment only)
+- `docs/HANDOVER.md` (this section)
+- Smoke (outside repo, not in manifest):
+  `~/workspace/omniciv-diagnosis/live-check-fixes-round4-smoke.mts`
+  (section E), `learn-compact-modal-smoke.mts`,
+  `live-check-fixes-round3-smoke.mts`
+- Manifest: `~/workspace/omniciv-diagnosis/learn-modal-flush-fix-manifest.txt`
