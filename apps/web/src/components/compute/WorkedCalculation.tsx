@@ -112,30 +112,29 @@ export function WorkedCalculation({
             ) : null}
           </div>
 
-          {/* A step formula is often several equations joined with \quad, which
-            as one line is wider than the card on a phone and its tail gets
-            cut off. Each equation renders on its own line, so the step fits;
-            anything still too wide scrolls inside this container (never the
-            page), and the container is keyboard-focusable so the scroll is
-            reachable without a mouse. The symbolic formula is typeset with
-            KaTeX. The substituted line is plain text (the engine's exact
-            numeric string), so unlike the formula it wraps to the card width
-            instead of hiding behind the scrollbar — a long substitution such
-            as step 2's determinacy sentence must read in full. */}
-          <div
-            className="mt-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,#000_88%,transparent_100%)] rounded-md border border-border bg-surface-2/60 px-3 py-2"
-            tabIndex={0}
-            role="region"
-            aria-label="Formula — scroll sideways if the full expression does not fit"
-          >
-            {formulaLines.map((line, j) => (
-              <Math
-                key={j}
-                className="block whitespace-nowrap text-[0.85rem] text-text sm:text-[0.95rem]"
-              >
-                {line}
-              </Math>
-            ))}
+          {/* The formula is the only thing that scrolls, so it gets its own
+            box — and that box carries the right-edge fade, so a long
+            expression reads as scrollable instead of cut off. The fade sits
+            on the true scrolling element (this inner box), widened to the
+            last 20% so it reads clearly on a phone. The substituted line
+            sits OUTSIDE the scroll box: it is plain text, so it wraps at
+            the card width and is never clipped or faded. */}
+          <div className="mt-1.5 rounded-md border border-border bg-surface-2/60 px-3 py-2">
+            <div
+              className="overflow-x-auto [mask-image:linear-gradient(to_right,#000_80%,transparent_100%)]"
+              tabIndex={0}
+              role="region"
+              aria-label="Formula — scroll sideways if the full expression does not fit"
+            >
+              {formulaLines.map((line, j) => (
+                <Math
+                  key={j}
+                  className="block whitespace-nowrap text-[0.85rem] text-text sm:text-[0.95rem]"
+                >
+                  {line}
+                </Math>
+              ))}
+            </div>
             {step.substituted ? (
               <div className="mono mt-1.5 whitespace-normal break-words text-[0.82rem] text-muted">
                 {step.substituted}

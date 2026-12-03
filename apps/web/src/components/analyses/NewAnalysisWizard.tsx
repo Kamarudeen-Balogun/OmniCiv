@@ -2743,11 +2743,17 @@ export function NewAnalysisWizard({
   const [seQ, setSeQ] = useState<number | null>(100); // net applied pressure Δp (kPa)
   const [seB, setSeB] = useState<number | null>(2); // footing width / diameter B (m)
   const [seL, setSeL] = useState<number | null>(2); // footing length L (m, rectangular)
-  const [seDf, setSeDf] = useState<number | null>(0); // founding depth D_f (m)
+  const [seDf, setSeDf] = useState<number | null>(1); // founding depth D_f (m) — the hand-checked Schmertmann golden is founded 1 m deep
   const [seGamma, setSeGamma] = useState<number | null>(18); // unit weight γ (kN/m³)
   const [seEs, setSeEs] = useState<number | null>(20); // soil modulus E_s (MPa)
   const [seNu, setSeNu] = useState<number | null>(0.3); // Poisson's ratio ν
-  const [seLayers, setSeLayers] = useState<{ thickness_m: number; E_MPa: number }[]>([]); // Schmertmann layers, top-down
+  // The hand-checked Schmertmann golden stack (0–2 m @ 10 MPa, 2–4 m @ 20 MPa):
+  // switching to Schmertmann on untouched defaults reproduces S_i = 10.11 mm.
+  // Elastic ignores the layers, so the 10.21 mm elastic default is unchanged.
+  const [seLayers, setSeLayers] = useState<{ thickness_m: number; E_MPa: number }[]>([
+    { thickness_m: 2, E_MPa: 10 },
+    { thickness_m: 2, E_MPa: 20 },
+  ]); // Schmertmann layers, top-down
   const [seTYears, setSeTYears] = useState<number | null>(0.1); // time since loading (yr)
   const [seScMm, setSeScMm] = useState<number | null>(null); // supplied S_c (mm)
   const [seSAllowMm, setSeSAllowMm] = useState<number | null>(25); // allowable (mm), assumed default
@@ -4825,11 +4831,21 @@ export function NewAnalysisWizard({
       setSeB(num(pick("B", "seB"), 2));
       const seL = pick("L", "seL");
       setSeL(seL != null ? num(seL, 2) : null);
-      setSeDf(num(pick("Df", "seDf"), 0));
+      setSeDf(num(pick("Df", "seDf"), 1));
       setSeGamma(num(pick("gamma", "seGamma"), 18));
       setSeEs(num(pick("E_s", "seEs"), 20));
       setSeNu(num(pick("nu", "seNu"), 0.3));
       setSeTYears(num(pick("t_years", "seTYears"), 0.1));
+      const seLayersPicked = pick("layers", "seLayers");
+      if (Array.isArray(seLayersPicked)) {
+        // A saved run restores its own stack (an empty list = homogeneous
+        // E_s); anything else keeps the golden defaults above.
+        setSeLayers(
+          (seLayersPicked as Record<string, unknown>[])
+            .map((r) => ({ thickness_m: num(r.thickness_m, 0), E_MPa: num(r.E_MPa, 0) }))
+            .filter((ly) => ly.thickness_m > 0 && ly.E_MPa > 0),
+        );
+      }
       const seScMm = pick("Sc_mm", "seScMm");
       setSeScMm(seScMm != null ? num(seScMm, 0) : null);
       setSeSAllowMm(num(pick("S_allow_mm", "seSAllowMm"), 25));
@@ -25849,7 +25865,7 @@ export function NewAnalysisWizard({
         {step === 5 && (
           <div>
             {!ran ? (
-              <div className="flex flex-col items-center py-8 text-center">
+              <div className="flex flex-col items-center pb-24 pt-8 text-center">
                 <span className="grid h-14 w-14 place-items-center rounded-full bg-primary-soft text-primary">
                   <Icon name={loading ? "activity" : "cpu"} size={26} className={loading ? "animate-spin" : ""} />
                 </span>
@@ -25972,7 +25988,7 @@ export function NewAnalysisWizard({
                           <summary className="cursor-pointer text-xs font-medium text-faint hover:text-muted">
                             Technical detail
                           </summary>
-                          <pre className="mono mt-1 max-h-40 overflow-auto rounded-md bg-surface-2 p-2 text-[0.7rem] leading-relaxed text-muted">
+                          <pre className="mono mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-2 p-2 text-[0.7rem] leading-relaxed text-muted">
                             {unavailable.detail}
                           </pre>
                         </details>

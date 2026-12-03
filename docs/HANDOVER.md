@@ -13994,3 +13994,163 @@ thing, seen and accessed easily.
   without scrolling past cards; tap opens the modal with points, streak,
   badges and certificates; close via the X and via backdrop tap; modal
   content scrolls, nothing hidden behind the bottom nav.
+
+## Post-expansion live-check fixes — 5 defects (2026-12-03)
+
+Live check 2026-12-03 ~14:00–15:04 WAT (admin, extension browser, 720 px)
+found 5 defects against the seven-groups build. All five investigated first;
+in each case the fix went to the side that was actually wrong. No `pick.py`,
+method-picker proxy, or `ChatThread.tsx` touched; nothing under
+`.github/workflows/` touched.
+
+### 1. Settlement golden mismatch — the wizard defaults were wrong, not the engine
+
+- Root cause: the engine was already right. Direct probe — wizard-default
+  Schmertmann inputs (Df=0, γ=18, homogeneous E_s=20 MPa) give S_i 7.36 mm
+  exactly; with Df=1 + the golden layers (0–2 m @ 10 MPa, 2–4 m @ 20 MPa)
+  it gives S_i 10.11 mm exactly (I_zp 0.6667, C1 0.91). The G1 wiring spec
+  itself specified `stDf = 0` and `stLayers = []`, so the defaults reproduced
+  only the elastic flagship (10.21 mm). The engine test goldens are
+  hand-verified and were never wrong.
+- Fix (wizard defaults only, `NewAnalysisWizard.tsx`): `seDf` 0 → 1,
+  `seLayers` [] → `[{thickness_m: 2, E_MPa: 10}, {thickness_m: 2, E_MPa: 20}]`,
+  prefill fallback Df 0 → 1, and a layers restore on prefill that only
+  applies when the picked example actually carries a layers array (so a
+  saved homogeneous Schmertmann run restores its empty stack, and anything
+  else keeps the new defaults instead of wiping them to []). Elastic
+  ignores Df and layers, so its 10.21 mm default is unchanged.
+- Deliberate non-change: S_c stays empty by design — it is a supplied input
+  from `geotech.consolidation`. The golden Total 55.21 mm at U 2.208 is a
+  checkpoint case, reachable by typing S_c=45; a default that always shows
+  an anomaly would be wrong. Testing baseline (`testing-inputs.ts`, elastic
+  only) unchanged, so the fallback example stays 10.21 mm.
+- Evidence: engine probe on the new defaults — elastic S_i 10.21 mm
+  (U 0.408, "OK"), Schmertmann S_i 10.11 mm; with S_c=45, Total 55.21 mm
+  at U 2.208 → anomaly. No engine change, no golden change.
+
+### 2. Pump cavitation is now a hard refusal — engine
+
+- Root cause: the engine returned a full result with only an "Anomaly" chip
+  and a self-check line for a cavitating duty. The expansion spec said a
+  cavitating duty is refused.
+- Fix (`modules/hydraulics/pump_sizing.py`): when NPSHa < NPSHr the module
+  returns the signal-timing-style refusal — status `anomaly`, `results: []`,
+  parameters carrying the refusal quantities (Q, the head the duty needs H,
+  NPSHa, NPSHr, ΔNPSH), steps up to the refusal point, the failed
+  `npsh_adequate` check, limitations kept for API consumers, provenance.
+  The check detail now teaches the remedy (lower the pump, shorten/enlarge
+  the suction line, or pick a lower-NPSHr pump). `runComputeInputs` already
+  passes any non-`validation_error` engine response through, so the wizard
+  renders the VerifiablePanel with an "Anomaly" chip, an empty results grid,
+  steps, and the failed check — no result numbers anywhere. No version bump
+  (0.1.0 stays); the flagship golden is untouched.
+- Note: `WorkedExample` has no limitations field and `mapEngine` drops
+  engine limitations, so the CAVITATES limitation text never reaches the
+  wizard UI — the teaching rides on the failed check detail, which IS
+  rendered.
+- Evidence: new test `test_live_cavitation_case_is_refused_with_no_results`
+  (NPSHr=10 → NPSHa 6.590, margin −3.410, `results == []`); updated
+  `test_cavitating_duty_is_anomaly_not_silent_pass` (was asserting `H > 0`,
+  now asserts `results == []`). Engine probe on the live case confirms
+  `anomaly` with empty results.
+- Fallback consequence: the `npsh_adequate` check detail changed on the
+  flagship too, so the checked-in fallbacks went stale; regenerated (see
+  Verification) — exactly one example changed (`hyd.pump_sizing`), only
+  that check's detail text.
+
+### 3. Formula-box fade — the mask was on the wrong box, and the fade was too narrow
+
+- Root cause (two parts). (a) The fade lived on the outer step box, which
+  also held the wrapping substituted line — the substituted text wrapped at
+  the card width and could be faded/clipped by the same mask, and the live
+  run (14:00–15:04 WAT) straddled the wiring deploy (~14:19 WAT), so the
+  SPT run most likely happened on the pre-wiring build, which had no mask
+  at all (service-worker lag is a known trap: trust the in-page build check,
+  not the deploy timestamp). (b) The fade zone (last 12%) was narrow enough
+  to read as a hard edge on a phone.
+- Fix (`WorkedCalculation.tsx`): the box is split — the formula lines sit in
+  their own inner `overflow-x-auto` container that carries the mask (the
+  true scrolling element), widened to the last 20%; the substituted line
+  sits OUTSIDE the scroll box and wraps at the card width, so it is never
+  clipped or faded. Same treatment for the technical-detail `<pre>` boxes
+  that hard-clipped the same way: `whitespace-pre-wrap break-words` in the
+  wizard's unavailable panel (`NewAnalysisWizard.tsx`) and in
+  `EngineWakePanel.tsx`, so long diagnostic lines wrap instead of clipping.
+- No headless browser exists in this VM to render the fade visually
+  (`/opt/meta-chromium/chrome` refuses to start; no binary in the headless
+  profile cache) — the fade is verified by code inspection + the parent's
+  live re-check (see Live checks owed).
+
+### 4. Run-step button hidden behind the sticky bar — wizard
+
+- Root cause: the Run step's pre-run container had only `py-8` (32 px
+  bottom). The sticky Back bar sits at `bottom-[calc(4rem+env(safe-area-inset-bottom))]`
+  and is ~62 px tall, so the bar zone reaches ~126 px above the viewport
+  bottom (+ safe-area). The button sat ~144 px above the document bottom at
+  max scroll — clearing by only ~18 px without safe-area, and going under
+  with any safe-area inset. Matches "partly hidden".
+- Fix (`NewAnalysisWizard.tsx`): pre-run container `py-8` → `pt-8 pb-24`,
+  giving ~208 px clearance below the button — clears the bar zone (~160 px
+  even with a large safe-area) at every scroll position. Same family as the
+  steps-card `pb-28` fix; no navigation-behaviour change.
+
+### 5. Home page 142 vs catalog 143 — one stale DB row, fixed by migration
+
+- Root cause: home uses `CATALOG_STATS.total = METHODS.length` (bundled
+  `methods.ts` = 142); /methods reads the DB (`fetchCatalog` = 143 rows).
+  The only difference is one stale DB row: `passing-sight-distance`
+  ("Passing sight distance", status "planned") — G6 deleted it from the
+  bundle (folded into sight distance; the `run.ts` alias is deliberately
+  kept) but Publish is upsert-only and never deletes rows, so the row
+  survived. No methods missing the other way, no bundle dupes; live counts
+  already agree (84) because the stale row is "planned".
+- Fix: migration
+  `supabase/migrations/20261203151000_delete_stale_passing_sight_distance.sql`
+  (idempotent `DELETE FROM public.method_catalog WHERE id =
+  'passing-sight-distance'`). **Parent applies it — not applied by this
+  worker.** After it lands, both sides read 142. The bundle → Publish → DB
+  chain is the single source of truth; no second hardcoded number exists
+  and none was added. An old `/methods/passing-sight-distance` link
+  redirects to the wizard, which falls back to the picker for an unknown
+  id — correct behaviour for a deleted method.
+
+### Verification (this tree, sequential)
+
+- Engine suite: **1067 passed** (was 1066 — +1 new pump live-case test).
+  Pump + settlement files: 26 passed.
+- Typecheck (solo, full tree, `./node_modules/.bin/tsc --noEmit
+  --incremental false` from apps/web): **0 errors**. (One run was
+  interrupted by a service restart mid-flight; re-run clean, ~70 s.)
+- Node tests (`node --test infra/tests/*.test.cjs`): **37/37**.
+- Fallback regen: `--check` first reported stale (expected — the pump
+  check-detail text changed); regenerated — exactly one example changed
+  (`hyd.pump_sizing`, only the `npsh_adequate` detail); `--check` after:
+  **Verified 88 reproducible fallback examples.**
+- Full `pnpm build` (sequential, alone): **exit 0**, SW 153 files precached,
+  0 warnings.
+
+### Push — parent applies the migration, then pushes
+
+- **Migration to apply first:**
+  `supabase/migrations/20261203151000_delete_stale_passing_sight_distance.sql`
+  (data-only DELETE; no PostgREST notify needed — no schema change).
+- **Manifest:** `~/workspace/omniciv-diagnosis/live-check-fixes-manifest.txt`
+  (8 files: the wizard, WorkedCalculation, EngineWakePanel, pump engine
+  module + test, the migration, the regenerated fallback JSON, HANDOVER.md).
+
+### Live checks owed after deploy (parent)
+
+- Settlement: untouched defaults → elastic 10.21 mm; switch to Schmertmann
+  on the same defaults → 10.11 mm; type S_c=45 → Total 55.21 mm, U 2.208,
+  anomaly.
+- Pump: NPSHr 4 → 10 m → NO result at all, Anomaly chip, the teaching
+  check line ("NPSH available 6.590 m must reach NPSH required 10 m —
+  otherwise the pump cavitates…"), steps visible, nothing to save as a
+  result.
+- Formula fade: SPT worked steps at 720 px — long formulas fade at the
+  right edge and scroll; the substituted line (step 2) wraps in full;
+  signal-refusal technical-detail box wraps instead of clipping.
+- Run step: "Run analysis" fully visible at the auto-scroll landing
+  position in the bar-bending, wind, pump, SPT and sight-distance runs.
+- Home page reads "142 catalogued" and /methods reads "143 methods" no
+  longer — both 142, 84 live (after the migration is applied).

@@ -15,7 +15,12 @@ This module sizes the HEAD and POWER a pump must provide for a stated duty
 flow. It does NOT fit a pump curve or find an operating point by
 intersecting a pump curve with the system curve — no pump curve is an input
 here, so no operating point is claimed. A pump whose NPSH available falls
-below its NPSH required is returned as an anomaly, never silently passed.
+below its NPSH required is REFUSED — status ``anomaly`` with no results at
+all (like the signal-timing Y ≥ 1 refusal): the head and power the duty
+needs are not reported for a duty the pump cannot run, because presenting
+them reads as a sizing that passed. The steps still show how NPSHa and the
+margin were reached, the failed check says why, and the parameters carry
+the refusal quantities.
 
 No pump diagram renderer exists in v0.1.0, so this module emits no plot
 (``plots: []``) — the numbers are all in the results, steps and checks.
@@ -215,18 +220,50 @@ def run(model: PumpSizingInput, standard_citation: str | None = None) -> dict:
         ))
         checks.assert_true(
             "npsh_adequate", npsha >= npshr,
-            f"NPSH available {npsha:.3f} m must reach NPSH required {npshr:g} m — otherwise the pump cavitates",
+            f"NPSH available {npsha:.3f} m must reach NPSH required {npshr:g} m — otherwise the pump cavitates. "
+            "Lower the pump, shorten or enlarge the suction line, or pick a pump with a lower NPSHr.",
         )
         if npsha < npshr:
-            # Refused, not silently passed: the head and power below are what
-            # the duty needs, but the status is "anomaly" and the failed
-            # npsh_adequate check says this pump must not be run on it.
+            # Hard refusal, like the signal-timing Y ≥ 1 case: the duty is
+            # NOT sized — no head, no power, no result at all. The steps
+            # above show how NPSHa and the margin were reached; the failed
+            # check says why this pump must not be run on it; the
+            # parameters carry the refusal quantities (the head the duty
+            # needs is there so a replacement pump can be picked).
             limitations.append(
                 f"the pump CAVITATES at this duty: NPSHa = {npsha:.3f} m < NPSHr = {npshr:g} m "
                 "— lower the pump, shorten or enlarge the suction line, or pick a pump with a lower NPSHr; "
-                "the head and power below are what the duty needs, but this pump must not be run on it"
+                "no head or power is reported for a duty the pump cannot run"
             )
-        elif npsh_margin < 0.5:
+            return {
+                "status": "anomaly",
+                "results": [],
+                "parameters": [
+                    {"symbol": "Q", "name": "Duty discharge", "value": f"{Q:g}", "unit": _M3S, "role": "given"},
+                    {"symbol": "H", "name": "Total dynamic head the duty needs", "value": f"{H:.3f}", "unit": _M, "role": "derived"},
+                    {"symbol": "NPSH_a", "name": "NPSH available", "value": f"{npsha:.3f}", "unit": _M, "role": "derived"},
+                    {"symbol": "NPSH_r", "name": "NPSH required", "value": f"{npshr:g}", "unit": _M, "role": "given"},
+                    {"symbol": "ΔNPSH", "name": "NPSH margin", "value": f"{npsh_margin:.3f}", "unit": _M, "role": "derived"},
+                ],
+                "assumptions": [
+                    "steady, incompressible, full-bore (pressurised) flow in a straight prismatic delivery pipe",
+                    "the pump curve is not modelled — this module sizes the head and power for a stated duty flow, it does not find an operating point",
+                    "NPSH available uses the sea-level atmospheric head (10.33 m) and the vapour-pressure head of water at 20 °C (0.24 m) unless the user states otherwise",
+                    "the suction-line loss h_f,suction is taken as given (from a hyd.pipe_flow run on the suction pipe, or 0 when negligible) — it is not computed from a suction pipe here",
+                ],
+                "limitations": limitations,
+                "steps": steps,
+                "plots": [],
+                "checks": checks.items,
+                "provenance": provenance.build(
+                    inputs=model.model_dump(),
+                    module_key="hyd.pump_sizing",
+                    module_version=VERSION,
+                    formula_id="pump_npsh_available",
+                    standard_citation=standard_citation,
+                ),
+            }
+        if npsh_margin < 0.5:
             limitations.append(
                 f"NPSH margin is only {npsh_margin:.3f} m — a 0.5 m margin over NPSHr is the usual "
                 "minimum allowance for a pump that must keep running; treat this duty as marginal"

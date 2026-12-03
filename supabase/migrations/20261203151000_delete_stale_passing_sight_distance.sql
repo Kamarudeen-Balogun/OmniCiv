@@ -1,0 +1,12 @@
+-- Remove the stale `passing-sight-distance` catalog row. Group 6 folded
+-- passing sight distance into `trn.sight_distance` and deleted the entry
+-- from the bundled catalog (methods.ts), but Publish is upsert-only — it
+-- never deletes rows — so the DB row survived and /methods counted 143
+-- methods while the home page (bundled METHODS.length) counted 142.
+-- The row is `planned`, so no live method is affected; the count agrees
+-- at 142 on both sides after this delete.
+-- Idempotent: deleting a row that is already gone is a no-op.
+-- The wizard alias `passing-sight-distance` → `trn.sight_distance` in
+-- lib/compute/run.ts is deliberately kept, so old ?method= links still
+-- land on the sight-distance form.
+DELETE FROM public.method_catalog WHERE id = 'passing-sight-distance';

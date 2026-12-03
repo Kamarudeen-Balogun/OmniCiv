@@ -30,7 +30,11 @@ HAZEN–WILLIAMS  same duty, C=130
        = 8.311/(8222.9·9.7216e-5) = 8.311/0.79941 = 10.40 m
     TDH = 20 + 10.40 + 2.040 + 5 = 37.44 m
 
-CAVITATION  flagship with NPSHr=8 m: NPSHa = 6.59 m < 8 m → anomaly.
+CAVITATION  flagship with NPSHr=8 m: NPSHa = 6.59 m < 8 m → anomaly with
+no results (hard refusal, like the signal-timing Y ≥ 1 case).
+
+CAVITATION_LIVE  the live check's case: flagship with NPSHr=10 m:
+NPSHa = 6.59 m, margin = −3.41 m → anomaly with no results.
 """
 from __future__ import annotations
 
@@ -49,6 +53,7 @@ FLAGSHIP = {"method": "darcy", "Q": 0.05, "H_static": 20.0, "H_residual": 5.0,
             "NPSH_required": 4.0, "suction_static": -3.0, "h_f_suction": 0.5}
 HW = dict(FLAGSHIP, method="hazen_williams", hw_C=130.0)
 CAVITATING = dict(FLAGSHIP, NPSH_required=8.0)
+CAVITATING_LIVE = dict(FLAGSHIP, NPSH_required=10.0)
 NO_NPSH_CHECK = {k: v for k, v in FLAGSHIP.items() if k != "NPSH_required"}
 
 
@@ -128,10 +133,34 @@ def test_cavitating_duty_is_anomaly_not_silent_pass():
     out = _run(CAVITATING)
     assert out["status"] == "anomaly"
     assert any(c["name"] == "npsh_adequate" and not c["passed"] for c in out["checks"])
-    # The head and power the duty needs are still shown — but the run is
-    # refused, and the limitation says so in plain words.
+    # Hard refusal, like the signal-timing Y ≥ 1 case: no result at all —
+    # the head and power the duty needs are NOT reported for a pump that
+    # would cavitate on it (presenting them reads as a sizing that passed).
+    assert out["results"] == []
     assert any("CAVITATES" in lim for lim in out["limitations"])
-    assert _vals(out)["H"] > 0
+    # The derivation still shows how far short NPSHa falls, the failed
+    # check teaches why, and the parameters carry the refusal quantities.
+    labels = [s["label"] for s in out["steps"]]
+    assert "NPSH margin" in labels
+    params = {p["symbol"]: p["value"] for p in out["parameters"]}
+    assert params["NPSH_a"] == "6.590"
+    assert params["NPSH_r"] == "8"
+    assert params["ΔNPSH"] == "-1.410"
+    failed = next(c for c in out["checks"] if c["name"] == "npsh_adequate")
+    assert "6.590" in failed["detail"] and "cavitates" in failed["detail"]
+
+
+def test_live_cavitation_case_is_refused_with_no_results():
+    # The live check's case: NPSHr raised 4 → 10 m (NPSHa 6.59 m, margin −3.41 m).
+    out = _run(CAVITATING_LIVE)
+    assert out["status"] == "anomaly"
+    assert out["results"] == []
+    assert any(c["name"] == "npsh_adequate" and not c["passed"] for c in out["checks"])
+    assert any("CAVITATES" in lim for lim in out["limitations"])
+    params = {p["symbol"]: p["value"] for p in out["parameters"]}
+    assert params["NPSH_a"] == "6.590"
+    assert params["NPSH_r"] == "10"
+    assert params["ΔNPSH"] == "-3.410"
 
 
 def test_no_npshr_means_no_npsh_check():

@@ -114,7 +114,7 @@ export function EngineWakePanel({
               <summary className="cursor-pointer text-xs font-medium text-faint hover:text-muted">
                 Technical detail
               </summary>
-              <pre className="mono mt-1 max-h-40 overflow-auto rounded-md bg-surface-2 p-2 text-[0.7rem] leading-relaxed text-muted">
+              <pre className="mono mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-2 p-2 text-[0.7rem] leading-relaxed text-muted">
                 {detail}
               </pre>
             </details>
