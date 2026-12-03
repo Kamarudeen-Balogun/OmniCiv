@@ -8,6 +8,10 @@ import type { Json } from "@/lib/db/database.types";
 import {
   adminReportsPageMath,
   escapeIlike,
+  parseStoredRerunRow,
+  rerunVerdictMessage,
+  shouldPersistRerunOutcome,
+  storedVerdictForOutcome,
   REPORT_REASONS,
   REPORT_STATUSES,
   type AdminReportsPage,
@@ -15,6 +19,7 @@ import {
   type ReportReason,
   type ReportRerun,
   type ReportStatus,
+  type StoredReportRerun,
 } from "@/lib/calculation-reports";
 import { fetchAnalysisBySlug } from "@/lib/db/analyses";
 import { runComputeInputs } from "@/lib/compute/run";
@@ -62,6 +67,11 @@ type ReportRow = {
   result_value: number | null;
   result_unit: string | null;
   inputs_display?: Json | null;
+  last_re_run_at?: string | null;
+  last_re_run_verdict?: string | null;
+  last_re_run_engine_version?: string | null;
+  last_re_run_module_version?: string | null;
+  last_re_run_values?: Json | null;
   module_key: string;
   module_version: string | null;
   engine_version: string | null;
@@ -158,7 +168,31 @@ export type ReportDetailAdmin = {
    *  (no row at all) earns the deleted wording. */
   analysisState: "live" | "elsewhere" | "deleted";
   nextOpenId: string | null;
+  /** The last stored re-run verdict, when one exists — the page shows it
+   *  on fresh load instead of only the button. Null when no re-run has
+   *  ever been stored (or the columns are not there yet). */
+  lastReRun: StoredReportRerun | null;
 };
+
+/** Read the stored re-run for one report. Best-effort by design: the
+ *  columns may not exist yet (migration pending), and a report without
+ *  them simply shows the re-run button, exactly as before. A stored
+ *  verdict with malformed rows reads as absent — never shown with
+ *  numbers nobody can trust. */
+export async function fetchStoredRerun(reportId: string): Promise<StoredReportRerun | null> {
+  try {
+    const { db } = await getDbContext();
+    const { data, error } = await db
+      .from("calculation_reports")
+      .select("last_re_run_at, last_re_run_verdict, last_re_run_engine_version, last_re_run_module_version, last_re_run_values")
+      .eq("id", reportId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return parseStoredRerunRow(data);
+  } catch {
+    return null;
+  }
+}
 
 /** One report, with its inputs snapshot and the live analysis it concerns —
  *  global admins only. The live analysis is null when it has been deleted
@@ -253,15 +287,23 @@ export async function fetchReportDetailAdmin(reportId: string): Promise<ReportDe
     nextOpenId = (newer?.[0]?.id as string | undefined) ?? null;
   }
 
-  return { report, liveAnalysis, analysisState, nextOpenId };
+  return { report, liveAnalysis, analysisState, nextOpenId, lastReRun: await fetchStoredRerun(reportId) };
 }
 
 /**
  * Re-run the reported calculation through the sandboxed engine and compare
  * the fresh headline results against the report's OWN stored result — the
  * value the reporter saw at filing time. Admin only. Never the LLM — the
- * engine is the only thing that computes. Nothing is written back; a
- * re-run is a check, not an edit.
+ * engine is the only thing that computes.
+ *
+ * A completed comparison is written back to the report row (last_re_run_*)
+ * through the admin's own session, under the existing admin-update RLS
+ * policy — no RLS change, no service role. The calculation itself is
+ * never edited; only the record of the check is stored, so a fresh load
+ * shows the verdict instead of only the button. A re-run that never ran
+ * (engine unavailable, no stored inputs) stores nothing and never
+ * overwrites a previous verdict; a persist failure never fails the
+ * re-run — the fresh result is still returned in-session.
  *
  * The comparison deliberately never re-reads the live analysis: the
  * analysis may live in another workspace (invisible to this admin) or be
@@ -343,6 +385,35 @@ export async function rerunReportCalculation(
         }
       : null;
   const { outcome: verdict, checks } = compareAgainstStoredResult(stored, fresh.results);
+
+  // Record the check on the report row so a fresh load shows the verdict.
+  // Best-effort: a persist failure (e.g. the columns are not there yet)
+  // never fails the re-run itself — the fresh result below is still
+  // returned in-session.
+  if (shouldPersistRerunOutcome(verdict)) {
+    try {
+      const storedVerdict = storedVerdictForOutcome(verdict);
+      const { error: saveError } = await db
+        .from("calculation_reports")
+        .update({
+          last_re_run_at: ranAt,
+          last_re_run_verdict: storedVerdict,
+          last_re_run_engine_version: engineVersion,
+          last_re_run_module_version: freshModuleVersion,
+          last_re_run_values: checks as unknown as Json,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", reportId);
+      if (saveError) {
+        console.error(`rerunReportCalculation(${reportId}): could not store verdict: ${saveError.message}`);
+      }
+    } catch (e) {
+      console.error(
+        `rerunReportCalculation(${reportId}): could not store verdict: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
   return {
     ...base,
     outcome: verdict,
@@ -351,12 +422,7 @@ export async function rerunReportCalculation(
     freshModuleVersion,
     moduleChanged,
     engineChanged,
-    message:
-      verdict === "match"
-        ? null
-        : verdict === "mismatch"
-          ? "The re-run value for the flagged result differs from the value the reporter saw."
-          : "This report has no stored result value to compare against — it was filed before result values were captured, or against the whole calculation. The numbers below are the fresh re-run only.",
+    message: rerunVerdictMessage(verdict),
   };
 }
 

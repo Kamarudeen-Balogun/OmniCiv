@@ -15,6 +15,7 @@ import {
   REPORT_REASON_LABELS,
   REPORT_STATUSES,
   REPORT_STATUS_LABELS,
+  storedRerunToReportRerun,
   type ReportRerun,
   type ReportStatus,
 } from "@/lib/calculation-reports";
@@ -45,11 +46,13 @@ const VERDICT: Record<ReportRerun["outcome"], { label: string; variant: "verifie
  * inputs, the result line it concerns), so the admin can reproduce it:
  * the flagged inputs are shown as stored, and "Re-run this calculation"
  * sends those stored inputs to the sandboxed engine and compares the
- * fresh headline results against the originals. A re-run never writes
- * anything — it is a check, not an edit. Reports are never deleted.
+ * fresh headline results against the originals. A re-run never edits the
+ * calculation — it only records its verdict on the report, so the verdict
+ * survives a reload and a newer re-run replaces it. Reports are never
+ * deleted.
  */
 export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin }) {
-  const { report, liveAnalysis, analysisState, nextOpenId } = detail;
+  const { report, liveAnalysis, analysisState, nextOpenId, lastReRun } = detail;
   const toast = useToast();
   const router = useRouter();
 
@@ -63,8 +66,13 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
         ? summarizeInputs(report.inputsSnapshot as Record<string, unknown>)
         : null;
 
-  // Re-run state.
-  const [rerun, setRerun] = useState<ReportRerun | null>(null);
+  // Re-run state. Seeded from the stored verdict when one exists, so a
+  // fresh load shows the last check instead of only the button; a fresh
+  // re-run replaces it in-session (the server stored it too).
+  const [rerun, setRerun] = useState<ReportRerun | null>(() =>
+    lastReRun ? storedRerunToReportRerun(lastReRun, report.moduleVersion, report.engineVersion) : null,
+  );
+  const [rerunIsStored, setRerunIsStored] = useState(lastReRun !== null);
   const [rerunning, setRerunning] = useState(false);
   const [rerunError, setRerunError] = useState<string | null>(null);
   const [, startRerun] = useTransition();
@@ -80,6 +88,7 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
         return;
       }
       setRerun(res as ReportRerun);
+      setRerunIsStored(false);
     });
   }
 
@@ -200,7 +209,8 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
           </h2>
           <p className="mt-1 text-xs text-muted">
             Sends the stored inputs to the compute engine and compares the fresh results against
-            the reported ones. Nothing is changed by a re-run.
+            the reported ones. A re-run records its verdict on the report — it never changes
+            the calculation.
           </p>
         </header>
         <div className="px-4 py-3">
@@ -211,7 +221,7 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
             className="btn btn-primary h-11 px-4 text-sm disabled:opacity-60"
           >
             <Icon name="refresh" size={16} />
-            {rerunning ? "Re-running…" : "Re-run this calculation"}
+            {rerunning ? "Re-running…" : rerun ? "Re-run again" : "Re-run this calculation"}
           </button>
           {rerunError ? <p className="mt-2 text-sm text-danger">{rerunError}</p> : null}
           {rerun ? (
@@ -260,7 +270,8 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
                 </ul>
               ) : null}
               <p className="text-xs text-faint">
-                Re-ran {new Date(rerun.ranAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}.
+                {rerunIsStored ? "Checked" : "Re-ran"}{" "}
+                {new Date(rerun.ranAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}.
               </p>
             </div>
           ) : null}

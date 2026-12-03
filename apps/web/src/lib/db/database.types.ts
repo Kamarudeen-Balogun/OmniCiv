@@ -414,6 +414,11 @@ export type Database = {
           id: string
           inputs_display: Json | null
           inputs_snapshot: Json | null
+          last_re_run_at: string | null
+          last_re_run_engine_version: string | null
+          last_re_run_module_version: string | null
+          last_re_run_values: Json | null
+          last_re_run_verdict: string | null
           module_key: string
           module_version: string | null
           note: string
@@ -441,6 +446,11 @@ export type Database = {
           id?: string
           inputs_display?: Json | null
           inputs_snapshot?: Json | null
+          last_re_run_at?: string | null
+          last_re_run_engine_version?: string | null
+          last_re_run_module_version?: string | null
+          last_re_run_values?: Json | null
+          last_re_run_verdict?: string | null
           module_key: string
           module_version?: string | null
           note?: string
@@ -468,6 +478,11 @@ export type Database = {
           id?: string
           inputs_display?: Json | null
           inputs_snapshot?: Json | null
+          last_re_run_at?: string | null
+          last_re_run_engine_version?: string | null
+          last_re_run_module_version?: string | null
+          last_re_run_values?: Json | null
+          last_re_run_verdict?: string | null
           module_key?: string
           module_version?: string | null
           note?: string

@@ -83,8 +83,9 @@ export type CalculationReport = {
 export type ReportRerunOutcome = "match" | "mismatch" | "engine-unavailable" | "no-inputs" | "no-comparison";
 /** The re-run verdict: fresh engine numbers compared against the reported
  *  (stored) results, plus whether the module or engine moved since the
- *  report was filed. Nothing here is written back — a re-run is a check,
- *  not an edit. */
+ *  report was filed. The verdict itself IS written back to the report row
+ *  (last_re_run_*), so it survives a reload — the calculation is never
+ *  edited by a re-run, only the record of the check. */
 export type ReportRerun = {
   outcome: ReportRerunOutcome;
   checks: ResultCheck[];
@@ -95,6 +96,142 @@ export type ReportRerun = {
   message: string | null;
   ranAt: string;
 };
+
+/** Verdicts storable on the report row. Only a completed comparison is
+ *  stored: "match", "differs", or "no-comparison". A re-run that never
+ *  ran (engine-unavailable, no-inputs) stores nothing and never
+ *  overwrites a previous verdict. */
+export const STORED_RERUN_VERDICTS = ["match", "differs", "no-comparison"] as const;
+
+export type StoredRerunVerdict = (typeof STORED_RERUN_VERDICTS)[number];
+
+/** A stored re-run, exactly as the report row carries it — the verdict,
+ *  the versions that ran it, the comparison rows, and when it ran. */
+export type StoredReportRerun = {
+  verdict: StoredRerunVerdict;
+  engineVersion: string | null;
+  freshModuleVersion: string | null;
+  checks: ResultCheck[];
+  ranAt: string;
+};
+
+/** Whether a re-run outcome is a completed comparison worth storing.
+ *  "engine-unavailable" and "no-inputs" never ran, so they persist
+ *  nothing — a failed attempt must not erase a previous verdict. */
+export function shouldPersistRerunOutcome(outcome: ReportRerunOutcome): boolean {
+  return outcome === "match" || outcome === "mismatch" || outcome === "no-comparison";
+}
+
+/** The stored verdict for a completed comparison. The in-code outcome
+ *  "mismatch" is stored as "differs" — the word the page shows. */
+export function storedVerdictForOutcome(
+  outcome: ReportRerunOutcome,
+): StoredRerunVerdict | null {
+  if (outcome === "match") return "match";
+  if (outcome === "mismatch") return "differs";
+  if (outcome === "no-comparison") return "no-comparison";
+  return null;
+}
+
+/** The plain-words message for a comparison outcome. Single source of
+ *  truth — the re-run path and the stored-verdict reconstruction share
+ *  it, so a stored verdict never says something different from a fresh
+ *  one with the same outcome. */
+export function rerunVerdictMessage(
+  outcome: "match" | "mismatch" | "no-comparison",
+): string | null {
+  if (outcome === "match") return null;
+  if (outcome === "mismatch") {
+    return "The re-run value for the flagged result differs from the value the reporter saw.";
+  }
+  return "This report has no stored result value to compare against — it was filed before result values were captured, or against the whole calculation. The numbers below are the fresh re-run only.";
+}
+
+/** Validate stored comparison rows. Only a real array of result rows
+ *  counts — anything else reads as absent, never as invented rows. A
+ *  stored verdict with malformed rows is treated as no stored re-run at
+ *  all (the admin re-runs), rather than shown with numbers nobody can
+ *  trust. */
+export function parseStoredRerunChecks(v: unknown): ResultCheck[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: ResultCheck[] = [];
+  for (const row of v) {
+    if (typeof row !== "object" || row === null || Array.isArray(row)) return null;
+    const r = row as Record<string, unknown>;
+    if (typeof r.key !== "string" || typeof r.label !== "string" || typeof r.unit !== "string") return null;
+    const stored = r.stored;
+    const fresh = r.fresh;
+    if (!(stored === null || typeof stored === "number")) return null;
+    if (!(fresh === null || typeof fresh === "number")) return null;
+    const match = r.match;
+    if (!(match === null || typeof match === "boolean")) return null;
+    out.push({
+      key: r.key,
+      symbol: typeof r.symbol === "string" ? r.symbol : "",
+      label: r.label,
+      unit: r.unit,
+      stored,
+      fresh,
+      match,
+    });
+  }
+  return out;
+}
+
+/** Validate one report row's stored re-run columns. Only a row with a
+ *  known verdict, a timestamp and well-formed comparison rows counts —
+ *  anything else reads as no stored re-run, never as invented rows. */
+export function parseStoredRerunRow(row: unknown): StoredReportRerun | null {
+  if (typeof row !== "object" || row === null || Array.isArray(row)) return null;
+  const r = row as Record<string, unknown>;
+  if (
+    typeof r.last_re_run_verdict !== "string" ||
+    !(STORED_RERUN_VERDICTS as readonly string[]).includes(r.last_re_run_verdict) ||
+    typeof r.last_re_run_at !== "string" ||
+    !r.last_re_run_at
+  ) {
+    return null;
+  }
+  const checks = parseStoredRerunChecks(r.last_re_run_values);
+  if (!checks) return null;
+  return {
+    verdict: r.last_re_run_verdict as StoredRerunVerdict,
+    engineVersion: typeof r.last_re_run_engine_version === "string" ? r.last_re_run_engine_version : null,
+    freshModuleVersion: typeof r.last_re_run_module_version === "string" ? r.last_re_run_module_version : null,
+    checks,
+    ranAt: r.last_re_run_at,
+  };
+}
+
+/** Rebuild the re-run view from a stored re-run. The verdict, rows and
+ *  timestamp come from the row; module/engine-changed are recomputed
+ *  against the versions the report was filed with, and the message comes
+ *  from the same helper the fresh path uses — so a stored verdict reads
+ *  exactly like the fresh re-run that produced it. */
+export function storedRerunToReportRerun(
+  stored: StoredReportRerun,
+  reportModuleVersion: string | null,
+  reportEngineVersion: string | null,
+): ReportRerun {
+  const outcome: "match" | "mismatch" | "no-comparison" =
+    stored.verdict === "differs" ? "mismatch" : stored.verdict;
+  return {
+    outcome,
+    checks: stored.checks,
+    engineVersion: stored.engineVersion,
+    freshModuleVersion: stored.freshModuleVersion,
+    moduleChanged:
+      stored.freshModuleVersion !== null && reportModuleVersion !== null
+        ? stored.freshModuleVersion !== reportModuleVersion
+        : false,
+    engineChanged:
+      stored.engineVersion !== null && reportEngineVersion !== null
+        ? stored.engineVersion !== reportEngineVersion
+        : false,
+    message: rerunVerdictMessage(outcome),
+    ranAt: stored.ranAt,
+  };
+}
 
 /**
  * Escape a user-typed search term for a Supabase ilike pattern: a literal
