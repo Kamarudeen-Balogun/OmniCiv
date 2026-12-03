@@ -14154,3 +14154,205 @@ method-picker proxy, or `ChatThread.tsx` touched; nothing under
   position in the bar-bending, wind, pump, SPT and sight-distance runs.
 - Home page reads "142 catalogued" and /methods reads "143 methods" no
   longer — both 142, 84 live (after the migration is applied).
+
+---
+
+## Diagrams audit — every live calculation (2026-12-03, owner: "not all calculations have the 2D and 3D images when they can actually have them")
+
+Owner's observation (2026-12-03 ~15:33 WAT, looking at the strip-footing wizard): not all calculations show 2D/3D diagrams when they actually can. Standing rule: GUARDRAILS.md §9 — 2D/3D views with the switch apply anywhere a diagram appears.
+
+Audit method: live methods enumerated from `apps/web/src/lib/data/methods.ts` (84 live, 142 total); each method's engine module checked for emitted plot kinds (a module emitting no `"kind"` at all renders no diagram — `plots: []` on the success path). "Had" = what the result view showed before this work. 2D+3D* = the 3D sibling exists only when the payload carries the extra geometry (e.g. bearing-capacity footing pair needs Df; earth-pressure wall pair needs a wall run; consolidation layer pair only in "layer" mode; slope slices 3D only with slice geometry). 2D-only kinds are charts/curves where no 3D geometry exists — correct as-is, not a gap.
+
+**Result: 31 of 84 live methods already had a diagram; 53 had neither.**
+
+### Had a diagram (31)
+
+| Method | Module | Plot kind | Views |
+|---|---|---|---|
+| atterberg-limits | geotech.atterberg | plasticity_chart | 2D only |
+| particle-size | geotech.particle_size | grading_curve | 2D only |
+| proctor-compaction | geotech.compaction | compaction_curve | 2D only |
+| triaxial-cu | geotech.triaxial | mohr_circles | 2D only |
+| direct-shear | geotech.direct_shear | shear_envelope | 2D only |
+| oedometer | geotech.consolidation | consolidation | 2D+3D* |
+| bearing-capacity | geotech.bearing_capacity | bearing_capacity | 2D+3D* |
+| slope-stability | geotech.slope_stability | slope_stability | 2D+3D* |
+| lateral-earth-pressure | geotech.lateral_earth_pressure | earth_pressure | 2D+3D* |
+| retaining-wall-stability | geotech.lateral_earth_pressure | earth_pressure | 2D+3D* |
+| consolidation-rate | geotech.consolidation | consolidation | 2D+3D* |
+| beam-simply-supported | struct.beam_simply_supported | beam_diagram | 2D+3D |
+| rc-beam-flexure | struct.rc_beam_flexure | rc_section | 2D+3D |
+| rc-beam-shear | struct.rc_beam_shear | shear_truss | 2D+3D |
+| pad-footing | struct.pad_footing | footing_plan | 2D+3D |
+| rc-column | struct.rc_column | rc_interaction | 2D+3D |
+| truss-joints | struct.truss | truss_diagram | 2D+3D |
+| frame-2d | struct.frame_2d | frame_diagram | 2D+3D |
+| column-buckling | struct.column_buckling | column_curve | 2D only |
+| manning-open-channel | hyd.manning | channel_section | 2D+3D |
+| pipe-flow | hyd.pipe_flow | pipe_flow | 2D only |
+| hydraulic-jump | hyd.hydraulic_jump | hydraulic_jump | 2D only |
+| horizontal-curve | trn.horizontal_curve | horizontal_curve | 2D only |
+| vertical-curve | trn.vertical_curve | vertical_curve | 2D only |
+| concrete-strength | mat.concrete_strength | concrete_strength | 2D only |
+| aggregate-grading | mat.aggregate_grading | grading_curve | 2D only |
+| traverse-adjustment | svy.traverse_bowditch | traverse | 2D only |
+| level-reduction | svy.levelling | level_profile | 2D only |
+| curve-setting-out | svy.circular_curve | circular_curve | 2D only |
+| sedimentation-tank | env.sedimentation | sedimentation | 2D only |
+| do-sag | env.do_sag | do_sag | 2D only |
+
+### Had neither (53) — buildability judged per group as the work lands
+
+| Method | Module | Group |
+|---|---|---|
+| strip-footing | struct.strip_footing | A foundations & slabs |
+| raft-foundation | struct.raft_foundation | A foundations & slabs |
+| combined-footing | struct.combined_footing | A foundations & slabs |
+| rc-slab | struct.rc_slab | A foundations & slabs |
+| rc-slab-two-way | struct.rc_slab_two_way | A foundations & slabs |
+| rc-slab-ddm | struct.rc_slab_ddm | A foundations & slabs |
+| bar-bending-schedule | general.bar_bending_schedule | A foundations & slabs |
+| axial-stress | struct.axial_stress | B structural members & loads |
+| bending-stress | struct.bending_stress | B structural members & loads |
+| shear-stress | struct.shear_stress | B structural members & loads |
+| torsion | struct.torsion | B structural members & loads |
+| rc-section | struct.rc_section | B structural members & loads |
+| steel-beam | struct.steel_beam | B structural members & loads |
+| tension-member | struct.steel_tension | B structural members & loads |
+| steel-column-bs5950 | struct.steel_column | B structural members & loads |
+| bolted-connection | struct.steel_bolted_connection | B structural members & loads |
+| beam-deflection | struct.beam_deflection | B structural members & loads |
+| load-combinations | struct.load_combinations | B structural members & loads |
+| wind-load | struct.wind_load | B structural members & loads |
+| seismic-base-shear | struct.seismic_base_shear | B structural members & loads |
+| permeability | geotech.permeability | C geotechnical |
+| cbr | geotech.cbr | C geotechnical |
+| settlement | geotech.settlement | C geotechnical |
+| phase-relationships | geotech.phase_relationships | C geotechnical |
+| spt-correlation | geotech.spt_cpt_correlation | C geotechnical |
+| cpt-interpretation | geotech.spt_cpt_correlation | C geotechnical |
+| pile-capacity | geotech.pile_capacity | C geotechnical |
+| pile-group | geotech.pile_group | C geotechnical |
+| hydrostatic-pressure | hyd.hydrostatic_pressure | D hydraulics / water / env |
+| venturi-meter | hyd.venturi_meter | D hydraulics / water / env |
+| rational-runoff | hyd.rational_runoff | D hydraulics / water / env |
+| pump-sizing | hyd.pump_sizing | D hydraulics / water / env |
+| unit-hydrograph | hyd.unit_hydrograph | D hydraulics / water / env |
+| flood-frequency | hyd.flood_frequency | D hydraulics / water / env |
+| infiltration | hyd.infiltration | D hydraulics / water / env |
+| water-demand | hyd.water_demand | D hydraulics / water / env |
+| sewer-design | hyd.sewer_design | D hydraulics / water / env |
+| rapid-sand-filter | env.water_filtration | D hydraulics / water / env |
+| disinfection-ct | env.water_disinfection | D hydraulics / water / env |
+| sight-distance | trn.sight_distance | E transport / survey / materials / maths |
+| pavement-traffic | transport.pavement_traffic | E transport / survey / materials / maths |
+| pavement-flexible | transport.pavement_flexible | E transport / survey / materials / maths |
+| pavement-rigid | transport.pavement_rigid | E transport / survey / materials / maths |
+| highway-capacity | trn.highway_capacity | E transport / survey / materials / maths |
+| signal-timing | trn.signal_timing | E transport / survey / materials / maths |
+| concrete-mix-design | mat.concrete_mix_design | E transport / survey / materials / maths |
+| slump-workability | mat.slump | E transport / survey / materials / maths |
+| steel-tensile | mat.steel_tensile | E transport / survey / materials / maths |
+| flexural-strength | mat.flexural_strength | E transport / survey / materials / maths |
+| earthwork-volumes | general.earthwork_volumes | E transport / survey / materials / maths |
+| beam-calculus | math.beam_calculus | E transport / survey / materials / maths |
+| linear-system-2x2 | math.linear_system_2x2 | E transport / survey / materials / maths |
+| beam-ode | math.beam_ode | E transport / survey / materials / maths |
+
+Build groups run in order A → E (one worker at a time — shared files: `lib/compute/types.ts`, `components/compute/plot-figures.tsx`, `verified-testing-examples.json`, HANDOVER.md). Each group appends its own section below with its audit table (method, had, buildable?, built?), per-method notes, and verification.
+
+## Group A — foundations & slabs diagrams (2026-12-03, worker 1 of 5)
+
+Owner trigger: strip-footing wizard showed no diagram although the geometry supports one. All 7 Group A methods were `plots: []`; all 7 judged buildable, none judged not visualizable.
+
+### Audit table
+
+| Method | Module | Had | Buildable? | Built? |
+|---|---|---|---|---|
+| strip-footing | struct.strip_footing | none | yes | 2D + 3D |
+| raft-foundation | struct.raft_foundation | none | yes | 2D + 3D |
+| combined-footing | struct.combined_footing | none | yes | 2D + 3D |
+| rc-slab | struct.rc_slab | none | yes | 2D + 3D |
+| rc-slab-two-way | struct.rc_slab_two_way | none | yes | 2D + 3D |
+| rc-slab-ddm | struct.rc_slab_ddm | none | yes | 2D + 3D |
+| bar-bending-schedule | general.bar_bending_schedule | none | yes | 2D only (see note) |
+
+### Per-method notes
+
+- **strip-footing** (`strip_footing` plot): 2D cross-section of the 1 m run — B, wall t, d/h, cantilever l_c, one-way shear section at d from the face (omitted when it falls outside the footing), q up-arrows, M at the wall face, A_s; 3D extruded 1 m block + wall stub (1 m, stated nominal). No punching perimeter: a continuous strip under a uniform line load has no two-way action.
+- **raft-foundation** (`raft_plan` plot): 2D plan — governing column drawn at the loaded corner its edge distances describe (face edge_B from one edge, edge_L from the adjacent edge, where q_max acts); one-way lines toward the edge; punching perimeter at full computed interior-column size even where it leaves the raft edge, with caption disclosure; q_max/q_min corner labels. 3D block + corner column stub (1 m nominal) + punch outline (EC2 rounded corners). No other column drawn — the module carries no column grid. Punch offset 2d EC2 / 1.5d BS 8110 / 0.5d ACI; perimeter u1 (EC2/BS) or bo (ACI).
+- **combined-footing** (`combined_footing` plot): 2D plan + longitudinal BMD sampled from the run's own `moment(x)` (25 points) in one figure; trapezoid polygon, columns, resultant diamond, M+/M− markers, punching perimeters drawn at clipped sizes — the engine now carries `punch_x0`/`punch_x1` because clipping is asymmetric (a centred rect was wrong). 3D trapezoid prism (local `prismY` helper — `extrudePolygon` sweeps along z, not suitable for a y-axis prism) + two column stubs + punch outlines on the top face.
+- **rc-slab** (`slab_oneway` plot): 2D longitudinal section of the 1 m strip — support glyphs (pin/roller/fixed), w arrows, steel line at d, M_span/M_sup callouts; depth exaggerated for legibility, disclosed. 3D slab block (generic `SlabBlock3D`, L×1000). Punching column carried for caption only — its position along the span is not an input, so no column drawn.
+- **rc-slab-two-way** (`slab_twoway` plot): 2D plan with middle strips (central 3/4 each way, BS 8110-1 §3.5.3.5) and the four middle-strip moments; support callouts only when the moment > 0 (a zero support moment means no continuous edge in that direction). Edge condition named, not drawn edge-by-edge — the coefficients don't say which short/long edge is discontinuous. 3D block lx×ly.
+- **rc-slab-ddm** (`slab_ddm` plot): 2D strip plan over one end + one interior span with column/middle strip moments (five totals, each split col/mid); 3D block 2·l1×l2 with 3 column stubs. Only two spans drawn of the floor's spans_1×spans_2 — the DDM distribution repeats span by span, disclosed in the footer.
+- **bar-bending-schedule** (`bbs_schedule` plot): 2D only — developed-length diagram, one row per mark, segments laid end to end (segments ARE the geometry, shape codes are labels only), hook allowance hatched, totals footer. No 3D: a developed length is 1-D with no 3D geometry to show — do not fake one. Engine rows gained `segments_mm` + `hook_allowance_mm` fields.
+
+### Honesty conventions (all Group A)
+
+- Every diagram draws only from the engine's own inputs/outputs; no number computed in the frontend. No engine golden or result value changed.
+- 3D column/wall stubs 1 m nominal, stated in caption/footer; block drawn to h when supplied else to d with disclosure; no bar layout (payload carries no bar data).
+- Worked-example files carry `plot:` for all 15 examples (BS 8110 / EC2 / ACI variants where they exist), generated straight from the engine — see `~/workspace/omniciv-diagnosis/diagram-toggle-3d-smoke.mts` Group A section for the golden checks.
+
+### Verification (2026-12-03, worker 1)
+
+- Engine suite: 1067 passed.
+- Smoke (`diagram-toggle-3d-smoke.mts`, incl. 32 new Group A checks + 3 exports checks): 99 passed, 0 failed.
+- Typecheck (`tsc --noEmit --incremental false`, solo): 0 errors.
+- Node tests (`node --test infra/tests/*.test.cjs`): 37 passed.
+- Fallback regen: `--check` was stale after adding plots (expected); regenerated — 88 examples, 88 verified reproducible; `--check` green after. `verified-testing-examples.json` now carries all 7 Group A plot kinds.
+- Full build (`next build` + postbuild service-worker generation, run alone; `pnpm` binary not on PATH in this shell, so the local `./node_modules/.bin/next build` was used — same script): exit 0, service worker written (153 files precached, 0 warnings).
+- Live verification: OWED to the parent (push + live check). Not pushed by this worker — manifest at `~/workspace/omniciv-diagnosis/diagrams-group-a-manifest.txt`.
+
+### Files (Group A only)
+
+- Engine: `services/compute/omniciv_compute/modules/structural/{strip_footing,raft_foundation,combined_footing,rc_slab,rc_slab_two_way,rc_slab_ddm}.py`, `services/compute/omniciv_compute/modules/general/bar_bending_schedule.py`
+- Engine tests: `services/compute/tests/{test_strip_footing,test_raft_foundation,test_combined_footing,test_rc_slab,test_rc_slab_two_way,test_rc_slab_ddm,test_bar_bending_schedule}.py`
+- Frontend types/map: `apps/web/src/lib/compute/types.ts`, `apps/web/src/lib/compute/run.ts`
+- Frontend components: `apps/web/src/components/compute/{StripFootingSection,StripFooting3D,RaftPlan,RaftPlan3D,CombinedFootingPlan,CombinedFooting3D,SlabSection,SlabTwoWayPlan,SlabDdmPlan,SlabBlock3D,BbsSchedule}.tsx`, `apps/web/src/components/compute/plot-figures.tsx`
+- Worked examples: `apps/web/src/lib/compute/{strip-footing,raft-foundation,combined-footing,rc-slab,rc-slab-two-way,rc-slab-ddm,bar-bending-schedule}-example.ts`
+- Fallbacks: `apps/web/src/lib/compute/verified-testing-examples.json` (regenerated)
+- Smoke (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/diagram-toggle-3d-smoke.mts`
+
+## Live-check fixes round 3 — pump refusal, Run scroll, Learn backdrop, strip-footing load + double-tap (2026-12-03)
+
+Live re-check 2026-12-03 ~15:34–15:48 WAT (admin, extension browser, 720 px) passed settlement, counts (142 both) and the formula fade, but four things still failed. All four fixed here. No engine change, no golden changed, no migration. The parent pushes (manifest `~/workspace/omniciv-diagnosis/live-check-fixes-round3-manifest.txt`, 6 files) and live-verifies on the device browser.
+
+### Fix 1 — Pump refusal must READ as a refusal (presentation only)
+- Root cause: the engine already refuses a cavitating duty correctly (parent-verified live: POST /compute/hyd.pump_sizing, NPSH_required 10 → status `anomaly`, `results: []`, failed check `npsh_adequate` with the teaching detail). But the wizard's Run step rendered any engine result through `VerifiablePanel`, which shows parameters + steps regardless of status — so the user saw "H = 36.005 m, P_w = 17.661 kW, P = 25.229 kW" next to an Anomaly badge.
+- Fix (`NewAnalysisWizard.tsx` + new `components/analyses/RunFailurePanel.tsx`): the wizard derives `isRefusal` (engine source + status `anomaly` + empty `results`) and `failedCheck` (first failing check); a refusal branches to the "Analysis didn't run" panel instead of `VerifiablePanel`/`GuidedSolvePanel`, with the failed check's teaching detail as the message front and centre ("NPSH available 6.590 m must reach NPSH required 10 m — otherwise the pump cavitates. Lower the pump, shorten or enlarge the suction line, or pick a pump with a lower NPSHr.") and the refusal helper ("Fix what the check above names, then run again"). No computed parameter or step is rendered as a result. The red card itself moved into `RunFailurePanel` unchanged for the engine-unavailable case (message + collapsible technical detail + same three actions). The engine's own anomaly payload is untouched — other surfaces (API/chat/verify) keep the refusal quantities the engine deliberately carries for picking a replacement pump; only the wizard's result rendering hides them.
+- Smoke: new `~/workspace/omniciv-diagnosis/live-check-fixes-round3-smoke.mts` renders `RunFailurePanel` with the real refusal detail and asserts no leaked result number (36.005 / 17.661 / 25.229) and no leaked section (Total dynamic head / Water power / Shaft power / Parameters), plus the teaching + remedy present; the engine-unavailable copy is unchanged; the fallback pump example is a healthy OK run (10 results, npsh_adequate passed).
+
+### Fix 2 — Run-step button still intermittently hidden
+- Root cause: there was no `scrollIntoView`/`scrollTo` anywhere in the wizard — the "auto-scroll landing" was the browser keeping scrollY across a content-height change, so the landing position depended on prior scroll and the pb-24 padding alone could not guarantee the button cleared the sticky bar (visible 6/10 landings, clipped 4/10).
+- Fix (`NewAnalysisWizard.tsx`): on every step change (after paint, instant) the wizard scrolls — the Run step lands on the Run button itself (`runButtonRef`, `block: "nearest"`, button carries `scroll-mb-[calc(9.5rem+env(safe-area-inset-bottom))]` reserving the sticky bar + safe-area); every other step lands on the card top (`stepCardRef`, `block: "start"`, card carries `scroll-mt-16` to clear the header). The mount run is skipped (first paint owns it — see Fix 4a).
+
+### Fix 3 — Learn modal backdrop close unreliable
+- Root cause: the sheet was full-width (`w-full`) and bottom-flush (`rounded-b-none`, `items-end`, no container padding), so the ONLY backdrop was the dimmed strip above the sheet. Taps at the left edge or "below" the sheet landed on the sheet itself and correctly did nothing — there was no backdrop there to tap.
+- Fix (`LearnRewardsModal.tsx`): the container is inset on phones (`p-3`, desktop keeps `sm:p-4`) and the sheet is fully rounded (`rounded-2xl`, no `rounded-b-none`), so the backdrop is visible — and tappable to close — below, left, right and above the sheet. A click handler backs up the mousedown handler (same `e.target === e.currentTarget` check). Still a bottom sheet on phones (`items-end`, `max-h-[88dvh]`, internal scroll, safe-area padding) and a centered card on desktop. The Learn smoke's bottom-sheet check was updated for the new corner class (46 checks now, was 45).
+
+### Fix 4 — Strip-footing initial load + two interaction notes
+- (a) At first paint on a `?try=1` / preselected-method landing the wizard opens straight on Inputs (step 3) and the browser can restore a scrolled position, so the sticky bar half-covered the code buttons and the "Design" row until the user scrolled. Fix: a mount-only effect scrolls the card top into view when the initial step is 3 (`initialStepRef`), putting the code row clear of the header and the bar on first paint. Shared bar, so the same landing fix applies to every wizard method.
+- (b) The sticky top header was translucent (`bg-surface/80 backdrop-blur`), so content scrolling underneath showed through it and read as the header covering content. Fix (`AppShell.tsx`): solid `bg-surface` — the same bleed-through fix round 2 applied to the sticky bar. The public `SiteHeader` (landing/marketing) keeps its translucency deliberately — it sits over a designed hero, not over forms; left untouched.
+- (c) After typing a value, the first Continue tap sometimes did not advance and needed a second tap (seen on settlement twice). Root cause: with the default viewport (`interactive-widget` unset = `resizes-visual` on Chrome Android) the virtual keyboard leaves the layout viewport alone, so the sticky Back/Continue bar sits at the layout-viewport bottom — behind the keyboard — while typing. The first tap after typing is spent dismissing the keyboard (or lands while the viewport is settling) and the second tap lands cleanly. The hint/note swap was ruled out as the cause: it moves the bar by one line at most, and only at the keystroke — long before the finger reaches the bar. Fix (`app/layout.tsx` viewport): `interactiveWidget: "resizes-content"` — the keyboard resizes the layout viewport, so the bar stays visible above the keyboard while typing and one tap advances. Unsupported browsers ignore the value and keep the old behaviour.
+
+### NOT a defect (unchanged)
+- Settlement 55.21 / U 2.208 are the Elastic-method values; Schmertmann gives 55.11 / 2.204 — consistent per method. The signal-timing technical-detail box could not be found live (anomaly text wraps fine) — left as is.
+
+### Verification (2026-12-03, final tree, sequential)
+- Round-3 smoke (`live-check-fixes-round3-smoke.mts`): **39 passed, 0 failed**.
+- Learn modal smoke (`learn-compact-modal-smoke.mts`): **46 passed, 0 failed** (updated check + new inset check).
+- Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`, solo, 69 s real pass): **0 errors**.
+- Node tests (`node --test infra/tests/*.test.cjs`): **37 passed, 0 failed**.
+- Engine suite: **1066 passed, 1 failed** — `tests/test_rc_section.py::test_no_plot` asserts `plots == []`, but the engine now returns an `rc_section` plot. NOT this batch: no engine file was touched here; the plot is the concurrent diagrams worker's Group B change (`rc_section.py` mtime 15:03, audit table lists rc-section under Group B). The stale test is theirs to update in their Group B verification — do not fix it here and risk conflicting with their in-flight batch.
+- Fallback regen `--check`: **stale** — same cause: the fallback `struct.rc_section` example carries no plot while the engine now returns one. The diagrams worker regenerates the fallbacks with their Group B manifest. This batch changes no engine file and no example, so it contributes no staleness.
+- Full build (`next build`, alone): **exit 0**.
+- Live verification: OWED to the parent after push + deploy (device browser, admin + mide): (1) pump with NPSH_required 10 refuses as a refusal — teaching detail front and centre, no H / P_w / P anywhere, and a healthy pump run still shows its numbers; (2) land on the Run step repeatedly from different prior scroll positions — the Run button fully visible every time; (3) Learn modal closes from taps below, left, right and above the sheet; (4) strip-footing `?method=strip-footing&try=1` loads with the code row clear, header solid at mid-scroll, and one Continue tap advances after typing (also spot-check another method's first paint).
+
+### Files
+- `apps/web/src/components/analyses/NewAnalysisWizard.tsx` (refusal branch, scroll refs/effects, RunFailurePanel wiring)
+- `apps/web/src/components/analyses/RunFailurePanel.tsx` (new — the extracted "Analysis didn't run" card)
+- `apps/web/src/components/learn/LearnRewardsModal.tsx` (inset sheet, click + mousedown backdrop close)
+- `apps/web/src/components/layout/AppShell.tsx` (solid header)
+- `apps/web/src/app/layout.tsx` (viewport `interactiveWidget: "resizes-content"`)
+- `docs/HANDOVER.md` (this section)
+- Smokes (outside repo, not in manifest): `~/workspace/omniciv-diagnosis/live-check-fixes-round3-smoke.mts` (new), `~/workspace/omniciv-diagnosis/learn-compact-modal-smoke.mts` (updated check)

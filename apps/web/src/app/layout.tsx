@@ -57,6 +57,14 @@ export const viewport: Viewport = {
   // Mobile-first: fit the device, allow zoom for accessibility.
   width: "device-width",
   initialScale: 1,
+  // The virtual keyboard resizes the LAYOUT viewport (not just the visual
+  // one), so the wizard's sticky Back/Continue bar stays visible above the
+  // keyboard while typing instead of hiding behind it. With the default
+  // (resizes-visual) the bar is unreachable while the keyboard is up, and
+  // the first tap after typing is swallowed dismissing the keyboard —
+  // the Continue double-tap seen live 2026-12-03. Unsupported browsers
+  // ignore the value and keep the old behaviour; nothing else changes.
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#1F6FEB" },
     { media: "(prefers-color-scheme: dark)", color: "#0A0E16" },

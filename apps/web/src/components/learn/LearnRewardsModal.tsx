@@ -34,7 +34,11 @@ export type LearnTrackProgress = {
  * the close button takes focus, and focus returns to the trigger on
  * close. On a phone it is a bottom sheet (max 88dvh, scrolling inside,
  * safe-area padding so nothing hides behind the sticky bottom nav); on
- * desktop it is a centered card.
+ * desktop it is a centered card. The sheet is inset (p-3) rather than
+ * edge-to-edge, so the backdrop is visible — and tappable to close — on
+ * ALL four sides: a full-width bottom-flush sheet leaves only the top
+ * strip as backdrop, and taps at the left edge or below the sheet land
+ * on the sheet itself and do nothing (live re-check 2026-12-03).
  */
 export function LearnRewardsButton({
   summary,
@@ -150,7 +154,7 @@ function LearnRewardsModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="learn-rewards-dialog-title"
@@ -158,8 +162,14 @@ function LearnRewardsModal({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onClick={(e) => {
+        // Belt and braces beside onMouseDown: a tap fires both, and the
+        // mousedown already closes — the click never fires after unmount.
+        // Kept so a backdrop tap still closes where mousedown is suppressed.
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="card flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-b-none rounded-t-2xl sm:max-w-2xl sm:rounded-2xl">
+      <div className="card flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-2xl sm:max-w-2xl">
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
           <h2 id="learn-rewards-dialog-title" className="flex items-center gap-2 text-base font-semibold">
             <Icon name="award" size={18} className="text-accent" /> Your rewards

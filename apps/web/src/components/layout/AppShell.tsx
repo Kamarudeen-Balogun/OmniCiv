@@ -56,7 +56,7 @@ export function AppShell({
       <OfflineSyncer />
 
       {/* Top app bar */}
-      <header className="sticky top-0 z-40 border-b border-border bg-surface/80 backdrop-blur print:hidden">
+      <header className="sticky top-0 z-40 border-b border-border bg-surface print:hidden">
         <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center gap-3 px-4 sm:px-6">
           <Link href="/dashboard" className="flex items-center gap-2">
             <Logo size={26} />

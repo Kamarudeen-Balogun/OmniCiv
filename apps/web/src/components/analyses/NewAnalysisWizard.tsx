@@ -15,6 +15,7 @@ import { GuidedSolvePanel } from "@/components/compute/GuidedSolvePanel";
 import { pickUnit, resolvedUnits, type UnitPreferences } from "@/lib/units";
 import { EngineWakePanel } from "@/components/engine/EngineWakePanel";
 import { EngineWakeInline } from "@/components/engine/EngineWakeInline";
+import { RunFailurePanel } from "./RunFailurePanel";
 import { TRIAXIAL_EXAMPLE } from "@/lib/compute/triaxial-example";
 import { BEAM_EXAMPLE } from "@/lib/compute/beam-example";
 import { ATTERBERG_EXAMPLE } from "@/lib/compute/atterberg-example";
@@ -3634,6 +3635,53 @@ export function NewAnalysisWizard({
   // The exact inputs that produced `result` — re-sent verbatim to the server on
   // save, so the persisted analysis is recomputed from the same body.
   const [ranBody, setRanBody] = useState<ComputeBody | null>(null);
+
+  // A refusal: the engine answered but refused these inputs — status anomaly
+  // with NO results (a cavitating pump duty, a Y ≥ 1 signal plan). It must
+  // read as a refusal, not as a result: the wizard shows the "Analysis
+  // didn't run" panel with the failed check's teaching detail front and
+  // centre, and no computed parameter or step is rendered as a result.
+  // The engine itself is correct and unchanged — this is presentation only.
+  const failedCheck = result?.checks.find((c) => !c.passed) ?? null;
+  const isRefusal =
+    source === "engine" &&
+    result != null &&
+    result.status === "anomaly" &&
+    result.results.length === 0;
+
+  // Step landings must put the content above the sticky Back/Continue bar.
+  // The landing position used to depend on prior scroll (the browser keeps
+  // scrollY across a content-height change), so the Run button was clipped
+  // on ~4/10 landings and the code row sat half under the bar at first paint
+  // on the Inputs landing. Scroll after paint, instant — the user lands on
+  // the content, never on the bar.
+  const stepCardRef = useRef<HTMLDivElement>(null);
+  const runButtonRef = useRef<HTMLButtonElement>(null);
+  const initialStepRef = useRef(step);
+  // First paint only: a ?try=1 / preselected-method landing opens straight
+  // on Inputs (step 3) — put the card top (code row) in view, clear of the
+  // header and the bar. Domain/Method steps are short and already in view.
+  useEffect(() => {
+    if (initialStepRef.current === 3) {
+      stepCardRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Every later step change: the Run step lands on the Run button itself (its
+  // scroll-mb reserves the sticky bar + safe-area); every other step lands
+  // on the card top. Skips the mount run — the effect above owns first paint.
+  const stepChangeMountedRef = useRef(false);
+  useEffect(() => {
+    if (!stepChangeMountedRef.current) {
+      stepChangeMountedRef.current = true;
+      return;
+    }
+    if (step === 5) {
+      runButtonRef.current?.scrollIntoView({ behavior: "auto", block: "nearest" });
+    } else {
+      stepCardRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+    }
+  }, [step]);
 
   // Save-to-project state.
   const [projectSlug, setProjectSlug] = useState<string>(projects[0]?.id ?? "");
@@ -8291,7 +8339,7 @@ export function NewAnalysisWizard({
         })}
       </ol>
 
-      <div className="card p-5 pb-28 fade-in">
+      <div ref={stepCardRef} className="card scroll-mt-16 p-5 pb-28 fade-in">
         {/* Step 1 — Domain (pick a department; those with a live engine are selectable) */}
         {step === 0 && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -25884,17 +25932,18 @@ export function NewAnalysisWizard({
                   )}
                 </p>
                 <button
+                  ref={runButtonRef}
                   type="button"
                   onClick={run}
                   disabled={loading || !inputsValid}
-                  className="btn btn-primary mt-5 h-11 px-6 disabled:opacity-60"
+                  className="btn btn-primary mt-5 h-11 scroll-mb-[calc(9.5rem+env(safe-area-inset-bottom))] px-6 disabled:opacity-60"
                 >
                   <Icon name="activity" size={18} className={loading ? "animate-spin" : ""} />
                   {loading ? "Running…" : "Run analysis"}
                 </button>
                 {queueCard ? <div className="mt-5 w-full max-w-md text-left">{queueCard}</div> : null}
               </div>
-            ) : source === "engine" && result ? (
+            ) : source === "engine" && result && !isRefusal ? (
               <div className="space-y-4 fade-in">
                 <Chip variant="verified" icon="cpu">Computed live by the Python engine</Chip>
                 {guided ? (
@@ -25972,60 +26021,30 @@ export function NewAnalysisWizard({
                   {queueCard}
                   </>
                 ) : (
-                <div className="rounded-lg border border-danger bg-danger-soft/50 p-4">
-                  <div className="flex items-start gap-3">
-                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-danger-soft text-danger">
-                      <Icon name="x" size={20} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <h2 className="text-base font-semibold text-text">Analysis didn&apos;t run</h2>
-                      <p className="mt-1 text-sm text-muted">
-                        {unavailable?.message ??
-                          "The compute engine didn't return a result for these inputs."}
-                      </p>
-                      {unavailable?.detail ? (
-                        <details className="mt-2">
-                          <summary className="cursor-pointer text-xs font-medium text-faint hover:text-muted">
-                            Technical detail
-                          </summary>
-                          <pre className="mono mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-2 p-2 text-[0.7rem] leading-relaxed text-muted">
-                            {unavailable.detail}
-                          </pre>
-                        </details>
-                      ) : null}
-                      <p className="mt-2 text-xs text-faint">
-                        Your inputs weren&apos;t changed. OmniCiv won&apos;t show made-up numbers — rerun once
-                        the engine is available, or open a worked example to see what this method produces
-                        for standard reference inputs.
-                      </p>
-                    </div>
-                  </div>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button type="button" onClick={run} disabled={loading} className="btn btn-primary h-10">
-                      <Icon name="refresh" size={16} className={loading ? "animate-spin" : ""} />
-                      {loading ? "Rerunning…" : "Rerun analysis"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowExample((v) => !v)}
-                      className="btn btn-soft h-10"
-                    >
-                      <Icon name="book" size={16} />
-                      {showExample ? "Hide worked example" : "View a worked example"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRan(false);
-                        setSaveState({ kind: "idle" });
-                        setStep(3);
-                      }}
-                      className="btn btn-ghost h-10"
-                    >
-                      Edit inputs
-                    </button>
-                  </div>
-                </div>
+                <RunFailurePanel
+                  message={
+                    isRefusal
+                      ? (failedCheck?.detail ??
+                        "The engine refused these inputs — no result was produced.")
+                      : (unavailable?.message ??
+                        "The compute engine didn't return a result for these inputs.")
+                  }
+                  detail={isRefusal ? null : (unavailable?.detail ?? null)}
+                  helper={
+                    isRefusal
+                      ? "Your inputs weren't changed. Fix what the check above names, then run again — or open a worked example to see what this method produces for standard reference inputs."
+                      : "Your inputs weren't changed. OmniCiv won't show made-up numbers — rerun once the engine is available, or open a worked example to see what this method produces for standard reference inputs."
+                  }
+                  loading={loading}
+                  onRerun={run}
+                  showExample={showExample}
+                  onToggleExample={() => setShowExample((v) => !v)}
+                  onEditInputs={() => {
+                    setRan(false);
+                    setSaveState({ kind: "idle" });
+                    setStep(3);
+                  }}
+                />
                 )}
 
                 {/* Opt-in, clearly-labelled worked example — NOT the user's result */}
