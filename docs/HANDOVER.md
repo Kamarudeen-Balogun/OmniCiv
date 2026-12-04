@@ -19970,3 +19970,106 @@ route-only turn); apps/web/src/components/solve-from-photo/SolveFromPhoto.tsx
   a retaining wall (e.g. an RC column question — rc-column is in the
   catalog, not in the 16; live probe 2026-12-04 returned rc-column
   0.745 top): same routeOnly path.
+
+## 2026-12-04 — Photo design mode: a photo that gives a moment solves for the steel (coordinator, pushed)
+
+Follow-up to the live-catalog photo fix: the owner's exam image
+asks for DESIGN ("determine the area of tension steel required",
+M = 180 kN·m given) but the rc-beam-flexure photo spec solved
+ANALYSIS only (As given → M_Rd), so the confirm form demanded As —
+the very value the question asks for.
+
+### Fix
+
+- Orchestrator `extract.py`: a parameter the question ASKS FOR is
+  the answer, not a missing input. `SOLVE_FOR_PAIRS =
+  {"rc-beam-flexure": ("As", "M_Ed")}` + a deterministic filter in
+  `validate_extraction`: when the extraction carries one member of
+  the pair, the other is dropped from `missing`. Applies on the
+  live-catalog path and the routing-unavailable fallback. The
+  transcribe → route → extract wiring is untouched in shape.
+- Web `methods.ts`: rc-beam-flexure spec gains `M_Ed` (kN·m,
+  aliases ["M"]); `As` no longer individually required;
+  `needsOneOf: [["As", "M_Ed"]]` (the group the pick flow already
+  honours, so text chat and photo agree). `buildBody` branches:
+  steel given → analysis (`rcSolveFor: "moment"`); moment given
+  without steel → design (`rcSolveFor: "steel"`, `rcMEd`) — the
+  wizard's own engine contract. Both given: analysis wins (never
+  discard stated steel). New `modeNote` on the spec ("Design mode
+  — solving for the tension steel A_s required for M_Ed 180 kN·m."
+  / analysis variant / both-given variant). `missingRequired`
+  honours needsOneOf (new `missingParams` helper); new
+  `firstMissingParam`; `valuesFromExtraction` matches aliases.
+- Web `api/solve-from-photo/route.ts`: returns the user's design
+  code (same `codeForPracticeCategory` resolution as the
+  method-picker route), so a BS 8110 photo solves under BS 8110,
+  not the EC2 default. Profile-read failure keeps EC2 rather than
+  failing the photo read.
+- Web `ChatThread.tsx`: `extractPhoto` stores the route's code on
+  the photo confirm turn (validated to BS8110/ACI/EC2); confirm
+  render shows `modeNote` above Solve; `chooseChoice` +
+  `switchToMethod` use `firstMissingParam`. `SolveFromPhoto.tsx`
+  untouched — its page redirects to /chat, so it is unreachable.
+
+### Verification (this batch, all green)
+
+- Orchestrator suite re-run by the parent: **262 passed** (256
+  baseline + 6 new: design photo carries M_Ed + As not missing;
+  analysis photo drops M_Ed; unrelated missing kept; prompt
+  wording; other methods untouched; routing-unavailable fallback
+  still drops As).
+- Web smoke `photo-design-mode-smoke.mts`: 27/27 (spec,
+  design/analysis bodies, neither/both cases, "M" alias, code
+  resolution). Related smokes re-run: pick-contract 69/69, carry
+  66/66, chat-route-text 29/29, smarts-web 40/40.
+- Real typecheck solo 0 errors. Full sequential build exit 0.
+- E2E on the owner's real exam image
+  (`photo-design-mode-e2e.py`, real Gemini vision + live
+  /route-methods + local code, engine in the engine venv):
+  extraction rc-beam-flexure, b 250, d 450, fck 25, fyk 460,
+  M_Ed 180, As NOT in missing, route_only False; engine design
+  solve (BS 8110) **A_s_req 1139.4 mm², z 360.6 mm, x/d 0.4415,
+  M_Rd 180.0**; 4T20 check M_Rd 193.4 ≥ 180. PASS.
+
+### Known difference — expected steel is 1,139.4, NOT 1,244
+
+The hand calc quoted to the owner earlier said As ≈ 1,244 mm²
+(As = M/(0.87·f_y·z), the code's simplified-method shortcut).
+The engine returns **1,139.4 mm²** because it solves exact
+stress-block equilibrium with the code-exact design steel
+strength f_yd = f_y/γ_m = 460/1.05 = 438.1 MPa (BS 8110-1
+Table 2.2), while the shortcut uses 0.87·f_y = 400.2 MPa.
+Both agree on z (≈361 mm) and singly-reinforced; the difference
+is only the steel design stress. The engine is the platform's
+source of truth and the wizard runs the same engine — photo and
+wizard now agree, which the platform rule demands. Forcing 1,244
+would make the photo path contradict the wizard for identical
+inputs. Practical bar choice is unchanged either way: 4T20
+(1,256 mm²) works (M_Rd 193.4). Whether the engine's BS 8110
+design basis should use the code's 0.87 simplified-method stress
+instead is an ENGINE-LEVEL decision for the owner — not changed
+here, and not a failure of this wiring. The phone check should
+expect **1,139.4 mm²**.
+
+### Files changed (this batch)
+
+Orchestrator: services/orchestrator/src/extract.py (SOLVE_FOR_PAIRS
++ validate filter); services/orchestrator/tests/test_orchestrator.py
+(6 new tests). Web: apps/web/src/lib/solve-from-photo/methods.ts
+(M_Ed param, needsOneOf, buildBody branch, modeNote,
+missingParams/firstMissingParam); apps/web/src/components/orchestrator/ChatThread.tsx
+(code on confirm turn, modeNote render, firstMissingParam);
+apps/web/src/app/api/solve-from-photo/route.ts (user's design code).
+Evidence: `~/workspace/omniciv-diagnosis/photo-design-mode-evidence.md`
++ `photo-design-mode-smoke.mts` (27/27) + `photo-design-mode-e2e.py`.
+
+### Live verification owed after deploy (owner's phone)
+
+- Upload the same exam image: confirm form must show M_Ed 180
+  pre-filled, As blank with NO red demand, the line "Design mode
+  — solving for the tension steel A_s required for M_Ed
+  180 kN·m.", and NO "Missing from the question: As" box.
+  Solve → A_s_req **1,139.4 mm²** (see the note above about 1,244).
+- Analysis photo (steel given, e.g. As 1500): form must show
+  "Analysis — solving for the moment capacity M_Rd" and solve for
+  M_Rd — the analysis direction is unchanged.
