@@ -430,7 +430,7 @@ function sanitizeStoredChats(chats: StoredChats): StoredChats {
   return cleaned;
 }
 
-function loadStoredChats(): StoredChats {
+export function loadStoredChats(): StoredChats {
   try {
     const raw = localStorage.getItem(CHATS_KEY);
     if (raw) {
@@ -489,7 +489,27 @@ function withThreadMemory(chats: StoredChats): StoredChats {
   return out;
 }
 
-function persistChats(chats: StoredChats) {
+export function persistChats(chats: StoredChats) {
+  // GUARD (2026-12-04, thread-save race): never let an empty write
+  // destroy a stored list we cannot prove is empty. No legitimate flow
+  // empties a non-empty list — deleting the last thread opens a fresh
+  // intro thread instead — so an empty write over a stored value that
+  // is non-empty or unreadable is always a bug: a corrupt entry, or a
+  // write built before the list loaded, becoming a permanent wipe.
+  // An empty write is allowed only when storage is absent or already
+  // parses to an empty list (first visit).
+  if (chats.threads.length === 0) {
+    try {
+      const raw = localStorage.getItem(CHATS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as StoredChats | null;
+        if (!parsed || !Array.isArray(parsed.threads) || parsed.threads.length > 0) return;
+      }
+    } catch {
+      // Stored value is unreadable — keep it, do not overwrite.
+      return;
+    }
+  }
   const write = (stripAllPhotos: boolean) => {
     localStorage.setItem(
       CHATS_KEY,
@@ -519,6 +539,22 @@ function persistChats(chats: StoredChats) {
       // The thread still works in memory; it just won't survive a reload.
     }
   }
+}
+
+/**
+ * The list a synchronous write must build from. State starts empty and
+ * only fills in the mount effect; until it has loaded, the stored list
+ * is the only truth — a write built from the empty state would
+ * overwrite the stored history. After load, state is the truth (it is
+ * what the persist effect writes). Exported for the jsdom regression
+ * harness (intro-repro), which proves a pre-load write keeps history.
+ */
+export function storedChatsForWrite(
+  loaded: boolean,
+  activeId: string | null,
+  threads: StoredThread[],
+): StoredChats {
+  return loaded ? { activeId, threads } : loadStoredChats();
 }
 
 function AssistantBubble({ children }: { children: React.ReactNode }) {
@@ -748,6 +784,15 @@ export function ChatThread({
   const updateTurn = (id: string, patch: Partial<Turn>) =>
     setTurns((ts) => ts.map((t) => (t.id === id ? ({ ...t, ...patch } as Turn) : t)));
 
+  // The list in state starts empty and only fills when the mount effect
+  // runs; a tap before that (fast navigation, automation) would build a
+  // synchronous write from the empty state and overwrite the stored
+  // history with just the new thread. Every synchronous write below
+  // builds from storedChatsForWrite(), which reads through to storage
+  // until the list has loaded — never from bare state. The persist
+  // guard in persistChats is the backstop: even a write built from an
+  // empty list cannot overwrite a stored non-empty one.
+
   // "New chat" archives instead of deleting: the current thread is already
   // in the list (upserted on its last change), so starting fresh only needs
   // a new active id and a thread opened with the intro message.
@@ -771,7 +816,8 @@ export function ChatThread({
     // is gone (live 2026-12-04 14:34: present on first open, gone after
     // navigating away and back). The upsert/persist effects still
     // re-write the same data on the next render; this write is idempotent.
-    const next = [thread, ...threads].slice(0, MAX_THREADS);
+    const base = storedChatsForWrite(loaded, activeId, threads);
+    const next = [thread, ...base.threads].slice(0, MAX_THREADS);
     setThreads(next);
     persistChats({ activeId: id, threads: next });
     setActiveId(id);
@@ -783,13 +829,14 @@ export function ChatThread({
   };
 
   const switchThread = (id: string) => {
-    const target = threads.find((t) => t.id === id);
+    const base = storedChatsForWrite(loaded, activeId, threads);
+    const target = base.threads.find((t) => t.id === id);
     if (!target || id === activeId) return;
     setActiveId(id);
     // Persist the switch synchronously (same hole as newChat): the
     // persist effect alone would lose the new active id to a fast
     // navigation away, and the return would open the previous thread.
-    persistChats({ activeId: id, threads });
+    persistChats({ activeId: id, threads: base.threads });
     // A legacy thread with no turns yet opens with the intro, like any
     // new chat — the empty-chat panel is gone, so nothing else would show.
     setTurns(target.turns.length > 0 ? target.turns : [introTurn()]);
@@ -801,7 +848,8 @@ export function ChatThread({
 
   const deleteThread = (id: string) => {
     setConfirm(null);
-    const next = threads.filter((t) => t.id !== id);
+    const base = storedChatsForWrite(loaded, activeId, threads);
+    const next = base.threads.filter((t) => t.id !== id);
     if (id === activeId) {
       // Deleting the active thread opens a fresh intro thread — create
       // it synchronously, like newChat, so a fast navigation away does
@@ -823,7 +871,7 @@ export function ChatThread({
       setPicker(null);
     } else {
       setThreads(next);
-      persistChats({ activeId, threads: next });
+      persistChats({ activeId: base.activeId ?? activeId, threads: next });
     }
   };
 
