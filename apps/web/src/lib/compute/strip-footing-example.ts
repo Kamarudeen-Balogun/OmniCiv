@@ -12,7 +12,7 @@ import type { WorkedExample } from "./types";
  *   B_req = 180/150 = 1.200 m = 1200 mm (minimum t + 100 = 400 mm, not governing)
  *   q = 180/1.200 = 150.00 kPa (utilisation 1.000 — bearing governs)
  *   l_c = (1200 − 300)/2 = 450 mm;  M = q·l_c²/2 = 15.188 kN·m/m
- *   K = 0.0041 < K′ = 0.1558, z = 0.95d = 332.5 mm → A_s,flex = 104.3 mm²/m
+ *   K = 0.0041 < K′ = 0.1558, z = 0.95d = 332.5 mm → A_s,flex = 114.2 mm²/m
  *   minimum (Table 3.25): 0.13%·1000·450 = 585.0 mm²/m governs
  *   one-way shear: l_v = 450 − 350 = 100 mm → V = 15.0 kN vs V_Rd = 133.9 kN (v_c = 0.3825 MPa)
  *   no punching check — a continuous strip under a uniform line load has no two-way action
@@ -83,9 +83,9 @@ export const STRIP_FOOTING_EXAMPLE: WorkedExample = {
     },
     {
       label: "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.05",
-      substituted: "f_yd = 460/1.05 = 438.095 MPa  (0.95 f_y)",
-      value: 438.095,
+      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.15",
+      substituted: "f_yd = 460/1.15 = 400.000 MPa  (0.87 f_y)",
+      value: 400.0,
       unit: "MPa",
       formulaId: "bs8110_fyd",
       citation: "BS 8110-1:1997, §3.11",
@@ -120,8 +120,8 @@ export const STRIP_FOOTING_EXAMPLE: WorkedExample = {
     {
       label: "Required bottom steel (flexure, BS 8110-1 §3.4.4.4)",
       expression: "K = \\dfrac{M}{b\\,d^{2}\\,f_{cu}},\\quad z = d\\left[0.5 + \\sqrt{0.25 - \\dfrac{K}{0.9}}\\right] \\le 0.95d,\\quad A_s = \\dfrac{M}{f_{yd}\\,z}",
-      substituted: "K = 0.0041 (K′ = 0.1558) → A_s = 104.3 mm²/m (z = 332.5 mm, x/d = 0.0108)",
-      value: 104.3,
+      substituted: "K = 0.0041 (K′ = 0.1558) → A_s = 114.2 mm²/m (z = 332.5 mm, x/d = 0.0108)",
+      value: 114.2,
       unit: "mm²/m",
       formulaId: "strip_design_steel",
       citation: "BS 8110-1:1997, §3.11",

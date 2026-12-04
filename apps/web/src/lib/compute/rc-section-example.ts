@@ -330,15 +330,15 @@ export const RC_SECTION_EXAMPLE: WorkedExample = {
  * composed engine module so the fallback shows exactly what the live engine
  * returns for the same section.
  *
- * Golden section (BS 8110 γ_m = 1.50 concrete, 1.05 steel):
+ * Golden section (BS 8110 γ_m = 1.50 concrete, 1.15 steel):
  *   b = 300 mm, h = 500 mm, d = 450 mm, cover = 50 mm,
  *   A_s = 1470 mm², A_s′ = 0 (singly reinforced), links A_sw = 157 mm² @ 200 mm,
  *   f_cu = 30 MPa, f_y = 460 MPa, no demands (N_Ed = M_Ed = V_Ed = 0).
- *   Flexure: x = 177.999 mm, x/d = 0.396, M_Rd = 238.216 kN·m.
- *   Shear: v_c = 0.6909 N/mm² (V_c = 93.28 kN), V_s = 154.37 kN,
- *   V_Rd,max = 675.00 kN → V_Rd = 247.65 kN.
- *   Column (N_Ed = 0): balanced (N_bal, M_bal) = (357.4 kN, 254.4 kN·m),
- *   M_Rd at N_Ed = 238.22 kN·m. No demands given, so no utilisation — the
+ *   Flexure: x = 162.521 mm, x/d = 0.361, M_Rd = 221.597 kN·m.
+ *   Shear: v_c = 0.6909 N/mm² (V_c = 93.28 kN), V_s = 141.37 kN,
+ *   V_Rd,max = 675.00 kN → V_Rd = 234.65 kN.
+ *   Column (N_Ed = 0): balanced (N_bal, M_bal) = (448.1 kN, 243.1 kN·m),
+ *   M_Rd at N_Ed = 221.60 kN·m. No demands given, so no utilisation — the
  *   verdict is 1 (adequate) with capacities reported only.
  */
 export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
@@ -377,20 +377,20 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     { symbol: "N_{Ed}", name: "Axial load", value: "0", unit: "kN", role: "given" },
     { symbol: "M_{Ed}", name: "Moment demand", value: "0", unit: "kN·m", role: "given" },
     { symbol: "V_{Ed}", name: "Shear demand", value: "0", unit: "kN", role: "given" },
-    { symbol: "M_{Rd}", name: "Flexural capacity", value: "238.216", unit: "kN·m", role: "derived" },
-    { symbol: "V_{Rd}", name: "Shear resistance", value: "247.650", unit: "kN", role: "derived" },
-    { symbol: "M_{Rd}", name: "Column moment capacity at N_Ed", value: "238.220", unit: "kN·m", role: "derived" },
+    { symbol: "M_{Rd}", name: "Flexural capacity", value: "221.597", unit: "kN·m", role: "derived" },
+    { symbol: "V_{Rd}", name: "Shear resistance", value: "234.650", unit: "kN", role: "derived" },
+    { symbol: "M_{Rd}", name: "Column moment capacity at N_Ed", value: "221.600", unit: "kN·m", role: "derived" },
   ],
   results: [
     { key: "verdict", symbol: "✓", label: "Section verdict", value: 1, unit: "", classification: "result" },
-    { key: "flex_M_Rd", symbol: "M_{Rd}", label: "Flexural capacity", value: 238.216, unit: "kN·m", classification: "result" },
-    { key: "shear_V_Rd", symbol: "V_{Rd}", label: "Shear resistance", value: 247.65, unit: "kN", classification: "result" },
-    { key: "col_M_Rd", symbol: "M_{Rd}", label: "Moment capacity at N_Ed", value: 238.22, unit: "kN·m", classification: "result" },
-    { key: "flex_x", symbol: "x", label: "Neutral-axis depth", value: 177.999, unit: "mm", classification: "intermediate" },
-    { key: "flex_x_d", symbol: "x/d", label: "Neutral-axis depth ratio", value: 0.396, unit: "", classification: "intermediate" },
+    { key: "flex_M_Rd", symbol: "M_{Rd}", label: "Flexural capacity", value: 221.597, unit: "kN·m", classification: "result" },
+    { key: "shear_V_Rd", symbol: "V_{Rd}", label: "Shear resistance", value: 234.65, unit: "kN", classification: "result" },
+    { key: "col_M_Rd", symbol: "M_{Rd}", label: "Moment capacity at N_Ed", value: 221.6, unit: "kN·m", classification: "result" },
+    { key: "flex_x", symbol: "x", label: "Neutral-axis depth", value: 162.521, unit: "mm", classification: "intermediate" },
+    { key: "flex_x_d", symbol: "x/d", label: "Neutral-axis depth ratio", value: 0.361, unit: "", classification: "intermediate" },
     { key: "flex_rho", symbol: "\\rho", label: "Tension steel ratio", value: 0.011, unit: "", classification: "intermediate" },
-    { key: "col_N_bal", symbol: "N_{bal}", label: "Balanced axial load", value: 357.4, unit: "kN", classification: "intermediate" },
-    { key: "col_M_bal", symbol: "M_{bal}", label: "Balanced moment", value: 254.4, unit: "kN·m", classification: "intermediate" },
+    { key: "col_N_bal", symbol: "N_{bal}", label: "Balanced axial load", value: 448.1, unit: "kN", classification: "intermediate" },
+    { key: "col_M_bal", symbol: "M_{bal}", label: "Balanced moment", value: 243.1, unit: "kN·m", classification: "intermediate" },
   ],
   assumptions: [
     "one rectangular section, entered once, analysed for flexure, shear and axial–moment together",
@@ -413,9 +413,9 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     },
     {
       label: "Flexure — Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.05",
-      substituted: "f_yd = 460/1.05 = 438.095 MPa  (0.95 f_y)",
-      value: 438.095,
+      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.15",
+      substituted: "f_yd = 460/1.15 = 400.000 MPa  (0.87 f_y)",
+      value: 400.0,
       unit: "MPa",
       formulaId: "bs8110_fyd",
       citation: "BS 8110-1",
@@ -432,8 +432,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Flexure — Neutral-axis depth from horizontal equilibrium",
       expression: "F_c = \\sigma\\,A_{c}(a) = A_s\\,f_{yd},\\quad a = \\beta\\,x",
-      substituted: "F_s = 1470·438.095 = 644.0 kN → block depth a = 160.199 mm (width b = 300); x = a/β = 177.999 mm",
-      value: 177.999,
+      substituted: "F_s = 1470·400.000 = 588.0 kN → block depth a = 146.269 mm (width b = 300); x = a/β = 162.521 mm",
+      value: 162.521,
       unit: "mm",
       formulaId: "rc_neutral_axis",
       citation: "BS 8110-1",
@@ -441,8 +441,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Flexure — Ductility check (limit on x/d)",
       expression: "\\dfrac{x}{d} \\le 0.5",
-      substituted: "x/d = 0.3956 ≤ 0.5 → ductile  (BS 8110-1 §3.4.4.4: x ≤ d/2, K′ = 0.156)",
-      value: 0.3956,
+      substituted: "x/d = 0.3612 ≤ 0.5 → ductile  (BS 8110-1 §3.4.4.4: x ≤ d/2, K′ = 0.156)",
+      value: 0.3612,
       unit: null,
       formulaId: "bs8110_ductility",
       citation: "BS 8110-1",
@@ -450,8 +450,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Flexure — Lever arm of the internal couple",
       expression: "z = d - \\bar{y}_c \\le 0.95\\,d",
-      substituted: "z = 450 − 80.100 = 369.900 mm",
-      value: 369.9,
+      substituted: "z = 450 − 73.134 = 376.866 mm",
+      value: 376.866,
       unit: "mm",
       formulaId: "rc_lever_arm",
       citation: "BS 8110-1",
@@ -459,8 +459,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Flexure — Design moment of resistance",
       expression: "M = F_c\\,z = A_s\\,f_{yd}\\,z",
-      substituted: "M = 644.0·0.3699 = 238.216 kN·m",
-      value: 238.216,
+      substituted: "M = 588.0·0.3769 = 221.597 kN·m",
+      value: 221.597,
       unit: "kN·m",
       formulaId: "rc_moment_resistance",
       citation: "BS 8110-1",
@@ -495,9 +495,9 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     },
     {
       label: "Shear — Link shear contribution",
-      expression: "V_s = \\dfrac{A_{sw}}{s}\\cdot 0.95 f_{yv}\\cdot d",
-      substituted: "V_s = 0.7850·0.95·460·450/10³ = 154.37 kN  (v_s = 1.1435 N/mm²)",
-      value: 154.37,
+      expression: "V_s = \\dfrac{A_{sw}}{s}\\cdot 0.87 f_{yv}\\cdot d",
+      substituted: "V_s = 0.7850·0.87·460·450/10³ = 141.37 kN  (v_s = 1.0472 N/mm²)",
+      value: 141.37,
       unit: "kN",
       formulaId: "bs8110_vrd",
       citation: "BS 8110-1",
@@ -505,8 +505,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Shear — Shear resistance",
       expression: "V_{Rd} = \\min(V_c + V_s,\\ V_{Rd,max})",
-      substituted: "V_Rd = min(93.28 + 154.37, 675.00) = 247.65 kN",
-      value: 247.65,
+      substituted: "V_Rd = min(93.28 + 141.37, 675.00) = 234.65 kN",
+      value: 234.65,
       unit: "kN",
       formulaId: "bs8110_vrd",
       citation: "BS 8110-1",
@@ -514,7 +514,7 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Column — Design strengths and simplified stress block (BS 8110-1 §3.8.4.1)",
       expression: "\\sigma = \\dfrac{0.67\\,f_{cu}}{\\gamma_m},\\quad f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\varepsilon_{cu}=0.0035",
-      substituted: "σ = 0.67·30/1.50 = 13.400 MPa over 0.9x;  f_yd = 460/1.05 = 438.095 MPa;  ε_cu = 0.0035",
+      substituted: "σ = 0.67·30/1.50 = 13.400 MPa over 0.9x;  f_yd = 460/1.15 = 400.000 MPa;  ε_cu = 0.0035",
       value: 13.4,
       unit: "MPa",
       formulaId: "bs8110_col_stress",
@@ -541,8 +541,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Column — Squash load and pure-tension anchors",
       expression: "N_0 = \\sigma(A_g-A_{st}) + f_{yd}A_{st},\\quad N_t = -f_{yd}A_{st}",
-      substituted: "N₀ = 13.400(150000−1470) + 438.095·1470 = 2634.3 kN;  N_t = −438.095·1470 = -644.0 kN;  max design axial ≈ 2634.3 kN [N₀ (BS 8110-1 §3.8.4.3 eq 38 gives a lower axial limit for columns without significant moments — apply separately)];  eq 38 (no significant moment): N ≤ 0.4f_cu·A_c + 0.8A_sc·f_y = 2341.0 kN",
-      value: 2634.3,
+      substituted: "N₀ = 13.400(150000−1470) + 400.000·1470 = 2578.3 kN;  N_t = −400.000·1470 = -588.0 kN;  max design axial ≈ 2578.3 kN [N₀ (BS 8110-1 §3.8.4.3 eq 38 gives a lower axial limit for columns without significant moments — apply separately)];  eq 38 (no significant moment): N ≤ 0.4f_cu·A_c + 0.75A_sc·f_y = 2307.2 kN",
+      value: 2578.3,
       unit: "kN",
       formulaId: "rc_col_squash",
       citation: "BS 8110-1",
@@ -550,8 +550,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Column — Balanced point (extreme steel yields as concrete crushes)",
       expression: "c_{bal} = \\dfrac{\\varepsilon_{cu}}{\\varepsilon_{cu}+\\varepsilon_{y}}\\,d",
-      substituted: "c_bal = 0.0035/(0.0035+0.00219)·450.0 = 276.78 mm → (M_bal, N_bal) = (254.4 kN·m, 357.4 kN)",
-      value: 276.78,
+      substituted: "c_bal = 0.0035/(0.0035+0.00200)·450.0 = 286.36 mm → (M_bal, N_bal) = (243.1 kN·m, 448.1 kN)",
+      value: 286.36,
       unit: "mm",
       formulaId: "rc_col_balanced",
       citation: "BS 8110-1",
@@ -559,8 +559,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Column — Pure-bending capacity (N = 0)",
       expression: "\\text{find } c:\\; N_{d}(c) = 0 \\Rightarrow M_0",
-      substituted: "c = 178.00 mm → M₀ = 238.2 kN·m",
-      value: 238.2,
+      substituted: "c = 162.52 mm → M₀ = 221.6 kN·m",
+      value: 221.6,
       unit: "kN·m",
       formulaId: "rc_col_pure_bending",
       citation: "BS 8110-1",
@@ -568,8 +568,8 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Column — Moment capacity at the axial demand",
       expression: "\\text{find } c:\\; N_d(c) = N_{Ed} \\Rightarrow M_{Rd} = M_d(c)",
-      substituted: "c = 178.00 mm → M_Rd = 238.2 kN·m at N_Ed = 0 kN;  tension-controlled (below the balanced point);  short-column strength only — slenderness / second-order effects not included",
-      value: 238.22,
+      substituted: "c = 162.52 mm → M_Rd = 221.60 kN·m at N_Ed = 0 kN;  tension-controlled (below the balanced point);  short-column strength only — slenderness / second-order effects not included",
+      value: 221.6,
       unit: "kN·m",
       formulaId: "rc_col_capacity",
       citation: "BS 8110-1",
@@ -585,37 +585,37 @@ export const RC_SECTION_BS8110_EXAMPLE: WorkedExample = {
     bf: null,
     hf: null,
     bw: null,
-    x: 177.999,
-    lambdaX: 160.199,
-    z: 369.9,
+    x: 162.521,
+    lambdaX: 146.269,
+    z: 376.866,
     dPrime: null,
     AsPrime: null,
     fcd: 13.4,
     etaFcd: 13.4,
-    Fc: 644.0,
-    Fs: 644.0,
+    Fc: 588.0,
+    Fs: 588.0,
     Fsc: null,
     phi: null,
     epsCu: 0.0035,
-    epsS: 0.00535,
-    epsYd: 0.00219,
+    epsS: 0.00619,
+    epsYd: 0.00200,
     lengthUnit: "mm",
     stressUnit: "MPa",
     forceUnit: "kN"
   },
   checks: [
     { name: "flexure:neutral_axis_in_section", passed: true, detail: "neutral axis must lie within the effective depth (0 < x < d)" },
-    { name: "flexure:tension_steel_yields", passed: true, detail: "tension steel strain ε_s = 0.00535 must reach yield ε_yd = 0.00219" },
+    { name: "flexure:tension_steel_yields", passed: true, detail: "tension steel strain ε_s = 0.00619 must reach yield ε_yd = 0.00200" },
     { name: "flexure:section_ductile", passed: true, detail: "section must be under-reinforced / tension-controlled" },
-    { name: "flexure:moment_positive", passed: true, detail: "M_Rd must be ≥ 0 (got 238.22)" },
+    { name: "flexure:moment_positive", passed: true, detail: "M_Rd must be ≥ 0 (got 221.6)" },
     { name: "flexure:minimum_reinforcement", passed: true, detail: "A_s must be ≥ A_s,min = 195.0 mm²" },
     { name: "flexure:maximum_reinforcement", passed: true, detail: "A_s and A'_s must each be ≤ A_s,max = 6000.0 mm²" },
     { name: "shear:links_spacing_ok", passed: true, detail: "link spacing s = 200 mm must not exceed 0.75d = 337.5 mm (BS 8110-1 §3.4.5.5)" },
-    { name: "shear:links_above_minimum", passed: true, detail: "A_sw/s = 0.7850 must meet the minimum 0.2746 mm²/mm" },
-    { name: "shear:resistance_positive", passed: true, detail: "V_Rd must be ≥ 0 (got 247.65)" },
+    { name: "shear:links_above_minimum", passed: true, detail: "A_sw/s = 0.7850 must meet the minimum 0.2999 mm²/mm" },
+    { name: "shear:resistance_positive", passed: true, detail: "V_Rd must be ≥ 0 (got 234.65)" },
     { name: "column:minimum_reinforcement", passed: true, detail: "A_st must be ≥ 0.4%·A_g = 600.0 mm² (BS 8110-1 Table 3.25)" },
     { name: "column:axial_within_capacity", passed: true, detail: "N_Ed lies within the pure-tension … axial-cap window" },
-    { name: "column:moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 238.22)" },
+    { name: "column:moment_capacity_nonneg", passed: true, detail: "M_Rd must be ≥ 0 (got 221.6)" },
     { name: "demands_within_capacity", passed: true, detail: "no demands given — no utilisation to check against capacity" },
   ],
   provenance: {

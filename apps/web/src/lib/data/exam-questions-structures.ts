@@ -294,8 +294,8 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
       guide: [
         "States that a one-way slab is designed as a 1 m wide strip — a beam 1000 mm wide loaded by the design pressure w_Ed, which already includes self-weight",
         "States the simply-supported span moment M_Ed = wL²/8 = 24.000 kN·m/m and shear V_Ed = wL/2 = 24.0 kN/m, and that flexure uses the beam K-method on the strip",
-        "States the BS 8110 flexure steel is 311.7 mm²/m against a Table 3.25 minimum of 273.0 mm²/m, so flexure governs — and that the distribution steel is the same Table 3.25 minimum, 273.0 mm²/m",
-        "States that one-way shear is carried by the concrete alone (V_Rd = 83.2 kN/m, no stirrups in a slab) and that deflection governs the design: allowable L/d = 28.73 against an actual 21.62, utilisation 0.753, with d_req = 154.5 mm",
+        "States the BS 8110 flexure steel is 341.4 mm²/m against a Table 3.25 minimum of 273.0 mm²/m, so flexure governs — and that the distribution steel is the same Table 3.25 minimum, 273.0 mm²/m",
+        "States that one-way shear is carried by the concrete alone (V_Rd = 85.8 kN/m, no stirrups in a slab) and that deflection governs the design: allowable L/d = 30.72 against an actual 21.62, utilisation 0.704, with d_req = 148.7 mm",
       ],
       points: 1,
     },
@@ -1026,7 +1026,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
       id: "reinforced-concrete-beam-calc-8",
       prompt:
         "The same slab (L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm, f_cu = 30 MPa, f_y = 460 MPa) is designed to BS 8110-1 §3.5. The demand ratio is K = 0.0234 against K′ = 0.1558, so the lever arm is capped at z = 0.95d = 175.75 mm. Calculate the required main steel A_s in mm²/m.",
-      expected: 311.7,
+      expected: 341.4,
       unit: "mm²/m",
       tolerance: 0.02,
       points: 1,
@@ -1035,8 +1035,8 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "reinforced-concrete-beam-calc-9",
       prompt:
-        "The same slab (L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm, f_cu = 30 MPa) is checked for one-way shear to BS 8110-1 §3.5. The design shear is V_Ed = 24.0 kN/m and the concrete shear stress is v_c = 0.4498 MPa. Calculate the one-way shear resistance V_Rd in kN/m.",
-      expected: 83.2,
+        "The same slab (L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm, f_cu = 30 MPa) is checked for one-way shear to BS 8110-1 §3.5. The design shear is V_Ed = 24.0 kN/m and the concrete shear stress is v_c = 0.4637 MPa. Calculate the one-way shear resistance V_Rd in kN/m.",
+      expected: 85.8,
       unit: "kN/m",
       tolerance: 0.02,
       points: 1,
@@ -1045,8 +1045,8 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "reinforced-concrete-beam-calc-10",
       prompt:
-        "The same slab (L = 4000 mm, d = 185 mm) is checked for deflection to BS 8110-1 §3.5.7 (Tables 3.9/3.10). The flexure depth needed is 71.7 mm and the deflection depth needed is 154.5 mm. Calculate the required effective depth d_req in mm.",
-      expected: 154.5,
+        "The same slab (L = 4000 mm, d = 185 mm) is checked for deflection to BS 8110-1 §3.5.7 (Tables 3.9/3.10). The flexure depth needed is 71.7 mm and the deflection depth needed is 148.7 mm. Calculate the required effective depth d_req in mm.",
+      expected: 148.7,
       unit: "mm",
       tolerance: 0.02,
       points: 1,
@@ -1105,8 +1105,8 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "reinforced-concrete-beam-calc-16",
       prompt:
-        "The same interior two-way panel (5000 × 5000 mm, w_Ed = 20 kN/m², d = 150 mm, f_cu = 30 MPa, f_y = 460 MPa) has a governing long-span support moment of 16.0 kN·m/m. The K-method gives K = 0.0237 against K′ = 0.1558, so the lever arm is capped at z = 0.95d = 142.5 mm and f_yd = 460/1.05 = 438.095 MPa. Calculate the required steel in the long direction A_sy in mm²/m.",
-      expected: 256.3,
+        "The same interior two-way panel (5000 × 5000 mm, w_Ed = 20 kN/m², d = 150 mm, f_cu = 30 MPa, f_y = 460 MPa) has a governing long-span support moment of 16.0 kN·m/m. The K-method gives K = 0.0237 against K′ = 0.1558, so the lever arm is capped at z = 0.95d = 142.5 mm and f_yd = 460/1.15 = 400.000 MPa. Calculate the required steel in the long direction A_sy in mm²/m.",
+      expected: 280.7,
       unit: "mm²/m",
       tolerance: 0.02,
       points: 1,

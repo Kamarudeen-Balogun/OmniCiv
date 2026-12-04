@@ -12,7 +12,7 @@ import type { WorkedExample } from "./types";
  *   A_req = 1200/150 = 8.000 m² → B_req = 2828 mm → B = L = 2850 mm
  *   q = 1200/8.1225 = 147.74 kPa (utilisation 0.985)
  *   l_c = (2850 − 400)/2 = 1225 mm;  M = q·l_c²/2 = 110.849 kN·m/m
- *   K = 0.0122 < K′ = 0.1558, z = 0.95d = 522.5 mm → A_s,flex = 484.3 mm²/m
+ *   K = 0.0122 < K′ = 0.1558, z = 0.95d = 522.5 mm → A_s,flex = 530.4 mm²/m
  *   minimum (Table 3.25): 0.13%·1000·650 = 845.0 mm²/m governs
  *   one-way shear: V = 284.2 kN vs V_Rd = 520.7 kN (v_c = 0.3322 MPa)
  *   punching at 1.5d: v = 0.1284 MPa vs v_c = 0.3322 MPa
@@ -86,9 +86,9 @@ export const PAD_FOOTING_EXAMPLE: WorkedExample = {
     },
     {
       label: "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.05",
-      substituted: "f_yd = 460/1.05 = 438.095 MPa  (0.95 f_y)",
-      value: 438.095,
+      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.15",
+      substituted: "f_yd = 460/1.15 = 400.000 MPa  (0.87 f_y)",
+      value: 400.0,
       unit: "MPa",
       formulaId: "bs8110_fyd",
       citation: "BS 8110-1:1997, §3.11",
@@ -123,8 +123,8 @@ export const PAD_FOOTING_EXAMPLE: WorkedExample = {
     {
       label: "Required bottom steel (flexure, BS 8110-1 §3.4.4.4)",
       expression: "K = \\dfrac{M}{b\\,d^{2}\\,f_{cu}},\\quad z = d\\left[0.5 + \\sqrt{0.25 - \\dfrac{K}{0.9}}\\right] \\le 0.95d,\\quad A_s = \\dfrac{M}{f_{yd}\\,z}",
-      substituted: "B: K = 0.0122 (K′ = 0.1558) → A_s = 484.3 mm²/m (z = 522.5 mm, x/d = 0.0320);  L: K = 0.0122 → A_s = 484.3 mm²/m (z = 522.5 mm, x/d = 0.0320)",
-      value: 484.3,
+      substituted: "B: K = 0.0122 (K′ = 0.1558) → A_s = 530.4 mm²/m (z = 522.5 mm, x/d = 0.0320);  L: K = 0.0122 → A_s = 530.4 mm²/m (z = 522.5 mm, x/d = 0.0320)",
+      value: 530.4,
       unit: "mm²/m",
       formulaId: "pad_design_steel",
       citation: "BS 8110-1:1997, §3.11",

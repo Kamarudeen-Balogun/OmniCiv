@@ -603,10 +603,10 @@ export const RC_BEAM_FLEXURE_ACI_DESIGN_EXAMPLE: WorkedExample = {
  * Verifiable example: the same 300 × 450 section analysed to BS 8110-1:1997
  * (module struct.rc_beam_flexure, code = "BS8110"). BS 8110 uses the
  * simplified stress block — 0.67f_cu/γ_m over 0.9x, γ_m = 1.50 for concrete
- * and 1.05 for reinforcement (Table 2.2) — with the ductility limit x ≤ d/2
+ * and 1.15 for reinforcement (Table 2.2, final amended text) — with the ductility limit x ≤ d/2
  * (K′ = 0.156, §3.4.4.4) and the Table 3.25 minimum steel (0.13% of the gross
  * area for f_y = 460). On the same section as the EC2/ACI examples, with
- * f_cu = 30 MPa and f_y = 460 MPa: M_Rd = 238.216 kN·m. Every value is copied
+ * f_cu = 30 MPa and f_y = 460 MPa: M_Rd = 221.597 kN·m. Every value is copied
  * from the engine's golden output, so the three codes can be compared side
  * by side.
  */
@@ -631,15 +631,15 @@ export const RC_BEAM_FLEXURE_BS8110_EXAMPLE: WorkedExample = {
     { symbol: "f_{cu}", name: "Characteristic concrete cube strength", value: "30", unit: "MPa", role: "given" },
     { symbol: "f_y", name: "Characteristic steel yield strength", value: "460", unit: "MPa", role: "given" },
     { symbol: "0.67 f_{cu}/\\gamma_m", name: "Design concrete stress", value: "13.400", unit: "MPa", role: "derived" },
-    { symbol: "x", name: "Neutral-axis depth", value: "177.999", unit: "mm", role: "derived" },
-    { symbol: "z", name: "Lever arm", value: "369.900", unit: "mm", role: "derived" },
-    { symbol: "M_{Rd}", name: "Design moment capacity", value: "238.216", unit: "kN·m", role: "derived" },
+    { symbol: "x", name: "Neutral-axis depth", value: "162.521", unit: "mm", role: "derived" },
+    { symbol: "z", name: "Lever arm", value: "376.866", unit: "mm", role: "derived" },
+    { symbol: "M_{Rd}", name: "Design moment capacity", value: "221.597", unit: "kN·m", role: "derived" },
   ],
   results: [
-    { key: "M_Rd", symbol: "M_{Rd}", label: "Design moment of resistance", value: 238.216, unit: "kN·m", classification: "result" },
-    { key: "x", symbol: "x", label: "Neutral-axis depth", value: 177.999, unit: "mm", classification: "result" },
-    { key: "z", symbol: "z", label: "Lever arm", value: 369.9, unit: "mm", classification: "result" },
-    { key: "x_over_d", symbol: "x/d", label: "Neutral-axis depth ratio", value: 0.3956, unit: "", classification: "intermediate" },
+    { key: "M_Rd", symbol: "M_{Rd}", label: "Design moment of resistance", value: 221.597, unit: "kN·m", classification: "result" },
+    { key: "x", symbol: "x", label: "Neutral-axis depth", value: 162.521, unit: "mm", classification: "result" },
+    { key: "z", symbol: "z", label: "Lever arm", value: 376.866, unit: "mm", classification: "result" },
+    { key: "x_over_d", symbol: "x/d", label: "Neutral-axis depth ratio", value: 0.3612, unit: "", classification: "intermediate" },
     { key: "rho", symbol: "\\rho", label: "Tension reinforcement ratio", value: 1.089, unit: "%", classification: "intermediate" },
   ],
   assumptions: [
@@ -660,9 +660,9 @@ export const RC_BEAM_FLEXURE_BS8110_EXAMPLE: WorkedExample = {
     },
     {
       label: "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.05",
-      substituted: "f_yd = 460/1.05 = 438.095 MPa  (0.95 f_y)",
-      value: 438.095,
+      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.15",
+      substituted: "f_yd = 460/1.15 = 400.000 MPa  (0.87 f_y)",
+      value: 400.0,
       unit: "MPa",
       formulaId: "bs8110_fyd",
       citation: "BS 8110-1:1997, §3.4.4",
@@ -679,8 +679,8 @@ export const RC_BEAM_FLEXURE_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Neutral-axis depth from horizontal equilibrium",
       expression: "F_c = \\sigma\\,A_{c}(a) = A_s\\,f_{yd},\\quad a = \\beta\\,x",
-      substituted: "F_s = 1470·438.095 = 644.0 kN → block depth a = 160.199 mm (width b = 300); x = a/β = 177.999 mm",
-      value: 177.999,
+      substituted: "F_s = 1470·400.000 = 588.0 kN → block depth a = 146.269 mm (width b = 300); x = a/β = 162.521 mm",
+      value: 162.521,
       unit: "mm",
       formulaId: "rc_neutral_axis",
       citation: "BS 8110-1:1997, §3.4.4",
@@ -688,8 +688,8 @@ export const RC_BEAM_FLEXURE_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Ductility check (limit on x/d)",
       expression: "\\dfrac{x}{d} \\le 0.5",
-      substituted: "x/d = 0.3956 ≤ 0.5 → ductile  (BS 8110-1 §3.4.4.4: x ≤ d/2, K′ = 0.156)",
-      value: 0.3956,
+      substituted: "x/d = 0.3612 ≤ 0.5 → ductile  (BS 8110-1 §3.4.4.4: x ≤ d/2, K′ = 0.156)",
+      value: 0.3612,
       unit: null,
       formulaId: "bs8110_ductility",
       citation: "BS 8110-1:1997, §3.4.4",
@@ -697,8 +697,8 @@ export const RC_BEAM_FLEXURE_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Lever arm of the internal couple",
       expression: "z = d - \\bar{y}_c \\le 0.95\\,d",
-      substituted: "z = 450 − 80.100 = 369.900 mm",
-      value: 369.9,
+      substituted: "z = 450 − 73.134 = 376.866 mm",
+      value: 376.866,
       unit: "mm",
       formulaId: "rc_lever_arm",
       citation: "BS 8110-1:1997, §3.4.4",
@@ -706,8 +706,8 @@ export const RC_BEAM_FLEXURE_BS8110_EXAMPLE: WorkedExample = {
     {
       label: "Design moment of resistance",
       expression: "M = F_c\\,z = A_s\\,f_{yd}\\,z",
-      substituted: "M = 644.0·0.3699 = 238.216 kN·m",
-      value: 238.216,
+      substituted: "M = 588.0·0.3769 = 221.597 kN·m",
+      value: 221.597,
       unit: "kN·m",
       formulaId: "rc_moment_resistance",
       citation: "BS 8110-1:1997, §3.4.4",
@@ -730,25 +730,25 @@ export const RC_BEAM_FLEXURE_BS8110_EXAMPLE: WorkedExample = {
     mode: "moment",
     b: 300,
     d: 450,
-    x: 177.999,
-    lambdaX: 160.199,
-    z: 369.9,
+    x: 162.521,
+    lambdaX: 146.269,
+    z: 376.866,
     fcd: 13.4,
     etaFcd: 13.4,
-    Fc: 644.0,
-    Fs: 644.0,
+    Fc: 588.0,
+    Fs: 588.0,
     epsCu: 0.0035,
-    epsS: 0.00535,
-    epsYd: 0.00219,
+    epsS: 0.00619,
+    epsYd: 0.00200,
     lengthUnit: "mm",
     stressUnit: "MPa",
     forceUnit: "kN",
   },
   checks: [
     { name: "neutral_axis_in_section", passed: true, detail: "neutral axis must lie within the effective depth (0 < x < d)" },
-    { name: "tension_steel_yields", passed: true, detail: "tension steel strain ε_s = 0.00535 must reach yield ε_yd = 0.00219" },
+    { name: "tension_steel_yields", passed: true, detail: "tension steel strain ε_s = 0.00619 must reach yield ε_yd = 0.00200" },
     { name: "section_ductile", passed: true, detail: "section must be under-reinforced / tension-controlled" },
-    { name: "moment_positive", passed: true, detail: "M_Rd must be ≥ 0 (got 238.22)" },
+    { name: "moment_positive", passed: true, detail: "M_Rd must be ≥ 0 (got 221.6)" },
     { name: "minimum_reinforcement", passed: true, detail: "A_s must be ≥ A_s,min = 195.0 mm²" },
     { name: "maximum_reinforcement", passed: true, detail: "A_s and A'_s must each be ≤ A_s,max = 6000.0 mm²" },
   ],

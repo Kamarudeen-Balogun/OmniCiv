@@ -2464,7 +2464,7 @@ export function NewAnalysisWizard({
   // RC slab (struct.rc_slab) inputs — a one-way solid slab as a 1 m wide
   // strip. Defaults reproduce the BS 8110 golden example (simply supported,
   // L = 4000 mm, w_Ed = 12 kN/m², d = 185 mm, h = 210 mm → M_Ed = 24.0 kN·m/m,
-  // A_s = 311.7 mm²/m, V_Rd = 83.2 kN/m, d_req = 154.5 mm, U = 0.753) on every
+  // A_s = 341.4 mm²/m, V_Rd = 85.8 kN/m, d_req = 148.7 mm, U = 0.704) on every
   // code: f_cu/f_ck/f′_c = 30 MPa in all three goldens; the steel follows the
   // code (460 BS 8110, 420 ACI, 500 EC2). Check-mode steel defaults
   // (A_s,prov = 500 mm²/m both ways) are the punching golden's steel.
@@ -2513,8 +2513,8 @@ export function NewAnalysisWizard({
   // Table 3.15 shear). Defaults reproduce Golden A (interior panel —
   // four edges continuous, 5000 × 5000 mm, w_Ed = 20 kN/m², d = 150 mm,
   // h = 175 mm, f_cu = 30 MPa, f_y = 460 MPa → β 0.031/0.024/0.032/0.024,
-  // moments 15.5/12.0/16.0/12.0 kN·m/m, A_sx 248.3, A_sy 256.3 mm²/m,
-  // V 33.0/70.7 kN/m, deflection governs U = 0.706, d_req = 130.3 mm).
+  // moments 15.5/12.0/16.0/12.0 kN·m/m, A_sx 271.9, A_sy 280.7 mm²/m,
+  // V 33.0/72.9 kN/m, deflection governs U = 0.722, d_req = 127.2 mm).
   // BS 8110 only — no code selector: EC2 has no coefficient method for
   // two-way slabs and the ACI 318 Direct Design Method (§8.10) is the
   // sibling method. twDy (inner-layer depth, usually d less one bar

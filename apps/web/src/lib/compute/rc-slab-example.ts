@@ -11,18 +11,18 @@ import type { WorkedExample } from "./types";
  *   simply supported, effective span L = 4000 mm, w_Ed = 12 kN/m² (total,
  *   including self-weight), d = 185 mm, h = 210 mm
  *   M_Ed = wL²/8 = 24.000 kN·m/m;  V_Ed = wL/2 = 24.0 kN/m
- *   K = 0.0234 < K′ = 0.1558, z = 0.95d = 175.75 mm → A_s,flex = 311.7 mm²/m
+ *   K = 0.0234 < K′ = 0.1558, z = 0.95d = 175.75 mm → A_s,flex = 341.4 mm²/m
  *   minimum (Table 3.25): 0.13%·1000·210 = 273.0 mm²/m (flexure governs)
  *   distribution steel (Table 3.25): 273.0 mm²/m
- *   one-way shear: v_c = 0.4498 MPa → V_Rd = 83.2 kN/m
- *   deflection (§3.5.7, Tables 3.9/3.10): MF = 1.4365 → allowable L/d = 28.73
- *   vs actual 21.62 (utilisation 0.753, governing); d_req = 154.5 mm
+ *   one-way shear: v_c = 0.4637 MPa → V_Rd = 85.8 kN/m
+ *   deflection (§3.5.7, Tables 3.9/3.10): MF = 1.5362 → allowable L/d = 30.72
+ *   vs actual 21.62 (utilisation 0.704, governing); d_req = 148.7 mm
  *   punching: not evaluated — no column load supplied
  */
 export const RC_SLAB_EXAMPLE: WorkedExample = {
   title: "RC slab design — one-way solid slab (BS 8110-1 §3.5)",
   summary:
-    "Designs a one-way spanning solid RC slab as a 1 m wide strip to BS 8110-1:1997 §3.5: the span and support moments from the support condition, the main steel for the governing moment, the Table 3.25 minimum and distribution steel, the one-way shear at the support, and the deflection check by span/effective-depth ratio (Table 3.9 modified by Table 3.10). The deflection check governs the utilisation here, and the required depth (154.5 mm) is the bisection root of L/d = 20·MF(d).",
+    "Designs a one-way spanning solid RC slab as a 1 m wide strip to BS 8110-1:1997 §3.5: the span and support moments from the support condition, the main steel for the governing moment, the Table 3.25 minimum and distribution steel, the one-way shear at the support, and the deflection check by span/effective-depth ratio (Table 3.9 modified by Table 3.10). The deflection check governs the utilisation here, and the required depth (148.7 mm) is the bisection root of L/d = 20·MF(d).",
   status: "ok",
   inputs: [
     { label: "Design code", value: "BS 8110-1:1997" },
@@ -43,25 +43,25 @@ export const RC_SLAB_EXAMPLE: WorkedExample = {
     { symbol: "h", name: "Overall depth", value: "210", unit: "mm", role: "given" },
     { symbol: "M_{span}", name: "Design span moment (sagging)", value: "24.000", unit: "kN·m/m", role: "derived" },
     { symbol: "M_{sup}", name: "Design support moment (hogging)", value: "0.000", unit: "kN·m/m", role: "derived" },
-    { symbol: "A_s", name: "Required bottom steel, span", value: "311.7", unit: "mm²/m", role: "derived" },
-    { symbol: "A_s", name: "Required main steel (governing)", value: "311.7", unit: "mm²/m", role: "derived" },
+    { symbol: "A_s", name: "Required bottom steel, span", value: "341.4", unit: "mm²/m", role: "derived" },
+    { symbol: "A_s", name: "Required main steel (governing)", value: "341.4", unit: "mm²/m", role: "derived" },
     { symbol: "A_{s,trans}", name: "Transverse / distribution steel", value: "273.0", unit: "mm²/m", role: "derived" },
     { symbol: "f_{cu}", name: "Concrete strength", value: "30", unit: "MPa", role: "given" },
     { symbol: "f_y", name: "Steel yield strength", value: "460", unit: "MPa", role: "given" },
     { symbol: "V_{Ed}", name: "Design shear (per metre)", value: "24.0", unit: "kN/m", role: "derived" },
-    { symbol: "d_{req}", name: "Required effective depth (flexure + deflection)", value: "154.5", unit: "mm", role: "derived" },
-    { symbol: "U", name: "Governing utilisation (deflection)", value: "0.753", unit: "", role: "derived" },
+    { symbol: "d_{req}", name: "Required effective depth (flexure + deflection)", value: "148.7", unit: "mm", role: "derived" },
+    { symbol: "U", name: "Governing utilisation (deflection)", value: "0.704", unit: "", role: "derived" },
   ],
   results: [
     { key: "M_Ed", symbol: "M_{Ed}", label: "Design moment (governing)", value: 24.0, unit: "kN·m/m", classification: "result" },
-    { key: "A_s_req", symbol: "A_s", label: "Required main steel", value: 311.7, unit: "mm²/m", classification: "result" },
+    { key: "A_s_req", symbol: "A_s", label: "Required main steel", value: 341.4, unit: "mm²/m", classification: "result" },
     { key: "A_s_dist", symbol: "A_{s,trans}", label: "Transverse / distribution steel", value: 273.0, unit: "mm²/m", classification: "result" },
     { key: "V_Ed", symbol: "V_{Ed}", label: "One-way shear demand", value: 24.0, unit: "kN/m", classification: "result" },
-    { key: "V_Rd", symbol: "V_{Rd}", label: "One-way shear resistance", value: 83.2, unit: "kN/m", classification: "result" },
-    { key: "d_req", symbol: "d_{req}", label: "Required effective depth", value: 154.5, unit: "mm", classification: "result" },
+    { key: "V_Rd", symbol: "V_{Rd}", label: "One-way shear resistance", value: 85.8, unit: "kN/m", classification: "result" },
+    { key: "d_req", symbol: "d_{req}", label: "Required effective depth", value: 148.7, unit: "mm", classification: "result" },
     { key: "v_Ed_punch", symbol: "v_{Ed}", label: "Punching shear stress", value: 0.0, unit: "MPa", classification: "result" },
     { key: "v_Rd_punch", symbol: "v_{Rd}", label: "Punching shear resistance", value: 0.0, unit: "MPa", classification: "result" },
-    { key: "utilisation", symbol: "U", label: "Governing utilisation", value: 0.753, unit: "", classification: "result" },
+    { key: "utilisation", symbol: "U", label: "Governing utilisation", value: 0.704, unit: "", classification: "result" },
   ],
   assumptions: [
     "one-way slab designed as a 1 m wide strip; moments and shears from elastic analysis of the stated single-span support condition",
@@ -84,9 +84,9 @@ export const RC_SLAB_EXAMPLE: WorkedExample = {
     },
     {
       label: "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.05",
-      substituted: "f_yd = 460/1.05 = 438.095 MPa  (0.95 f_y)",
-      value: 438.095,
+      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.15",
+      substituted: "f_yd = 460/1.15 = 400.000 MPa  (0.87 f_y)",
+      value: 400.0,
       unit: "MPa",
       formulaId: "bs8110_fyd",
       citation: "BS 8110-1:1997, §3.5",
@@ -103,8 +103,8 @@ export const RC_SLAB_EXAMPLE: WorkedExample = {
     {
       label: "Required main steel (flexure, BS 8110-1 §3.4.4.4)",
       expression: "K = \\dfrac{M}{b\\,d^{2}\\,f_{cu}},\\quad z = d\\left[0.5 + \\sqrt{0.25 - \\dfrac{K}{0.9}}\\right] \\le 0.95d,\\quad A_s = \\dfrac{M}{f_{yd}\\,z}",
-      substituted: "span: K = 0.0234 (K′ = 0.1558) → A_s = 311.7 mm²/m (z = 175.8 mm, x/d = 0.0612);  ",
-      value: 311.7,
+      substituted: "span: K = 0.0234 (K′ = 0.1558) → A_s = 341.4 mm²/m (z = 175.8 mm, x/d = 0.0612);  ",
+      value: 341.4,
       unit: "mm²/m",
       formulaId: "slab_design_steel",
       citation: "BS 8110-1:1997, §3.5",
@@ -130,8 +130,8 @@ export const RC_SLAB_EXAMPLE: WorkedExample = {
     {
       label: "One-way (beam) shear — critical section at the support",
       expression: "V_{Rd} = v_c\\,b\\,d",
-      substituted: "V_Ed = 24.0 kN/m;  100A_s/(b_v d) = 0.168 (≤ 3); (400/d)^(1/4) = 1.213; (f_cu/25)^(1/3) = 1.063; v_c = 0.4498 MPa → V_Rd = 83.2 kN/m (shear taken at the support — conservative, no deduction for the load within d of the support)",
-      value: 83.2,
+      substituted: "V_Ed = 24.0 kN/m;  100A_s/(b_v d) = 0.185 (≤ 3); (400/d)^(1/4) = 1.213; (f_cu/25)^(1/3) = 1.063; v_c = 0.4637 MPa → V_Rd = 85.8 kN/m (shear taken at the support — conservative, no deduction for the load within d of the support)",
+      value: 85.8,
       unit: "kN/m",
       formulaId: "bs8110_vc",
       citation: "BS 8110-1:1997, §3.5",
@@ -139,8 +139,8 @@ export const RC_SLAB_EXAMPLE: WorkedExample = {
     {
       label: "Deflection — span/effective-depth ratio (BS 8110-1 §3.5.7, Tables 3.9/3.10)",
       expression: "\\dfrac{L}{d} \\le \\text{basic} \\times MF,\\quad MF = 0.55 + \\dfrac{477 - f_s}{120\\,(0.9 + M/bd^{2})} \\le 2.0",
-      substituted: "basic ratio = 20 (simply supported); f_s = (2/3)·460·(A_s,req/A_s,prov) = 306.7 MPa; M/bd² = 0.7012 N/mm² → MF = 1.4365 → allowable L/d = 28.73 vs actual 21.62",
-      value: 28.73,
+      substituted: "basic ratio = 20 (simply supported); f_s = (5/8)·460·(A_s,req/A_s,prov) = 287.5 MPa; M/bd² = 0.7012 N/mm² → MF = 1.5362 → allowable L/d = 30.72 vs actual 21.62",
+      value: 30.72,
       unit: null,
       formulaId: "slab_bs8110_deflection",
       citation: "BS 8110-1:1997, §3.5",
@@ -148,8 +148,8 @@ export const RC_SLAB_EXAMPLE: WorkedExample = {
     {
       label: "Required effective depth",
       expression: "d_{req} = \\max(d_{req,flex},\\, d_{req,defl})",
-      substituted: "d_req,flex = 71.7 mm; d_req,defl = 154.5 mm → d_req = 154.5 mm vs d = 185 mm",
-      value: 154.5,
+      substituted: "d_req,flex = 71.7 mm; d_req,defl = 148.7 mm → d_req = 148.7 mm vs d = 185 mm",
+      value: 148.7,
       unit: "mm",
       formulaId: "slab_d_req",
       citation: "BS 8110-1:1997, §3.5",
@@ -166,8 +166,8 @@ export const RC_SLAB_EXAMPLE: WorkedExample = {
     {
       label: "Governing utilisation",
       expression: "U = \\max\\!\\left(\\dfrac{V_{Ed}}{V_{Rd}},\\ \\dfrac{L/d}{(L/d)_{allow}},\\ \\dfrac{v_{Ed}}{v_{Rd}},\\ \\dfrac{M_{Ed}}{M_{Rd}}\\right)",
-      substituted: "one-way shear 0.288;  deflection 0.753  → governing: deflection (0.753)",
-      value: 0.753,
+      substituted: "one-way shear 0.280;  deflection 0.704  → governing: deflection (0.704)",
+      value: 0.704,
       unit: null,
       formulaId: "slab_moments",
       citation: "BS 8110-1:1997, §3.5",
@@ -185,19 +185,19 @@ export const RC_SLAB_EXAMPLE: WorkedExample = {
     unit: "mm",
     mSpan: 24.0,
     mSup: 0.0,
-    asReq: 311.7,
+    asReq: 341.4,
     asDist: 273.0,
     vEd: 24.0,
-    vRd: 83.2,
-    dReq: 154.5,
+    vRd: 85.8,
+    dReq: 148.7,
     column: null,
-    utilisation: 0.753,
+    utilisation: 0.704,
   },
   checks: [
     { name: "section_ductile", passed: true, detail: "x/d = 0.0612 must not exceed 0.5" },
-    { name: "minimum_reinforcement", passed: true, detail: "A_s,req = 311.7 mm²/m meets A_s,min = 273.0 mm²/m" },
-    { name: "oneway_shear_adequate", passed: true, detail: "one-way shear V_Ed = 24.0 kN/m must not exceed V_Rd = 83.2 kN/m" },
-    { name: "deflection_adequate", passed: true, detail: "span/effective-depth L/d = 21.62 must not exceed 28.73" },
+    { name: "minimum_reinforcement", passed: true, detail: "A_s,req = 341.4 mm²/m meets A_s,min = 273.0 mm²/m" },
+    { name: "oneway_shear_adequate", passed: true, detail: "one-way shear V_Ed = 24.0 kN/m must not exceed V_Rd = 85.8 kN/m" },
+    { name: "deflection_adequate", passed: true, detail: "span/effective-depth L/d = 21.62 must not exceed 30.72" },
   ],
   provenance: {
     moduleKey: "struct.rc_slab",

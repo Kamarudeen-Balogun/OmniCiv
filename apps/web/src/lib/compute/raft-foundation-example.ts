@@ -102,9 +102,9 @@ export const RAFT_FOUNDATION_EXAMPLE: WorkedExample = {
     },
     {
       label: "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.05",
-      substituted: "f_yd = 460/1.05 = 438.095 MPa  (0.95 f_y)",
-      value: 438.095,
+      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.15",
+      substituted: "f_yd = 460/1.15 = 400.000 MPa  (0.87 f_y)",
+      value: 400.0,
       unit: "MPa",
       formulaId: "bs8110_fyd",
       citation: "BS 8110-1:1997, §3.11",
@@ -141,8 +141,8 @@ export const RAFT_FOUNDATION_EXAMPLE: WorkedExample = {
     {
       label: "Required bottom steel (flexure, BS 8110-1 §3.4.4.4)",
       expression: "K = \\dfrac{M}{b\\,d^{2}\\,f_{cu}},\\quad z = d\\left[0.5 + \\sqrt{0.25 - \\dfrac{K}{0.9}}\\right] \\le 0.95d,\\quad A_s = \\dfrac{M}{f_{yd}\\,z}",
-      substituted: "B: K = 0.0021 (K′ = 0.1558) → A_s = 90.1 mm²/m (z = 570.0 mm, x/d = 0.0055);  L: K = 0.0021 → A_s = 90.1 mm²/m (z = 570.0 mm, x/d = 0.0055)",
-      value: 90.1,
+      substituted: "B: K = 0.0021 (K′ = 0.1558) → A_s = 98.7 mm²/m (z = 570.0 mm, x/d = 0.0055);  L: K = 0.0021 → A_s = 98.7 mm²/m (z = 570.0 mm, x/d = 0.0055)",
+      value: 98.7,
       unit: "mm²/m",
       formulaId: "raft_design_steel",
       citation: "BS 8110-1:1997, §3.11",

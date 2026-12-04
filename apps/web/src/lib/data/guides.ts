@@ -871,7 +871,7 @@ const PAD_FOOTING = defineGuide({
     {
       kind: "worked",
       example: PAD_FOOTING_EXAMPLE,
-      note: "A 1200 kN column on 150 kPa ground, 400 × 400 mm column, d = 550 mm, h = 650 mm: A_req = 8.000 m² → a 2850 × 2850 mm pad, q = 147.74 kPa (U = 0.985, bearing governs). The face moment is 110.849 kN·m/m; flexure needs 484.3 mm²/m but the Table 3.25 minimum of 845.0 mm²/m governs. One-way shear 284.2 kN < V_Rd = 520.7 kN; punching 0.1284 MPa < v_c = 0.3322 MPa on the 1.5d perimeter.",
+      note: "A 1200 kN column on 150 kPa ground, 400 × 400 mm column, d = 550 mm, h = 650 mm: A_req = 8.000 m² → a 2850 × 2850 mm pad, q = 147.74 kPa (U = 0.985, bearing governs). The face moment is 110.849 kN·m/m; flexure needs 530.4 mm²/m but the Table 3.25 minimum of 845.0 mm²/m governs. One-way shear 284.2 kN < V_Rd = 520.7 kN; punching 0.1284 MPa < v_c = 0.3322 MPa on the 1.5d perimeter.",
     },
     { kind: "heading", text: "Shear: one-way and punching" },
     {
@@ -967,7 +967,7 @@ const RC_SLAB = defineGuide({
     {
       kind: "worked",
       example: RC_SLAB_EXAMPLE,
-      note: "A simply supported 4000 mm slab under 12 kN/m², d = 185 mm, h = 210 mm: M_Ed = 24.000 kN·m/m, K = 0.0234 < K′ = 0.1558, so flexure needs 311.7 mm²/m — above the Table 3.25 minimum of 273.0 mm²/m, which is also the distribution steel. One-way shear 24.0 kN/m < V_Rd = 83.2 kN/m; deflection allows L/d = 28.73 against an actual 21.62 (utilisation 0.753, governing); the required depth is 154.5 mm.",
+      note: "A simply supported 4000 mm slab under 12 kN/m², d = 185 mm, h = 210 mm: M_Ed = 24.000 kN·m/m, K = 0.0234 < K′ = 0.1558, so flexure needs 341.4 mm²/m — above the Table 3.25 minimum of 273.0 mm²/m, which is also the distribution steel. One-way shear 24.0 kN/m < V_Rd = 85.8 kN/m; deflection allows L/d = 30.72 against an actual 21.62 (utilisation 0.704, governing); the required depth is 148.7 mm.",
     },
     { kind: "heading", text: "One-way shear and deflection" },
     {

@@ -13,8 +13,8 @@ import type { WorkedExample } from "./types";
  *   L = 4150 mm (resultant at mid-length, 150 mm past each column face);  B = 3400 mm from R/(q_allow·L)
  *   q = 2100/14.11 = 148.83 kPa (utilisation 0.992)
  *   M_max,pos = 157.6 kN·m at the column 2 face (sagging);  M_max,neg = −475.7 kN·m between the columns (hogging)
- *   hogging steel 2078 mm²;  minimum (Table 3.25): 0.13%·3400·650 = 2873 mm² governs
- *   transverse: M_t = 167.4 kN·m/m under each column;  flexure 731.5 mm²/m, minimum 845.0 mm²/m governs
+ *   hogging steel 2276 mm²;  minimum (Table 3.25): 0.13%·3400·650 = 2873 mm² governs
+ *   transverse: M_t = 167.4 kN·m/m under each column;  flexure 801.1 mm²/m, minimum 845.0 mm²/m governs
  *   one-way shear: V = 522.3 kN vs V_Rd = 621.2 kN (v_c = 0.3322 MPa)
  *   punching at 1.5d (clipped at the footing end): v = 0.1521 MPa vs v_c = 0.3322 MPa (column 2 governs)
  *   face shear: v₀ = 1.364 MPa ≤ min(0.8√30, 5) = 4.382 MPa
@@ -98,9 +98,9 @@ export const COMBINED_FOOTING_EXAMPLE: WorkedExample = {
     },
     {
       label: "Design yield strength of reinforcement (BS 8110-1 Table 2.2)",
-      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.05",
-      substituted: "f_yd = 460/1.05 = 438.095 MPa  (0.95 f_y)",
-      value: 438.095,
+      expression: "f_{yd} = \\dfrac{f_y}{\\gamma_m},\\quad \\gamma_m = 1.15",
+      substituted: "f_yd = 460/1.15 = 400.000 MPa  (0.87 f_y)",
+      value: 400.0,
       unit: "MPa",
       formulaId: "bs8110_fyd",
       citation: "BS 8110-1:1997, §3.11",
@@ -144,8 +144,8 @@ export const COMBINED_FOOTING_EXAMPLE: WorkedExample = {
     {
       label: "Required longitudinal steel (flexure, BS 8110-1 §3.4.4.4)",
       expression: "K = \\dfrac{M}{b\\,d^{2}\\,f_{cu}},\\quad z = d\\left[0.5 + \\sqrt{0.25 - \\dfrac{K}{0.9}}\\right] \\le 0.95d,\\quad A_s = \\dfrac{M}{f_{yd}\\,z}",
-      substituted: "sagging M = 157.6 kN·m on b = 3400 mm: K = 0.0051 (K′ = 0.1558) → A_s = 689 mm² (z = 522.5 mm, x/d = 0.0134);  hogging M = -475.7 kN·m on b = 3400 mm: K = 0.0154 → A_s = 2078 mm² (z = 522.5 mm, x/d = 0.0404);  governing: hogging (2078 mm²)",
-      value: 2078.2,
+      substituted: "sagging M = 157.6 kN·m on b = 3400 mm: K = 0.0051 (K′ = 0.1558) → A_s = 754 mm² (z = 522.5 mm, x/d = 0.0134);  hogging M = -475.7 kN·m on b = 3400 mm: K = 0.0154 → A_s = 2276 mm² (z = 522.5 mm, x/d = 0.0404);  governing: hogging (2276 mm²)",
+      value: 2276.1,
       unit: "mm²",
       formulaId: "comb_long_steel",
       citation: "BS 8110-1:1997, §3.11",
@@ -171,8 +171,8 @@ export const COMBINED_FOOTING_EXAMPLE: WorkedExample = {
     {
       label: "Required transverse steel (flexure, BS 8110-1 §3.4.4.4)",
       expression: "K = \\dfrac{M}{b\\,d^{2}\\,f_{cu}},\\quad z = d\\left[0.5 + \\sqrt{0.25 - \\dfrac{K}{0.9}}\\right] \\le 0.95d,\\quad A_s = \\dfrac{M}{f_{yd}\\,z}",
-      substituted: "column 1: K = 0.0185 (K′ = 0.1558) → A_s = 731.5 mm²/m (z = 522.5 mm, x/d = 0.0483);  column 2: K = 0.0185 (K′ = 0.1558) → A_s = 731.5 mm²/m (z = 522.5 mm, x/d = 0.0483)",
-      value: 731.5,
+      substituted: "column 1: K = 0.0185 (K′ = 0.1558) → A_s = 801.1 mm²/m (z = 522.5 mm, x/d = 0.0483);  column 2: K = 0.0185 (K′ = 0.1558) → A_s = 801.1 mm²/m (z = 522.5 mm, x/d = 0.0483)",
+      value: 801.1,
       unit: "mm²/m",
       formulaId: "comb_trans_steel",
       citation: "BS 8110-1:1997, §3.11",

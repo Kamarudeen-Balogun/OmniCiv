@@ -134,7 +134,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The worked footing carries N_Ed = 1,200 kN from a 400 × 400 mm column onto soil allowing q_allow = 150 kPa, with d = 550 mm and h = 650 mm. The plan needs A_req = 1,200 / 150 = 8.000 m², so B_req = 2,828 mm — rounded up to the next 50 mm, the pad is 2,850 × 2,850 mm, and the applied pressure is q = 147.74 kPa, a utilisation of 0.985. The overhang is l_c = (2,850 − 400) / 2 = 1,225 mm, so the face moment is M = 147.74 × 1.225² / 2 = 110.849 kN·m/m each way. The moment itself needs only 484.3 mm²/m of steel — but the BS 8110 minimum (Table 3.25, 0.13% of the gross section) is 845.0 mm²/m, and the minimum governs, giving 2,408 mm² of bottom steel each way. A lightly loaded footing is still a reinforced footing: the minimum, not the moment, decides the steel.",
+          text: "The worked footing carries N_Ed = 1,200 kN from a 400 × 400 mm column onto soil allowing q_allow = 150 kPa, with d = 550 mm and h = 650 mm. The plan needs A_req = 1,200 / 150 = 8.000 m², so B_req = 2,828 mm — rounded up to the next 50 mm, the pad is 2,850 × 2,850 mm, and the applied pressure is q = 147.74 kPa, a utilisation of 0.985. The overhang is l_c = (2,850 − 400) / 2 = 1,225 mm, so the face moment is M = 147.74 × 1.225² / 2 = 110.849 kN·m/m each way. The moment itself needs only 530.4 mm²/m of steel — but the BS 8110 minimum (Table 3.25, 0.13% of the gross section) is 845.0 mm²/m, and the minimum governs, giving 2,408 mm² of bottom steel each way. A lightly loaded footing is still a reinforced footing: the minimum, not the moment, decides the steel.",
         },
         {
           kind: "prose",
@@ -238,7 +238,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The worked strip carries a wall line load N_Ed = 180 kN/m on a 300 mm wall, onto soil allowing q_allow = 150 kPa, with d = 350 mm and h = 450 mm. The width needs B_req = 180 / 150 = 1.200 m — already on a 50 mm round, so B = 1,200 mm, and the applied pressure is q = 150.00 kPa, a utilisation of 1.000: bearing governs, the strip is exactly as wide as the soil allows. The overhang is l_c = (1,200 − 300) / 2 = 450 mm, so the face moment is M = 150.00 × 0.450² / 2 = 15.188 kN·m/m. The moment itself needs only 104.3 mm²/m of steel — but the BS 8110 minimum (Table 3.25, 0.13% of the gross section) is 585.0 mm²/m, and the minimum governs, as it did for the pad. One-way shear is taken at d from the face: the section there carries V = 15.0 kN against a resistance V_Rd = 133.9 kN.",
+          text: "The worked strip carries a wall line load N_Ed = 180 kN/m on a 300 mm wall, onto soil allowing q_allow = 150 kPa, with d = 350 mm and h = 450 mm. The width needs B_req = 180 / 150 = 1.200 m — already on a 50 mm round, so B = 1,200 mm, and the applied pressure is q = 150.00 kPa, a utilisation of 1.000: bearing governs, the strip is exactly as wide as the soil allows. The overhang is l_c = (1,200 − 300) / 2 = 450 mm, so the face moment is M = 150.00 × 0.450² / 2 = 15.188 kN·m/m. The moment itself needs only 114.2 mm²/m of steel — but the BS 8110 minimum (Table 3.25, 0.13% of the gross section) is 585.0 mm²/m, and the minimum governs, as it did for the pad. One-way shear is taken at d from the face: the section there carries V = 15.0 kN against a resistance V_Rd = 133.9 kN.",
         },
         {
           kind: "callout",
@@ -330,7 +330,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
         },
         {
           kind: "prose",
-          text: "The worked footing carries N_1 = 900 kN and N_2 = 1,200 kN, 3,000 mm apart, on 400 × 400 mm columns, onto soil allowing q_allow = 150 kPa, with d = 550 mm and h = 650 mm. The resultant is R = 2,100 kN at x̄ = 1,200 × 3,000 / 2,100 = 1,714.3 mm from column 1, so the length is L = 4,150 mm with the resultant at mid-length, and the width is B = 3,400 mm — the applied pressure is q = 148.83 kPa, a utilisation of 0.992: bearing governs, as it did for the pad and the strip. The longitudinal diagrams sag at the column faces (M_max,pos = +157.6 kN·m) and hog between the columns (M_max,neg = −475.7 kN·m at 1,779 mm from the left end) — so the top steel runs between the columns, not at the faces. The hogging moment needs 2,078.2 mm² of longitudinal steel, but the BS 8110 minimum (Table 3.25) is 2,873.0 mm², and the minimum governs. Transversely, the wider-loaded column governs: the moment under column 2 needs 731.5 mm²/m, the minimum is 845.0 mm²/m, and the minimum governs again. One-way shear is V = 522.3 kN against V_Rd = 621.2 kN, and punching at the governing column is 0.1521 MPa against 0.3322 MPa.",
+          text: "The worked footing carries N_1 = 900 kN and N_2 = 1,200 kN, 3,000 mm apart, on 400 × 400 mm columns, onto soil allowing q_allow = 150 kPa, with d = 550 mm and h = 650 mm. The resultant is R = 2,100 kN at x̄ = 1,200 × 3,000 / 2,100 = 1,714.3 mm from column 1, so the length is L = 4,150 mm with the resultant at mid-length, and the width is B = 3,400 mm — the applied pressure is q = 148.83 kPa, a utilisation of 0.992: bearing governs, as it did for the pad and the strip. The longitudinal diagrams sag at the column faces (M_max,pos = +157.6 kN·m) and hog between the columns (M_max,neg = −475.7 kN·m at 1,779 mm from the left end) — so the top steel runs between the columns, not at the faces. The hogging moment needs 2,276.1 mm² of longitudinal steel, but the BS 8110 minimum (Table 3.25) is 2,873.0 mm², and the minimum governs. Transversely, the wider-loaded column governs: the moment under column 2 needs 801.1 mm²/m, the minimum is 845.0 mm²/m, and the minimum governs again. One-way shear is V = 522.3 kN against V_Rd = 621.2 kN, and punching at the governing column is 0.1521 MPa against 0.3322 MPa.",
         },
         {
           kind: "callout",
@@ -686,7 +686,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       id: "deep-pad-minsteel",
       topic: "pad-footing",
       core: true,
-      prompt: "The worked footing's moment needs 484.3 mm²/m of steel, but the design provides 845.0 mm²/m because:",
+      prompt: "The worked footing's moment needs 530.4 mm²/m of steel, but the design provides 845.0 mm²/m because:",
       choices: [
         "The shear check failed and extra steel was added",
         "The BS 8110 minimum steel (Table 3.25) governs over the moment steel",
@@ -695,7 +695,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       ],
       answer: 1,
       points: 20,
-      explanation: "The minimum (0.13% of the gross section, 845.0 mm²/m) beats the 484.3 the moment needs — a lightly loaded footing is still a reinforced footing.",
+      explanation: "The minimum (0.13% of the gross section, 845.0 mm²/m) beats the 530.4 the moment needs — a lightly loaded footing is still a reinforced footing.",
     },
     {
       id: "deep-pad-oneway",
@@ -737,7 +737,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       ],
       answer: 1,
       points: 20,
-      explanation: "Moment steel is 484.3 / 487.9 / 537.5 mm²/m across the three codes; the minima (845.0 / 828.4 / 1,170.0) are what you actually provide.",
+      explanation: "Moment steel is 530.4 / 487.9 / 537.5 mm²/m across the three codes; the minima (845.0 / 828.4 / 1,170.0) are what you actually provide.",
     },
     {
       id: "deep-pad-governs",
@@ -802,7 +802,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       ],
       answer: 1,
       points: 20,
-      explanation: "Moment steel is 104.3 / 105.1 / 115.1 mm²/m across the three codes; the minima (585.0 / 527.2 / 810.0) are what you actually provide.",
+      explanation: "Moment steel is 114.2 / 105.1 / 115.1 mm²/m across the three codes; the minima (585.0 / 527.2 / 810.0) are what you actually provide.",
     },
     {
       id: "deep-comb-resultant",
@@ -858,7 +858,7 @@ export const DEEP_FOUNDATIONS_COURSE: Course = {
       ],
       answer: 1,
       points: 20,
-      explanation: "Each column bends its own strip of footing: under column 2 the moment needs 731.5 mm²/m, the minimum is 845.0 mm²/m, and the minimum governs.",
+      explanation: "Each column bends its own strip of footing: under column 2 the moment needs 801.1 mm²/m, the minimum is 845.0 mm²/m, and the minimum governs.",
     },
     {
       id: "deep-raft-pressure",

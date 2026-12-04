@@ -294,7 +294,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "Explain the design sequence for a pad footing under a concentric column load: how the plan is sized, where the bending moment is taken and what it sizes, and the three shear checks that follow — and say which check governs the worked footing.",
       guide: [
         "States the plan area is the load over the allowable pressure, A = N_Ed/q_allow, rounded up to a provided size (2,850 × 2,850 mm for 1,200 kN on 150 kPa)",
-        "States the moment is taken at the column face, M = q·l_c²/2 with l_c the overhang, and sizes the bottom steel — 110.849 kN·m/m needing 484.3 mm²/m here",
+        "States the moment is taken at the column face, M = q·l_c²/2 with l_c the overhang, and sizes the bottom steel — 110.849 kN·m/m needing 530.4 mm²/m here",
         "Explains the minimum steel governs instead: BS 8110 Table 3.25 gives 845.0 mm²/m, so that is what is provided",
         "Names the three shear checks — one-way shear at d from the face (284.2 kN vs 520.7 kN), punching on the 1.5d perimeter (0.1284 MPa vs 0.3322 MPa), and face shear at the column (1.364 MPa vs 4.382 MPa) — and states bearing governs the design at utilisation 0.985",
       ],
@@ -306,7 +306,7 @@ export const EXAM_THEORY: Record<string, TheoryQuestion[]> = {
         "The same pad footing needs 845.0 mm²/m of steel to BS 8110, 828.4 mm²/m to EC2 and 1,170.0 mm²/m to ACI 318, while its plan size and face moment are identical under all three codes. Explain why the steel differs, and why the punching shear stress differs too.",
       guide: [
         "States the plan (2,850 × 2,850 mm) and the face moment (110.849 kN·m/m) depend only on the load, the soil and the geometry, so no code changes them",
-        "Explains the moment steel is similar in all three codes (484.3 / 487.9 / 537.5 mm²/m) but the code minima differ — BS 8110 Table 3.25, EC2 §9.2.1.1, ACI §13.3.3.2 — and the minimum governs in each, so the minimum is what is provided",
+        "Explains the moment steel is similar in all three codes (530.4 / 487.9 / 537.5 mm²/m) but the code minima differ — BS 8110 Table 3.25, EC2 §9.2.1.1, ACI §13.3.3.2 — and the minimum governs in each, so the minimum is what is provided",
         "States ACI's minimum (0.0018·b·h = 1,170.0 mm²/m) is the highest of the three, so ACI provides the most steel on this lightly loaded footing",
         "Explains punching is checked on a different perimeter in each code — 1.5d in BS 8110, 2d in EC2, d/2 in ACI — so the same net shear gives different stresses (0.1284 / 0.0494 / 0.5104 MPa) against different resistances",
       ],
@@ -878,7 +878,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "deep-foundations-calc-13",
       prompt:
-        "A pad footing's face moment needs 484.3 mm²/m of bottom steel, but the BS 8110 minimum steel (Table 3.25, 0.13% of the gross section) is 845.0 mm²/m. What bottom steel A_s,req is required, in mm²/m?",
+        "A pad footing's face moment needs 530.4 mm²/m of bottom steel, but the BS 8110 minimum steel (Table 3.25, 0.13% of the gross section) is 845.0 mm²/m. What bottom steel A_s,req is required, in mm²/m?",
       expected: 845.0,
       unit: "mm²/m",
       tolerance: 0.02,
@@ -948,7 +948,7 @@ export const EXAM_CALC: Record<string, CalculationQuestion[]> = {
     {
       id: "deep-foundations-calc-20",
       prompt:
-        "A strip footing's face moment needs 104.3 mm²/m of bottom steel, but the BS 8110 minimum steel (Table 3.25, 0.13% of the gross section) is 585.0 mm²/m. What bottom steel A_s,req is required, in mm²/m?",
+        "A strip footing's face moment needs 114.2 mm²/m of bottom steel, but the BS 8110 minimum steel (Table 3.25, 0.13% of the gross section) is 585.0 mm²/m. What bottom steel A_s,req is required, in mm²/m?",
       expected: 585.0,
       unit: "mm²/m",
       tolerance: 0.02,
