@@ -320,7 +320,19 @@ def _display_symbol(symbol: str) -> str:
     return (symbol or "").replace("{", "").replace("}", "")
 
 
-def explain_from_trace(question: str, baseline: dict) -> str | None:
+def _find_composition(target_value: float, rows: list[dict], target: dict) -> tuple[dict, dict] | None:
+    """Two other numeric rows that sum to the target, within the
+    guard's own tolerance — the composition, verified, not asserted."""
+    others = [r for r in rows if r is not target]
+    for i, a in enumerate(others):
+        for b in others[i + 1 :]:
+            total = float(a["value"]) + float(b["value"])
+            if abs(total - target_value) <= max(abs(target_value) * 0.01, 0.01):
+                return (a, b)
+    return None
+
+
+def explain_from_trace(question: str, baseline: dict, quoted_result: bool = False) -> str | None:
     """A why/how answer built in code from the stored trace — no LLM.
 
     When the question asks why a COMPUTED headline value is what it is,
@@ -332,21 +344,30 @@ def explain_from_trace(question: str, baseline: dict) -> str | None:
     every number comes from a result row, a step, or a check detail of
     this run.
 
-    Returns None when the question names no computed symbol, or when no
-    two headline values compose the asked one — the caller then falls
-    through to the LLM narration (guarded, with the citation carve-out).
-    This exists because the LLM, left to itself, re-derives the numbers
-    instead of quoting them (live failure 2026-12-04: "Why is V_Rd what
-    it is?" got a draft computing V_s as 47.36 — A_sw/s × f_yv × d
-    without the 0.95 factor — and V_Rd as 121.14, so the guard rejected
-    it and the user got the generic template with no breakdown at all).
+    `quoted_result` is True when the question was sent with a quote on
+    a result turn (or on a what-if variation of one): the question's
+    "this" is the pinned result, so when it names no symbol at all
+    ("why is this what it is") the target is the first headline row
+    that HAS a verified composition, in result order — for the live
+    shear result that is V_Rd (V_c + V_s), not the first row A_sw/s,
+    which no two values compose. Without the pin, a symbol-less
+    question still returns None — "this" could be anything in the
+    thread, so no value is guessed.
+
+    Returns None when the question names no computed symbol (and no
+    quote pins it), or when no two headline values compose the asked
+    one — the caller then falls through to the LLM narration (guarded,
+    with the citation carve-out). This exists because the LLM, left to
+    itself, re-derives the numbers instead of quoting them (live
+    failure 2026-12-04: "Why is V_Rd what it is?" got a draft computing
+    V_s as 47.36 — A_sw/s × f_yv × d without the 0.95 factor — and V_Rd
+    as 121.14, so the guard rejected it and the user got the generic
+    template with no breakdown at all).
     """
     tokens: list[str] = []
     for m in _SUBSCRIPT_SYMBOL_RE.finditer(question or ""):
         if m.group(0) not in tokens:
             tokens.append(m.group(0))
-    if not tokens:
-        return None
     # Every numeric result row is a candidate value — the engine marks
     # the parts of a composition "intermediate" (live shear: V_c and V_s
     # are intermediate, only V_Rd is "result"), and the composition is
@@ -359,34 +380,40 @@ def explain_from_trace(question: str, baseline: dict) -> str | None:
     ]
     headline = [r for r in rows if r.get("classification") == "result"]
     target = None
-    for token in tokens:
-        norm = _normalise_symbol(token)
-        for r in headline or rows:
-            if _normalise_symbol(str(r.get("symbol") or "")) == norm or (
-                _normalise_symbol(str(r.get("key") or "")) == norm
-            ):
-                target = r
+    pair = None
+    if tokens:
+        for token in tokens:
+            norm = _normalise_symbol(token)
+            for r in headline or rows:
+                if _normalise_symbol(str(r.get("symbol") or "")) == norm or (
+                    _normalise_symbol(str(r.get("key") or "")) == norm
+                ):
+                    target = r
+                    break
+            if target is not None:
                 break
-        if target is not None:
-            break
-    if target is None:
+        if target is None:
+            return None
+        pair = _find_composition(float(target["value"]), rows, target)
+        if pair is None:
+            return None
+    elif quoted_result:
+        # No symbol named, but the quote pins the result: the value the
+        # question asks about is the first headline row with a verified
+        # composition, in result order. A row no two values compose
+        # (A_sw/s on the live shear result) is skipped, not explained
+        # with invented parts.
+        for r in headline:
+            found = _find_composition(float(r["value"]), rows, r)
+            if found is not None:
+                target, pair = r, found
+                break
+        if target is None:
+            return None
+    else:
         return None
     target_value = float(target["value"])
     target_unit = target.get("unit") or ""
-    # Two other headline values that sum to the asked one, within the
-    # guard's own tolerance — the composition, verified, not asserted.
-    others = [r for r in rows if r is not target]
-    pair = None
-    for i, a in enumerate(others):
-        for b in others[i + 1 :]:
-            total = float(a["value"]) + float(b["value"])
-            if abs(total - target_value) <= max(abs(target_value) * 0.01, 0.01):
-                pair = (a, b)
-                break
-        if pair is not None:
-            break
-    if pair is None:
-        return None
     symbol = _display_symbol(str(target.get("symbol") or target.get("key") or ""))
     # The live engine rows carry no human label (labels live in the
     # web's RESULT_META) — when there is none, say nothing rather than
@@ -498,6 +525,7 @@ def classify(
     methods: list[dict] | None = None,
     current_method_key: str | None = None,
     quoted_context: str | None = None,
+    quoted_result: bool = False,
 ) -> tuple[dict, dict]:
     """Classify a follow-up question. Returns (response, picked_by).
 
@@ -526,6 +554,17 @@ def classify(
     a quoted "check the beam in shear" can never trip the switch by
     itself — the model still sees it, so it knows what "this" and
     "that" in the question refer to.
+
+    `quoted_result` is True when the question was sent with a quote on
+    a RESULT turn (or on a what-if variation of one): the question is
+    demonstrably about the pinned result even when its own words name
+    nothing in it — "why is this what it is" means "why is this
+    result's value what it is". A why/how lead then claims explain in
+    code, exactly as a question naming the symbol would; the
+    other-method guard still applies, so "how do I design a beam in
+    shear?" with a quote still falls through to the model. Without the
+    pin, a why/how question naming nothing stays the model's to decide
+    — "this" could be anything in the thread.
     """
     if is_simplify_request(question):
         return (
@@ -557,7 +596,7 @@ def classify(
     # make the same mistake once the question reaches it.)
     if (
         _EXPLAIN_LEAD_RE.search(question or "")
-        and _about_stored_result(question, headline, varyable)
+        and (_about_stored_result(question, headline, varyable) or quoted_result)
         and not _names_other_method_to_run(question, methods, current_method_key)
     ):
         return (

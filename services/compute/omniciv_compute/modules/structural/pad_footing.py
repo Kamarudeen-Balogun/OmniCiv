@@ -633,10 +633,27 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         utils["steel"] = util_steel
     utilisation = max(utils.values())
     gov_name = max(utils, key=utils.get)
+    # Governing punching perimeter (EC2 §6.4 only): the search over the
+    # code's two control perimeters — the column face (u0, §6.4.5(3)) and
+    # the control perimeter at 2d (u1, §6.4.2). The governing one is the
+    # highest utilisation, not an assumed perimeter: the face check can
+    # govern on a small column or a high load even though the 2d check
+    # usually does. Both utilisations are already in `utils` ("punching"
+    # and "face shear"); this names the winner, with its distance from
+    # the face, so the result can show it labelled. Ties go to 2d — the
+    # code's control perimeter.
+    gov_punch: tuple[str, float] | None = None
+    if code == "EC2" and "punching" in utils and "face shear" in utils:
+        gov_punch = ("2d", 2.0 * d) if utils["punching"] >= utils["face shear"] else ("face", 0.0)
+    punch_note = (
+        f"; governing punching perimeter (EC2 §6.4): {'at 2d (u₁)' if gov_punch[0] == '2d' else 'column face (u₀)'}"
+        if gov_punch is not None
+        else ""
+    )
     steps.append(_step(
         "Governing utilisation",
         r"U = \max\!\left(\dfrac{q}{q_{allow}},\ \dfrac{V}{V_{Rd}},\ \dfrac{v_{Ed}}{v_{Rd}},\ \dfrac{A_{s,req}}{A_{s,prov}}\right)",
-        ";  ".join(f"{k} {v:.3f}" for k, v in utils.items()) + f"  → governing: {gov_name} ({utilisation:.3f})",
+        ";  ".join(f"{k} {v:.3f}" for k, v in utils.items()) + f"  → governing: {gov_name} ({utilisation:.3f})" + punch_note,
         round(utilisation, 3), None, "pad_bearing_pressure", cite,
     ))
 
@@ -695,6 +712,27 @@ def run(model: PadFootingInput, standard_citation: str | None = None) -> dict:
         {"key": "v_Rd_punch", "symbol": "v_{Rd}", "value": round(v_rdc_out, 4), "unit": _MPA, "classification": "result"},
         {"key": "utilisation", "symbol": "U", "value": round(utilisation, 3), "unit": "", "classification": "result"},
     ]
+    # EC2 only: the governing punching perimeter, found by the search over
+    # the face and 2d perimeters above — labelled with its distance from
+    # the column face (0 at the face, 2d at the control perimeter). Other
+    # codes keep their own single perimeters and get no such row.
+    if gov_punch is not None:
+        gov_punch_name, gov_punch_dist = gov_punch
+        results.insert(
+            len(results) - 1,
+            {
+                "key": "governing_punching_perimeter",
+                "symbol": r"u_{gov}",
+                "label": (
+                    "Governing punching perimeter (EC2 §6.4) — control perimeter at 2d (u₁)"
+                    if gov_punch_name == "2d"
+                    else "Governing punching perimeter (EC2 §6.4) — column face (u₀)"
+                ),
+                "value": round(gov_punch_dist, 1),
+                "unit": _MM,
+                "classification": "result",
+            },
+        )
 
     # ── Parameters (nomenclature) ─────────────────────────────────────────────
     parameters: list[dict] = []
@@ -798,7 +836,7 @@ registry.register(
         domain="structural",
         schema=PadFootingInput,
         fn=run,
-        output_keys=["B_prov", "L_prov", "q_applied", "M_face", "A_s_req", "V_Ed", "V_Rd", "v_Ed_punch", "v_Rd_punch", "utilisation"],
+        output_keys=["B_prov", "L_prov", "q_applied", "M_face", "A_s_req", "V_Ed", "V_Rd", "v_Ed_punch", "v_Rd_punch", "governing_punching_perimeter", "utilisation"],
         assumption_impacts=ASSUMPTION_IMPACTS,
         formula_ids=[
             "rc_fcd",

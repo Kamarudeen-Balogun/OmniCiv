@@ -185,6 +185,13 @@ class FollowUpRequest(BaseModel):
     # result itself is the context). Reaches only the model's prompts,
     # never the code-first routing rules.
     quoted_context: str | None = None
+    # True when the question was sent with a quote on a result turn (or
+    # on a what-if variation of one): the question is demonstrably about
+    # the pinned result, so a why/how question that names no symbol
+    # ("why is this what it is") still claims the code-built explain
+    # path instead of the model. Never set by the browser for a plain
+    # or follow-up quote without a variation.
+    quoted_result: bool = False
 
 
 def _narrate(result: dict, goal: str, explain: bool = False) -> tuple[str, dict, bool, list[float]]:
@@ -562,7 +569,7 @@ def follow_up(req: FollowUpRequest) -> dict:
         classified, classified_by = followup.classify(
             question, headline, varyable,
             methods=req.methods, current_method_key=req.current_method_key,
-            quoted_context=quoted_context,
+            quoted_context=quoted_context, quoted_result=req.quoted_result,
         )
     except followup.FollowUpFailed:
         # Plain message only — the exception carries provider internals.
@@ -652,7 +659,7 @@ def follow_up(req: FollowUpRequest) -> dict:
         # V_Rd 121.14) cannot turn the explanation into a guarded
         # fallback with no breakdown at all. Only when the trace has no
         # such composition does the question go to the LLM narration.
-        traced = followup.explain_from_trace(question_for_model, baseline)
+        traced = followup.explain_from_trace(question_for_model, baseline, quoted_result=req.quoted_result)
         if traced is not None:
             return {
                 **empty,

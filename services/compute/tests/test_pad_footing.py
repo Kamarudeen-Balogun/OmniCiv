@@ -74,8 +74,10 @@ def test_bs8110_design_matches_hand_calc():
     assert math.isclose(vals["v_Ed_punch"], 0.1284, abs_tol=0.001)
     assert math.isclose(vals["v_Rd_punch"], 0.3322, abs_tol=0.001)
     assert math.isclose(vals["utilisation"], 0.985, abs_tol=0.002)
-    # Results come back in output_keys order.
-    assert [r["key"] for r in out["results"]] == registry.get("struct.pad_footing").output_keys
+    # Results come back in output_keys order; the EC2-only governing
+    # punching-perimeter row is absent on non-EC2 runs.
+    expected_keys = [k for k in registry.get("struct.pad_footing").output_keys if k != "governing_punching_perimeter"]
+    assert [r["key"] for r in out["results"]] == expected_keys
     # The flexure step shows the minimum governing over the bending steel.
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required bottom steel"))
     assert math.isclose(steel_step["value"], 484.3, abs_tol=0.5)
@@ -131,6 +133,14 @@ def test_ec2_design_matches_hand_calc():
     assert math.isclose(vals["v_Ed_punch"], 0.0494, abs_tol=0.001)
     assert math.isclose(vals["v_Rd_punch"], 0.3891, abs_tol=0.001)
     assert math.isclose(vals["utilisation"], 0.985, abs_tol=0.002)
+    # Governing punching perimeter: the face check (0.349) beats the 2d
+    # check (0.127) on this golden, so the search names the column face.
+    assert math.isclose(vals["governing_punching_perimeter"], 0.0, abs_tol=0.1)
+    gov_row = next(r for r in out["results"] if r["key"] == "governing_punching_perimeter")
+    assert "column face (u₀)" in gov_row["label"]
+    assert gov_row["symbol"] == r"u_{gov}"
+    gov_step = next(s for s in out["steps"] if s["label"] == "Governing utilisation")
+    assert "governing punching perimeter" in gov_step["substituted"]
     steel_step = next(s for s in out["steps"] if s["label"].startswith("Required bottom steel"))
     assert math.isclose(steel_step["value"], 487.9, abs_tol=0.5)
     assert all("BS EN 1992" in s["citation"] for s in out["steps"])

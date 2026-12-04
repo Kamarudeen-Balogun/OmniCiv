@@ -145,6 +145,61 @@ def _shear_truss_plot(code, shape, bw, d, z, theta_deg, v_rd, v_ed, asw_s, mode)
     }
 
 
+# Display link set for the stirrup drawing in design (links) mode: the
+# design solves only A_sw/s, so no spacing exists to draw. The drawing
+# shows 2-leg H10 links (A_sw = 157 mm² — the wizard's default link
+# set) at s = A_sw / (A_sw/s), and the caption says so: any link size
+# giving the same A_sw/s satisfies the design. The spacing is
+# display-only, never a design output.
+_DISPLAY_ASW = 157.0  # mm², 2-leg H10
+
+
+def _shear_stirrups_plot(code, shape, bw, d, v_rd, v_ed, asw_s, mode, vc, v_c_kn, v_s_kn, v_rd_max, s_input, asw_input):
+    """A stirrup-arrangement diagram for BS 8110 §3.4.5: vertical links
+    at spacing s along the beam over the effective depth d — the
+    concrete carries v_c (Table 3.8) and the links V_s. BS 8110 has no
+    truss, so no strut angle θ is drawn or labelled, and no z is
+    carried. `s` is the spacing drawn: the input spacing in capacity
+    mode (s_source "input"), or the display spacing (display link area
+    ÷ A_sw/s) in design mode (s_source "display"). When the display
+    spacing would exceed the §3.4.5.5 maximum 0.75d, s_exceeds_max is
+    True and the caption must say so — the display link set would need
+    a larger area or closer spacing, not a silent redraw."""
+    s_max = 0.75 * d
+    if mode == "capacity":
+        s = s_input
+        s_source = "input"
+        asw = asw_input
+    else:
+        s = _DISPLAY_ASW / asw_s if asw_s else None
+        s_source = "display"
+        asw = _DISPLAY_ASW
+    return {
+        "kind": "shear_stirrups",
+        "format": "svg",
+        "storage_path": None,
+        "code": code,
+        "shape": shape,
+        "bw": round(bw, 3),
+        "d": round(d, 3),
+        "V_Rd": round(v_rd, 2) if v_rd is not None else None,
+        "V_Ed": round(v_ed, 2) if v_ed is not None else None,
+        "asw_s": round(asw_s, 4) if asw_s is not None else None,
+        "vc": round(vc, 4) if vc is not None else None,
+        "V_c": round(v_c_kn, 2) if v_c_kn is not None else None,
+        "V_s": round(v_s_kn, 2) if v_s_kn is not None else None,
+        "V_Rd_max": round(v_rd_max, 2) if v_rd_max is not None else None,
+        "s": round(s, 1) if s is not None else None,
+        "s_source": s_source,
+        "asw": round(asw, 2) if asw is not None else None,
+        "s_max": round(s_max, 1),
+        "s_exceeds_max": bool(s is not None and s > s_max),
+        "mode": mode,
+        "length_unit": _MM,
+        "force_unit": _KN,
+    }
+
+
 def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
     checks = Checks()
     steps: list[dict] = []
@@ -640,7 +695,11 @@ def run(model: RcBeamShearInput, standard_citation: str | None = None) -> dict:
         "assumptions": assumptions,
         "limitations": limitations,
         "steps": steps,
-        "plots": [_shear_truss_plot(code, shape, bw, d, 0.9 * d if code == "EC2" else d, theta_deg, v_rd, v_ed_kn, asw_s, solve_for)],
+        "plots": [
+            _shear_stirrups_plot(code, shape, bw, d, v_rd, v_ed_kn, asw_s, solve_for, vc, v_c, v_s, v_rd_max, model.s, model.Asw)
+            if code == "BS8110"
+            else _shear_truss_plot(code, shape, bw, d, 0.9 * d if code == "EC2" else d, theta_deg, v_rd, v_ed_kn, asw_s, solve_for)
+        ],
         "checks": checks.items,
         "provenance": provenance.build(
             inputs=model.model_dump(),

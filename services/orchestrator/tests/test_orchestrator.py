@@ -1745,6 +1745,102 @@ def test_explain_from_trace_shear_composition():
     assert "80" in text and "118.78" in text
 
 
+def test_followup_classify_quoted_why_explains_without_llm(monkeypatch):
+    # Item 7 live failure 2026-12-04: quoting the old shear result
+    # (V_Rd 118.78) and asking "why is this what it is" pinned the
+    # context but answered via groq — no V_c+V_s composition, and a
+    # false claim that A_sl does not affect shear resistance. The
+    # question names no symbol, so _about_stored_result said False and
+    # classify fell through to the model. With a result quote pinning
+    # the base, the question IS about the stored result — the code-first
+    # explain claims it, no LLM call.
+    monkeypatch.setattr(llm, "complete_with_fallback", _llm_must_not_run)
+    out, by = followup.classify(
+        "why is this what it is", SHEAR_HEADLINE, SHEAR_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="rc-beam-shear",
+        quoted_result=True,
+    )
+    assert out["kind"] == "explain"
+    assert by == {"provider": "code", "model": None}
+
+
+def test_followup_classify_unquoted_symbol_less_why_still_falls_through(monkeypatch):
+    # The pin is what claims it: the same question WITHOUT a quote
+    # still falls through to the model — "this" could be anything in
+    # the thread. Stubbed to decline, to prove the model decides.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "declined", "change": null, "reason": "Nothing in the question names a value."}',
+    ))
+    out, _by = followup.classify(
+        "why is this what it is", SHEAR_HEADLINE, SHEAR_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="rc-beam-shear",
+    )
+    assert out["kind"] == "declined"
+
+
+def test_followup_classify_quoted_how_to_run_still_falls_through(monkeypatch):
+    # The other-method guard still applies with a quote: "How do I
+    # design a beam in shear?" asks to run a different check, so the
+    # code-first explain must not claim it even when pinned.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        '{"kind": "new_calculation", "methodKey": "rc-beam-shear", "change": null, "reason": "Asks to run the shear design."}',
+    ))
+    out, _by = followup.classify(
+        "How do I design a beam in shear?", Q4_HEADLINE, Q4_VARYABLE,
+        methods=METHODS_WITH_KEYWORDS, current_method_key="beam",
+        quoted_result=True,
+    )
+    assert out["kind"] == "new_calculation"
+    assert out["methodKey"] == "rc-beam-shear"
+
+
+def test_explain_from_trace_quoted_why_finds_vrd_composition():
+    # Item 7, same live failure: the quoted "why is this what it is"
+    # names no symbol, so the trace needs the pinned fallback — the
+    # first headline row with a verified composition, in result order.
+    # That is V_Rd (V_c 73.78 + V_s 45), not the first row A_sw/s,
+    # which no two values compose.
+    text = followup.explain_from_trace("why is this what it is", SHEAR_RESULT, quoted_result=True)
+    assert text is not None
+    assert "73.78 + 45 = 118.78" in text
+    assert "V_c" in text and "V_s" in text
+    assert "V_c = 0.6558" in text
+    # Without the pin, the same symbol-less question explains nothing.
+    assert followup.explain_from_trace("why is this what it is", SHEAR_RESULT) is None
+
+
+def test_followup_quoted_why_end_to_end_no_llm(monkeypatch):
+    # Item 7 end to end: the exact quoted payload — old shear result,
+    # "why is this what it is", quoted_result True — is answered by the
+    # code-built trace with the V_c+V_s composition, and the model is
+    # never called, so it cannot re-derive V_s as 47.36 or claim A_sl
+    # does not affect shear resistance.
+    calls = {"n": 0}
+
+    def fake(messages):
+        calls["n"] += 1
+        return (
+            "groq",
+            "openai/gpt-oss-120b",
+            "V_Rd is 121.14 kN because V_s is 47.36 kN from the links and A_sl does not affect the link intensity.",
+        )
+
+    monkeypatch.setattr(llm, "complete_with_fallback", fake)
+    res = client.post("/follow-up", json={
+        **SHEAR_FOLLOWUP_BODY,
+        "question": "why is this what it is",
+        "quoted_result": True,
+    })
+    body = res.json()
+    assert body["kind"] == "explain"
+    assert body["answered_by"]["provider"] == "code"
+    assert body["guarded"] is False
+    assert calls["n"] == 0
+    assert "73.78 + 45 = 118.78" in body["answer"]
+    assert "47.36" not in body["answer"]
+    assert "121.14" not in body["answer"]
+
+
 def test_explain_from_trace_returns_none_without_composition():
     # No subscripted symbol, or no two headline values composing the
     # asked one — the caller falls through to the LLM narration.

@@ -335,6 +335,21 @@ def test_bs8110_design_matches_hand_calc():
     assert math.isclose(vals["asw_s"], 1.3727, abs_tol=0.001)
     assert math.isclose(vals["V_c"], 100.07, abs_tol=0.3)
     assert math.isclose(vals["V_Rd_max"], 750.00, abs_tol=0.5)
+    # BS 8110 draws stirrups, not a truss: the plot is shear_stirrups,
+    # with a DISPLAY spacing (2-leg H10, A_sw 157 mm² ÷ A_sw/s) — the
+    # design solves only A_sw/s, so no spacing exists to draw.
+    plot = out["plots"][0]
+    assert plot["kind"] == "shear_stirrups"
+    assert plot["code"] == "BS8110"
+    assert "theta_deg" not in plot and "z" not in plot
+    assert math.isclose(plot["s"], 157.0 / 1.3727, abs_tol=0.5)
+    assert plot["s_source"] == "display"
+    assert math.isclose(plot["asw"], 157.0, abs_tol=0.01)
+    assert math.isclose(plot["vc"], 0.6671, abs_tol=0.001)
+    assert math.isclose(plot["V_c"], 100.07, abs_tol=0.3)
+    assert math.isclose(plot["V_s"], 299.93, abs_tol=0.5)
+    assert math.isclose(plot["s_max"], 375.0, abs_tol=0.1)
+    assert plot["s_exceeds_max"] is False
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["resists_design_shear"] is True
     assert checks["links_above_minimum"] is True
@@ -361,6 +376,15 @@ def test_bs8110_design_min_links_band():
     assert math.isclose(vals["asw_s"], 0.2746, abs_tol=0.001)
     band = next(s for s in out["steps"] if s["label"] == "Shear band (BS 8110-1 Table 3.7)")
     assert "minimum links" in band["substituted"]
+    # Minimum links need so little steel that the display 2-leg H10 set
+    # would sit wider than the §3.4.5.5 maximum — the plot flags it
+    # instead of silently drawing an illegal spacing.
+    plot = out["plots"][0]
+    assert plot["kind"] == "shear_stirrups"
+    assert plot["s_source"] == "display"
+    assert math.isclose(plot["s"], 157.0 / 0.2746, abs_tol=0.5)
+    assert plot["s_exceeds_max"] is True
+    assert math.isclose(plot["s_max"], 375.0, abs_tol=0.1)
 
 
 def test_bs8110_capacity_round_trip():
@@ -391,6 +415,19 @@ def test_bs8110_capacity_matches_hand_calc():
     assert math.isclose(vals["V_Rd"], 247.65, abs_tol=0.05)
     assert math.isclose(vals["V_c"], 93.28, abs_tol=0.05)
     assert math.isclose(vals["V_s"], 154.37, abs_tol=0.05)
+    # Capacity mode draws the links actually supplied: the input
+    # spacing s = 200 mm (source "input"), not a display spacing.
+    plot = out["plots"][0]
+    assert plot["kind"] == "shear_stirrups"
+    assert plot["code"] == "BS8110"
+    assert math.isclose(plot["s"], 200.0, abs_tol=0.01)
+    assert plot["s_source"] == "input"
+    assert math.isclose(plot["asw"], 157.0, abs_tol=0.01)
+    assert math.isclose(plot["vc"], 0.6909, abs_tol=0.001)
+    assert math.isclose(plot["V_c"], 93.28, abs_tol=0.05)
+    assert math.isclose(plot["V_s"], 154.37, abs_tol=0.05)
+    assert math.isclose(plot["s_max"], 337.5, abs_tol=0.1)
+    assert plot["s_exceeds_max"] is False
     checks = {c["name"]: c["passed"] for c in out["checks"]}
     assert checks["links_spacing_ok"] is True  # s = 200 ≤ 0.75·450
     assert checks["links_above_minimum"] is True
