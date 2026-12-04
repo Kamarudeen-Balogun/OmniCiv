@@ -16457,14 +16457,29 @@ Verification:
   --tsconfig ../omniciv/apps/web/tsconfig.json
   lesson-references-smoke.mts` from `~/workspace/omniciv-diagnosis`.
 - Typecheck (`./node_modules/.bin/tsc --noEmit --incremental false`,
-  solo, real tree): PENDING.
+  solo, real tree): **0 errors, exit 0** (second run; the first run caught
+  a real bug in this batch — the standards select in
+  `fetchLessonReferences` omitted `id` while the sort used it; fixed by
+  selecting `id,code,slug,title,family,kind`).
 - Full `pnpm build` in an isolated shadow copy
-  (`~/workspace/omniciv-shadow-lkb`, own `.next`, symlinked node_modules;
-  two other coordinators were building shadow copies at the same time):
-  PENDING.
+  (`~/workspace/omniciv-shadow-lkb`, own `.next`, symlinked node_modules):
+  NOT COMPLETED — four attempts, none reached a verdict. Attempts 1, 2
+  and 4 were killed mid-compile by runtime restarts; attempt 3 wedged
+  (workers at ~0% CPU, no .next writes for 5 min) under machine load
+  ~14 with several coordinators building at once, and was killed by the
+  coordinator; its orphaned workers were `kill -9`'d before attempt 4.
+  Attempt 4 was itself killed by a third restart while the chat
+  coordinator's shadow build (`omniciv-shadow-why-flexure`) was running —
+  builds are sequential across workers, so no fifth attempt was started
+  while theirs ran. The shadow copy is in sync with the real tree for all
+  8 source files (verified by diff). The parent should run the build (or
+  rely on the deploy build) before pushing: `cd
+  ~/workspace/omniciv-shadow-lkb && pnpm build` once no other build is
+  running (`ps aux | grep -E "next (build|dev)"` must be empty first).
 - No engine change, no existing reference content changed, no lesson or
   class behaviour changed, no deletion.
 - Manifest `~/workspace/omniciv-diagnosis/lesson-knowledge-base-link-manifest.txt`
+  (9 files, NUL-separated, exactly one trailing NUL — verified)
   prepared but NOT pushed — parent pushes after the other coordinators
   land. PARENT MUST APPLY migration
   `20261204030000_lesson_references.sql` BEFORE the push deploys; the
@@ -16793,9 +16808,28 @@ unprefixed keys still prettify).
   --import ~/workspace/omniciv-diagnosis/stub-react-register.mjs
   ~/workspace/omniciv-diagnosis/pick-contract-smoke.mts` from
   `apps/web` — plain tsx fails on the `server-only` import.)
-- Typecheck: TODO.
-- Full build: TODO.
-- Push: TODO.
+- Typecheck: solo `./node_modules/.bin/tsc --noEmit --incremental false`
+  on the shared real tree reports ONLY 3 errors, all in
+  `src/lib/db/knowledge.ts` (the lesson↔knowledge-base coordinator's
+  in-progress `fetchLessonReferences`, written into the shared tree at
+  02:22 WAT — not a file in this run, not mine to fix). Every file in
+  this run is type-clean. The shadow build below (remote HEAD + only
+  this run's files) also passes its own "Linting and checking validity
+  of types" phase, which is the typecheck that matters for this push.
+- Full build: `next build` in a shadow copy of the tree
+  (`~/workspace/omniciv-shadow-why-flexure`, own `.next`, symlinked
+  node_modules) — the shadow is remote HEAD 9e30a91b + ONLY this run's
+  20 files (the 28 files other coordinators had touched in the shared
+  tree that day were reverted to their remote versions via
+  `get_file_contents`, 3 new files deleted). **Exit 0** (~7 min cached
+  re-run; 105/105 static pages, full route table). The first run exited
+  1 mid-route-table-print AFTER all 105 pages + manifests + BUILD_ID
+  were written — a flake under memory pressure (two other coordinators'
+  builds started alongside it, cell at 128 MB free); the re-run was
+  clean. Two earlier attempts were killed before that by runtime
+  restarts and an OOM kill under a load average of 17.7 with three
+  concurrent builds — the cell, not the code.
+- Push: TODO (two chunks — see below).
 
 ### Live verification owed after deploy (parent's job)
 

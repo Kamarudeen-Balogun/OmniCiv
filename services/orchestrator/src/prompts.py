@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import os
 
+from . import guard
+
 SYSTEM_PROMPT_PATH = os.path.join(
     os.path.dirname(__file__), "..", "prompts", "orchestrator_system.md"
 )
@@ -54,7 +56,12 @@ def build_user_message(result: dict, goal: str, explain: bool = False) -> str:
         "that is not here, say it is unavailable.",
         f"Method: {provenance.get('moduleKey', '')} v{provenance.get('moduleVersion', '')}",
         f"Standard: {provenance.get('standard', '')}",
-        f"Summary: {result.get('summary') or ''}",
+        # A stored result's summary can still carry its method example's
+        # worked-example sentence about a different beam (the web used to
+        # stamp it on every run) — clean it the same way the fallback
+        # template does, so the model never reads another beam's numbers
+        # as this run's.
+        f"Summary: {guard.clean_summary(result.get('summary') or '', result)}",
         "",
         "Inputs:",
     ]
@@ -97,7 +104,13 @@ def build_user_message(result: dict, goal: str, explain: bool = False) -> str:
             "an input changes — which inputs it grows with, and whether the "
             "growth is linear, squared, or otherwise — but only where the "
             "formula in this block shows it. Plain, precise language. No "
-            "number outside this block. A quantity this result did not produce "
+            "number outside this block. Quote the worked-calculation numbers "
+            "exactly as written — copy the substituted formula and its result "
+            "verbatim. Never re-derive a number from other numbers in the "
+            "block, never re-add two numbers into a new total, and never "
+            "combine inputs into a value the trace does not already state: "
+            "a recomputed total that differs by even a little is a wrong "
+            "number, and the answer is discarded. A quantity this result did not produce "
             "has no value — never give it the value of a different quantity: "
             "a design resistance is not the force it resists, and a required "
             "steel area is not the steel provided. If the goal asks about such "

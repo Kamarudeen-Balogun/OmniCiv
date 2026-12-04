@@ -290,6 +290,62 @@ export async function fetchReportDetailAdmin(reportId: string): Promise<ReportDe
   return { report, liveAnalysis, analysisState, nextOpenId, lastReRun: await fetchStoredRerun(reportId) };
 }
 
+/** One report, as its REPORTER sees it — the read side of the link on
+ *  the analysis-page report card (user, 2026-12-04: a reporter could
+ *  not click through to their own report).
+ *
+ *  Read-only by construction: the row comes through the caller's own
+ *  session, so RLS (reporter-own read) only ever returns their own
+ *  reports, and the reporter_id check below is the second gate —
+ *  anything else reads as absent and the page sends the caller back
+ *  to /settings. The shape is the admin detail's, so the same component
+ *  renders it with its admin-only parts (re-run button, resolve form,
+ *  next-open queue link) hidden. The stored re-run verdict IS shown:
+ *  it is the admin's finding on the reporter's own report. The live
+ *  analysis resolves through the reporter's own workspace access; when
+ *  it does not, the state is "elsewhere" — the reporter cannot tell a
+ *  deletion from a move, and the page must never claim a deletion on no
+ *  evidence. */
+export async function fetchReportDetailForReporter(
+  reportId: string,
+): Promise<ReportDetailAdmin | null> {
+  const { db, userId } = await getDbContext();
+  const { data: row, error } = await db
+    .from("calculation_reports")
+    .select(SELECT_COLS_DETAIL)
+    .eq("id", reportId)
+    .maybeSingle();
+  if (error) throw new Error(`fetchReportDetailForReporter(${reportId}): ${error.message}`);
+  if (!row) await guardNullResult();
+  if (!row) return null;
+  const [report] = await toReports([row as ReportRow], userId);
+  if (!report || !report.isMine) return null;
+
+  let liveAnalysis: ReportDetailAdmin["liveAnalysis"] = null;
+  if (report.projectSlug && report.analysisSlug) {
+    try {
+      const detail = await fetchAnalysisBySlug(report.projectSlug, report.analysisSlug);
+      if (detail) {
+        liveAnalysis = {
+          url: `/projects/${detail.projectSlug}/analyses/${detail.analysisSlug}`,
+          title: detail.example.title,
+          results: detail.example.results,
+        };
+      }
+    } catch {
+      liveAnalysis = null;
+    }
+  }
+
+  return {
+    report,
+    liveAnalysis,
+    analysisState: liveAnalysis ? "live" : "elsewhere",
+    nextOpenId: null,
+    lastReRun: await fetchStoredRerun(reportId),
+  };
+}
+
 /**
  * Re-run the reported calculation through the sandboxed engine and compare
  * the fresh headline results against the report's OWN stored result — the

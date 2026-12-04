@@ -621,6 +621,24 @@ def follow_up(req: FollowUpRequest) -> dict:
                 "answer": answer,
                 "answered_by": classified_by,
             }
+        # First, the code-built explanation from the stored trace: when
+        # the asked value is composed of two other headline values, the
+        # answer is the composition itself, quoted from the engine's own
+        # numbers — no model call, so a model that re-derives the numbers
+        # instead of quoting them (live failure 2026-12-04: V_s 47.36,
+        # V_Rd 121.14) cannot turn the explanation into a guarded
+        # fallback with no breakdown at all. Only when the trace has no
+        # such composition does the question go to the LLM narration.
+        traced = followup.explain_from_trace(question, baseline)
+        if traced is not None:
+            return {
+                **empty,
+                "kind": "explain",
+                "answer": traced,
+                "answered_by": {"provider": "code", "model": None},
+                "guarded": False,
+                "citations": _citations(baseline),
+            }
         narrative, narrated_by, guarded, rejected = _narrate(baseline, question, explain=True)
         return {
             **empty,

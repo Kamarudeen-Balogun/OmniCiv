@@ -53,7 +53,15 @@ export function MyCalculationReportsCard({ initial }: { initial: CalculationRepo
               <li key={r.id} className="px-4 py-3">
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   <Chip variant={STATUS_CHIP[r.status]}>{REPORT_STATUS_LABELS[r.status]}</Chip>
-                  <span className="font-medium">{REPORT_REASON_LABELS[r.reason]}</span>
+                  {/* The reason links to the report itself (user,
+                      2026-12-04); the analysis title below links to
+                      the analysis. */}
+                  <Link
+                    href={`/settings/reports/${r.id}` as Route}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {REPORT_REASON_LABELS[r.reason]}
+                  </Link>
                   {r.resultLabel ? (
                     <span className="text-muted">
                       · {r.resultLabel}

@@ -341,7 +341,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "rc-beam-flexure",
     moduleKey: "struct.rc_beam_flexure",
     name: "RC beam in flexure",
-    blurb: "Moment capacity of a singly-reinforced rectangular section (EC2).",
+    blurb: "Moment capacity of a singly-reinforced rectangular section.",
     family: "beam",
     params: [
       { name: "b", label: "Section width b", unit: "mm", required: true, kind: "number" },
@@ -419,7 +419,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "pad-footing",
     moduleKey: "struct.pad_footing",
     name: "Pad footing design",
-    blurb: "Square pad footing sized from the column load and bearing pressure, bottom steel at the column face (BS 8110).",
+    blurb: "Square pad footing sized from the column load and bearing pressure, bottom steel at the column face.",
     family: "foundation",
     params: [
       { name: "N_Ed", label: "Column load N_Ed", unit: "kN", required: true, kind: "number" },
@@ -459,7 +459,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "strip-footing",
     moduleKey: "struct.strip_footing",
     name: "Strip footing design",
-    blurb: "Continuous wall footing per 1 m run, sized from the wall line load and bearing pressure, bottom steel at the wall face (BS 8110).",
+    blurb: "Continuous wall footing per 1 m run, sized from the wall line load and bearing pressure, bottom steel at the wall face.",
     family: "foundation",
     params: [
       { name: "N_Ed", label: "Wall line load N_Ed", unit: "kN/m", required: true, kind: "number" },
@@ -499,7 +499,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "raft-foundation",
     moduleKey: "struct.raft_foundation",
     name: "Raft foundation design",
-    blurb: "Rigid raft under the whole building, sized from the total load and bearing pressure, bottom steel at the governing column face (BS 8110).",
+    blurb: "Rigid raft under the whole building, sized from the total load and bearing pressure, bottom steel at the governing column face.",
     family: "foundation",
     params: [
       { name: "N_total", label: "Total load N_total", unit: "kN", required: true, kind: "number", hint: "The sum of all column loads — not one column." },
@@ -552,7 +552,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "combined-footing",
     moduleKey: "struct.combined_footing",
     name: "Combined footing design",
-    blurb: "One rectangular footing for two close columns, sized from both loads and the bearing pressure (BS 8110).",
+    blurb: "One rectangular footing for two close columns, sized from both loads and the bearing pressure.",
     family: "foundation",
     params: [
       { name: "shape", label: "Footing shape", unit: "", required: true, kind: "text", options: ["rectangular", "trapezoidal"], defaultValue: "rectangular" },
@@ -604,7 +604,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "rc-slab",
     moduleKey: "struct.rc_slab",
     name: "RC slab — one-way design",
-    blurb: "One-way solid slab as a 1 m strip: span moment, required steel and deflection check (BS 8110).",
+    blurb: "One-way solid slab as a 1 m strip: span moment, required steel and deflection check.",
     family: "slab",
     params: [
       { name: "L", label: "Effective span L", unit: "mm", required: true, kind: "number" },
@@ -736,7 +736,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "pile-capacity",
     moduleKey: "geotech.pile_capacity",
     name: "Axial pile capacity (single pile)",
-    blurb: "Single pile in clay (α-method) or sand (β-method): shaft + end-bearing capacity and utilisation (BS 8004).",
+    blurb: "Single pile in clay (α-method) or sand (β-method): shaft + end-bearing capacity and utilisation.",
     family: "foundation",
     code: "BS8004",
     params: [
@@ -794,7 +794,7 @@ export const PHOTO_METHODS: PhotoMethodSpec[] = [
     key: "steel-beam",
     moduleKey: "struct.steel_beam",
     name: "Steel beam — bending, buckling & deflection",
-    blurb: "Hot-rolled I-section beam under a UDL: bending, lateral-torsional buckling and deflection check (BS 5950-1).",
+    blurb: "Hot-rolled I-section beam under a UDL: bending, lateral-torsional buckling and deflection check.",
     code: "BS5950",
     params: [
       { name: "L", label: "Span L", unit: "mm", required: true, kind: "number" },

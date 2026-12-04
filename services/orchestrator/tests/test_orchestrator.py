@@ -1678,6 +1678,134 @@ def test_explain_prompt_vs_plain_narration():
     assert "TEACHING" not in plain and "short narrative" in plain
 
 
+# The method example's summary, as the web used to stamp it on every real
+# run (live failure 2026-12-04): a worked-example sentence about a
+# DIFFERENT beam — V_Ed 400 kN, 300 × 500, d 500 — on a run whose beam
+# is V_Ed 80 kN, b 250, d 450.
+WRONG_BEAM_SUMMARY = (
+    "Sizes the shear links of a rectangular section to BS 8110-1 §3.4.5. "
+    "The concrete shear stress v_c comes from Table 3.8 (it needs the "
+    "longitudinal steel A_sl), the Table 3.7 band decides between minimum "
+    "links and designed links, and the shear stress is capped at "
+    "min(0.8f_cu, 5) N/mm². Solving for the demand V_Ed = 400 kN on a "
+    "300 × 500 C30 section (d = 500 mm, f_yv = 460 MPa)."
+)
+
+
+def test_guard_allows_clause_and_standard_citations():
+    # Live failure 2026-12-04: the why-answer for V_Rd fell back to the
+    # template on BOTH live attempts because the draft cited §3.4.5 and
+    # Table 3.8 — the guard read the clause numbers as invented
+    # measurements. Citations are not measurements.
+    draft = (
+        "V_Rd is 118.78 kN per BS 8110-1 §3.4.5, with v_c from Table 3.8 "
+        "and the Table 3.7 band deciding minimum links."
+    )
+    assert guard.check_narrative(draft, SHEAR_RESULT) == []
+
+
+def test_guard_still_rejects_bare_measurements_and_recomputed_totals():
+    # The carve-out is surgical: a bare "3.4 m" with a unit is still a
+    # measurement, and a recomputed total the engine never produced
+    # (121.14 — the live model's V_c + recomputed V_s) is still rejected.
+    draft = "The depth is 3.4 m and V_Rd is 121.14 kN."
+    rejected = guard.check_narrative(draft, SHEAR_RESULT)
+    assert 3.4 in rejected
+    assert 121.14 in rejected
+
+
+def test_template_narrative_drops_foreign_example_sentence():
+    # A fallback summary must never present a generic worked example as
+    # if it were this beam: the 400 kN / 300 × 500 / d 500 sentence is
+    # dropped, the generic method description and this run's numbers stay.
+    result = {**SHEAR_RESULT, "summary": WRONG_BEAM_SUMMARY}
+    text = guard.template_narrative(result)
+    assert "400" not in text
+    assert "300 × 500" not in text
+    assert "118.78" in text
+    assert "Sizes the shear links" in text
+
+
+def test_template_simple_summary_uses_this_run():
+    result = {**SHEAR_RESULT, "summary": WRONG_BEAM_SUMMARY}
+    text = guard.template_simple_summary(result)
+    assert "400" not in text
+    assert "118.78" in text
+
+
+def test_explain_from_trace_shear_composition():
+    # The unit: "Why is V_Rd what it is?" on the stored shear result is
+    # answered from the trace — V_c + V_s, with the worked step and the
+    # check — never from a model draft.
+    text = followup.explain_from_trace("Why is V_Rd what it is?", SHEAR_RESULT)
+    assert text is not None
+    assert "73.78 + 45 = 118.78" in text
+    assert "V_c" in text and "V_s" in text
+    assert "V_c = 0.6558" in text
+    assert "80" in text and "118.78" in text
+
+
+def test_explain_from_trace_returns_none_without_composition():
+    # No subscripted symbol, or no two headline values composing the
+    # asked one — the caller falls through to the LLM narration.
+    assert followup.explain_from_trace("Why is the moment so high?", BEAM_RESULT) is None
+    assert followup.explain_from_trace("Why is M_max what it is?", BEAM_RESULT) is None
+
+
+def test_followup_explain_trace_beats_recomputed_draft(monkeypatch):
+    # Live failure 2026-12-04, both attempts: the model recomputed V_s
+    # as 47.36 and V_Rd as 121.14, the guard rejected the draft, and the
+    # user got the generic template with no breakdown. Now the code-built
+    # explanation answers first — the model is never even called.
+    calls = {"n": 0}
+
+    def fake(messages):
+        calls["n"] += 1
+        return (
+            "groq",
+            "openai/gpt-oss-120b",
+            "V_Rd is 121.14 kN because V_s is 47.36 kN from the links and V_c is 73.78 kN.",
+        )
+
+    monkeypatch.setattr(llm, "complete_with_fallback", fake)
+    res = client.post("/follow-up", json=SHEAR_FOLLOWUP_BODY)
+    body = res.json()
+    assert body["kind"] == "explain"
+    assert body["answered_by"]["provider"] == "code"
+    assert body["guarded"] is False
+    assert calls["n"] == 0
+    assert "73.78 + 45 = 118.78" in body["answer"]
+    assert "47.36" not in body["answer"]
+    assert "121.14" not in body["answer"]
+
+
+def test_followup_explain_llm_path_still_works_without_composition(monkeypatch):
+    # A why-question with no composition in the trace still reaches the
+    # LLM, and a clean draft that cites its clauses now passes the guard
+    # instead of falling back.
+    monkeypatch.setattr(llm, "complete_with_fallback", _followup_llm(
+        "The moment is 45 kN·m because the 10 kN/m load over 6 m gives wL²/8 = 45 kN·m, per Ghilani ch. 5.",
+    ))
+    res = client.post("/follow-up", json={**FOLLOWUP_BODY, "question": "Why is the moment so high?"})
+    body = res.json()
+    assert body["kind"] == "explain"
+    assert body["answered_by"]["provider"] == "groq"
+    assert body["guarded"] is False
+    assert "45 kN·m" in body["answer"]
+
+
+def test_explain_prompt_tells_model_to_quote_verbatim():
+    from src import prompts
+
+    msg = prompts.build_user_message(SHEAR_RESULT, "Why is V_Rd what it is?", explain=True)
+    assert "verbatim" in msg
+    assert "Never re-derive" in msg
+    # A stale wrong-beam summary never reaches the model either.
+    wrong = {**SHEAR_RESULT, "summary": WRONG_BEAM_SUMMARY}
+    msg = prompts.build_user_message(wrong, "Why is V_Rd what it is?", explain=True)
+    assert "400" not in msg
+
+
 def test_comparison_prompt_asks_for_scaling():
     msg = followup.build_comparison_message(
         BEAM_RESULT, VARIANT_RESULT,

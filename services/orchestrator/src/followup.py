@@ -310,6 +310,165 @@ def check_for_symbol(symbol: str) -> tuple[str, str] | None:
     return _SYMBOL_CHECKS.get(_normalise_symbol(symbol))
 
 
+def _fmt_num(value: float) -> str:
+    return f"{value:g}"
+
+
+def _display_symbol(symbol: str) -> str:
+    """A symbol as the chat shows it: the engine returns LaTeX braces
+    ("V_{Rd}"), the chat renders plain text, so the braces come off."""
+    return (symbol or "").replace("{", "").replace("}", "")
+
+
+def explain_from_trace(question: str, baseline: dict) -> str | None:
+    """A why/how answer built in code from the stored trace — no LLM.
+
+    When the question asks why a COMPUTED headline value is what it is,
+    and the stored result's other headline values compose it (two of
+    them sum to it), the explanation is the composition itself, quoted
+    from the engine's own numbers: the value, its parts, the worked
+    step behind each part, and the check that uses it. Nothing is
+    re-derived: the sum is verified in code before it is stated, and
+    every number comes from a result row, a step, or a check detail of
+    this run.
+
+    Returns None when the question names no computed symbol, or when no
+    two headline values compose the asked one — the caller then falls
+    through to the LLM narration (guarded, with the citation carve-out).
+    This exists because the LLM, left to itself, re-derives the numbers
+    instead of quoting them (live failure 2026-12-04: "Why is V_Rd what
+    it is?" got a draft computing V_s as 47.36 — A_sw/s × f_yv × d
+    without the 0.95 factor — and V_Rd as 121.14, so the guard rejected
+    it and the user got the generic template with no breakdown at all).
+    """
+    tokens: list[str] = []
+    for m in _SUBSCRIPT_SYMBOL_RE.finditer(question or ""):
+        if m.group(0) not in tokens:
+            tokens.append(m.group(0))
+    if not tokens:
+        return None
+    # Every numeric result row is a candidate value — the engine marks
+    # the parts of a composition "intermediate" (live shear: V_c and V_s
+    # are intermediate, only V_Rd is "result"), and the composition is
+    # exactly those parts. The TARGET is a headline row when one matches
+    # (the value on screen the question asks about); any numeric row
+    # matches as a fallback.
+    rows = [
+        r for r in baseline.get("results", []) or []
+        if isinstance(r, dict) and isinstance(r.get("value"), (int, float))
+    ]
+    headline = [r for r in rows if r.get("classification") == "result"]
+    target = None
+    for token in tokens:
+        norm = _normalise_symbol(token)
+        for r in headline or rows:
+            if _normalise_symbol(str(r.get("symbol") or "")) == norm or (
+                _normalise_symbol(str(r.get("key") or "")) == norm
+            ):
+                target = r
+                break
+        if target is not None:
+            break
+    if target is None:
+        return None
+    target_value = float(target["value"])
+    target_unit = target.get("unit") or ""
+    # Two other headline values that sum to the asked one, within the
+    # guard's own tolerance — the composition, verified, not asserted.
+    others = [r for r in rows if r is not target]
+    pair = None
+    for i, a in enumerate(others):
+        for b in others[i + 1 :]:
+            total = float(a["value"]) + float(b["value"])
+            if abs(total - target_value) <= max(abs(target_value) * 0.01, 0.01):
+                pair = (a, b)
+                break
+        if pair is not None:
+            break
+    if pair is None:
+        return None
+    symbol = _display_symbol(str(target.get("symbol") or target.get("key") or ""))
+    # The live engine rows carry no human label (labels live in the
+    # web's RESULT_META) — when there is none, say nothing rather than
+    # "the v_rd": the symbol alone is the name.
+    raw_label = str(target.get("label") or "")
+    label = raw_label if raw_label and raw_label != symbol else ""
+    parts: list[str] = []
+    for r in pair:
+        sym = _display_symbol(str(r.get("symbol") or r.get("key") or ""))
+        lab = str(r.get("label") or "")
+        # Same rule: no label means just the symbol, never "V_c V_c".
+        parts.append(
+            f"{lab} {sym} = {_fmt_num(float(r['value']))} {r.get('unit') or ''}".strip()
+            if lab and lab != sym
+            else f"{sym} = {_fmt_num(float(r['value']))} {r.get('unit') or ''}".strip()
+        )
+    lines = [
+        f"{symbol} is {_fmt_num(target_value)}{(' ' + target_unit) if target_unit else ''}"
+        + (f" — the {label.lower()}." if label else ".")
+        + f" It is made up of {parts[0]} and {parts[1]}: "
+        f"{_fmt_num(float(pair[0]['value']))} + {_fmt_num(float(pair[1]['value']))} "
+        f"= {_fmt_num(target_value)}."
+    ]
+    # The worked step behind each part, quoted verbatim from the trace:
+    # a step whose substituted formula names the part's symbol, or whose
+    # value is the part's value. A part with no step in the trace is
+    # stated from its result row only — never with an invented formula.
+    steps = [s for s in baseline.get("steps", []) or [] if isinstance(s, dict)]
+    for r in pair:
+        # Search with the display symbol (braces off): the trace's
+        # substituted formulas spell it "V_c", the result row "V_{c}".
+        sym = _display_symbol(str(r.get("symbol") or r.get("key") or ""))
+        step = None
+        for s in steps:
+            sub = str(s.get("substituted") or "")
+            if sym and re.search(rf"\b{re.escape(sym)}\b", sub):
+                step = s
+                break
+        if step is None:
+            for s in steps:
+                v = s.get("value")
+                if isinstance(v, (int, float)) and abs(float(v) - float(r["value"])) <= max(
+                    abs(float(r["value"])) * 0.01, 0.01
+                ):
+                    step = s
+                    break
+        if step is not None:
+            sub = str(step.get("substituted") or step.get("expression") or "")
+            citation = step.get("citation") or ""
+            # The substituted formula already carries its numbers — quote
+            # it verbatim and stop there. Appending the step's own value
+            # would read as a false equation when the step's value is an
+            # intermediate (v_c = 0.6558) and the substituted line already
+            # ends with the part's value (→ V_c = 73.78 kN).
+            line = f"How {sym} is worked out — {step.get('label') or sym}: {sub}"
+            if citation:
+                line += f" [{citation}]"
+            lines.append(line + ".")
+    # The check that uses the asked value, stated as the engine states
+    # it. The symbol may live in the check's name ("V_Ed ≤ V_Rd") or in
+    # its detail ("designed V_Rd = 118.78 kN ≥ demand V_Ed = 80 kN") —
+    # engine check names are snake_case keys, so they read with spaces.
+    for c in baseline.get("checks", []) or []:
+        if not isinstance(c, dict):
+            continue
+        name = str(c.get("name") or "")
+        detail = str(c.get("detail") or "")
+        if symbol and (
+            re.search(rf"\b{re.escape(symbol)}\b", name)
+            or re.search(rf"\b{re.escape(symbol)}\b", detail)
+        ):
+            verdict = "passes" if c.get("passed") else "does not pass"
+            # Engine check names are snake_case keys ("resists_design_
+            # shear") — those read with spaces. A name that already reads
+            # ("V_Ed ≤ V_Rd") is left alone.
+            shown = name.replace("_", " ") if " " not in name and "_" in name else name
+            line = f"The check {shown} {verdict}" + (f": {detail}" if detail else "")
+            lines.append(line if line.endswith(".") else line + ".")
+            break
+    return "\n\n".join(lines)
+
+
 class FollowUpFailed(Exception):
     """No provider could answer, or the reply was unusable."""
 

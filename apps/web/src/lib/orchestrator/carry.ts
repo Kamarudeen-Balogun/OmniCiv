@@ -22,9 +22,26 @@
  *     d, Asl are NOT carried (d is not h; the thread never had Asl).
  *     fck/fyk are NOT carried — the form assumes them from the code.
  *
+ *   rc-beam-shear → rc-beam-flexure
+ *     b, d = the shear result's own section (mm already — the shear
+ *            form works in mm, so no conversion).
+ *     As   = the shear result's Asl (mm²) — the longitudinal steel the
+ *            shear check was run with is the tension steel the flexure
+ *            check designs for. Same steel, same section.
+ *     fck/fyk are NOT carried — the form assumes them from the code.
+ *     A what-if variation on the shear result (d 450 → 500) carries
+ *     the LATEST d, via the memory.
+ *
+ *   beam → rc-beam-flexure
+ *     b    = the beam section width (metres) × 1000 → mm, only when
+ *            present and finite.
+ *     d, As are NOT carried (d is not h; the thread never had As).
+ *     fck/fyk are NOT carried — the form assumes them from the code.
+ *
  * Nothing here computes anything the engine did not produce: V_Ed comes
  * from the engine's own V_max result, b is a unit conversion of a stated
- * input. No value is ever invented.
+ * input, and As is the stated longitudinal steel carried across by name.
+ * No value is ever invented.
  */
 
 import type { ComputeBody } from "@/lib/compute/run";
@@ -87,11 +104,9 @@ function carryBeamToShearFromTurns(
 
 /** beam → rc-beam-shear, from the thread memory: b from the latest
  *  inputs (metres), V_Ed from the latest headline V_max. */
-export function carryFromMemory(
+function carryBeamToShearFromMemory(
   memory: ThreadMemory,
-  targetMethodKey: string,
 ): Record<string, number | string> {
-  if (memory.methodKey !== "beam" || targetMethodKey !== "rc-beam-shear") return {};
   const carry: Record<string, number | string> = {};
   const bMetres = memory.inputs.b;
   if (typeof bMetres === "number" && Number.isFinite(bMetres) && bMetres > 0) {
@@ -100,6 +115,109 @@ export function carryFromMemory(
   const vMax = headlineValue(memory.headline, "V_max");
   if (vMax !== null && vMax > 0) carry.V_Ed = vMax;
   return carry;
+}
+
+/** A finite top-level number of a stored ComputeBody, by key. The
+ *  photo-method bodies prefix their parameters per method (rsD, rsAsl
+ *  for shear), so the turns fallback reads those keys, not the form
+ *  names. */
+function bodyNumber(body: ComputeBody, key: string): number | null {
+  const v = (body as unknown as Record<string, unknown>)[key];
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/** rc-beam-shear → rc-beam-flexure, from the thread memory: the shear
+ *  result's own section in mm (b, d) and its longitudinal steel as the
+ *  tension steel (As = Asl). The memory holds the LATEST inputs, so a
+ *  what-if variation on d carries the varied value. */
+function carryShearToFlexureFromMemory(
+  memory: ThreadMemory,
+): Record<string, number | string> {
+  const carry: Record<string, number | string> = {};
+  const b = memory.inputs.b;
+  if (typeof b === "number" && Number.isFinite(b) && b > 0) carry.b = b;
+  const d = memory.inputs.d;
+  if (typeof d === "number" && Number.isFinite(d) && d > 0) carry.d = d;
+  const asl = memory.inputs.Asl;
+  if (typeof asl === "number" && Number.isFinite(asl) && asl > 0) carry.As = asl;
+  return carry;
+}
+
+/** rc-beam-shear → rc-beam-flexure, from turns: the base body carries
+ *  the section (b top-level, rsD / rsAsl prefixed). Legacy threads only
+ *  — the live path reads the memory, which also tracks variations. */
+function carryShearToFlexureFromTurns(base: CarryBase): Record<string, number | string> {
+  const carry: Record<string, number | string> = {};
+  const b = bodyNumber(base.body, "b");
+  if (b !== null && b > 0) carry.b = b;
+  const d = bodyNumber(base.body, "rsD");
+  if (d !== null && d > 0) carry.d = d;
+  const asl = bodyNumber(base.body, "rsAsl");
+  if (asl !== null && asl > 0) carry.As = asl;
+  return carry;
+}
+
+/** beam → rc-beam-flexure, from the thread memory: the section width
+ *  (metres) × 1000 → mm only. d is not h, and the thread never had As. */
+function carryBeamToFlexureFromMemory(
+  memory: ThreadMemory,
+): Record<string, number | string> {
+  const carry: Record<string, number | string> = {};
+  const bMetres = memory.inputs.b;
+  if (typeof bMetres === "number" && Number.isFinite(bMetres) && bMetres > 0) {
+    carry.b = Math.round(bMetres * 1000 * 1000) / 1000;
+  }
+  return carry;
+}
+
+/** beam → rc-beam-flexure, from turns: the section width from the
+ *  base body's beamSection (metres) × 1000 → mm. */
+function carryBeamToFlexureFromTurns(base: CarryBase): Record<string, number | string> {
+  const carry: Record<string, number | string> = {};
+  const section = base.body.beamSection;
+  const bMetres =
+    section && typeof section.b === "number" && Number.isFinite(section.b)
+      ? section.b
+      : null;
+  if (bMetres !== null && bMetres > 0) carry.b = Math.round(bMetres * 1000 * 1000) / 1000;
+  return carry;
+}
+
+/** The carry for one supported pair, from the thread memory. Unknown
+ *  pairs return an empty carry and the form asks everything. */
+export function carryFromMemory(
+  memory: ThreadMemory,
+  targetMethodKey: string,
+): Record<string, number | string> {
+  if (memory.methodKey === "beam" && targetMethodKey === "rc-beam-shear") {
+    return carryBeamToShearFromMemory(memory);
+  }
+  if (memory.methodKey === "rc-beam-shear" && targetMethodKey === "rc-beam-flexure") {
+    return carryShearToFlexureFromMemory(memory);
+  }
+  if (memory.methodKey === "beam" && targetMethodKey === "rc-beam-flexure") {
+    return carryBeamToFlexureFromMemory(memory);
+  }
+  return {};
+}
+
+/** The carry for one supported pair, from turns (legacy threads with
+ *  no memory). Unknown pairs return an empty carry. */
+function carryFromTurns(
+  base: CarryBase,
+  targetMethodKey: string,
+  followupTurns: readonly CarryFollowupTurn[],
+): Record<string, number | string> {
+  if (base.specKey === "beam" && targetMethodKey === "rc-beam-shear") {
+    return carryBeamToShearFromTurns(base, followupTurns);
+  }
+  if (base.specKey === "rc-beam-shear" && targetMethodKey === "rc-beam-flexure") {
+    return carryShearToFlexureFromTurns(base);
+  }
+  if (base.specKey === "beam" && targetMethodKey === "rc-beam-flexure") {
+    return carryBeamToFlexureFromTurns(base);
+  }
+  return {};
 }
 
 /**
@@ -114,8 +232,7 @@ export function carryForNewCalculation(
   followupTurns: readonly CarryFollowupTurn[],
   memory?: ThreadMemory | null,
 ): Record<string, number | string> {
-  if (base.specKey !== "beam" || targetMethodKey !== "rc-beam-shear") return {};
-  const fromTurns = carryBeamToShearFromTurns(base, followupTurns);
+  const fromTurns = carryFromTurns(base, targetMethodKey, followupTurns);
   if (!memory) return fromTurns;
   // Memory is the latest truth; turns only fill gaps it does not cover.
   return { ...fromTurns, ...carryFromMemory(memory, targetMethodKey) };
@@ -157,17 +274,31 @@ export function carryReasonForNewCalculation(
   carry: Record<string, number | string>,
   memory?: ThreadMemory | null,
 ): string | null {
-  if (base.specKey !== "beam" || targetMethodKey !== "rc-beam-shear") return null;
-  const parts: string[] = [];
-  if (typeof carry.b === "number") {
-    parts.push(`width carried from the section (${fmt(carry.b)} mm)`);
+  if (base.specKey === "beam" && targetMethodKey === "rc-beam-shear") {
+    const parts: string[] = [];
+    if (typeof carry.b === "number") {
+      parts.push(`width carried from the section (${fmt(carry.b)} mm)`);
+    }
+    if (typeof carry.V_Ed === "number") {
+      const span = latestSpanText(base, followupTurns, memory);
+      parts.push(
+        `the design shear from the beam result (V_max ${fmt(carry.V_Ed)} kN${span ? ` at ${span}` : ""})`,
+      );
+    }
+    if (parts.length === 0) return null;
+    return `Shear check on this beam — ${parts.join(" and ")}; fill in what is still missing.`;
   }
-  if (typeof carry.V_Ed === "number") {
-    const span = latestSpanText(base, followupTurns, memory);
-    parts.push(
-      `the design shear from the beam result (V_max ${fmt(carry.V_Ed)} kN${span ? ` at ${span}` : ""})`,
-    );
+  if (base.specKey === "rc-beam-shear" && targetMethodKey === "rc-beam-flexure") {
+    const parts: string[] = [];
+    if (typeof carry.b === "number") parts.push(`b ${fmt(carry.b)} mm`);
+    if (typeof carry.d === "number") parts.push(`d ${fmt(carry.d)} mm`);
+    if (typeof carry.As === "number") parts.push(`As ${fmt(carry.As)} mm²`);
+    if (parts.length === 0) return null;
+    return `Flexure check on this beam — section carried from the shear result (${parts.join(", ")}); fill in what is still missing.`;
   }
-  if (parts.length === 0) return null;
-  return `Shear check on this beam — ${parts.join(" and ")}; fill in what is still missing.`;
+  if (base.specKey === "beam" && targetMethodKey === "rc-beam-flexure") {
+    if (typeof carry.b !== "number") return null;
+    return `Flexure check on this beam — width carried from the section (${fmt(carry.b)} mm); fill in what is still missing.`;
+  }
+  return null;
 }

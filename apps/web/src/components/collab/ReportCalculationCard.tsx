@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
@@ -233,7 +235,15 @@ export function ReportCalculationCard({
               <li key={r.id} className="rounded-lg border border-border p-3">
                 <p className="flex flex-wrap items-center gap-2 text-sm">
                   <Chip variant={STATUS_CHIP[r.status]}>{REPORT_STATUS_LABELS[r.status]}</Chip>
-                  <span className="font-medium">{REPORT_REASON_LABELS[r.reason]}</span>
+                  {/* The reason links to the report itself — the reporter
+                      can click through to their own report (user,
+                      2026-12-04). */}
+                  <Link
+                    href={`/settings/reports/${r.id}` as Route}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {REPORT_REASON_LABELS[r.reason]}
+                  </Link>
                   {r.resultLabel ? (
                     <span className="text-muted">
                       · {r.resultLabel}

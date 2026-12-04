@@ -447,6 +447,14 @@ body[data-learn-rewards-open="true"] nav[aria-label="Primary"] {
   display: none;
 }
 
+/* ── Recent chats modal open: hide the fixed bottom TabBar ───────────────
+   Same as the Learn rewards modal above — while the modal is open the
+   nav is inert behind the backdrop, so hide it and leave the strip
+   below the sheet unambiguous backdrop. Set by RecentChatsModal.tsx. */
+body[data-chat-recent-open="true"] nav[aria-label="Primary"] {
+  display: none;
+}
+
 /* ── Print (guide PDF, shutdown re-run improvement, Amara) ────────────────
    The app chrome (header, sidebars, TabBar, footer) is hidden with
    print:hidden utilities on the components themselves; this block handles

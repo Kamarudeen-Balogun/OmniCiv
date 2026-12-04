@@ -24,10 +24,31 @@ _MEASUREMENT_RE = re.compile(r"-?\d[\d,]*\.\d+|-?\d[\d,]{3,}")
 # must not be rejected for "inventing" 0.3 / 0.1. Strip them before any
 # number check — same carve-out as the evals runner (evals/run.py).
 _VERSION_RE = re.compile(r"v\d+(?:\.\d+){1,2}")
+# Standard and clause citations are not measurements either: a draft that
+# cites its source ("per BS 8110-1 §3.4.5", "v_c from Table 3.8") must not
+# be rejected for "inventing" 8110, 3.4 or 3.8 (live failure 2026-12-04:
+# the why-answer for V_Rd fell back to the template on BOTH attempts
+# because the draft cited §3.4.5 and Table 3.8 — the guard read the
+# clause numbers as invented measurements). Strip only the citation
+# construct itself: the marker (§, Table, Clause, Section, Fig., Eq.)
+# or a standard designation (BS 8110-1, BS EN 1992-1-1, ACI 318-19,
+# ASTM D4791) must be adjacent to the number. A bare "3.4 m" with a
+# unit is still a measurement and is still checked.
+_CITATION_RE = re.compile(
+    r"§\s*\d+(?:\.\d+)*"
+    r"|\b(?:section|clause|table|fig\.?|figure|eq\.?|equation)\s*\(?\d+(?:\.\d+)*\)?"
+    r"|\bBS\s+EN\s+\d[\d.\-]*"
+    r"|\b(?:BS|EN|ACI|ASTM|AASHTO)\s+[A-Z]?\d[\d.\-]*",
+    re.IGNORECASE,
+)
 
 
 def _strip_versions(text: str) -> str:
     return _VERSION_RE.sub("", text or "")
+
+
+def _strip_citations(text: str) -> str:
+    return _CITATION_RE.sub("", text or "")
 
 
 def _floats_in(text: str) -> list[float]:
@@ -105,7 +126,7 @@ def check_narrative_multi(
         if isinstance(v, (int, float)):
             allowed.append(float(v))
     bad: list[float] = []
-    for m in _MEASUREMENT_RE.finditer(_strip_versions(narrative)):
+    for m in _MEASUREMENT_RE.finditer(_strip_citations(_strip_versions(narrative))):
         try:
             value = float(m.group(0).replace(",", ""))
         except ValueError:
@@ -116,6 +137,52 @@ def check_narrative_multi(
         if not _matches(value, allowed):
             bad.append(value)
     return bad
+
+
+def clean_summary(summary: str, result: dict) -> str:
+    """Drop summary sentences this run did not produce.
+
+    A stored result's summary comes from its method's worked example,
+    and some example summaries end with a worked-example sentence about
+    the EXAMPLE's beam ("Solving for the demand V_Ed = 400 kN on a
+    300 × 500 C30 section…") — numbers from a different run. A fallback
+    that prints the summary verbatim presents that beam as if it were
+    this one (live failure 2026-12-04). So a sentence survives only
+    when every measurement number in it — citations stripped, so "§3.4.5"
+    and "Table 3.8" do not count against it — is a number this run's
+    engine output produced. Sentences with no measurements (the generic
+    method description) always survive.
+    """
+    allowed = allowed_numbers(result)
+    kept: list[str] = []
+    for sentence in re.split(r"(?<=[.!?])\s+", (summary or "").strip()):
+        if not sentence:
+            continue
+        stripped = _strip_citations(_strip_versions(sentence))
+        foreign = False
+        # Stricter than the draft guard's measurement test on purpose:
+        # the guard treats bare 3-digit integers as counts, so "400 kN"
+        # would be invisible to it — but a worked-example sentence is
+        # exactly a list of 3-digit run numbers (400, 300, 500). Here
+        # EVERY number counts except small integers (counts/step numbers)
+        # and years. Over-strictness costs a dropped generic sentence,
+        # never a rejected good draft — this is a template, not a check
+        # on the model's words.
+        for m in _NUMBER_RE.finditer(stripped):
+            try:
+                value = float(m.group(0).replace(",", ""))
+            except ValueError:
+                continue
+            if "." not in m.group(0) and abs(value) <= 10:
+                continue
+            if 1900 <= value <= 2100 and "." not in m.group(0):
+                continue
+            if not _matches(value, allowed):
+                foreign = True
+                break
+        if not foreign:
+            kept.append(sentence)
+    return " ".join(kept)
 
 
 def _headline_parts(result: dict) -> list[str]:
@@ -198,7 +265,7 @@ def check_narrative_texts(narrative: str, texts: list[str]) -> list[float]:
     for t in texts:
         allowed.extend(_floats_in(t or ""))
     bad: list[float] = []
-    for m in _MEASUREMENT_RE.finditer(_strip_versions(narrative)):
+    for m in _MEASUREMENT_RE.finditer(_strip_citations(_strip_versions(narrative))):
         try:
             value = float(m.group(0).replace(",", ""))
         except ValueError:
@@ -253,7 +320,7 @@ def template_simple_summary(result: dict) -> str:
     engine produced.
     """
     title = result.get("title") or "Analysis"
-    summary = (result.get("summary") or "").strip()
+    summary = clean_summary(result.get("summary") or "", result)
     first = ""
     if summary:
         # First sentence only — the engine's own plain-words meaning.
@@ -279,7 +346,7 @@ def template_narrative(result: dict) -> str:
     module_key = (result.get("provenance") or {}).get("moduleKey", "")
     module_version = (result.get("provenance") or {}).get("moduleVersion", "")
     standard = (result.get("provenance") or {}).get("standard", "")
-    summary = result.get("summary") or ""
+    summary = clean_summary(result.get("summary") or "", result)
     lines = [f"{title} — run with {module_key} v{module_version}."]
     if summary:
         lines.append(summary)

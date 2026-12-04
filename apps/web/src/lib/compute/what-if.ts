@@ -27,7 +27,20 @@ const ALPHA_CC_KEYS = new Set(["alpha_cc", "rsAlphaCc"]);
 const healAlphaCc = (v: number): number => Math.round(v * 1e4) / 1e4;
 
 /** `initial_diameter` → "Initial diameter"; `beamE` → "Beam E". */
+/** Prefixed form keys whose display label must match the form's own
+ *  wording, not the generic prettify. The what-if variation heading
+ *  calls the depth "D" (from "rsD" → "Rs D") while the form uses "d"
+ *  (user, 2026-12-04) — the heading now says "d", and its prefixed
+ *  siblings get the same treatment. */
+const VARYABLE_LABEL_OVERRIDES: Record<string, string> = {
+  rsD: "d",
+  rsVEd: "V_Ed",
+  rsAsl: "Asl",
+};
+
 export function prettifyInputKey(key: string): string {
+  const override = VARYABLE_LABEL_OVERRIDES[key];
+  if (override) return override;
   const spaced = key.replace(/_/g, " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }

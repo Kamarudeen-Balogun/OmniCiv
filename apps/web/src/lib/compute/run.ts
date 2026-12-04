@@ -85,6 +85,7 @@ import {
   RC_BEAM_SHEAR_EXAMPLE,
 } from "@/lib/compute/rc-beam-shear-example";
 import { MANNING_EXAMPLE } from "@/lib/compute/manning-example";
+import { stripForeignSummarySentences } from "@/lib/compute/summary-sentences";
 import { PUMP_SIZING_EXAMPLE } from "@/lib/compute/pump-sizing-example";
 import { WATER_DEMAND_EXAMPLE } from "@/lib/compute/water-demand-example";
 import { SEWER_DESIGN_EXAMPLE } from "@/lib/compute/sewer-design-example";
@@ -9330,7 +9331,17 @@ export async function runComputeInputs(params: {
                     ? "Support reactions, member forces and deflections for the entered frame. Axial force is tension +ve; bending moment is sagging +ve. Review the worked steps and checks below."
                     : spec.engineKey === "custom.formula"
                       ? "Your own formula, evaluated by the engine with the units checked at every step. The expressions and units are yours — the engine checks arithmetic and dimensions only."
-                      : fallback.summary,
+                      // A real run never wears the example's worked-example
+                      // sentence about the example's numbers ("Solving for
+                      // the demand V_Ed = 400 kN on a 300 × 500 C30
+                      // section…") — strip every summary sentence this
+                      // run did not produce (summary-sentences.ts). The
+                      // fallback path below keeps the example summary
+                      // whole: there the numbers ARE the example's.
+                      : stripForeignSummarySentences(fallback.summary, [
+                          JSON.stringify(data),
+                          ...inputsSummary.map((i) => i.value),
+                        ]),
                 inputsSummary,
                 spec.engineKey,
               );

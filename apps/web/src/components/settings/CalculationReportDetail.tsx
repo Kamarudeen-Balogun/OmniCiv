@@ -50,8 +50,21 @@ const VERDICT: Record<ReportRerun["outcome"], { label: string; variant: "verifie
  * calculation — it only records its verdict on the report, so the verdict
  * survives a reload and a newer re-run replaces it. Reports are never
  * deleted.
+ *
+ * `isAdmin` false renders the REPORTER's view of their own report
+ * (the analysis-page card links here): the same snapshot, the same
+ * stored re-run verdict when the admin has run one, but no re-run
+ * button and no resolve form — those are admin-only, re-checked in the
+ * lib behind the server actions, so hiding them is presentation, not
+ * the security boundary.
  */
-export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin }) {
+export function CalculationReportDetail({
+  detail,
+  isAdmin = true,
+}: {
+  detail: ReportDetailAdmin;
+  isAdmin?: boolean;
+}) {
   const { report, liveAnalysis, analysisState, nextOpenId, lastReRun } = detail;
   const toast = useToast();
   const router = useRouter();
@@ -201,28 +214,33 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
         )}
       </section>
 
-      {/* Engine re-run */}
+      {/* Engine re-run — the admin's check, shown to the reporter too
+          when one exists (the stored verdict is the finding on their
+          report); the button itself is admin-only. */}
       <section className="card">
         <header className="border-b border-border px-4 py-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Icon name="cpu" size={16} className="text-primary" /> Re-run this calculation
+            <Icon name="cpu" size={16} className="text-primary" />{" "}
+            {isAdmin ? "Re-run this calculation" : "Admin's re-run check"}
           </h2>
           <p className="mt-1 text-xs text-muted">
-            Sends the stored inputs to the compute engine and compares the fresh results against
-            the reported ones. A re-run records its verdict on the report — it never changes
-            the calculation.
+            {isAdmin
+              ? "Sends the stored inputs to the compute engine and compares the fresh results against the reported ones. A re-run records its verdict on the report — it never changes the calculation."
+              : "The admin's check of this calculation against the engine — the verdict is stored on the report."}
           </p>
         </header>
         <div className="px-4 py-3">
-          <button
-            type="button"
-            onClick={runRerun}
-            disabled={rerunning}
-            className="btn btn-primary h-11 px-4 text-sm disabled:opacity-60"
-          >
-            <Icon name="refresh" size={16} />
-            {rerunning ? "Re-running…" : rerun ? "Re-run again" : "Re-run this calculation"}
-          </button>
+          {isAdmin ? (
+            <button
+              type="button"
+              onClick={runRerun}
+              disabled={rerunning}
+              className="btn btn-primary h-11 px-4 text-sm disabled:opacity-60"
+            >
+              <Icon name="refresh" size={16} className={rerunning ? "animate-spin" : undefined} />
+              {rerunning ? "Re-running…" : rerun ? "Re-run again" : "Re-run this calculation"}
+            </button>
+          ) : null}
           {rerunError ? <p className="mt-2 text-sm text-danger">{rerunError}</p> : null}
           {rerun ? (
             <div className="mt-3 space-y-3">
@@ -278,8 +296,10 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
         </div>
       </section>
 
-      {/* Resolve */}
-      <section className="card">
+      {/* Resolve — admin-only. The reporter sees the status and the
+          resolution note in the Meta section above, read-only. */}
+      {isAdmin ? (
+        <section className="card">
         <header className="border-b border-border px-4 py-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Icon name="check" size={16} className="text-primary" /> Review
@@ -328,11 +348,12 @@ export function CalculationReportDetail({ detail }: { detail: ReportDetailAdmin 
           </button>
           {saveError ? <p className="text-sm text-danger">{saveError}</p> : null}
         </div>
-      </section>
+        </section>
+      ) : null}
 
       {/* Navigation */}
       <nav className="flex flex-col gap-2 pb-2">
-        {nextOpenId ? (
+        {isAdmin && nextOpenId ? (
           <Link
             href={`/settings/reports/${nextOpenId}` as Route}
             className="flex h-11 items-center justify-between rounded-lg border border-border bg-surface px-4 text-sm font-medium text-primary"
