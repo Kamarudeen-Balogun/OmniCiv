@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { Icon } from "@/components/ui/Icon";
-import { Chip } from "@/components/ui/Chip";
 import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import dynamic from "next/dynamic";
 import { loadChunk } from "@/lib/compute/chunk-loader";
-// Result panel loads on demand (navigation-speed fix, 2026-12-04): it only
+// Result card loads on demand (navigation-speed fix, 2026-12-04): it only
 // renders on a turn that carries a computed result, but statically importing
 // it pulled the whole diagram bundle + KaTeX into the chat's first paint
 // (1.7 MB First Load). dynamic() splits it into a chunk that loads when a
@@ -19,10 +18,12 @@ import { loadChunk } from "@/lib/compute/chunk-loader";
 // loadChunk (pad-footing wizard crash, 2026-12-04): a chunk from the deploy
 // the page loaded under is gone after the next deploy lands, so a failed
 // load reloads the page once instead of throwing into the error page.
-const VerifiablePanel = dynamic(
+// ChatResultCard (redesign, 2026-12-04) replaces VerifiablePanel here: the
+// mock's stat tiles + numbered step cards, same engine data.
+const ChatResultCard = dynamic(
   () =>
-    loadChunk("verifiable-panel", () =>
-      import("@/components/compute/VerifiablePanel").then((m) => m.VerifiablePanel),
+    loadChunk("chat-result-card", () =>
+      import("@/components/orchestrator/ChatResultCard").then((m) => m.ChatResultCard),
     ),
   { loading: () => <p className="text-sm text-muted">Loading result…</p> },
 );
@@ -30,13 +31,9 @@ import { OrchestratorWakePanel } from "@/components/orchestrator/OrchestratorWak
 import { createPortal } from "react-dom";
 import { isOutsideTap } from "@/components/learn/modal-dismiss";
 import { RecentChatsModal, type RecentChatRow } from "@/components/orchestrator/RecentChatsModal";
+import { ClauseText } from "@/components/orchestrator/ClauseText";
 import { PhotoPicker } from "@/components/solve-from-photo/PhotoPicker";
-import {
-  createNavPressState,
-  navClickAfterPress,
-  navPressDown,
-  navPressUp,
-} from "@/components/analyses/nav-press";
+import { ChatComposer, type ChatComposerHandle } from "@/components/orchestrator/ChatComposer";
 import { saveAnalysisAction, saveAnalysisToNewProjectAction } from "@/app/(app)/analyses/new/actions";
 import { varyAndRerunAction } from "@/app/(app)/projects/[id]/analyses/[analysisId]/actions";
 import {
@@ -111,10 +108,10 @@ import type { ComputeBody } from "@/lib/compute/run";
  *  - conversational follow-ups: just more turns after a result turn
  *    (explain / what-if / declined, via the /follow-up endpoint).
  * Narration of a single saved analysis stays on its detail page — but a
- * result solved here can be explained in the thread too: the chip under a
- * result turn ("Explain this result") asks the orchestrator to narrate
- * that result's own engine numbers, and the explanation lands as its own
- * turn (with a retry when the service is asleep). Narrating a whole
+ * result solved here can be explained in the thread too: the "Why?" chip
+ * under a result turn asks the orchestrator to narrate that result's own
+ * engine numbers, and the explanation lands as its own turn (with a retry
+ * when the service is asleep). Narrating a whole
  * compiled report IS also a chat turn: ask in words (or tap the chip),
  * pick the report, and the explanation lands in the thread.
  *
@@ -128,9 +125,12 @@ import type { ComputeBody } from "@/lib/compute/run";
  * unsaved one they go through the direct route with the thread's own
  * engine result + the body it solved with.
  *
- * Mobile-first: the composer (attach + input + send) is fixed above the
- * TabBar, thumb-reachable; the thread never overflows on a narrow phone
- * (long results scroll inside their own card, tables scroll sideways).
+ * Mobile-first: the composer (link + input + mic + send, one row,
+ * exactly like the owner's mock, 2026-12-04) is fixed above the TabBar,
+ * thumb-reachable; the thread never overflows on a narrow phone (long
+ * results scroll inside their own card, tables scroll sideways). No hint
+ * line, no fine print under the composer — the exact wording lives in the
+ * info modal, opened from the title row.
  */
 
 const LEGACY_STORAGE_KEY = "omniciv:orchestrator-chat:v1";
@@ -138,12 +138,17 @@ const CHATS_KEY = "omniciv:orchestrator-chats:v1";
 const MAX_STORED_TURNS = 40;
 const MAX_THREADS = 20;
 
-const EXAMPLE_PROMPTS = [
-  "Size a beam for a 6 m span carrying a wall",
-  "What discharge will a 2 m wide rectangular channel carry at 1 m deep?",
-  "Design the curve for a road turning 60 degrees with a 300 m radius",
-  "How big is the jump when water 0.5 m deep flows at 4 m²/s?",
-];
+/**
+ * The introduction, as the assistant's first message (user, 2026-12-04):
+ * the empty-chat panel is gone — every new chat opens with this as a
+ * normal assistant-text turn, persisted in the thread like any message,
+ * so it survives reload. The words are the old panel's greeting, kept
+ * verbatim; the example prompt chips that sat under it are gone with
+ * the panel (the composer placeholder says what to do).
+ */
+const INTRO_TEXT =
+  "Hi — describe an engineering problem in plain words, or snap a photo of one. I work out which calculation it is, ask for anything missing, and the engine solves it with the full worked calculation. I never guess a number.";
+const introTurn = (): Turn => ({ id: uid(), kind: "assistant-text", text: INTRO_TEXT });
 
 type SavedRef = { projectSlug: string; projectName: string; analysisSlug: string };
 
@@ -550,7 +555,6 @@ export function ChatThread({
   const [loaded, setLoaded] = useState(false);
   const [turns, setTurns] = useState<Turn[]>([]);
   const [picker, setPicker] = useState<PickerSession | null>(null);
-  const [input, setInput] = useState("");
   /** The message quoted in the composer, if any — shown as a chip
    *  above the input, attached to the next send only, then cleared.
    *  The sent user turn keeps its own copy (see the Turn type), so
@@ -584,11 +588,6 @@ export function ChatThread({
     if (aboutWasOpenRef.current && !showAbout) aboutTriggerRef.current?.focus();
     aboutWasOpenRef.current = showAbout;
   }, [showAbout]);
-  /** Mobile "+" sheet (user, 2026-12-04): mic and photo attach live
-   *  behind one "+" button so the phone composer is a single input +
-   *  Send row. Desktop never opens it — mic / upload stay as their
-   *  own buttons there. */
-  const [moreOpen, setMoreOpen] = useState(false);
   /** The Recent button in the sticky bar — focus returns here when the
    *  modal closes, so keyboard and screen-reader users land back where
    *  they were (same pattern as LearnRewardsButton). */
@@ -614,25 +613,19 @@ export function ChatThread({
    *  durable record; this is just the switch-back memory. */
   const [methodInputs, setMethodInputs] = useState<Record<string, Record<string, number | string>>>({});
   const endRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  /** The composer's imperative handle (focus + transcription prefill) —
+   *  the draft text itself lives inside ChatComposer, never here, so a
+   *  keystroke cannot re-render this thread (perf, 2026-12-04). */
+  const composerRef = useRef<ChatComposerHandle>(null);
   /** Synchronous send guard: `busy` is state, so a fast double-tap can
    *  fire twice before React re-renders. The ref closes that window — a
    *  second send while one is already leaving is dropped, not queued. */
   const sendingRef = useRef(false);
-  /** One-tap Send after typing (nav-press.ts): the composer is a fixed
-   *  bar at the viewport bottom, so it has the wizard Continue button's
-   *  defect — a tap right after typing blurs the textarea, the keyboard
-   *  dismisses, the layout viewport grows back and the bar drops under
-   *  the finger between touchstart and click, so the click never fires
-   *  (live 2026-12-03 23:20–23:28 WAT: every message needed two taps).
-   *  Touch/pen presses freeze the layout on pointerdown and send on
-   *  pointerup; mouse keeps the click path. See nav-press.ts. */
-  const sendPressRef = useRef(createNavPressState());
 
   // Load all threads from this browser once, on mount; resume the active one.
-  // A first visit (or a fresh device) starts with a new active id — the
-  // persist effect below only archives threads that have content, so the
-  // blank starter never leaves an empty "New chat" entry behind.
+  // A first visit (or a fresh device) starts with a new active id and the
+  // introduction seeded as the thread's first message, so the thread is a
+  // real thread from the start and gets archived with its first message.
   useEffect(() => {
     const stored = loadStoredChats();
     setThreads(stored.threads);
@@ -640,15 +633,19 @@ export function ChatThread({
       stored.threads.find((t) => t.id === stored.activeId) ?? stored.threads[0] ?? null;
     const id = active?.id ?? uid();
     setActiveId(id);
-    setTurns(active?.turns ?? []);
+    // Every thread opens with the introduction as its first message — a
+    // thread with no turns yet (first visit, or a legacy empty thread)
+    // gets the intro seeded, and the persist effect archives it.
+    const initialTurns = active && active.turns.length > 0 ? active.turns : [introTurn()];
+    setTurns(initialTurns);
     setPicker(active?.picker ?? null);
-    setMemory(active?.memory ?? rebuildMemoryFromTurns(active?.turns ?? []));
-    setShowRecent((active?.turns.length ?? 0) === 0 && stored.threads.length > 0);
+    setMemory(active?.memory ?? rebuildMemoryFromTurns(initialTurns));
     setLoaded(true);
   }, []);
 
   // Upsert the active thread into the list on every change (most recent
-  // first, title refreshed). Empty threads are never archived.
+  // first, title refreshed). The guard below still skips a transient empty
+  // state; in practice a live thread always has at least the intro message.
   useEffect(() => {
     if (!loaded || !activeId) return;
     if (turns.length === 0 && !picker) return;
@@ -695,26 +692,28 @@ export function ChatThread({
 
   // "New chat" archives instead of deleting: the current thread is already
   // in the list (upserted on its last change), so starting fresh only needs
-  // a new active id and an empty thread.
+  // a new active id and a thread opened with the intro message.
   const newChat = () => {
     setConfirm(null);
     setActiveId(uid());
-    setTurns([]);
+    setTurns([introTurn()]);
     setPicker(null);
     setMemory(null);
     setShowRecent(false);
-    inputRef.current?.focus();
+    composerRef.current?.focus();
   };
 
   const switchThread = (id: string) => {
     const target = threads.find((t) => t.id === id);
     if (!target || id === activeId) return;
     setActiveId(id);
-    setTurns(target.turns);
+    // A legacy thread with no turns yet opens with the intro, like any
+    // new chat — the empty-chat panel is gone, so nothing else would show.
+    setTurns(target.turns.length > 0 ? target.turns : [introTurn()]);
     setPicker(target.picker);
     setMemory(target.memory ?? rebuildMemoryFromTurns(target.turns));
     setShowRecent(false);
-    inputRef.current?.focus();
+    composerRef.current?.focus();
   };
 
   const deleteThread = (id: string) => {
@@ -722,7 +721,7 @@ export function ChatThread({
     setThreads((prev) => prev.filter((t) => t.id !== id));
     if (id === activeId) {
       setActiveId(uid());
-      setTurns([]);
+      setTurns([introTurn()]);
       setPicker(null);
     }
   };
@@ -1745,12 +1744,10 @@ export function ChatThread({
             : "The recording couldn't be transcribed. Try again, or type the question in instead.",
         );
       }
-      setInput(body.text.trim());
-      if (inputRef.current) {
-        inputRef.current.style.height = "auto";
-        inputRef.current.style.height = `${Math.min(120, inputRef.current.scrollHeight)}px`;
-      }
-      inputRef.current?.focus();
+      // The transcript lands in the composer for review/edit — the
+      // composer owns the draft, so it goes in through its handle
+      // (which resizes and focuses), never through thread state.
+      composerRef.current?.setValue(body.text.trim());
     } catch (e) {
       appendTurn({
         id: uid(),
@@ -1835,52 +1832,64 @@ export function ChatThread({
     }, 1000);
   };
 
-  const sendText = () => {
-    const text = input.trim();
-    if (!text || busy || sendingRef.current) return;
+  /**
+   * Send the composer's draft (perf, 2026-12-04): the text arrives as an
+   * argument — the draft lives in ChatComposer, never in this component's
+   * state, so a keystroke cannot re-render the thread. Returns true when
+   * the send was accepted (the composer clears its draft); false keeps
+   * the text (empty, busy, or the double-send guard).
+   */
+  const sendText = (text: string): boolean => {
+    const trimmed = text.trim();
+    if (!trimmed || busy || sendingRef.current) return false;
     sendingRef.current = true;
-    setInput("");
-    // A send dismisses the "+" sheet — the new turn lands under it.
-    setMoreOpen(false);
-    // Warm the result panel's chunk while the orchestrator answers (see the
+    // Warm the result card's chunk while the orchestrator answers (see the
     // dynamic() import above): a result turn renders the moment it lands.
     // Through loadChunk (pad-footing wizard crash, 2026-12-04) so a stale
     // chunk recovers with one reload instead of an unhandled rejection.
-    void loadChunk("verifiable-panel", () => import("@/components/compute/VerifiablePanel"));
+    void loadChunk("chat-result-card", () => import("@/components/orchestrator/ChatResultCard"));
     // The quote applies to this send only: the sent turn keeps its own
     // copy (threaded display above the bubble, survives reload), and
     // the composer clears it the moment the message leaves — the next
     // message without a quote goes back to the latest result.
     const q = quote;
     setQuote(null);
-    appendTurn({ id: uid(), kind: "user-text", text, ...(q ? { quote: q } : {}) });
-    void routeText(text, q).finally(() => {
+    appendTurn({ id: uid(), kind: "user-text", text: trimmed, ...(q ? { quote: q } : {}) });
+    void routeText(trimmed, q).finally(() => {
       sendingRef.current = false;
     });
+    return true;
   };
 
-  // One-tap Send after typing (nav-press.ts): pointerdown freezes the
-  // layout (no blur, no keyboard dismiss, no compatibility click), the
-  // send fires on pointerup only if the pointer barely moved — a tap,
-  // not a scroll starting on the button. Mouse keeps the normal click
-  // path; keyboard Enter/Space fires click only. A click within 1s of a
-  // press-send is ignored, so the same tap can never double-send (the
-  // synchronous sendingRef guard still stands behind it).
-  const sendPressDownHandler = (e: {
-    pointerType: string;
-    clientX: number;
-    clientY: number;
-    preventDefault: () => void;
-  }) => {
-    if (navPressDown(sendPressRef.current, e)) e.preventDefault();
-  };
-  const sendPressUpHandler = (e: { clientX: number; clientY: number }) => {
-    if (navPressUp(sendPressRef.current, e)) sendText();
-  };
-  const sendClickHandler = () => {
-    if (navClickAfterPress(sendPressRef.current)) return;
-    sendText();
-  };
+  /**
+   * Stable callbacks for the memoized composer (perf, 2026-12-04): these
+   * identities never change, so ChatComposer's memo holds across thread
+   * re-renders — a turn arriving or the recording timer ticking skips
+   * the composer, and the draft survives. The ref always points at the
+   * latest sendText / startRecording / stopRecording, so a send still
+   * sees current busy/quote state; it is refreshed in an effect, never
+   * during render.
+   */
+  const composerCallbacksRef = useRef({ sendText, startRecording, stopRecording });
+  useEffect(() => {
+    composerCallbacksRef.current = { sendText, startRecording, stopRecording };
+  });
+  const handleComposerSend = useCallback(
+    (text: string) => composerCallbacksRef.current.sendText(text),
+    [],
+  );
+  const handleComposerToggleAttach = useCallback(
+    () => setAttachOpen((o) => !o),
+    [],
+  );
+  const handleComposerStartRecording = useCallback(
+    () => void composerCallbacksRef.current.startRecording(),
+    [],
+  );
+  const handleComposerStopRecording = useCallback(
+    (save: boolean) => composerCallbacksRef.current.stopRecording(save),
+    [],
+  );
 
   const runRetry = (retry: Retry) => {
     // No busy guard here meant a double-click could double-fire the retry
@@ -1917,27 +1926,30 @@ export function ChatThread({
     }
   };
 
-  const sendExample = (example: string) => {
+  /**
+   * A quick chip under a result (redesign, 2026-12-04) — the mock's
+   * "Change an input" / "Different check" row ("Why?" is narration,
+   * handled by onNarrateResult). Sends the matching follow-up as the
+   * user's own turn, quoted on the result the chip sits under, so the
+   * question is asked about THIS result, not the latest one — the same
+   * anchor a manual quote gives. The sent text is the question itself,
+   * so the thread reads like the user asked it. Mirrors the normal send:
+   * one send at a time, busy-guarded.
+   */
+  const sendResultChip = (turnId: string, chip: "change" | "different") => {
     if (busy || sendingRef.current) return;
+    const base = turns.find((t) => t.id === turnId && t.kind === "assistant-result");
+    if (!base || base.kind !== "assistant-result") return;
+    const text =
+      chip === "change"
+        ? "How do I change an input on this result?"
+        : "What other checks can you do on this?";
     sendingRef.current = true;
-    appendTurn({ id: uid(), kind: "user-text", text: example });
-    void routeText(example).finally(() => {
+    const q = quoteFromTurn(base);
+    appendTurn({ id: uid(), kind: "user-text", text, quote: q });
+    void routeText(text, q).finally(() => {
       sendingRef.current = false;
     });
-  };
-
-  const sendNarrationChip = () => {
-    if (busy) return;
-    setStandardsMode(false);
-    appendTurn({ id: uid(), kind: "user-text", text: "Explain a report in plain language" });
-    startNarration();
-  };
-
-  const sendStandardsChip = () => {
-    if (busy) return;
-    setStandardsMode(true);
-    appendTurn({ id: uid(), kind: "user-text", text: "Ask about a standard" });
-    inputRef.current?.focus();
   };
 
   /* ---- save a result / save a variation ---- */
@@ -2058,66 +2070,57 @@ export function ChatThread({
     );
   };
 
-  const lastTurn = turns[turns.length - 1] ?? null;
-  const composerHint = picker?.choice
-    ? "Pick a type above, or type what you know (soil, loads, bearing capacity) and the choice updates."
-    : lastTurn?.kind === "assistant-confirm"
-      ? "Fill in the form above — or type a value here and it lands in the form."
-      : pendingQuestion
-        ? "Answering the question above — a number with its unit is enough (\"8 m\", \"10 kN/m\", \"none\")."
-        : lastResult
-          ? "Asking about the last result — ask why, change an input, or ask for a different check on it."
-          : "Describe a problem, or snap a photo of one.";
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pt-6 sm:px-6">
-      <header className="mb-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-faint">Chat with OmniCiv</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Talk it through, then solve it.</h1>
-        <p className="mt-2 text-sm text-muted">
-          Describe a problem, snap a photo of one, or ask about a result — in one conversation.
-          The engine does every calculation; the chat just talks.
-        </p>
-      </header>
-      {/* Sticky controls — Recent chats, New chat and the info icon stay
-          reachable from anywhere in the conversation, without scrolling
-          to the top (user, 2026-12-04). Slim bar, flush under the 56px
-          app header, solid so content scrolling under it never shows
-          through. The info icon opens the development disclaimer as a
-          modal; its 44px target matches the other bar buttons. */}
-      <div className="sticky top-14 z-20 -mx-4 mb-5 border-b border-border bg-surface px-4 py-2 sm:-mx-6 sm:px-6">
-        <div className="flex gap-2">
-          <button
-            ref={recentTriggerRef}
-            type="button"
-            onClick={() => setShowRecent(true)}
-            disabled={busy !== null}
-            className="btn btn-ghost h-11 disabled:opacity-40"
-            aria-haspopup="dialog"
-            aria-expanded={showRecent}
-            aria-controls="recent-chats-dialog"
-          >
-            <Icon name="clock" size={16} />
-            Recent chats{recent.length > 0 ? ` (${recent.length})` : ""}
-          </button>
-          <button
-            type="button"
-            onClick={() => setConfirm({ kind: "new-chat" })}
-            disabled={turns.length === 0 || busy !== null}
-            className="btn btn-ghost h-11 shrink-0 disabled:opacity-40"
-          >
-            New chat
-          </button>
+      {/* Title row — the mock's top bar (2026-12-04, corrected 12:47
+          WAT): left the info icon (fine-print modal), centre the
+          latest result's name ("Beam check · Simply supported, UDL" —
+          the result's own title, or the thread title when there is no
+          result yet), right the clock (recent chats) and plus (new
+          chat) — icons ONLY, no words, all 44px.
+          Full-bleed: the bar breaks out of every inset above it — the
+          root's px-4/pt-6 AND the AppShell main's p-4 (sm:p-6, lg:p-8)
+          — so its background meets the screen edges on a phone and
+          sits flush under the 56px app header, with no side gaps. The
+          bar is sticky at top-14 (under the header) while scrolling. */}
+      <div className="sticky top-14 z-20 -mx-8 -mt-10 mb-5 border-b border-border bg-surface px-4 py-2 sm:-mx-12 sm:-mt-12 sm:px-6 lg:-mx-14 lg:-mt-14">
+        <div className="flex items-center gap-1">
           <button
             ref={aboutTriggerRef}
             type="button"
             onClick={() => setShowAbout(true)}
-            className="btn btn-ghost ml-auto grid h-11 w-11 shrink-0 place-items-center !px-0"
+            className="btn btn-ghost grid h-11 w-11 shrink-0 place-items-center !px-0"
             aria-label="About this assistant"
             aria-haspopup="dialog"
             aria-expanded={showAbout}
             aria-controls="about-assistant-dialog"
           >
             <Icon name="info" size={18} />
+          </button>
+          <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-6">
+            {lastResult?.example.title ?? threadTitle(turns)}
+          </h1>
+          <button
+            ref={recentTriggerRef}
+            type="button"
+            onClick={() => setShowRecent(true)}
+            disabled={busy !== null}
+            className="btn btn-ghost grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
+            aria-label="Recent chats"
+            aria-haspopup="dialog"
+            aria-expanded={showRecent}
+            aria-controls="recent-chats-dialog"
+          >
+            <Icon name="clock" size={18} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirm({ kind: "new-chat" })}
+            disabled={turns.length === 0 || busy !== null}
+            className="btn btn-ghost grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
+            aria-label="New chat"
+          >
+            <Icon name="plus" size={18} />
           </button>
         </div>
       </div>
@@ -2162,50 +2165,6 @@ export function ChatThread({
 
       {/* The thread — pb clears the fixed composer + TabBar below. */}
       <div className="space-y-5 pb-40 lg:pb-36">
-        {turns.length === 0 && loaded ? (
-          <AssistantBubble>
-            <div className="rounded-2xl rounded-tl-sm bg-surface-2 px-4 py-3">
-              <p className="text-sm leading-relaxed">
-                Hi — describe an engineering problem in plain words, or snap a photo of one. I
-                work out which calculation it is, ask for anything missing, and the engine solves
-                it with the full worked calculation. I never guess a number.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {EXAMPLE_PROMPTS.map((ex) => (
-                <button
-                  key={ex}
-                  type="button"
-                  onClick={() => sendExample(ex)}
-                  disabled={busy !== null}
-                  className="rounded-full border border-border bg-surface-2 px-3 py-1.5 text-left text-xs text-muted hover:text-text disabled:opacity-40"
-                >
-                  {ex}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={sendNarrationChip}
-                disabled={busy !== null}
-                className="rounded-full border border-border bg-surface-2 px-3 py-1.5 text-left text-xs text-muted hover:text-text disabled:opacity-40"
-              >
-                Explain a report in plain language
-              </button>
-              <button
-                type="button"
-                onClick={sendStandardsChip}
-                disabled={busy !== null}
-                className="rounded-full border border-border bg-surface-2 px-3 py-1.5 text-left text-xs text-muted hover:text-text disabled:opacity-40"
-              >
-                Ask about a standard
-              </button>
-            </div>
-            <p className="text-xs text-faint">
-              Or tap the attach button below to snap a photo of the question instead.
-            </p>
-          </AssistantBubble>
-        ) : null}
-
         {turns.map((turn) => (
           <div key={turn.id}>
             <ThreadTurn
@@ -2225,6 +2184,7 @@ export function ChatThread({
               savingVariation={savingVariation}
               onNarrateResult={narrateResult}
               narratingResultId={narratingResultId}
+              onResultChip={sendResultChip}
               onPickReport={(ps, rs, t) => void narrateReport(ps, rs, t)}
               onSetValue={setConfirmValue}
               onSetTextValue={setConfirmTextValue}
@@ -2233,7 +2193,7 @@ export function ChatThread({
               onChooseChoice={chooseChoice}
               onSwitchMethod={switchToMethod}
               onRetry={runRetry}
-              onFocusInput={() => inputRef.current?.focus()}
+              onFocusInput={() => composerRef.current?.focus()}
             />
             {turn.ts ? (
               <p
@@ -2255,7 +2215,7 @@ export function ChatThread({
               type="button"
               onClick={() => {
                 setQuote(quoteFromTurn(turn));
-                inputRef.current?.focus();
+                composerRef.current?.focus();
               }}
               disabled={busy !== null}
               aria-label="Quote this message"
@@ -2327,9 +2287,7 @@ export function ChatThread({
                 Cancel
               </button>
             </p>
-          ) : (
-            <p className="mb-1 hidden text-[11px] leading-tight text-faint sm:block">{composerHint}</p>
-          )}
+          ) : null}
           {/* Quoted message (user, 2026-12-04): the message the next
               send is asked about. Compact — one truncated line, author,
               dismiss X — and it applies to one send only: sendText
@@ -2354,170 +2312,31 @@ export function ChatThread({
               </button>
             </div>
           ) : null}
-          <div className="flex items-end gap-2">
-            {/* Desktop mic / upload stay as their own buttons (sm+).
-                Phones get the "+" sheet instead — see the mobile slot
-                below. */}
-            <div className="hidden items-end gap-2 sm:flex">
-              {recording ? (
-                <button
-                  type="button"
-                  onClick={() => stopRecording(false)}
-                  aria-label="Stop recording"
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-danger text-white"
-                >
-                  <Icon name="square" size={16} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void startRecording()}
-                  disabled={busy !== null}
-                  aria-label="Ask by voice"
-                  className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
-                >
-                  <Icon name="mic" size={18} />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setAttachOpen((o) => !o)}
-                disabled={busy !== null || recording !== null}
-                aria-label={attachOpen ? "Close photo options" : "Attach a photo"}
-                aria-expanded={attachOpen}
-                className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
-              >
-                <Icon name="upload" size={18} />
-              </button>
-            </div>
-            {/* Phones: one "+" affordance (user, 2026-12-04). While
-                recording it is the stop button; while the photo picker
-                is open it is an X that closes the picker. */}
-            <div className="sm:hidden">
-              {recording ? (
-                <button
-                  type="button"
-                  onClick={() => stopRecording(false)}
-                  aria-label="Stop recording"
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-danger text-white"
-                >
-                  <Icon name="square" size={16} />
-                </button>
-              ) : attachOpen ? (
-                <button
-                  type="button"
-                  onClick={() => setAttachOpen(false)}
-                  aria-label="Close photo options"
-                  className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0"
-                >
-                  <Icon name="x" size={18} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen((o) => !o)}
-                  disabled={busy !== null}
-                  aria-label="More options"
-                  aria-expanded={moreOpen}
-                  aria-haspopup="menu"
-                  className="btn btn-soft grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
-                >
-                  <Icon name="plus" size={18} />
-                </button>
-              )}
-            </div>
-            <textarea
-              ref={inputRef}
-              value={input}
-              onChange={(e) => {
-                setInput(e.target.value);
-                e.target.style.height = "auto";
-                e.target.style.height = `${Math.min(120, e.target.scrollHeight)}px`;
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendText();
-                }
-              }}
-              rows={1}
-              placeholder={
-                standardsMode
-                  ? "Ask about a standard — e.g. what does BS 8110 say about cover?"
-                  : pendingQuestion
-                    ? "Your answer…"
-                    : lastResult
-                      ? "Ask about this result…"
-                      : "Describe the problem…"
-              }
-              aria-label="Message OmniCiv"
-              // Typing stays possible while an answer is being worked on:
-              // the field was disabled while busy, so a fill attempt that
-              // landed mid-turn failed and had to be retried (live
-              // 2026-12-04, twice). Sending still waits — sendText returns
-              // early while busy, and the Send button stays disabled.
-              disabled={recording !== null}
-              className="h-11 min-w-0 flex-1 resize-none rounded-xl border border-border bg-surface px-3 py-2.5 text-sm outline-none focus:border-primary disabled:opacity-60"
-            />
-            <button
-              type="button"
-              onClick={sendClickHandler}
-              onPointerDown={sendPressDownHandler}
-              onPointerUp={sendPressUpHandler}
-              disabled={busy !== null || recording !== null || !input.trim()}
-              aria-label="Send"
-              className="btn btn-primary grid h-11 w-11 shrink-0 place-items-center !px-0 disabled:opacity-40"
-            >
-              <Icon name="arrow-right" size={18} />
-            </button>
-          </div>
-          {/* Mobile "+" sheet (user, 2026-12-04): mic and photo attach
-              behind one button, so the phone composer is a single row.
-              The transparent backdrop closes the sheet on any tap
-              outside it; picking an action closes it too. */}
-          {moreOpen ? (
-            <>
-              <button
-                type="button"
-                aria-label="Close options"
-                tabIndex={-1}
-                onClick={() => setMoreOpen(false)}
-                className="fixed inset-0 z-30 cursor-default sm:hidden"
-              />
-              <div
-                role="menu"
-                aria-label="Chat options"
-                className="absolute bottom-full left-4 z-40 mb-2 w-64 rounded-2xl border border-border bg-surface p-1.5 shadow-lg sm:hidden"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    void startRecording();
-                  }}
-                  disabled={busy !== null}
-                  className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm text-text hover:bg-surface-2 disabled:opacity-40"
-                >
-                  <Icon name="mic" size={18} className="shrink-0 text-faint" />
-                  Ask by voice
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setAttachOpen((o) => !o);
-                    setMoreOpen(false);
-                  }}
-                  disabled={busy !== null || recording !== null}
-                  className="flex h-11 w-full items-center gap-3 rounded-xl px-3 text-sm text-text hover:bg-surface-2 disabled:opacity-40"
-                >
-                  <Icon name="upload" size={18} className="shrink-0 text-faint" />
-                  {attachOpen ? "Close photo options" : "Attach a photo"}
-                </button>
-              </div>
-            </>
-          ) : null}
+          {/* Composer — exactly like the owner's mock (2026-12-04): ONE
+              row at every width: link (chain) icon for files/pictures +
+              input + mic + blue send. The row lives in ChatComposer
+              (perf, 2026-12-04): the draft text lives there, so a
+              keystroke re-renders only the composer, never this thread.
+              The thread gets the text once, via onSend. */}
+          <ChatComposer
+            ref={composerRef}
+            placeholder={
+              standardsMode
+                ? "Ask about a standard — e.g. what does BS 8110 say about cover?"
+                : pendingQuestion
+                  ? "Your answer…"
+                  : lastResult
+                    ? "Ask about this result…"
+                    : "Describe the problem…"
+            }
+            sendDisabled={busy !== null}
+            recording={recording !== null}
+            attachOpen={attachOpen}
+            onSend={handleComposerSend}
+            onToggleAttach={handleComposerToggleAttach}
+            onStartRecording={handleComposerStartRecording}
+            onStopRecording={handleComposerStopRecording}
+          />
         </div>
       </div>
     </div>
@@ -2676,6 +2495,7 @@ function ThreadTurn({
   savingVariation,
   onNarrateResult,
   narratingResultId,
+  onResultChip,
   onPickReport,
   onSetValue,
   onSetTextValue,
@@ -2706,6 +2526,9 @@ function ThreadTurn({
   /** The result turn currently being explained, if any — its chip shows
    *  the honest "Explaining…" label instead of a dead button. */
   narratingResultId: string | null;
+  /** A quick chip under a result ("Change an input" / "Different check")
+   *  — sends the matching follow-up anchored to that result. */
+  onResultChip: (turnId: string, chip: "change" | "different") => void;
   onPickReport: (projectSlug: string, reportSlug: string, title: string) => void;
   onSetValue: (turnId: string, name: string, raw: string) => void;
   onSetTextValue: (turnId: string, name: string, value: string) => void;
@@ -2987,20 +2810,56 @@ function ThreadTurn({
   }
 
   if (turn.kind === "assistant-result") {
+    const narrated = turns.some(
+      (t) => t.kind === "assistant-result-narration" && t.baseTurnId === turn.id,
+    );
     return (
       <div className="space-y-4">
-        <AssistantBubble>
-          <Chip variant="verified" icon="cpu">
-            Solved by the Python engine from your confirmed inputs
-          </Chip>
-        </AssistantBubble>
-        <VerifiablePanel example={turn.example} unitPreferences={unitPreferences} />
+        <ChatResultCard example={turn.example} unitPreferences={unitPreferences} />
+        {/* Quick chips — the mock's row under the result (2026-12-04).
+            "Why?" explains the result from its own engine numbers (the
+            chip shows "Explaining…" while it runs, and is gone once an
+            explanation exists — same rule the old button had); the other
+            two send a follow-up anchored to this result, so the question
+            is asked about THIS result, not the latest one. No chip sends
+            anything without the user tapping it. */}
+        <div className="flex flex-wrap gap-2">
+          {narrated ? null : (
+            <button
+              type="button"
+              onClick={() => onNarrateResult(turn.id)}
+              disabled={busy || narratingResultId === turn.id}
+              className="btn btn-soft h-8 rounded-full px-4 text-sm disabled:opacity-40"
+            >
+              <Icon name="sparkle" size={16} />
+              {narratingResultId === turn.id ? "Explaining…" : "Why?"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onResultChip(turn.id, "change")}
+            disabled={busy}
+            className="btn btn-soft h-8 rounded-full px-4 text-sm disabled:opacity-40"
+          >
+            Change an input
+          </button>
+          <button
+            type="button"
+            onClick={() => onResultChip(turn.id, "different")}
+            disabled={busy}
+            className="btn btn-soft h-8 rounded-full px-4 text-sm disabled:opacity-40"
+          >
+            Different check
+          </button>
+        </div>
         {turn.assumptions.length > 0 ? (
           <div className="card p-4">
             <p className="text-sm font-medium">Assumptions in this answer</p>
             <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-muted">
               {turn.assumptions.map((a, i) => (
-                <li key={i}>{a}</li>
+                <li key={i}>
+                  <ClauseText text={a} />
+                </li>
               ))}
             </ul>
           </div>
@@ -3076,28 +2935,6 @@ function ThreadTurn({
           )}
           {turn.saveError ? <p className="mt-2 text-sm text-danger">{turn.saveError}</p> : null}
         </div>
-        {turns.some(
-          (t) => t.kind === "assistant-result-narration" && t.baseTurnId === turn.id,
-        ) ? null : (
-          <div>
-            <button
-              type="button"
-              onClick={() => onNarrateResult(turn.id)}
-              disabled={busy || narratingResultId === turn.id}
-              className="btn btn-soft h-9 px-4 text-sm disabled:opacity-40"
-            >
-              <Icon name="sparkle" size={16} />
-              {narratingResultId === turn.id ? "Explaining…" : "Explain this result"}
-            </button>
-            <p className="mt-1 text-xs text-faint">
-              A plain-language explanation of this result, from the engine&apos;s own numbers.
-            </p>
-          </div>
-        )}
-        <p className="text-xs text-faint">
-          Ask about this result below — why a number is what it is, what would change if one
-          input were different, or ask for a different check on it.
-        </p>
       </div>
     );
   }
@@ -3114,12 +2951,13 @@ function ThreadTurn({
           ) : null}
           {turn.answer.kind === "declined" ? (
             <p className="mt-2 text-sm text-muted">
-              The orchestrator couldn&apos;t answer that: {turn.answer.answer}
+              The orchestrator couldn&apos;t answer that:{" "}
+              <ClauseText text={turn.answer.answer} />
             </p>
           ) : (
             turn.answer.answer.split(/\n\n+/).map((para, j) => (
               <p key={j} className="mt-2 text-sm leading-relaxed">
-                {para}
+                <ClauseText text={para} />
               </p>
             ))
           )}
@@ -3285,7 +3123,7 @@ function ThreadTurn({
           <p className="text-sm font-medium">Explained for a client — {turn.title}</p>
           {turn.narration.narrative.split(/\n\n+/).map((para, j) => (
             <p key={j} className="mt-2 text-sm leading-relaxed">
-              {para}
+              <ClauseText text={para} />
             </p>
           ))}
           {turn.narration.skipped.length > 0 ? (
@@ -3338,7 +3176,7 @@ function ThreadTurn({
           <p className="text-sm font-medium">Explained in plain language — {turn.title}</p>
           {turn.narration.narrative.split(/\n\n+/).map((para, j) => (
             <p key={j} className="mt-2 text-sm leading-relaxed">
-              {para}
+              <ClauseText text={para} />
             </p>
           ))}
           {turn.narration.guarded ? (
@@ -3382,7 +3220,7 @@ function ThreadTurn({
           </p>
           {turn.answer.answer.split(/\n\n+/).map((para, j) => (
             <p key={j} className="mt-2 text-sm leading-relaxed">
-              {para}
+              <ClauseText text={para} />
             </p>
           ))}
           {turn.answer.guarded ? (

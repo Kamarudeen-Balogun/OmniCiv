@@ -51,6 +51,7 @@ export type IconName =
   | "download"
   | "expand"
   | "pencil"
+  | "link"
   | "alert-triangle"
   | "file-text"
   | "star"
@@ -229,6 +230,15 @@ const PATHS: Record<IconName, JSX.Element> = {
   download: <path d="M12 4v11M8 11l4 4 4-4M5 20h14" />,
   expand: <path d="M9 4H4v5M15 4h5v5M15 20h5v-5M9 20H4v-5" />,
   pencil: <path d="M4 20h4L18.5 9.5a2 2 0 0 0-2.83-2.83L5 17.5zM14.5 8.5l3 3" />,
+  // Link (chat composer, 2026-12-04): the chain icon for sending files
+  // and pictures — the user asked for the LINK symbol, not a "+" and
+  // not an image icon. Feather's link path, same 24×24 stroke style.
+  link: (
+    <>
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+    </>
+  ),
   "alert-triangle": (
     <>
       <path d="M10.3 4.2 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z" />
