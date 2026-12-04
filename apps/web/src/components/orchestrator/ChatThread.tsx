@@ -87,6 +87,18 @@ import {
   type QuotedTurn,
 } from "@/lib/orchestrator/quote";
 import { answerFromOnScreenResult } from "@/lib/orchestrator/on-screen-answer";
+import {
+  clearLocalDeletes,
+  createSupabaseChatSyncDb,
+  getSyncUserId,
+  MAX_SYNCED_THREADS as MAX_THREADS,
+  mergeCloudThreads,
+  readLocalDeletes,
+  recordLocalDelete,
+  SYNC_DEBOUNCE_MS,
+  type ChatSyncDb,
+} from "@/lib/orchestrator/chat-sync";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { StandardsAnswer } from "@/lib/orchestrator/ask-standards";
 import { postStandardsQuestion } from "@/lib/orchestrator/ask-standards-client";
 import { diffResults, fmtNum } from "@/lib/compute/what-if";
@@ -120,12 +132,16 @@ import type { ComputeBody } from "@/lib/compute/run";
  * compiled report IS also a chat turn: ask in words (or tap the chip),
  * pick the report, and the explanation lands in the thread.
  *
- * The threads are kept in this browser only (localStorage
- * `omniciv:orchestrator-chats:v1`: every thread archived with its title and
+ * The threads are kept in this browser's localStorage
+ * (`omniciv:orchestrator-chats:v1`: every thread archived with its title and
  * last-updated time, "New chat" starts a fresh thread instead of deleting
  * the old one, photos stripped to the most recent two so the 5 MB quota is
- * never hit). Saved analyses are the durable record; the chat is the
- * working conversation. A result turn offers to save into a project, and
+ * never hit) AND synced to the cloud when the user is signed in
+ * (chat-sync.ts: the `chat_threads` table, one row per thread, text only —
+ * photo bytes never leave the device). On load the two sides merge into a
+ * union, newest copy winning per thread; offline or signed-out the chat
+ * simply stays local-only and sync resumes when back online. Saved
+ * analyses are the durable record; the chat is the working conversation. A result turn offers to save into a project, and
  * follow-ups on a saved result go through the saved-analysis route; on an
  * unsaved one they go through the direct route with the thread's own
  * engine result + the body it solved with.
@@ -141,7 +157,6 @@ import type { ComputeBody } from "@/lib/compute/run";
 const LEGACY_STORAGE_KEY = "omniciv:orchestrator-chat:v1";
 const CHATS_KEY = "omniciv:orchestrator-chats:v1";
 const MAX_STORED_TURNS = 40;
-const MAX_THREADS = 20;
 
 /**
  * The introduction, as the assistant's first message (user, 2026-12-04):
@@ -676,6 +691,102 @@ export function ChatThread({
   /** Guard for the lazy thread summary (below): one summarise call in
    *  flight at a time, so a burst of turns cannot stack requests. */
   const summariseInFlightRef = useRef(false);
+  /** Cloud sync (owner-approved 2026-12-04): the Supabase adapter once
+   *  the user is known, the debounce timer for change upserts, and
+   *  whether the first merge landed — a failed first attempt (offline,
+   *  signed out, table not yet applied) retries when the browser comes
+   *  back online instead of giving up. All sync work is best-effort
+   *  and silent: localStorage is the working copy and the chat never
+   *  waits on the cloud or shows a sync error. */
+  const cloudDbRef = useRef<ChatSyncDb | null>(null);
+  const cloudSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cloudMergedRef = useRef(false);
+
+  /** The cloud adapter, built once the signed-in user is known. Null
+   *  when there is no browser client (env missing), no session, or the
+   *  user is offline — every caller treats null as "local-only". */
+  const ensureCloudDb = async (): Promise<ChatSyncDb | null> => {
+    if (cloudDbRef.current) return cloudDbRef.current;
+    const client = getSupabaseBrowserClient();
+    if (!client) return null;
+    const userId = await getSyncUserId(client);
+    if (!userId) return null;
+    const db = createSupabaseChatSyncDb(client, userId);
+    cloudDbRef.current = db;
+    return db;
+  };
+
+  /** Pull the cloud copy and merge it with this browser's list — union
+   *  of both sides, newest copy winning per thread, nothing dropped on
+   *  first sync. Then push the local side of the union up, and send any
+   *  deletes made while offline. Idempotent: a second run merges the
+   *  same rows to the same list. */
+  const syncFromCloud = async () => {
+    if (cloudMergedRef.current) return;
+    const db = await ensureCloudDb();
+    if (!db) return;
+    const rows = await db.listThreads();
+    if (!rows) return; // Offline, or the table is not there yet: local-only.
+    const base = loadStoredChats();
+    const tombstones = readLocalDeletes();
+    const { merged, toPush, toDelete, staleTombstones } = mergeCloudThreads(
+      base,
+      rows,
+      tombstones,
+    );
+    cloudMergedRef.current = true;
+    // The merge works on the structural SyncChats shape; the cast back
+    // is safe because a cloud row is a JSON round-trip of a StoredThread
+    // (written by serializeThreadForCloud, turns validated as an array
+    // by the adapter), and local threads pass through untouched.
+    const withMemory = withThreadMemory(merged as unknown as StoredChats);
+    setThreads(withMemory.threads);
+    persistChats(withMemory);
+    // Adopt the merged active thread into the open view when the merge
+    // changed it — the cloud copy won it, or the local active thread was
+    // deleted on another device. A thread edited here after load stamps
+    // a newer updatedAt, so it wins instead and nothing typed is lost.
+    const localActive = base.threads.find((t) => t.id === base.activeId);
+    const mergedActive = withMemory.threads.find((t) => t.id === withMemory.activeId);
+    if (
+      mergedActive &&
+      (withMemory.activeId !== base.activeId ||
+        (localActive && mergedActive.updatedAt > localActive.updatedAt))
+    ) {
+      setActiveId(withMemory.activeId);
+      setTurns(mergedActive.turns.length > 0 ? mergedActive.turns : [introTurn()]);
+      setPicker(mergedActive.picker);
+      setMemory(mergedActive.memory ?? rebuildMemoryFromTurns(mergedActive.turns));
+    }
+    // Push the local side of the union up, so a thread that only exists
+    // in this browser is in the cloud before anything trims it locally.
+    for (const thread of toPush) {
+      await db.upsertThread(thread);
+    }
+    // Send deletes made while offline, then clear the tombstones that
+    // landed (and the stale ones the cloud copy outgrew).
+    for (const id of toDelete) {
+      await db.markDeleted(id, Date.now());
+    }
+    clearLocalDeletes([...toDelete, ...staleTombstones]);
+  };
+
+  /** Queue a cloud upsert of the active thread after a local change.
+   *  The timer reads the thread from storage when it fires, not from
+   *  state, so the callback is correct even though it closes over an
+   *  old render. Only the active thread ever changes locally. */
+  const scheduleCloudUpsert = () => {
+    if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
+    cloudSyncTimerRef.current = setTimeout(() => {
+      void (async () => {
+        const db = await ensureCloudDb();
+        if (!db) return;
+        const current = loadStoredChats();
+        const thread = current.threads.find((t) => t.id === current.activeId);
+        if (thread) await db.upsertThread(thread);
+      })();
+    }, SYNC_DEBOUNCE_MS);
+  };
 
   // Load all threads from this browser once, on mount; resume the active one.
   // A first visit (or a fresh device) starts with a new active id and the
@@ -696,6 +807,17 @@ export function ChatThread({
     setPicker(active?.picker ?? null);
     setMemory(active?.memory ?? rebuildMemoryFromTurns(initialTurns));
     setLoaded(true);
+    // Cloud sync runs after the local list is on screen — the chat works
+    // instantly offline, and the merge lands when the cloud answers. A
+    // failed first attempt retries when the browser comes back online.
+    void syncFromCloud();
+    const onOnline = () => {
+      void syncFromCloud();
+    };
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+    };
   }, []);
 
   // Upsert the active thread into the list on every change (most recent
@@ -715,10 +837,13 @@ export function ChatThread({
     setThreads((prev) => [entry, ...prev.filter((t) => t.id !== activeId)].slice(0, MAX_THREADS));
   }, [turns, picker, memory, loaded, activeId]);
 
-  // Write the list to storage whenever it changes.
+  // Write the list to storage whenever it changes — and, debounced,
+  // upsert the active thread to the cloud (best-effort, silent when
+  // offline or signed out).
   useEffect(() => {
     if (!loaded) return;
     persistChats({ activeId, threads });
+    scheduleCloudUpsert();
   }, [threads, activeId, loaded]);
 
   // Lazily summarise a long thread (orchestrator-smarts, step 2): past
@@ -773,6 +898,7 @@ export function ChatThread({
       if (recordTimerRef.current) clearInterval(recordTimerRef.current);
       const rec = recorderRef.current;
       if (rec && rec.state !== "inactive") rec.stop();
+      if (cloudSyncTimerRef.current) clearTimeout(cloudSyncTimerRef.current);
     };
   }, []);
 
@@ -850,6 +976,12 @@ export function ChatThread({
 
   const deleteThread = (id: string) => {
     setConfirm(null);
+    // The delete propagates to the cloud (soft-delete) so another device
+    // holding this thread drops it on its next merge instead of bringing
+    // it back. The tombstone covers a delete made while offline: the
+    // merge sends it when the device is back online.
+    recordLocalDelete(id);
+    void ensureCloudDb().then((db) => db?.markDeleted(id, Date.now()));
     const base = storedChatsForWrite(loaded, activeId, threads);
     const next = base.threads.filter((t) => t.id !== id);
     if (id === activeId) {
