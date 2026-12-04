@@ -6,6 +6,10 @@ import { QuizRunner } from "@/components/learn/QuizRunner";
 import { fetchCourse } from "@/lib/db/courses";
 import { fetchCourseProgress } from "@/lib/db/learn-progress";
 import { fetchClassTestState, type ClassTestState } from "@/lib/db/classes";
+import {
+  classTestClosedMessage,
+  isClassTestClosedByDueDate,
+} from "@/lib/classes/class-test";
 
 export const dynamic = "force-dynamic";
 
@@ -152,6 +156,27 @@ export default async function CourseTestPage({
           <Link href={`/learn/${course.id}` as Route} className="btn btn-ghost mt-4 h-10">
             Take the test on your own instead
           </Link>
+        </div>
+      ) : classState && isClassTestClosedByDueDate(classState.dueAt) ? (
+        <div className="card p-5">
+          <p className="flex items-center gap-2 text-sm font-semibold">
+            <Icon name="clock" size={16} className="text-warning" /> This class test has closed
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            {classTestClosedMessage(classState.className, classState.dueAt)}
+            {classState.bestScorePct != null
+              ? ` Your best score stands at ${classState.bestScorePct}%.`
+              : ""}
+            {classState.passed ? " You passed the class test." : ""}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Link href={`/classes/${classState.classId}` as Route} className="btn btn-primary h-10">
+              Back to the class
+            </Link>
+            <Link href={`/learn/${course.id}` as Route} className="btn btn-ghost h-10">
+              Take the test on your own
+            </Link>
+          </div>
         </div>
       ) : classState && classState.trialsLeft === 0 ? (
         <div className="card p-5">

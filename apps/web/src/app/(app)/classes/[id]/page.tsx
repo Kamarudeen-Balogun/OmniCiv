@@ -125,6 +125,23 @@ export default async function ClassDetailPage({
                   // exercise it without rendering the page.
                   const overdue = isOverdueAtEndOfDay(a.dueAt);
                   const mine = myProgress.find((p) => p.courseSlug === a.courseSlug);
+                  // Who the chip is about: a student sees it only for
+                  // their own unpassed course (the old rule). The
+                  // lecturer sets the date and must see it too — for
+                  // them it means at least one student still owes this
+                  // course; a course every student passed is not flagged.
+                  // Before this fix the chip never showed to the
+                  // lecturer at all (their own progress row does not
+                  // exist), so a passed date changed nothing on their
+                  // screen.
+                  const anyUnpassed = isLecturer
+                    ? students.some((s) => {
+                        const rows = progressByStudent.get(s.userId) ?? [];
+                        return !rows.find((r) => r.courseSlug === a.courseSlug)?.passed;
+                      })
+                    : false;
+                  const showOverdue =
+                    overdue && (isLecturer ? anyUnpassed : mine != null && !mine.passed);
                   return (
                     <li key={a.courseSlug} className="rounded-lg border border-border p-3 sm:p-4">
                       <div className="space-y-3">
@@ -146,7 +163,7 @@ export default async function ClassDetailPage({
                               </Chip>
                             ) : null}
                           </div>
-                          {overdue && mine && !mine.passed ? (
+                          {showOverdue ? (
                             <Chip variant="danger">Overdue</Chip>
                           ) : null}
                         </div>
@@ -178,7 +195,7 @@ export default async function ClassDetailPage({
                             </dt>
                             <dd
                               className={`mt-0.5 truncate text-sm font-medium ${
-                                overdue && mine && !mine.passed ? "text-danger" : ""
+                                showOverdue ? "text-danger" : ""
                               }`}
                             >
                               {due ?? "No due date"}
@@ -325,7 +342,12 @@ export default async function ClassDetailPage({
                                   const row = rows.find((r) => r.courseSlug === a.courseSlug);
                                   return (
                                     <div key={a.courseSlug}>
-                                      <p className="text-sm font-medium">{a.title}</p>
+                                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                                        <span className="min-w-0">{a.title}</span>
+                                        {isOverdueAtEndOfDay(a.dueAt) && !row?.passed ? (
+                                          <Chip variant="danger">Overdue</Chip>
+                                        ) : null}
+                                      </p>
                                       {row ? (
                                         <ProgressLine row={row} />
                                       ) : (
@@ -405,7 +427,9 @@ export default async function ClassDetailPage({
               points, badges or certificates. Lessons done counts what you worked through in
               Learn; the score and the pass shown here are from this class only. A course counts
               as passed only when the class score meets the pass mark and every checkpoint in it
-              is passed.
+              is passed. A due date is a deadline: after it passes, the class test closes and no
+              more trials can be taken — a student&apos;s best score stands, and the lecturer can
+              reopen it by moving the due date.
             </p>
             <p>
               {isLecturer

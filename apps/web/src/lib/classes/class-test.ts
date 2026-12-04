@@ -15,7 +15,14 @@
  * assignment made before the setting existed behaves exactly as today.
  * Lowering the max below the trials already used means exhausted (0
  * left); raising it re-opens trials.
+ *
+ * The assignment's due date (class_assignments.due_at) is a second,
+ * independent closure: once the due day has passed the test closes
+ * (see isClassTestClosedByDueDate below) — same refusal shape as the
+ * trial budget, enforced before grading, never recorded.
  */
+
+import { isOverdueAtEndOfDay } from "@/lib/dates";
 
 /** Default trials when the lecturer sets nothing. */
 export const CLASS_TEST_MAX_TRIALS = 3;
@@ -73,5 +80,37 @@ export function classTrialsExhaustedMessage(
   return (
     `You have used all ${max} ${max === 1 ? "trial" : "trials"} for this class test in “${className}”. ` +
     "Your best score stands — ask your lecturer if you need another trial."
+  );
+}
+
+/**
+ * Due-date closure — the class test is a deadline, not a reset (see
+ * setAssignmentDueDate): once the due day has passed, the test closes
+ * and no more trials can be taken. The due day runs to end of day,
+ * local time — the same rule the class page's Overdue chip uses
+ * (lib/dates.ts isOverdueAtEndOfDay, re-run failure 8, 2026-12-02: a
+ * course due today is due, not overdue). The pass stands; the lecturer
+ * reopens the test by moving the due date. No exemption for students
+ * who already passed — a retake after the deadline would move the
+ * highest-score board after the deadline, and the trials-exhausted
+ * refusal already bars further attempts regardless of passed.
+ */
+export function isClassTestClosedByDueDate(
+  dueAt: string | null | undefined,
+  now = new Date(),
+): boolean {
+  return isOverdueAtEndOfDay(dueAt, now);
+}
+
+/** The message a student sees when the test has closed on its due date. */
+export function classTestClosedMessage(className: string, dueAt: string | null): string {
+  const d = dueAt ? new Date(dueAt) : null;
+  const date =
+    d && !Number.isNaN(d.getTime())
+      ? d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+      : "its due date";
+  return (
+    `The class test in “${className}” closed on ${date}. ` +
+    "Your best score stands — ask your lecturer if you need the due date moved."
   );
 }

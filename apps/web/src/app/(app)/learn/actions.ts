@@ -6,11 +6,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/db/database.types";
 import type { Course, CourseProgress } from "@/lib/data/learn";
 import { EMPTY_PROGRESS } from "@/lib/data/learn";
-import { fetchCourse } from "@/lib/db/courses";
+import { fetchCourse, visibleCheckpointKey } from "@/lib/db/courses";
 import { resolveClassTestContext } from "@/lib/db/classes";
 import {
+  classTestClosedMessage,
   classTrialsExhaustedMessage,
   classTrialsLeft,
+  isClassTestClosedByDueDate,
 } from "@/lib/classes/class-test";
 import { nextBestAttempt } from "@/lib/classes/leaderboard";
 import { courseCheckpointsComplete } from "@/lib/db/learn-progress";
@@ -133,7 +135,12 @@ async function resolveLessonId(
   return data?.[0]?.id ?? null;
 }
 
-/** Checkpoint keys defined in one lesson's stored blocks (any type). */
+/** Checkpoint keys defined in one lesson's stored blocks — only the ones
+ *  the student can actually see and pass (visibleCheckpointKey: the exact
+ *  render path). A stored checkpoint the reader drops is invisible, so no
+ *  student can ever pass it; counting it here stranded the lesson
+ *  uncompletable with "Complete the checks in this lesson first" although
+ *  the lesson showed no checks (2026-12-04). */
 async function lessonCheckpointKeys(db: DbClient, lessonUuid: string): Promise<string[]> {
   const { data, error } = await db
     .from("lesson_blocks")
@@ -142,8 +149,8 @@ async function lessonCheckpointKeys(db: DbClient, lessonUuid: string): Promise<s
   if (error) throw new Error(`checkpoint keys: ${error.message}`);
   const keys: string[] = [];
   for (const row of data ?? []) {
-    const c = (row.content ?? {}) as Record<string, unknown>;
-    if (row.kind === "checkpoint" && typeof c.key === "string") keys.push(c.key);
+    const key = visibleCheckpointKey(row);
+    if (key) keys.push(key);
   }
   return keys;
 }
@@ -517,6 +524,13 @@ export async function recordAttemptAction(
   if (classId) {
     const resolved = await resolveClassTestContext(db, userId, classId, courseSlug);
     if (!resolved.ok) return { ok: false, error: resolved.error };
+    // Due-date closure: once the due day has passed the class test is
+    // closed — same shape as the trial-budget refusal below, before
+    // grading, never recorded. The pass stands; the lecturer reopens
+    // it by moving the due date.
+    if (isClassTestClosedByDueDate(resolved.dueAt)) {
+      return { ok: false, error: classTestClosedMessage(resolved.className, resolved.dueAt) };
+    }
     // best_attempt is new (20261201195600): until the migration is applied
     // the column does not exist — retry the read without it (42703) and
     // keep recording the attempt, just without the trial number.

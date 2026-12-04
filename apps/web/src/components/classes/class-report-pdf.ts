@@ -19,6 +19,7 @@ import { generate } from "@pdfme/generator";
 import { table, text } from "@pdfme/schemas";
 import type { Schema, Template } from "@pdfme/common";
 import type { ClassReportData } from "@/lib/db/classes";
+import { isOverdueAtEndOfDay } from "@/lib/dates";
 
 const PAGE_W = 210;
 const PAGE_H = 297;
@@ -46,7 +47,9 @@ function fmtDue(dueAt: string | null): string {
   if (!dueAt) return "No due date";
   const d = new Date(dueAt);
   if (Number.isNaN(d.getTime())) return "No due date";
-  return fmtDate(dueAt);
+  // A report is a snapshot: mark a passed due date as overdue, the way
+  // the class page does, so the printed date never reads as still open.
+  return isOverdueAtEndOfDay(dueAt) ? `${fmtDate(dueAt)} (overdue)` : fmtDate(dueAt);
 }
 
 function estimateTextHeight(textValue: string, fontSize: number, widthMm: number, lineHeight: number): number {

@@ -9,6 +9,14 @@ import { Icon } from "@/components/ui/Icon";
 import { Chip } from "@/components/ui/Chip";
 import { ProgressRing } from "./ProgressRing";
 import { CertificateCard } from "./CertificateCard";
+import { isClassTestClosedByDueDate } from "@/lib/classes/class-test";
+
+function formatDue(dueAt: string | null): string | null {
+  if (!dueAt) return null;
+  const d = new Date(dueAt);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
 
 /**
  * CourseOverview — a course's landing page: outcomes, the lesson sequence with
@@ -44,8 +52,15 @@ export function CourseOverview({
     bestScorePct: number | null;
     trialsLeft: number;
     maxTrials: number;
+    /** The assignment's due date; null when the lecturer set none. */
+    dueAt: string | null;
   };
 }) {
+  // A due date is a deadline: once the due day has passed the class
+  // test closes — the gateway shows the closed state instead of the
+  // Take button, and the server refuses any late submission.
+  const classTestClosed = classTest ? isClassTestClosedByDueDate(classTest.dueAt) : false;
+  const classTestDue = classTest ? formatDue(classTest.dueAt) : null;
   const doneSet = new Set(progress.completedLessons);
   const doneCount = doneSet.size;
   const pct = Math.round((doneCount / Math.max(1, course.lessonCount)) * 100);
@@ -156,10 +171,16 @@ export function CourseOverview({
                   {classTest
                     ? ` ${classTest.trialsLeft} of ${classTest.maxTrials} trials left.`
                     : ""}
+                  {classTest && classTestDue && !classTestClosed
+                    ? ` Due ${classTestDue}.`
+                    : ""}
                 </p>
                 {classTest ? (
                   <p className="mt-1 text-xs text-muted">
                     This test counts for the class only — your own Learn points and certificates are untouched.
+                    {classTestClosed
+                      ? ` This class test closed on ${classTestDue} — no more trials can be taken.`
+                      : ""}
                   </p>
                 ) : shownTestPassed && !checkpointsComplete ? (
                   <p className="mt-1 text-xs text-warning">
@@ -184,7 +205,17 @@ export function CourseOverview({
               </div>
             </div>
             {classTest ? (
-              classTest.trialsLeft > 0 ? (
+              classTestClosed ? (
+                <div className="shrink-0 text-right">
+                  <p className="text-sm font-medium text-muted">Closed on {classTestDue}</p>
+                  <Link
+                    href={`/classes/${classTest.classId}` as Route}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    Back to the class
+                  </Link>
+                </div>
+              ) : classTest.trialsLeft > 0 ? (
                 <Link
                   href={`/learn/${course.id}/test?class=${classTest.classId}` as Route}
                   className="btn btn-primary h-11 shrink-0 px-5"
@@ -227,15 +258,25 @@ export function CourseOverview({
                     >
                       {nextLesson.title}
                     </Link>
-                    , then retake the test
+                    {classTestClosed
+                      ? " — the class test has closed, so the lesson only counts for your own Learn progress now."
+                      : ", then retake the test"}
                   </>
                 ) : !checkpointsComplete ? (
-                  <>finish the remaining checkpoint questions, then retake the test</>
+                  classTestClosed ? (
+                    <>finish the remaining checkpoint questions — the class test has closed, so they only count for your own Learn progress now.</>
+                  ) : (
+                    <>finish the remaining checkpoint questions, then retake the test</>
+                  )
+                ) : classTestClosed ? (
+                  <>the lessons and checks are done — the class test has closed.</>
                 ) : (
                   <>retake the test — the lessons and checks are done</>
                 )}
                 {classTest
-                  ? ` — ${classTest.trialsLeft} of ${classTest.maxTrials} ${classTest.trialsLeft === 1 ? "trial" : "trials"} left.`
+                  ? classTestClosed
+                    ? ` — the class test closed on ${classTestDue}.`
+                    : ` — ${classTest.trialsLeft} of ${classTest.maxTrials} ${classTest.trialsLeft === 1 ? "trial" : "trials"} left.`
                   : " — you can retake as often as you need."}
               </p>
             </div>
